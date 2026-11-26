@@ -40,8 +40,12 @@ struct MenuBarSettings: View {
     var body: some View {
         Form {
             if AppFeature.menuBarManager.isAvailable {
-                hidingSection
-                if managerEnabled { itemsSection }
+                if MenuBarHidingSupport.isSupported() {
+                    hidingSection
+                    if managerEnabled { itemsSection }
+                } else {
+                    nativeHidingSection // Bento: refine
+                }
                 spacingSection
                 appleItemsSection
             }
@@ -127,6 +131,37 @@ struct MenuBarSettings: View {
                 }
             }
             .disabled(!managerEnabled)
+        } header: {
+            Text("Hidden items")
+        }
+    }
+
+    // Bento: refine — macOS 27 no longer lets a status item push others
+    // off the bar, so the hidden sections cannot work; macOS's own list is
+    // the way to remove items. Search and the launcher still reach them all.
+    private var nativeHidingSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Hiding with Bento's dividers isn't supported on this version of macOS",
+                      systemImage: "info.circle")
+                    .font(.body.weight(.medium))
+                Text("macOS now arranges the menu bar itself and no longer lets an item push others out of sight. Choose which apps appear in System Settings › Menu Bar › Allow in the Menu Bar. Every item stays reachable from Bento's search and the launcher.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Text("Choose items in the menu bar")
+                Spacer()
+                Button("Open Menu Bar Settings…") {
+                    NSWorkspace.shared.open(MenuBarHidingSupport.systemMenuBarSettingsURL)
+                }
+            }
+            HStack {
+                Text("Search every menu bar item")
+                Spacer()
+                Button("Search…") { manager.showSearch() }
+            }
         } header: {
             Text("Hidden items")
         }
@@ -290,7 +325,8 @@ struct MenuBarSettings: View {
 
     private var appleItemsSection: some View {
         Section {
-            Text("Bento's panel has Today, Sound, Wi-Fi, Bluetooth, Battery and Focus tabs, so Apple's own items can go. Turn them off in System Settings › Menu Bar (or Control Center on older macOS), or hide them with the chevron.")
+            Text("Bento's panel has Today, Sound, Wi-Fi, Bluetooth, Battery and Focus tabs, so Apple's own items can go. Turn them off in System Settings › Menu Bar (or Control Center on older macOS)"
+                 + (MenuBarHidingSupport.isSupported() ? ", or hide them with the chevron." : "."))
                 .font(.callout)
             HStack {
                 Spacer()

@@ -156,3 +156,18 @@ enum MenuBarLayoutProblem: Equatable {
         }
     }
 }
+
+/// Bento: refine — whether Bento can hide other menu bar items. Hiding works
+/// by growing a divider item so it pushes the items left of it off the bar;
+/// from macOS 27 MenuBarAgent lays items out itself and a wide item no longer
+/// pushes anything (verified on 27.2: a 5000 pt divider, every item still
+/// shown). There, macOS's own Settings › Menu Bar › "Allow in the Menu Bar"
+/// list is the way to remove items.
+enum MenuBarHidingSupport {
+    static func isSupported(majorVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion) -> Bool {
+        majorVersion < 27
+    }
+
+    /// System Settings › Menu Bar, with the "Allow in the Menu Bar" list.
+    static let systemMenuBarSettingsURL = URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension")!
+}
