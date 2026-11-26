@@ -664,6 +664,8 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Launcher/LauncherAIWire.swift
         Sources/Vorssaint/Services/Launcher/LauncherBrowserData.swift
         Sources/Vorssaint/Services/Launcher/LauncherMarkdown.swift
+        # Bento: aiusage
+        Sources/Vorssaint/Services/AgentUsage/AgentUsageBreakdown.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )

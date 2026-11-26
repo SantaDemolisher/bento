@@ -276,6 +276,8 @@ struct MetricsTests {
             ("menubar", { MenuBarWorkstreamTests.run(suite) }),
             // Bento: launcher
             ("launcher-search", { LauncherTests.run(suite) }),
+            // Bento: aiusage
+            ("ai-usage", { AIUsageBreakdownTests.run(suite) }),
         ]
         var selected = Set<String>()
         var listOnly = false

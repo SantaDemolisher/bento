@@ -42,6 +42,9 @@ struct AgentTokens: Equatable {
     var cacheRead = 0
     var output = 0
     var reasoning = 0
+    /// Tool calls the responses asked for, each counted once by its call
+    /// identifier. Not tokens: `total` leaves them out.
+    var toolCalls = 0
 
     var total: Int { input + cacheWrite + cacheRead + output }
     /// Everything the model read, cached or not.
@@ -54,6 +57,13 @@ struct AgentTokens: Equatable {
         lhs.cacheRead += rhs.cacheRead
         lhs.output += rhs.output
         lhs.reasoning += rhs.reasoning
+        lhs.toolCalls += rhs.toolCalls
+    }
+
+    static func - (lhs: AgentTokens, rhs: AgentTokens) -> AgentTokens {
+        AgentTokens(input: lhs.input - rhs.input, cacheWrite: lhs.cacheWrite - rhs.cacheWrite,
+                    cacheRead: lhs.cacheRead - rhs.cacheRead, output: lhs.output - rhs.output,
+                    reasoning: lhs.reasoning - rhs.reasoning, toolCalls: lhs.toolCalls - rhs.toolCalls)
     }
 
     /// Streamed replies are logged once per content block, and the earlier
@@ -61,7 +71,7 @@ struct AgentTokens: Equatable {
     func merged(with other: AgentTokens) -> AgentTokens {
         AgentTokens(input: max(input, other.input), cacheWrite: max(cacheWrite, other.cacheWrite),
                     cacheRead: max(cacheRead, other.cacheRead), output: max(output, other.output),
-                    reasoning: max(reasoning, other.reasoning))
+                    reasoning: max(reasoning, other.reasoning), toolCalls: max(toolCalls, other.toolCalls))
     }
 }
 

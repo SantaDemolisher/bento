@@ -293,11 +293,7 @@ final class AgentUsageStore {
                 newCost = priced.cost
                 isReported = false
             }
-            delta = AgentTokens(input: merged.input - old.tokens.input,
-                                cacheWrite: merged.cacheWrite - old.tokens.cacheWrite,
-                                cacheRead: merged.cacheRead - old.tokens.cacheRead,
-                                output: merged.output - old.tokens.output,
-                                reasoning: merged.reasoning - old.tokens.reasoning)
+            delta = merged - old.tokens
             extra = (newCost ?? 0) - (old.cost ?? 0)
             billables[position] = combined
             records[position].date = date
