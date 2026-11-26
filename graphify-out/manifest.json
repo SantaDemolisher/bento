@@ -1,0 +1,94 @@
+{
+  ".github/FUNDING.yml": {
+    "mtime": 1795669224.559474,
+    "seen": 1795670075.687476,
+    "ast_hash": "83639cad71f54575723d112b12794444",
+    "semantic_hash": "83639cad71f54575723d112b12794444"
+  },
+  ".github/ISSUE_TEMPLATE/bug_report.yml": {
+    "mtime": 1795669224.5596077,
+    "seen": 1795670075.68752,
+    "ast_hash": "c8523fb679bfd09ada880781d3ba22aa",
+    "semantic_hash": "c8523fb679bfd09ada880781d3ba22aa"
+  },
+  ".github/ISSUE_TEMPLATE/config.yml": {
+    "mtime": 1795669224.5596993,
+    "seen": 1795670075.687544,
+    "ast_hash": "5aa962fc348f88562a93c4571fbb29f7",
+    "semantic_hash": "5aa962fc348f88562a93c4571fbb29f7"
+  },
+  ".github/ISSUE_TEMPLATE/feature_request.yml": {
+    "mtime": 1795669224.5597997,
+    "seen": 1795670075.687567,
+    "ast_hash": "36c3620ba7822c9e9a931a45b0ccc138",
+    "semantic_hash": "36c3620ba7822c9e9a931a45b0ccc138"
+  },
+  ".github/dependabot.yml": {
+    "mtime": 1795669224.559965,
+    "seen": 1795670075.6875892,
+    "ast_hash": "0c58a59b9069c581de700d5327ae2b81",
+    "semantic_hash": "0c58a59b9069c581de700d5327ae2b81"
+  },
+  ".github/workflows/ci.yml": {
+    "mtime": 1795669224.5601048,
+    "seen": 1795670075.687608,
+    "ast_hash": "c9a35482ca9b1d18009c5062efd66c9e",
+    "semantic_hash": "c9a35482ca9b1d18009c5062efd66c9e"
+  },
+  ".github/workflows/issue-fix-status.yml": {
+    "mtime": 1795669224.5602384,
+    "seen": 1795670075.6876302,
+    "ast_hash": "94ff25597cbe0a7468428bb8b6aa6d51",
+    "semantic_hash": "94ff25597cbe0a7468428bb8b6aa6d51"
+  },
+  ".github/workflows/release.yml": {
+    "mtime": 1795669224.5603633,
+    "seen": 1795670075.6876512,
+    "ast_hash": "10a92701fd2384e03b1215962daf4df1",
+    "semantic_hash": "10a92701fd2384e03b1215962daf4df1"
+  },
+  "Resources/agent-prices.json": {
+    "mtime": 1795669224.582561,
+    "seen": 1795670075.687673,
+    "ast_hash": "bcce7f8a00fb889bd9a2481e36a5f937",
+    "semantic_hash": "bcce7f8a00fb889bd9a2481e36a5f937",
+    "ast_empty": true
+  },
+  "Sources/HIDEventSystem/include/HIDEventSystem.h": {
+    "mtime": 1795669224.5855324,
+    "seen": 1795670075.687674,
+    "ast_hash": "9e5decd6d4f86a27233e5eca56fc429f",
+    "semantic_hash": "9e5decd6d4f86a27233e5eca56fc429f"
+  },
+  "Sources/RecorderGIFCodec/vendor/cgif/cgif.h": {
+    "mtime": 1795669224.5869539,
+    "seen": 1795670075.6876988,
+    "ast_hash": "ba1ec9b09699594acb6d1de18e3bd4e8",
+    "semantic_hash": "ba1ec9b09699594acb6d1de18e3bd4e8"
+  },
+  "Sources/RecorderGIFCodec/vendor/cgif/cgif_raw.c": {
+    "mtime": 1795669224.587104,
+    "seen": 1795670075.687725,
+    "ast_hash": "e0805725c4ca4f370c0086053440ed39",
+    "semantic_hash": "e0805725c4ca4f370c0086053440ed39"
+  },
+  "Sources/RecorderGIFCodec/vendor/cgif/cgif_raw.h": {
+    "mtime": 1795669224.5872571,
+    "seen": 1795670075.6877499,
+    "ast_hash": "8a4d3c84f23db04aa5e86ac2aa20ee7a",
+    "semantic_hash": "8a4d3c84f23db04aa5e86ac2aa20ee7a"
+  },
+  "Tests/Fixtures/NotchLyricsLessMainstreamCorpus.json": {
+    "mtime": 1795669224.6988845,
+    "seen": 1795670075.687774,
+    "ast_hash": "28a0b745ad4d8862905b02702929585e",
+    "semantic_hash": "28a0b745ad4d8862905b02702929585e",
+    "ast_empty": true
+  },
+  "ReleaseAssets/vorssaint-3.1.4-showcase-1.mp4": {
+    "mtime": 1795669224.5649636,
+    "seen": 1795670075.687775,
+    "ast_hash": "5f196a378b0b49d27fc4ded12e830e4f",
+    "semantic_hash": "5f196a378b0b49d27fc4ded12e830e4f"
+  }
+}
