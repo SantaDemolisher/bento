@@ -207,6 +207,7 @@ enum CommandBarCatalog {
             entries = includingEnglishNames(entries, english: english)
         }
         entries.append(contentsOf: snippetEntries(bar))
+        entries.append(contentsOf: MenuBarCommands.entries()) // Bento: menubar
         entries.append(contentsOf: linkEntries(
             CommandBarLinks.decode(UserDefaults.standard.data(forKey: DefaultsKey.commandBarLinks)),
             bar: bar))

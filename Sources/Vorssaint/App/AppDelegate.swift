@@ -1860,6 +1860,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     // MARK: - Windows
 
+    // Bento: menubar — open the panel on one tab (launcher, clock, other ws).
+    func openPanel(focusing section: PanelSectionID) {
+        MenuPanelFocus.shared.focus(section)
+        if !popoverIsOpen { showPopover() }
+    }
+
     func openSettingsWindow() {
         // Intentionally does NOT close the panel: the panel uses applicationDefined
         // dismissal, so it stays open beside Settings for a live preview.
