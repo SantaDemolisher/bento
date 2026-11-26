@@ -12,6 +12,9 @@ enum DefaultsKey {
     static let homeHueHost = "homeHueHost"
     static let homeHueFingerprint = "homeHueFingerprint"
     static let homeFireplaceScene = "homeFireplaceScene"
+    static let displayBrightnessLinked = "displayBrightnessLinked"
+    static let displayOverlayDimming = "displayOverlayDimming"
+    static let displayPresets = "displayPresets"
     static let panelShowHome = "panelShowHome"
     static let autoClickerConfiguration = "autoClickerConfiguration"
     static let autoClickerHotkey = "autoClickerHotkey"
@@ -1702,6 +1705,7 @@ enum Defaults {
         DefaultsKey.panelControlFilesExpanded: false,
         DefaultsKey.panelShowKeepAwake: true,
         DefaultsKey.panelShowHome: true,
+        DefaultsKey.displayBrightnessLinked: false,
         DefaultsKey.panelShowBrightness: true,
         DefaultsKey.panelShowUtilities: true,
         DefaultsKey.panelShowControls: true,

@@ -32,6 +32,7 @@ private struct HomePanelRoutines: View {
                 Spacer()
                 Button("Home Settings") {
                     SettingsRouter.shared.request(AppFeature.homeRoutines.settingsDestination)
+                    appDelegate()?.openSettingsWindow()
                 }
                 .buttonStyle(.link)
             }

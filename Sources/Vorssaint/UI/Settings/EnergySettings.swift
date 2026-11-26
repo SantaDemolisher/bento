@@ -327,6 +327,9 @@ struct EnergySettings: View {
                     ForEach(brightness.displays) { display in
                         VStack(alignment: .leading, spacing: 6) {
                             displayRow(display)
+                            if display.isActive {
+                                DisplayExtrasControls(display: display).padding(.leading, 38)
+                            }
                             if display.isActive, let audio = display.audio {
                                 MonitorSpeakerVolumeRow(displayName: display.name, audio: audio,
                                                         strings: strings, compact: false)
@@ -343,6 +346,7 @@ struct EnergySettings: View {
                 }
                 DisclosureGroup(isExpanded: $brightnessOptionsExpanded) {
                     VStack(alignment: .leading, spacing: 13) {
+                        DisplayBrightnessLinkToggle()
                         SettingsRow(symbol: "cursorarrow.rays", title: strings.keysToggle,
                                     caption: strings.keysCaption) {
                             Toggle(strings.keysToggle, isOn: $brightnessKeysEnabled)

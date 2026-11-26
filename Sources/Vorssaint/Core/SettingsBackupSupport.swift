@@ -81,6 +81,8 @@ enum SettingsBackupSupport {
         DefaultsKey.radialMenuItems,
         DefaultsKey.radialMenuProfiles,
         DefaultsKey.homeRoutines,
+        DefaultsKey.displayPresets,
+        DefaultsKey.displayOverlayDimming,
         DefaultsKey.homeFireplaceScene,
         DefaultsKey.autoClickerConfiguration,
         DefaultsKey.commandBarLinks,

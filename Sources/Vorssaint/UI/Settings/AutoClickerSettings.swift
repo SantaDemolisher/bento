@@ -10,8 +10,16 @@ struct AutoClickerSettings: View {
 
     var body: some View {
         SettingsCard {
-            SettingsRow(symbol: "cursorarrow.click.2", title: "Auto Clicker",
-                        caption: "Start a timed sequence of clicks at your pointer or a fixed spot.") {
+            HStack(spacing: 12) {
+                Image(systemName: "cursorarrow.click.2")
+                    .foregroundStyle(.tint)
+                    .frame(width: 26, height: 26)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Auto Clicker").font(.headline)
+                    Text("Start a timed sequence of clicks at your pointer or a fixed spot.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
                 AutoClickerRunControls()
             }
             Divider()

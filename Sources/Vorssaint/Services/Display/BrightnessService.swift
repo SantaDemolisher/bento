@@ -98,6 +98,7 @@ final class BrightnessService: ObservableObject {
     @Published private(set) var softwareDimmingPreferred = Set<CGDirectDisplayID>()
     @Published private(set) var extendedDimmingPreferred = Set<CGDirectDisplayID>()
     @Published private(set) var displayControlFailure: DisplayControlFailure?
+    @Published private(set) var overlayDimmingDisplays = Set<CGDirectDisplayID>()
     @Published private(set) var brightnessOSDSupported = false
     @Published private(set) var keyboardLightEnabled: Bool?
     @Published private(set) var displayBrightnessShortcutRegistrationFailed = false
@@ -164,6 +165,12 @@ final class BrightnessService: ObservableObject {
     private var rebuildDebounce: DispatchWorkItem?
     private var wakeObservers: [NSObjectProtocol] = []
     private var wakeRebuild: DispatchWorkItem?
+    private var brightnessLinkTimer: Timer?
+    private var linkedLevel: Double?
+    private var linkedTargets = Set<CGDirectDisplayID>()
+    private let shade = DisplayShade()
+    // Read and written only on the display work queue.
+    private var overlayDimmingIDs = Set<CGDirectDisplayID>()
     /// Sleep and the wake settle window can temporarily report no displays.
     /// Main thread only; that gap must never be treated as an unplug.
     private var displayPowerIsSuspended = false
@@ -607,7 +614,66 @@ final class BrightnessService: ObservableObject {
         syncKeyTap()
         syncKeyboardBrightnessHotkeys()
         syncDisplayBrightnessHotkeys()
+        syncBrightnessLink()
         PreciseVolumeRollerService.shared.syncWithPreferences()
+    }
+
+    private func syncBrightnessLink() {
+        let wanted = running
+            && UserDefaults.standard.bool(forKey: DefaultsKey.displayBrightnessLinked)
+            && displays.contains { $0.isBuiltIn && $0.isActive && $0.readable && $0.method == .system }
+            && displays.contains { !$0.isBuiltIn && $0.isActive && $0.method != nil }
+        guard wanted else {
+            brightnessLinkTimer?.invalidate()
+            brightnessLinkTimer = nil
+            linkedLevel = nil
+            linkedTargets.removeAll()
+            return
+        }
+        guard brightnessLinkTimer == nil else { return }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            self?.updateLinkedBrightness()
+        }
+        timer.tolerance = 0.25
+        brightnessLinkTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+        updateLinkedBrightness()
+    }
+
+    private func updateLinkedBrightness() {
+        guard running, !displayPowerIsSuspended,
+              let builtIn = displays.first(where: { $0.isBuiltIn && $0.isActive && $0.method == .system }),
+              CGDisplayIsAsleep(builtIn.id) == 0,
+              let read = BrightnessBridge.getBrightness else { return }
+        var value: Float = -1
+        guard read(builtIn.id, &value) == 0, (0...1).contains(value) else { return }
+        let level = Double(value)
+        let targets = displays.filter { !$0.isBuiltIn && $0.isActive && $0.method != nil }
+        let sourceChanged = linkedLevel == nil || abs((linkedLevel ?? level) - level) >= 0.005
+        for target in targets where (sourceChanged || !linkedTargets.contains(target.id))
+            && !isDisplayPending(target.id) && abs(target.brightness - level) >= 0.005 {
+            setBrightness(level, for: target.id, announces: false)
+        }
+        if sourceChanged { linkedLevel = level }
+        linkedTargets = Set(targets.filter { !isDisplayPending($0.id) }.map(\.id))
+    }
+
+    func prefersOverlayDimming(_ display: BrightnessDisplay) -> Bool {
+        guard let identity = DisplayModeSupport.identity(display.id) else { return false }
+        return Self.overlayPreferences().contains(identity)
+    }
+
+    func setOverlayDimming(_ enabled: Bool, for display: BrightnessDisplay) {
+        guard display.method == .software, display.isActive,
+              let identity = DisplayModeSupport.identity(display.id) else { return }
+        var preferences = Self.overlayPreferences()
+        if enabled { preferences.insert(identity) } else { preferences.remove(identity) }
+        UserDefaults.standard.set(preferences.sorted(), forKey: DefaultsKey.displayOverlayDimming)
+        refresh(force: true)
+    }
+
+    private static func overlayPreferences() -> Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: DefaultsKey.displayOverlayDimming) ?? [])
     }
 
     private func syncDisplayBrightnessHotkeys() {
@@ -705,6 +771,10 @@ final class BrightnessService: ObservableObject {
         displayBrightnessShortcutRegistrationFailed = false
         guard running else { return }
         running = false
+        syncBrightnessLink()
+        overlayDimmingDisplays = []
+        shade.retain([])
+        MainActor.assumeIsolated { DisplayModeService.shared.revert() }
         removeFunctionKeyTap()
         removeAudioOutputObserver()
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
@@ -1211,6 +1281,8 @@ final class BrightnessService: ObservableObject {
     /// this from, which is where they have to run anyway (see
     /// `configureDisplay`).
     func restoreDisplaysBeforeTermination() {
+        shade.retain([])
+        MainActor.assumeIsolated { DisplayModeService.shared.revert() }
         workQueue.sync { restoreAllGamma() }
         restoreManagedDisplays()
     }
@@ -1244,6 +1316,7 @@ final class BrightnessService: ObservableObject {
         }
         gammaBaselines = [:]
         dimmedDisplays = []
+        overlayDimmingIDs = []
     }
 
     // MARK: - Displays switched off by this app
@@ -2132,6 +2205,7 @@ final class BrightnessService: ObservableObject {
 
     private func displaysWillSleep() {
         displayPowerIsSuspended = true
+        shade.retain([])
         suspendSpeakerRoutes()
         wakeRebuild?.cancel()
         wakeRebuild = nil
@@ -2259,6 +2333,8 @@ final class BrightnessService: ObservableObject {
         var newAudioRoutes: [CGDirectDisplayID: AudioRoute] = [:]
         var externalNames: [(id: UInt32, name: String)] = []
         var virtualIDs = Set<CGDirectDisplayID>()
+        var virtualSoftwareIndices = Set<Int>()
+        let overlayPreferences = Self.overlayPreferences()
 
         for id in onlineIDs {
             let info = Self.displayInfoDictionary(id)
@@ -2266,13 +2342,17 @@ final class BrightnessService: ObservableObject {
             // from covers every online display, exactly like the live reading
             // it replaces.
             if (info?["kCGDisplayIsVirtualDevice"] as? Bool ?? false) { virtualIDs.insert(id) }
-            // A display mirroring another keeps its own row, unlike virtual
-            // and AirPlay ones: the picture is shared, the backlight is not.
-            // Skipping mirrors took a MacBook panel mirroring a monitor off
-            // every Displays surface.
-            if let info,
-               (info["kCGDisplayIsVirtualDevice"] as? Bool ?? false)
-                || (info["kCGDisplayIsAirPlay"] as? Bool ?? false) {
+            if info?["kCGDisplayIsAirPlay"] as? Bool == true { continue }
+            if virtualIDs.contains(id) {
+                // DisplayLink can expose a drawable desktop without a
+                // hardware brightness route or a usable gamma table.
+                if activeTopology.contains(id), let name = screenNames[id],
+                   CGDisplayIsInMirrorSet(id) == 0 {
+                    virtualSoftwareIndices.insert(built.count)
+                    built.append(BrightnessDisplay(id: id, name: name, isBuiltIn: false,
+                                                   method: .software, isActive: true,
+                                                   brightness: 1, readable: true))
+                }
                 continue
             }
             let isBuiltIn = CGDisplayIsBuiltin(id) != 0
@@ -2394,7 +2474,7 @@ final class BrightnessService: ObservableObject {
         let speakerCandidates = probesAudio ? externalDisplays : []
         let services = BrightnessBridge.ddcAvailable && (!ddcCandidates.isEmpty || !speakerCandidates.isEmpty)
             ? Self.externalServices() : []
-        var softwareIndices = Set(ddcCandidates.map(\.index))
+        var softwareIndices = Set(ddcCandidates.map(\.index)).union(virtualSoftwareIndices)
         var forcedSoftwareIDs = Set<CGDirectDisplayID>()
         var extendedDimmingIDs = Set<CGDirectDisplayID>()
         var softwarePathKeys: [CGDirectDisplayID: String] = [:]
@@ -2567,6 +2647,7 @@ final class BrightnessService: ObservableObject {
         if gammaBaselines.count > Self.rememberedGammaBaselines {
             gammaBaselines = gammaBaselines.filter { seenTopology.contains($0.key) }
         }
+        var nextOverlayIDs = Set<CGDirectDisplayID>()
         for index in softwareIndices.sorted() {
             let id = built[index].id
             stateLock.lock()
@@ -2577,10 +2658,14 @@ final class BrightnessService: ObservableObject {
                 : remembered
             var value = BrightnessSupport.softwareDimToRestore(
                 remembered: softwareLevel,
-                appliedByApp: dimmedDisplays.contains(id))
+                appliedByApp: dimmedDisplays.contains(id) || overlayDimmingIDs.contains(id))
             stateLock.unlock()
             captureGammaBaselineIfNeeded(id)
-            guard gammaBaselines[id] != nil else { continue }
+            let mayUseOverlay = screenNames[id] != nil && CGDisplayIsInMirrorSet(id) == 0
+            let wantsOverlay = virtualSoftwareIndices.contains(index)
+                || DisplayModeSupport.identity(id).map(overlayPreferences.contains) == true
+                || gammaBaselines[id] == nil
+            guard gammaBaselines[id] != nil || mayUseOverlay else { continue }
             // A display that was not here a moment ago may have been
             // replugged precisely to recover a black picture, so the saved
             // dim returns floored to a visible level (issue #301).
@@ -2598,10 +2683,14 @@ final class BrightnessService: ObservableObject {
             newRoutes[id] = Route(method: .software, service: nil, maximum: 100,
                                   ddcPathKey: softwarePathKeys[id],
                                   chipAddress: BrightnessSupport.chipAddress)
-            if value < 0.999 || dimmedDisplays.contains(id) {
-                _ = applySoftwareDim(id, value: value)
+            if wantsOverlay && mayUseOverlay {
+                if dimmedDisplays.contains(id) { _ = applySoftwareDim(id, value: 1) }
+                nextOverlayIDs.insert(id)
+            } else if value < 0.999 || dimmedDisplays.contains(id) {
+                if !applySoftwareDim(id, value: value), mayUseOverlay { nextOverlayIDs.insert(id) }
             }
         }
+        overlayDimmingIDs = nextOverlayIDs
         // Speaker and luminance controls are independent VCP codes. Use the
         // same registry snapshot and paced queue for every brightness route.
         let speakerScores = speakerCandidates.flatMap { candidate in
@@ -2718,9 +2807,17 @@ final class BrightnessService: ObservableObject {
             if self.brightnessOSDSupported != supportsBrightnessOSD {
                 self.brightnessOSDSupported = supportsBrightnessOSD
             }
+            self.overlayDimmingDisplays = nextOverlayIDs
+            self.shade.retain(nextOverlayIDs)
+            if !self.displayPowerIsSuspended {
+                for display in resolved where nextOverlayIDs.contains(display.id) {
+                    self.shade.setBrightness(display.brightness, display: display.id)
+                }
+            }
             self.refreshKeyboardLight()
             AppVolumeMixer.shared.refreshMonitorOutput()
             self.syncKeyTap()
+            self.syncBrightnessLink()
             if let retryDelay { self.scheduleDDCRetry(after: retryDelay) }
         }
     }
@@ -2758,7 +2855,19 @@ final class BrightnessService: ObservableObject {
                                                                 maximum: route.maximum)
                 writeSucceeded = writeDDCLuminance(deviceValue, to: id, route: route, service: service)
             case .software:
-                writeSucceeded = applySoftwareDim(id, value: value)
+                if !overlayDimmingIDs.contains(id) {
+                    writeSucceeded = applySoftwareDim(id, value: value)
+                }
+                if !writeSucceeded, CGDisplayIsInMirrorSet(id) == 0 {
+                    overlayDimmingIDs.insert(id)
+                    writeSucceeded = true
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.running, !self.displayPowerIsSuspended,
+                              self.stateLock.withLock({ writeGeneration == self.rebuildGeneration }) else { return }
+                        self.overlayDimmingDisplays.insert(id)
+                        self.shade.setBrightness(value, display: id)
+                    }
+                }
             }
             Self.log.log("wrote display \(id) route \(String(describing: route.method), privacy: .public) level \(value) ok \(writeSucceeded)")
             if route.method == .ddc, !writeSucceeded, route.ddcReadable == false,
