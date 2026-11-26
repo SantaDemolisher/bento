@@ -332,6 +332,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         if AppFeature.brightness.isAvailable {
             BrightnessService.shared.restoreDisplaysBeforeTermination()
         }
+        MainActor.assumeIsolated {
+            if AppFeature.homeRoutines.isAvailable { HomeRoutineService.shared.shutDown() }
+            if AppFeature.autoClicker.isAvailable { AutoClickerService.shared.stop() }
+        }
         ExtraBrightnessService.shared.stop()
         ProcessUsageService.shared.stopNetworkMonitoring(force: true)
         URLCleanerService.shared.stop()

@@ -40,15 +40,24 @@ struct EnergySettings: View {
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleInterval) private var keepAwakeMouseJiggleInterval = 5
     @State private var brightnessOptionsExpanded = false
 
+    private var overviewHeader: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(pageTitle).font(.title2.bold())
+            Text(pageDescription)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(pageTitle).font(.title2.bold())
-                    Text(pageDescription)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                if focus != .homeRoutines {
+                    overviewHeader
+                }
+                if (focus == nil || focus == .homeRoutines), AppFeature.homeRoutines.isAvailable {
+                    HomeRoutineSettings().settingsSectionAnchor(.homeRoutines, cornerRadius: 16)
                 }
                 if (focus == nil || focus == .keepAwake), AppFeature.keepAwake.isAvailable {
                     keepAwakeCard

@@ -542,6 +542,35 @@ enum CommandBarCatalog {
             }
         }
 
+        if AppFeature.homeRoutines.isAvailable {
+            entries.append(CommandBarEntry(
+                id: "action.home.settings", title: "Open Home & Routines",
+                subtitle: "Home & Routines", keywords: "Hue Lights Out Night Switch",
+                icon: .symbol("house.and.flag"),
+                run: { _ in SettingsRouter.shared.request(AppFeature.homeRoutines.settingsDestination) }))
+            let routines = HomeRoutine.decode(UserDefaults.standard.data(forKey: DefaultsKey.homeRoutines))
+            for routine in routines where !routine.steps.isEmpty {
+                entries.append(CommandBarEntry(
+                    id: "action.home.routine.\(routine.id.uuidString)", title: "Run \(routine.title)",
+                    subtitle: "Home & Routines", keywords: "Hue routine schedule",
+                    icon: .symbol("sparkles"), confirmationPrompt: "Run \(routine.title)?",
+                    run: { _ in Task { @MainActor in HomeRoutineService.shared.run(routine) } }))
+            }
+        }
+
+        if AppFeature.autoClicker.isAvailable {
+            entries.append(CommandBarEntry(
+                id: "action.autoClicker.settings", title: "Open Auto Clicker",
+                subtitle: "Mouse & Trackpad", keywords: "autoclick interval repeat",
+                icon: .symbol("cursorarrow.click.2"),
+                run: { _ in SettingsRouter.shared.request(AppFeature.autoClicker.settingsDestination) }))
+            entries.append(CommandBarEntry(
+                id: "action.autoClicker.stop", title: "Stop Auto Clicker",
+                subtitle: "Mouse & Trackpad", keywords: "emergency stop escape",
+                icon: .symbol("stop.circle"),
+                run: { _ in Task { @MainActor in AutoClickerService.shared.stop() } }))
+        }
+
         if AppFeature.micMute.isAvailable {
             let micMute = MicMuteService.shared
             entries.append(CommandBarEntry(

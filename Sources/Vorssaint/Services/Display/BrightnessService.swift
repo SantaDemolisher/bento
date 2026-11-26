@@ -438,6 +438,24 @@ final class BrightnessService: ObservableObject {
     /// write is folded so a drag reaches the keyboard once, with its newest
     /// value. The Quick toggles switch keeps to `setKeyboardLightEnabled`,
     /// which restores the last level rather than naming one.
+    /// Temporarily dim the built-in keyboard without replacing the user's
+    /// saved keyboard brightness preference.
+    func temporarilyTurnOffKeyboardLight() -> Float? {
+        guard let bridge = keyboardLightBridge else { return nil }
+        let level = bridge.brightness()
+        guard level.isFinite, level == 0 || bridge.setBrightness(0, commit: false) else { return nil }
+        refreshKeyboardLight()
+        return level
+    }
+
+    func restoreTemporaryKeyboardLight(_ level: Float) -> Bool {
+        guard let bridge = keyboardLightBridge else { return false }
+        // A later change made using the keyboard or System Settings takes precedence.
+        let restored = bridge.brightness() > 0 || bridge.setBrightness(level, commit: false)
+        refreshKeyboardLight()
+        return restored
+    }
+
     func setKeyboardLightLevel(_ level: Float) {
         guard keyboardLightEnabled != nil,
               let target = BrightnessSupport.sliderKeyboardLightLevel(level)
@@ -3798,11 +3816,11 @@ private final class KeyboardLightBridge {
         getBrightness(client, getSelector, keyboardID)
     }
 
-    func setBrightness(_ value: Float) -> Bool {
+    func setBrightness(_ value: Float, commit: Bool = true) -> Bool {
         _ = suspendIdleDimming(client, suspendSelector, true, keyboardID)
         defer { _ = suspendIdleDimming(client, suspendSelector, false, keyboardID) }
         return setBrightnessValue(client, setSelector, min(max(value, 0), 1), 350,
-                                  true, keyboardID).boolValue
+                                  commit, keyboardID).boolValue
     }
 
     private static func implementation<Function>(

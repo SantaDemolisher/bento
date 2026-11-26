@@ -7,6 +7,14 @@ import Foundation
 
 /// Every UserDefaults key used by the app, in one place.
 enum DefaultsKey {
+    static let homeRoutines = "homeRoutines"
+    static let homeLightsOutImported = "homeLightsOutImported"
+    static let homeHueHost = "homeHueHost"
+    static let homeHueFingerprint = "homeHueFingerprint"
+    static let homeFireplaceScene = "homeFireplaceScene"
+    static let panelShowHome = "panelShowHome"
+    static let autoClickerConfiguration = "autoClickerConfiguration"
+    static let autoClickerHotkey = "autoClickerHotkey"
     static let language = "appLanguage"                   // AppLanguage.rawValue
     static let appearance = "appAppearance"               // AppAppearance.rawValue
     static let liquidGlassEnabled = "liquidGlassEnabled"  // Liquid Glass in windows and panels on macOS 26+
@@ -1693,6 +1701,7 @@ enum Defaults {
         DefaultsKey.panelControlInputExpanded: false,
         DefaultsKey.panelControlFilesExpanded: false,
         DefaultsKey.panelShowKeepAwake: true,
+        DefaultsKey.panelShowHome: true,
         DefaultsKey.panelShowBrightness: true,
         DefaultsKey.panelShowUtilities: true,
         DefaultsKey.panelShowControls: true,

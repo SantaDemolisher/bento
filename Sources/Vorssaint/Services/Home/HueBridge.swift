@@ -1,0 +1,345 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import CryptoKit
+import Foundation
+import Security
+
+struct HuePairing: Equatable {
+    let host: String
+    let key: String
+    var fingerprint: String?
+
+    init?(host: String, key: String, fingerprint: String? = nil) {
+        let host = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hostPattern = #"^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$"#
+        let keyPattern = #"^[A-Za-z0-9_-]{8,128}$"#
+        guard host.range(of: hostPattern, options: .regularExpression) != nil,
+              key.range(of: keyPattern, options: .regularExpression) != nil else { return nil }
+        self.host = host
+        self.key = key
+        self.fingerprint = fingerprint
+    }
+}
+
+struct LightsOutHueSettings: Decodable {
+    let bridge: String
+    let username: String
+    let scene: String?
+
+    var pairing: HuePairing? { HuePairing(host: bridge, key: username) }
+}
+
+struct HueResource: Decodable, Identifiable {
+    struct Metadata: Decodable { let name: String }
+    struct Reference: Decodable { let rid: String; let rtype: String }
+    struct On: Decodable { let on: Bool }
+    struct Dimming: Decodable { let brightness: Double }
+    struct XY: Codable { let x: Double; let y: Double }
+    struct Color: Decodable { let xy: XY }
+
+    let id: String
+    let type: String
+    let id_v1: String?
+    let metadata: Metadata?
+    let services: [Reference]?
+    let group: Reference?
+    let auto_dynamic: Bool?
+    let on: On?
+    let dimming: Dimming?
+    let color: Color?
+
+    var name: String { metadata?.name ?? id }
+}
+
+struct HueSnapshot {
+    let resources: [HueResource]
+    var rooms: [HueResource] { named(types: ["room", "zone"]) }
+    var scenes: [HueResource] { named(types: ["scene"]) }
+
+    func light(for room: HueResource) -> HueResource? {
+        guard let id = room.services?.first(where: { $0.rtype == "grouped_light" })?.rid else { return nil }
+        return resources.first { $0.type == "grouped_light" && $0.id == id }
+    }
+
+    func fireplace(preferred: String?) -> HueResource? {
+        scenes.first { $0.id == preferred }
+            ?? scenes.first { $0.name.caseInsensitiveCompare("Fireplace") == .orderedSame }
+    }
+
+    private func named(types: Set<String>) -> [HueResource] {
+        resources.filter { types.contains($0.type) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}
+
+enum HueOperation {
+    case read
+    case room(id: String, on: Bool)
+    case brightness(id: String, percent: Double)
+    case color(id: String, xy: HueResource.XY)
+    case scene(id: String, dynamic: Bool, brightness: Double?)
+
+    func request(pairing: HuePairing) throws -> URLRequest {
+        let resource: String
+        let body: [String: Any]?
+        switch self {
+        case .read:
+            resource = ""
+            body = nil
+        case let .room(id, on):
+            resource = try Self.resource("grouped_light", id)
+            body = ["on": ["on": on]]
+        case let .brightness(id, percent):
+            resource = try Self.resource("grouped_light", id)
+            body = ["on": ["on": true], "dimming": ["brightness": try Self.bounded(percent, 1...100)]]
+        case let .color(id, xy):
+            resource = try Self.resource("grouped_light", id)
+            body = ["on": ["on": true], "color": ["xy": ["x": try Self.bounded(xy.x, 0...1),
+                                                         "y": try Self.bounded(xy.y, 0...1)]]]
+        case let .scene(id, dynamic, brightness):
+            resource = try Self.resource("scene", id)
+            var recall: [String: Any] = ["action": dynamic ? "dynamic_palette" : "active"]
+            if let brightness { recall["dimming"] = ["brightness": try Self.bounded(brightness, 1...100)] }
+            body = ["recall": recall]
+        }
+        return try Self.request(pairing: pairing, path: "/clip/v2/resource" + resource,
+                                method: body == nil ? "GET" : "PUT", body: body)
+    }
+
+    static func scheduleBody(pairing: HuePairing, group: String, minutes: Int) throws -> [String: Any] {
+        guard group.range(of: #"^/groups/[0-9]+$"#, options: .regularExpression) != nil,
+              (1...1439).contains(minutes) else { throw HueError.invalidRequest }
+        return [
+            "name": "Bento Room Off \(group.split(separator: "/").last ?? "")",
+            "command": ["address": "/api/\(pairing.key)\(group)/action", "method": "PUT",
+                        "body": ["on": false, "transitiontime": 600]],
+            "localtime": String(format: "PT%02d:%02d:00", minutes / 60, minutes % 60),
+            "autodelete": true
+        ]
+    }
+
+    static func request(pairing: HuePairing, path: String, method: String,
+                        body: [String: Any]? = nil) throws -> URLRequest {
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = pairing.host
+        components.path = path
+        guard let url = components.url else { throw HueError.invalidRequest }
+        var request = URLRequest(url: url, timeoutInterval: 6)
+        request.httpMethod = method
+        request.setValue(pairing.key, forHTTPHeaderField: "hue-application-key")
+        if let body {
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        return request
+    }
+
+    private static func resource(_ type: String, _ id: String) throws -> String {
+        guard UUID(uuidString: id) != nil else { throw HueError.invalidRequest }
+        return "/\(type)/\(id)"
+    }
+
+    private static func bounded(_ value: Double, _ range: ClosedRange<Double>) throws -> Double {
+        guard value.isFinite else { throw HueError.invalidRequest }
+        return min(max(value, range.lowerBound), range.upperBound)
+    }
+}
+
+enum HueError: LocalizedError {
+    case invalidRequest, disconnected, invalidResponse, bridgeRejected, certificateChanged, keychain(OSStatus)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidRequest: return "The Hue address, key, or action is invalid."
+        case .disconnected: return "Connect your Hue bridge first."
+        case .invalidResponse: return "The Hue bridge returned an unreadable response."
+        case .bridgeRejected: return "The Hue bridge rejected the request. Check its address and app key."
+        case .certificateChanged: return "The bridge certificate changed. Reconnect to the bridge you trust."
+        case let .keychain(code): return "Bento could not access the Hue key in Keychain (\(code))."
+        }
+    }
+}
+
+enum HueCredentialStore {
+    private static var service: String { (Bundle.main.bundleIdentifier ?? "com.sachinmitra.bento") + ".hue" }
+
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+         kSecAttrAccount as String: "bridge-app-key"]
+    }
+
+    static func load() throws -> HuePairing? {
+        guard let host = UserDefaults.standard.string(forKey: DefaultsKey.homeHueHost) else { return nil }
+        var request = query
+        request[kSecReturnData as String] = true
+        request[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = item as? Data,
+              let key = String(data: data, encoding: .utf8) else { throw HueError.keychain(status) }
+        return HuePairing(host: host, key: key,
+                          fingerprint: UserDefaults.standard.string(forKey: DefaultsKey.homeHueFingerprint))
+    }
+
+    static func save(_ pairing: HuePairing) throws {
+        let data = Data(pairing.key.utf8)
+        let attributes = [kSecValueData as String: data]
+        var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            status = SecItemAdd(query.merging(attributes) { _, new in new } as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else { throw HueError.keychain(status) }
+        UserDefaults.standard.set(pairing.host, forKey: DefaultsKey.homeHueHost)
+        UserDefaults.standard.set(pairing.fingerprint, forKey: DefaultsKey.homeHueFingerprint)
+    }
+
+    static func disconnect() throws {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw HueError.keychain(status) }
+        UserDefaults.standard.removeObject(forKey: DefaultsKey.homeHueHost)
+        UserDefaults.standard.removeObject(forKey: DefaultsKey.homeHueFingerprint)
+    }
+
+    static var legacyURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/LightsOut/hue.json")
+    }
+
+    static func legacySettings() throws -> LightsOutHueSettings {
+        try JSONDecoder().decode(LightsOutHueSettings.self, from: Data(contentsOf: legacyURL))
+    }
+}
+
+final class HueBridge {
+    private struct Envelope: Decodable {
+        struct Issue: Decodable {}
+        let errors: [Issue]
+        let data: [HueResource]?
+    }
+
+    private let pairing: HuePairing
+    private let trust: BridgeTrust
+    private let session: URLSession
+
+    init(pairing: HuePairing) {
+        self.pairing = pairing
+        let trust = BridgeTrust(host: pairing.host, fingerprint: pairing.fingerprint)
+        self.trust = trust
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCredentialStorage = nil
+        configuration.httpCookieStorage = nil
+        session = URLSession(configuration: configuration, delegate: trust, delegateQueue: nil)
+    }
+
+    deinit { session.finishTasksAndInvalidate() }
+
+    func snapshot() async throws -> HueSnapshot {
+        HueSnapshot(resources: try await send(.read))
+    }
+
+    var verifiedPairing: HuePairing {
+        var verified = pairing
+        verified.fingerprint = trust.fingerprint
+        return verified
+    }
+
+    @discardableResult func send(_ operation: HueOperation) async throws -> [HueResource] {
+        let request = try operation.request(pairing: pairing)
+        guard request.httpMethod == "GET" || trust.fingerprint != nil else {
+            throw HueError.disconnected
+        }
+        let data = try await exchange(request)
+        guard let envelope = try? JSONDecoder().decode(Envelope.self, from: data) else {
+            // A wrong key can make some bridges return their v1 error envelope.
+            throw HueError.bridgeRejected
+        }
+        guard envelope.errors.isEmpty else { throw HueError.bridgeRejected }
+        return envelope.data ?? []
+    }
+
+    func scheduleOff(group: String, minutes: Int) async throws {
+        guard trust.fingerprint != nil else { throw HueError.disconnected }
+        let base = "/api/\(pairing.key)/schedules"
+        let body = try HueOperation.scheduleBody(pairing: pairing, group: group, minutes: minutes)
+        let existing = try await exchange(HueOperation.request(pairing: pairing, path: base, method: "GET"))
+        guard let schedules = try JSONSerialization.jsonObject(with: existing) as? [String: [String: Any]]
+        else { throw HueError.bridgeRejected }
+        let reply = try await exchange(HueOperation.request(pairing: pairing, path: base, method: "POST", body: body))
+        guard let result = try JSONSerialization.jsonObject(with: reply) as? [[String: Any]],
+              result.contains(where: { $0["success"] != nil }) else { throw HueError.bridgeRejected }
+        // Create the replacement before removing existing timers. Only Bento's
+        // timers for this particular group are eligible for replacement.
+        for (id, timer) in schedules where timer["name"] as? String == body["name"] as? String
+            && id.allSatisfy(\.isNumber) {
+            let removed = try await exchange(HueOperation.request(pairing: pairing, path: "\(base)/\(id)", method: "DELETE"))
+            guard let result = try JSONSerialization.jsonObject(with: removed) as? [[String: Any]],
+                  result.contains(where: { $0["success"] != nil }) else { throw HueError.bridgeRejected }
+        }
+    }
+
+    private func exchange(_ request: URLRequest) async throws -> Data {
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            if trust.rejected { throw HueError.certificateChanged }
+            // Transport errors can contain the full v1 route, which has the key.
+            if error is CancellationError { throw error }
+            throw HueError.disconnected
+        }
+        guard let response = response as? HTTPURLResponse else { throw HueError.invalidResponse }
+        guard (200..<300).contains(response.statusCode) else { throw HueError.bridgeRejected }
+        return data
+    }
+
+    // Hue presents its private certificate when reached by IP. Pin the exact
+    // certificate on the first explicitly connected address and refuse changes.
+    private final class BridgeTrust: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        let host: String
+        private let lock = NSLock()
+        private var pinned: String?
+        private var changed = false
+
+        init(host: String, fingerprint: String?) {
+            self.host = host
+            self.pinned = fingerprint
+        }
+
+        var fingerprint: String? { lock.withLock { pinned } }
+        var rejected: Bool { lock.withLock { changed } }
+
+        func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+            let protection = challenge.protectionSpace
+            guard protection.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+                  protection.host.caseInsensitiveCompare(host) == .orderedSame,
+                  let trust = protection.serverTrust,
+                  let certificate = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first else {
+                completionHandler(.cancelAuthenticationChallenge, nil)
+                return
+            }
+            let hash = SHA256.hash(data: SecCertificateCopyData(certificate) as Data)
+                .map { String(format: "%02x", $0) }.joined()
+            let allowed = lock.withLock {
+                if let pinned, pinned != hash {
+                    changed = true
+                    return false
+                }
+                pinned = hash
+                return true
+            }
+            completionHandler(allowed ? .useCredential : .cancelAuthenticationChallenge,
+                              allowed ? URLCredential(trust: trust) : nil)
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask,
+                        willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+    }
+}
