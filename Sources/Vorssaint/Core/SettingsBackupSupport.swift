@@ -214,6 +214,7 @@ enum SettingsBackupSupport {
         // Whether the audio system let a recording hear the Mac's sound is a
         // grant this Mac gave, not a setting.
         DefaultsKey.recorderSystemAudioTapVerified,
+        DefaultsKey.focusRequestsHelper,
         DefaultsKey.fanControlRecoveryNeeded,
         DefaultsKey.fanControlUnregisterPending,
         DefaultsKey.fanControlInterruptedStop,

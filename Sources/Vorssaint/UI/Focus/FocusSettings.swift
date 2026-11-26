@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import AppKit
+import SwiftUI
+
+enum FocusSettingsTab: String, CaseIterable, Identifiable {
+    case session = "Session", rules = "Block Rules", screenTime = "Screen Time"
+    var id: Self { self }
+}
+
+struct FocusSettings: View {
+    @ObservedObject var service = FocusService.shared
+    @ObservedObject private var permissions = Permissions.shared
+    @ObservedObject private var hard = FocusHardBlockClient.shared
+
+    static func open(_ tab: FocusSettingsTab = .session) {
+        FocusService.shared.settingsTab = tab
+        SettingsRouter.shared.request(FeatureSettingsDestination(.focus))
+        (NSApp.delegate as? AppDelegate)?.openSettingsWindow()
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 17) {
+                HStack(spacing: 12) {
+                    Image(systemName: "scope")
+                        .font(.system(size: 23, weight: .medium))
+                        .foregroundStyle(.indigo)
+                        .frame(width: 46, height: 46)
+                        .background(.indigo.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Focus").font(.title2.bold())
+                        Text("Sessions, distractions, and time on this Mac.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                Picker("Focus settings", selection: $service.settingsTab) {
+                    ForEach(FocusSettingsTab.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                switch service.settingsTab {
+                case .session: sessionSettings
+                case .rules: FocusRuleSettings(service: service)
+                case .screenTime: FocusUsageView(service: service)
+                }
+            }
+            .frame(maxWidth: 660)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 20)
+            .frame(maxWidth: .infinity)
+        }
+        .onAppear {
+            // Reading status can connect to an existing helper. Registration
+            // occurs solely from the explicit Hard Lock setup control.
+            hard.refresh()
+        }
+        .onChange(of: permissions.accessibility) { _, _ in service.sync() }
+    }
+
+    private var sessionSettings: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SettingsCard(title: "One thing") {
+                TextField("What do you want to work on?", text: service.binding(\.intention))
+                    .accessibilityLabel("Your intention")
+                Text("Your intention appears in the Focus panel, on the Island timer, and during mindful pauses.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            SettingsCard(title: "Session") {
+                FocusSessionControls(service: service, expanded: true)
+                Divider()
+                Toggle("Apply enabled block rules during focus", isOn: service.binding(\.blocksDuringSessions))
+                Text("You can also apply selected rules on a schedule.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            FocusHardBlockSettings(service: service)
+            SettingsCard(title: "Today’s agenda") {
+                Toggle("Show today’s Calendar events", isOn: service.binding(\.showsAgenda))
+                if service.configuration.showsAgenda {
+                    FocusAgendaRows(agenda: service.agenda, maxItems: 5)
+                }
+            }
+            SettingsCard(title: "Do Not Disturb") {
+                Text("Create two shortcuts in Apple Shortcuts, one to turn Do Not Disturb on and one to turn it off. Bento runs them when focus begins and when it pauses or ends.")
+                    .font(.caption).foregroundStyle(.secondary)
+                TextField("Start shortcut name", text: service.binding(\.flipDNDOn))
+                    .accessibilityLabel("Start shortcut name")
+                TextField("End shortcut name", text: service.binding(\.flipDNDOff))
+                    .accessibilityLabel("End shortcut name")
+            }
+            history
+        }
+    }
+
+    private var history: some View {
+        SettingsCard(title: "Session history") {
+            let sessions = service.historySnapshot().sessions.reversed()
+            if sessions.isEmpty {
+                Label("Focus periods appear here after they end.", systemImage: "clock.arrow.circlepath")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                ForEach(Array(sessions.prefix(15))) { record in
+                    HStack {
+                        Image(systemName: record.completed ? "checkmark.circle.fill" : "xmark.circle")
+                            .foregroundStyle(record.completed ? Color.indigo : .secondary)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(record.pomodoro ? "Pomodoro" : "Focus")
+                            Text(record.startedAt.formatted(.dateTime.month(.abbreviated).day().hour().minute()))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(FocusDisplay.duration(record.seconds))
+                            .monospacedDigit().foregroundStyle(.secondary)
+                        Text(record.completed ? "Complete" : "Ended early")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+}
+
+extension FocusService {
+    func binding<Value>(_ key: WritableKeyPath<FocusConfiguration, Value>) -> Binding<Value> {
+        Binding(get: { self.configuration[keyPath: key] },
+                set: { value in self.update { $0[keyPath: key] = value } })
+    }
+}
+
+enum FocusDisplay {
+    static func duration(_ seconds: TimeInterval) -> String {
+        let duration = Duration.seconds(max(0, seconds))
+        let units: Set<Duration.UnitsFormatStyle.Unit> = seconds < 60 ? [.seconds] : [.hours, .minutes]
+        return duration.formatted(.units(allowed: units, width: .abbreviated, maximumUnitCount: 2,
+                                         fractionalPart: .hide(rounded: .down)))
+    }
+
+    static func pickApp(completion: @escaping (String, String) -> Void) {
+        let panel = NSOpenPanel()
+        panel.title = "Choose an app for Focus"
+        panel.prompt = "Choose App"
+        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        let choose: (NSApplication.ModalResponse) -> Void = { response in
+            guard response == .OK, let url = panel.url, let id = Bundle(url: url)?.bundleIdentifier else { return }
+            completion(id, InstalledApps.displayName(fromFinderName: FileManager.default.displayName(atPath: url.path)))
+        }
+        if let window = NSApp.keyWindow { panel.beginSheetModal(for: window, completionHandler: choose) }
+        else { panel.begin(completionHandler: choose) }
+    }
+}

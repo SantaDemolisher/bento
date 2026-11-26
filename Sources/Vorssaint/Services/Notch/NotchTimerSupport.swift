@@ -97,6 +97,8 @@ enum NotchPomodoroOption: CaseIterable, Identifiable {
 /// deadline, or the instant a stopwatch read zero. UI refreshes and delayed
 /// callbacks never subtract ticks, so sleep and busy frames cannot drift.
 struct NotchTimerSession: Equatable {
+    private(set) var isFocusOwned = false
+    private(set) var isFocusLocked = false
     private(set) var mode: NotchTimerMode = .timer
     private(set) var phase: NotchTimerPhase = .timer
     private(set) var duration: TimeInterval = 300
@@ -124,15 +126,18 @@ struct NotchTimerSession: Equatable {
     }
 
     mutating func start(mode: NotchTimerMode, minutes: Int, now: TimeInterval,
-                        configuration: NotchPomodoroConfiguration = NotchPomodoroConfiguration()) {
+                        configuration: NotchPomodoroConfiguration = NotchPomodoroConfiguration(),
+                        focusOwned: Bool = false, lockedSeconds: TimeInterval? = nil) {
         guard !hasSession, now.isFinite else { return }
         self.mode = mode
+        isFocusOwned = focusOwned
+        isFocusLocked = lockedSeconds != nil
         self.configuration = configuration
         completedFocuses = 0
         switch mode {
         case .timer:
-            phase = .timer
-            duration = Double(NotchTimerSupport.timerMinutes(minutes)) * 60
+            phase = focusOwned ? .focus : .timer
+            duration = lockedSeconds ?? Double(NotchTimerSupport.timerMinutes(minutes)) * 60
             anchor = now + duration
         case .pomodoro:
             phase = .focus

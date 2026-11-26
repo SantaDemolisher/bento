@@ -71,7 +71,7 @@ final class FanControlService: ObservableObject {
     }
 
     private static var helperVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "BentoFanControlHelperVersion") as? String
+        Bundle.main.object(forInfoDictionaryKey: "VorssaintFanControlHelperVersion") as? String
             ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
             ?? AppInfo.version
     }
@@ -88,7 +88,9 @@ final class FanControlService: ObservableObject {
 
     static func recoverIfNeeded() {
         if UserDefaults.standard.bool(forKey: DefaultsKey.fanControlUnregisterPending) {
-            if !AppFeature.fanControl.isAvailable {
+            if UserDefaults.standard.bool(forKey: DefaultsKey.focusRequestsHelper) {
+                UserDefaults.standard.removeObject(forKey: DefaultsKey.fanControlUnregisterPending)
+            } else if !AppFeature.fanControl.isAvailable {
                 shared.checkingUnregister = true
                 if UserDefaults.standard.bool(forKey: DefaultsKey.fanControlRecoveryNeeded), shared.interruptedStop == nil {
                     shared.observeFailedHandoff(nil)
@@ -478,8 +480,19 @@ final class FanControlService: ObservableObject {
             semaphore.signal()
         }
         _ = semaphore.wait(timeout: .now() + 20)
-        connection.invalidate()
-        guard resultLock.withLock({ restored }) else { return false }
+        guard resultLock.withLock({ restored }) else { connection.invalidate(); return false }
+        if UserDefaults.standard.bool(forKey: DefaultsKey.focusRequestsHelper) {
+            // An active Focus lease refuses the shared helper reservation.
+            let reservation = DispatchSemaphore(value: 0)
+            var reserved = false
+            proxy.prepareForUnregister { data in
+                resultLock.withLock { reserved = FanControlIPC.decode(data)?.succeeded == true }
+                reservation.signal()
+            }
+            _ = reservation.wait(timeout: .now() + 3)
+            guard resultLock.withLock({ reserved }) else { connection.invalidate(); return false }
+        }
+        defer { connection.invalidate() }
         return unregisterForRemoval(service)
     }
 
@@ -923,6 +936,16 @@ final class FanControlService: ObservableObject {
     }
 
     private func restoreThenUnregister() {
+        if UserDefaults.standard.bool(forKey: DefaultsKey.focusRequestsHelper) {
+            UserDefaults.standard.removeObject(forKey: DefaultsKey.fanControlUnregisterPending)
+            if checkingUnregister { cancelUnregisterCheck() }
+            if hadActiveControl || requestInFlight == .apply {
+                restoreAutomatic(supersedingCurrentRequest: true)
+            } else {
+                stopIdleWorkIfPossible()
+            }
+            return
+        }
         UserDefaults.standard.set(true, forKey: DefaultsKey.fanControlUnregisterPending)
         guard requestInFlight != .replaceRegistration else { return }
         refreshAccessState()

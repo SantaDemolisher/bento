@@ -5,7 +5,7 @@ import SwiftUI
 
 struct NotchTimerView: View {
     let size: CGSize
-    @ObservedObject private var service = NotchTimerService.shared
+    @ObservedObject var service = NotchTimerService.shared
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchTimerMode) private var mode: NotchTimerMode = .timer
     @AppStorage(DefaultsKey.notchPomodoroFocusMinutes) private var focusMinutes = 25
@@ -41,7 +41,10 @@ struct NotchTimerView: View {
                 }
             }
         } trailing: {
-            if service.session.hasSession {
+            if service.session.isFocusLocked, !service.session.completed {
+                Image(systemName: "lock.shield").foregroundStyle(.orange)
+                    .accessibilityLabel("Hard lock")
+            } else if service.session.hasSession {
                 NotchIconButton(symbol: "xmark",
                                 title: service.session.completed ? l10n.s.supportIntroDoneButton : l10n.s.mediaCancel,
                                 action: service.cancel)
@@ -185,13 +188,16 @@ struct NotchTimerView: View {
     /// the top row.
     private var activeTimer: some View {
         HStack(spacing: 16) {
-            if !service.session.completed {
+            if !service.session.completed, !service.session.isFocusLocked {
                 roundButton(symbol: service.session.isPaused ? "play.fill" : "pause.fill",
                             title: service.session.isPaused ? text.resume : l10n.s.actionPause,
                             action: service.pauseOrResume)
             } else if service.session.canStartNext {
                 roundButton(symbol: "play.fill", title: text.start + " " + text.phase(service.session.nextPhase),
                             action: service.startNext)
+            }
+            if service.session.isFocusOwned, AppFeature.focus.isAvailable {
+                FocusNotchContext(service: .shared)
             }
             Spacer(minLength: 0)
             if service.session.isRunning {
@@ -341,5 +347,38 @@ struct NotchTimerView: View {
         .buttonStyle(NotchButtonStyle(cornerRadius: 26))
         .accessibilityLabel(title)
         .help(title)
+    }
+}
+
+
+struct FocusNotchContext: View {
+    @ObservedObject var service: FocusService
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if !service.configuration.intention.isEmpty {
+                Text(service.configuration.intention)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+            }
+            if service.configuration.showsAgenda {
+                FocusNotchAgenda(agenda: service.agenda)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct FocusNotchAgenda: View {
+    @ObservedObject var agenda: FocusAgenda
+
+    var body: some View {
+        if let event = agenda.events.first(where: { !$0.allDay && $0.end > Date() }) {
+            Label(event.title, systemImage: "calendar")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
     }
 }

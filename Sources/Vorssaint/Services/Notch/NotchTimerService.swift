@@ -23,7 +23,7 @@ final class NotchTimerService: ObservableObject {
     }
 
     func syncWithPreferences() {
-        guard NotchTimerSupport.isEnabled() else { stop(); return }
+        guard NotchTimerSupport.isEnabled() || session.isFocusOwned else { stop(); return }
         suspended = false
         finishIfDue()
         if session.completed { alert.start(enabled: NotchTimerSupport.isSoundEnabled()) }
@@ -39,8 +39,29 @@ final class NotchTimerService: ObservableObject {
         NotchService.shared.reactMascot(.ready)
     }
 
+    @discardableResult
+    func startFocus(pomodoro: Bool, minutes: Int, lockedSeconds: TimeInterval? = nil) -> Bool {
+        finishIfDue()
+        guard !session.hasSession || (session.isFocusOwned && session.completed && !session.canStartNext),
+              lockedSeconds.map({ $0.isFinite && $0 > 0 }) ?? true else { return false }
+        if session.completed { cancel() }
+        alert.stop()
+        suspended = false
+        let saved = NotchPomodoroConfiguration.load()
+        let configuration = NotchPomodoroConfiguration(
+            focusMinutes: minutes, shortBreakMinutes: saved.shortBreakMinutes,
+            longBreakMinutes: saved.longBreakMinutes, longBreakInterval: saved.longBreakInterval,
+            totalSessions: saved.totalSessions
+        )
+        session.start(mode: pomodoro ? .pomodoro : .timer, minutes: minutes, now: now,
+                      configuration: configuration, focusOwned: true, lockedSeconds: lockedSeconds)
+        scheduleCompletion()
+        return true
+    }
+
     func pauseOrResume() {
-        guard !suspended, NotchTimerSupport.isEnabled() else { return }
+        guard !session.isFocusLocked, !suspended,
+              NotchTimerSupport.isEnabled() || session.isFocusOwned else { return }
         finishIfDue()
         if session.isRunning { session.pause(at: now) }
         else if session.isPaused { session.resume(at: now) }
@@ -48,7 +69,7 @@ final class NotchTimerService: ObservableObject {
     }
 
     func startNext() {
-        guard !suspended, NotchTimerSupport.isEnabled() else { return }
+        guard !suspended, NotchTimerSupport.isEnabled() || session.isFocusOwned else { return }
         guard session.canStartNext else { return }
         alert.stop()
         session.startNext(at: now)
@@ -57,6 +78,7 @@ final class NotchTimerService: ObservableObject {
     }
 
     func cancel() {
+        guard !session.isFocusLocked || session.completed else { return }
         alert.stop()
         completionTask?.cancel(); completionTask = nil
         countdownTask?.cancel(); countdownTask = nil
@@ -65,6 +87,7 @@ final class NotchTimerService: ObservableObject {
     }
 
     func suspend() {
+        guard !session.isFocusOwned else { return }
         suspended = true
         alert.suspend()
         completionTask?.cancel(); completionTask = nil
@@ -72,7 +95,11 @@ final class NotchTimerService: ObservableObject {
         NotchService.shared.endMascotCountdown(retreating: false)
     }
 
-    func stop() { suspend(); cancel() }
+    func stop() {
+        guard !session.isFocusOwned else { return }
+        suspend()
+        cancel()
+    }
 
     private func finishIfDue() {
         guard session.finishIfDue(at: now) else { return }
@@ -97,7 +124,8 @@ final class NotchTimerService: ObservableObject {
         completionTask = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .seconds(remaining), clock: .continuous) }
             catch { return }
-            guard let self, !Task.isCancelled, !self.suspended, NotchTimerSupport.isEnabled() else { return }
+            guard let self, !Task.isCancelled, !self.suspended,
+                  self.session.isFocusOwned || NotchTimerSupport.isEnabled() else { return }
             self.completionTask = nil
             self.finishIfDue()
         }

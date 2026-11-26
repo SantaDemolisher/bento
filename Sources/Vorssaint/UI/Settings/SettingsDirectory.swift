@@ -551,6 +551,8 @@ enum SettingsDirectory {
                                       keywords: ["port", "ports", "listening", "socket", "PID", "kill port"]),
             ]),
             (categories.utilities, [
+                SettingsDirectoryItem(page: .focus, title: "Focus", icon: AppFeature.focus.symbolName,
+                                      keywords: ["pomodoro", "screen time", "block websites", "agenda", "intention"]),
                 SettingsDirectoryItem(page: .notch,
                                       title: notch.title,
                                       icon: "macbook",

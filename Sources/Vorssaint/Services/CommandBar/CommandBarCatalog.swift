@@ -352,6 +352,23 @@ enum CommandBarCatalog {
             Permissions.shared.accessibility ? nil : .needsPermission
         }
 
+        if AppFeature.focus.isAvailable {
+            entries.append(contentsOf: [
+                CommandBarEntry(id: "focus.start", title: "Start Focus", subtitle: "Focus",
+                                keywords: "timer intention study", icon: .symbol("scope"),
+                                run: { _ in FocusService.shared.start(pomodoro: false) }),
+                CommandBarEntry(id: "focus.pomodoro", title: "Start Pomodoro", subtitle: "Focus",
+                                keywords: "timer study break", icon: .symbol("timer"),
+                                run: { _ in FocusService.shared.start(pomodoro: true) }),
+                CommandBarEntry(id: "focus.usage", title: "Show Screen Time", subtitle: "Focus",
+                                keywords: "usage history website app report", icon: .symbol("chart.bar.xaxis"),
+                                run: { _ in FocusSettings.open(.screenTime) }),
+                CommandBarEntry(id: "focus.rules", title: "Manage Block Rules", subtitle: "Focus",
+                                keywords: "blocklist hard lock limit distractions", icon: .symbol("shield.lefthalf.filled"),
+                                run: { _ in FocusSettings.open(.rules) }),
+            ])
+        }
+
         // Screen tools first: the beat lets the bar leave before capture.
         if AppFeature.screenshot.isAvailable {
             let screenshot = FeatureStrings.screenshot(language)
