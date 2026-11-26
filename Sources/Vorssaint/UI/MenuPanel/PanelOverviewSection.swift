@@ -223,7 +223,7 @@ struct PanelOverviewRows: View {
         case (nil, nil):
             break
         }
-        return PanelOverviewRow(id: "today", section: .today, symbol: "calendar", tint: .red,
+        return PanelOverviewRow(id: "today", section: .today, symbol: "calendar", tint: PanelSectionID.today.accent,
                                 label: date, value: value, secondary: secondary, accessory: accessory)
     }
 
@@ -241,7 +241,7 @@ struct PanelOverviewRows: View {
             : percent > 87 ? "battery.100percent" : percent > 62 ? "battery.75percent"
             : percent > 37 ? "battery.50percent" : percent > 12 ? "battery.25percent" : "battery.0percent"
         return PanelOverviewRow(id: "battery", section: .power, symbol: symbol,
-                                tint: percent <= 20 && !reading.externalConnected ? .red : .green,
+                                tint: percent <= 20 && !reading.externalConnected ? .red : PanelSectionID.power.accent,
                                 label: "Battery", value: value)
     }
 
@@ -258,7 +258,7 @@ struct PanelOverviewRows: View {
             return nil
         }
         let symbol = WiFiSignalSupport.symbol(for: state)
-        return PanelOverviewRow(id: "wifi", section: .wifi, symbol: symbol.name, tint: .blue,
+        return PanelOverviewRow(id: "wifi", section: .wifi, symbol: symbol.name, tint: PanelSectionID.wifi.accent,
                                 label: "Wi-Fi", value: PanelOverviewSupport.wifiLine(state: state, ssid: ssid),
                                 secondary: state == .disconnected || state == .off, symbolValue: symbol.value)
     }
@@ -272,7 +272,7 @@ struct PanelOverviewRows: View {
         }
         let value = !powered ? "Bluetooth off"
             : PanelOverviewSupport.bluetoothLine(connected) ?? "No devices connected"
-        return PanelOverviewRow(id: "bluetooth", section: .bluetooth, symbol: "wave.3.right", tint: .blue,
+        return PanelOverviewRow(id: "bluetooth", section: .bluetooth, symbol: "wave.3.right", tint: PanelSectionID.bluetooth.accent,
                                 label: "Bluetooth", value: value, secondary: connected.isEmpty || !powered)
     }
 
@@ -284,13 +284,13 @@ struct PanelOverviewRows: View {
                                                       muted: mixer.systemOutputMuted) {
             let muted = mixer.systemOutputMuted == true
             let symbol = muted ? "speaker.slash.fill" : device?.isHeadphones == true ? "headphones" : "speaker.wave.2.fill"
-            rows.append(PanelOverviewRow(id: "sound", section: .mixer, symbol: symbol, tint: .pink,
+            rows.append(PanelOverviewRow(id: "sound", section: .mixer, symbol: symbol, tint: PanelSectionID.mixer.accent,
                                          label: "Sound", value: value))
         }
         if let playback = music.playback,
            let value = PanelOverviewSupport.nowPlayingLine(title: playback.track.title, artist: playback.track.artist) {
             rows.append(PanelOverviewRow(id: "nowPlaying", section: .mixer,
-                                         symbol: playback.isPlaying ? "play.fill" : "pause.fill", tint: .pink,
+                                         symbol: playback.isPlaying ? "play.fill" : "pause.fill", tint: PanelSectionID.mixer.accent,
                                          label: playback.isPlaying ? "Playing" : "Paused", value: value,
                                          secondary: !playback.isPlaying))
         }
@@ -310,7 +310,7 @@ struct PanelOverviewRows: View {
             }
         }
         let value = PanelOverviewSupport.focusLine(sessionText: state, intention: focus.configuration.intention)
-        return PanelOverviewRow(id: "focus", section: .focus, symbol: AppFeature.focus.symbolName, tint: .indigo,
+        return PanelOverviewRow(id: "focus", section: .focus, symbol: AppFeature.focus.symbolName, tint: PanelSectionID.focus.accent,
                                 label: "Focus", value: value, secondary: state == nil)
     }
 
@@ -319,7 +319,7 @@ struct PanelOverviewRows: View {
         let value = PanelOverviewSupport.keepAwakeLine(active: keepAwake.isActive, until: keepAwake.endDate, now: now)
         return PanelOverviewRow(id: "keepAwake", section: .keepAwake,
                                 symbol: keepAwake.isActive ? "cup.and.saucer.fill" : "moon.zzz.fill",
-                                tint: keepAwake.isActive ? .orange : .gray,
+                                tint: keepAwake.isActive ? PanelSectionID.keepAwake.accent : .gray,
                                 label: "Keep Awake", value: value, secondary: !keepAwake.isActive)
     }
 
@@ -360,6 +360,30 @@ struct PanelOverviewRows: View {
 
 /// Bento: refine — the panel's size. 392 pt (368 of content) leaves room for
 /// labeled tabs four to a row; every section fills the content width.
+/// Bento: refine — one accent per area, shared by the Overview's icon
+/// chips and the navigation, so each area reads at a glance.
+extension PanelSectionID {
+    var accent: Color {
+        switch self {
+        case .overview: return .teal
+        case .today: return .orange
+        case .focus: return .purple
+        case .keepAwake: return .orange
+        case .power: return .green
+        case .wifi: return .blue
+        case .bluetooth: return .indigo
+        case .mixer: return .pink
+        case .brightness: return .yellow
+        case .system: return .cyan
+        case .network: return .teal
+        case .disk: return .gray
+        case .fanControl: return .mint
+        case .home: return .orange
+        case .utilities, .controls, .toggles, .wallpaper: return .secondary
+        }
+    }
+}
+
 enum PanelMetrics {
     static let contentWidth: CGFloat = 368
     static let panelWidth: CGFloat = contentWidth + 24

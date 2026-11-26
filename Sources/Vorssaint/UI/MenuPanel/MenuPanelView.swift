@@ -475,6 +475,7 @@ struct MenuPanelView: View {
             HStack(spacing: 4) {
                 Image(systemName: id.symbolName)
                     .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(isActive || notchSize != nil ? AnyShapeStyle(.foreground) : AnyShapeStyle(id.accent))
                     .frame(width: 14)
                 Text(id.navigationTitle)
                     .font(.system(size: 11, weight: isActive ? .semibold : .medium))
@@ -486,6 +487,7 @@ struct MenuPanelView: View {
             .frame(height: PanelMetrics.tabHeight)
             .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
+        .animation(.easeOut(duration: 0.15), value: isActive)
         .buttonStyle(.plain)
         .focused($focusedSection, equals: id)
         .foregroundStyle(isActive ? (notchSize != nil ? Color.white : Color.accentColor) : Color.primary.opacity(0.78))

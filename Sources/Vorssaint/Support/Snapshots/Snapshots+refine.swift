@@ -36,7 +36,7 @@ enum RefineSnapshotFixtures {
 
     static var rows: [PanelOverviewRow] {
         [
-            PanelOverviewRow(id: "today", section: .today, symbol: "calendar", tint: .red, label: "Thu 26",
+            PanelOverviewRow(id: "today", section: .today, symbol: "calendar", tint: .orange, label: "Thu 26",
                              value: "in 12 min · Design review",
                              accessory: .meetingAndWeather(meeting, service: "Google Meet", code: 2, isDay: true,
                                                            temperature: "54°")),
@@ -44,13 +44,13 @@ enum RefineSnapshotFixtures {
                              label: "Battery", value: "82% · 3:05 left"),
             PanelOverviewRow(id: "wifi", section: .wifi, symbol: "wifi", tint: .blue, label: "Wi-Fi",
                              value: "Mitra-5G · Strong", symbolValue: 1),
-            PanelOverviewRow(id: "bluetooth", section: .bluetooth, symbol: "wave.3.right", tint: .blue,
+            PanelOverviewRow(id: "bluetooth", section: .bluetooth, symbol: "wave.3.right", tint: .indigo,
                              label: "Bluetooth", value: "AirPods Pro 80% · MX Master 3S 55%"),
             PanelOverviewRow(id: "sound", section: .mixer, symbol: "headphones", tint: .pink, label: "Sound",
                              value: "AirPods Pro · 45%"),
             PanelOverviewRow(id: "nowPlaying", section: .mixer, symbol: "play.fill", tint: .pink, label: "Playing",
                              value: "Weightless — Marconi Union"),
-            PanelOverviewRow(id: "focus", section: .focus, symbol: AppFeature.focus.symbolName, tint: .indigo,
+            PanelOverviewRow(id: "focus", section: .focus, symbol: AppFeature.focus.symbolName, tint: .purple,
                              label: "Focus", value: "Focusing · 18:32 · Finish the essay draft"),
             PanelOverviewRow(id: "keepAwake", section: .keepAwake, symbol: "cup.and.saucer.fill", tint: .orange,
                              label: "Keep Awake", value: "On until 5:30 PM"),
@@ -59,16 +59,16 @@ enum RefineSnapshotFixtures {
 
     static var quietRows: [PanelOverviewRow] {
         [
-            PanelOverviewRow(id: "today", section: .today, symbol: "calendar", tint: .red, label: "Thu 26",
+            PanelOverviewRow(id: "today", section: .today, symbol: "calendar", tint: .orange, label: "Thu 26",
                              value: "No more events today", secondary: true,
                              accessory: .weather(code: 61, isDay: false, temperature: "41°")),
             PanelOverviewRow(id: "battery", section: .power, symbol: "battery.100percent.bolt", tint: .green,
                              label: "Battery", value: "80% · Held at 80% limit"),
             PanelOverviewRow(id: "wifi", section: .wifi, symbol: "wifi.exclamationmark", tint: .blue,
                              label: "Wi-Fi", value: "Not connected", secondary: true),
-            PanelOverviewRow(id: "bluetooth", section: .bluetooth, symbol: "wave.3.right", tint: .blue,
+            PanelOverviewRow(id: "bluetooth", section: .bluetooth, symbol: "wave.3.right", tint: .indigo,
                              label: "Bluetooth", value: "No devices connected", secondary: true),
-            PanelOverviewRow(id: "focus", section: .focus, symbol: AppFeature.focus.symbolName, tint: .indigo,
+            PanelOverviewRow(id: "focus", section: .focus, symbol: AppFeature.focus.symbolName, tint: .purple,
                              label: "Focus", value: "Not focusing", secondary: true),
             PanelOverviewRow(id: "keepAwake", section: .keepAwake, symbol: "moon.zzz.fill", tint: .gray,
                              label: "Keep Awake", value: "Off", secondary: true),
