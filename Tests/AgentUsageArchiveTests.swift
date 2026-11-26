@@ -359,7 +359,7 @@ enum AgentUsageArchiveTests {
               "cursorUnmeteredMinutes", "cursorUnmeteredModelMinutes", "cursorUndatedResponseThrough",
               "cursorUnmeteredResponses", "cursorEarliestUnmeteredResponse",
               "parentSession", "openCodeSessions", "runningCommands",
-              "claudeToolMessage", "claudeToolIDs", "codexPendingToolCalls"])
+              "claudeToolMessage", "claudeToolIDs"])
         ]
         for layout in layouts {
             suite.expect(layout.stored == layout.written,

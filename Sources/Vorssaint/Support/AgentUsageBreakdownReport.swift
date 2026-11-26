@@ -41,7 +41,7 @@ enum AgentUsageBreakdownReport {
             let usage = snapshot.usage(period)
             for provider in [AgentProvider.claude, .codex] {
                 let b = AgentUsageBreakdown.forProvider(provider, in: usage)
-                guard b.requests > 0 else { continue }
+                guard b.requests > 0 || b.toolCalls > 0 else { continue }
                 print("\n[\(period.rawValue)] \(provider.displayName)")
                 for part in b.parts {
                     let cost = part.cost.map { String(format: "$%.2f", locale: posix, $0) } ?? "—"

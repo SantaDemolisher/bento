@@ -414,7 +414,7 @@ struct AgentUsageDashboardView: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize().controlSize(.small)
             }
-            if breakdown.requests == 0 {
+            if breakdown.requests == 0 && breakdown.toolCalls == 0 {
                 Text(snapshot.loaded ? "No \(provider.displayName) usage recorded in this period." : "Reading local usage logs…")
                     .font(.caption).foregroundStyle(.secondary)
             } else {

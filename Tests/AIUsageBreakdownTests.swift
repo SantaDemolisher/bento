@@ -84,29 +84,51 @@ enum AIUsageBreakdownTests {
     }
 
     private static func codexToolCalls(_ suite: TestSuite) {
-        let now = ISO8601DateFormatter().date(from: "2026-11-26T18:00:00Z")!
-        let lines = [
-            #"{"timestamp":"2026-11-26T15:00:00.000Z","type":"session_meta","payload":{"id":"t1","cwd":"/Users/me/app"}}"#,
-            #"{"timestamp":"2026-11-26T15:00:00.100Z","type":"turn_context","payload":{"model":"gpt-6-sol","cwd":"/Users/me/app"}}"#,
-            #"{"timestamp":"2026-11-26T15:00:01.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{}","call_id":"c1"}}"#,
-            #"{"timestamp":"2026-11-26T15:00:01.100Z","type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","input":"","call_id":"c2"}}"#,
-            #"{"timestamp":"2026-11-26T15:00:01.200Z","type":"response_item","payload":{"type":"function_call_output","call_id":"c1","output":"type\":\"function_call"}}"#,
-            #"{"timestamp":"2026-11-26T15:00:02.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":1000,"cached_input_tokens":800,"output_tokens":50,"reasoning_output_tokens":20},"last_token_usage":{"input_tokens":1000,"cached_input_tokens":800,"output_tokens":50,"reasoning_output_tokens":20}}}}"#,
-            #"{"timestamp":"2026-11-26T15:00:03.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":2500,"cached_input_tokens":1800,"output_tokens":90,"reasoning_output_tokens":20},"last_token_usage":{"input_tokens":1500,"cached_input_tokens":1000,"output_tokens":40,"reasoning_output_tokens":0}}}}"#,
-        ]
+        let now = AgentTimestamp.parse("2026-11-26T18:00:00Z")!
+        func event(_ time: String, _ body: String) -> Data {
+            line(#"{"timestamp":"2026-11-26T15:00:\#(time)Z","type":\#(body)}"#)
+        }
+        let metadata = event("00.000", #""session_meta","payload":{"id":"t1","cwd":"/Users/me/app"}"#)
+        let context = event("00.100", #""turn_context","payload":{"model":"gpt-6-sol","cwd":"/Users/me/app"}"#)
+        let start = event("00.200", #""event_msg","payload":{"type":"task_started"}"#)
+        let firstCall = event("01.000", #""response_item","payload":{"type":"function_call","name":"shell","arguments":"{}","call_id":"c1"}"#)
+        let output = event("01.100", #""response_item","payload":{"type":"function_call_output","call_id":"c1","output":"private"}"#)
+        let totals = event("02.000", #""event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":1000,"cached_input_tokens":800,"output_tokens":50,"reasoning_output_tokens":20}}}"#)
+        let lastCall = event("03.000", #""response_item","payload":{"type":"custom_tool_call","name":"apply_patch","input":"","call_id":"c2"}"#)
+        let end = event("03.100", #""event_msg","payload":{"type":"task_complete"}"#)
+        let nextStart = event("04.000", #""event_msg","payload":{"type":"task_started"}"#)
+        let nextUsage = event("05.000", #""token_usage_record","payload":{"response_id":"next","usage":{"input_tokens":1500,"cached_input_tokens":1000,"output_tokens":40}}"#)
+
+        let store = AgentUsageStore()
         var state = AgentLogState()
-        var entries: [AgentLogEntry] = []
-        for text in lines { entries += AgentLogParser.parseCodex(line(text), state: &state, now: now) }
-        let calls = entries.compactMap { entry -> Int? in
-            if case .usage(_, let record, _) = entry { return record.tokens.toolCalls }
-            return nil
+        func apply(_ lines: [Data], file: String, state: inout AgentLogState) {
+            let entries = lines.flatMap { AgentLogParser.parseCodex($0, state: &state, now: now) }
+            store.apply(entries, file: file, provider: .codex, tracksTurns: true, modified: now, now: now)
         }
-        suite.expect(calls == [2, 0], "Codex calls go to the usage reading after them, outputs are not calls: \(calls)")
-        let reasoning = entries.compactMap { entry -> Int? in
-            if case .usage(_, let record, _) = entry { return record.tokens.reasoning }
-            return nil
-        }
-        suite.expect(reasoning == [20, 0], "Codex reasoning tokens are kept: \(reasoning)")
+        apply([metadata, context, start, firstCall, output, totals, firstCall, lastCall], file: "a", state: &state)
+        suite.expect(store.turns["a"]?.tokens.toolCalls == 2,
+                     "both calls belong to the original turn, even after its last token reading")
+        apply([end, nextStart, nextUsage], file: "a", state: &state)
+        suite.expect(store.turns["a"]?.tokens.toolCalls == 0, "a call never rolls into the next turn")
+        let search = event("06.000", #""response_item","payload":{"type":"web_search_call","id":"search1"}"#)
+        apply([search], file: "a", state: &state)
+        suite.expect(store.turns["a"]?.tokens.toolCalls == 1, "provider tools can identify a call by item ID")
+
+        var copied = AgentLogState()
+        let copiedUsage = event("02.000", #""token_usage_record","payload":{"response_id":"copy","usage":{"input_tokens":1000,"output_tokens":50}}"#)
+        apply([metadata, context, start, firstCall, copiedUsage, lastCall, end], file: "b", state: &copied)
+        let contents = AgentUsageArchive.Contents(providers: [.codex], store: store.saved, cursors: [])
+        let decoded = AgentUsageArchive.decode(AgentUsageArchive.encode(contents, build: "t"), build: "t")
+        suite.expect(decoded == contents, "the archive round-trips stable Codex call identities")
+        let loaded = AgentUsageStore(saved: decoded?.store ?? .init())
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let snapshot = loaded.snapshot(plans: [:], providers: [.codex], now: now, calendar: calendar)
+        let b = AgentUsageBreakdown.forProvider(.codex, in: snapshot.usage(.today))
+        suite.expect(b.toolCalls == 3 && b.requests == 3 && b.reasoning == 20,
+                     "copies with different usage keys deduplicate calls without adding requests or tokens")
+        suite.expect(store.saved.records.first { $0.key == "codex-tool:c2" }?.sources == ["a", "b"],
+                     "both logs refer to the same tool call in the saved store")
     }
 
     private static func costSplit(_ suite: TestSuite) {
@@ -174,7 +196,6 @@ enum AIUsageBreakdownTests {
         store.apply(entries, file: "c.jsonl", provider: .claude, tracksTurns: true, modified: now, now: now)
         let cursor = AgentLogCursor(path: "/tmp/c.jsonl", provider: .claude)
         cursor.state = state
-        state.codexPendingToolCalls = 0
         let contents = AgentUsageArchive.Contents(providers: [.claude], store: store.saved, cursors: [cursor.saved])
         let decoded = AgentUsageArchive.decode(AgentUsageArchive.encode(contents, build: "t"), build: "t")
         suite.expect(decoded?.store.records.first?.record.tokens.toolCalls == 1, "the archive keeps tool calls")

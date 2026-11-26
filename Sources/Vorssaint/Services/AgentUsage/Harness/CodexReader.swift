@@ -14,12 +14,9 @@ struct CodexReader: AgentHarnessReader {
         switch kind.name {
         case "token_usage_record", "turn_context", "session_meta": break
         case "response_item":
-            // Bento: aiusage — a call the model asked for; the usage reading
-            // that follows the response carries it.
-            if let item = AgentLogParser.firstType(line, from: kind.end), Self.toolCallItems.contains(item.name) {
-                state.codexPendingToolCalls += 1
+            guard let item = AgentLogParser.firstType(line, from: kind.end), Self.toolCallItems.contains(item.name) else {
+                return []
             }
-            return []
         case "event_msg":
             guard let event = AgentLogParser.firstType(line, from: kind.end), AgentLogParser.codexEvents.contains(event.name) else { return [] }
         default: return []
@@ -27,6 +24,8 @@ struct CodexReader: AgentHarnessReader {
         guard let json = AgentLogParser.object(line), let payload = json["payload"] as? [String: Any] else { return [] }
         let eventDate = AgentLogParser.timestamp(json["timestamp"])
         switch json["type"] as? String {
+        case "response_item":
+            return toolCall(payload, date: eventDate ?? now, state: state)
         case "session_meta":
             // History copied from another thread repeats that thread's
             // metadata; only the first line describes this log's own thread.
@@ -60,7 +59,7 @@ struct CodexReader: AgentHarnessReader {
             let date = eventDate ?? now
             let key = response.isEmpty ? "codex:\(state.session):\(date.timeIntervalSince1970)" : "codex:\(response)"
             return [codexUsage(AgentLogParser.codexTokens(usage), key: key, date: date, hasEventTimestamp: eventDate != nil,
-                               responseTier: payload["service_tier"] as? String, state: &state)]
+                               responseTier: payload["service_tier"] as? String, state: state)]
         case "event_msg":
             return codexEvent(payload, eventDate: eventDate, now: now, state: &state)
         default:
@@ -101,7 +100,7 @@ struct CodexReader: AgentHarnessReader {
                     }
                     let key = "codex:\(state.codexTotalsSession):total:\(total.total)"
                     entries.append(codexUsage(delta, key: key, date: date, hasEventTimestamp: eventDate != nil,
-                                              responseTier: payload["service_tier"] as? String, state: &state))
+                                              responseTier: payload["service_tier"] as? String, state: state))
                 }
                 state.lastTotal = total
             }
@@ -130,11 +129,22 @@ struct CodexReader: AgentHarnessReader {
         "function_call", "custom_tool_call", "local_shell_call", "web_search_call", "tool_search_call",
     ]
 
+    /// Calls are recorded with their own identity and time. A turn can close
+    /// before the log reports more tokens, and copies may use different usage keys.
+    private func toolCall(_ payload: [String: Any], date: Date, state: AgentLogState) -> [AgentLogEntry] {
+        let callID = payload["call_id"] as? String ?? ""
+        let id = callID.isEmpty ? (payload["id"] as? String ?? "") : callID
+        guard !id.isEmpty, id.utf8.count <= 256 else { return [] }
+        let tokens = AgentTokens(toolCalls: 1)
+        let session = state.codexTotalsSession.isEmpty ? state.session : state.codexTotalsSession
+        let record = AgentUsageRecord(provider: .codex, date: date, model: state.model, project: state.project,
+                                      session: session, requests: 0, tokens: tokens, cost: 0, savings: 0)
+        return [.usage(key: "codex-tool:\(id)", record: record,
+                       billable: AgentBillable(tokens: tokens, isAggregate: true))]
+    }
+
     private func codexUsage(_ tokens: AgentTokens, key: String, date: Date, hasEventTimestamp: Bool,
-                            responseTier: String?, state: inout AgentLogState) -> AgentLogEntry {
-        var tokens = tokens
-        tokens.toolCalls = state.codexPendingToolCalls
-        state.codexPendingToolCalls = 0
+                            responseTier: String?, state: AgentLogState) -> AgentLogEntry {
         let tier = responseTier.map(AgentLogParser.serviceTier) ?? state.serviceTier
         let billable = AgentBillable(tokens: tokens, serviceTier: tier ?? .standard, hasEventTimestamp: hasEventTimestamp,
                                      assumesStandardTier: tier == nil)

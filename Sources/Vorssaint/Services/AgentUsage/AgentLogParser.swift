@@ -5,10 +5,8 @@ import Darwin
 import Foundation
 
 /// What one log line says, reduced to the few facts the island keeps. Only
-/// usage counters, model names, times and folder names leave a line, besides
-/// the identifiers of Claude's shell commands still running, held in memory
-/// only; prompts, replies and tool output are never decoded into anything
-/// that is stored.
+/// Usage counters, identifiers, model names, times and folder names leave
+/// a line. Prompts, replies and tool output are never kept.
 enum AgentLogEntry: Equatable {
     /// `key` identifies the response across duplicate lines and files.
     case usage(key: String, record: AgentUsageRecord, billable: AgentBillable)
@@ -93,14 +91,11 @@ struct AgentLogState: Equatable {
     /// Claude's shell commands still waiting for their result, by tool call.
     /// They run on the Mac, so the turn goes on without the network.
     var runningCommands: Set<String> = []
-    // Bento: aiusage — tool calls. Claude logs one content block per line,
-    // so the calls a reply makes are gathered across its lines by call
-    // identifier; Codex logs its calls ahead of the usage they belong to.
+    // Claude logs one content block per line, so calls are gathered across
+    // the lines of a reply by call identifier.
     /// The Claude reply whose tool calls `claudeToolIDs` holds.
     var claudeToolMessage = ""
     var claudeToolIDs: [String] = []
-    /// Codex tool calls logged since the last usage reading.
-    var codexPendingToolCalls = 0
 
     mutating func setUnmeteredResponse(_ response: CursorUnmeteredResponse?, id: String) {
         let previous = cursorUnmeteredResponses[id]
