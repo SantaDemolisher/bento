@@ -186,7 +186,12 @@ enum FanControlResumeContract {
         var applied: [FanControlConfiguration] = []
         var onResume: ((FanControlConfiguration) -> Void)?
         var events: [String] = []
+        // Bento: livefix
+        var helperAnswered = false
+        var telemetryProbes = 0
+        func refreshLocalTelemetry() { telemetryProbes += 1 }
         func send(_ operation: (StatusProxy, @escaping () -> Void) -> Void,
+                  timeout: TimeInterval? = nil,
                   completion: @escaping (FanControlResponse?) -> Void) {
             operation(proxy) { completion(self.controller?.statusResponse() ?? self.statusResponse) }
         }

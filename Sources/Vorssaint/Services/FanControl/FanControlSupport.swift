@@ -231,6 +231,19 @@ struct FanControlResponse: Codable, Equatable, Sendable {
 }
 
 enum FanControlPolicy {
+    /// Bento: livefix — a status, heartbeat or apply reply that has not come
+    /// back by then is treated as lost. Without a limit one unanswered
+    /// request kept every later status read from being sent, and the panel
+    /// sat on its header with no fans, sensors or controls.
+    static let requestTimeout: TimeInterval = 6
+
+    /// Bento: livefix — until the helper has answered on this connection the
+    /// panel shows the app's own read-only SMC telemetry (fan RPM and
+    /// temperatures need no privileges). A helper reading always wins.
+    static func localTelemetryMayFill(accessEnabled: Bool, helperAnswered: Bool) -> Bool {
+        !accessEnabled || !helperAnswered
+    }
+
     /// Retained only for the legacy XPC entry point used by older app builds.
     static let coolingDuration: TimeInterval = 15 * 60
     static let heartbeatLimit: TimeInterval = 7

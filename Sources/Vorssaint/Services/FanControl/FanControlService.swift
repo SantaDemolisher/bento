@@ -54,6 +54,9 @@ final class FanControlService: ObservableObject {
         supportsOwnedRestore != nil
     }
     private var recoveryPollInterval = 2
+    /// Bento: livefix — set once the helper returns a snapshot on the current
+    /// connection; until then the local read-only probe fills the panel.
+    private var helperAnswered = false
     private var checkingUnregister = false
 
     // Kept until the next accepted Apply. An empty reason means the client
@@ -179,6 +182,8 @@ final class FanControlService: ObservableObject {
         refreshAccessState()
         if accessState == .enabled {
             requestStatus(checkRegistration: true)
+            // Bento: livefix
+            if !helperAnswered { refreshLocalTelemetry() }
         } else {
             refreshLocalProbe()
         }
@@ -697,7 +702,8 @@ final class FanControlService: ObservableObject {
     private func requestStatus(checkRegistration: Bool = false) {
         guard accessState == .enabled, requestInFlight == nil else { return }
         let generation = beginRequest()
-        send { proxy, reply in proxy.status(withReply: reply) } completion: { response in
+        send({ proxy, reply in proxy.status(withReply: reply) },
+             timeout: FanControlPolicy.requestTimeout) { response in
             guard self.finishRequest(generation, response: response) else { return }
             let pendingResume = self.capabilityResumePending
             self.capabilityResumePending = nil
@@ -725,6 +731,7 @@ final class FanControlService: ObservableObject {
     }
 
     private func send(_ operation: @escaping (FanControlXPCProtocol, @escaping (Data) -> Void) -> Void,
+                      timeout: TimeInterval? = nil,
                       completion: @escaping (FanControlResponse?) -> Void) {
         var finished = false
         let finish: (FanControlResponse?) -> Void = { response in
@@ -748,6 +755,24 @@ final class FanControlService: ObservableObject {
         }
         operation(proxy) { data in
             finish(FanControlIPC.decode(data))
+        }
+        // Bento: livefix — a status reply that never arrives must not hold
+        // the request slot forever. Drop that connection (it owns no
+        // control) so the next poll dials a fresh one. Apply, restore and
+        // heartbeats have no limit: they can take seconds by design, and a
+        // dropped connection would end the user's cooling.
+        guard let timeout else { return }
+        let sentOn = connection
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+            guard !finished else { return }
+            Self.log.error("Fan control helper did not reply in time")
+            if let self, let sentOn, self.connection === sentOn,
+               !self.hadActiveControl, !self.snapshot.isCooling {
+                self.connection = nil
+                self.helperAnswered = false
+                sentOn.invalidate()
+            }
+            finish(nil)
         }
     }
 
@@ -781,6 +806,7 @@ final class FanControlService: ObservableObject {
     private func connectionLost(_ lost: NSXPCConnection) {
         guard connection === lost else { return }
         connection = nil
+        helperAnswered = false
         let request = requestInFlight
         guard hadActiveControl || request != nil else { return }
         // The helper ties ownership to the connection, even between requests.
@@ -825,6 +851,7 @@ final class FanControlService: ObservableObject {
         }
         snapshot = response.snapshot
         error = response.error
+        helperAnswered = !response.snapshot.fans.isEmpty
     }
 
     private func recordInterruption(_ reason: FanControlStopReason?, applyFailed: Bool = false) {
@@ -939,6 +966,12 @@ final class FanControlService: ObservableObject {
         }
     }
 
+    /// Bento: livefix — fan RPM and temperatures need no privileges; read
+    /// them locally until the helper's own snapshot arrives.
+    private func refreshLocalTelemetry() {
+        refreshLocalProbe()
+    }
+
     private func refreshLocalProbe() {
         probeQueue.async {
             if self.probeHardware == nil { self.probeHardware = FanControlHardware() }
@@ -974,7 +1007,11 @@ final class FanControlService: ObservableObject {
     }
 
     private func applyProbe(_ result: Result<FanControlSnapshot, FanControlErrorCode>) {
-        guard accessState != .enabled else { return }
+        guard accessState != .enabled else {
+            // Bento: livefix — only fill readings; the helper owns errors.
+            if case .success(let snapshot) = result { applyProbeSnapshot(snapshot, error: error) }
+            return
+        }
         switch result {
         case .success(let snapshot):
             applyProbeSnapshot(snapshot,
@@ -988,7 +1025,16 @@ final class FanControlService: ObservableObject {
 
     private func applyProbeSnapshot(_ snapshot: FanControlSnapshot,
                                     error: FanControlErrorCode?) {
-        guard accessState != .enabled else { return }
+        guard FanControlPolicy.localTelemetryMayFill(accessEnabled: accessState == .enabled,
+                                                     helperAnswered: helperAnswered) else { return }
+        if accessState == .enabled {
+            // Readings only: cooling state and errors stay the helper's.
+            var filled = snapshot
+            filled.isCooling = self.snapshot.isCooling
+            filled.stopReason = self.snapshot.stopReason ?? filled.stopReason
+            self.snapshot = filled
+            return
+        }
         self.snapshot = snapshot
         self.error = error
     }
