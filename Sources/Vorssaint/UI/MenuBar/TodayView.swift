@@ -294,6 +294,7 @@ struct TodayView: View {
             Label(text, systemImage: "calendar.badge.exclamationmark")
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Button(button, action: action)
                 .controlSize(.small)
         }
@@ -433,8 +434,9 @@ struct TodayView: View {
     }
 
     private var worldClockCard: some View {
-        let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-        return LazyVGrid(columns: columns, alignment: .leading, spacing: 5) {
+        // Bento: polish — one clock per line: whole city names, room for
+        // "11:41 PM", and the offset from here at a glance.
+        return VStack(alignment: .leading, spacing: 5) {
             ForEach(worldClocks) { clock in
                 let zone = TimeZone(identifier: clock.identifier) ?? .current
                 let night = ClockCalendarSupport.isNight(in: zone, at: now)
@@ -448,7 +450,11 @@ struct TodayView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .help("\(clock.identifier), \(ClockCalendarSupport.offsetText(of: zone, relativeTo: .current, at: now))")
-                    Spacer(minLength: 2)
+                    Spacer(minLength: 6)
+                    Text(ClockCalendarSupport.offsetText(of: zone, relativeTo: .current, at: now))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
                     Text(zonedTime(now, zone))
                         .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .monospacedDigit()
