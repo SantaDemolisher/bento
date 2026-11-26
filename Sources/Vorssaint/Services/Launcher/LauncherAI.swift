@@ -97,6 +97,9 @@ final class LauncherAIClient {
                 onText: @escaping (String) -> Void,
                 onFinish: @escaping (LauncherAIError?) -> Void) -> LauncherAIStream {
         let handle = LauncherAIStream()
+        // Capture the provider now: switching providers while the model is
+        // being resolved must never send a local prompt to a remote one.
+        let provider = LauncherAIProvider.current
         resolveModel { [weak self] result in
             guard let self, !handle.isCancelled else { return }
             switch result {
@@ -104,8 +107,8 @@ final class LauncherAIClient {
             case .success(let model):
                 onModel(model)
                 handle.task = Task { [session] in
-                    let error = await Self.run(session: session, model: model, system: system,
-                                               messages: messages, onText: onText)
+                    let error = await Self.run(session: session, provider: provider, model: model,
+                                               system: system, messages: messages, onText: onText)
                     await MainActor.run { onFinish(handle.isCancelled ? .cancelled : error) }
                 }
             }
@@ -113,10 +116,9 @@ final class LauncherAIClient {
         return handle
     }
 
-    private static func run(session: URLSession, model: String, system: String?,
-                            messages: [LauncherAIMessage],
+    private static func run(session: URLSession, provider: LauncherAIProvider, model: String,
+                            system: String?, messages: [LauncherAIMessage],
                             onText: @escaping (String) -> Void) async -> LauncherAIError? {
-        let provider = LauncherAIProvider.current
         var request: URLRequest
         switch provider {
         case .ollama:

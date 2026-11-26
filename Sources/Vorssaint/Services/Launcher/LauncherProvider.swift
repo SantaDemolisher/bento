@@ -57,7 +57,10 @@ final class LauncherRegistry {
     }
 
     func launcherWillOpen() {
-        providers.forEach { $0.launcherWillOpen() }
+        let disabled = CommandBarPreferences.disabledSources(
+            from: UserDefaults.standard.string(forKey: DefaultsKey.commandBarDisabledSources) ?? "")
+        providers.filter { CommandBarPreferences.isEnabled($0.source, disabled: disabled) }
+            .forEach { $0.launcherWillOpen() }
     }
 
     func launcherDidClose() {

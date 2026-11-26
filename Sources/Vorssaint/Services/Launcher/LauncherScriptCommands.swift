@@ -43,10 +43,11 @@ enum LauncherScriptRunner {
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)
             process.waitUntilExit()
             killer.cancel()
+            // A background child can keep the pipe open after the script
+            // exits, so take what arrives in a moment instead of waiting for EOF.
+            Thread.sleep(forTimeInterval: 0.15)
             pipe.fileHandleForReading.readabilityHandler = nil
-            let rest = pipe.fileHandleForReading.readDataToEndOfFile()
             lock.lock()
-            output.append(rest)
             let text = String(decoding: output, as: UTF8.self)
             lock.unlock()
             DispatchQueue.main.async { completion(text, process.terminationStatus) }
@@ -74,7 +75,12 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
 
     func launcherWillOpen() {
         let folders = Self.folders()
-        let signature = folders.joined(separator: "\n")
+        // Adding or removing a script changes its folder's modification date.
+        let signature = folders.map { folder in
+            let modified = (try? FileManager.default.attributesOfItem(atPath: folder)[.modificationDate] as? Date)
+                .map { String($0.timeIntervalSinceReferenceDate) } ?? ""
+            return folder + "@" + modified
+        }.joined(separator: "\n")
         guard !folders.isEmpty else {
             commands = []
             searchableEntries = []
@@ -119,7 +125,8 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
 
     private func refreshInline() {
         let now = Date()
-        for command in commands where command.mode == .inline && command.arguments.isEmpty {
+        for command in commands where command.mode == .inline && command.arguments.isEmpty
+            && !command.needsConfirmation {
             let interval = command.refreshSeconds ?? 60
             if let last = inlineOutput[command.path], now.timeIntervalSince(last.at) < interval { continue }
             inlineOutput[command.path] = (inlineOutput[command.path]?.text ?? "", now)

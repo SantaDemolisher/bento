@@ -526,17 +526,16 @@ final class FanControlService: ObservableObject {
         }
         _ = semaphore.wait(timeout: .now() + 20)
         guard resultLock.withLock({ restored }) else { connection.invalidate(); return false }
-        if UserDefaults.standard.bool(forKey: DefaultsKey.focusRequestsHelper) {
-            // An active Focus lease refuses the shared helper reservation.
-            let reservation = DispatchSemaphore(value: 0)
-            var reserved = false
-            proxy.prepareForUnregister { data in
-                resultLock.withLock { reserved = FanControlIPC.decode(data)?.succeeded == true }
-                reservation.signal()
-            }
-            _ = reservation.wait(timeout: .now() + 3)
-            guard resultLock.withLock({ reserved }) else { connection.invalidate(); return false }
+        // The shared helper refuses the reservation while any hard lock or
+        // charging lease still needs it, whoever started it.
+        let reservation = DispatchSemaphore(value: 0)
+        var reserved = false
+        proxy.prepareForUnregister { data in
+            resultLock.withLock { reserved = FanControlIPC.decode(data)?.succeeded == true }
+            reservation.signal()
         }
+        _ = reservation.wait(timeout: .now() + 3)
+        guard resultLock.withLock({ reserved }) else { connection.invalidate(); return false }
         defer { connection.invalidate() }
         return unregisterForRemoval(service)
     }

@@ -128,7 +128,7 @@ final class FocusHostsController: @unchecked Sendable {
         var info = stat()
         guard fstat(fd, &info) == 0, info.st_uid == 0, info.st_nlink == 1,
               info.st_mode & S_IFMT == S_IFREG, info.st_mode & 0o022 == 0,
-              (0...4_194_304).contains(info.st_size),
+              (0...Self.maximumHostsBytes).contains(info.st_size),
               let data = try file.readToEnd(), let text = String(data: data, encoding: .utf8) else {
             throw CocoaError(.fileReadCorruptFile)
         }
@@ -136,7 +136,13 @@ final class FocusHostsController: @unchecked Sendable {
         return (try FocusHostsDocument(text: text, namespace: namespace), info)
     }
 
+    /// The helper reads at most this much of /etc/hosts, so it must never write
+    /// more: a lock that grew the file past it could not be lifted on expiry.
+    static let maximumHostsBytes: off_t = 4_194_304
+
     private func replace(_ text: String, expected: stat) throws {
+        let bytes = Data(text.utf8)
+        guard off_t(bytes.count) <= Self.maximumHostsBytes else { throw CocoaError(.fileWriteOutOfSpace) }
         let temp = "/private/etc/.bento-focus-\(UUID().uuidString)"
         let fd = Darwin.open(temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, mode_t(0o600))
         guard fd >= 0 else { throw CocoaError(.fileWriteNoPermission) }
@@ -145,7 +151,7 @@ final class FocusHostsController: @unchecked Sendable {
             try? file.close()
             unlink(temp)
         }
-        try file.write(contentsOf: Data(text.utf8))
+        try file.write(contentsOf: bytes)
         guard fchown(fd, expected.st_uid, expected.st_gid) == 0,
               fchmod(fd, mode_t(expected.st_mode & 0o777)) == 0, fsync(fd) == 0 else {
             throw CocoaError(.fileWriteUnknown)
