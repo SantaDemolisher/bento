@@ -29,6 +29,8 @@ final class LauncherMetrics {
     private(set) var openToOrdered = LauncherSampleRing(capacity: 100)
     /// Milliseconds from the shortcut to the first committed frame.
     private(set) var openToFirstFrame = LauncherSampleRing(capacity: 100)
+    /// Milliseconds from the shortcut to the frame with Home's rows in it.
+    private(set) var openToHome = LauncherSampleRing(capacity: 100)
     /// How many rows the last ranking pass considered.
     private(set) var lastPoolSize = 0
 
@@ -51,11 +53,16 @@ final class LauncherMetrics {
         openToFirstFrame.append((Self.now() - start) * 1000)
     }
 
+    func recordOpenHome(since start: CFTimeInterval) {
+        openToHome.append((Self.now() - start) * 1000)
+    }
+
     func reset() {
         keystrokeRanking = LauncherSampleRing(capacity: 400)
         keystrokeToFrame = LauncherSampleRing(capacity: 400)
         openToOrdered = LauncherSampleRing(capacity: 100)
         openToFirstFrame = LauncherSampleRing(capacity: 100)
+        openToHome = LauncherSampleRing(capacity: 100)
     }
 
     /// Runs `body` once, right after Core Animation committed the frame the
@@ -88,6 +95,7 @@ final class LauncherMetrics {
             "keystroke_to_frame": describe(keystrokeToFrame),
             "open_to_ordered": describe(openToOrdered),
             "open_to_first_frame": describe(openToFirstFrame),
+            "open_to_home_frame": describe(openToHome),
             "last_pool_size": lastPoolSize,
         ]
     }

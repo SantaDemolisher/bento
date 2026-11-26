@@ -30,8 +30,10 @@ enum LauncherDevHook {
             forName: notificationName(bundleID: bundleID), object: nil, queue: .main
         ) { note in
             guard let command = note.object as? String else { return }
+            NSLog("Bento launcher dev hook: %@", command)
             handle(command)
         }
+        NSLog("Bento launcher dev hook listening on %@", notificationName(bundleID: bundleID).rawValue)
     }
 
     static func handle(_ command: String) {
@@ -64,7 +66,11 @@ enum LauncherDevHook {
                   let data = try? JSONSerialization.data(withJSONObject: report,
                                                          options: [.prettyPrinted, .sortedKeys])
             else { return }
-            try? data.write(to: URL(fileURLWithPath: argument))
+            do {
+                try data.write(to: URL(fileURLWithPath: argument))
+            } catch {
+                NSLog("Bento launcher dev hook: metrics write failed: %@", error.localizedDescription)
+            }
         default:
             LauncherNavigator.shared.handleDevCommand(verb: verb, argument: argument)
         }

@@ -48,7 +48,16 @@ enum LauncherBuiltins {
         schedule.launcher = LauncherRowDetail(primaryActionTitle: text.primaryOpen)
         rows.append(schedule)
         if AppFeature.notchTimer.isAvailable {
-            for minutes in [5, 10, 25] {
+            // "timer 12" passes 12 through the bar's own number argument.
+            rows.append(CommandBarEntry(
+                id: "action.launcher.timer",
+                title: "Start Timer",
+                subtitle: text.timerCaption,
+                keywords: "timer countdown minutes",
+                icon: .symbol("timer"),
+                numericRange: 1...600,
+                run: { value in NotchTimerService.shared.start(mode: .timer, minutes: value ?? 5) }))
+            for minutes in [25] {
                 rows.append(CommandBarEntry(
                     id: "action.launcher.timer\(minutes)",
                     title: String(format: text.startTimerFormat, "\(minutes) min"),

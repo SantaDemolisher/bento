@@ -54,6 +54,12 @@ if (( DEV )); then
     BUILD_VARIANT_FLAGS=(-D VORSSAINT_DEVELOPMENT)
     APP_OPTIMIZATION_FLAGS=(-Onone)
     BUILD_CONFIGURATION="debug"
+    # Bento: launcher — BENTO_DEV_OPTIMIZE=1 builds the Developer variant at
+    # -O, so latency can be measured as a release build would feel.
+    if [[ "${BENTO_DEV_OPTIMIZE:-}" == "1" ]]; then
+        APP_OPTIMIZATION_FLAGS=(-O)
+        BUILD_CONFIGURATION="debug, optimized"
+    fi
 else
     APP_NAME="Bento"
     EXECUTABLE="Bento"

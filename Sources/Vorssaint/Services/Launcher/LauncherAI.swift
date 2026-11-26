@@ -44,7 +44,8 @@ final class LauncherAIClient {
 
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 120
+        // A local model loading cold sends nothing for a while.
+        configuration.timeoutIntervalForRequest = 300
         configuration.timeoutIntervalForResource = 600
         return URLSession(configuration: configuration)
     }()
@@ -53,7 +54,8 @@ final class LauncherAIClient {
     /// command runs or Settings shows the picker.
     func ollamaModels(completion: @escaping (Result<[String], LauncherAIError>) -> Void) {
         var request = URLRequest(url: LauncherAIWire.ollamaBase.appendingPathComponent("api/tags"))
-        request.timeoutInterval = 4
+        // A busy Ollama can take several seconds to list its models.
+        request.timeoutInterval = 15
         session.dataTask(with: request) { data, response, _ in
             let result: Result<[String], LauncherAIError>
             if let data, (response as? HTTPURLResponse)?.statusCode == 200 {

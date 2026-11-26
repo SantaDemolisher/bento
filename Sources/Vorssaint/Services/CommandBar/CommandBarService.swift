@@ -397,10 +397,19 @@ final class CommandBarService: ObservableObject {
         }
         adoptASCIIInputSource()
         present(panel, reopening: reopening)
-        // Bento: launcher — open latency, to the panel and to its first frame.
+        // Bento: launcher — the field is on screen before Home is built: the
+        // panel draws and its frame is committed now, instead of waiting for
+        // the end of a main-loop turn that also hydrates the whole Home list.
         if !reopening {
             LauncherMetrics.shared.recordOpen(ordered: LauncherMetrics.now(), start: openStarted)
-            LauncherMetrics.afterNextCommit { LauncherMetrics.shared.recordOpenFrame(since: openStarted) }
+            if presentation == .window {
+                panel.displayIfNeeded()
+                CATransaction.flush()
+                LauncherMetrics.shared.recordOpenFrame(since: openStarted)
+                LauncherMetrics.afterNextCommit { LauncherMetrics.shared.recordOpenHome(since: openStarted) }
+            } else {
+                LauncherMetrics.afterNextCommit { LauncherMetrics.shared.recordOpenFrame(since: openStarted) }
+            }
         }
         // Ordering the prepared panel is the keystroke path. Home is filled on
         // the next main-loop turn, when a close or newer opening can supersede it.
@@ -1497,6 +1506,15 @@ final class CommandBarService: ObservableObject {
     /// calling `indexEntries()`, so one opening indexes seven to ten times.
     private var foldedSections: [PoolSection: [(title: String, keywords: String)]] = [:]
 
+    /// Bento: launcher — a provider row's folded text and what it was folded from.
+    private struct ProviderFold {
+        let rawTitle: String
+        let rawKeywords: String
+        let alias: String
+        let folded: (title: String, keywords: String)
+    }
+    private var providerFoldCache: [String: ProviderFold] = [:]
+
     /// Bento: launcher — each indexed row's text joined and split once per
     /// opening, so a keystroke only matches. Rebuilt with the index, reusing
     /// every row whose folded text did not change.
@@ -1530,6 +1548,28 @@ final class CommandBarService: ObservableObject {
                 return (folded.title, folded.keywords + alias)
             }
         }
+        // Bento: launcher — provider rows (thousands of pages) are folded
+        // once and kept: a provider landing again only folds what is new.
+        if foldedSections[.providers] == nil {
+            var next: [String: ProviderFold] = [:]
+            next.reserveCapacity(providerEntries.count)
+            foldedSections[.providers] = providerEntries.map { entry in
+                let rawTitle = entry.matchTitle ?? entry.title
+                let alias = names[entry.stableKey] ?? ""
+                if let cached = providerFoldCache[entry.id], cached.rawTitle == rawTitle,
+                   cached.rawKeywords == entry.keywords, cached.alias == alias {
+                    next[entry.id] = cached
+                    return cached.folded
+                }
+                let folded = (CommandBarSearch.normalized(rawTitle),
+                              CommandBarSearch.normalized(entry.keywords)
+                                + (alias.isEmpty ? "" : " " + CommandBarSearch.normalized(alias)))
+                next[entry.id] = ProviderFold(rawTitle: rawTitle, rawKeywords: entry.keywords,
+                                              alias: alias, folded: folded)
+                return folded
+            }
+            providerFoldCache = next
+        }
         for section in PoolSection.allCases where foldedSections[section] == nil {
             foldedSections[section] = entries(in: section).map { entry in
                 // A name the person gave is searchable text like any other, so
@@ -1560,7 +1600,9 @@ final class CommandBarService: ObservableObject {
             if let existing = preparedByID[id], existing.matches(title: folded.title, keywords: folded.keywords) {
                 prepared[id] = existing
             } else {
-                prepared[id] = CommandBarPreparedText(title: folded.title, keywords: folded.keywords)
+                let text = CommandBarPreparedText(title: folded.title, keywords: folded.keywords)
+                text.source = CommandBarPreferences.source(ofRowID: id)
+                prepared[id] = text
             }
         }
         preparedByID = prepared
@@ -2098,11 +2140,17 @@ final class CommandBarService: ObservableObject {
         var kept: [CommandBarEntry] = []
         kept.reserveCapacity(pool.count)
         sources.reserveCapacity(pool.count)
+        // Bento: launcher — the prepared text is looked up once per row and
+        // carries the row's source, so nothing scans the id prefixes here.
+        var preparedRows: [CommandBarPreparedText?] = []
+        preparedRows.reserveCapacity(pool.count)
         for entry in pool where !hidden.contains(entry.stableKey) {
-            let source = CommandBarPreferences.source(ofRowID: entry.id)
+            let prepared = entry.takesArgument ? nil : preparedByID[entry.id]
+            let source = prepared?.source ?? CommandBarPreferences.source(ofRowID: entry.id)
             guard isEnabled(source) else { continue }
             kept.append(entry)
             sources.append(source)
+            preparedRows.append(prepared)
         }
         pool = kept
 
@@ -2153,7 +2201,7 @@ final class CommandBarService: ObservableObject {
                                         ? CommandBarPreferences.pinTieBreak : 0))
             // Bento: launcher — no typo rescues across thousands of pages.
             candidate.requiresLiteralMatch = Self.literalSources.contains(sources[index])
-            if !entry.takesArgument { candidate.prepared = preparedByID[entry.id] }
+            candidate.prepared = preparedRows[index]
             return candidate
         }
         let ranked = CommandBarSearch.featureOrdered(
@@ -2315,7 +2363,10 @@ final class CommandBarService: ObservableObject {
     var canOpenActions: Bool {
         guard case .search = mode, let entry = selectedEntry, !entry.isAnswer,
               entriesByID[entry.id] != nil else { return false }
-        return !actions(for: entry).isEmpty
+        // Bento: launcher — every indexed row offers at least "Hide", so the
+        // list is never empty; building it on every render (it scans the
+        // running apps) was a visible part of each keystroke.
+        return true
     }
 
     private func actions(for entry: CommandBarEntry) -> [RowAction] {

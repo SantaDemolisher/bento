@@ -72,11 +72,16 @@ enum LauncherAIWire {
         }
     }
 
-    /// The model names in an /api/tags answer.
+    /// The model names in an /api/tags answer, smallest first: the first is
+    /// what "Automatic" uses, and a launcher wants the quickest answer.
     static func ollamaModels(_ data: Data) -> [String] {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let models = object["models"] as? [[String: Any]] else { return [] }
-        return models.compactMap { $0["name"] as? String }
+        let named = models.enumerated().compactMap { offset, model -> (String, Int64, Int)? in
+            guard let name = model["name"] as? String else { return nil }
+            return (name, (model["size"] as? NSNumber)?.int64Value ?? .max, offset)
+        }
+        return named.sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.2 < $1.2 }.map(\.0)
     }
 
     /// The error message an API put in a failed response body.

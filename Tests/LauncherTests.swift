@@ -259,6 +259,8 @@ enum LauncherTests {
                      "Ollama puts the system prompt first")
         let tags = Data(#"{"models":[{"name":"llama3.2:latest"},{"name":"qwen3:8b"}]}"#.utf8)
         suite.expect(LauncherAIWire.ollamaModels(tags) == ["llama3.2:latest", "qwen3:8b"], "Ollama model list")
+        let sized = Data(#"{"models":[{"name":"big","size":17000000000},{"name":"small","size":8000000000}]}"#.utf8)
+        suite.expect(LauncherAIWire.ollamaModels(sized) == ["small", "big"], "smallest model first")
         suite.expect(LauncherAIWire.errorDetail(Data(#"{"error":{"message":"invalid x-api-key"}}"#.utf8))
                      == "invalid x-api-key", "API error detail")
         suite.expect(LauncherAIWire.anthropicModels.first == "claude-sonnet-5-5", "default Claude model")

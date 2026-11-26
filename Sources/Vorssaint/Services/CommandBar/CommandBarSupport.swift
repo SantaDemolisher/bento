@@ -176,6 +176,8 @@ final class CommandBarPreparedText {
     let isASCII: Bool
     let titleWords: Int
     let mask: UInt64
+    /// The row's kind, worked out once instead of on every keystroke.
+    var source: CommandBarSource?
 
     init(title: String, keywords: String) {
         self.title = title

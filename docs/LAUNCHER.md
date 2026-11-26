@@ -161,4 +161,34 @@ swift Tools/LauncherDev.swift launcher open "type:visual studio" wait:1 "metrics
 
 `LauncherMetrics` records, in memory only: ranking time per keystroke,
 keystroke → committed frame, shortcut → panel ordered, and shortcut → first
-committed frame. `metrics:<path>` writes median, p95 and max as JSON.
+committed frame. `metrics:<path>` writes median, p95 and max as JSON (write
+to `/tmp`; the app cannot write into another process's private temp folder).
+
+Developer builds compile at `-Onone`, which makes SwiftUI and the ranking
+several times slower than the shipped app. For numbers that mean something,
+build the Developer variant optimized:
+
+```sh
+BENTO_DEV_OPTIMIZE=1 BENTO_DEV_SUFFIX=launcher ./build.sh --dev
+```
+
+A fresh Developer build starts with every feature unavailable until the
+first-run setup is done; for a quick test, make the Command Bar available in
+that build's own domain while it runs:
+`defaults write com.sachinmitra.bento.dev.<suffix> featureAvailable.commandBar -bool true`.
+
+Offscreen renders of every launcher state (also while the screen is locked):
+`./build/BentoDeveloper --render-snapshots /tmp/bento-launcher-snaps launcher`.
+
+## Performance design
+
+- Every row's folded text is joined, split and given a character mask once
+  per opening (`CommandBarPreparedText`, cached in the service and rebuilt
+  only for rows whose text changed). A keystroke ANDs the query's letters
+  against each mask, so most of a large pool is rejected without reading it.
+- Provider rows are folded once per change and cached by id, so a provider
+  landing again only folds rows that are new.
+- Deep sources (history, bookmarks, contacts, recent documents, events, tabs)
+  match literally: no typo rescue across thousands of URLs, which is both
+  faster and less noisy. History joins only from three letters.
+- Providers read on background queues and never block the keystroke path.

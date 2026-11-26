@@ -429,6 +429,12 @@ final class LauncherNavigator: ObservableObject {
             if case .list(let model)? = top?.content { model.move(1) }
         case "page-actions":
             openActions()
+        case "chat-dump":
+            guard case .chat(let session)? = top?.content, !argument.isEmpty else { return }
+            let transcript = session.messages.map { "[\($0.role.rawValue)] \($0.text)" }
+                + ["[model] \(session.modelName ?? "-")", "[streaming] \(session.streaming)",
+                   "[error] \(session.errorMessage ?? "-")"]
+            try? transcript.joined(separator: "\n").write(toFile: argument, atomically: true, encoding: .utf8)
         default:
             break
         }
