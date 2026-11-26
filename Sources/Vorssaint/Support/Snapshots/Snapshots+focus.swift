@@ -7,7 +7,7 @@ import SwiftUI
 extension SnapshotCatalog {
     @MainActor static var focus: [Entry] {
         [
-            Entry("focus-settings-session", width: 620, height: 1120) {
+            Entry("focus-settings-session", width: 620, height: 1280) {
                 AnyView(FocusSettings(service: focusFixture(), readsHelperStatus: false))
             },
             Entry("focus-settings-rules", width: 620, height: 1120) {
@@ -55,6 +55,7 @@ extension SnapshotCatalog {
         var configuration = FocusConfiguration()
         configuration.intention = "Review the chemistry problem set"
         configuration.showsAgenda = true
+        configuration.eyeBreakMinutes = 20
         configuration.tracksApps = true
         configuration.tracksWebsites = true
         configuration.allowedDomains = ["canvas.school.example"]

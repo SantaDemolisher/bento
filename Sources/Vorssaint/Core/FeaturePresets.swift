@@ -125,7 +125,8 @@ extension AppFeature {
         case .notchWatch: return .idle
         case .focus:
             let config = FocusConfiguration.decode(UserDefaults.standard.string(forKey: DefaultsKey.focusConfiguration))
-            return config.tracksApps || config.tracksWebsites || config.showsAgenda || !config.schedules.isEmpty
+            return config.tracksApps || config.tracksWebsites || config.showsAgenda || config.eyeBreakMinutes != nil
+                || !config.schedules.isEmpty
                 ? .periodic : .idle
         // A blink every few seconds and a visit every few minutes, both
         // drawn by Core Animation, with one timer waiting for the next visit.

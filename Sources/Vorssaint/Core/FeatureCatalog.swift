@@ -352,7 +352,7 @@ extension AppFeature {
         case .notchWatch: return [.screenRecording, .notifications]
         case .notchNotifications: return [.accessibility]
         case .notchCalendar: return [.calendar]
-        case .focus: return [.accessibility, .calendar]
+        case .focus: return [.accessibility, .calendar, .notifications]
         case .notch: return [.accessibility, .automationPlayback]
         case .mouseAcceleration, .spacesOrder:
             return []
@@ -536,6 +536,8 @@ extension AppFeature {
                 return config.tracksWebsites || config.rules.contains { $0.enabled && $0.kind == .website }
             case (.focus, .calendar):
                 return FocusConfiguration.decode(stringFor(DefaultsKey.focusConfiguration)).showsAgenda
+            case (.focus, .notifications):
+                return FocusConfiguration.decode(stringFor(DefaultsKey.focusConfiguration)).eyeBreakMinutes != nil
             case (.notchCalendar, .calendar):
                 return isAvailable(.notch) && boolFor(DefaultsKey.notchEnabled)
                     && !(stringFor(DefaultsKey.notchHiddenModules) ?? "").split(separator: ",").contains("calendar")

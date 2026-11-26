@@ -110,3 +110,23 @@ struct FocusUsageLedger {
         history.recordTime(visit.key, name: visit.name, from: visit.since, to: now)
     }
 }
+
+/// Counts time between activity transitions. The host passes the last active
+/// date when the display sleeps, the session locks, or input has been idle.
+struct FocusEyeBreakClock {
+    private var accumulated: TimeInterval = 0
+    private var activeSince: Date?
+
+    func elapsed(at now: Date) -> TimeInterval {
+        accumulated + (activeSince.map { max(0, now.timeIntervalSince($0)) } ?? 0)
+    }
+
+    mutating func resume(at now: Date) {
+        if activeSince == nil { activeSince = now }
+    }
+
+    mutating func pause(at now: Date) {
+        accumulated = elapsed(at: now)
+        activeSince = nil
+    }
+}

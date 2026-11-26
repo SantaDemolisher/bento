@@ -7,6 +7,7 @@ enum FocusTests {
         rules(suite)
         schedule(suite)
         screenTime(suite)
+        eyeBreak(suite)
         hosts(suite)
         timer(suite)
         integration(suite)
@@ -90,6 +91,19 @@ enum FocusTests {
         history.recordSession(FocusCompletedSession(startedAt: to, seconds: 25 * 60, completed: true, pomodoro: true))
         history.clearUsage()
         suite.expect(history.days.isEmpty && history.sessions.count == 1, "clear usage preserves focus periods")
+    }
+
+    private static func eyeBreak(_ suite: TestSuite) {
+        let start = Date(timeIntervalSince1970: 100)
+        var clock = FocusEyeBreakClock()
+        clock.resume(at: start)
+        clock.pause(at: start.addingTimeInterval(900))
+        suite.expect(clock.elapsed(at: start.addingTimeInterval(2000)) == 900,
+                     "idle time does not advance the eye break clock")
+        clock.resume(at: start.addingTimeInterval(2100))
+        clock.resume(at: start.addingTimeInterval(2200))
+        suite.expect(clock.elapsed(at: start.addingTimeInterval(2400)) == 1200,
+                     "the eye break clock resumes the existing interval without a second anchor")
     }
 
     private static func hosts(_ suite: TestSuite) {

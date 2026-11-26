@@ -135,6 +135,7 @@ struct FocusConfiguration: Codable, Equatable {
     var tracksApps = false
     var tracksWebsites = false
     var showsAgenda = false
+    var eyeBreakMinutes: Int?
 
     static func decode(_ encoded: String?) -> Self {
         guard let encoded, let data = encoded.data(using: .utf8),
@@ -151,6 +152,7 @@ struct FocusConfiguration: Codable, Equatable {
         value.accessMinutes = min(60, max(1, value.accessMinutes))
         value.retentionDays = min(365, max(1, value.retentionDays))
         value.focusMinutes = min(180, max(1, value.focusMinutes))
+        value.eyeBreakMinutes = value.eyeBreakMinutes.map { min(60, max(5, $0)) }
         value.intention = String(value.intention.prefix(180))
         return value
     }

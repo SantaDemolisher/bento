@@ -90,7 +90,26 @@ struct FocusSettings: View {
                 TextField("End shortcut name", text: service.binding(\.flipDNDOff))
                     .accessibilityLabel("End shortcut name")
             }
+            eyeBreakSettings
             history
+        }
+    }
+
+    private var eyeBreakSettings: some View {
+        SettingsCard(title: "Eye breaks") {
+            Toggle("Remind me to look away from the screen", isOn: Binding(
+                get: { service.configuration.eyeBreakMinutes != nil },
+                set: { enabled in service.update { $0.eyeBreakMinutes = enabled ? 20 : nil } }
+            ))
+            if let minutes = service.configuration.eyeBreakMinutes {
+                Stepper("Every \(minutes) minutes of active use", value: Binding(
+                    get: { service.configuration.eyeBreakMinutes ?? 20 },
+                    set: { value in service.update { $0.eyeBreakMinutes = value } }
+                ), in: 5...60)
+                Text("Look 20 feet away for 20 seconds. Bento pauses the clock during sleep and extended inactivity.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Allow Notifications") { Notifier.requestPermission() }.buttonStyle(.link)
+            }
         }
     }
 
