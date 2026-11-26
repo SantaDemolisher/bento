@@ -18,7 +18,7 @@ struct AgentUsageDashboardSettings: View {
     var body: some View {
         Form {
             Section("AI Usage") {
-                Button("Open AI Usage…") { AgentUsageDashboard.shared.show() }
+                Button("Show Dashboard…") { AgentUsageDashboard.shared.show() }
                 Picker("Pin Quotas to the Menu Bar", selection: $pin) {
                     ForEach(AgentUsageDashboard.Pin.allCases) { Text($0.title).tag($0.rawValue) }
                 }

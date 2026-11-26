@@ -92,7 +92,7 @@ extension SnapshotCatalog {
                 return AnyView(fanCard(curves: [first, second]).panelCard().padding(16))
             },
             Entry("power-fan-sensors", width: 340, height: 165) {
-                AnyView(FanSensorList(sensors: fanSnapshot.sensors ?? [], unit: .celsius, expanded: true)
+                AnyView(FanSensorList(sensors: fanSnapshot.sensors ?? [], unit: .localeDefault(), expanded: true)
                     .panelCard().padding(16))
             }
         ]
@@ -126,7 +126,7 @@ extension SnapshotCatalog {
                               snapshot: snapshot ?? fanSnapshot, fallbackFanSpeeds: [], accessState: access,
                               error: nil, isWorking: false, systemControlUnconfirmed: false, interruption: nil,
                               mode: .constant(.curve), coolingLevel: .constant(100), curves: .constant(curves),
-                              resume: .constant(false), temperatureUnit: .celsius,
+                              resume: .constant(false), temperatureUnit: .localeDefault(),
                               authorize: {}, applyConfiguration: { _ in }, stopCooling: {}, externalController: conflict)
     }
 
@@ -163,7 +163,7 @@ private struct BatteryLiveSnapshot: View {
                 HStack {
                     metric("System", reading.systemWatts.map(MetricFormat.watts))
                     metric("Adapter", reading.adapterMaxWatts.map(MetricFormat.watts))
-                    metric("Battery temp.", battery.temperature.map { MetricFormat.temperature($0, unit: .celsius) })
+                    metric("Battery temp.", battery.temperature.map { MetricFormat.temperature($0, unit: .localeDefault()) })
                 }
                 Divider()
                 if let health = reading.healthPercent {

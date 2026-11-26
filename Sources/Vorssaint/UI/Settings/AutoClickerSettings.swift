@@ -81,7 +81,7 @@ struct AutoClickerSettings: View {
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
                 .frame(width: 64)
-            Text(unit).foregroundStyle(.secondary).frame(width: 32, alignment: .leading)
+            Text(unit).foregroundStyle(.secondary).fixedSize().frame(minWidth: 44, alignment: .leading)
         }
     }
 }

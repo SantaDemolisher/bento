@@ -313,6 +313,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 guard !skipStartupWindows else { return }
                 self.recoverStatusItemAfterUpdate(previousVersion: previousVersion)
                 self.presentUpdateIntros()
+                self.offerSetupChecklistIfNeeded()
             }
         }
     }
@@ -2281,6 +2282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let host = NSHostingController(rootView: OnboardingView(mode: mode) { [weak self] in
             self?.markOnboardingComplete()
             self?.onboardingWindow?.close()
+            self?.offerSetupChecklistIfNeeded()
         })
         host.sizingOptions = .preferredContentSize
         let window = NSWindow(contentViewController: host)
@@ -2309,6 +2311,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// Beta updates only introduce their new feature; other update surfaces
     /// retain their own release gates.
     private func presentUpdateIntros() {
+        // Bento: polish — Bento has no update feed; Vorssaint's release
+        // tours, media and donation invitations never show.
+        guard AppInfo.hasUpdateFeed else {
+            showBrightnessUpdatePromptIfNeeded()
+            return
+        }
         if showWhatsNewIfNeeded() { return }
         if showUpdateHighlightsIfNeeded() { return }
         if !AppInfo.isBeta {
@@ -2375,6 +2383,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     func showUpdateHighlights(isReview: Bool = false) {
+        guard AppInfo.hasUpdateFeed else { return }
         closePopover()
         if let window = updateHighlightsWindow {
             centerIntroWindow(window)
@@ -2473,6 +2482,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     @discardableResult
     func showWhatsNew(from previous: String, includeUnreleased: Bool = false, isReview: Bool = false,
                       previewVersion: String? = nil) -> Bool {
+        guard AppInfo.hasUpdateFeed else { return false }
         if let window = whatsNewWindow {
             NSApp.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
@@ -2643,7 +2653,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     private func showSupportUpdateIntro(isReview: Bool = false) {
-        guard !isTerminating, isReview || !AppInfo.isBeta else { return }
+        guard AppInfo.hasUpdateFeed, !isTerminating, isReview || !AppInfo.isBeta else { return }
         closePopover()
         if let window = supportIntroWindow {
             NSApp.activate(ignoringOtherApps: true)
@@ -2897,6 +2907,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     /// Marks both the first run and this version's feature tour as seen, so
     /// neither reappears on the next launch.
+    /// Bento: polish — the Set Up Bento checklist opens by itself once, the
+    /// first time Bento starts after onboarding. Opening it asks macOS for
+    /// nothing; only its buttons do.
+    private func offerSetupChecklistIfNeeded() {
+        let defaults = UserDefaults.standard
+        guard !isTerminating, !defaults.bool(forKey: DefaultsKey.setupChecklistOffered) else { return }
+        defaults.set(true, forKey: DefaultsKey.setupChecklistOffered)
+        SettingsRouter.shared.request(FeatureSettingsDestination(.setup))
+        openSettingsWindow()
+    }
+
     private func markOnboardingComplete() {
         UserDefaults.standard.set(true, forKey: DefaultsKey.hasOnboarded)
         UserDefaults.standard.set(OnboardingInfo.currentFeatureSet, forKey: DefaultsKey.featuresOnboardingVersion)

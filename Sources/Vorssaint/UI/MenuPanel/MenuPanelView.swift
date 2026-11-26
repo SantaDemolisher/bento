@@ -409,9 +409,18 @@ struct MenuPanelView: View {
         let rows = stride(from: 0, to: visibleSections.count, by: max(1, perRow)).map {
             Array(visibleSections[$0..<min($0 + perRow, visibleSections.count)])
         }
-        return VStack(spacing: 2) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                sectionNavigationRow(row)
+        // Bento: polish — rows share one column grid, so the second row's
+        // icons sit under the first row's instead of spreading wider, and a
+        // hairline separates Apple's-menu replacements from the tools.
+        return VStack(spacing: 3) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                if index > 0 {
+                    Rectangle()
+                        .fill(PanelSurface.border(for: colorScheme))
+                        .frame(height: 0.7)
+                        .padding(.horizontal, 8)
+                }
+                sectionNavigationRow(row, columns: rows.count > 1 ? perRow : row.count)
             }
         }
         .padding(4)
@@ -425,7 +434,7 @@ struct MenuPanelView: View {
         )
     }
 
-    private func sectionNavigationRow(_ sections: [PanelSectionID]) -> some View {
+    private func sectionNavigationRow(_ sections: [PanelSectionID], columns: Int) -> some View {
         HStack(spacing: 2) {
             ForEach(sections) { id in
                 let isActive = activeSection == id
@@ -451,6 +460,12 @@ struct MenuPanelView: View {
                 // symbol's, and hears which one is showing.
                 .accessibilityLabel(id.title(l10n.s))
                 .accessibilityAddTraits(isActive ? .isSelected : [])
+            }
+            ForEach(0..<max(0, columns - sections.count), id: \.self) { _ in
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 30)
+                    .accessibilityHidden(true)
             }
         }
     }

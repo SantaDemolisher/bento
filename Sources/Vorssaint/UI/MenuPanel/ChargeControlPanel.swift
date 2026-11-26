@@ -150,12 +150,17 @@ struct ChargeControlCard: View {
             }
 
             Divider()
-            Toggle(isOn: Binding(get: { status.lowPowerMode }, set: setLowPower)) {
+            // Bento: polish — label left, switch at the trailing edge at the
+            // panel's small size, like every other switch in the panel.
+            HStack {
                 Label("Low Power Mode", systemImage: "leaf")
+                    .font(.system(size: 11))
+                Spacer(minLength: 8)
+                Toggle("Low Power Mode", isOn: Binding(get: { status.lowPowerMode }, set: setLowPower))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
             }
-            .toggleStyle(.switch)
-            .font(.system(size: 11))
-            .controlSize(.mini)
             .disabled(!status.canSetLowPowerMode)
             .help("Change the mode for the current power source")
         }

@@ -53,7 +53,7 @@ extension SnapshotCatalog {
                     BrowserRule(domain: "example.com", source: "com.apple.mail", browser: browser)
                 ]))
             },
-            Entry("files-selection-toolbar", width: 280, height: 64) {
+            Entry("files-selection-toolbar", width: 300, height: 84) {
                 let actions = SelectionToolbar.availableActions(for: "https://example.com")
                 return AnyView(SelectionToolbar(actions: actions) { _ in })
             },

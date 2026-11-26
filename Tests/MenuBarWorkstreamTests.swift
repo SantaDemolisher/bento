@@ -7,6 +7,7 @@ import Foundation
 /// overflow, clock and calendar rules, quick event parsing and weather.
 enum MenuBarWorkstreamTests {
     static func run(_ suite: TestSuite) {
+        setupChecklist(suite)
         layout(suite)
         reveal(suite)
         clock(suite)
@@ -154,6 +155,25 @@ enum MenuBarWorkstreamTests {
                      "below the bar is not the band")
     }
 
+    // MARK: Set Up Bento (ws/polish)
+
+    static func setupChecklist(_ suite: TestSuite) {
+        typealias S = SetupChecklistSupport
+        suite.expect(S.action(for: .granted, canAsk: true) == .none, "an allowed permission has no button")
+        suite.expect(S.action(for: .notAsked, canAsk: true) == .ask, "a permission never asked shows the prompt")
+        suite.expect(S.action(for: .notAsked, canAsk: false) == .openSettings,
+                     "a permission with no prompt API opens System Settings")
+        suite.expect(S.action(for: .denied, canAsk: true) == .openSettings,
+                     "a refused permission can only be changed in System Settings")
+        suite.expect(S.action(for: .unknowable("Asked on first use"), canAsk: false) == .openSettings,
+                     "unreadable permissions still offer their pane")
+        let statuses: [S.Status] = [.granted, .notAsked, .denied, .unknowable("x"), .granted]
+        suite.expect(S.progress(statuses) == (2, 4), "unreadable rows do not count toward progress")
+        suite.expect(S.summary(statuses) == "2 of 4 ready", "summary counts what is ready")
+        suite.expect(S.summary([.granted, .unknowable("x")]) == "Everything Bento can use is allowed.",
+                     "a finished checklist says so")
+    }
+
     // MARK: Clock and calendar
 
     static func clock(_ suite: TestSuite) {
@@ -164,6 +184,18 @@ enum MenuBarWorkstreamTests {
         calendar.locale = Locale(identifier: "en_US")
 
         suite.expect(C.sanitizedPattern("  ") == C.defaultPattern, "empty pattern falls back")
+        let us = Locale(identifier: "en_US"), gb = Locale(identifier: "en_GB")
+        // ICU puts a narrow no-break space before "a"; compare the letters.
+        let usTime = C.localePattern("jmm", locale: us).replacingOccurrences(of: "\u{202F}", with: " ")
+        suite.expect(usTime == "h:mm a", "the US clock is 12-hour: \(usTime)")
+        suite.expect(C.localePattern("jmm", locale: gb) == "HH:mm", "the UK clock is 24-hour")
+        suite.expect(C.presets(locale: us).first?.pattern.contains("h:mm") == true,
+                     "the first clock preset follows the region")
+        suite.expect(!C.localePattern("EEEMMMdjmm", locale: us).contains(","), "menu bar clocks drop commas")
+        for locale in [us, gb, Locale(identifier: "de_DE"), Locale(identifier: "ja_JP")] {
+            let patterns = C.presets(locale: locale).map(\.pattern)
+            suite.expect(Set(patterns).count == patterns.count, "clock presets are unique in \(locale.identifier)")
+        }
         suite.expect(C.sanitizedPattern(String(repeating: "H", count: 200)).count == C.maxPatternLength, "patterns are bounded")
         suite.expect(C.showsSeconds("H:mm:ss"), "seconds detected")
         suite.expect(!C.showsSeconds("'seconds' H:mm"), "quoted literals do not count as seconds")

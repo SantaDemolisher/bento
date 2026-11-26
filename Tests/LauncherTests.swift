@@ -69,6 +69,21 @@ enum LauncherTests {
         suite.expect(ranked(["Spotify", "Finder"], "spotfy") == ["Spotify"], "one typo still finds the app")
         suite.expect(ranked(["Activity Monitor", "Mail"], "am").first == "Activity Monitor",
                      "two-letter initials work")
+        // Bento: polish — the relative quality cutoff.
+        let vsc = ranked(["Invert Vertical Scrolling", "Displays", "Keyboard", "Visual Studio Code"], "vsc")
+        suite.expect(vsc == ["Visual Studio Code"],
+                     "a strong match drops loose ones under it: \(vsc)")
+        suite.expect(ranked(["Invert Vertical Scrolling", "Keyboard"], "vsc") == ["Invert Vertical Scrolling"],
+                     "with no strong match, the loose match still shows")
+        suite.expect(ranked(["Spotify", "Spotlight", "Finder"], "spot") == ["Spotify", "Spotlight"],
+                     "equally strong matches all stay")
+        suite.expect(ranked(["Terminal", "Google Chrome"], "term").count == 1
+                        && ranked(["Terminal", "Termius", "Long Term Storage"], "term").count == 3,
+                     "prefix and word matches survive the cutoff")
+        let pinned = CommandBarCandidate(index: 0, title: "Invert Vertical Scrolling", priority: 5)
+        let strong = CommandBarCandidate(index: 1, title: "Visual Studio Code")
+        suite.expect(CommandBarSearch.rankedIndexes(candidates: [pinned, strong], matching: "vsc") == [0, 1],
+                     "a row chosen on purpose is never cut")
         var deep = CommandBarCandidate(index: 0, title: "Revision history writing process visibility schools classroom")
         deep.requiresLiteralMatch = true
         suite.expect(CommandBarSearch.rankedIndexes(candidates: [deep], matching: "vsc").isEmpty,

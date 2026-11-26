@@ -650,6 +650,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/MenuBar/MenuBarLayoutSupport.swift
         Sources/Vorssaint/Services/MenuBar/MenuBarRevealPolicy.swift
         Sources/Vorssaint/Services/MenuBar/ClockCalendarSupport.swift
+        Sources/Vorssaint/Services/Setup/SetupChecklistSupport.swift
         Sources/Vorssaint/Services/MenuBar/QuickEventParser.swift
         Sources/Vorssaint/Services/MenuBar/WeatherSupport.swift
         # Bento: launcher

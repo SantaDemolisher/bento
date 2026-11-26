@@ -1238,13 +1238,13 @@ enum MenuBarRenderer {
 
     private static func temperatureCompact(_ celsius: Double) -> String {
         let unit = TemperatureUnit(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.temperatureUnit) ?? "")
-            ?? .celsius
+            ?? .localeDefault()
         return MetricFormat.temperatureCompact(celsius, unit: unit)
     }
 
     private static func temperatureLabel(_ component: String) -> String {
         let unit = TemperatureUnit(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.temperatureUnit) ?? "")
-            ?? .celsius
+            ?? .localeDefault()
         return component + MetricFormat.temperatureUnitSuffix(unit)
     }
 

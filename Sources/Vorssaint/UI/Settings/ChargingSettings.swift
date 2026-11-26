@@ -35,6 +35,8 @@ struct ChargingSettings: View {
 
 struct ChargingPolicySettings: View {
     @ObservedObject private var l10n = L10n.shared
+    @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnitRaw = TemperatureUnit.localeDefault().rawValue
+    private var temperatureUnit: TemperatureUnit { TemperatureUnit(rawValue: temperatureUnitRaw) ?? .localeDefault() }
     let status: ChargeControlStatus
     @Binding var preferences: ChargingPreferences
     let toggleEnabled: (Bool) -> Void
@@ -74,7 +76,8 @@ struct ChargingPolicySettings: View {
                 }
                 Toggle("Pause charging when the battery gets hot", isOn: $preferences.heatProtection)
                 if preferences.heatProtection {
-                    limitControl(label: "Pause at", value: $preferences.maximumTemperature, range: 25...50, unit: " °C")
+                    limitControl(label: "Pause at", value: $preferences.maximumTemperature, range: 25...50, unit: "",
+                                 display: { MetricFormat.temperature(Double($0), unit: temperatureUnit) })
                 }
             }
 
@@ -117,7 +120,8 @@ struct ChargingPolicySettings: View {
     }
 
     private func limitControl(label: LocalizedStringKey, value: Binding<Int>,
-                              range: ClosedRange<Int>, unit: String) -> some View {
+                              range: ClosedRange<Int>, unit: String,
+                              display: ((Int) -> String)? = nil) -> some View {
         HStack {
             Text(label)
                 .frame(minWidth: 145, alignment: .leading)
@@ -125,10 +129,10 @@ struct ChargingPolicySettings: View {
                                   set: { value.wrappedValue = Int($0) }),
                    in: Double(range.lowerBound)...Double(range.upperBound), step: 1) { Text(label) }
                 .labelsHidden()
-            Text("\(value.wrappedValue)\(unit)")
+            Text(display?(value.wrappedValue) ?? "\(value.wrappedValue)\(unit)")
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
-                .frame(width: 45, alignment: .trailing)
+                .frame(width: 52, alignment: .trailing)
         }
     }
 }

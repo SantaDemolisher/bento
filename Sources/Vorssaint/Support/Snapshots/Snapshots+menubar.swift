@@ -74,18 +74,18 @@ enum MenubarSnapshotFixtures {
     static var weather: WeatherSnapshot {
         let codes = [2, 2, 3, 61, 61, 3, 2, 1, 0, 0, 1, 2]
         let hours = codes.enumerated().map { index, code in
-            WeatherSnapshot.Hour(time: now.addingTimeInterval(Double(index) * 3600), temperature: 4 + Double(index) * 0.6,
+            WeatherSnapshot.Hour(time: now.addingTimeInterval(Double(index) * 3600), temperature: 39 + Double(index) * 1.1,
                                  weatherCode: code, precipitationProbability: code == 61 ? 70 : 5, isDay: index < 8)
         }
-        let days = [(61, 9.0, 2.0), (0, 11.0, 3.0), (3, 7.0, -1.0), (71, 2.0, -4.0), (2, 6.0, 0.0)].enumerated().map { index, day in
+        let days = [(61, 48.0, 36.0), (0, 52.0, 37.0), (3, 45.0, 30.0), (71, 36.0, 25.0), (2, 43.0, 32.0)].enumerated().map { index, day in
             WeatherSnapshot.Day(date: at(index, 0), weatherCode: day.0, high: day.1, low: day.2,
                                 precipitationProbability: nil, sunrise: nil, sunset: nil)
         }
         return WeatherSnapshot(location: WeatherLocation(name: "Newark", latitude: 40.73, longitude: -74.17, timeZone: nil),
                                fetchedAt: now,
-                               current: .init(temperature: 4.4, apparentTemperature: 1.2, weatherCode: 2, isDay: true,
+                               current: .init(temperature: 40, apparentTemperature: 34, weatherCode: 2, isDay: true,
                                               windSpeed: 12, humidity: 60),
-                               hours: hours, days: days, usesFahrenheit: false)
+                               hours: hours, days: days, usesFahrenheit: true)
     }
 
     static func today(context: TodayView.Context, access: TodayCalendarService.Access, weather: Bool = true) -> some View {

@@ -13,7 +13,7 @@ struct FanControlSection: View {
         FanControlConfiguration.defaultCurvesStorage
     @AppStorage(DefaultsKey.fanControlResume) private var resume = false
     @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit =
-        TemperatureUnit.celsius.rawValue
+        TemperatureUnit.localeDefault().rawValue
     var collapsible = true
     var fallbackFanSpeeds: [Double] = []
 
@@ -73,7 +73,7 @@ struct FanControlSection: View {
     }
 
     private var displayTemperatureUnit: TemperatureUnit {
-        TemperatureUnit(rawValue: temperatureUnit) ?? .celsius
+        TemperatureUnit(rawValue: temperatureUnit) ?? .localeDefault()
     }
 }
 
@@ -154,10 +154,15 @@ struct FanControlCardContent: View {
             action
 
             if canConfigure, mode != .system {
-                Toggle(strings.resumeAfterRestart, isOn: $resume)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
+                HStack {
+                    Text(strings.resumeAfterRestart)
+                        .font(.system(size: 10.5, weight: .medium))
+                    Spacer(minLength: 8)
+                    Toggle(strings.resumeAfterRestart, isOn: $resume)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
             }
 
             if controlsCanAppear {

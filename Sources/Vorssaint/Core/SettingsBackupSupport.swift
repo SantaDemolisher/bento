@@ -128,6 +128,8 @@ enum SettingsBackupSupport {
         DefaultsKey.featureHubKeptFeatures,
         DefaultsKey.brightnessUpdatePromptState,
         DefaultsKey.panelCollapsedResetVersion,
+        // Bento: polish
+        DefaultsKey.setupChecklistOffered,
     ]
 
     /// Never exported: live state, per-machine placement, private content and

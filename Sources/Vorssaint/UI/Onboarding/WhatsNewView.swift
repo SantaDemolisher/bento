@@ -233,28 +233,6 @@ private struct UpdateSupportContent: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            VStack(alignment: .leading, spacing: 12) {
-                Button {
-                    openURL(AppInfo.coffeeURL)
-                } label: {
-                    Label(l10n.s.supportIntroCoffeeButton,
-                          systemImage: "cup.and.saucer.fill")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-
-                Button {
-                    openURL(AppInfo.repositoryURL)
-                } label: {
-                    Label(l10n.s.supportIntroStarHint, systemImage: "star")
-                        .font(.caption)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help(l10n.s.supportIntroStarButton)
-                .accessibilityLabel(l10n.s.supportIntroStarButton)
-            }
 
             Text(donateThanksText)
                 .font(.caption)
