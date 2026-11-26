@@ -6,6 +6,7 @@ import SwiftUI
 struct NotchTimerView: View {
     let size: CGSize
     @ObservedObject var service = NotchTimerService.shared
+    var focusService: FocusService?
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchTimerMode) private var mode: NotchTimerMode = .timer
     @AppStorage(DefaultsKey.notchPomodoroFocusMinutes) private var focusMinutes = 25
@@ -196,8 +197,8 @@ struct NotchTimerView: View {
                 roundButton(symbol: "play.fill", title: text.start + " " + text.phase(service.session.nextPhase),
                             action: service.startNext)
             }
-            if service.session.isFocusOwned, AppFeature.focus.isAvailable {
-                FocusNotchContext(service: .shared)
+            if service.session.isFocusOwned, focusService != nil || AppFeature.focus.isAvailable {
+                FocusNotchContext(service: focusService ?? .shared)
             }
             Spacer(minLength: 0)
             if service.session.isRunning {

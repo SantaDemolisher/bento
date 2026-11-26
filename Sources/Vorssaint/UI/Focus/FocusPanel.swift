@@ -5,6 +5,7 @@ import SwiftUI
 struct FocusPanel: View {
     var collapsible = true
     @ObservedObject var service = FocusService.shared
+    @ObservedObject var timer = NotchTimerService.shared
 
     var body: some View {
         PanelSection(.focus, title: "Focus", collapsible: collapsible) {
@@ -15,7 +16,7 @@ struct FocusPanel: View {
                     TextField("What are you working on?", text: service.binding(\.intention))
                         .accessibilityLabel("Your intention")
                 }
-                FocusSessionControls(service: service)
+                FocusSessionControls(service: service, timer: timer)
                 if service.configuration.showsAgenda {
                     Divider()
                     Text("Today").font(.subheadline.weight(.semibold))
@@ -55,10 +56,7 @@ struct FocusSessionControls: View {
                     Label("A separate Island timer is active.", systemImage: "timer")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                Picker("Duration", selection: service.binding(\.focusMinutes)) {
-                    ForEach(1...180, id: \.self) { minutes in Text("\(minutes) min").tag(minutes) }
-                }
-                .pickerStyle(.menu)
+                FocusDurationPicker(minutes: service.binding(\.focusMinutes))
                 .disabled(timer.session.hasSession)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) { startButtons }.fixedSize()
@@ -145,17 +143,21 @@ struct FocusAgendaRows: View {
             Text("Nothing on your calendar today.").font(.caption).foregroundStyle(.secondary)
         } else {
             ForEach(Array(agenda.events.prefix(maxItems))) { event in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Circle()
-                        .fill(Color(red: event.color.red, green: event.color.green, blue: event.color.blue))
-                        .frame(width: 6, height: 6).accessibilityHidden(true)
-                    Text(event.title.isEmpty ? "Untitled event" : event.title).lineLimit(1)
-                    Spacer(minLength: 6)
-                    Text(event.allDay ? "All day" : event.start.formatted(.dateTime.hour().minute()))
-                        .monospacedDigit().foregroundStyle(.secondary)
+                Button { agenda.open(event) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Circle()
+                            .fill(Color(red: event.color.red, green: event.color.green, blue: event.color.blue))
+                            .frame(width: 6, height: 6).accessibilityHidden(true)
+                        Text(event.title.isEmpty ? "Untitled event" : event.title).lineLimit(1)
+                        Spacer(minLength: 6)
+                        Text(event.allDay ? "All day" : event.start.formatted(.dateTime.hour().minute()))
+                            .monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                    .font(.caption)
                 }
-                .font(.caption)
-                .accessibilityElement(children: .combine)
+                .buttonStyle(.plain)
+                .help("Open in Calendar")
             }
         }
     }

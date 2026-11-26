@@ -56,7 +56,7 @@ struct FocusUsageView: View {
                     Text("Keep history for")
                     Spacer()
                     Picker("History retention", selection: service.binding(\.retentionDays)) {
-                        ForEach([7, 14, 30, 60, 90, 180, 365], id: \.self) { Text("\($0) days").tag($0) }
+                        ForEach(Set([1, 7, 14, 30, 60, 90, 180, 365, service.configuration.retentionDays]).sorted(), id: \.self) { Text("\($0) days").tag($0) }
                     }
                     .labelsHidden().fixedSize()
                 }

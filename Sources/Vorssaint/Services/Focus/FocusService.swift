@@ -41,6 +41,7 @@ final class FocusService: ObservableObject {
     private var idleInput: Any?
     private var idleCheck: DispatchWorkItem?
     private var boundary: DispatchWorkItem?
+    private var nextScheduleBoundary: Date?
     private var checkpoint: DispatchWorkItem?
     private var app: NSRunningApplication?
     private var browserURL: URL?
@@ -48,12 +49,12 @@ final class FocusService: ObservableObject {
     private var grants: [Pass: ContinuousClock.Instant] = [:]
     private var attempts: [FocusUsageKey: Int] = [:]
     private var attemptDay = ""
-    private var lastAction: (pid_t, FocusUsageKey, ContinuousClock.Instant)?
     private var pending: Pending?
     private var history: FocusHistory?
     private var ledger = FocusUsageLedger()
     private var capture: Capture?
     private var runningFocus = false
+    private var appliesSessionRules = false
     private var offShortcut: String?
 
     private struct Pass: Hashable {
@@ -76,6 +77,18 @@ final class FocusService: ObservableObject {
 
     private init() {}
 
+    #if VORSSAINT_DEVELOPMENT
+    static func snapshot(configuration: FocusConfiguration, history: FocusHistory,
+                         events: [NotchCalendarEvent], tab: FocusSettingsTab) -> FocusService {
+        let service = FocusService()
+        service.configuration = configuration
+        service.history = history
+        service.settingsTab = tab
+        service.agenda.useSnapshot(events)
+        return service
+    }
+    #endif
+
     func sync() {
         guard AppFeature.focus.isAvailable else { stop(); return }
         let config = FocusConfiguration.decode(UserDefaults.standard.string(forKey: DefaultsKey.focusConfiguration))
@@ -86,6 +99,7 @@ final class FocusService: ObservableObject {
         if config != configuration {
             let previous = configuration
             configuration = config
+            if previous.schedules != config.schedules { nextScheduleBoundary = nil }
             if previous.retentionDays != config.retentionDays { pruneHistory() }
             if previous.showsAgenda != config.showsAgenda { agenda.sync(enabled: config.showsAgenda) }
             if previous.tracksApps != config.tracksApps || previous.tracksWebsites != config.tracksWebsites {
@@ -106,21 +120,22 @@ final class FocusService: ObservableObject {
 
     func start(pomodoro: Bool) {
         message = nil
-        guard FocusHardBlockClient.shared.endsAt == nil else { return }
+        guard running, FocusHardBlockClient.shared.endsAt == nil else { return }
         if !timer.startFocus(pomodoro: pomodoro, minutes: configuration.focusMinutes) {
             message = "Finish or dismiss the current timer before starting Focus."
         }
     }
 
     func startHard(minutes: Int, domains: [String]) {
-        guard !domains.isEmpty, Set(domains).isSubset(of: configuration.hardDomains),
+        guard running, !domains.isEmpty, Set(domains).isSubset(of: configuration.hardDomains),
               !timer.session.hasSession || (timer.session.isFocusOwned && timer.session.completed
                                              && !timer.session.canStartNext) else {
             message = "Confirm the current website list and dismiss any other timer first."
             return
         }
         FocusHardBlockClient.shared.start(domains: domains, minutes: minutes) { [weak self] seconds in
-            _ = self?.timer.startFocus(pomodoro: false, minutes: minutes, lockedSeconds: seconds)
+            guard let self, self.running else { return }
+            _ = self.timer.startFocus(pomodoro: false, minutes: minutes, lockedSeconds: seconds)
         }
     }
 
@@ -179,9 +194,11 @@ final class FocusService: ObservableObject {
         stopObserving(at: accountingTime())
         lifecycle.removeAll()
         boundary?.cancel(); boundary = nil
+        nextScheduleBoundary = nil
         checkpoint?.cancel(); checkpoint = nil
         grants = [:]; attempts = [:]; activeRules = []
         runningFocus = false
+        appliesSessionRules = false
         saveHistory()
         history = nil
     }
@@ -227,10 +244,15 @@ final class FocusService: ObservableObject {
                           duration: session.duration)
         }
         let nowRunning = focused && session.isRunning
-        guard nowRunning != runningFocus else { return }
-        runningFocus = nowRunning
-        if nowRunning { beginDND() } else { finishDND() }
-        reevaluate()
+        let appliesRules = nowRunning && !session.isFocusLocked
+        if nowRunning != runningFocus {
+            runningFocus = nowRunning
+            if nowRunning { beginDND() } else { finishDND() }
+        }
+        if appliesRules != appliesSessionRules {
+            appliesSessionRules = appliesRules
+            reevaluate()
+        }
     }
 
     private func beginDND() {
@@ -266,11 +288,16 @@ final class FocusService: ObservableObject {
     private func reevaluate() {
         guard running else { return }
         let now = Date()
-        activeRules = configuration.activeRules(at: now, session: runningFocus)
+        activeRules = configuration.activeRules(at: now, session: appliesSessionRules)
         grants = grants.filter { $0.value > ContinuousClock.now }
-        if let pending, !activeRules.contains(where: { $0.id == pending.pass.rule }),
-           configuration.dailyLimitMinutes[pending.pass.target.target] == nil {
-            dismissInterruption()
+        if let pending {
+            let target = pending.pass.target
+            let hasLimit = target.kind == .app && configuration.tracksApps
+                && configuration.dailyLimitMinutes[target.target] != nil
+            if (target.kind == .website && configuration.isAllowed(target.target))
+                || (!hasLimit && !activeRules.contains { $0.id == pending.pass.rule }) {
+                dismissInterruption()
+            }
         }
         let watches = configuration.tracksApps || configuration.tracksWebsites || !activeRules.isEmpty
         if watches {
@@ -378,7 +405,7 @@ final class FocusService: ObservableObject {
     }
 
     private func enforce(for app: NSRunningApplication, url: URL?) {
-        guard interruption == nil, let bundleID = app.bundleIdentifier,
+        guard let bundleID = app.bundleIdentifier,
               app.processIdentifier == NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
         let host = url.flatMap { FocusDomain.normalize($0.absoluteString) }
         if let host, configuration.isAllowed(host) { return }
@@ -395,8 +422,6 @@ final class FocusService: ObservableObject {
         } else { return }
         let pass = Pass(rule: rule.id, target: target)
         guard grants[pass].map({ $0 <= ContinuousClock.now }) ?? true else { return }
-        if let lastAction, lastAction.0 == app.processIdentifier, lastAction.1 == target,
-           lastAction.2.duration(to: .now) < .milliseconds(750) { return }
 
         var redirectedURL: URL?
         if rule.kind == .website {
@@ -415,8 +440,10 @@ final class FocusService: ObservableObject {
                 _ = app.terminate()
             } else if !app.hide() { return }
         }
-        lastAction = (app.processIdentifier, target, .now)
         guard rule.action == .pause || (rule.action == .redirect && redirectedURL == nil) else { return }
+        // Another pause can stay on screen while enforcing every activation.
+        // Keep its original deadline and destination if the app is reopened.
+        guard interruption == nil else { return }
         let day = FocusHistory.dayKey(Date())
         if day != attemptDay { attempts = [:]; attemptDay = day }
         attempts[target, default: 0] += 1
@@ -443,8 +470,12 @@ final class FocusService: ObservableObject {
     private func scheduleBoundary(at now: Date = .now) {
         boundary?.cancel(); boundary = nil
         let calendar = Calendar.autoupdatingCurrent
-        var delays = configuration.schedules.compactMap { $0.nextBoundary(after: now, calendar: calendar) }
-            .map { $0.timeIntervalSince(now) }
+        if nextScheduleBoundary.map({ $0 <= now }) ?? true {
+            nextScheduleBoundary = configuration.schedules
+                .filter { !$0.ruleIDs.isEmpty }
+                .compactMap { $0.nextBoundary(after: now, calendar: calendar) }.min()
+        }
+        var delays = nextScheduleBoundary.map { [$0.timeIntervalSince(now)] } ?? []
         if let next = grants.values.min() {
             let duration = ContinuousClock.now.duration(to: next).components
             delays.append(Double(duration.seconds) + Double(duration.attoseconds) / 1e18)
@@ -555,6 +586,7 @@ final class FocusService: ObservableObject {
     }
 
     private func calendarChanged() {
+        nextScheduleBoundary = nil
         if let limit = ledger.app, limit.since > Date() { flushVisits(at: Date()) }
         pruneHistory()
         reevaluate()

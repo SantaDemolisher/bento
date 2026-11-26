@@ -6,7 +6,7 @@ import os
 
 /// Invoked only on the helper's controller queue. The lease lives in hosts so
 /// a process crash or machine restart cannot lose its recovery metadata.
-final class FocusHostsController {
+final class FocusHostsController: @unchecked Sendable {
     private let queue: DispatchQueue
     private let namespace = FanControlIdentifiers.appBundleID
     private let hosts = "/private/etc/hosts"
@@ -30,6 +30,7 @@ final class FocusHostsController {
     }
 
     func status() -> FocusHardBlockReply {
+        dispatchPrecondition(condition: .onQueue(queue))
         do {
             return try withHostsLock {
                 let (document, info) = try read()
@@ -41,6 +42,7 @@ final class FocusHostsController {
     }
 
     func start(_ data: Data) -> FocusHardBlockReply {
+        dispatchPrecondition(condition: .onQueue(queue))
         guard let request = FocusHardBlockRequest.decode(data) else { return .init(error: .invalidRequest) }
         do {
             return try withHostsLock {

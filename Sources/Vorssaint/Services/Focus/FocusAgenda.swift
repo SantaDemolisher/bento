@@ -33,7 +33,24 @@ final class FocusAgenda: ObservableObject {
         refresh()
     }
 
+    #if VORSSAINT_DEVELOPMENT
+    func useSnapshot(_ events: [NotchCalendarEvent]) {
+        self.events = events
+        authorized = true
+    }
+    #endif
+
     func requestAccess() { Permissions.shared.requestCalendar() }
+
+    func open(_ event: NotchCalendarEvent) {
+        guard let calendar = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        if let url = NotchCalendarSupport.eventURL(event) {
+            NSWorkspace.shared.open([url], withApplicationAt: calendar, configuration: configuration)
+        } else {
+            NSWorkspace.shared.openApplication(at: calendar, configuration: configuration)
+        }
+    }
 
     private func refresh() {
         task?.cancel()

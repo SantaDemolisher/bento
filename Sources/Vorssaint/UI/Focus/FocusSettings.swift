@@ -12,6 +12,7 @@ struct FocusSettings: View {
     @ObservedObject var service = FocusService.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var hard = FocusHardBlockClient.shared
+    var readsHelperStatus = true
 
     static func open(_ tab: FocusSettingsTab = .session) {
         FocusService.shared.settingsTab = tab
@@ -54,7 +55,7 @@ struct FocusSettings: View {
         .onAppear {
             // Reading status can connect to an existing helper. Registration
             // occurs solely from the explicit Hard Lock setup control.
-            hard.refresh()
+            if readsHelperStatus { hard.refresh() }
         }
         .onChange(of: permissions.accessibility) { _, _ in service.sync() }
     }
@@ -152,5 +153,28 @@ enum FocusDisplay {
         }
         if let window = NSApp.keyWindow { panel.beginSheetModal(for: window, completionHandler: choose) }
         else { panel.begin(completionHandler: choose) }
+    }
+}
+
+
+struct FocusDurationPicker: View {
+    @Binding var minutes: Int
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Duration")
+            Menu {
+                ForEach([5, 10, 15, 25, 30, 45, 60, 90, 120, 180], id: \.self) { preset in
+                    Button("\(preset) min") { minutes = preset }
+                }
+            } label: {
+                Text("\(minutes) min").monospacedDigit()
+            }
+            .fixedSize()
+            .accessibilityLabel("Duration")
+            Stepper("Adjust by one minute", value: $minutes, in: 1...180)
+                .labelsHidden()
+                .help("Adjust by one minute")
+        }
     }
 }

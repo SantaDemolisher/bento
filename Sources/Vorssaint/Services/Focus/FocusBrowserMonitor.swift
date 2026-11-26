@@ -157,9 +157,12 @@ final class FocusBrowserMonitor {
             address = nil
             observe(current)
         }
-        if let address, let value: String = Self.attribute(address, kAXValueAttribute),
-           Self.attribute(address, kAXFocusedAttribute) != true,
-           let url = Self.webURL(value) { return url }
+        if let address, let value: String = Self.attribute(address, kAXValueAttribute) {
+            // Typing a new URL is not a navigation. Wait for the address
+            // field to lose focus before attributing or blocking it.
+            guard Self.attribute(address, kAXFocusedAttribute) != true else { return nil }
+            return Self.webURL(value)
+        }
         // Some browsers regenerate the toolbar on a tab or mode switch.
         let candidate = Self.addressAndPage(in: current)
         if let field = candidate.address, address.map({ !CFEqual($0, field) }) ?? true {
@@ -167,9 +170,10 @@ final class FocusBrowserMonitor {
             address = field
             observe(field)
         }
-        if let field = candidate.address, let value: String = Self.attribute(field, kAXValueAttribute),
-           Self.attribute(field, kAXFocusedAttribute) != true,
-           let url = Self.webURL(value) { return url }
+        if let field = candidate.address, let value: String = Self.attribute(field, kAXValueAttribute) {
+            guard Self.attribute(field, kAXFocusedAttribute) != true else { return nil }
+            return Self.webURL(value)
+        }
         return candidate.page
     }
 
@@ -211,7 +215,7 @@ final class FocusBrowserMonitor {
             if role == kAXTextFieldRole || role == kAXComboBoxRole {
                 let identifier: String = attribute(node, kAXIdentifierAttribute) ?? ""
                 let description: String = attribute(node, kAXDescriptionAttribute) ?? ""
-                let tag = "\(identifier) \(description)".lowercased()
+                let tag = "\(identifier) \(description)".trimmingCharacters(in: .whitespaces).lowercased()
                 let knownAddress = ["address", "omnibox", "urlbar", "location bar", "smart search"].contains {
                     tag.contains($0)
                 }

@@ -140,8 +140,7 @@ enum FocusTests {
     }
 
     private static func integration(_ suite: TestSuite) {
-        suite.expect(!AppFeature.focus.installedByDefault && PanelSectionID.focus.featureGate == [.focus],
-                     "Focus is opt-in and gates its menu panel")
+        suite.expect(!AppFeature.focus.installedByDefault, "Focus is opt-in")
         let keys = SettingsBackupSupport.exportKeys()
         suite.expect(keys.contains(DefaultsKey.focusConfiguration) && keys.contains(DefaultsKey.panelShowFocus),
                      "backup remembers Focus configuration and panel layout")

@@ -17,6 +17,14 @@ final class NotchTimerService: ObservableObject {
     private let alert = NotchTimerAlert()
     private init() {}
 
+    #if VORSSAINT_DEVELOPMENT
+    static func focusSnapshot() -> NotchTimerService {
+        let timer = NotchTimerService()
+        timer.session.start(mode: .pomodoro, minutes: 25, now: timer.now - 420, focusOwned: true)
+        return timer
+    }
+    #endif
+
     var now: TimeInterval {
         let parts = origin.duration(to: .now).components
         return Double(parts.seconds) + Double(parts.attoseconds) / 1e18
@@ -56,6 +64,7 @@ final class NotchTimerService: ObservableObject {
         session.start(mode: pomodoro ? .pomodoro : .timer, minutes: minutes, now: now,
                       configuration: configuration, focusOwned: true, lockedSeconds: lockedSeconds)
         scheduleCompletion()
+        if NotchSupport.isEnabled() { NotchService.shared.reactMascot(.ready) }
         return true
     }
 

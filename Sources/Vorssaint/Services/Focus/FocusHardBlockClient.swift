@@ -11,7 +11,7 @@ final class FocusHardBlockClient: ObservableObject {
     @Published private(set) var endsAt: Date?
     @Published private(set) var isWorking = false
     @Published var message: String?
-    private var expiry: DispatchWorkItem?
+    private var expiry: Task<Void, Never>?
 
     private var service: SMAppService {
         SMAppService.daemon(plistName: FanControlIdentifiers.plistName)
@@ -77,12 +77,16 @@ final class FocusHardBlockClient: ObservableObject {
                     self.message = "Bento couldn’t confirm the lock. Check the system helper and refresh."
                     return
                 }
-                self.endsAt = reply.remaining > 0 ? Date().addingTimeInterval(reply.remaining) : nil
+                if reply.error != .hostsUnavailable {
+                    self.endsAt = reply.remaining > 0 ? Date().addingTimeInterval(reply.remaining) : nil
+                }
                 self.expiry?.cancel()
                 if reply.remaining > 0 {
-                    let expiry = DispatchWorkItem { [weak self] in self?.refresh() }
-                    self.expiry = expiry
-                    DispatchQueue.main.asyncAfter(deadline: .now() + reply.remaining + 0.5, execute: expiry)
+                    self.expiry = Task { @MainActor [weak self] in
+                        do { try await Task.sleep(for: .seconds(reply.remaining + 0.5), clock: .continuous) }
+                        catch { return }
+                        self?.refresh()
+                    }
                 }
                 switch reply.error {
                 case .invalidRequest: self.message = "Choose valid hostnames and a duration from 1 to 180 minutes."

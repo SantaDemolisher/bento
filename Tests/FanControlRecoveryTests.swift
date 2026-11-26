@@ -134,7 +134,12 @@ enum FanControlRecoveryContract {
         func error(_ message: LogMessage) { errors.append(message.text) }
     }
 
+    struct FocusHosts {
+        var holdsHelper = false
+    }
+
     class Fixture {
+        var focusHosts = FocusHosts()
         let log = Log()
         let queue = ImmediateQueue()
         var connectionCount = 1
@@ -231,6 +236,18 @@ enum FanControlRecoveryContract {
                             && !idle.ownership.isHeld && idle.hardware?.restores == 0,
                          "a shared lock held elsewhere or an abandoned marker prevents a removal reservation without writes")
         }
+        let focusLock = Controller()
+        focusLock.isCooling = false
+        focusLock.ownership.marker = false
+        focusLock.focusHosts.holdsHelper = true
+        var reserved: Bool?
+        focusLock.prepareForUnregister(session: UUID()) { reserved = FanControlIPC.decode($0)?.succeeded }
+        suite.expect(reserved == false && focusLock.unregisterSession == nil,
+                     "an active Focus lease prevents unregistering the shared helper")
+        focusLock.focusHosts.holdsHelper = false
+        focusLock.prepareForUnregister(session: UUID()) { reserved = FanControlIPC.decode($0)?.succeeded }
+        suite.expect(reserved == true && focusLock.unregisterSession != nil,
+                     "the shared helper can be reserved after the Focus lease expires")
         let healthy = Controller()
         let healthyOwner = healthy.owner
         healthy.watchdogTick()

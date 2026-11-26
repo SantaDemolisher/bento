@@ -74,10 +74,7 @@ struct FocusHardBlockConfirmation: View {
             }
             .frame(height: CGFloat(min(6, domains.count)) * 26 + 24)
             .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 9))
-            Picker("Duration", selection: $minutes) {
-                ForEach(1...180, id: \.self) { Text("\($0) minutes").tag($0) }
-            }
-            .pickerStyle(.menu)
+            FocusDurationPicker(minutes: $minutes)
             HStack {
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
