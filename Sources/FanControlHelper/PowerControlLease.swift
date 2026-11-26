@@ -81,9 +81,20 @@ final class PowerControlLease {
 
         var next = transaction
         do {
+            let cut = device.dischargeSetting
+            let ownsAdapterCut = transaction.entries.contains { $0.setting == cut }
+            if request.discharge, !ownsAdapterCut, let cut, try device.read(cut) != .integer(0) {
+                throw PowerControlFailure.busy
+            }
+            if request.led == .system, next.entries.contains(where: { $0.setting == .magSafeLED }) {
+                guard next.restore(only: .magSafeLED, read: device.read, write: device.write) else {
+                    throw PowerControlFailure.restoreFailed
+                }
+                try persist(next)
+            }
             try device.keepAwake(request.keepAwake)
-            try next.apply(device.values(for: request, backend: backend), read: device.read,
-                           write: device.write, persist: persist, willOverwrite: recordMismatch)
+            try next.apply(device.values(for: request, backend: backend, ownsAdapterCut: ownsAdapterCut),
+                           read: device.read, write: device.write, persist: persist, willOverwrite: recordMismatch)
             transaction = next
             heartbeat = now
             lastFailure = nil

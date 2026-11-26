@@ -87,7 +87,6 @@ enum FanControlIdentifiers {
 @objc protocol FanControlXPCProtocol {
     func powerStatus(withReply reply: @escaping (Data) -> Void)
     func applyPowerControl(_ request: Data, withReply reply: @escaping (Data) -> Void)
-    func releasePowerControl(withReply reply: @escaping (Data) -> Void)
     func setLowPowerMode(_ enabled: Bool, scope: String, withReply reply: @escaping (Data) -> Void)
 
     func status(withReply reply: @escaping (Data) -> Void)

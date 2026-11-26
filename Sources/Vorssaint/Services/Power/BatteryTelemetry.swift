@@ -44,7 +44,8 @@ struct BatteryTelemetry: Equatable {
                         ?? number("NominalChargeCapacity")).flatMap { $0 > 0 ? $0 : nil }
         designCycles = number("DesignCycleCount9C").flatMap { $0 > 0 ? $0 : nil }
         manufactureDate = number("ManufactureDate").flatMap(Self.decodeManufactureDate)
-        timeToFullMinutes = number("AvgTimeToFull").flatMap { (1..<0xffff).contains($0) ? $0 : nil }
+        timeToFullMinutes = ["AvgTimeToFull", "InstantTimeToFull", "TimeRemaining"]
+            .compactMap(number).first { (1..<0xffff).contains($0) }
         let adapter = properties["AdapterDetails"] as? [String: Any]
         adapterName = adapter?["Description"] as? String ?? adapter?["Name"] as? String
         adapterPresent = (smcValue("AC-W").map { $0 > 0 } ?? false)

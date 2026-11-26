@@ -45,12 +45,14 @@ struct PowerControlTransaction: Codable {
         try persist(self)
     }
 
-    mutating func restore(read: (PowerHardwareSetting) throws -> PowerHardwareValue,
+    mutating func restore(only setting: PowerHardwareSetting? = nil,
+                          read: (PowerHardwareSetting) throws -> PowerHardwareValue,
                           write: (PowerHardwareValue, PowerHardwareSetting) throws -> Void) -> Bool {
         // Reconnect adapter input before re-enabling charging. Other targets
         // can recover in any order and are attempted even if one read fails.
-        let adapterEntries = entries.filter { [.adapterCut, .alternateAdapterCut].contains($0.setting) }
-        let otherEntries = entries.filter { ![.adapterCut, .alternateAdapterCut].contains($0.setting) }
+        let selected = entries.filter { setting == nil || $0.setting == setting }
+        let adapterEntries = selected.filter { [.adapterCut, .alternateAdapterCut].contains($0.setting) }
+        let otherEntries = selected.filter { ![.adapterCut, .alternateAdapterCut].contains($0.setting) }
         var pending: [Entry] = []
         for entry in adapterEntries + otherEntries {
             do {
@@ -65,7 +67,7 @@ struct PowerControlTransaction: Codable {
                 pending.append(entry)
             }
         }
-        entries = pending
+        entries = entries.filter { setting != nil && $0.setting != setting } + pending
         return pending.isEmpty
     }
 }

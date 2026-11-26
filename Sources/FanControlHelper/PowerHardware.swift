@@ -90,10 +90,11 @@ final class PowerHardware {
         try smc.writeBytes([byte], to: key)
     }
 
-    func values(for request: PowerControlRequest, backend: ChargeBackend) -> [(PowerHardwareSetting, PowerHardwareValue)] {
+    func values(for request: PowerControlRequest, backend: ChargeBackend,
+                ownsAdapterCut: Bool) -> [(PowerHardwareSetting, PowerHardwareValue)] {
         var settings: [(PowerHardwareSetting, PowerHardwareValue)] = []
         // Restore adapter input first when ending a discharge.
-        if !request.discharge, let cut = dischargeSetting, backend != .intel {
+        if !request.discharge, ownsAdapterCut, let cut = dischargeSetting, backend != .intel {
             settings.append((cut, .integer(0)))
         }
         switch backend {
@@ -110,7 +111,7 @@ final class PowerHardware {
         if request.discharge, let cut = dischargeSetting {
             settings.append((cut, .integer(cut == .adapterCut ? 1 : 8)))
         }
-        if let led = request.led, keys[.magSafeLED] != nil {
+        if let led = request.led, led != .system, keys[.magSafeLED] != nil {
             settings.append((.magSafeLED, .integer(Int(led.rawValue))))
         }
         return settings
@@ -137,9 +138,14 @@ final class PowerHardware {
         process.arguments = [scope.pmsetFlag, "lowpowermode", enabled ? "1" : "0"]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
+        let finished = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in finished.signal() }
         do {
             try process.run()
-            process.waitUntilExit()
+            guard finished.wait(timeout: .now() + 3) == .success else {
+                if process.isRunning { process.terminate() }
+                return false
+            }
             return process.terminationStatus == 0
         } catch {
             return false

@@ -39,7 +39,8 @@ struct FanControlSection: View {
                                   temperatureUnit: displayTemperatureUnit,
                                   authorize: service.authorize,
                                   applyConfiguration: service.applyConfiguration,
-                                  stopCooling: service.returnToSystem)
+                                  stopCooling: service.returnToSystem,
+                                  externalController: service.externalController)
                 .panelCard()
                 .onAppear { service.panelDidAppear() }
                 .onDisappear { service.panelDidDisappear() }
@@ -94,6 +95,7 @@ struct FanControlCardContent: View {
     let authorize: () -> Void
     let applyConfiguration: (FanControlConfiguration) -> Void
     let stopCooling: () -> Void
+    var externalController: ExternalSMCController?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -109,6 +111,9 @@ struct FanControlCardContent: View {
             if error != .helperUnavailable, error != .controlFailed {
                 temperatureSummary
             }
+            if let sensors = snapshot.sensors, !sensors.isEmpty {
+                FanSensorList(sensors: sensors, unit: temperatureUnit)
+            }
 
             if let message = stateMessage {
                 Text(message)
@@ -118,6 +123,7 @@ struct FanControlCardContent: View {
             }
 
             if canConfigure {
+                presets
                 modePicker
                 switch mode {
                 case .system:
@@ -132,6 +138,12 @@ struct FanControlCardContent: View {
                                           disabled: isWorking)
                     if !curveCanRun {
                         Text(strings.curveUnavailable)
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if curves.allSatisfy({ $0.fanIndex != nil }),
+                              Set(curves.compactMap(\.fanIndex)).count < snapshot.fans.count {
+                        Text("Fans without a curve follow the default SoC curve.")
                             .font(.system(size: 9.5))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -293,7 +305,7 @@ struct FanControlCardContent: View {
 
     @ViewBuilder
     private var action: some View {
-        if error == .noFans || error == .unsupportedHardware || error == .alreadyControlled {
+        if externalController != nil || error == .noFans || error == .unsupportedHardware || error == .alreadyControlled {
             EmptyView()
         } else if accessState == .notRegistered, !snapshot.fans.isEmpty {
             Button(strings.allowControl, action: authorize)
@@ -346,10 +358,12 @@ struct FanControlCardContent: View {
         case .manual:
             return "\(strings.manualControl) · \(level)%"
         case .curve:
+            if snapshot.configuration == FanControlPreset.quiet.configuration {
+                return "\(FanControlPreset.quiet.title) · \(level)%"
+            }
             let activeCurves = snapshot.configuration?.curves ?? []
             let temperature = activeCurves.count == 1
-                ? snapshot.temperatures?.first { $0.source == activeCurves[0].sensor }?.celsius
-                : nil
+                ? curveTemperature(activeCurves[0]) : nil
             if let temperature {
                 return "\(strings.customCurve) · \(MetricFormat.temperature(temperature, unit: temperatureUnit)) · \(level)%"
             }
@@ -357,7 +371,15 @@ struct FanControlCardContent: View {
         }
     }
 
+    private func curveTemperature(_ curve: FanControlCurve) -> Double? {
+        if let key = curve.sensorKey { return snapshot.sensors?.first { $0.key == key }?.celsius }
+        return snapshot.temperatures?.first { $0.source == curve.sensor }?.celsius
+    }
+
     private var stateMessage: String? {
+        if let externalController {
+            return "Bento waits while \(externalController.rawValue) or its helper is running."
+        }
         if error == .noFans { return strings.noFans }
         if accessState == .unavailable { return strings.unsupported }
         switch error {
@@ -384,6 +406,7 @@ struct FanControlCardContent: View {
     }
 
     private var messageIsError: Bool {
+        if externalController != nil { return true }
         switch error {
         case .alreadyControlled, .unsupportedHardware, .helperUnavailable, .controlFailed:
             return true
@@ -402,7 +425,31 @@ struct FanControlCardContent: View {
     }
 
     private var canConfigure: Bool {
-        controlsCanAppear && accessState == .enabled
+        controlsCanAppear && accessState == .enabled && externalController == nil
+    }
+
+    private var presets: some View {
+        HStack(spacing: 6) {
+            ForEach(FanControlPreset.allCases) { preset in
+                Button(preset.title) {
+                    let configuration = preset.configuration
+                    mode = configuration.mode
+                    switch preset {
+                    case .auto: stopCooling()
+                    case .quiet:
+                        // Applying a preset leaves the user's editable curves intact.
+                        applyConfiguration(configuration)
+                    case .fullSpeed:
+                        coolingLevel = configuration.manualLevel
+                        applyConfiguration(configuration)
+                    }
+                }
+                .disabled(preset == .quiet && !snapshot.availableTemperatureSources.contains(.hottestSoC))
+            }
+            Spacer(minLength: 0)
+        }
+        .controlSize(.small)
+        .disabled(isWorking || systemControlUnconfirmed)
     }
 
     private var selectedCoolingLevel: Int {
@@ -422,6 +469,47 @@ struct FanControlCardContent: View {
     private var curveCanRun: Bool {
         guard FanControlPolicy.validCurves(curves) else { return false }
         let available = snapshot.availableTemperatureSources
-        return curves.allSatisfy { available.contains($0.sensor) }
+        let sensors = Set((snapshot.sensors ?? []).map(\.key))
+        let fans = Set(snapshot.fans.map(\.index))
+        return curves.allSatisfy {
+            if $0.fanIndex != nil || $0.sensorKey != nil {
+                guard snapshot.supportsIndividualCurves == true,
+                      $0.fanIndex.map(fans.contains) ?? true else { return false }
+            }
+            if let key = $0.sensorKey { return sensors.contains(key) }
+            return available.contains($0.sensor)
+        }
+    }
+}
+
+struct FanSensorList: View {
+    let sensors: [FanControlSensorReading]
+    let unit: TemperatureUnit
+    @State var expanded = false
+
+    var body: some View {
+        DisclosureGroup("Temperature sensors", isExpanded: $expanded) {
+            if expanded {
+                ScrollView {
+                    LazyVStack(spacing: 3) {
+                        ForEach(sensors) { reading in
+                            HStack {
+                                Text(reading.label)
+                                    .font(.system(size: 10.5))
+                                Spacer()
+                                Text(MetricFormat.temperature(reading.celsius, unit: unit))
+                                    .monospacedDigit()
+                            }
+                        }
+                    }
+                    .padding(.vertical, 3)
+                    .padding(.trailing, 5)
+                }
+                .frame(height: min(140, CGFloat(sensors.count) * 17 + 6))
+                .padding(.top, 4)
+            }
+        }
+        .font(.system(size: 10.5))
+        .foregroundStyle(.secondary)
     }
 }

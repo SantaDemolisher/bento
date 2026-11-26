@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import SwiftUI
 
 struct ChargingSettings: View {
@@ -22,6 +23,7 @@ struct ChargingSettings: View {
                 edit: { editingTask = $0 }, update: service.upsert, remove: service.removeSchedule)
         }
         .onAppear { service.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in service.refresh() }
         .sheet(isPresented: $showSetup) {
             ChargeHelperSetup(access: service.access, authorize: service.authorize)
         }
@@ -32,6 +34,7 @@ struct ChargingSettings: View {
 }
 
 struct ChargingPolicySettings: View {
+    @ObservedObject private var l10n = L10n.shared
     let status: ChargeControlStatus
     @Binding var preferences: ChargingPreferences
     let toggleEnabled: (Bool) -> Void
@@ -39,15 +42,16 @@ struct ChargingPolicySettings: View {
     var lastCalibration: Date?
 
     var body: some View {
+        let strings = ChargingSettingsStrings.localized(l10n.language)
         VStack(alignment: .leading, spacing: 14) {
-            SettingsCard(title: String(localized: "Charging")) {
-                SettingsRow(symbol: "battery.75percent", title: String(localized: "Manage charging with Bento"),
+            SettingsCard(title: strings.charging) {
+                SettingsRow(symbol: "battery.75percent", title: strings.manageCharging,
                             caption: status.subtitle) {
                     if status.access == .ready {
-                        Toggle("Manage charging with Bento",
+                        Toggle(strings.manageCharging,
                                isOn: Binding(get: { status.enabled }, set: toggleEnabled))
                             .labelsHidden()
-                            .disabled(!status.enabled && (status.conflict != nil || status.backend == nil))
+                            .disabled(!status.enabled && (!status.verifiedHelper || status.conflict != nil || status.backend == nil))
                     } else {
                         Button(status.access == .approval ? "Approve…" : (status.access == .update ? "Update…" : "Set Up…"),
                                action: authorize)
@@ -74,7 +78,7 @@ struct ChargingPolicySettings: View {
                 }
             }
 
-            SettingsCard(title: String(localized: "Power sources")) {
+            SettingsCard(title: strings.powerSources) {
                 Picker("On battery", selection: $preferences.batteryMode) {
                     powerModes
                 }
@@ -84,7 +88,7 @@ struct ChargingPolicySettings: View {
                 Picker("MagSafe light", selection: $preferences.ledMode) {
                     ForEach(ChargeLEDMode.allCases) { Text($0.label).tag($0) }
                 }
-                .disabled(!status.canDischarge && status.backend == nil)
+                .disabled(!status.hasMagSafeLED)
                 Divider()
                 Toggle("Keep the Mac awake until the charge limit", isOn: Binding(
                     get: { preferences.keepAwakeUntilLimit },
@@ -130,6 +134,7 @@ struct ChargingPolicySettings: View {
 }
 
 struct ChargeScheduleSettings: View {
+    @ObservedObject private var l10n = L10n.shared
     let tasks: [ScheduledTask]
     let log: [ScheduleLogEntry]
     let catchUp: Bool
@@ -139,7 +144,8 @@ struct ChargeScheduleSettings: View {
     let remove: (UUID) -> Void
 
     var body: some View {
-        SettingsCard(title: String(localized: "Schedule")) {
+        let strings = ChargingSettingsStrings.localized(l10n.language)
+        SettingsCard(title: strings.schedule) {
             if tasks.isEmpty {
                 Text("Schedule a top-up, charge limit, calibration or power mode while Bento is running.")
                     .foregroundStyle(.secondary)
@@ -180,11 +186,22 @@ struct ChargeScheduleSettings: View {
                 }
             }
         }
+        .toggleStyle(.switch)
     }
 
     private func taskRow(_ task: ScheduledTask) -> some View {
-        SettingsRow(symbol: "calendar", title: task.name,
-                    caption: "\(task.action.label) · \(task.fireDate.formatted(date: .abbreviated, time: .shortened))") {
+        HStack(spacing: 12) {
+            Image(systemName: "calendar")
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 26)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(task.name)
+                Text("\(task.action.label) · \(task.fireDate.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 12)
             HStack(spacing: 10) {
                 Toggle(task.name, isOn: Binding(get: { task.enabled }, set: { value in
                     var task = task

@@ -22,6 +22,7 @@ struct ChargeControlPanel: View {
         )
         .panelCard()
         .onAppear { service.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: .menuPanelWillShow)) { _ in service.refresh() }
         .sheet(isPresented: $showSetup) {
             ChargeHelperSetup(access: service.access, authorize: service.authorize)
         }
@@ -41,6 +42,7 @@ struct ChargeControlPanel: View {
 
 struct ChargeControlStatus {
     var access: PowerControlService.Access = .setup
+    var verifiedHelper = false
     var enabled = false
     var state: ChargeEngineState = .exit
     var conflict: ExternalSMCController?
@@ -49,6 +51,7 @@ struct ChargeControlStatus {
     var adapter = false
     var percent: Int?
     var canDischarge = false
+    var hasMagSafeLED = false
     var hasOverride = false
     var calibration: PowerControlService.Calibration?
     var lowPowerMode = false
@@ -57,6 +60,7 @@ struct ChargeControlStatus {
 
     init(_ service: PowerControlService) {
         access = service.access
+        verifiedHelper = service.verifiedHelper
         enabled = service.enabled
         state = service.state
         conflict = service.conflict
@@ -65,20 +69,22 @@ struct ChargeControlStatus {
         adapter = service.battery?.adapterPresent == true
         percent = service.percent
         canDischarge = service.capabilities.canDischarge
+        hasMagSafeLED = service.capabilities.magSafeLED
         hasOverride = service.hasOverride
         calibration = service.calibration
         lowPowerMode = service.lowPowerMode
     }
 
-    var canAct: Bool { enabled && access == .ready && adapter && backend != nil && conflict == nil && calibration == nil }
+    var canSetLowPowerMode: Bool { access == .ready && verifiedHelper }
+    var canAct: Bool { enabled && canSetLowPowerMode && adapter && backend != nil && conflict == nil && calibration == nil }
 
     var subtitle: String {
-        if let conflict { return "\(conflict.rawValue) is running. Quit it to use Bento charge control." }
+        if let conflict { return "Bento waits while \(conflict.rawValue) or its helper is running." }
         if let failure {
             switch failure {
             case .overridden: return "Charge control stopped after repeated hardware overrides."
             case .restoreFailed: return "The helper is still restoring system charging."
-            case .busy: return "Another Bento session is using the SMC helper."
+            case .busy: return "Another session is using the helper or adapter control."
             case .telemetry: return "Waiting for reliable battery or adapter readings."
             case .conflict: return "Another charge controller is active."
             case .unsupported: return "This battery controller does not support the requested action."
@@ -88,6 +94,7 @@ struct ChargeControlStatus {
         if access == .setup { return "Battery readings are available. Set up the helper to control charging." }
         if access == .approval { return "Allow the Bento helper in Login Items & Extensions." }
         if access == .update { return "Update the shared Bento helper to enable charging features." }
+        if !verifiedHelper { return "Connecting to the Bento helper…" }
         if !enabled { return "macOS is managing charging." }
         if !adapter { return "Connect a power adapter to apply your limit." }
         if let calibration { return calibration.phase.label }
@@ -149,8 +156,8 @@ struct ChargeControlCard: View {
             .toggleStyle(.switch)
             .font(.system(size: 11))
             .controlSize(.mini)
-            .disabled(status.access != .ready)
-            .help(status.access == .ready ? "Change the mode for the current power source" : "Set up the helper to change this mode")
+            .disabled(!status.canSetLowPowerMode)
+            .help("Change the mode for the current power source")
         }
     }
 
@@ -217,12 +224,13 @@ struct ChargeHelperSetup: View {
                 .font(.system(size: 27, weight: .medium))
                 .foregroundStyle(.teal)
             Text(title).font(.title2.weight(.semibold))
-            Text("Bento uses one background helper for charging and fan control. macOS may ask for an administrator password or approval in Login Items & Extensions.")
+            Text("Bento uses a shared helper for charging, Low Power Mode, and fans. macOS may ask for an administrator password or approval in Login Items & Extensions.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Battery health, power readings and history are available immediately.")
+            Text("Battery readings and history work without setup.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -235,5 +243,6 @@ struct ChargeHelperSetup: View {
         }
         .padding(24)
         .frame(width: 390)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

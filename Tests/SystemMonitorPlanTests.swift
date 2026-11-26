@@ -110,7 +110,7 @@ enum SystemMonitorPlanTests {
         panel.selectedMetric = .power
         monitor.menuPanelNeeds = panel.monitorNeeds
         suite.expect(!monitor.currentPlan(defaults: defaults).needPeripheralBattery,
-                     "the Power and Battery time detail does not read peripheral batteries")
+                     "the Power detail does not read peripheral batteries")
         monitor.menuPanelNeeds = .none
         monitor.notchDetailNeeds = MetricDetailKind.power.monitorNeeds
         suite.expect(!monitor.currentPlan(defaults: defaults).needPeripheralBattery,

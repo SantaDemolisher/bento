@@ -8,10 +8,12 @@ import Foundation
 final class PowerControlEndpoint {
     private let lease = PowerControlLease()
     private let queue: DispatchQueue
+    private let onIdle: () -> Void
     private var timer: DispatchSourceTimer?
 
-    init(queue: DispatchQueue) {
+    init(queue: DispatchQueue, onIdle: @escaping () -> Void) {
         self.queue = queue
+        self.onIdle = onIdle
     }
 
     var isIdle: Bool { lease.isIdle }
@@ -55,10 +57,11 @@ final class PowerControlEndpoint {
     }
 
     private func updateWatchdog() {
-        if isIdle {
-            timer?.cancel()
-            timer = nil
-        } else if timer == nil {
+        if isIdle, let timer {
+            timer.cancel()
+            self.timer = nil
+            onIdle()
+        } else if !isIdle, timer == nil {
             let timer = DispatchSource.makeTimerSource(queue: queue)
             timer.schedule(deadline: .now() + 5, repeating: 5, leeway: .milliseconds(200))
             timer.setEventHandler { [weak self] in

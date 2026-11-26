@@ -142,6 +142,10 @@ enum NotchDestinationContract {
     }
 
     static func run(_ suite: TestSuite) {
+        suite.expect(MenuBarMetric.battery.detailKind == .battery
+                     && MenuBarMetric.batteryTime.detailKind == .battery
+                     && MenuBarMetric.power.detailKind == .power,
+                     "battery readouts share the full Battery panel while power draw opens Power details")
         let domain = "com.sachinmitra.bento.tests.notch-destinations"
         let defaults = UserDefaults(suiteName: domain)!
         defaults.removePersistentDomain(forName: domain)

@@ -73,7 +73,7 @@ final class PowerSampler {
         }
     }
 
-    func sample() -> PowerReading {
+    func sample(includeBatteryHealth: Bool = true) -> PowerReading {
         var reading = PowerReading()
         var dcInRailWatts: Double?
 
@@ -137,9 +137,11 @@ final class PowerSampler {
             // (a smoothed value no raw ratio reproduces). Cached + off the hot path;
             // the ratio above stands in until the first reading lands or when macOS
             // doesn't expose the field.
-            MaxCapacityProbe.shared.refreshIfStale()
-            if let exact = MaxCapacityProbe.shared.percent {
-                reading.healthPercent = Double(exact)
+            if includeBatteryHealth {
+                MaxCapacityProbe.shared.refreshIfStale()
+                if let exact = MaxCapacityProbe.shared.percent {
+                    reading.healthPercent = Double(exact)
+                }
             }
         }
 

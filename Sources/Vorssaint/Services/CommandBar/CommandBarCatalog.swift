@@ -902,6 +902,27 @@ enum CommandBarCatalog {
                 }))
         }
 
+        if AppFeature.fanControl.isAvailable {
+            let fanStrings = FeatureStrings.fanControl(language)
+            for preset in FanControlPreset.allCases {
+                entries.append(CommandBarEntry(
+                    id: "action.fan.\(preset.rawValue)",
+                    title: String(localized: "Fan Control · \(preset.title)"),
+                    subtitle: fanStrings.title, keywords: "fans cooling rpm",
+                    icon: .symbol(preset.symbol),
+                    run: { _ in
+                        let fans = FanControlService.shared
+                        if fans.accessState == .enabled {
+                            UserDefaults.standard.set(preset.configuration.mode.rawValue, forKey: DefaultsKey.fanControlMode)
+                            fans.applyConfiguration(preset.configuration)
+                        } else {
+                            openSettings(at: FeatureSettingsDestination(.monitor, sectionAnchor: .fanControl),
+                                         targetFeature: .fanControl)
+                        }
+                    }))
+            }
+        }
+
         if let wifiOn = CommandBarExtras.cachedWiFiPower {
             entries.append(CommandBarEntry(
                 id: "action.wifi",

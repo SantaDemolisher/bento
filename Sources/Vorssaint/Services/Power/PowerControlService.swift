@@ -4,6 +4,7 @@
 import AppKit
 import Combine
 import Foundation
+import IOKit.ps
 import ServiceManagement
 
 /// The AlForno policy and calibration state machine, driven by Bento's
@@ -25,6 +26,7 @@ final class PowerControlService: ObservableObject {
     @Published private(set) var capabilities = PowerControlCapabilities()
     @Published private(set) var conflict: ExternalSMCController?
     @Published private(set) var failure: PowerControlFailure?
+    @Published private(set) var verifiedHelper = false
     @Published private(set) var battery: BatteryTelemetry?
     @Published private(set) var schedule: [ScheduledTask]
     @Published private(set) var scheduleLog: [ScheduleLogEntry]
@@ -37,10 +39,12 @@ final class PowerControlService: ObservableObject {
     private let worker = DispatchQueue(label: "com.sachinmitra.bento.power.read", qos: .utility)
     private let helper = PowerHelperClient()
     private let modeHelper = PowerHelperClient()
+    private let probeHelper = PowerHelperClient()
     private var timer: Timer?
     private var reading = false
     private var writing = false
     private var writingMode = false
+    private var verifyingHelper = false
     private var generation = 0
     private var sleeping = false
     private var lastScheduleCheck: Date?
@@ -65,12 +69,13 @@ final class PowerControlService: ObservableObject {
         let notifications = NSWorkspace.shared.notificationCenter
         notifications.addObserver(self, selector: #selector(willSleep), name: NSWorkspace.willSleepNotification, object: nil)
         notifications.addObserver(self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(powerModeDidChange),
+                                               name: .NSProcessInfoPowerStateDidChange, object: nil)
     }
 
     static func syncFeature() {
-        if AppFeature.monitorPower.isAvailable || UserDefaults.standard.bool(forKey: DefaultsKey.powerChargingEnabled) {
-            shared.sync()
-        }
+        guard UserDefaults.standard.bool(forKey: DefaultsKey.powerChargingEnabled) else { return }
+        shared.sync()
     }
 
     private static func load<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
@@ -84,11 +89,14 @@ final class PowerControlService: ObservableObject {
     }
 
     private var canRun: Bool {
-        AppFeature.monitorPower.isAvailable && PowerSampler.hasInternalBattery
+        #if VORSSAINT_DEVELOPMENT
+        if SnapshotRenderer.isRequested(by: CommandLine.arguments) { return false }
+        #endif
+        return AppFeature.monitorPower.isAvailable && PowerSampler.hasInternalBattery
     }
 
     var canControl: Bool {
-        canRun && enabled && access == .ready && conflict == nil && capabilities.backend != nil
+        canRun && enabled && access == .ready && verifiedHelper && conflict == nil && capabilities.backend != nil
     }
 
     var canUseAdapterActions: Bool { canControl && battery?.adapterPresent == true }
@@ -151,6 +159,8 @@ final class PowerControlService: ObservableObject {
         do {
             try PowerHelperClient.service.register()
             UserDefaults.standard.set(FanControlService.helperVersion, forKey: DefaultsKey.fanControlHelperVersion)
+            access = .setup
+            verifiedHelper = false
             failure = nil
         } catch {
             failure = .writeFailed
@@ -179,9 +189,12 @@ final class PowerControlService: ObservableObject {
 
     private func updateAccess() {
         let status = PowerHelperClient.service.status
-        if status == .enabled, access != .update { access = .ready }
-        else if status == .requiresApproval { access = .approval }
-        else if status != .enabled { access = .setup }
+        if status == .enabled {
+            if access != .update { access = .ready }
+        } else {
+            verifiedHelper = false
+            access = status == .requiresApproval ? .approval : .setup
+        }
     }
 
     func refresh() {
@@ -197,19 +210,43 @@ final class PowerControlService: ObservableObject {
             DispatchQueue.main.async {
                 self.reading = false
                 self.battery = sample
-                self.conflict = detected
+                self.updateConflict(detected)
                 self.capabilities = available
-                guard self.canRun, self.enabled, !self.sleeping else { return }
-                self.tick()
+                guard self.canRun, !self.sleeping else { return }
+                if self.access == .ready && !self.verifiedHelper {
+                    self.verifyPowerProtocol()
+                } else if self.enabled {
+                    self.tick()
+                }
             }
+        }
+    }
+
+    private func verifyPowerProtocol() {
+        guard !verifyingHelper else { return }
+        verifyingHelper = true
+        probeHelper.send({ $0.powerStatus(withReply: $1) }) { [weak self] reply in
+            guard let self else { return }
+            self.verifyingHelper = false
+            self.probeHelper.disconnect()
+            self.verifiedHelper = reply != nil
+            if reply == nil {
+                self.access = .update
+                self.stopControl()
+                return
+            }
+            if let conflict = reply?.conflict { self.updateConflict(conflict) }
+            if self.canRun, self.enabled, !self.sleeping { self.tick() }
+            else { self.stopControl() }
         }
     }
 
     private func tick() {
         guard !writing else { return }
-        guard canControl else { stopControl(); return }
+        guard canRun, enabled, access == .ready, verifiedHelper else { stopControl(); return }
         runSchedule()
         syncPowerMode()
+        guard canControl else { stopControl(); return }
         guard let battery, battery.adapterPresent, let percent else {
             clearOverrides()
             if calibration != nil { setCalibration(nil) }
@@ -297,8 +334,13 @@ final class PowerControlService: ObservableObject {
         helper.send({ $0.applyPowerControl(data, withReply: $1) }) { [weak self] response in
             guard let self, requestGeneration == self.generation else { return }
             self.writing = false
-            guard let response else { self.access = .update; self.stopControl(); return }
-            if let conflict = response.conflict { self.conflict = conflict }
+            guard let response else {
+                self.verifiedHelper = false
+                self.access = .update
+                self.stopControl()
+                return
+            }
+            if let conflict = response.conflict { self.updateConflict(conflict) }
             self.failure = response.failure
             if response.failure != nil {
                 self.stopControl()
@@ -368,6 +410,20 @@ final class PowerControlService: ObservableObject {
         refresh()
     }
 
+    private func updateConflict(_ detected: ExternalSMCController?) {
+        if detected != nil, conflict == nil {
+            clearOverrides()
+            if calibration != nil { setCalibration(nil) }
+        }
+        conflict = detected
+    }
+
+    @objc private func powerModeDidChange() {
+        DispatchQueue.main.async {
+            self.lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+    }
+
     private func clearOverrides() {
         topUp = false
         pausedAt = nil
@@ -385,16 +441,24 @@ final class PowerControlService: ObservableObject {
     @discardableResult
     func setLowPowerMode(_ value: Bool) -> Bool {
         updateAccess()
-        guard canRun, access == .ready, !writingMode, let battery else { return false }
-        let source: PowerModeScope = battery.adapterPresent ? .adapter : .battery
+        guard canRun, access == .ready, !writingMode, let source = currentPowerModeScope else { return false }
         manualModeSource = source
         sendLowPowerMode(value, scope: source)
         return true
     }
 
+    private var currentPowerModeScope: PowerModeScope? {
+        // pmset follows the source macOS is using. A connected adapter can
+        // still be cut off during a controlled discharge.
+        if let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+           let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() {
+            return (source as String) == kIOPSACPowerValue ? .adapter : .battery
+        }
+        return battery.map { $0.adapterPresent ? .adapter : .battery }
+    }
+
     private func syncPowerMode() {
-        guard let battery, !writingMode else { return }
-        let source: PowerModeScope = battery.adapterPresent ? .adapter : .battery
+        guard !writingMode, let source = currentPowerModeScope else { return }
         if let scheduledPowerMode {
             self.scheduledPowerMode = nil
             _ = setLowPowerMode(scheduledPowerMode)
@@ -417,10 +481,19 @@ final class PowerControlService: ObservableObject {
             guard let self else { return }
             self.writingMode = false
             self.modeHelper.disconnect()
-            guard let response else { self.access = .update; return }
+            guard let response else {
+                self.verifiedHelper = false
+                self.access = .update
+                self.stopControl()
+                return
+            }
             self.failure = response.failure
-            if response.failure == nil { self.lowPowerMode = value }
-            else { self.lastScheduledPowerMode = nil }
+            if response.failure == nil {
+                self.lowPowerMode = self.currentPowerModeScope == scope
+                    ? value : ProcessInfo.processInfo.isLowPowerModeEnabled
+            } else {
+                self.lastScheduledPowerMode = nil
+            }
         }
     }
 

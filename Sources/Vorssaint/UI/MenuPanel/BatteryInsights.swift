@@ -52,18 +52,21 @@ struct BatteryPackDetails: View {
     var body: some View {
         DisclosureGroup("Battery specifications", isExpanded: $expanded) {
             Grid(alignment: .leading, horizontalSpacing: 9, verticalSpacing: 6) {
-                if let design = telemetry.designCapacity, let full = telemetry.fullCapacity {
+                if let full = telemetry.fullCapacity {
                     detail("Full charge capacity", "\(full.formatted()) mAh")
+                }
+                if let design = telemetry.designCapacity {
                     detail("Design capacity", "\(design.formatted()) mAh")
                 }
                 if let raw = telemetry.rawCharge {
                     detail("Hardware charge", "\(raw)%")
                 }
-                if let cycles, let design = telemetry.designCycles {
-                    detail("Charge cycles", "\(cycles) / \(design)")
+                if let cycles {
+                    let count = telemetry.designCycles.map { "\(cycles) / \($0)" } ?? cycles.formatted()
+                    detail("Charge cycles", count)
                 }
                 if let date = telemetry.manufactureDate {
-                    detail("Manufactured", date.formatted(.dateTime.month(.wide).year().day()))
+                    detail("Manufactured", date.formatted(Date.FormatStyle(timeZone: .gmt).month(.wide).day().year()))
                 } else {
                     detail("Manufactured", String(localized: "Unavailable"))
                 }

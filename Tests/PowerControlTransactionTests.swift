@@ -71,12 +71,22 @@ enum PowerControlTransactionTests {
         suite.expect(transaction.restore(read: read, write: write) && hardware[.nativeSystem] == .absent,
                      "recovery removes a preference that was absent before Bento")
 
+        hardware[.magSafeLED] = .integer(4)
+        suite.expect(apply([(.inhibitB, .integer(2)), (.magSafeLED, .integer(1))])
+            && transaction.restore(only: .magSafeLED, read: read, write: write)
+            && transaction.entries.map(\.setting) == [.inhibitB]
+            && hardware[.magSafeLED] == .integer(4) && hardware[.inhibitB] == .integer(2),
+            "switching to the system LED restores its prior setting without releasing the charge limit")
+
         suite.expect(ExternalSMCController.identify(
             executable: "/Library/PrivilegedHelperTools/com.apphousekitchen.aldente-pro.helper") == .alDente,
             "the running AlDente Pro daemon is recognized")
         suite.expect(ExternalSMCController.identify(
             executable: "/Applications/Macs Fan Control 2.app/Contents/MacOS/Macs Fan Control") == .macsFanControl,
             "the running Macs Fan Control app is recognized even in a renamed bundle")
+        suite.expect(ExternalSMCController.identify(
+            executable: "/Library/PrivilegedHelperTools/com.crystalidea.macsfancontrol.smcwrite") == .macsFanControl,
+            "the running Macs Fan Control helper is recognized without its app")
         suite.expect(ExternalSMCController.identify(
             executable: "/Library/LaunchDaemons/com.apphousekitchen.aldente-pro.helper.plist") == nil,
             "an installed plist does not establish live control")
