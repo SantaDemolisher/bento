@@ -188,7 +188,7 @@ enum HueOperation {
 
 enum HueError: LocalizedError, Equatable {
     case invalidRequest, disconnected, unreachable, invalidResponse, linkButtonRequired,
-         certificateChanged, keychain(OSStatus)
+         certificateChanged, credentialStorage
     /// The bridge answered, but not with success. `status` is the HTTP code
     /// when the refusal was an HTTP status, nil when it came in the body.
     case bridgeRejected(status: Int?)
@@ -223,7 +223,7 @@ enum HueError: LocalizedError, Equatable {
             return "The Hue bridge no longer accepts Bento's app key\(answered). Pair again to get a new key."
         case .linkButtonRequired: return "Press the link button on the Hue bridge and try again."
         case .certificateChanged: return "The bridge certificate changed. Reconnect to the bridge you trust."
-        case let .keychain(code): return "Bento could not access the Hue key in Keychain (\(code))."
+        case .credentialStorage: return "Bento could not save the Hue key in its settings folder."
         }
     }
 
@@ -256,44 +256,49 @@ enum HueError: LocalizedError, Equatable {
 }
 
 enum HueCredentialStore {
-    private static var service: String { (Bundle.main.bundleIdentifier ?? "com.sachinmitra.bento") + ".hue" }
-
-    private static var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-         kSecAttrAccount as String: "bridge-app-key"]
+    /// The bridge app key lives in an owner-only file in Bento's Application
+    /// Support folder, as Lights Out kept it. A Keychain item made by an app
+    /// that no Apple team signs is bound to that exact build, so every Bento
+    /// update would stop and ask for the login password to read it again.
+    private static var keyURL: URL? {
+        PrivateFileStore.containerURL?.appendingPathComponent("hue-app-key")
     }
 
     static func load() throws -> HuePairing? {
         guard let host = UserDefaults.standard.string(forKey: DefaultsKey.homeHueHost) else { return nil }
-        var request = query
-        request[kSecReturnData as String] = true
-        request[kSecMatchLimit as String] = kSecMatchLimitOne
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(request as CFDictionary, &item)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = item as? Data,
-              let key = String(data: data, encoding: .utf8) else { throw HueError.keychain(status) }
-        return HuePairing(host: host, key: key,
-                          fingerprint: UserDefaults.standard.string(forKey: DefaultsKey.homeHueFingerprint))
+        let fingerprint = UserDefaults.standard.string(forKey: DefaultsKey.homeHueFingerprint)
+        if let url = keyURL, let stored = try? String(contentsOf: url, encoding: .utf8),
+           let pairing = HuePairing(host: host, key: stored, fingerprint: fingerprint) {
+            return pairing
+        }
+        // Paired before the key moved out of Keychain: Lights Out's own copy
+        // of the same bridge still holds it, so nothing has to be asked.
+        if let legacy = try? legacySettings(), legacy.bridge.lowercased() == host.lowercased(),
+           let pairing = HuePairing(host: host, key: legacy.username, fingerprint: fingerprint) {
+            try? writeKey(pairing.key)
+            return pairing
+        }
+        return nil
     }
 
     static func save(_ pairing: HuePairing) throws {
-        let data = Data(pairing.key.utf8)
-        let attributes = [kSecValueData as String: data]
-        var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-        if status == errSecItemNotFound {
-            status = SecItemAdd(query.merging(attributes) { _, new in new } as CFDictionary, nil)
-        }
-        guard status == errSecSuccess else { throw HueError.keychain(status) }
+        try writeKey(pairing.key)
         UserDefaults.standard.set(pairing.host, forKey: DefaultsKey.homeHueHost)
         UserDefaults.standard.set(pairing.fingerprint, forKey: DefaultsKey.homeHueFingerprint)
     }
 
     static func disconnect() throws {
-        let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw HueError.keychain(status) }
+        if let url = keyURL, FileManager.default.fileExists(atPath: url.path) {
+            do { try FileManager.default.removeItem(at: url) } catch { throw HueError.credentialStorage }
+        }
         UserDefaults.standard.removeObject(forKey: DefaultsKey.homeHueHost)
         UserDefaults.standard.removeObject(forKey: DefaultsKey.homeHueFingerprint)
+    }
+
+    private static func writeKey(_ key: String) throws {
+        guard let url = keyURL, let container = PrivateFileStore.containerURL,
+              PrivateFileStore.createDirectory(at: container),
+              PrivateFileStore.write(Data(key.utf8), to: url) else { throw HueError.credentialStorage }
     }
 
     static var legacyURL: URL {
