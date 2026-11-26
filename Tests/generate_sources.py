@@ -666,6 +666,8 @@ def main():
                     .replace("private func", "func", 1) for prefix in [
                         "    private func choose(applications:", "    private func applyChosen("])
           + "}\n}\n")
+    write("WiFiRadioActivity.swift",
+          declaration("Sources/Vorssaint/Services/WiFi/WiFiPanelService.swift", "enum WiFiRadioActivity {"))
     fan_control = "Sources/Vorssaint/Services/FanControl/FanControlService.swift"
     fan_panel = "Sources/Vorssaint/UI/MenuPanel"
     write("FanControlCard.swift", (ROOT / fan_panel / "FanControlCurveEditor.swift").read_text()

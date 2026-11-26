@@ -73,7 +73,7 @@ struct WiFiSection: View {
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .labelsHidden()
-                    .disabled(wifi.link?.interface == nil || wifi.changing || wifi.scanning)
+                    .disabled(wifi.link?.interface == nil || wifi.radioBusy)
             }
             if let error = wifi.actionError {
                 Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
@@ -200,7 +200,7 @@ struct WiFiSection: View {
                     Button(action: wifi.scan) { Image(systemName: "arrow.clockwise") }
                         .accessibilityLabel("Rescan nearby networks")
                         .help("Rescan nearby networks")
-                        .disabled(wifi.scanning || wifi.changing)
+                        .disabled(wifi.radioBusy)
                 }
             }
             if !wifi.canSeeNames {
@@ -246,7 +246,7 @@ struct WiFiSection: View {
                     case .system: openSettings("wifi-settings-extension")
                     }
                 }
-                .disabled(wifi.changing || wifi.scanning)
+                .disabled(wifi.radioBusy)
                 .accessibilityLabel("Join \(network.name)")
             }
         }
@@ -273,7 +273,7 @@ struct WiFiSection: View {
                     password = ""
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(password.isEmpty)
+                .disabled(password.isEmpty || wifi.radioBusy)
             }
         }
         .onDisappear { password = "" }
