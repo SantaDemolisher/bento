@@ -324,10 +324,7 @@ struct SetupChecklistSettings: View {
                     .trim(from: 0, to: progress.total == 0 ? 0 : CGFloat(progress.done) / CGFloat(progress.total))
                     .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 38, height: 38)
+                BrandBadge(size: 36)
             }
             .frame(width: 58, height: 58)
             .accessibilityHidden(true)
@@ -357,11 +354,10 @@ struct SetupChecklistSettings: View {
                     StatusPill(status: item.status)
                     if let title = SetupChecklistSupport.buttonTitle(
                         for: SetupChecklistSupport.action(for: item.status, canAsk: item.canAsk)) {
-                        Button(title) { model.perform(item) }
+                        Button { model.perform(item) } label: { Text(title).frame(minWidth: 92) }
                             .controlSize(.small)
-                            .frame(minWidth: 104, alignment: .trailing)
                     } else {
-                        Color.clear.frame(width: 104, height: 1)
+                        Color.clear.frame(width: 112, height: 1)
                     }
                 }
             }
@@ -375,11 +371,12 @@ struct SetupChecklistSettings: View {
             HStack(spacing: 10) {
                 StatusPill(status: browser.status)
                 if browser.status != .granted {
-                    Button(canAsk ? "Allow…" : "Open Settings…") { model.perform(browser) }
-                        .controlSize(.small)
-                        .frame(minWidth: 104, alignment: .trailing)
+                    Button { model.perform(browser) } label: {
+                        Text(canAsk ? "Allow…" : "Open Settings…").frame(minWidth: 92)
+                    }
+                    .controlSize(.small)
                 } else {
-                    Color.clear.frame(width: 104, height: 1)
+                    Color.clear.frame(width: 112, height: 1)
                 }
             }
         }
@@ -399,11 +396,10 @@ struct SetupChecklistSettings: View {
             HStack(spacing: 10) {
                 StatusPill(status: state.0, attention: state.1 != nil)
                 if let title = state.1 {
-                    Button(title) { power.authorize() }
+                    Button { power.authorize() } label: { Text(title).frame(minWidth: 92) }
                         .controlSize(.small)
-                        .frame(minWidth: 104, alignment: .trailing)
                 } else {
-                    Color.clear.frame(width: 104, height: 1)
+                    Color.clear.frame(width: 112, height: 1)
                 }
             }
         }
@@ -417,7 +413,7 @@ struct SetupChecklistSettings: View {
             HStack(spacing: 10) {
                 StatusPill(status: isDefaultBrowser ? .granted : .notAsked)
                 if !isDefaultBrowser {
-                    Button(AppFeature.browserRouting.isAvailable ? "Make Default…" : "Set Up…") {
+                    Button {
                         guard AppFeature.browserRouting.isAvailable else {
                             SettingsRouter.shared.request(FeatureSettingsDestination(.browserRouting))
                             return
@@ -431,11 +427,12 @@ struct SetupChecklistSettings: View {
                             }
                             isDefaultBrowser = BrowserRoutingService.isDefault
                         }
+                    } label: {
+                        Text(AppFeature.browserRouting.isAvailable ? "Make Default…" : "Set Up…").frame(minWidth: 92)
                     }
                     .controlSize(.small)
-                    .frame(minWidth: 104, alignment: .trailing)
                 } else {
-                    Color.clear.frame(width: 104, height: 1)
+                    Color.clear.frame(width: 112, height: 1)
                 }
             }
         }
