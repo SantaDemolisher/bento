@@ -100,9 +100,16 @@ private final class FanControlController {
     private var connectionCount = 0
     private var idleGeneration = 0
     private var timer: DispatchSourceTimer?
+    private lazy var focusHosts = FocusHostsController(queue: queue) { [weak self] in
+        self?.scheduleExitIfIdle()
+    }
 
     init() {
-        queue.async { [weak self] in self?.recoverAbandonedControlIfNeeded() }
+        queue.async { [weak self] in
+            guard let self else { return }
+            _ = self.focusHosts.status()
+            self.recoverAbandonedControlIfNeeded()
+        }
     }
 
     func connectionOpened() {
@@ -131,9 +138,24 @@ private final class FanControlController {
         }
     }
 
+    func focusBlockStatus(reply: @escaping (Data) -> Void) {
+        queue.async { reply(self.focusHosts.status().data) }
+    }
+
+    func startFocusBlock(request: Data, reply: @escaping (Data) -> Void) {
+        queue.async {
+            guard self.unregisterSession == nil else {
+                reply(FocusHardBlockReply(error: .serviceUpdating).data)
+                return
+            }
+            reply(self.focusHosts.start(request).data)
+        }
+    }
+
     func prepareForUnregister(session id: UUID, reply: @escaping (Data) -> Void) {
         queue.async {
-            guard self.unregisterSession == nil || self.unregisterSession == id,
+            guard !self.focusHosts.holdsHelper,
+                  self.unregisterSession == nil || self.unregisterSession == id,
                   !self.isCooling, !self.isRecovering, self.ownership.acquire() else {
                 reply(FanControlIPC.encode(.failure(.alreadyControlled)))
                 return
@@ -561,12 +583,12 @@ private final class FanControlController {
     }
 
     private func scheduleExitIfIdle() {
-        guard connectionCount == 0, !isCooling, !isRecovering else { return }
+        guard connectionCount == 0, !isCooling, !isRecovering, !focusHosts.holdsHelper else { return }
         idleGeneration += 1
         let generation = idleGeneration
         queue.asyncAfter(deadline: .now() + 1) {
             guard generation == self.idleGeneration,
-                  self.connectionCount == 0, !self.isCooling, !self.isRecovering else { return }
+                  self.connectionCount == 0, !self.isCooling, !self.isRecovering, !self.focusHosts.holdsHelper else { return }
             exit(EXIT_SUCCESS)
         }
     }
@@ -602,6 +624,14 @@ private final class FanControlSession: NSObject, FanControlXPCProtocol {
 
     func restoreOwnedControl(withReply reply: @escaping (Data) -> Void) {
         controller.restore(session: id, reply: reply)
+    }
+
+    func focusBlockStatus(withReply reply: @escaping (Data) -> Void) {
+        controller.focusBlockStatus(reply: reply)
+    }
+
+    func startFocusBlock(_ request: Data, withReply reply: @escaping (Data) -> Void) {
+        controller.startFocusBlock(request: request, reply: reply)
     }
 
     func prepareForUnregister(withReply reply: @escaping (Data) -> Void) {

@@ -11,7 +11,18 @@ enum FanControlIdentifiers {
     static let teamID = "3D485NHW29"
 
     #if VORSSAINT_DEVELOPMENT
-    static let appBundleID = "com.sachinmitra.bento.dev"
+    static let appBundleID: String = {
+        let base = "com.sachinmitra.bento.dev"
+        if let id = Bundle.main.bundleIdentifier, id == base || id.hasPrefix(base + ".") {
+            return id
+        }
+        let executable = Bundle.main.executableURL?.lastPathComponent ?? ""
+        let suffix = ".fan-control"
+        if executable.hasPrefix(base + "."), executable.hasSuffix(suffix) {
+            return String(executable.dropLast(suffix.count))
+        }
+        return base
+    }()
     #else
     static let appBundleID = "com.sachinmitra.bento"
     #endif
@@ -81,6 +92,8 @@ enum FanControlIdentifiers {
     func restoreAutomatic(withReply reply: @escaping (Data) -> Void)
     func restoreOwnedControl(withReply reply: @escaping (Data) -> Void)
     func prepareForUnregister(withReply reply: @escaping (Data) -> Void)
+    func focusBlockStatus(withReply reply: @escaping (Data) -> Void)
+    func startFocusBlock(_ request: Data, withReply reply: @escaping (Data) -> Void)
 }
 
 enum FanControlIPC {
