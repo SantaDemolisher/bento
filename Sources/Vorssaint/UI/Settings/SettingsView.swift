@@ -63,11 +63,15 @@ struct SettingsView: View {
     @State private var activeSearchIndex: Int?
     @State private var directoryCache = SettingsDirectoryCache()
     @State private var collapsedSectionIDs: Set<Int> = []
-    @State private var navigationFromSidebar = false
-    /// The row just picked in the sidebar, until the router has taken it.
-    @State private var sidebarPick: SettingsSidebarItem.ID?
+    @State private var sidebarRouteID: UUID?
+    @State private var sidebarPick: SidebarPick?
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @FocusState private var sidebarSearchFocused: Bool
+
+    private struct SidebarPick: Equatable {
+        let id: SettingsSidebarItem.ID
+        let requestID: UUID
+    }
 
     private struct SearchResultsSnapshot: Equatable {
         let query: String
@@ -104,38 +108,36 @@ struct SettingsView: View {
     }
 
     private var sidebarSelection: Binding<SettingsSidebarItem.ID?> {
-        Binding(
+        let requestID = router.requestID
+        return Binding(
             get: {
-                sidebarPick ?? SettingsSidebarSupport.selection(
+                if let pick = sidebarPick, pick.requestID == router.requestID { return pick.id }
+                return SettingsSidebarSupport.selection(
                     for: router.destination, in: sidebarItems,
                     preferredID: router.sidebarFeature.map { .feature($0) })
             },
-            // The list sets its selection during a view update, where the
-            // router must not publish, so the pick is routed once it ends.
+            // Publish the route after the list's view update has finished.
             set: { selectedID in
-                guard let selectedID,
+                guard requestID == router.requestID, let selectedID,
                       sidebarItems.contains(where: { $0.id == selectedID }) else { return }
-                sidebarPick = selectedID
+                sidebarPick = SidebarPick(id: selectedID, requestID: requestID)
             }
         )
     }
 
-    private func routeSidebarPick(_ selectedID: SettingsSidebarItem.ID?) {
-        guard let selectedID else { return }
+    private func routeSidebarPick(_ pick: SidebarPick?) {
+        guard let pick, pick == sidebarPick else { return }
         sidebarPick = nil
-        guard let item = sidebarItems.first(where: { $0.id == selectedID }) else { return }
-        // Bento: refine — while the list catches up with a route from the
-        // launcher or the panel it can report the row it showed before;
-        // routing that would send the window straight back.
-        guard !router.isSidebarEcho(of: item.destination) else { return }
+        guard let item = sidebarItems.first(where: { $0.id == pick.id }) else { return }
         let feature: AppFeature?
-        if case .feature(let selectedFeature) = selectedID {
+        if case .feature(let selectedFeature) = pick.id {
             feature = selectedFeature
         } else {
             feature = nil
         }
-        navigationFromSidebar = true
-        router.requestFromSidebar(item.destination, sidebarFeature: feature)
+        if let routeID = router.requestFromSidebar(item.destination, sidebarFeature: feature, from: pick.requestID) {
+            sidebarRouteID = routeID
+        }
     }
 
     var body: some View {
@@ -311,11 +313,11 @@ struct SettingsView: View {
                 expandSelectedSection()
                 DispatchQueue.main.async { scrollSidebarToSelection(proxy) }
             }
-            .onChange(of: router.requestID) { _, _ in
+            .onChange(of: router.requestID) { _, requestID in
                 // A click in the sidebar is already visible. Only external
                 // routes need to reveal and scroll to their destination.
-                let fromSidebar = navigationFromSidebar
-                navigationFromSidebar = false
+                let fromSidebar = sidebarRouteID == requestID
+                sidebarRouteID = nil
                 guard !fromSidebar else { return }
                 expandSelectedSection()
                 DispatchQueue.main.async { scrollSidebarToSelection(proxy) }
