@@ -276,6 +276,8 @@ struct MetricsTests {
             ("menubar", { MenuBarWorkstreamTests.run(suite) }),
             // Bento: launcher
             ("launcher-search", { LauncherTests.run(suite) }),
+            // Bento: livefix
+            ("livefix", { LivefixTests.run(suite) }),
         ]
         var selected = Set<String>()
         var listOnly = false

@@ -23,6 +23,7 @@ enum SnapshotCatalog {
 
     @MainActor static var all: [Entry] {
         base + launcher + menubar + power + connect + focus + home + files + polish
+            + livefix // Bento: livefix
     }
 
     /// Proves the renderer itself works.
