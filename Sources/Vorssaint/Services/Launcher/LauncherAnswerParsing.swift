@@ -176,7 +176,7 @@ enum LauncherAnswerParsing {
         let hours = Double(seconds) / 3600
         let magnitude = abs(hours)
         let text = magnitude.truncatingRemainder(dividingBy: 1) == 0
-            ? String(Int(magnitude)) : String(format: "%.1f", magnitude)
+            ? String(Int(magnitude)) : String(format: "%.1f", locale: Locale.current, magnitude)
         return hours > 0 ? "\(text) h ahead" : "\(text) h behind"
     }
 
