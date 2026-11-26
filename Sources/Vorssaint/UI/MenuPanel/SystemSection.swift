@@ -88,6 +88,8 @@ struct SystemSection: View {
             breakdownRows = []
             breakdownIsLoading = false
         }
+        // Bento: livefix — same lease as Network and Disk.
+        .holdsMonitorNeeds(SystemMonitorPanelNeeds(system: true))
     }
 
     /// Card subsections, in order, filtered by the per-item toggles (and whether a

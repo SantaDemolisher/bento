@@ -15,6 +15,11 @@ enum SystemMonitorPlanTests {
         var notchAccessoryMonitoring = false
         var bluetoothConnectionBatteryMonitoring = false
         static var fanTelemetryAvailable: Bool { true }
+        // Bento: livefix — mirrors SystemMonitor's section leases.
+        var sectionLeases: [UUID: SystemMonitorPanelNeeds] = [:]
+        var panelNeeds: SystemMonitorPanelNeeds {
+            sectionLeases.values.reduce(menuPanelNeeds) { $0.merging($1) }
+        }
     }
 
     /// The panel's own state for its shipped `monitorNeeds`; the Power card
@@ -137,5 +142,26 @@ enum SystemMonitorPlanTests {
         suite.expect(monitor.currentPlan(defaults: defaults).needPeripheralBattery,
                      "the island's Battery detail still lists peripherals with the Power row hidden")
         monitor.notchDetailNeeds = .none
+
+        // Bento: livefix — a late onDisappear reset the panel's slot to
+        // nothing while the Network and Disk tabs stayed on screen.
+        defaults.set(true, forKey: AppFeature.monitorNetwork.availabilityKey)
+        defaults.set(true, forKey: AppFeature.monitorDisk.availabilityKey)
+        monitor.fullMonitorVisible = false
+        monitor.notchVisible = false
+        monitor.menuPanelNeeds = .none
+        let network = UUID(), disk = UUID()
+        monitor.sectionLeases[network] = SystemMonitorPanelNeeds(network: true)
+        monitor.sectionLeases[disk] = SystemMonitorPanelNeeds(disk: true)
+        let leased = monitor.currentPlan(defaults: defaults)
+        suite.expect(leased.needNetwork && leased.needDisk,
+                     "a section on screen keeps its readings even after the panel's slot is cleared")
+        monitor.sectionLeases[network] = nil
+        let released = monitor.currentPlan(defaults: defaults)
+        suite.expect(!released.needNetwork && released.needDisk,
+                     "closing one section releases only its own readings")
+        monitor.sectionLeases = [:]
+        suite.expect(!monitor.currentPlan(defaults: defaults).needDisk,
+                     "with no section on screen the samplers stop")
     }
 }

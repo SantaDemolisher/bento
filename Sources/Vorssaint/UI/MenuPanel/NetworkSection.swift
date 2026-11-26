@@ -76,6 +76,8 @@ struct NetworkSection: View {
             appRowsLoading = false
             stopNetworkMonitoringIfNeeded()
         }
+        // Bento: livefix — the speed, graph and totals sample while shown.
+        .holdsMonitorNeeds(SystemMonitorPanelNeeds(network: true))
     }
 
     private enum Block: String, PanelOrderItem { case speed, apps, totals, addresses, test }
