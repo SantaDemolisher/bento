@@ -25,6 +25,10 @@ struct NetworkSection: View {
     @State private var lastAppRefresh = Date.distantPast
     @State private var appRefreshSerial = 0
     @State private var networkMonitoringActive = false
+    /// Bento: final — when the per-app list started measuring; after a few
+    /// seconds without rows it says so instead of "Measuring…" forever.
+    @State private var appsMeasuringSince = Date()
+    private let appsMeasuringLimit: TimeInterval = 6
     private let appLimit = 6
 
     var body: some View {
@@ -51,6 +55,7 @@ struct NetworkSection: View {
             .panelCard()
         }
         .onAppear {
+            appsMeasuringSince = Date()
             if netApps {
                 startNetworkMonitoringIfNeeded()
             }
@@ -61,6 +66,7 @@ struct NetworkSection: View {
         }
         .onChange(of: netApps) { _, visible in
             if visible {
+                appsMeasuringSince = Date()
                 startNetworkMonitoringIfNeeded()
                 refreshAppRows(force: true, delay: 0.2)
             } else {
@@ -152,9 +158,22 @@ struct NetworkSection: View {
                     }
                 }
                 if appRows.isEmpty {
-                    Text(appRowsLoading ? l10n.s.breakdownMeasuring : l10n.s.networkAppsIdle)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
+                    let measuring = appRowsLoading
+                        && Date().timeIntervalSince(appsMeasuringSince) < appsMeasuringLimit
+                    HStack(spacing: 6) {
+                        if measuring {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            Image(systemName: "checkmark.circle")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(PanelSectionID.network.accent)
+                        }
+                        Text(measuring ? l10n.s.breakdownMeasuring : l10n.s.networkAppsIdle)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(minHeight: 16)
+                    .transition(.opacity)
                 } else {
                     ForEach(appRows) { row in
                         ProcessUsageRow(row: row,
