@@ -421,7 +421,7 @@ enum CommandBarSearch {
             (mask: LauncherFuzzy.characterMask(token.text),
              allowance: token.isFuzzy && token.count >= 4 ? 1 : 0)
         }
-        let scored: [(index: Int, priority: Int, tier: Int, score: Int, position: Int)] = candidates.enumerated()
+        let scored: [(index: Int, priority: Int, tier: Int, score: Int, position: Int, weak: Bool)] = candidates.enumerated()
             .compactMap { position, candidate in
                 if let rowMask = candidate.prepared?.mask {
                     for token in tokenMasks where (token.mask & ~rowMask).nonzeroBitCount > token.allowance {
@@ -438,9 +438,18 @@ enum CommandBarSearch {
                                      keywords: candidate.normalizedKeywords,
                                      query: normalizedQuery)
                 return (candidate.index, candidate.priority, tier,
-                        base + candidate.boost, position)
+                        base + candidate.boost, position,
+                        isWeakMatch(tier: tier, textScore: base, tokenCount: tokens.count))
             }
+        // Bento: polish — a relative cutoff. Once some row's title spells the
+        // query (exact, prefix, initials or a literal run), rows that matched
+        // only loosely (scattered word starts, subsequences, typos) are noise
+        // under it: "vsc" is Visual Studio Code, not also "Invert vertical
+        // scrolling", Displays and Keyboard. Rows chosen on purpose (a name,
+        // a learned habit) are never cut.
+        let hasStrongMatch = scored.contains { $0.tier >= strongMatchTier }
         return scored
+            .filter { !hasStrongMatch || !$0.weak || $0.priority > 0 }
             .sorted {
                 if $0.priority != $1.priority { return $0.priority > $1.priority }
                 if $0.tier != $1.tier { return $0.tier > $1.tier }
@@ -493,6 +502,17 @@ enum CommandBarSearch {
             for (slot, index) in zip(positions, ordered) { result[slot] = index }
         }
         return result
+    }
+
+    /// The tier from which a row counts as a strong match: its title holds
+    /// the whole query literally, or as its initials.
+    static let strongMatchTier = 3
+
+    /// A row is a weak match when nothing but its words' loose spellings
+    /// matched: no whole-query hit on the title or keywords (tier 1), and on
+    /// average less than a word prefix per typed word.
+    static func isWeakMatch(tier: Int, textScore: Int, tokenCount: Int) -> Bool {
+        tier <= 1 && textScore < 80 * max(1, tokenCount)
     }
 
     /// Broad text quality is compared before passive signals such as usage and

@@ -474,8 +474,20 @@ struct CommandBarView: View {
                             .id(source.rawValue)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.leading, 16)
+                .padding(.trailing, 36)
                 .padding(.vertical, 9)
+            }
+            // Bento: polish — a row that runs past the edge fades out there
+            // instead of cutting a chip in half, which reads as "scrolls".
+            .mask {
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: 14)
+                    Rectangle()
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: 36)
+                }
             }
             .onChange(of: service.activeCategory) { _, category in
                 // The arrow keys can walk past the edge of the row.
