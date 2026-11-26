@@ -218,6 +218,8 @@ struct HueRoomControls: View {
                         change(.room(id: light.id, on: value))
                     }))
                     .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
                     .accessibilityLabel("\(room.name) lights")
                 }
                 if !scenes.isEmpty {

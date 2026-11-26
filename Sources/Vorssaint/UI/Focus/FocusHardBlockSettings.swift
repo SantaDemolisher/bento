@@ -70,6 +70,7 @@ struct FocusHardBlockConfirmation: View {
                             get: { selected.contains(domain) },
                             set: { if $0 { selected.insert(domain) } else { selected.remove(domain) } }
                         ))
+                        .toggleStyle(.checkbox)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

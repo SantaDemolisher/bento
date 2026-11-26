@@ -604,7 +604,8 @@ struct SettingsView: View {
         case .uninstaller: UninstallerView()
         case .killProcess: KillProcessView()
         case .portManager: PortManagerView()
-        case .focus: FocusSettings()
+        // Bento: polish — switches at the trailing edge, like the other pages.
+        case .focus: FocusSettings().toggleStyle(TrailingSwitchToggleStyle())
         case .fileTools: FileToolsSettings()
         case .selectionActions: SelectionActionsSettings()
         case .browserRouting: BrowserRoutingSettings()

@@ -59,7 +59,7 @@ struct MonitorSettings: View {
                     groupHeading(l10n.s.monitorPanelSection, symbol: "macwindow")
                     panelCard
                     if AppFeature.monitorPower.isAvailable && PowerSampler.hasInternalBattery {
-                        ChargingSettings()
+                        ChargingSettings().toggleStyle(TrailingSwitchToggleStyle())
                             .settingsSectionAnchor(.charging, cornerRadius: 16)
                     }
                     if AppFeature.fanControl.isAvailable {
