@@ -33,7 +33,7 @@ final class LauncherPage: ObservableObject, Identifiable {
     static func list(_ title: String, icon: CommandBarEntry.Icon, placeholder: String? = nil,
                      model: LauncherListModel) -> LauncherPage {
         LauncherPage(title: title, icon: icon,
-                     placeholder: placeholder ?? CommandBarSearchPlaceholder.current,
+                     placeholder: placeholder ?? "Search \(title)…",
                      content: .list(model))
     }
 
@@ -242,14 +242,17 @@ final class LauncherNavigator: ObservableObject {
         actionsOpen = false
         stack.append(page)
         service.enterPageMode()
-        service.query = query
-        if case .list(let model) = page.content {
-            model.setQuery(query)
-            model.start()
-        }
-        if case .chat(let session) = page.content, !query.isEmpty {
+        switch page.content {
+        case .chat(let session):
+            // The prompt goes to the conversation, not into the field.
             service.query = ""
-            session.send(query)
+            if !query.isEmpty { session.send(query) }
+        case .list(let model):
+            // Setting the field reaches the list through `queryChanged`; an
+            // unchanged field would not, so the list is asked directly.
+            if service.query == query { model.setQuery(query) } else { service.query = query }
+        case .detail, .form:
+            service.query = query
         }
         service.refreshPanelLayout()
     }
@@ -314,7 +317,7 @@ final class LauncherNavigator: ObservableObject {
         case .detail(let model): return model.actions.first?.title
         case .chat: return text.primarySend
         case .form(let model):
-            return model.index + 1 < model.fields.count ? nil : text.primarySubmit
+            return model.index + 1 < model.fields.count ? "Next" : text.primarySubmit
         }
     }
 

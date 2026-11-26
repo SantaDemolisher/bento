@@ -64,13 +64,13 @@ enum LauncherAnswers {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.currencyCode = code
-        formatter.maximumFractionDigits = value >= 100 ? 2 : 4
+        formatter.maximumFractionDigits = value >= 1 ? 2 : 4
         formatter.minimumFractionDigits = code == "JPY" || code == "KRW" ? 0 : 2
         return formatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f %@", value, code)
     }
 
     private static func plain(_ value: Double, code: String) -> String {
-        String(format: value >= 100 ? "%.2f" : "%.4f", value)
+        String(format: value >= 1 ? "%.2f" : "%.4f", value)
     }
 
     // MARK: - Time zones

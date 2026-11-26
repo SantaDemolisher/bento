@@ -31,6 +31,13 @@ enum LauncherMarkdownBlocks {
                 code?.append(line)
                 continue
             }
+            // Bullets read as bullets, not as hyphens.
+            if let marker = ["- ", "* ", "+ "].first(where: { line.trimmingCharacters(in: .whitespaces).hasPrefix($0) }) {
+                let indent = line.prefix(while: { $0 == " " })
+                let rest = line.trimmingCharacters(in: .whitespaces).dropFirst(marker.count)
+                paragraph.append(indent + "•  " + rest)
+                continue
+            }
             if line.hasPrefix("#") {
                 flush()
                 blocks.append(.heading(line.drop(while: { $0 == "#" }).trimmingCharacters(in: .whitespaces)))

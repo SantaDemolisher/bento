@@ -263,6 +263,14 @@ final class LauncherChatSession: ObservableObject {
             })
     }
 
+    #if VORSSAINT_DEVELOPMENT
+    /// Snapshot support: a finished conversation, without a network.
+    func setTranscriptForSnapshot(_ transcript: [LauncherAIMessage], model: String) {
+        messages = transcript
+        modelName = model
+    }
+    #endif
+
     func stop() {
         stream?.cancel()
         stream = nil

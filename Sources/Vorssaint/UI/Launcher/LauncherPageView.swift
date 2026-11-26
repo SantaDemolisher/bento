@@ -361,7 +361,9 @@ struct LauncherFormPageView: View {
                     .foregroundStyle(.tertiary)
             }
             if let field = model.current {
-                Text(field.isOptional ? field.placeholder + " (optional)" : field.placeholder)
+                Text(model.index + 1 < model.fields.count
+                     ? (field.isOptional ? "Optional · Return skips it" : "Return for the next field · Esc goes back")
+                     : (field.isOptional ? "Optional · Return runs the command" : "Return runs the command"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
             }

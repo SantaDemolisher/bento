@@ -8,6 +8,14 @@ import Combine
 /// Production selection and command-bar transitions run with controlled scan
 /// callbacks. Files are disposable bundles; no installed apps or Trash are used.
 enum UninstallerFlowTests {
+    /// Bento: launcher — the service's query and Esc paths route pushed pages
+    /// to the navigator; the uninstall flow never pushes one.
+    final class LauncherNavigator {
+        static let shared = LauncherNavigator()
+        func queryChanged(_ query: String) {}
+        func pop() {}
+    }
+
     struct Leftover: Equatable {
         let id = UUID()
         let url: URL

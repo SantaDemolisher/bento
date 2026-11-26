@@ -335,8 +335,29 @@ final class CommandBarService: ObservableObject {
     }
 
     var isVisible: Bool {
-        panel?.isVisible == true || presentation == .island
+        panel?.isVisible == true || presentation == .island || isSnapshotting
     }
+
+    /// Bento: launcher — Developer builds draw the bar offscreen for
+    /// `--render-snapshots`; the bar then behaves as open without a panel.
+    private var isSnapshotting = false
+
+    #if VORSSAINT_DEVELOPMENT
+    /// Puts the bar in the state an opening would, without a window, waits
+    /// for the background loads, then types `text`.
+    func prepareSnapshot(query text: String, category: CommandBarSource? = nil, settle: TimeInterval = 1.2) {
+        isSnapshotting = true
+        LauncherNavigator.shared.reset()
+        let id = beginPresentation()
+        _ = presentationLifecycle.completeHomeHydration(id, isVisible: true)
+        prepareHomeForCurrentPresentation()
+        RunLoop.main.run(until: Date().addingTimeInterval(settle))
+        if let category { setCategory(category) }
+        query = text
+        refreshResults()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    }
+    #endif
 
     func toggle() {
         isVisible ? hide() : show()
@@ -363,6 +384,17 @@ final class CommandBarService: ObservableObject {
         reloadPreferenceCaches()
         query = ""
         refreshResults()
+        // Bento: launcher — optionally reopen with the last search, selected,
+        // so the first key replaces it and Return repeats it.
+        if !reopening, UserDefaults.standard.bool(forKey: DefaultsKey.launcherRememberQuery), !lastQuery.isEmpty {
+            let remembered = lastQuery
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.isVisible, self.query.isEmpty, case .search = self.mode else { return }
+                self.query = remembered
+                let window = self.presentation == .island ? self.islandHost : self.panel
+                (window?.firstResponder as? NSTextView)?.selectAll(nil)
+            }
+        }
         adoptASCIIInputSource()
         present(panel, reopening: reopening)
         // Bento: launcher — open latency, to the panel and to its first frame.
@@ -444,6 +476,7 @@ final class CommandBarService: ObservableObject {
         loadUninstallSelectionEntries(for: id)
         // Bento: launcher
         LauncherRegistry.shared.launcherWillOpen()
+        LauncherRecall.refreshAvailability()
     }
 
     /// Decides where the bar shows and gives that window the keyboard,
@@ -1464,9 +1497,15 @@ final class CommandBarService: ObservableObject {
     /// calling `indexEntries()`, so one opening indexes seven to ten times.
     private var foldedSections: [PoolSection: [(title: String, keywords: String)]] = [:]
 
+    /// Bento: launcher — each indexed row's text joined and split once per
+    /// opening, so a keystroke only matches. Rebuilt with the index, reusing
+    /// every row whose folded text did not change.
+    private var preparedByID: [String: CommandBarPreparedText] = [:]
+
     private func clearIndex() {
         entriesByID = [:]
         normalizedByID = [:]
+        preparedByID = [:]
         entriesByStableKey = [:]
         // Nothing folded outlives the panel.
         foldedSections = [:]
@@ -1514,6 +1553,17 @@ final class CommandBarService: ObservableObject {
                 normalizedByID[entry.id] = folded
             }
         }
+        // Bento: launcher
+        var prepared: [String: CommandBarPreparedText] = [:]
+        prepared.reserveCapacity(normalizedByID.count)
+        for (id, folded) in normalizedByID {
+            if let existing = preparedByID[id], existing.matches(title: folded.title, keywords: folded.keywords) {
+                prepared[id] = existing
+            } else {
+                prepared[id] = CommandBarPreparedText(title: folded.title, keywords: folded.keywords)
+            }
+        }
+        preparedByID = prepared
     }
 
     /// The rows that depend on what is running right now. Cheap enough to
@@ -1887,12 +1937,15 @@ final class CommandBarService: ObservableObject {
                                                 store: queryHabitStore.store,
                                                 now: now)
                 } ?? 0 : 0
-                return CommandBarCandidate(index: index,
+                var candidate = CommandBarCandidate(index: index,
                                            normalizedTitle: rankingTitle(for: entry, folded: folded,
                                                                          query: trimmed),
                                            normalizedKeywords: folded?.keywords
                                                ?? CommandBarSearch.normalized(entry.keywords),
                                            priority: habitBoost)
+                // Bento: launcher
+                if !entry.takesArgument { candidate.prepared = preparedByID[entry.id] }
+                return candidate
             }
             let ranked = CommandBarSearch.rankedIndexes(candidates: candidates, matching: trimmed)
             return ranked.prefix(40).map { pool[$0] }
@@ -1917,12 +1970,15 @@ final class CommandBarService: ObservableObject {
                     preparedQuery: habitQuery,
                     store: queryHabitStore.store,
                     now: now)
-                return CommandBarCandidate(index: index,
+                var candidate = CommandBarCandidate(index: index,
                                            normalizedTitle: folded?.title
                                                ?? CommandBarSearch.normalized(entry.title),
                                            normalizedKeywords: folded?.keywords
                                                ?? CommandBarSearch.normalized(entry.keywords),
                                            priority: habitPriority)
+                // Bento: launcher
+                candidate.prepared = preparedByID[entry.id]
+                return candidate
             }
             let ranked = CommandBarSearch.rankedIndexes(candidates: candidates,
                                                          matching: emojiQuery)
@@ -2068,7 +2124,7 @@ final class CommandBarService: ObservableObject {
                                               store: queryHabitStore.store,
                                               now: now)
                 : 0
-            return CommandBarCandidate(index: index,
+            var candidate = CommandBarCandidate(index: index,
                                 normalizedTitle: rankingTitle(for: entry, folded: folded,
                                                               query: effectiveQuery),
                                 normalizedKeywords: folded?.keywords
@@ -2095,6 +2151,10 @@ final class CommandBarService: ObservableObject {
                                     // better one, or the list would go stale.
                                     + (pinnedKeys.contains(entry.stableKey)
                                         ? CommandBarPreferences.pinTieBreak : 0))
+            // Bento: launcher — no typo rescues across thousands of pages.
+            candidate.requiresLiteralMatch = Self.literalSources.contains(sources[index])
+            if !entry.takesArgument { candidate.prepared = preparedByID[entry.id] }
+            return candidate
         }
         let ranked = CommandBarSearch.featureOrdered(
             CommandBarSearch.rankedIndexes(candidates: candidates, matching: effectiveQuery),
@@ -2145,6 +2205,11 @@ final class CommandBarService: ObservableObject {
         }
         return result
     }
+
+    /// Bento: launcher — deep sources that only count literal matches.
+    private static let literalSources: Set<CommandBarSource> = [
+        .history, .bookmarks, .contacts, .recentDocuments, .calendar, .browserTabs,
+    ]
 
     /// Bento: launcher — where the fallback rows begin in a typed list, for
     /// the heading above them.
@@ -2223,6 +2288,9 @@ final class CommandBarService: ObservableObject {
     func highlightOffsets(for entry: CommandBarEntry) -> Set<Int> {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         guard case .search = mode, !trimmed.isEmpty, !entry.isAnswer else { return [] }
+        // Bento: launcher — a fallback quotes the query; marking it says nothing.
+        if entry.id.hasPrefix("fallback.") || entry.id.hasSuffix(".fallback")
+            || entry.id == "ai.fallback.ask" { return [] }
         if let emojiQuery = CommandBarSearch.emojiQuery(from: trimmed) {
             return CommandBarSearch.highlightOffsets(title: entry.title, query: emojiQuery)
         }
@@ -3716,6 +3784,15 @@ final class CommandBarService: ObservableObject {
                     return nil
                 case "k":
                     self.openActions()
+                    return nil
+                // Bento: launcher — Quick Look the selected file or document.
+                case "y" where navigationModifiers == [.command]:
+                    if case .search = self.mode, let entry = self.selectedEntry,
+                       let path = entry.launcher?.filePath ?? entry.revealPath,
+                       !path.hasSuffix(".app") {
+                        LauncherActions.quickLook(path)
+                        return nil
+                    }
                     return nil
                 case "p":
                     if let entry = self.selectedEntry, !entry.isAnswer,

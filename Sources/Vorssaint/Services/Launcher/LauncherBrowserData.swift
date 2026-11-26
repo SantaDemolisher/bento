@@ -218,7 +218,7 @@ enum LauncherBrowserData {
             let url = text(1)
             guard url.hasPrefix("http") else { continue }
             let title = text(0)
-            pages.append(LauncherWebPage(title: title.isEmpty ? url : title, url: url,
+            pages.append(LauncherWebPage(title: readableTitle(title, url: url), url: url,
                                          browser: browser.name, bundleID: browser.bundleID,
                                          visits: Int(sqlite3_column_int64(statement, 2)),
                                          lastVisit: sqlite3_column_double(statement, 3)))
@@ -264,6 +264,20 @@ enum LauncherBrowserData {
         if let hash = text.firstIndex(of: "#") { text = String(text[..<hash]) }
         while text.hasSuffix("/") { text.removeLast() }
         return text
+    }
+
+    /// A page without a title of its own reads as its site and path, never
+    /// as a raw URL full of tracking parameters.
+    static func readableTitle(_ title: String, url: String) -> String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty, trimmed != url, !trimmed.hasPrefix("http://"), !trimmed.hasPrefix("https://") {
+            return trimmed
+        }
+        guard let parsed = URL(string: url), let host = parsed.host else { return url }
+        let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        let path = parsed.path == "/" ? "" : parsed.path
+        let text = bare + path
+        return text.count > 80 ? String(text.prefix(79)) + "…" : text
     }
 
     static func host(_ url: String) -> String {

@@ -320,6 +320,9 @@ struct CommandBarSettings: View {
                 Text(text.namedTitle)
             }
 
+            // Bento: launcher — AI, web search, script commands, browsers.
+            LauncherSettingsSections()
+
             Section {
                 if pinned.isEmpty {
                     Text(text.pinnedEmpty)

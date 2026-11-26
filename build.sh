@@ -611,6 +611,17 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Uninstall/UninstallerSupport.swift
         Sources/Vorssaint/Services/ManagedDownloads/WhatsAppDownloadSupport.swift
         Sources/Vorssaint/Core/SecureInputSupport.swift
+        # Bento: launcher
+        Sources/Vorssaint/Core/LauncherStrings.swift
+        Sources/Vorssaint/Services/Launcher/LauncherFuzzy.swift
+        Sources/Vorssaint/Services/Launcher/LauncherMetrics.swift
+        Sources/Vorssaint/Services/Launcher/LauncherSupport.swift
+        Sources/Vorssaint/Services/Launcher/LauncherProvider.swift
+        Sources/Vorssaint/Services/Launcher/LauncherAnswerParsing.swift
+        Sources/Vorssaint/Services/Launcher/LauncherScriptCommandParser.swift
+        Sources/Vorssaint/Services/Launcher/LauncherAIWire.swift
+        Sources/Vorssaint/Services/Launcher/LauncherBrowserData.swift
+        Sources/Vorssaint/Services/Launcher/LauncherMarkdown.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )

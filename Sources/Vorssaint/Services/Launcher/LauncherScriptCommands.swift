@@ -135,14 +135,17 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
         let text = FeatureStrings.launcher(L10n.shared.language)
         searchableEntries = commands.map { command in
             let inline = command.mode == .inline ? inlineOutput[command.path]?.text : nil
+            // An emoji icon leads the title, the way Raycast shows it.
+            let emoji = command.icon.flatMap { $0.count <= 2 && !$0.contains(".") && !$0.contains("/") ? $0 : nil }
             var row = CommandBarEntry(
                 id: "rscript.\(command.path)",
-                title: command.title,
+                title: emoji.map { $0 + "  " + command.title } ?? command.title,
                 subtitle: inline.flatMap { $0.isEmpty ? nil : $0 }
                     ?? command.packageName ?? command.description ?? text.scriptCaption,
                 keywords: [command.packageName ?? "", command.description ?? "", "script"].joined(separator: " "),
                 icon: Self.icon(command),
                 confirmationPrompt: command.needsConfirmation ? command.title + "?" : nil,
+                matchTitle: command.title,
                 keepsBarOpen: command.mode == .fullOutput || !command.arguments.isEmpty,
                 revealPath: command.path,
                 run: { _ in LauncherScriptCommandsProvider.start(command) })

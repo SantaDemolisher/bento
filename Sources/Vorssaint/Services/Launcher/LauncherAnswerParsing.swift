@@ -52,7 +52,8 @@ enum LauncherAnswerParsing {
         // Glued codes: "100usd" → "100 usd".
         words = words.flatMap { word -> [String] in
             guard let split = word.firstIndex(where: { $0.isLetter }), split != word.startIndex,
-                  word[..<split].allSatisfy({ $0.isNumber || $0 == "." || $0 == "," }) else { return [word] }
+                  word[..<split].allSatisfy({ $0.isNumber || $0 == "." || $0 == "," }),
+                  currencyCode(String(word[split...])) != nil else { return [word] }
             return [String(word[..<split]), String(word[split...])]
         }
         guard !words.isEmpty else { return nil }

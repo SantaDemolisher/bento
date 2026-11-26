@@ -258,6 +258,8 @@ struct MetricsTests {
                 WallpaperThumbnailTests.run(suite)
             }),
             ("emoji", { CommandBarEmojiContract.run(suite) }),
+            // Bento: launcher
+            ("launcher-search", { LauncherTests.run(suite) }),
         ]
         var selected = Set<String>()
         var listOnly = false

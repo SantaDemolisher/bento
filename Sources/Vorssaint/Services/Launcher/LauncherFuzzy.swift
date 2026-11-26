@@ -23,13 +23,27 @@ enum LauncherFuzzy {
     /// several words, in order, skipping any words between them. Both sides
     /// are already folded. Nil when it cannot, or when a single word would do
     /// (that is a prefix match and is scored elsewhere).
-    static func wordStartChunks(_ token: String, in words: [Substring]) -> Chunks? {
+    static func wordStartChunks<Words: Collection>(_ token: String, in words: Words) -> Chunks?
+    where Words.Element == Substring {
+        guard words.count >= 2, let first = token.utf8.first else { return nil }
+        // Cheap rejection first, before anything is copied: the first letter
+        // must start some word. Most rows fail here.
+        guard words.prefix(wordLimit).contains(where: { $0.utf8.first == first }) else { return nil }
+        // Still without copying: every letter must appear, in order, in the
+        // words. Rows that get past this are few, and only they pay for the
+        // search below.
+        var pending = token.utf8.makeIterator()
+        var wanted = pending.next()
+        for word in words.prefix(wordLimit) where wanted != nil {
+            for byte in word.utf8 where byte == wanted {
+                wanted = pending.next()
+                if wanted == nil { break }
+            }
+        }
+        guard wanted == nil else { return nil }
         let needle = Array(token.utf8)
         guard needle.count >= 2 else { return nil }
         let limited = words.prefix(wordLimit).map { Array($0.utf8) }
-        guard !limited.isEmpty else { return nil }
-        // Cheap rejection first: the first letter must start some word.
-        guard limited.contains(where: { $0.first == needle[0] }) else { return nil }
 
         var best: (chunks: Int, singleLetters: Bool, fromStart: Bool)?
         var path: [(word: Int, length: Int)] = []
@@ -71,6 +85,21 @@ enum LauncherFuzzy {
         search(0, 0)
         guard let best else { return nil }
         return Chunks(isAcronym: best.singleLetters, isAcronymFromStart: best.fromStart)
+    }
+
+    /// The letters and digits a folded text contains, one bit each. A row
+    /// whose mask lacks a letter of the query cannot match it, which rules
+    /// out most of a large pool with one AND per row.
+    static func characterMask<S: StringProtocol>(_ text: S) -> UInt64 {
+        var mask: UInt64 = 0
+        for byte in text.utf8 {
+            switch byte {
+            case 0x61...0x7A: mask |= 1 << UInt64(byte - 0x61)
+            case 0x30...0x39: mask |= 1 << UInt64(26 + byte - 0x30)
+            default: break
+            }
+        }
+        return mask
     }
 
     /// True when `query` (folded, spaces ignored) is exactly the initials of
