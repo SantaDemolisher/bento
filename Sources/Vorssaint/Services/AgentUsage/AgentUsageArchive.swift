@@ -24,7 +24,7 @@ enum AgentUsageArchive {
 
     private static let fileName = "agent-usage.bin"
     private static let magic: [UInt8] = Array("VAUA".utf8)
-    private static let format = 10
+    private static let format = 11
 
     /// The parser and the store change between versions; what one build
     /// read is not taken for what another would have.
@@ -348,6 +348,10 @@ enum AgentUsageArchive {
             string(value.project)
             tokens(value.tokens)
             double(value.cost)
+            if value.provider == .codex {
+                count(value.toolCallCredits.count)
+                for key in value.toolCallCredits.sorted() { string(key) }
+            }
         }
 
         mutating func state(_ value: AgentLogState, provider: AgentProvider) {
@@ -533,9 +537,13 @@ enum AgentUsageArchive {
         }
 
         mutating func session() throws -> AgentLiveSession {
-            AgentLiveSession(id: try string(), provider: try provider(), started: try date(),
-                             lastActivity: try date(), model: try string(), project: try string(),
-                             tokens: try tokens(), cost: try double())
+            var value = AgentLiveSession(id: try string(), provider: try provider(), started: try date(),
+                                         lastActivity: try date(), model: try string(), project: try string(),
+                                         tokens: try tokens(), cost: try double())
+            if value.provider == .codex {
+                for _ in 0..<(try count()) { value.toolCallCredits.insert(try string()) }
+            }
+            return value
         }
 
         mutating func state(provider: AgentProvider, offset: UInt64) throws -> AgentLogState {

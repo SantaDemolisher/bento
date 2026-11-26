@@ -22,6 +22,24 @@ struct HuePairing: Equatable {
     }
 }
 
+struct HuePairingWindow {
+    static let seconds = 30
+    let deadline: ContinuousClock.Instant
+
+    init(start: ContinuousClock.Instant = .now) {
+        deadline = start.advanced(by: .seconds(Self.seconds))
+    }
+
+    func secondsRemaining(at now: ContinuousClock.Instant = .now) -> Int {
+        let remaining = max(.zero, now.duration(to: deadline)).components
+        return Int(remaining.seconds) + (remaining.attoseconds > 0 ? 1 : 0)
+    }
+
+    func nextAttempt(after now: ContinuousClock.Instant = .now) -> ContinuousClock.Instant {
+        min(deadline, now.advanced(by: .seconds(2)))
+    }
+}
+
 struct LightsOutHueSettings: Decodable {
     let bridge: String
     let username: String
@@ -363,7 +381,20 @@ final class HueBridge {
 
     deinit { session.finishTasksAndInvalidate() }
 
-    static func requestAppKey(host: String) async throws -> HuePairing {
+    static func requestAppKey(host: String, before deadline: ContinuousClock.Instant) async throws -> HuePairing? {
+        guard .now < deadline else { return nil }
+        return try await withThrowingTaskGroup(of: HuePairing?.self) { group in
+            group.addTask { try await register(host: host) }
+            group.addTask {
+                try await Task.sleep(until: deadline, clock: .continuous)
+                return nil
+            }
+            defer { group.cancelAll() }
+            return try await group.next() ?? nil
+        }
+    }
+
+    private static func register(host: String) async throws -> HuePairing {
         guard let address = HuePairing(host: host, key: "unpaired") else { throw HueError.invalidRequest }
         let bridge = HueBridge(pairing: address)
         let data = try await bridge.exchange(HueOperation.registrationRequest(pairing: address))

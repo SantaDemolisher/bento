@@ -51,10 +51,6 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
         refresh()
     }
 
-    var allStatuses: [SetupChecklistSupport.Status] {
-        (essentials + connections + personal + audio).map(\.status) + browsers.map(\.status)
-    }
-
     func start() {
         Permissions.shared.refresh()
         refresh()
@@ -281,7 +277,7 @@ struct SetupChecklistSettings: View {
     @State private var defaultBrowserFailed = false
     /// The steps that were open when the page appeared (and any that open
     /// later) stay listed, ticking to ✓ as they are done, so progress shows.
-    @State private var stepIDs: [String] = []
+    @State private var stepIDs: Set<String> = []
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -355,9 +351,9 @@ struct SetupChecklistSettings: View {
     // MARK: Header
 
     private var header: some View {
-        let progress = SetupChecklistSupport.progress(model.allStatuses)
-        let fraction = progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
-        let complete = progress.total > 0 && progress.done == progress.total
+        let progress = checklistProgress
+        let fraction = progress.fraction
+        let complete = progress.isComplete
         return HStack(spacing: 16) {
             ZStack {
                 Circle().stroke(Color.primary.opacity(0.08), lineWidth: 6)
@@ -376,13 +372,13 @@ struct SetupChecklistSettings: View {
                 Text("Set Up Bento")
                     .font(.title2.bold())
                 Text(complete
-                     ? "Everything Bento can use is allowed. You can close this page."
+                     ? "All setup steps are complete. You can close this page."
                      : "Allow what you use. Nothing here asks macOS for anything until you click its button.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
-                    Text(SetupChecklistSupport.summary(model.allStatuses))
+                    Text(progress.summary)
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(complete ? Color.green : Color.accentColor)
                         .monospacedDigit()
@@ -436,25 +432,21 @@ struct SetupChecklistSettings: View {
 
     /// The steps shown: ones open now, plus ones finished while the page is up.
     private var visibleSteps: [SetupStep] {
-        let steps = allSteps
-        let kept = stepIDs.compactMap { id in steps.first { $0.id == id } }
-        // Open steps not yet remembered show at once, so the list never
-        // flashes "nothing left" before the first refresh.
-        let fresh = steps.filter { step in !stepIDs.contains(step.id) && Self.isOpen(step) }
-        return kept + fresh
+        SetupChecklistSupport.visibleSteps(allSteps, remembered: stepIDs, isOpen: Self.isOpen)
     }
 
     private static func isOpen(_ step: SetupStep) -> Bool {
         step.status.isOpen || (step.id == "helper" && step.button != nil)
     }
 
-    private var allStepsDone: Bool { visibleSteps.allSatisfy(\.isDone) }
+    private var checklistProgress: SetupChecklistSupport.Progress {
+        .init(visibleSteps.map(\.isDone))
+    }
+
+    private var allStepsDone: Bool { checklistProgress.isComplete }
 
     private func collectSteps() {
-        let open = allSteps.filter(Self.isOpen).map(\.id)
-        let added = open.filter { !stepIDs.contains($0) }
-        guard !added.isEmpty else { return }
-        stepIDs += added
+        stepIDs.formUnion(allSteps.lazy.filter(Self.isOpen).map(\.id))
     }
 
     @ViewBuilder

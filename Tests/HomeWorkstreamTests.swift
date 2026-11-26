@@ -18,12 +18,18 @@ enum HomeWorkstreamTests {
         {"errors":[],"data":[
           {"type":"room","id":"r","metadata":{"name":"Office"},"services":[{"rid":"g","rtype":"grouped_light"}]},
           {"type":"room","id":"odd","metadata":{"archetype":"office"}},
-          {"type":"grouped_light","id":"g","on":{"on":true},"dimming":{"brightness":40}}
+          {"type":"grouped_light","id":"g","on":{"on":true},"dimming":{"brightness":40}},
+          {"type":"grouped_light","id":"switch","on":{"on":true}}
         ]}
         """#.utf8)
         let resources = try? HueBridge.resources(from: reply)
-        suite.expect(resources?.map(\.id) == ["r", "odd", "g"],
+        suite.expect(resources?.map(\.id) == ["r", "odd", "g", "switch"],
                      "a resource missing an optional field still decodes")
+        let dimmable = resources?.first { $0.id == "g" }
+        let switchOnly = resources?.first { $0.id == "switch" }
+        suite.expect(dimmable?.dimming?.brightness == 40
+                     && switchOnly?.on?.on == true && switchOnly?.dimming == nil,
+                     "bridge dimming is optional even for a switched-on group")
         let mismatched = Data(#"{"errors":[],"data":[{"type":"room","id":"a","on":"yes"},{"type":"room","id":"b"}]}"#.utf8)
         suite.expect((try? HueBridge.resources(from: mismatched))?.map(\.id) == ["b"],
                      "one resource of an unexpected shape is skipped instead of failing the whole read")
@@ -48,6 +54,16 @@ enum HomeWorkstreamTests {
     }
 
     private static func hue(_ suite: TestSuite) {
+        let start = ContinuousClock.now
+        let pairingWindow = HuePairingWindow(start: start)
+        let finalHalfSecond = start.advanced(by: .milliseconds(29_500))
+        suite.expect(pairingWindow.secondsRemaining(at: finalHalfSecond) == 1
+                     && pairingWindow.secondsRemaining(at: pairingWindow.deadline) == 0,
+                     "pairing countdown and registration use the same deadline")
+        suite.expect(pairingWindow.nextAttempt(after: start) == start.advanced(by: .seconds(2))
+                     && pairingWindow.nextAttempt(after: finalHalfSecond) == pairingWindow.deadline,
+                     "the retry wait ends by the registration deadline")
+
         let original = Data(#"{"bridge":"bridge.test","username":"fake-app-key","scene":"night-scene"}"#.utf8)
         let legacy = try? JSONDecoder().decode(LightsOutHueSettings.self, from: original)
         guard let pairing = legacy?.pairing else {

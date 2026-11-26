@@ -59,18 +59,24 @@ enum SetupChecklistSupport {
         }
     }
 
-    /// "5 of 12 ready". Rows whose state cannot be read do not count either way.
-    static func progress(_ statuses: [Status]) -> (done: Int, total: Int) {
-        let countable = statuses.filter {
-            if case .unknowable = $0 { return false }
-            return true
-        }
-        return (countable.filter { $0 == .granted }.count, countable.count)
+    /// Keep completed steps from this visit and show new work immediately,
+    /// always in the order provided by the checklist.
+    static func visibleSteps<Step: Identifiable>(_ steps: [Step], remembered: Set<Step.ID>,
+                                                 isOpen: (Step) -> Bool) -> [Step] {
+        steps.filter { remembered.contains($0.id) || isOpen($0) }
     }
 
-    static func summary(_ statuses: [Status]) -> String {
-        let progress = progress(statuses)
-        if progress.total > 0, progress.done == progress.total { return "Everything Bento can use is allowed." }
-        return "\(progress.done) of \(progress.total) ready"
+    struct Progress {
+        let done: Int
+        let total: Int
+
+        init(_ completedSteps: [Bool]) {
+            done = completedSteps.filter { $0 }.count
+            total = completedSteps.count
+        }
+
+        var isComplete: Bool { done == total }
+        var fraction: Double { total == 0 ? 1 : Double(done) / Double(total) }
+        var summary: String { total == 0 ? "All set" : "\(done) of \(total) ready" }
     }
 }

@@ -60,9 +60,8 @@ final class NetworkSampler {
         var processDown: Double?
         if fallback.sampleProcesses,
            let samples = processReader() {
-            let hadBaseline = processDeltaTracker.hasBaseline(now: now)
-            let rates = processDeltaTracker.rates(from: samples, now: now)
-            if fallback.useProcessDownload, hadBaseline {
+            if let rates = processDeltaTracker.rates(from: samples, now: now),
+               fallback.useProcessDownload {
                 processDown = rates.reduce(0) { $0 + $1.bytesIn }
             }
         } else if !fallback.useProcessDownload {

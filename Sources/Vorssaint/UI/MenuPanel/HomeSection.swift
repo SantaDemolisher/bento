@@ -185,30 +185,32 @@ struct HuePanelRoomCard: View {
                 }
             }
             if let light {
-                HStack(spacing: 8) {
-                    Image(systemName: "sun.min.fill")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    Slider(value: $brightness, in: 1...100) { editing in
-                        editingBrightness = editing
-                        if !editing {
-                            brightness = brightness.rounded()
-                            change(.brightness(id: light.id, percent: brightness))
+                if light.dimming != nil {
+                    HStack(spacing: 8) {
+                        Image(systemName: "sun.min.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Slider(value: $brightness, in: 1...100) { editing in
+                            editingBrightness = editing
+                            if !editing {
+                                brightness = brightness.rounded()
+                                change(.brightness(id: light.id, percent: brightness))
+                            }
                         }
+                        .tint(tint)
+                        .controlSize(.small)
+                        .accessibilityLabel("\(room.name) brightness")
+                        Image(systemName: "sun.max.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(tint)
+                        Text("\(Int(brightness.rounded()))%")
+                            .font(.system(size: 11, weight: .semibold))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .frame(width: 34, alignment: .trailing)
                     }
-                    .tint(tint)
-                    .controlSize(.small)
-                    .accessibilityLabel("\(room.name) brightness")
-                    Image(systemName: "sun.max.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(tint)
-                    Text("\(Int(brightness.rounded()))%")
-                        .font(.system(size: 11, weight: .semibold))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .frame(width: 34, alignment: .trailing)
+                    .opacity(isOn ? 1 : 0.55)
                 }
-                .opacity(isOn ? 1 : 0.55)
                 if supportsColor {
                     HStack(spacing: 7) {
                         ForEach(Self.swatches) { swatch in

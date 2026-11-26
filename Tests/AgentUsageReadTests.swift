@@ -186,6 +186,7 @@ enum AgentUsageReadTests {
         }
         startup(suite, folder: folder.appending(path: "home"), cases: cases)
         codexThreads(suite, folder: folder)
+        codexToolCallReplay(suite, folder: folder, now: now)
         cursorPolling(suite, folder: folder, now: now)
 
         let openFile = folder.appending(path: "copilot-open.jsonl")
@@ -293,6 +294,52 @@ enum AgentUsageReadTests {
                          "polling drops an active session whose root is no longer watched without issuing a finish")
         } catch {
             suite.expect(false, "could not prepare the Cursor polling fixture: \(error)")
+        }
+    }
+
+    private static func codexToolCallReplay(_ suite: TestSuite, folder: URL, now: Date) {
+        let file = folder.appending(path: "codex-tool-replay.jsonl")
+        let time = now.timeIntervalSince1970 - 5
+        func call(_ id: String, at timestamp: TimeInterval) -> String {
+            #"{"type":"response_item","timestamp":\#(timestamp),"payload":{"type":"function_call","call_id":"\#(id)"}}"#
+        }
+        let lines = [
+            #"{"type":"session_meta","timestamp":\#(time),"payload":{"id":"replay"}}"#,
+            #"{"type":"event_msg","timestamp":\#(time),"payload":{"type":"task_started"}}"#,
+            call("already-credited", at: time + 1),
+        ]
+        func write(_ lines: [String]) throws {
+            try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: file, options: .atomic)
+        }
+        do {
+            try write(lines)
+            let host = Host()
+            guard host.read(file.path, provider: .codex), let cursor = host.cursors[file.path],
+                  host.store.turns[file.path]?.tokens.toolCalls == 1 else {
+                suite.expect(false, "the initial Codex turn credits one tool call")
+                return
+            }
+            let contents = AgentUsageReadProductionArchive.Contents(providers: [.codex], store: host.store.saved,
+                                                                    cursors: [cursor.saved])
+            let archive = AgentUsageReadProductionArchive.encode(contents, build: "tool-replay")
+            guard let decoded = AgentUsageReadProductionArchive.decode(archive, build: "tool-replay") else {
+                suite.expect(false, "the Codex tool checkpoint decodes")
+                return
+            }
+            let resumed = AgentUsageReadProductionArchive.resume(decoded, logs: [file.path], since: .distantPast)
+            suite.expect(resumed.unchanged, "the original log cursor and live turn restore from the checkpoint")
+            let restored = Host()
+            restored.store = resumed.store
+            restored.cursors = resumed.cursors
+
+            try write(lines + [call("new-call", at: time + 2)])
+            suite.expect(restored.read(file.path, provider: .codex) && restored.cursors[file.path]?.restarted == true,
+                         "the rewritten Codex log is replayed from its start")
+            suite.expect(restored.store.turns[file.path]?.tokens.toolCalls == 2
+                         && restored.store.records.count == 2,
+                         "the replay keeps the old tool credit and adds only the new call")
+        } catch {
+            suite.expect(false, "the Codex replay fixture writes its log: \(error)")
         }
     }
 

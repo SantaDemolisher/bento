@@ -183,8 +183,8 @@ enum NetworkFeatureTests {
                "nettop stream parser emits only active rows from the first delta section")
         suite.expectClose(streamedSections.first?.first?.bytesIn ?? -1, 416,
                     "nettop stream parser does not publish cumulative bytes")
-        suite.expect(NetworkProcessSupport.nettopArguments == ["-P", "-d", "-x", "-J", "bytes_in,bytes_out", "-L", "1", "-s", "1"],
-               "nettop per-app sampling asks for one cumulative section and computes deltas in app")
+        suite.expect(NetworkProcessSupport.nettopArguments == ["-n", "-P", "-d", "-x", "-J", "bytes_in,bytes_out", "-L", "1", "-s", "1"],
+               "nettop per-app sampling skips name resolution and asks for one cumulative section")
         suite.expect(NetworkProcessSupport.externalNettopArguments == ["-P", "-d", "-x", "-t", "external", "-J", "bytes_in,bytes_out", "-L", "1", "-s", "1"],
                "network fallback samples only external process traffic")
         let cappedProcess = BoundedProcessRunner.run(
@@ -326,28 +326,35 @@ enum NetworkFeatureTests {
             NetworkProcessSample(pid: 10, name: "Browser", bytesIn: 1_000, bytesOut: 500),
             NetworkProcessSample(pid: 20, name: "Editor", bytesIn: 200, bytesOut: 300),
         ]
-        suite.expect(networkDelta.rates(from: baselineNetwork, now: 100).isEmpty,
-               "network process delta primes the first cumulative sample")
+        suite.expect(networkDelta.rates(from: nil, now: 99) == nil
+                     && networkDelta.rates(from: baselineNetwork, now: 100) == nil,
+               "a failed read and the first cumulative sample do not establish an idle rate")
+        suite.expect(networkDelta.rates(from: nil, now: 101) == nil,
+               "a failed read contributes no per-app rate")
         let rateNetwork = networkDelta.rates(from: [
             NetworkProcessSample(pid: 10, name: "Browser", bytesIn: 3_048, bytesOut: 1_524),
             NetworkProcessSample(pid: 20, name: "Editor", bytesIn: 200, bytesOut: 300),
         ], now: 102)
-        suite.expect(rateNetwork.count == 1 && rateNetwork.first?.pid == 10,
+        suite.expect(rateNetwork?.count == 1 && rateNetwork?.first?.pid == 10,
                "network process delta keeps only processes with traffic")
-        suite.expectClose(rateNetwork.first?.bytesIn ?? -1, 1_024,
+        suite.expectClose(rateNetwork?.first?.bytesIn ?? -1, 1_024,
                     "network process delta computes download bytes per second")
-        suite.expectClose(rateNetwork.first?.bytesOut ?? -1, 512,
+        suite.expectClose(rateNetwork?.first?.bytesOut ?? -1, 512,
                     "network process delta computes upload bytes per second")
         let resetNetwork = networkDelta.rates(from: [
             NetworkProcessSample(pid: 10, name: "Browser", bytesIn: 100, bytesOut: 50),
         ], now: 104)
-        suite.expect(resetNetwork.isEmpty,
+        suite.expect(resetNetwork == [],
                "network process delta treats counter resets as a fresh baseline")
         let staleNetwork = networkDelta.rates(from: [
             NetworkProcessSample(pid: 10, name: "Browser", bytesIn: 10_000, bytesOut: 10_000),
         ], now: 120)
-        suite.expect(staleNetwork.isEmpty,
+        suite.expect(staleNetwork == nil,
                "network process delta treats long gaps as a fresh baseline")
+        var idleNetwork = NetworkProcessDeltaTracker()
+        suite.expect(idleNetwork.rates(from: [], now: 100) == nil
+                     && idleNetwork.rates(from: [], now: 102) == [],
+               "two successful idle snapshots yield a measured empty rate")
         let renewedLease = NetworkProcessSamplingPolicy.renewedLease(now: 50)
         suite.expect(NetworkProcessSamplingPolicy.leaseIsActive(expiresAt: renewedLease, now: 61.9),
                "network monitoring lease remains active before expiry")
