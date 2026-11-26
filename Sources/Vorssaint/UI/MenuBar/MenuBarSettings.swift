@@ -92,7 +92,7 @@ struct MenuBarSettings: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Show them by clicking an empty part of the menu bar")
                         if !MenuBarInventory.accessibilityTrusted {
-                            Text("Needs Accessibility to tell empty space from an icon.")
+                            Text("Works on the space the folded divider covers; Accessibility extends it to the whole bar.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }

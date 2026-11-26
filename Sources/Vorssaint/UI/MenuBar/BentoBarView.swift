@@ -97,8 +97,10 @@ struct BentoBarView: View {
                 searchField
             }
             if model.filtered.isEmpty {
-                Text(model.items.isEmpty ? "Nothing hidden. ⌘-drag icons left of the │ divider to hide them."
-                                         : "No menu bar item matches “\(model.query)”.")
+                Text(model.items.isEmpty
+                     ? (model.accessibility ? "Nothing hidden. ⌘-drag icons left of the │ divider to hide them."
+                                            : "Bento lists items macOS has a position for; allow Accessibility to see every item.")
+                     : "No menu bar item matches “\(model.query)”.")
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 6)

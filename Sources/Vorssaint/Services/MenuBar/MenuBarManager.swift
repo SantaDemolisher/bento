@@ -201,7 +201,11 @@ final class MenuBarManager: NSObject, ObservableObject {
         if inlineOverride { return false }
         let raw = defaults.string(forKey: DefaultsKey.menuBarNotchStrategy) ?? ""
         let strategy = MenuBarNotchStrategy(rawValue: raw) ?? .automatic
-        let screen = chevron?.button?.window?.screen ?? NSScreen.main
+        // Every display has a bar; the one in use is where the pointer is
+        // (the click or hover that is revealing). macOS 27 can leave a status
+        // window's own screen at its birthplace, so it is only a fallback.
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? chevron?.button?.window?.screen ?? NSScreen.main
         let notch = screen.map { $0.safeAreaInsets.top > 0 } ?? false
         let free = Double(screen?.auxiliaryTopRightArea?.width ?? 0)
         let hiddenWidth = items.filter { $0.section == .hidden || (state == .revealedAll && $0.section == .alwaysHidden) }
@@ -248,7 +252,16 @@ final class MenuBarManager: NSObject, ObservableObject {
         handle(event?.modifierFlags.contains(.option) == true ? .chevronOptionClick : .chevronClick)
     }
 
+    /// Folded, a divider stretches across the bar's empty space, so a plain
+    /// click on it is a click on empty bar: it reveals, no permission needed.
+    /// Right-click (or a click while shown) opens the menu.
     @objc private func dividerClicked(_ sender: NSStatusBarButton) {
+        let event = NSApp.currentEvent
+        if event?.type == .leftMouseUp, event?.modifierFlags.contains(.control) != true, state == .collapsed,
+           defaults.bool(forKey: DefaultsKey.menuBarRevealOnEmptyClick) {
+            handle(event?.modifierFlags.contains(.option) == true ? .chevronOptionClick : .emptyBarClick)
+            return
+        }
         showMenu(from: sender)
     }
 
