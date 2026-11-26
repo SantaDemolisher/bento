@@ -158,6 +158,9 @@ enum SettingsSearchCoverageTests {
             Self.swiftFiles(in: sourceRoot).compactMap { path in
                 guard !path.contains("/UI/MenuPanel/"), !path.contains("/Support/Snapshots/"),
                       !path.hasSuffix("/SettingsCard.swift"),
+                      // A live permission checklist whose rows are built from
+                      // data, not settings a search should lead to.
+                      !path.hasSuffix("/SetupChecklistSettings.swift"),
                       let text = try? String(contentsOfFile: path, encoding: .utf8),
                       components.contains(where: { text.contains($0 + "(") }) else { return nil }
                 return SwiftSource(path: path, text: text)

@@ -437,9 +437,12 @@ enum CommandBarSearch {
                 let tier = matchTier(title: candidate.normalizedTitle,
                                      keywords: candidate.normalizedKeywords,
                                      query: normalizedQuery)
+                // A near-miss of a whole title word is a typo the person meant,
+                // not loose noise ("zne" is Zen), so the cutoff keeps it.
+                let weak = isWeakMatch(tier: tier, textScore: base, tokenCount: tokens.count)
+                    && !isTitleWordTypo(tokens: tokens, title: candidate.normalizedTitle)
                 return (candidate.index, candidate.priority, tier,
-                        base + candidate.boost, position,
-                        isWeakMatch(tier: tier, textScore: base, tokenCount: tokens.count))
+                        base + candidate.boost, position, weak)
             }
         // Bento: polish — a relative cutoff. Once some row's title spells the
         // query (exact, prefix, initials or a literal run), rows that matched
@@ -511,6 +514,13 @@ enum CommandBarSearch {
     /// A row is a weak match when nothing but its words' loose spellings
     /// matched: no whole-query hit on the title or keywords (tier 1), and on
     /// average less than a word prefix per typed word.
+    private static func isTitleWordTypo(tokens: [QueryToken], title: String) -> Bool {
+        let words = title.split(separator: " ")
+        return tokens.contains { token in
+            token.count >= 3 && words.contains { withinOneEdit(token.text, String($0)) }
+        }
+    }
+
     static func isWeakMatch(tier: Int, textScore: Int, tokenCount: Int) -> Bool {
         tier <= 1 && textScore < 80 * max(1, tokenCount)
     }

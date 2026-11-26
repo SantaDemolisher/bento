@@ -59,6 +59,8 @@ enum MenuBarBatteryWarningTests {
         defaults.set(10, forKey: DefaultsKey.notchLowBatteryThreshold)
         defaults.set(20, forKey: DefaultsKey.notchLowBatteryEarlyThreshold)
         defaults.set(true, forKey: DefaultsKey.menuBarCombineTemperatures)
+        // The fixture reads in Celsius whatever the test machine's region.
+        defaults.set(TemperatureUnit.celsius.rawValue, forKey: DefaultsKey.temperatureUnit)
         segmentContracts(suite, defaults: defaults)
         imageContracts(suite, defaults: defaults)
     }
