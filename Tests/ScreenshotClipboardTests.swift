@@ -7,7 +7,7 @@ import ImageIO
 /// The editor's production copy methods, with an isolated pasteboard and
 /// defaults domain. Image bytes still go through the real renderer and AppKit.
 enum ScreenshotClipboardTests {
-    static let defaultsDomain = "com.vorssaint.tests.screenshot-clipboard.\(UUID().uuidString)"
+    static let defaultsDomain = "com.sachinmitra.bento.tests.screenshot-clipboard.\(UUID().uuidString)"
     static var copyDirectory: URL?
 
     enum UserDefaults {
@@ -19,7 +19,7 @@ enum ScreenshotClipboardTests {
     }
 
     final class Pasteboard {
-        let contents = AppKit.NSPasteboard(name: .init("Vorssaint.ScreenshotClipboardTests.\(UUID().uuidString)"))
+        let contents = AppKit.NSPasteboard(name: .init("Bento.ScreenshotClipboardTests.\(UUID().uuidString)"))
         var acceptsWrites = true
         func clearContents() { contents.clearContents() }
         func writeObjects(_ objects: [NSPasteboardWriting]) -> Bool {

@@ -30,7 +30,7 @@ final class FanControlService: ObservableObject {
 
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "vorssaint",
                                     category: "FanControl")
-    private let probeQueue = DispatchQueue(label: "com.vorssaint.fan-control.probe",
+    private let probeQueue = DispatchQueue(label: "com.sachinmitra.bento.fan-control.probe",
                                            qos: .utility)
     private var probeHardware: FanControlHardware?
     private var connection: NSXPCConnection?
@@ -71,7 +71,7 @@ final class FanControlService: ObservableObject {
     }
 
     private static var helperVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "VorssaintFanControlHelperVersion") as? String
+        Bundle.main.object(forInfoDictionaryKey: "BentoFanControlHelperVersion") as? String
             ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
             ?? AppInfo.version
     }

@@ -142,7 +142,7 @@ enum NotchDestinationContract {
     }
 
     static func run(_ suite: TestSuite) {
-        let domain = "com.vorssaint.tests.notch-destinations"
+        let domain = "com.sachinmitra.bento.tests.notch-destinations"
         let defaults = UserDefaults(suiteName: domain)!
         defaults.removePersistentDomain(forName: domain)
         ReviewDefaults.current = defaults
@@ -426,7 +426,7 @@ enum NotchDestinationContract {
             return named.flatMap { name, window in Array(repeating: name, count: window.keyRequests) }
         }
         suite.expect(handoff(frontmost: vorssaint) == ["settings"],
-                     "closing the island hands the keyboard back to Settings while Vorssaint stays active")
+                     "closing the island hands the keyboard back to Settings while Bento stays active")
         suite.expect(handoff(frontmost: vorssaint, otherSpaceInFront: true, regularBehind: true) == ["settings"],
                      "closing the island hands the keyboard to the frontmost regular window on this Space")
         suite.expect(handoff(frontmost: RunningApplication(processIdentifier: 1)).isEmpty,

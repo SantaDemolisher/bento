@@ -38,7 +38,7 @@ enum StartupGatingTests {
         suite.expect(!BrightnessSupport.hasDisplaysToRestore(stored: [Int.max]),
                      "a number past a display id is not a display")
 
-        let appDelegate = source("Sources/Vorssaint/App/AppDelegate.swift")
+        let appDelegate = source("Sources/Bento/App/AppDelegate.swift")
         let launchStatements = appDelegate.split(separator: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
         let repair = """
@@ -57,7 +57,7 @@ enum StartupGatingTests {
         suite.expect(appDelegate.contains("ShelfService.shared.statusItemFrameProvider") == false,
                      "launch never reaches the shared shelf service for an anchor")
 
-        let shelf = source("Sources/Vorssaint/Services/Shelf/ShelfService.swift")
+        let shelf = source("Sources/Bento/Services/Shelf/ShelfService.swift")
         suite.expect(shelf.contains("static var statusItemFrameProvider"),
                      "the anchor lives on the type, so assigning it builds nothing")
         let anchoredReads = shelf.components(separatedBy: "Self.statusItemFrameProvider?()").count - 1
@@ -68,7 +68,7 @@ enum StartupGatingTests {
 
         // MARK: Command Bar drops rows without building a service
 
-        let runtime = source("Sources/Vorssaint/App/FeatureRuntime.swift")
+        let runtime = source("Sources/Bento/App/FeatureRuntime.swift")
         let hubChangeLine = line(in: runtime, containing: "CommandBarService.shared.noteHubChange()")
         suite.expect(hubChangeLine?.contains("AppFeature.commandBar.isAvailable") == true,
                      "a Command Bar that is not installed is not asked about hub changes, got \(hubChangeLine ?? "nothing")")
@@ -78,7 +78,7 @@ enum StartupGatingTests {
 
     private static func testCommandBarShortcuts(_ suite: TestSuite) {
         typealias Fixture = UninstallerCommandBarCleanupTests
-        let domain = "com.vorssaint.tests.command-bar-startup.\(UUID())"
+        let domain = "com.sachinmitra.bento.tests.command-bar-startup.\(UUID())"
         let defaults = UserDefaults(suiteName: domain)!
         Fixture.Preferences.standard = defaults
         defer {
