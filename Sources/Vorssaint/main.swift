@@ -34,6 +34,12 @@ if CommandLine.arguments.contains("--uninstall") {
 if NotchPresentationProbe.isRequested(by: CommandLine.arguments) {
     NotchPresentationProbe.runAndExit()
 }
+// Offscreen UI snapshots for checking views while the screen is locked.
+if SnapshotRenderer.isRequested(by: CommandLine.arguments) {
+    MainActor.assumeIsolated {
+        SnapshotRenderer.runAndExit(arguments: CommandLine.arguments)
+    }
+}
 #endif
 
 let app = NSApplication.shared
