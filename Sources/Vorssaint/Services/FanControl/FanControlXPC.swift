@@ -11,7 +11,18 @@ enum FanControlIdentifiers {
     static let teamID = "3D485NHW29"
 
     #if VORSSAINT_DEVELOPMENT
-    static let appBundleID = "com.sachinmitra.bento.dev"
+    static let appBundleID: String = {
+        let base = "com.sachinmitra.bento.dev"
+        if let id = Bundle.main.bundleIdentifier, id == base || id.hasPrefix(base + ".") {
+            return id
+        }
+        let executable = URL(fileURLWithPath: CommandLine.arguments[0]).lastPathComponent
+        let suffix = ".fan-control"
+        if executable.hasPrefix(base + "."), executable.hasSuffix(suffix) {
+            return String(executable.dropLast(suffix.count))
+        }
+        return base
+    }()
     #else
     static let appBundleID = "com.sachinmitra.bento"
     #endif
@@ -74,6 +85,11 @@ enum FanControlIdentifiers {
 }
 
 @objc protocol FanControlXPCProtocol {
+    func powerStatus(withReply reply: @escaping (Data) -> Void)
+    func applyPowerControl(_ request: Data, withReply reply: @escaping (Data) -> Void)
+    func releasePowerControl(withReply reply: @escaping (Data) -> Void)
+    func setLowPowerMode(_ enabled: Bool, scope: String, withReply reply: @escaping (Data) -> Void)
+
     func status(withReply reply: @escaping (Data) -> Void)
     func startMaximumCooling(withReply reply: @escaping (Data) -> Void)
     func applyConfiguration(_ configuration: Data, withReply reply: @escaping (Data) -> Void)

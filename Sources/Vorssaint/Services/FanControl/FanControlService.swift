@@ -70,10 +70,31 @@ final class FanControlService: ObservableObject {
         SMAppService.daemon(plistName: FanControlIdentifiers.plistName)
     }
 
-    private static var helperVersion: String {
+    static var helperVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "BentoFanControlHelperVersion") as? String
+            ?? Bundle.main.object(forInfoDictionaryKey: "VorssaintFanControlHelperVersion") as? String
             ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
             ?? AppInfo.version
+    }
+
+    static func reserveHelperForPowerUpdate(_ completion: @escaping (NSXPCConnection?) -> Void) {
+        let link = NSXPCConnection(machServiceName: FanControlIdentifiers.helperID, options: .privileged)
+        link.remoteObjectInterface = NSXPCInterface(with: FanControlXPCProtocol.self)
+        link.setCodeSigningRequirement(FanControlIdentifiers.helperCodeRequirement)
+        link.activate()
+        var finished = false
+        func finish(_ succeeded: Bool) {
+            DispatchQueue.main.async {
+                guard !finished else { return }
+                finished = true
+                if !succeeded { link.invalidate() }
+                completion(succeeded ? link : nil)
+            }
+        }
+        guard let remote = link.remoteObjectProxyWithErrorHandler({ _ in finish(false) })
+                as? FanControlXPCProtocol else { finish(false); return }
+        remote.prepareForUnregister { data in finish(FanControlIPC.decode(data)?.succeeded == true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { if !finished { finish(false) } }
     }
 
     private init() {

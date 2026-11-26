@@ -455,6 +455,12 @@ enum DefaultsKey {
     static let monitorShowPower = "monitorShowPower"
     static let monitorShowMixer = "monitorShowMixer"
     static let panelShowFanControl = "panelShowFanControl"
+    static let powerChargingEnabled = "powerChargingEnabled"
+    static let powerChargingPreferences = "powerChargingPreferences"
+    static let powerSchedule = "powerSchedule"
+    static let powerScheduleLog = "powerScheduleLog"
+    static let powerCalibration = "powerCalibration"
+    static let powerLastCalibration = "powerLastCalibration"
     static let fanControlMode = "fanControlMode"
     static let fanControlCoolingLevel = "fanControlCoolingLevel"
     static let fanControlCurves = "fanControlCurves"
@@ -1753,6 +1759,12 @@ enum Defaults {
         DefaultsKey.monitorShowPower: true,
         DefaultsKey.monitorShowMixer: true,
         DefaultsKey.panelShowFanControl: true,
+        DefaultsKey.powerChargingEnabled: false,
+        DefaultsKey.powerChargingPreferences: Data(),
+        DefaultsKey.powerSchedule: Data(),
+        DefaultsKey.powerScheduleLog: Data(),
+        DefaultsKey.powerCalibration: Data(),
+        DefaultsKey.powerLastCalibration: Date.distantPast,
         DefaultsKey.fanControlMode: FanControlMode.system.rawValue,
         DefaultsKey.fanControlCoolingLevel: FanControlPolicy.defaultCoolingLevel,
         DefaultsKey.fanControlCurves: FanControlConfiguration.defaultCurvesStorage,

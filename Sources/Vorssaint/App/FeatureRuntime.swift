@@ -402,7 +402,10 @@ final class FeatureRuntime: ObservableObject {
         .monitorMemory: { FeatureRuntime.syncMonitor() },
         .monitorNetwork: { FeatureRuntime.syncMonitor() },
         .monitorDisk: { FeatureRuntime.syncMonitor() },
-        .monitorPower: { FeatureRuntime.syncMonitor() },
+        .monitorPower: {
+            FeatureRuntime.syncMonitor()
+            PowerControlService.syncFeature()
+        },
         .fanControl: {
             SystemMonitor.shared.planDidChange()
             let defaults = UserDefaults.standard

@@ -9,7 +9,8 @@ enum BreakdownKind {
 
     func processRefreshInterval(configuredMonitorInterval: Int) -> TimeInterval {
         switch self {
-        case .cpu, .gpu, .energy:
+        case .energy: return 5
+        case .cpu, .gpu:
             return TimeInterval(Defaults.sanitizedMonitorInterval(configuredMonitorInterval))
         case .memory, .network:
             return 4
@@ -293,8 +294,8 @@ struct SystemSection: View {
     }
 
     private func breakdownValue(_ row: ProcessUsage, for kind: BreakdownKind) -> String {
-        kind == .memory ? formatMemory(UInt64(row.value))
-                        : String(format: "%.1f%%", locale: MetricFormat.locale, row.value)
+        if kind == .memory { return formatMemory(UInt64(row.value)) }
+        return String(format: kind == .energy ? "%.1f" : "%.1f%%", locale: MetricFormat.locale, row.value)
     }
 
     // MARK: Temperatures

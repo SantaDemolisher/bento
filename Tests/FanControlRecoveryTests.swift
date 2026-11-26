@@ -134,7 +134,16 @@ enum FanControlRecoveryContract {
         func error(_ message: LogMessage) { errors.append(message.text) }
     }
 
+    final class PowerFixture {
+        var isIdle = true
+        @discardableResult
+        func release(session: UUID? = nil) -> Bool { true }
+    }
+
     class Fixture {
+        let power = PowerFixture()
+        func externalFanControllerActive() -> Bool { false }
+
         let log = Log()
         let queue = ImmediateQueue()
         var connectionCount = 1

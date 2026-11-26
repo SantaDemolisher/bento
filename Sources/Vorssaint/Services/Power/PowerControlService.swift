@@ -1,0 +1,479 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+
+import AppKit
+import Combine
+import Foundation
+import ServiceManagement
+
+/// The AlForno policy and calibration state machine, driven by Bento's
+/// unprivileged readings and one lease on its existing SMC helper.
+final class PowerControlService: ObservableObject {
+    enum Access: Equatable { case setup, approval, ready, update }
+
+    struct Calibration: Codable, Equatable {
+        var phase = CalibrationPhase.chargingToFull
+        var phaseDeadline: Date?
+    }
+
+    static let shared = PowerControlService()
+
+    @Published private(set) var preferences: ChargingPreferences
+    @Published private(set) var enabled: Bool
+    @Published private(set) var access: Access = .setup
+    @Published private(set) var state = ChargeEngineState.exit
+    @Published private(set) var capabilities = PowerControlCapabilities()
+    @Published private(set) var conflict: ExternalSMCController?
+    @Published private(set) var failure: PowerControlFailure?
+    @Published private(set) var battery: BatteryTelemetry?
+    @Published private(set) var schedule: [ScheduledTask]
+    @Published private(set) var scheduleLog: [ScheduleLogEntry]
+    @Published private(set) var calibration: Calibration?
+    @Published private(set) var lastCalibration: Date?
+    @Published private(set) var lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @Published private(set) var hasOverride = false
+
+    private let defaults = UserDefaults.standard
+    private let worker = DispatchQueue(label: "com.sachinmitra.bento.power.read", qos: .utility)
+    private let helper = PowerHelperClient()
+    private let modeHelper = PowerHelperClient()
+    private var timer: Timer?
+    private var reading = false
+    private var writing = false
+    private var writingMode = false
+    private var generation = 0
+    private var sleeping = false
+    private var lastScheduleCheck: Date?
+    private var lastScheduledPowerMode: (PowerModeScope, Bool)?
+    private var scheduledPowerMode: Bool?
+    private var manualModeSource: PowerModeScope?
+    private var topUp = false
+    private var pausedAt: Int?
+    private var discharge = false
+    private var sailing = false
+    private var heatPaused = false
+
+    private init() {
+        enabled = defaults.bool(forKey: DefaultsKey.powerChargingEnabled)
+        preferences = ChargingPreferences.decode(defaults.data(forKey: DefaultsKey.powerChargingPreferences))
+        schedule = Self.load([ScheduledTask].self, DefaultsKey.powerSchedule) ?? []
+        scheduleLog = Self.load([ScheduleLogEntry].self, DefaultsKey.powerScheduleLog) ?? []
+        calibration = Self.load(Calibration.self, DefaultsKey.powerCalibration)
+        lastCalibration = defaults.object(forKey: DefaultsKey.powerLastCalibration) as? Date
+        if lastCalibration == .distantPast { lastCalibration = nil }
+
+        let notifications = NSWorkspace.shared.notificationCenter
+        notifications.addObserver(self, selector: #selector(willSleep), name: NSWorkspace.willSleepNotification, object: nil)
+        notifications.addObserver(self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
+    }
+
+    static func syncFeature() {
+        if AppFeature.monitorPower.isAvailable || UserDefaults.standard.bool(forKey: DefaultsKey.powerChargingEnabled) {
+            shared.sync()
+        }
+    }
+
+    private static func load<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    private func save<T: Encodable>(_ value: T, to key: String) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        defaults.set(data, forKey: key)
+    }
+
+    private var canRun: Bool {
+        AppFeature.monitorPower.isAvailable && PowerSampler.hasInternalBattery
+    }
+
+    var canControl: Bool {
+        canRun && enabled && access == .ready && conflict == nil && capabilities.backend != nil
+    }
+
+    var canUseAdapterActions: Bool { canControl && battery?.adapterPresent == true }
+    var percent: Int? { battery?.rawCharge ?? battery?.charge }
+
+    func sync() {
+        guard canRun, enabled else {
+            timer?.invalidate()
+            timer = nil
+            stopControl()
+            return
+        }
+        if timer == nil {
+            timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.refresh() }
+            timer?.tolerance = 0.25
+        }
+        refresh()
+    }
+
+    func setEnabled(_ value: Bool) {
+        guard canRun else { return }
+        enabled = value
+        defaults.set(value, forKey: DefaultsKey.powerChargingEnabled)
+        if !value {
+            clearOverrides()
+            setCalibration(nil)
+            lastScheduleCheck = nil
+            lastScheduledPowerMode = nil
+            scheduledPowerMode = nil
+            manualModeSource = nil
+        }
+        sync()
+    }
+
+    func update(_ change: (inout ChargingPreferences) -> Void) {
+        var updated = preferences
+        change(&updated)
+        preferences = updated
+        save(updated, to: DefaultsKey.powerChargingPreferences)
+        refresh()
+    }
+
+    /// Only the setup button invokes registration. Opening a panel, launching
+    /// the app and running automation never ask for administrator credentials.
+    func authorize() {
+        updateAccess()
+        switch access {
+        case .approval:
+            SMAppService.openSystemSettingsLoginItems()
+        case .ready:
+            refresh()
+        case .update:
+            replaceHelper()
+        case .setup:
+            registerHelper()
+        }
+    }
+
+    private func registerHelper() {
+        do {
+            try PowerHelperClient.service.register()
+            UserDefaults.standard.set(FanControlService.helperVersion, forKey: DefaultsKey.fanControlHelperVersion)
+            failure = nil
+        } catch {
+            failure = .writeFailed
+        }
+        updateAccess()
+        if access == .approval { SMAppService.openSystemSettingsLoginItems() }
+        refresh()
+    }
+
+    private func replaceHelper() {
+        // Fan control's existing reservation also checks that charging has
+        // handed off. Stop this connection before reserving the daemon.
+        stopControl()
+        FanControlService.reserveHelperForPowerUpdate { [weak self] reservation in
+            guard let self else { reservation?.invalidate(); return }
+            guard let reservation else { self.failure = .busy; return }
+            PowerHelperClient.service.unregister { error in
+                DispatchQueue.main.async {
+                    reservation.invalidate()
+                    guard error == nil else { self.failure = .writeFailed; return }
+                    self.registerHelper()
+                }
+            }
+        }
+    }
+
+    private func updateAccess() {
+        let status = PowerHelperClient.service.status
+        if status == .enabled, access != .update { access = .ready }
+        else if status == .requiresApproval { access = .approval }
+        else if status != .enabled { access = .setup }
+    }
+
+    func refresh() {
+        guard canRun, !reading, !sleeping else { return }
+        updateAccess()
+        lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+        reading = true
+        worker.async {
+            let smc = SMCClient()
+            let sample = BatteryTelemetry.read(smc: smc)
+            let detected = ExternalSMCController.active(in: .charging)
+            let available = PowerControlCapabilities.detect(smc: smc, hasBattery: sample != nil)
+            DispatchQueue.main.async {
+                self.reading = false
+                self.battery = sample
+                self.conflict = detected
+                self.capabilities = available
+                guard self.canRun, self.enabled, !self.sleeping else { return }
+                self.tick()
+            }
+        }
+    }
+
+    private func tick() {
+        guard !writing else { return }
+        guard canControl else { stopControl(); return }
+        runSchedule()
+        syncPowerMode()
+        guard let battery, battery.adapterPresent, let percent else {
+            clearOverrides()
+            if calibration != nil { setCalibration(nil) }
+            stopControl()
+            return
+        }
+        let request = calibrationRequest(percent: percent, full: battery.isFull)
+            ?? normalRequest(percent: percent, battery: battery)
+        apply(request)
+    }
+
+    private func normalRequest(percent: Int, battery: BatteryTelemetry) -> PowerControlRequest {
+        let policyPercent = topUp && battery.isFull && percent >= 95 ? 100 : percent
+        let result = ChargePolicy.decide(PolicyInput(
+            percent: policyPercent, temperature: battery.temperature, externalConnected: battery.adapterPresent,
+            limit: preferences.limit, automaticDischarge: preferences.automaticDischarge,
+            sailingEnabled: preferences.sailing && capabilities.backend != .intel, sailingLevel: preferences.sailingBand,
+            heatProtectionEnabled: preferences.heatProtection, maxTemperature: preferences.maximumTemperature,
+            topUpActive: topUp, pausedAtPercent: pausedAt,
+            manualDischargeTarget: discharge ? preferences.limit : nil,
+            sailingActive: sailing && preferences.sailing, heatPaused: heatPaused,
+            canDischarge: capabilities.canDischarge))
+        sailing = result.sailingActive
+        heatPaused = result.heatPaused
+        if result.topUpFinished { topUp = false }
+        if result.dischargeFinished { discharge = false }
+        updateOverrideState()
+        state = result.state
+        // Intel cannot directly inhibit a single charge cycle. BCLM applies
+        // the ceiling, just as Apple's native backend does on recent Macs.
+        return PowerControlRequest(
+            ceiling: max(20, result.ceiling), inhibitCharging: result.inhibitCharging,
+            discharge: result.discharge, keepAwake: result.discharge
+                || (preferences.keepAwakeUntilLimit && result.state == .charging),
+            led: led(for: result.state))
+    }
+
+    private func calibrationRequest(percent: Int, full: Bool) -> PowerControlRequest? {
+        guard var calibration else { return nil }
+        let target = capabilities.backend == .native ? 20 : 10
+        let result = CalibrationMachine.step(CalibrationInput(
+            phase: calibration.phase, percent: percent,
+            dischargeTo: target, restoreLimit: preferences.limit,
+            deadlinePassed: calibration.phaseDeadline.map { $0 <= Date() } ?? false,
+            canDischarge: capabilities.canDischarge, fullyCharged: full))
+        if result.completed || result.aborted {
+            if result.completed {
+                let date = Date()
+                defaults.set(date, forKey: DefaultsKey.powerLastCalibration)
+                lastCalibration = date
+            }
+            setCalibration(nil)
+            return nil
+        }
+        if calibration.phase != result.nextPhase {
+            calibration.phase = result.nextPhase
+            calibration.phaseDeadline = result.startsHoldTimer || result.startsRestTimer
+                ? Date().addingTimeInterval(3600) : nil
+            setCalibration(calibration)
+        }
+        state = .calibration
+        return PowerControlRequest(ceiling: max(20, result.ceiling), inhibitCharging: result.inhibitCharging,
+                                   discharge: result.discharge, keepAwake: true,
+                                   led: led(for: result.discharge ? .discharging : .charging), minimumCharge: target)
+    }
+
+    private func led(for state: ChargeEngineState) -> MagSafeLED? {
+        guard capabilities.magSafeLED else { return nil }
+        switch preferences.ledMode {
+        case .system: return .system
+        case .off: return .off
+        case .state:
+            switch state {
+            case .pause, .sailing, .heatProtect: return .green
+            case .discharging: return .off
+            default: return .orange
+            }
+        }
+    }
+
+    private func apply(_ request: PowerControlRequest) {
+        guard !writing, let data = try? JSONEncoder().encode(request) else { return }
+        writing = true
+        let requestGeneration = generation
+        helper.send({ $0.applyPowerControl(data, withReply: $1) }) { [weak self] response in
+            guard let self, requestGeneration == self.generation else { return }
+            self.writing = false
+            guard let response else { self.access = .update; self.stopControl(); return }
+            if let conflict = response.conflict { self.conflict = conflict }
+            self.failure = response.failure
+            if response.failure != nil {
+                self.stopControl()
+                // Do not restart a control loop the firmware repeatedly overrides.
+                if response.failure == .overridden { self.setEnabled(false) }
+            }
+        }
+    }
+
+    private func stopControl() {
+        generation += 1
+        helper.disconnect()
+        writing = false
+        state = .exit
+        sailing = false
+        heatPaused = false
+    }
+
+    @objc private func willSleep() {
+        sleeping = true
+        guard canUseAdapterActions, calibration == nil else { return }
+        if preferences.pauseWhileSleeping, let percent, !writing {
+            apply(PowerControlRequest(ceiling: max(20, min(preferences.limit, percent)), inhibitCharging: true,
+                                      discharge: false, keepAwake: false, led: led(for: .pause)))
+        } else if state == .discharging {
+            stopControl()
+        }
+    }
+
+    @objc private func didWake() {
+        sleeping = false
+        if enabled { refresh() }
+    }
+
+    @discardableResult
+    func perform(_ action: ScheduledActionKind) -> Bool {
+        if action == .enableLowPowerMode || action == .disableLowPowerMode {
+            return setLowPowerMode(action == .enableLowPowerMode)
+        }
+        guard canUseAdapterActions, calibration == nil, let percent else { return false }
+        switch action {
+        case .topUp:
+            clearOverrides()
+            topUp = true
+        case .pauseCharging:
+            clearOverrides()
+            pausedAt = max(20, percent)
+        case .discharge:
+            guard capabilities.canDischarge, percent > preferences.limit else { return false }
+            clearOverrides()
+            discharge = true
+        case .calibrate:
+            guard capabilities.canDischarge else { return false }
+            clearOverrides()
+            setCalibration(Calibration())
+        case .setChargeLimit, .enableLowPowerMode, .disableLowPowerMode:
+            return false
+        }
+        updateOverrideState()
+        refresh()
+        return true
+    }
+
+    func resumeChargeLimit() {
+        clearOverrides()
+        setCalibration(nil)
+        refresh()
+    }
+
+    private func clearOverrides() {
+        topUp = false
+        pausedAt = nil
+        discharge = false
+        updateOverrideState()
+    }
+
+    private func updateOverrideState() { hasOverride = topUp || pausedAt != nil || discharge }
+
+    private func setCalibration(_ value: Calibration?) {
+        calibration = value
+        save(value, to: DefaultsKey.powerCalibration)
+    }
+
+    @discardableResult
+    func setLowPowerMode(_ value: Bool) -> Bool {
+        updateAccess()
+        guard canRun, access == .ready, !writingMode, let battery else { return false }
+        let source: PowerModeScope = battery.adapterPresent ? .adapter : .battery
+        manualModeSource = source
+        sendLowPowerMode(value, scope: source)
+        return true
+    }
+
+    private func syncPowerMode() {
+        guard let battery, !writingMode else { return }
+        let source: PowerModeScope = battery.adapterPresent ? .adapter : .battery
+        if let scheduledPowerMode {
+            self.scheduledPowerMode = nil
+            _ = setLowPowerMode(scheduledPowerMode)
+            return
+        }
+        if manualModeSource == source { return }
+        manualModeSource = nil
+        let preference = source == .adapter ? preferences.adapterMode : preferences.batteryMode
+        guard let wanted = preference.enabled else { lastScheduledPowerMode = nil; return }
+        if let lastScheduledPowerMode,
+           lastScheduledPowerMode.0 == source, lastScheduledPowerMode.1 == wanted { return }
+        lastScheduledPowerMode = (source, wanted)
+        sendLowPowerMode(wanted, scope: source)
+    }
+
+    private func sendLowPowerMode(_ value: Bool, scope: PowerModeScope) {
+        guard !writingMode else { return }
+        writingMode = true
+        modeHelper.send({ $0.setLowPowerMode(value, scope: scope.rawValue, withReply: $1) }) { [weak self] response in
+            guard let self else { return }
+            self.writingMode = false
+            self.modeHelper.disconnect()
+            guard let response else { self.access = .update; return }
+            self.failure = response.failure
+            if response.failure == nil { self.lowPowerMode = value }
+            else { self.lastScheduledPowerMode = nil }
+        }
+    }
+
+    func upsert(_ task: ScheduledTask) {
+        if let index = schedule.firstIndex(where: { $0.id == task.id }) { schedule[index] = task }
+        else { schedule.append(task) }
+        save(schedule, to: DefaultsKey.powerSchedule)
+    }
+
+    func removeSchedule(_ id: UUID) {
+        schedule.removeAll { $0.id == id }
+        save(schedule, to: DefaultsKey.powerSchedule)
+    }
+
+    private func runSchedule(now: Date = Date()) {
+        let previous = lastScheduleCheck
+        lastScheduleCheck = now
+        for task in schedule where task.enabled && task.fireDate <= now {
+            var next = task
+            let age = now.timeIntervalSince(task.fireDate)
+            let crossed = previous.map { task.fireDate > $0 } ?? true
+            let withinWindow = crossed && (age <= 900 || preferences.catchUp)
+            let outcome: String
+            if !withinWindow {
+                outcome = "Missed"
+            } else if executeScheduledTask(task) {
+                outcome = age > 900 ? "Caught up" : "Started"
+            } else {
+                outcome = "Action unavailable"
+            }
+            scheduleLog.append(ScheduleLogEntry(date: now, taskName: task.name, outcome: outcome))
+            if scheduleLog.count > 20 { scheduleLog.removeFirst(scheduleLog.count - 20) }
+            save(scheduleLog, to: DefaultsKey.powerScheduleLog)
+            if let date = ScheduleMath.nextFireDate(after: task.fireDate, rule: task.repeatRule.rawValue, reference: now) {
+                next.fireDate = date
+            } else {
+                next.enabled = false
+            }
+            upsert(next)
+        }
+    }
+
+    private func executeScheduledTask(_ task: ScheduledTask) -> Bool {
+        switch task.action {
+        case .setChargeLimit:
+            guard calibration == nil else { return false }
+            update { $0.limit = min(100, max(20, task.limitValue)) }
+            return true
+        case .enableLowPowerMode, .disableLowPowerMode:
+            scheduledPowerMode = task.action == .enableLowPowerMode
+            return true
+        default:
+            return perform(task.action)
+        }
+    }
+}

@@ -27,6 +27,7 @@ struct MetricsTests {
                 ChargePolicyTests.run(suite)
                 CalibrationMachineTests.run(suite)
                 ScheduleMathTests.run(suite)
+                PowerControlTransactionTests.run(suite)
             }),
             ("clipboard", {
                 ClipboardFeatureTests.run(suite)

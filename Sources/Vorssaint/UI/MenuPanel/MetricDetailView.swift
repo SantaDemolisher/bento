@@ -724,7 +724,8 @@ struct MetricDetailView: View {
             let up = row.networkUpBytesPerSec ?? 0
             return "↓\(MetricFormat.networkRateCompact(down)) ↑\(MetricFormat.networkRateCompact(up))"
         default:
-            return String(format: "%.1f%%", locale: MetricFormat.locale, row.value)
+            return String(format: kind == .power ? "%.1f" : "%.1f%%",
+                          locale: MetricFormat.locale, row.value)
         }
     }
 
