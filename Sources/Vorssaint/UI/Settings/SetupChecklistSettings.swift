@@ -414,7 +414,9 @@ struct SetupChecklistSettings: View {
         }
         let helper = helperState
         steps.insert(SetupStep(id: "helper", title: "Bento helper",
-                               detail: "Charge limits, fan curves and hard Focus locks. Asks for your password once.",
+                               detail: power.access == .approval
+                                   ? "Turn Bento on in System Settings › General › Login Items & Extensions, under Allow in the Background."
+                                   : "Charge limits, fan curves and hard Focus locks. Asks for your password once.",
                                symbol: "lock.shield.fill", tint: .green, status: helper.0, button: helper.1),
                      at: min(3, steps.count))
         for browser in model.browsers where browser.isRunning {
@@ -472,10 +474,39 @@ struct SetupChecklistSettings: View {
             }
             .padding(.vertical, 4)
         } else {
+            if steps.contains(where: { !$0.isDone && Self.regrantIDs.contains($0.id) }) { regrantNote }
             ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
                 stepRow(step, number: index + 1, isNext: steps.firstIndex { !$0.isDone } == index)
             }
         }
+    }
+
+    /// Permissions macOS keeps in a per-app list, tied to the app's signature.
+    private static let regrantIDs: Set<String> = ["accessibility", "inputMonitoring", "screenRecording",
+                                                  "fullDiskAccess", "helper"]
+
+    /// Bento: final — after an update signed by a different certificate,
+    /// System Settings can still show Bento switched on while macOS ignores
+    /// it. Say so once, plainly, above the steps.
+    private var regrantNote: some View {
+        HStack(alignment: .top, spacing: 12) {
+            PanelIconChip(symbol: "arrow.triangle.2.circlepath", tint: .orange, size: 28)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Just installed or updated Bento?")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("macOS ties these permissions to how the app is signed. If Bento already looks switched on in System Settings, turn it off and on again (or remove it with − and add it back). The helper also needs Bento turned on in Login Items & Extensions.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(LinearGradient(colors: [Color.orange.opacity(0.14), Color.orange.opacity(0.04)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Color.orange.opacity(0.25), lineWidth: 0.8))
     }
 
     private func stepRow(_ step: SetupStep, number: Int, isNext: Bool) -> some View {
