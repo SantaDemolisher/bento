@@ -35,8 +35,9 @@ enum PanelVibrance {
         let accent = section.accent
         guard colorScheme == .light, !island else { return accent }
         switch section {
-        case .brightness: return .orange
-        case .fanControl, .system, .network: return .teal
+        case .brightness, .home: return PanelPalette.deepAmber
+        case .fanControl, .system: return PanelPalette.deepTeal
+        case .network: return PanelPalette.deepCyan
         default: return accent
         }
     }
