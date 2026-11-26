@@ -76,7 +76,7 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
                  status: permissions.accessibility ? .granted : .notAsked, canAsk: true),
             Item(id: "inputMonitoring", title: "Input Monitoring",
                  detail: "Global shortcuts that watch keys, the auto clicker and mouse hold routines.",
-                 symbol: "keyboard", tint: .gray,
+                 symbol: "keyboard", tint: .purple,
                  status: CGPreflightListenEventAccess() ? .granted : .notAsked, canAsk: true),
             Item(id: "screenRecording", title: "Screen Recording",
                  detail: "Screenshots, screen text capture (OCR), window previews and the recorder.",
@@ -86,6 +86,7 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
         let locationStatus: SetupChecklistSupport.Status
         switch location.authorizationStatus {
         case .authorizedAlways, .authorized: locationStatus = .granted
+        case let status where status.rawValue == 4: locationStatus = .granted // Bento: final
         case .denied, .restricted: locationStatus = .denied
         default: locationStatus = .notAsked
         }
@@ -102,11 +103,11 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
                  canAsk: location.authorizationStatus == .notDetermined),
             Item(id: "bluetooth", title: "Bluetooth",
                  detail: "Paired devices, their batteries and one-click connect in the Bluetooth tab.",
-                 symbol: "dot.radiowaves.left.and.right", tint: .blue, status: bluetoothStatus,
+                 symbol: "dot.radiowaves.left.and.right", tint: .indigo, status: bluetoothStatus,
                  canAsk: CBManager.authorization == .notDetermined),
             Item(id: "localNetwork", title: "Local Network",
                  detail: "Finding and controlling your Hue bridge. macOS asks the first time Bento looks.",
-                 symbol: "network", tint: .indigo, status: .unknowable("Asked on first use"), canAsk: false),
+                 symbol: "network", tint: .cyan, status: .unknowable("Asked on first use"), canAsk: false),
         ]
         let calendarStatus: SetupChecklistSupport.Status
         switch EKEventStore.authorizationStatus(for: .event) {
@@ -131,7 +132,7 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
                  canAsk: CNContactStore.authorizationStatus(for: .contacts) == .notDetermined),
             Item(id: "fullDiskAccess", title: "Full Disk Access",
                  detail: "Browser history and bookmarks in the launcher, the cleaner and the uninstaller.",
-                 symbol: "externaldrive.fill", tint: .gray,
+                 symbol: "externaldrive.fill", tint: PanelPalette.slate,
                  status: permissions.fullDiskAccess ? .granted : .notAsked, canAsk: false),
         ]
         let micStatus: SetupChecklistSupport.Status
@@ -255,16 +256,47 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
     }
 }
 
+/// Bento: final — one step on the "What's left" list: why it matters, its
+/// live state and the single button that moves it forward.
+struct SetupStep: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let detail: String
+    let symbol: String
+    let tint: Color
+    var status: SetupChecklistSupport.Status
+    var button: String?
+
+    var isDone: Bool { status == .granted }
+
+    static func == (lhs: SetupStep, rhs: SetupStep) -> Bool {
+        lhs.id == rhs.id && lhs.status == rhs.status && lhs.button == rhs.button && lhs.title == rhs.title
+    }
+}
+
 struct SetupChecklistSettings: View {
     @StateObject private var model = SetupChecklistModel()
     @ObservedObject private var power = PowerControlService.shared
     @State private var isDefaultBrowser = BrowserRoutingService.isDefault
     @State private var defaultBrowserFailed = false
+    /// The steps that were open when the page appeared (and any that open
+    /// later) stay listed, ticking to ✓ as they are done, so progress shows.
+    @State private var stepIDs: [String] = []
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Form {
             Section {
                 header
+            }
+            Section {
+                whatsLeft
+            } header: {
+                Text(allStepsDone ? "All set" : "What's left")
+            } footer: {
+                if !allStepsDone {
+                    footnote("Each button opens the right place in System Settings or asks macOS directly. Turn Bento on there and come back: the step ticks itself.")
+                }
             }
             Section {
                 rows(model.essentials)
@@ -308,8 +340,10 @@ struct SetupChecklistSettings: View {
             model.start()
             power.refreshHelperStatus()
             power.refresh()
+            collectSteps()
         }
         .onDisappear { model.stop() }
+        .onChange(of: allSteps) { _, _ in collectSteps() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refresh()
             power.refreshHelperStatus()
@@ -322,39 +356,197 @@ struct SetupChecklistSettings: View {
 
     private var header: some View {
         let progress = SetupChecklistSupport.progress(model.allStatuses)
+        let fraction = progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
+        let complete = progress.total > 0 && progress.done == progress.total
         return HStack(spacing: 16) {
             ZStack {
-                Circle().stroke(Color.primary.opacity(0.1), lineWidth: 6)
+                Circle().stroke(Color.primary.opacity(0.08), lineWidth: 6)
                 Circle()
-                    .trim(from: 0, to: progress.total == 0 ? 0 : CGFloat(progress.done) / CGFloat(progress.total))
-                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                    .trim(from: 0, to: fraction)
+                    .stroke(AngularGradient(colors: complete ? [.green, .mint, .green] : [.blue, .purple, .pink, .orange, .blue],
+                                            center: .center),
+                            style: StrokeStyle(lineWidth: 6, lineCap: .round))
                     .rotationEffect(.degrees(-90))
+                    .animation(PanelVibrance.levelAnimation, value: fraction)
                 BrandBadge(size: 36)
             }
-            .frame(width: 58, height: 58)
+            .frame(width: 62, height: 62)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Set Up Bento")
                     .font(.title2.bold())
-                Text("Allow what you use. Nothing here asks macOS for anything until you click its button.")
+                Text(complete
+                     ? "Everything Bento can use is allowed. You can close this page."
+                     : "Allow what you use. Nothing here asks macOS for anything until you click its button.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(SetupChecklistSupport.summary(model.allStatuses))
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(progress.done == progress.total ? Color.green : Color.accentColor)
-                    .monospacedDigit()
+                HStack(spacing: 8) {
+                    Text(SetupChecklistSupport.summary(model.allStatuses))
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(complete ? Color.green : Color.accentColor)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .animation(.snappy, value: progress.done)
+                    PanelLevelBar(fraction: fraction,
+                                  colors: complete ? [.green, .mint] : [.blue, .purple, .pink],
+                                  height: 5)
+                        .frame(maxWidth: 160)
+                }
             }
             Spacer(minLength: 0)
         }
         .padding(.vertical, 6)
     }
 
+    // MARK: What's left
+
+    /// Every step that can still want the owner, in the order that unlocks
+    /// the most: essentials, the helper, connections, personal data, sound,
+    /// browsers that are open, then links.
+    private var allSteps: [SetupStep] {
+        var steps: [SetupStep] = []
+        for item in model.essentials + model.connections + model.personal + model.audio {
+            let action = SetupChecklistSupport.action(for: item.status, canAsk: item.canAsk)
+            steps.append(SetupStep(id: item.id, title: item.title, detail: item.detail, symbol: item.symbol,
+                                   tint: item.tint, status: item.status,
+                                   button: SetupChecklistSupport.buttonTitle(for: action)))
+        }
+        let helper = helperState
+        steps.insert(SetupStep(id: "helper", title: "Bento helper",
+                               detail: "Charge limits, fan curves and hard Focus locks. Asks for your password once.",
+                               symbol: "lock.shield.fill", tint: .green, status: helper.0, button: helper.1),
+                     at: min(3, steps.count))
+        for browser in model.browsers where browser.isRunning {
+            steps.append(SetupStep(id: "browser." + browser.id, title: browser.name,
+                                   detail: "Reading its tabs and the current page for the launcher and Focus.",
+                                   symbol: "safari.fill", tint: .blue, status: browser.status,
+                                   button: browser.status == .granted ? nil
+                                       : (browser.status == .notAsked ? "Allow…" : "Open Settings…")))
+        }
+        steps.append(SetupStep(id: "defaultBrowser", title: "Open links with Bento",
+                               detail: "Each link goes to the right browser by your rules.",
+                               symbol: "link", tint: .teal,
+                               status: isDefaultBrowser ? .granted : .notAsked,
+                               button: isDefaultBrowser ? nil : "Make Default…"))
+        return steps
+    }
+
+    /// The steps shown: ones open now, plus ones finished while the page is up.
+    private var visibleSteps: [SetupStep] {
+        let steps = allSteps
+        let kept = stepIDs.compactMap { id in steps.first { $0.id == id } }
+        // Open steps not yet remembered show at once, so the list never
+        // flashes "nothing left" before the first refresh.
+        let fresh = steps.filter { step in !stepIDs.contains(step.id) && Self.isOpen(step) }
+        return kept + fresh
+    }
+
+    private static func isOpen(_ step: SetupStep) -> Bool {
+        step.status.isOpen || (step.id == "helper" && step.button != nil)
+    }
+
+    private var allStepsDone: Bool { visibleSteps.allSatisfy(\.isDone) }
+
+    private func collectSteps() {
+        let open = allSteps.filter(Self.isOpen).map(\.id)
+        let added = open.filter { !stepIDs.contains($0) }
+        guard !added.isEmpty else { return }
+        stepIDs += added
+    }
+
+    @ViewBuilder
+    private var whatsLeft: some View {
+        let steps = visibleSteps
+        if steps.isEmpty || allStepsDone {
+            HStack(spacing: 12) {
+                PanelIconChip(symbol: "checkmark", tint: .green, size: 32, filled: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(steps.isEmpty ? "Nothing left to set up" : "Done — every step is ticked")
+                        .font(.headline)
+                    Text("New permissions show up here when a feature needs one.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 4)
+        } else {
+            ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
+                stepRow(step, number: index + 1, isNext: steps.firstIndex { !$0.isDone } == index)
+            }
+        }
+    }
+
+    private func stepRow(_ step: SetupStep, number: Int, isNext: Bool) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(step.isDone ? AnyShapeStyle(Color.green)
+                          : isNext ? AnyShapeStyle(LinearGradient(colors: [step.tint.opacity(0.85), step.tint],
+                                                                  startPoint: .top, endPoint: .bottom))
+                          : AnyShapeStyle(Color.primary.opacity(0.08)))
+                if step.isDone {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                        .transition(.scale.combined(with: .opacity))
+                } else {
+                    Text("\(number)")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(isNext ? Color.white : Color.secondary)
+                }
+            }
+            .frame(width: 26, height: 26)
+            .animation(.spring(response: 0.35, dampingFraction: 0.7), value: step.isDone)
+            .accessibilityHidden(true)
+            PanelIconChip(symbol: step.symbol, tint: step.tint, size: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(step.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(step.isDone ? .secondary : .primary)
+                Text(step.isDone ? "Done" : step.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 10)
+            if step.isDone {
+                StatusPill(status: .granted)
+            } else if let title = step.button {
+                Button { perform(step) } label: { Text(title).frame(minWidth: 104) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(isNext ? step.tint : .accentColor)
+                    .controlSize(.regular)
+            } else {
+                StatusPill(status: step.status, attention: true)
+            }
+        }
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Step \(number): \(step.title), \(step.isDone ? "done" : step.status.title)")
+    }
+
+    private func perform(_ step: SetupStep) {
+        switch step.id {
+        case "helper": power.authorize()
+        case "defaultBrowser": makeDefaultBrowser()
+        default:
+            if step.id.hasPrefix("browser."),
+               let browser = model.browsers.first(where: { "browser." + $0.id == step.id }) {
+                model.perform(browser)
+            } else if let item = (model.essentials + model.connections + model.personal + model.audio)
+                .first(where: { $0.id == step.id }) {
+                model.perform(item)
+            }
+        }
+    }
+
     // MARK: Rows
 
     private func rows(_ items: [SetupChecklistModel.Item]) -> some View {
         ForEach(items) { item in
-            SettingsRow(symbol: item.symbol, title: item.title, caption: item.detail) {
+            checklistRow(symbol: item.symbol, tint: item.tint, title: item.title, caption: item.detail) {
                 HStack(spacing: 10) {
                     StatusPill(status: item.status)
                     if let title = SetupChecklistSupport.buttonTitle(
@@ -369,10 +561,27 @@ struct SetupChecklistSettings: View {
         }
     }
 
+    /// A list row with the area's tinted chip instead of a plain glyph.
+    private func checklistRow<Accessory: View>(symbol: String, tint: Color, title: String, caption: String,
+                                               @ViewBuilder accessory: () -> Accessory) -> some View {
+        HStack(spacing: 12) {
+            PanelIconChip(symbol: symbol, tint: tint, size: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(caption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            accessory()
+        }
+    }
+
     private func browserRow(_ browser: SetupChecklistModel.Browser) -> some View {
         let canAsk = browser.isRunning && browser.status == .notAsked
-        return SettingsRow(symbol: "safari", title: browser.name,
-                           caption: "Reading tabs and the current page.") {
+        return checklistRow(symbol: "safari.fill", tint: .blue, title: browser.name,
+                            caption: "Reading tabs and the current page.") {
             HStack(spacing: 10) {
                 StatusPill(status: browser.status)
                 if browser.status != .granted {
@@ -387,17 +596,19 @@ struct SetupChecklistSettings: View {
         }
     }
 
+    private var helperState: (SetupChecklistSupport.Status, String?) {
+        switch power.access {
+        case .ready: return (.granted, nil)
+        case .setup: return (.notAsked, "Install…")
+        case .approval: return (.unknowable("Waiting for approval"), "Approve…")
+        case .update: return (.unknowable("Update available"), "Update…")
+        }
+    }
+
     private var helperRow: some View {
-        let state: (SetupChecklistSupport.Status, String?) = {
-            switch power.access {
-            case .ready: return (.granted, nil)
-            case .setup: return (.notAsked, "Install…")
-            case .approval: return (.unknowable("Waiting for approval"), "Approve…")
-            case .update: return (.unknowable("Update available"), "Update…")
-            }
-        }()
-        return SettingsRow(symbol: "lock.shield", title: "Bento helper",
-                           caption: "Charging, fans and hard locks.") {
+        let state = helperState
+        return checklistRow(symbol: "lock.shield.fill", tint: .green, title: "Bento helper",
+                            caption: "Charging, fans and hard locks.") {
             HStack(spacing: 10) {
                 StatusPill(status: state.0, attention: state.1 != nil)
                 if let title = state.1 {
@@ -410,29 +621,31 @@ struct SetupChecklistSettings: View {
         }
     }
 
+    private func makeDefaultBrowser() {
+        guard AppFeature.browserRouting.isAvailable else {
+            SettingsRouter.shared.request(FeatureSettingsDestination(.browserRouting))
+            return
+        }
+        Task { @MainActor in
+            do {
+                try await BrowserRoutingService.requestDefault()
+                defaultBrowserFailed = false
+            } catch {
+                defaultBrowserFailed = true
+            }
+            isDefaultBrowser = BrowserRoutingService.isDefault
+        }
+    }
+
     private var defaultBrowserRow: some View {
-        SettingsRow(symbol: "link", title: "Open links with Bento",
-                    caption: defaultBrowserFailed
+        checklistRow(symbol: "link", tint: .teal, title: "Open links with Bento",
+                     caption: defaultBrowserFailed
                         ? "macOS didn't change the default browser. Try again or pick Bento in System Settings › Desktop & Dock."
                         : "Routes each link to the right browser by your rules, with a picker on ⌥-click.") {
             HStack(spacing: 10) {
                 StatusPill(status: isDefaultBrowser ? .granted : .notAsked)
                 if !isDefaultBrowser {
-                    Button {
-                        guard AppFeature.browserRouting.isAvailable else {
-                            SettingsRouter.shared.request(FeatureSettingsDestination(.browserRouting))
-                            return
-                        }
-                        Task { @MainActor in
-                            do {
-                                try await BrowserRoutingService.requestDefault()
-                                defaultBrowserFailed = false
-                            } catch {
-                                defaultBrowserFailed = true
-                            }
-                            isDefaultBrowser = BrowserRoutingService.isDefault
-                        }
-                    } label: {
+                    Button(action: makeDefaultBrowser) {
                         Text(AppFeature.browserRouting.isAvailable ? "Make Default…" : "Set Up…").frame(minWidth: 92)
                     }
                     .controlSize(.small)
@@ -445,9 +658,9 @@ struct SetupChecklistSettings: View {
 
     private var menuBarTips: some View {
         VStack(alignment: .leading, spacing: 10) {
-            tip("eye.slash", "Hide Apple's Wi-Fi, Bluetooth, Sound, Battery and Focus items in System Settings › Control Center. Bento's panel has a tab for each.")
-            tip("hand.point.up.left", "Hold ⌘ and drag icons to rearrange them. Anything left of Bento's divider hides until you click the chevron.")
-            tip("clock", "Using the Bento clock? Set Apple's clock to analog so there is only one.")
+            tip("eye.slash", .blue, "Hide Apple's Wi-Fi, Bluetooth, Sound, Battery and Focus items in System Settings › Control Center. Bento's panel has a tab for each.")
+            tip("hand.point.up.left", .purple, "Hold ⌘ and drag icons to rearrange them. Anything left of Bento's divider hides until you click the chevron.")
+            tip("clock", .orange, "Using the Bento clock? Set Apple's clock to analog so there is only one.")
             HStack {
                 Spacer()
                 Button("Control Center Settings…") {
@@ -465,12 +678,9 @@ struct SetupChecklistSettings: View {
         .padding(.vertical, 2)
     }
 
-    private func tip(_ symbol: String, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-                .frame(width: 18)
+    private func tip(_ symbol: String, _ tint: Color, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            PanelIconChip(symbol: symbol, tint: tint, size: 22)
             Text(text)
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
