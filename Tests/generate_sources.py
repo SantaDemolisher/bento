@@ -681,6 +681,8 @@ def main():
           + "extension FanControlResumeContract {\n"
           + declaration("Sources/Vorssaint/Services/FanControl/FanControlXPC.swift", "enum FanControlIPC {")
           + "final class Service: Fixture {\n"
+          + declaration(fan_control, "    private func retireTimedOutStatusConnection(")
+              .replace("private func", "func", 1).replace("NSXPCConnection", "Invalidating")
           + declaration(fan_control, "    func applyConfiguration(_ configuration:")
           .replace("applyConfiguration(configuration, resuming:", "sendConfiguration(configuration, resuming:", 1)
           + declaration(fan_control, "    private func applyConfiguration(_ configuration:")
