@@ -257,6 +257,7 @@ struct RecallSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Search Screen History…") { RecallWindow.shared.show() }
                 Button("Open Timeline…") { RecallWindow.shared.show(tab: .timeline) }
+                BentoSurfaceStylePicker(key: DefaultsKey.recallOpenAs) // Bento: aiusage
             }
         }
         .formStyle(.grouped)

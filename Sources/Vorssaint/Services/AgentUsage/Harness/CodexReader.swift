@@ -13,6 +13,13 @@ struct CodexReader: AgentHarnessReader {
         guard let kind = AgentLogParser.firstType(line) else { return [] }
         switch kind.name {
         case "token_usage_record", "turn_context", "session_meta": break
+        case "response_item":
+            // Bento: aiusage — a call the model asked for; the usage reading
+            // that follows the response carries it.
+            if let item = AgentLogParser.firstType(line, from: kind.end), Self.toolCallItems.contains(item.name) {
+                state.codexPendingToolCalls += 1
+            }
+            return []
         case "event_msg":
             guard let event = AgentLogParser.firstType(line, from: kind.end), AgentLogParser.codexEvents.contains(event.name) else { return [] }
         default: return []
@@ -53,7 +60,7 @@ struct CodexReader: AgentHarnessReader {
             let date = eventDate ?? now
             let key = response.isEmpty ? "codex:\(state.session):\(date.timeIntervalSince1970)" : "codex:\(response)"
             return [codexUsage(AgentLogParser.codexTokens(usage), key: key, date: date, hasEventTimestamp: eventDate != nil,
-                               responseTier: payload["service_tier"] as? String, state: state)]
+                               responseTier: payload["service_tier"] as? String, state: &state)]
         case "event_msg":
             return codexEvent(payload, eventDate: eventDate, now: now, state: &state)
         default:
@@ -94,7 +101,7 @@ struct CodexReader: AgentHarnessReader {
                     }
                     let key = "codex:\(state.codexTotalsSession):total:\(total.total)"
                     entries.append(codexUsage(delta, key: key, date: date, hasEventTimestamp: eventDate != nil,
-                                              responseTier: payload["service_tier"] as? String, state: state))
+                                              responseTier: payload["service_tier"] as? String, state: &state))
                 }
                 state.lastTotal = total
             }
@@ -119,8 +126,15 @@ struct CodexReader: AgentHarnessReader {
         }
     }
 
+    static let toolCallItems: Set<String> = [
+        "function_call", "custom_tool_call", "local_shell_call", "web_search_call", "tool_search_call",
+    ]
+
     private func codexUsage(_ tokens: AgentTokens, key: String, date: Date, hasEventTimestamp: Bool,
-                            responseTier: String?, state: AgentLogState) -> AgentLogEntry {
+                            responseTier: String?, state: inout AgentLogState) -> AgentLogEntry {
+        var tokens = tokens
+        tokens.toolCalls = state.codexPendingToolCalls
+        state.codexPendingToolCalls = 0
         let tier = responseTier.map(AgentLogParser.serviceTier) ?? state.serviceTier
         let billable = AgentBillable(tokens: tokens, serviceTier: tier ?? .standard, hasEventTimestamp: hasEventTimestamp,
                                      assumesStandardTier: tier == nil)

@@ -55,6 +55,8 @@ struct AgentShare: Equatable, Identifiable {
     let name: String
     let provider: AgentProvider?
     var totals: AgentTotals
+    /// Bento: aiusage — the model identifier a model row prices with.
+    var model = ""
 }
 
 struct AgentPeriodUsage: Equatable {
@@ -263,7 +265,8 @@ enum AgentUsageSummary {
                 periods[period, default: AgentPeriodUsage()].total.add(record)
                 periods[period, default: AgentPeriodUsage()].byProvider[record.provider, default: AgentTotals()].add(record)
                 models[period, default: [:]][modelID, default: AgentShare(
-                    id: modelID, name: name.isEmpty ? "?" : name, provider: record.provider, totals: AgentTotals())]
+                    id: modelID, name: name.isEmpty ? "?" : name, provider: record.provider, totals: AgentTotals(),
+                    model: record.model)]
                     .totals.add(record)
                 if !record.project.isEmpty {
                     projects[period, default: [:]][record.project, default: AgentShare(
@@ -465,9 +468,7 @@ final class AgentUsageSummaryCache {
         var delta = AgentTotals()
         delta.add(record)
         if let previous {
-            delta.tokens += AgentTokens(input: -previous.tokens.input, cacheWrite: -previous.tokens.cacheWrite,
-                                        cacheRead: -previous.tokens.cacheRead, output: -previous.tokens.output,
-                                        reasoning: -previous.tokens.reasoning)
+            delta.tokens += AgentTokens() - previous.tokens
             delta.cost -= previous.cost ?? 0
             delta.savings -= previous.savings
             delta.requests -= previous.requests
@@ -484,7 +485,8 @@ final class AgentUsageSummaryCache {
             history!.periods[period]!.total += delta
             history!.periods[period]!.byProvider[record.provider, default: AgentTotals()] += delta
             models[period, default: [:]][modelID, default: AgentShare(
-                id: modelID, name: name.isEmpty ? "?" : name, provider: record.provider, totals: AgentTotals())].totals += delta
+                id: modelID, name: name.isEmpty ? "?" : name, provider: record.provider, totals: AgentTotals(),
+                    model: record.model)].totals += delta
             if !record.project.isEmpty {
                 projects[period, default: [:]][record.project, default: AgentShare(
                     id: record.project, name: record.project, provider: nil, totals: AgentTotals())].totals += delta

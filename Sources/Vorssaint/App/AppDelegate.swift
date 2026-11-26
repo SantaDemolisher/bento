@@ -2981,3 +2981,9 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         completionHandler()
     }
 }
+
+// Bento: aiusage — dropdowns opened from the panel or the launcher hang from
+// Bento's own menu bar item.
+extension AppDelegate {
+    var mainStatusButton: NSStatusBarButton? { statusController?.button }
+}

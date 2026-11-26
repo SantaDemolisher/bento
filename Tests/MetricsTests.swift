@@ -280,6 +280,8 @@ struct MetricsTests {
             ("refine", { RefineTests.run(suite) }),
             // Bento: livefix
             ("livefix", { LivefixTests.run(suite) }),
+            // Bento: aiusage
+            ("ai-usage", { AIUsageBreakdownTests.run(suite) }),
         ]
         var selected = Set<String>()
         var listOnly = false

@@ -93,6 +93,14 @@ struct AgentLogState: Equatable {
     /// Claude's shell commands still waiting for their result, by tool call.
     /// They run on the Mac, so the turn goes on without the network.
     var runningCommands: Set<String> = []
+    // Bento: aiusage — tool calls. Claude logs one content block per line,
+    // so the calls a reply makes are gathered across its lines by call
+    // identifier; Codex logs its calls ahead of the usage they belong to.
+    /// The Claude reply whose tool calls `claudeToolIDs` holds.
+    var claudeToolMessage = ""
+    var claudeToolIDs: [String] = []
+    /// Codex tool calls logged since the last usage reading.
+    var codexPendingToolCalls = 0
 
     mutating func setUnmeteredResponse(_ response: CursorUnmeteredResponse?, id: String) {
         let previous = cursorUnmeteredResponses[id]

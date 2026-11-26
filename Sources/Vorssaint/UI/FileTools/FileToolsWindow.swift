@@ -31,7 +31,15 @@ final class FileToolsWindow: ObservableObject {
     @Published private(set) var archiveError: String?
     @Published private(set) var busy = false
 
-    private let window = BentoUtilityWindow()
+    // Bento: aiusage — a dropdown from the menu bar, or a window. Files
+    // dragged in from Finder keep the dropdown open.
+    private lazy var window: BentoSurfacePresenter = {
+        let surface = BentoSurfacePresenter(id: "fileTools", title: "File Tools", styleKey: DefaultsKey.fileToolsOpenAs,
+                                            dropdownSize: CGSize(width: 660, height: 500),
+                                            windowSize: CGSize(width: 730, height: 530))
+        surface.acceptsFileDrops = true
+        return surface
+    }()
     private var job: Task<Void, Never>?
     private var pendingIntake: [(tab: Tab, urls: [URL])] = []
 
@@ -42,7 +50,7 @@ final class FileToolsWindow: ObservableObject {
         } else {
             acceptIntake(tab, urls: inputs)
         }
-        window.show("File Tools", size: CGSize(width: 730, height: 530)) { FileToolsView(model: self) }
+        window.show { FileToolsView(model: self) }
     }
 
     func add(_ inputs: [URL]) {

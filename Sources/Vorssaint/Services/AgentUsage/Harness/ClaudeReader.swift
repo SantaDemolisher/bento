@@ -102,6 +102,17 @@ struct ClaudeReader: AgentHarnessReader {
             billable.webSearches = AgentLogParser.int((usage["server_tool_use"] as? [String: Any])?["web_search_requests"])
             let key = id.isEmpty && request.isEmpty
                 ? "claude:\(state.session):\(date.timeIntervalSince1970)" : "claude:\(id):\(request)"
+            // Each line of a streamed reply carries the calls counted so far,
+            // so the largest reading of any copy is the reply's own count.
+            if state.claudeToolMessage != key {
+                state.claudeToolMessage = key
+                state.claudeToolIDs = []
+            }
+            for block in message["content"] as? [[String: Any]] ?? [] where block["type"] as? String == "tool_use" {
+                guard let call = block["id"] as? String, !call.isEmpty else { continue }
+                if !state.claudeToolIDs.contains(call) { state.claudeToolIDs.append(call) }
+            }
+            billable.tokens.toolCalls = state.claudeToolIDs.count
             let priced = AgentPricing.cost(billable, model: model)
             entries.append(.usage(key: key, record: AgentUsageRecord(
                 provider: .claude, date: date, model: model, project: state.project, session: state.session,

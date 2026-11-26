@@ -30,7 +30,18 @@ final class AgentUsageDashboard: ObservableObject {
 
     @Published private(set) var status: [AgentProvider: AgentProviderStatus] = [:]
     @Published private(set) var providers: [AgentProvider] = []
-    private let window = BentoUtilityWindow()
+    /// Kept here, not in the view, so popping the dropdown out keeps it.
+    @Published var provider: AgentProvider = .claude
+    @Published var profileID = ""
+    // Bento: aiusage — a dropdown under its menu bar item, or a window.
+    private lazy var surface: BentoSurfacePresenter = {
+        let surface = BentoSurfacePresenter(id: "agentUsage", title: "AI Usage", styleKey: DefaultsKey.agentUsageOpenAs,
+                                            dropdownSize: CGSize(width: 392, height: 0),
+                                            windowSize: CGSize(width: 560, height: 760),
+                                            minimumSize: CGSize(width: 420, height: 480))
+        surface.providesOwnHeader = true
+        return surface
+    }()
     private var windowVisible = false
     private var showsClaudeQuotas = false
     private var pinnedProviders: [AgentProvider] = []
@@ -40,15 +51,21 @@ final class AgentUsageDashboard: ObservableObject {
     private var statusJob: Task<Void, Never>?
     private var statusAttempted = Date.distantPast
     private var statusProviders: Set<AgentProvider> = []
+    private var menuReadoutKey = ""
 
-    func show() {
+    /// Opens AI Usage as the person prefers: by default a dropdown hanging
+    /// from `anchor`, or from Bento's own item when opened elsewhere.
+    func show(anchor: NSStatusBarButton? = nil, style: BentoSurfaceStyle? = nil) {
         guard AppFeature.agentUsage.isAvailable else { return }
         windowVisible = true
         syncWithPreferences()
-        window.show("AI Usage", size: CGSize(width: 790, height: 654), minimumSize: CGSize(width: 550, height: 420),
-                    onClose: { [weak self] in self?.closed() }) {
+        surface.show(anchor: anchor, style: style, onClose: { [weak self] in self?.closed() }) {
             LiveAgentUsageDashboard(model: self)
         }
+    }
+
+    func selectAvailableProvider() {
+        if !providers.contains(provider), let first = providers.first { provider = first }
     }
 
     private func closed() {
@@ -59,7 +76,7 @@ final class AgentUsageDashboard: ObservableObject {
     func syncWithPreferences() {
         guard AppFeature.agentUsage.isAvailable else {
             deactivate()
-            window.close()
+            surface.close()
             return
         }
         let pin = Pin(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.agentUsagePin) ?? "") ?? .off
@@ -165,8 +182,7 @@ final class AgentUsageDashboard: ObservableObject {
             created.autosaveName = "BentoAIUsage"
             created.button?.target = self
             created.button?.action = #selector(openFromMenu)
-            created.button?.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "AI Usage")
-            created.button?.imagePosition = .imageLeading
+            created.button?.imagePosition = .imageOnly
             item = created
             quotaSubscription = AgentUsageService.shared.$snapshot
                 .combineLatest(AgentCodexResetService.shared.$overview)
@@ -186,16 +202,22 @@ final class AgentUsageDashboard: ObservableObject {
         let codex = codex ?? AgentCodexResetService.shared.overview
         let now = Date()
         let display = NotchAgentSupport.limitDisplay()
-        let readouts = providers.map { provider -> (label: String, tooltip: String) in
+        let readouts = providers.map { provider -> (provider: AgentProvider, label: String, tooltip: String) in
             let account = provider == .codex ? codex?.limits : nil
             let newest = [snapshot.limits[provider], account].compactMap { $0 }.max { $0.observedAt < $1.observedAt }
             let limit = NotchAgentSupport.focusedLimit(newest, focus: NotchAgentSupport.limitFocus(), now: now)
             let value = limit.map { AgentFormat.percent(display == .remaining ? $0.remainingFraction : $0.usedFraction) } ?? "—"
             let suffix = display == .remaining ? "remaining" : "used"
-            return (value, "\(provider.displayName) \(value) \(suffix)")
+            return (provider, value, "\(provider.displayName) \(value) \(suffix)")
         }
-        let title = readouts.map(\.label).joined(separator: " · ")
-        if button.title != title { button.title = title }
+        // Bento: aiusage — each reading behind its provider's mark, so two
+        // percentages are never ambiguous.
+        let key = readouts.map { "\($0.provider.rawValue)\($0.label)" }.joined(separator: "|")
+        if menuReadoutKey != key {
+            menuReadoutKey = key
+            button.title = ""
+            button.image = AgentMenuBarReadout.image(readouts.map { ($0.provider, $0.label) })
+        }
         button.toolTip = readouts.map(\.tooltip).joined(separator: "\n")
         button.setAccessibilityLabel("AI Usage, " + readouts.map(\.tooltip).joined(separator: ", "))
     }
@@ -217,9 +239,16 @@ final class AgentUsageDashboard: ObservableObject {
 
     private func removeMenuItem() {
         quotaSubscription = nil
+        menuReadoutKey = ""
         if let item { NSStatusBar.system.removeStatusItem(item) }
         item = nil
     }
 
-    @objc private func openFromMenu() { show() }
+    @objc private func openFromMenu() {
+        guard let button = item?.button else { return show() }
+        guard AppFeature.agentUsage.isAvailable else { return }
+        windowVisible = true
+        syncWithPreferences()
+        surface.toggle(anchor: button, onClose: { [weak self] in self?.closed() }) { LiveAgentUsageDashboard(model: self) }
+    }
 }

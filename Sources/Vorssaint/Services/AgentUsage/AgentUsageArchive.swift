@@ -24,7 +24,7 @@ enum AgentUsageArchive {
 
     private static let fileName = "agent-usage.bin"
     private static let magic: [UInt8] = Array("VAUA".utf8)
-    private static let format = 8
+    private static let format = 9
 
     /// The parser and the store change between versions; what one build
     /// read is not taken for what another would have.
@@ -304,7 +304,7 @@ enum AgentUsageArchive {
         mutating func provider(_ value: AgentProvider) { string(value.rawValue) }
 
         mutating func tokens(_ value: AgentTokens) {
-            for part in [value.input, value.cacheWrite, value.cacheRead, value.output, value.reasoning] { int(part) }
+            for part in [value.input, value.cacheWrite, value.cacheRead, value.output, value.reasoning, value.toolCalls] { int(part) }
         }
 
         mutating func record(_ value: AgentUsageRecord) {
@@ -368,6 +368,10 @@ enum AgentUsageArchive {
             dictionary(value.copilotReportedRequests) { $0.int($1) }
             optional(value.copilotTurnID) { $0.string($1) }
             bool(value.copilotFinalResponse)
+            string(value.claudeToolMessage)
+            count(value.claudeToolIDs.count)
+            for id in value.claudeToolIDs { string(id) }
+            int(value.codexPendingToolCalls)
             if provider == .cursor {
                 int(value.cursorPromptCount)
                 optional(value.cursorPromptTimestamp) { $0.date($1) }
@@ -491,7 +495,7 @@ enum AgentUsageArchive {
         /// of the file here.
         mutating func tokens() throws -> AgentTokens {
             AgentTokens(input: try amount(), cacheWrite: try amount(), cacheRead: try amount(),
-                        output: try amount(), reasoning: try amount())
+                        output: try amount(), reasoning: try amount(), toolCalls: try amount())
         }
 
         mutating func amount() throws -> Int {
@@ -548,6 +552,9 @@ enum AgentUsageArchive {
             value.copilotReportedRequests = try dictionary { try $0.amount() }
             value.copilotTurnID = try optional { try $0.string() }
             value.copilotFinalResponse = try bool()
+            value.claudeToolMessage = try string()
+            for _ in 0..<(try count()) { value.claudeToolIDs.append(try string()) }
+            value.codexPendingToolCalls = try amount()
             if provider == .cursor {
                 value.cursorPromptCount = try amount()
                 // Each prompt consumed at least one JSON line before this offset.

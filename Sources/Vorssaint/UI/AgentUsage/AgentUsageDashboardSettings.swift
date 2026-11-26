@@ -19,6 +19,7 @@ struct AgentUsageDashboardSettings: View {
         Form {
             Section("AI Usage") {
                 Button("Show Dashboard…") { AgentUsageDashboard.shared.show() }
+                BentoSurfaceStylePicker(key: DefaultsKey.agentUsageOpenAs)
                 Picker("Pin Quotas to the Menu Bar", selection: $pin) {
                     ForEach(AgentUsageDashboard.Pin.allCases) { Text($0.title).tag($0.rawValue) }
                 }

@@ -34,6 +34,8 @@ if CommandLine.arguments.contains("--uninstall") {
 if NotchPresentationProbe.isRequested(by: CommandLine.arguments) {
     NotchPresentationProbe.runAndExit()
 }
+// Bento: aiusage — prints AI Usage's token breakdown read from local logs.
+AgentUsageBreakdownReport.runIfRequestedAndExit()
 // Offscreen UI snapshots for checking views while the screen is locked.
 if SnapshotRenderer.isRequested(by: CommandLine.arguments) {
     MainActor.assumeIsolated {

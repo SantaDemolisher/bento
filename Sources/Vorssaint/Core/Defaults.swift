@@ -1116,6 +1116,11 @@ enum DefaultsKey {
     static let panelShowOverview = "panelShowOverview"
     /// Wi-Fi signal glyph pinned in Bento's status item.
     static let menuBarWiFi = "menuBarWiFi"
+    // Bento: aiusage — "Open as" for surfaces that open from the menu bar
+    // ("dropdown" | "window").
+    static let agentUsageOpenAs = "agentUsage.openAs"
+    static let fileToolsOpenAs = "fileTools.openAs"
+    static let recallOpenAs = "recall.openAs"
 }
 
 /// Bump `currentFeatureSet` when first-run feature defaults need a quiet marker.
@@ -2220,6 +2225,10 @@ enum Defaults {
         // Bento: refine
         DefaultsKey.panelShowOverview: true,
         DefaultsKey.menuBarWiFi: true,
+        // Bento: aiusage
+        DefaultsKey.agentUsageOpenAs: "dropdown",
+        DefaultsKey.fileToolsOpenAs: "dropdown",
+        DefaultsKey.recallOpenAs: "dropdown",
     ]
 
     static func register() {

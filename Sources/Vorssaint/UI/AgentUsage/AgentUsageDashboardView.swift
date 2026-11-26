@@ -10,24 +10,22 @@ struct LiveAgentUsageDashboard: View {
     @ObservedObject private var codex = AgentCodexResetService.shared
     @ObservedObject private var profiles = CodexProfileLimitsService.shared
     @AppStorage(DefaultsKey.notchAgentsLimitDisplay) private var display = NotchAgentLimitDisplay.remaining.rawValue
-    @State private var provider: AgentProvider = .codex
-    @State private var selectedProfile = ""
     @State private var confirmingReset = false
 
     var body: some View {
         AgentUsageDashboardView(snapshot: usage.snapshot, providers: model.providers, status: model.status,
-                                account: provider == .codex ? codex.overview : nil,
-                                profiles: profiles.states, provider: $provider, profileID: $selectedProfile,
+                                account: model.provider == .codex ? codex.overview : nil,
+                                profiles: profiles.states, provider: $model.provider, profileID: $model.profileID,
                                 display: NotchAgentLimitDisplay(rawValue: display) ?? .remaining,
                                 updating: updating, failure: failure,
-                                accountLabel: provider == .claude ? usage.claudeAccountIdentity?.email : nil,
-                                refresh: { model.refresh(provider, profileID: currentProfile?.id) },
+                                accountLabel: model.provider == .claude ? usage.claudeAccountIdentity?.email : nil,
+                                refresh: { model.refresh(model.provider, profileID: currentProfile?.id) },
                                 requestReset: codex.failure == nil && codex.summary.map { $0.available > 0 } == true
                                     && !codex.redeeming ? { confirmingReset = true } : nil)
-            .onAppear(perform: selectAvailableProvider)
-            .onChange(of: model.providers) { _, _ in selectAvailableProvider() }
+            .onAppear(perform: model.selectAvailableProvider)
+            .onChange(of: model.providers) { _, _ in model.selectAvailableProvider() }
             .onChange(of: profiles.states.map(\.id)) { _, ids in
-                if !ids.contains(selectedProfile) { selectedProfile = "" }
+                if !ids.contains(model.profileID) { model.profileID = "" }
             }
             .confirmationDialog("Use a Codex reset?", isPresented: $confirmingReset) {
                 Button("Use Reset", role: .destructive) { codex.redeem() }
@@ -38,11 +36,11 @@ struct LiveAgentUsageDashboard: View {
     }
 
     private var currentProfile: CodexProfileLimitsState? {
-        profiles.states.first { $0.id == selectedProfile }
+        profiles.states.first { $0.id == model.profileID }
     }
 
     private var updating: Bool {
-        switch provider {
+        switch model.provider {
         case .codex: return currentProfile?.checking ?? (codex.checking || codex.redeeming)
         case .claude: return usage.claudeAccountChecking
         case .opencode, .copilot, .cursor: return false
@@ -50,7 +48,7 @@ struct LiveAgentUsageDashboard: View {
     }
 
     private var failure: String? {
-        if provider == .codex, let currentProfile {
+        if model.provider == .codex, let currentProfile {
             switch currentProfile.failure {
             case .needsSignIn: return "Sign in to this Codex account to read its quotas."
             case .missingCLI: return "Bento couldn’t find the Codex app or CLI."
@@ -60,7 +58,7 @@ struct LiveAgentUsageDashboard: View {
             default: return nil
             }
         }
-        if provider == .codex {
+        if model.provider == .codex {
             switch codex.failure {
             case .needsSignIn: return "Sign in to Codex to refresh account usage."
             case .missing: return "Bento couldn’t find the Codex app or CLI."
@@ -69,7 +67,7 @@ struct LiveAgentUsageDashboard: View {
             default: return nil
             }
         }
-        if provider == .claude {
+        if model.provider == .claude {
             switch usage.claudeAccountFailure {
             case .needsSignIn: return "Sign in to Claude Code to refresh account usage."
             case .missing: return "Bento couldn’t find the Claude Code CLI."
@@ -80,14 +78,13 @@ struct LiveAgentUsageDashboard: View {
         }
         return nil
     }
-
-    private func selectAvailableProvider() {
-        if !model.providers.contains(provider), let first = model.providers.first { provider = first }
-    }
 }
 
+/// AI Usage: one card per provider, after CodexBar's menu. Quotas first, then
+/// what local usage cost and where its tokens went.
 struct AgentUsageDashboardView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.bentoSurface) private var surface
     let snapshot: AgentUsageSnapshot
     let providers: [AgentProvider]
     let status: [AgentProvider: AgentProviderStatus]
@@ -103,112 +100,203 @@ struct AgentUsageDashboardView: View {
     var requestReset: (() -> Void)?
 
     @AppStorage(DefaultsKey.notchAgentsPeriod) private var period = AgentPeriod.today.rawValue
+    @State private var contentHeight: CGFloat = 520
+
+    private var dropdown: Bool { surface.style == .dropdown }
+    private var tint: AgentProviderTint { AgentProviderTint(provider) }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                if !providers.isEmpty {
-                    Picker("Provider", selection: $provider) {
-                        ForEach(providers) { Text($0.displayName).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
-                Spacer(minLength: 12)
-                if updating { ProgressView().controlSize(.small) }
-                Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
-                    .disabled(updating || providers.isEmpty)
-            }
-            .padding(16)
-            Divider()
+            header
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
             if providers.isEmpty {
                 ContentUnavailableView("No Providers Enabled", systemImage: "sparkles",
                                        description: Text("Choose providers in AI Usage settings."))
+                    .frame(height: 220)
             } else {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 14) {
-                            heading
-                            quotas(at: context.date)
-                            activity
+                        VStack(alignment: .leading, spacing: 10) {
+                            providerCard(at: context.date)
+                            usageCard
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(18)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 12)
+                        .frame(maxWidth: dropdown ? .infinity : 640)
+                        .frame(maxWidth: .infinity)
+                        .background(GeometryReader { proxy in
+                            Color.clear.preference(key: AgentUsageHeightKey.self, value: proxy.size.height)
+                        })
                     }
+                    .scrollIndicators(.never)
+                    .frame(height: dropdown ? min(contentHeight, maximumDropdownHeight) : nil)
                 }
+                .onPreferenceChange(AgentUsageHeightKey.self) { contentHeight = $0 }
             }
         }
-        .frame(minWidth: 550, minHeight: 420)
+        .frame(minWidth: dropdown ? nil : 420)
+        .animation(.snappy(duration: 0.28), value: provider)
     }
+
+    private var maximumDropdownHeight: CGFloat {
+        ((NSScreen.main?.visibleFrame.height ?? 900) - 120).clamped(to: 360...860)
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            if providers.count > 1 {
+                HStack(spacing: 4) {
+                    ForEach(providers) { item in providerChip(item) }
+                }
+                .padding(3)
+                .background(Capsule().fill(PanelSurface.controlFill(for: colorScheme)))
+            } else {
+                Text("AI Usage").font(.headline)
+            }
+            Spacer(minLength: 4)
+            Button(action: refresh) {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 13, weight: .semibold))
+                    .rotationEffect(.degrees(updating ? 360 : 0))
+                    .animation(updating ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default, value: updating)
+                    .frame(width: 26, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .disabled(updating || providers.isEmpty)
+            .help("Refresh")
+            .accessibilityLabel("Refresh")
+            BentoPopOutButton()
+        }
+    }
+
+    private func providerChip(_ item: AgentProvider) -> some View {
+        let selected = item == provider
+        let chipTint = AgentProviderTint(item)
+        return Button { provider = item } label: {
+            HStack(spacing: 5) {
+                AgentProviderGlyph(provider: item, size: 13)
+                    .foregroundStyle(selected ? Color.white : chipTint.primary)
+                if selected || providers.count <= 3 {
+                    Text(item.displayName).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .foregroundStyle(selected ? Color.white : Color.primary)
+            .background {
+                if selected {
+                    Capsule().fill(chipTint.gradient)
+                        .shadow(color: chipTint.primary.opacity(0.35), radius: 4, y: 1)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(item.displayName)
+        .accessibilityLabel(item.displayName)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    // MARK: Provider card
 
     private var selectedProfile: CodexProfileLimitsState? {
         provider == .codex ? profiles.first { $0.id == profileID } : nil
     }
 
-    private var heading: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: provider.symbol)
-                .font(.title2).foregroundStyle(.tint)
-                .frame(width: 38, height: 38)
-                .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(provider.displayName).font(.title2.weight(.semibold))
-                let plan = selectedProfile == nil ? account?.plan ?? snapshot.plans[provider]?.name : selectedProfile?.plan
-                let details = [plan, accountLabel].compactMap { $0 }.joined(separator: " · ")
-                if !details.isEmpty {
-                    Text(details).font(.caption).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle).help(details)
-                }
-            }
-            Spacer()
-            if let status = status[provider], let url = AgentProviderStatus.page(for: provider) {
-                Link(destination: url) {
-                    Label(status.summary, systemImage: status.severity == .none ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                        .font(.caption).foregroundStyle(status.severity == .none ? .green : .orange)
-                        .lineLimit(2)
-                }
-                .help("Checked \(status.checkedAt.formatted(date: .omitted, time: .shortened))")
-                .frame(maxWidth: 220)
-            }
-        }
-    }
-
-    private func quotas(at now: Date) -> some View {
+    private func providerCard(at now: Date) -> some View {
         let limit = if let profile = selectedProfile {
             profile.currentLimits(at: now)
         } else {
             [snapshot.limits[provider], account?.limits].compactMap { $0 }.max { $0.observedAt < $1.observedAt }
         }
-        return VStack(alignment: .leading, spacing: 11) {
-            HStack {
-                Label("Account Quotas", systemImage: "gauge.with.dots.needle.50percent").font(.headline)
-                Spacer()
-                if provider == .codex, !profiles.isEmpty {
-                    Picker("Account", selection: $profileID) {
-                        Text("Default Account").tag("")
-                        ForEach(profiles) { Text($0.profile.name).lineLimit(1).tag($0.id) }
-                    }
-                    .frame(maxWidth: 210)
-                    .labelsHidden()
-                }
-            }
+        return VStack(alignment: .leading, spacing: 12) {
+            identity(limit: limit, now: now)
             if let limit, !limit.windows.isEmpty {
-                ForEach(limit.windows) { window in
-                    allowance(window, now: now)
+                VStack(spacing: 12) {
+                    ForEach(limit.windows) { window in allowance(window, now: now) }
                 }
-                Text("\(quotaSource(limit.source)) · \(limit.observedAt.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption2).foregroundStyle(.secondary)
             } else {
-                Text(updating ? "Checking account usage…" : "No account quotas are available for this provider.")
+                Text(updating ? "Checking account usage…" : "No account quotas for \(provider.displayName).")
                     .font(.callout).foregroundStyle(.secondary)
             }
-            if let failure { Label(failure, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }
-            if provider == .codex && selectedProfile == nil {
-                supplementaryCodex
+            if let failure {
+                Label(failure, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(PanelMetricColor.orange(for: colorScheme))
             }
+            if provider == .codex && selectedProfile == nil { codexExtras }
         }
-        .padding(13)
-        .background(.quaternary.opacity(0.46), in: RoundedRectangle(cornerRadius: 10))
+        .padding(12)
+        .background(cardBackground(glow: true))
+    }
+
+    private func identity(limit: AgentLimits?, now: Date) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            AgentProviderGlyph(provider: provider, size: 18)
+                .foregroundStyle(.white)
+                .frame(width: 34, height: 34)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tint.gradient))
+                .shadow(color: tint.primary.opacity(0.35), radius: 5, y: 2)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(provider.displayName).font(.system(size: 15, weight: .semibold))
+                    if let plan = planName {
+                        Text(plan)
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .foregroundStyle(tint.primary)
+                            .background(Capsule().fill(tint.primary.opacity(0.14)))
+                    }
+                }
+                Text(subtitle(limit: limit, now: now))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+            }
+            Spacer(minLength: 4)
+            if provider == .codex, !profiles.isEmpty {
+                Picker("Account", selection: $profileID) {
+                    Text("Default").tag("")
+                    ForEach(profiles) { Text($0.profile.name).lineLimit(1).tag($0.id) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .controlSize(.small)
+            }
+            statusBadge
+        }
+    }
+
+    private var planName: String? {
+        selectedProfile == nil ? account?.plan ?? snapshot.plans[provider]?.name : selectedProfile?.plan
+    }
+
+    private func subtitle(limit: AgentLimits?, now: Date) -> String {
+        var parts: [String] = []
+        if let accountLabel { parts.append(accountLabel) }
+        if let limit {
+            let age = now.timeIntervalSince(limit.observedAt)
+            parts.append(age < 60 ? "Updated just now" : "Updated \(AgentFormat.duration(age, locale: .current, units: 1)) ago")
+        }
+        return parts.isEmpty ? "Local usage" : parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder private var statusBadge: some View {
+        if let status = status[provider], let url = AgentProviderStatus.page(for: provider) {
+            let healthy = status.severity == .none
+            Link(destination: url) {
+                Circle()
+                    .fill(healthy ? PanelMetricColor.green(for: colorScheme) : PanelMetricColor.orange(for: colorScheme))
+                    .frame(width: 8, height: 8)
+                    .padding(6)
+                    .contentShape(Rectangle())
+            }
+            .help("\(status.summary) · checked \(status.checkedAt.formatted(date: .omitted, time: .shortened))")
+            .accessibilityLabel(status.summary)
+        }
     }
 
     private func allowance(_ window: AgentLimitWindow, now: Date) -> some View {
@@ -218,124 +306,398 @@ struct AgentUsageDashboardView: View {
         let fraction = display == .remaining ? 1 - used : used
         let title: String
         switch window.kind {
-        case .session: title = window.minutes.map { $0 == 300 ? "5-Hour Window" : "\($0)-Minute Window" } ?? "Session"
-        case .weekly: title = "Weekly Window"
+        case .session: title = window.minutes.map { $0 == 300 ? "Session · 5h" : "Session · \($0)m" } ?? "Session"
+        case .weekly: title = "Weekly"
         case .other:
             title = window.minutes.map { minutes in
-                minutes.isMultiple(of: 60) ? "\(minutes / 60)-Hour Window" : "\(minutes)-Minute Window"
+                minutes.isMultiple(of: 60) ? "\(minutes / 60)-Hour" : "\(minutes)-Minute"
             } ?? "Allowance"
         }
-        return VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text(window.scope.map { "\(title) · \($0)" } ?? title).font(.subheadline.weight(.medium))
+        let label = window.scope.map { "\(title) · \($0)" } ?? title
+        let barTint = quotaGradient(used: used)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label).font(.system(size: 12, weight: .semibold))
                 Spacer()
                 if due {
-                    Text("Waiting for refresh").foregroundStyle(.secondary)
+                    Text("Waiting for refresh").font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text("\(AgentFormat.percent(fraction)) \(display == .remaining ? "remaining" : "used")")
-                        .foregroundStyle(used >= 0.8 ? quotaTint(used: used) : .primary)
-                        .monospacedDigit()
+                    Text(AgentFormat.percent(fraction))
+                        .font(.system(size: 15, weight: .bold, design: .rounded).monospacedDigit())
+                        .contentTransition(.numericText(value: fraction))
+                        .foregroundStyle(used >= 0.8 ? AnyShapeStyle(barTint) : AnyShapeStyle(.primary))
+                    Text(display == .remaining ? "left" : "used").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            .font(.callout)
-            // Bento: polish — coloured by what is left, with the island's
-            // thresholds: plenty, running low (80 % used), nearly out (95 %).
-            UsageBar(fraction: due ? 0 : fraction, tint: due ? Color.secondary : quotaTint(used: used))
+            AgentGradientBar(fraction: due ? 0 : fraction, gradient: barTint)
                 .accessibilityElement()
-                .accessibilityLabel(title)
+                .accessibilityLabel(label)
                 .accessibilityValue("\(AgentFormat.percent(fraction)) \(display == .remaining ? "remaining" : "used")")
-            if let resets, resets > now {
-                Text("\(window.resetsAt == nil ? "Estimated reset" : "Resets") in \(AgentFormat.duration(resets.timeIntervalSince(now), locale: .current, units: 2))")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .help(resets.formatted())
-            }
-        }
-    }
-
-    private func quotaTint(used: Double) -> Color {
-        if used >= 0.95 { return PanelMetricColor.red(for: colorScheme) }
-        if used >= 0.8 { return PanelMetricColor.orange(for: colorScheme) }
-        return PanelMetricColor.green(for: colorScheme)
-    }
-
-    private func quotaSource(_ source: AgentLimits.Source) -> String {
-        switch source {
-        case .account: return "Account"
-        case .claudeApp: return "Claude desktop"
-        case .sessionLog: return "Local session"
-        }
-    }
-
-    @ViewBuilder private var supplementaryCodex: some View {
-        if let credits = account?.credits {
-            Divider()
-            LabeledContent("Purchased Credits", value: credits.unlimited ? "Unlimited" : (credits.balance ?? (credits.hasCredits ? "Available" : "0")))
-                .font(.callout)
-        }
-        if let resets = account?.resets {
             HStack {
-                LabeledContent("Banked Resets", value: resets.available.formatted()).font(.callout)
-                if let requestReset { Button("Use Reset…", action: requestReset) }
+                if let resets, resets > now {
+                    Label("\(window.resetsAt == nil ? "Resets in about" : "Resets in") \(AgentFormat.duration(resets.timeIntervalSince(now), locale: .current, units: 2))",
+                          systemImage: "clock.arrow.circlepath")
+                        .help(resets.formatted())
+                }
+                Spacer()
+                Text("\(AgentFormat.percent(display == .remaining ? used : 1 - used)) \(display == .remaining ? "used" : "left")")
             }
-            if let nextExpiry = resets.nextExpiry {
-                Text("Next reset credit expires \(nextExpiry.formatted(date: .abbreviated, time: .omitted))")
-                    .font(.caption).foregroundStyle(.secondary)
+            .font(.caption2).foregroundStyle(.secondary)
+            .labelStyle(.titleAndIcon)
+        }
+        .animation(.snappy, value: fraction)
+    }
+
+    /// The provider's own colours while there is room, warming to orange and
+    /// red as the allowance runs out.
+    private func quotaGradient(used: Double) -> LinearGradient {
+        if used >= 0.95 {
+            return LinearGradient(colors: [PanelMetricColor.orange(for: colorScheme), PanelMetricColor.red(for: colorScheme)],
+                                  startPoint: .leading, endPoint: .trailing)
+        }
+        if used >= 0.8 {
+            return LinearGradient(colors: [PanelMetricColor.yellow(for: colorScheme), PanelMetricColor.orange(for: colorScheme)],
+                                  startPoint: .leading, endPoint: .trailing)
+        }
+        return tint.gradient
+    }
+
+    @ViewBuilder private var codexExtras: some View {
+        let credits = account?.credits
+        let resets = account?.resets
+        if credits != nil || resets != nil {
+            HStack(spacing: 8) {
+                if let credits {
+                    miniStat("Credits", credits.unlimited ? "Unlimited" : (credits.balance ?? (credits.hasCredits ? "Available" : "0")),
+                             symbol: "creditcard")
+                }
+                if let resets {
+                    miniStat("Banked Resets", resets.available.formatted(), symbol: "arrow.counterclockwise.circle")
+                        .help(resets.nextExpiry.map { "Next reset credit expires \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "")
+                    if let requestReset {
+                        Button("Use…", action: requestReset).controlSize(.small)
+                    }
+                }
             }
         }
     }
 
-    private var activity: some View {
+    private func miniStat(_ title: String, _ value: String, symbol: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).foregroundStyle(tint.primary)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(value).font(.system(size: 12, weight: .semibold).monospacedDigit())
+                Text(title).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(PanelSurface.controlFill(for: colorScheme)))
+    }
+
+    // MARK: Usage card
+
+    private var usageCard: some View {
         let chosen = AgentPeriod(rawValue: period) ?? .today
         let usage = snapshot.usage(chosen)
-        let totals = usage.byProvider[provider] ?? AgentTotals()
+        let breakdown = AgentUsageBreakdown.forProvider(provider, in: usage)
         let history = chosen == .today ? snapshot.hours : Array(snapshot.days.suffix(chosen.days))
-        let models = usage.models.filter { $0.provider == provider }.prefix(5)
-        return VStack(alignment: .leading, spacing: 10) {
+        let models = usage.models.filter { $0.provider == provider }.sorted { $0.totals.cost > $1.totals.cost }.prefix(4)
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("Local Usage", systemImage: "chart.bar.xaxis").font(.headline)
+                Text("Local Usage").font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Picker("Period", selection: $period) {
                     Text("Today").tag(AgentPeriod.today.rawValue)
                     Text("7 Days").tag(AgentPeriod.week.rawValue)
                     Text("30 Days").tag(AgentPeriod.month.rawValue)
                 }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .pickerStyle(.segmented).labelsHidden().fixedSize().controlSize(.small)
             }
-            HStack(spacing: 18) {
-                activityStat("Tokens", AgentFormat.tokens(totals.tokens.total))
-                activityStat("Requests", totals.requests.formatted())
-                activityStat("Estimated API Cost", AgentFormat.cost(totals))
-            }
-            if history.contains(where: { ($0.byProvider[provider]?.tokens.total ?? 0) > 0 }) {
-                Chart(history) { bucket in
-                    BarMark(x: .value("Time", bucket.start, unit: chosen == .today ? .hour : .day),
-                            y: .value("Tokens", bucket.byProvider[provider]?.tokens.total ?? 0))
-                        .foregroundStyle(.tint)
-                        .cornerRadius(3)
-                }
-                .frame(height: 112)
-                .accessibilityLabel(chosen == .today ? "Tokens recorded today" : "Tokens recorded over \(chosen.days) days")
-            } else {
-                Text(snapshot.loaded ? "No token usage recorded in this period." : "Reading local usage logs…")
+            if breakdown.requests == 0 {
+                Text(snapshot.loaded ? "No \(provider.displayName) usage recorded in this period." : "Reading local usage logs…")
                     .font(.caption).foregroundStyle(.secondary)
-            }
-            if !models.isEmpty {
-                Divider()
-                ForEach(models) { model in
-                    LabeledContent(model.name, value: AgentFormat.tokens(model.totals.tokens.total))
-                        .font(.callout)
+            } else {
+                heroStats(breakdown)
+                AgentTokenBreakdownView(breakdown: breakdown, tint: tint)
+                if history.contains(where: { ($0.byProvider[provider]?.cost ?? 0) > 0 }) {
+                    costChart(history, hourly: chosen == .today)
                 }
+                if !models.isEmpty { modelRows(Array(models), total: breakdown.cost) }
             }
         }
-        .padding(13)
-        .background(.quaternary.opacity(0.46), in: RoundedRectangle(cornerRadius: 10))
+        .padding(12)
+        .background(cardBackground(glow: false))
+        .animation(.snappy(duration: 0.3), value: period)
     }
 
-    private func activityStat(_ name: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(value).font(.title3.weight(.semibold).monospacedDigit())
-            Text(name).font(.caption).foregroundStyle(.secondary)
+    private func heroStats(_ b: AgentUsageBreakdown) -> some View {
+        HStack(spacing: 0) {
+            hero(AgentFormat.cost(b.cost, partial: b.partialCost), "Est. API Cost", value: b.cost, emphasized: true)
+            hero(AgentFormat.tokens(b.tokens), "Tokens", value: Double(b.tokens))
+            hero(b.requests.formatted(), "Requests", value: Double(b.requests))
+            hero(b.toolCalls.formatted(), "Tool Calls", value: Double(b.toolCalls))
+        }
+    }
+
+    private func hero(_ text: String, _ title: String, value: Double, emphasized: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(text)
+                .font(.system(size: emphasized ? 19 : 15, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(emphasized ? AnyShapeStyle(tint.gradient) : AnyShapeStyle(.primary))
+                .contentTransition(.numericText(value: value))
+                .lineLimit(1).minimumScaleFactor(0.7)
+            Text(title).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    private func costChart(_ history: [AgentBucket], hourly: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(hourly ? "Estimated cost by hour" : "Estimated cost by day").font(.caption2).foregroundStyle(.secondary)
+            Chart(history) { bucket in
+                BarMark(x: .value("Time", bucket.start, unit: hourly ? .hour : .day),
+                        y: .value("Cost", bucket.byProvider[provider]?.cost ?? 0))
+                    .foregroundStyle(tint.verticalGradient)
+                    .cornerRadius(3)
+            }
+            .chartYAxis {
+                AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
+                    AxisGridLine().foregroundStyle(Color.primary.opacity(0.08))
+                    AxisValueLabel {
+                        if let amount = value.as(Double.self) { Text(AgentAxisFormat.cost(amount)) }
+                    }
+                }
+            }
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: hourly ? 4 : 5)) { _ in
+                    AxisValueLabel(format: hourly ? .dateTime.hour() : .dateTime.day().month(.abbreviated))
+                }
+            }
+            .frame(height: dropdown ? 84 : 120)
+            .accessibilityLabel(hourly ? "Estimated cost by hour today" : "Estimated cost by day")
+        }
+    }
+
+    private func modelRows(_ models: [AgentShare], total: Double) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Models").font(.caption2).foregroundStyle(.secondary)
+            ForEach(models) { model in
+                let share = total > 0 ? model.totals.cost / total : 0
+                HStack(spacing: 8) {
+                    Text(model.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(AgentFormat.tokens(model.totals.tokens.total)).foregroundStyle(.secondary)
+                    Text(AgentFormat.cost(model.totals)).frame(minWidth: 52, alignment: .trailing)
+                }
+                .font(.system(size: 11).monospacedDigit())
+                .background(alignment: .leading) {
+                    GeometryReader { proxy in
+                        Capsule().fill(tint.primary.opacity(0.12))
+                            .frame(width: proxy.size.width * share, height: 3)
+                            .offset(y: proxy.size.height + 1)
+                    }
+                }
+            }
+        }
+    }
+
+    private func cardBackground(glow: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(PanelSurface.cardFill(for: colorScheme))
+            .overlay {
+                if glow {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(LinearGradient(colors: [tint.primary.opacity(colorScheme == .dark ? 0.16 : 0.10), .clear],
+                                             startPoint: .topLeading, endPoint: .center))
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7))
+    }
+}
+
+private struct AgentUsageHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// Where the tokens went: a stacked bar and one row per kind, with cache
+/// reads set back because they are many and cheap.
+struct AgentTokenBreakdownView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let breakdown: AgentUsageBreakdown
+    let tint: AgentProviderTint
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            GeometryReader { proxy in
+                HStack(spacing: 2) {
+                    ForEach(breakdown.parts.filter { $0.tokens > 0 }) { part in
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(color(part.kind))
+                            .frame(width: max(3, proxy.size.width * width(part)))
+                    }
+                }
+            }
+            .frame(height: 8)
+            .clipShape(Capsule())
+            .accessibilityHidden(true)
+            VStack(spacing: 4) {
+                ForEach(breakdown.parts) { part in
+                    row(part)
+                    if part.kind == .output, breakdown.reasoning > 0 {
+                        detail("of which reasoning", AgentFormat.tokens(breakdown.reasoning))
+                    }
+                }
+            }
+            Text(footnote)
+                .font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Cache reads would otherwise fill the whole bar; the bar shows tokens
+    /// with cache reads squeezed to a quarter of their true share.
+    private func width(_ part: AgentUsageBreakdown.Part) -> Double {
+        let weight = { (p: AgentUsageBreakdown.Part) in Double(p.tokens) * (p.kind == .cacheRead ? 0.25 : 1) }
+        let total = breakdown.parts.map(weight).reduce(0, +)
+        return total > 0 ? weight(part) / total : 0
+    }
+
+    private func row(_ part: AgentUsageBreakdown.Part) -> some View {
+        let muted = part.kind == .cacheRead
+        return HStack(spacing: 7) {
+            RoundedRectangle(cornerRadius: 2).fill(color(part.kind)).frame(width: 8, height: 8)
+            Text(part.kind.title).foregroundStyle(muted ? .secondary : .primary)
+            Spacer(minLength: 4)
+            Text(AgentFormat.tokens(part.tokens))
+                .foregroundStyle(muted ? .secondary : .primary)
+                .contentTransition(.numericText(value: Double(part.tokens)))
+            Text(part.cost.map { AgentFormat.cost($0) } ?? "—")
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 52, alignment: .trailing)
+        }
+        .font(.system(size: 11.5, weight: muted ? .regular : .medium).monospacedDigit())
+        .help(part.tokens.formatted() + " tokens")
+        .accessibilityElement(children: .combine)
+    }
+
+    private func detail(_ title: String, _ value: String) -> some View {
+        HStack(spacing: 7) {
+            Color.clear.frame(width: 8, height: 1)
+            Text(title)
+            Spacer()
+            Text(value)
+            Color.clear.frame(width: 52, height: 1)
+        }
+        .font(.system(size: 10.5).monospacedDigit())
+        .foregroundStyle(.secondary)
+    }
+
+    private var footnote: String {
+        let read = breakdown.part(.cacheRead)
+        guard read.tokens > 0 else { return "Estimated at API list prices." }
+        let share = AgentFormat.percent(breakdown.cacheReadShare)
+        let cost = breakdown.cost > 0 ? (read.cost ?? 0) / breakdown.cost : 0
+        return "Cache reads are context re-read from the prompt cache, billed at a small fraction of the input price: \(share) of tokens, \(AgentFormat.percent(cost)) of cost."
+    }
+
+    private func color(_ kind: AgentUsageBreakdown.Kind) -> Color {
+        switch kind {
+        case .input: return tint.primary
+        case .output: return tint.secondary
+        case .cacheWrite: return PanelMetricColor.yellow(for: colorScheme)
+        case .cacheRead: return Color.primary.opacity(colorScheme == .dark ? 0.28 : 0.2)
+        }
+    }
+}
+
+/// A capsule bar with a gradient fill that grows smoothly.
+struct AgentGradientBar: View {
+    let fraction: Double
+    let gradient: LinearGradient
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.08))
+                Capsule().fill(gradient)
+                    .frame(width: max(fraction > 0 ? 6 : 0, proxy.size.width * min(1, max(0, fraction))))
+                    .shadow(color: .black.opacity(0.12), radius: 1, y: 0.5)
+            }
+        }
+        .frame(height: 7)
+    }
+}
+
+/// Each provider's colours: vivid, and distinct from each other.
+struct AgentProviderTint {
+    let primary: Color
+    let secondary: Color
+
+    init(_ provider: AgentProvider) {
+        switch provider {
+        case .claude:
+            primary = Color(red: 0.85, green: 0.47, blue: 0.34)
+            secondary = Color(red: 0.95, green: 0.66, blue: 0.30)
+        case .codex:
+            primary = Color(red: 0.26, green: 0.52, blue: 0.98)
+            secondary = Color(red: 0.55, green: 0.38, blue: 0.96)
+        case .opencode:
+            primary = Color(red: 0.06, green: 0.70, blue: 0.51)
+            secondary = Color(red: 0.20, green: 0.83, blue: 0.75)
+        case .copilot:
+            primary = Color(red: 0.43, green: 0.25, blue: 0.79)
+            secondary = Color(red: 0.89, green: 0.35, blue: 0.69)
+        case .cursor:
+            primary = Color(red: 0.32, green: 0.40, blue: 0.52)
+            secondary = Color(red: 0.55, green: 0.64, blue: 0.78)
+        }
+    }
+
+    var gradient: LinearGradient {
+        LinearGradient(colors: [primary, secondary], startPoint: .leading, endPoint: .trailing)
+    }
+
+    var verticalGradient: LinearGradient {
+        LinearGradient(colors: [secondary, primary], startPoint: .top, endPoint: .bottom)
+    }
+}
+
+/// The provider's mark from the app's images, drawn as a template so it takes
+/// the surrounding colour; an SF Symbol when the image is missing.
+struct AgentProviderGlyph: View {
+    let provider: AgentProvider
+    var size: CGFloat = 14
+
+    var body: some View {
+        if let image = AgentProviderGlyph.image(provider) {
+            Image(nsImage: image)
+                .renderingMode(.template)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: size, height: size)
+        } else {
+            Image(systemName: provider.symbol)
+                .font(.system(size: size * 0.85, weight: .semibold))
+                .frame(width: size, height: size)
+        }
+    }
+
+    private static var cache: [AgentProvider: NSImage] = [:]
+
+    static func image(_ provider: AgentProvider) -> NSImage? {
+        if let cached = cache[provider] { return cached }
+        guard let url = Bundle.main.url(forResource: "provider-\(provider.rawValue)", withExtension: "svg",
+                                        subdirectory: "Images"),
+              let image = NSImage(contentsOf: url) else { return nil }
+        image.isTemplate = true
+        cache[provider] = image
+        return image
+    }
+}
+
+private extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self { min(max(self, range.lowerBound), range.upperBound) }
 }

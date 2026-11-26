@@ -666,6 +666,8 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Launcher/LauncherMarkdown.swift
         # Bento: refine
         Sources/Vorssaint/Services/Panel/PanelOverviewSupport.swift
+        # Bento: aiusage
+        Sources/Vorssaint/Services/AgentUsage/AgentUsageBreakdown.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )
