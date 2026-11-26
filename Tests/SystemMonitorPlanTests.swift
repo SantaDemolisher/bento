@@ -19,7 +19,7 @@ enum SystemMonitorPlanTests {
 
     /// The panel's own state for its shipped `monitorNeeds`; the Power card
     /// is what matters here, so the other sections stay out.
-    enum PanelSectionID { case keepAwake, system, network, disk, power }
+    enum PanelSectionID { case keepAwake, system, network, disk, power, overview }
 
     class PanelFixture {
         var selectedMetric: MetricDetailKind?

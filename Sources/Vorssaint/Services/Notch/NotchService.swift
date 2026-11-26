@@ -1280,7 +1280,9 @@ final class NotchService: ObservableObject {
     }
 
     private func metricIsAvailable(_ metric: MetricDetailKind) -> Bool {
-        MenuBarMetric.allCases.contains { $0.detailKind == metric && $0.feature.isAvailable }
+        // Bento: refine — the Wi-Fi glyph borrows the network detail only as
+        // a fallback; it does not keep that family's detail alive.
+        MenuBarMetric.allCases.contains { $0 != .wifi && $0.detailKind == metric && $0.feature.isAvailable }
     }
 
     func stop(restoreCapture: Bool = true) {
