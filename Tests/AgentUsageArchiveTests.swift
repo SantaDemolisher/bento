@@ -339,7 +339,7 @@ enum AgentUsageArchiveTests {
              ["provider", "date", "model", "project", "session", "requests", "tokens", "cost", "savings", "reportedCost"]),
             ("AgentBillable", labels(sampleRecord.billable),
              ["tokens", "isAggregate", "longCacheWrite", "serviceTier", "hasEventTimestamp", "assumesStandardTier", "domestic", "webSearches"]),
-            ("AgentTokens", labels(sampleRecord.record.tokens), ["input", "cacheWrite", "cacheRead", "output", "reasoning"]),
+            ("AgentTokens", labels(sampleRecord.record.tokens), ["input", "cacheWrite", "cacheRead", "output", "reasoning", "toolCalls"]),
             ("AgentLimits", labels(sampleLimits), ["provider", "windows", "observedAt", "source"]),
             ("AgentLimitWindow", labels(sampleWindow), ["id", "kind", "minutes", "scope", "usedPercent", "resetsAt", "estimatedResetsAt"]),
             ("AgentLiveSession", labels(sampleTurn),
@@ -358,7 +358,8 @@ enum AgentUsageArchiveTests {
               "copilotTurnID", "copilotFinalResponse", "cursorPromptCount", "cursorPromptTimestamp", "cursorLastActivity",
               "cursorUnmeteredMinutes", "cursorUnmeteredModelMinutes", "cursorUndatedResponseThrough",
               "cursorUnmeteredResponses", "cursorEarliestUnmeteredResponse",
-              "parentSession", "openCodeSessions", "runningCommands"])
+              "parentSession", "openCodeSessions", "runningCommands",
+              "claudeToolMessage", "claudeToolIDs", "codexPendingToolCalls"])
         ]
         for layout in layouts {
             suite.expect(layout.stored == layout.written,

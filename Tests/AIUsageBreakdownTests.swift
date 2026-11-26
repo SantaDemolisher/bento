@@ -150,10 +150,14 @@ enum AIUsageBreakdownTests {
     }
 
     private static func axisLabels(_ suite: TestSuite) {
-        suite.expect(AgentAxisFormat.tokens(200_000_000) == "200M", "no scientific notation on token axes")
-        suite.expect(AgentAxisFormat.tokens(2_500_000) == "2.5M", "one decimal when needed")
-        suite.expect(AgentAxisFormat.tokens(0) == "0" && AgentAxisFormat.tokens(1_200) == "1.2K", "small values")
-        suite.expect(AgentAxisFormat.tokens(1_500_000_000) == "1.5B", "billions")
-        suite.expect(AgentAxisFormat.cost(150) == "$150" && AgentAxisFormat.cost(2.5) == "$2.50", "cost axis")
+        let us = Locale(identifier: "en_US")
+        suite.expect(AgentAxisFormat.tokens(200_000_000, locale: us) == "200M", "no scientific notation on token axes")
+        suite.expect(AgentAxisFormat.tokens(2_500_000, locale: us) == "2.5M", "one decimal when needed")
+        suite.expect(AgentAxisFormat.tokens(0, locale: us) == "0" && AgentAxisFormat.tokens(1_200, locale: us) == "1.2K",
+                     "small values")
+        suite.expect(AgentAxisFormat.tokens(1_500_000_000, locale: us) == "1.5B", "billions")
+        suite.expect(AgentAxisFormat.cost(150, locale: us) == "$150" && AgentAxisFormat.cost(2.5, locale: us) == "$2.50",
+                     "cost axis")
+        suite.expect(AgentAxisFormat.tokens(2_500_000, locale: Locale(identifier: "de_DE")) == "2,5M", "in the reader's region")
     }
 }

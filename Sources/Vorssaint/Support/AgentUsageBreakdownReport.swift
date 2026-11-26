@@ -9,6 +9,7 @@ import Foundation
 /// Reads only; it writes no cache and starts no app.
 enum AgentUsageBreakdownReport {
     static let flag = "--ai-usage-breakdown"
+    private static let posix = Locale(identifier: "en_US_POSIX")
 
     static func runIfRequestedAndExit(arguments: [String] = CommandLine.arguments) {
         guard arguments.contains(flag) else { return }
@@ -43,13 +44,13 @@ enum AgentUsageBreakdownReport {
                 guard b.requests > 0 else { continue }
                 print("\n[\(period.rawValue)] \(provider.displayName)")
                 for part in b.parts {
-                    let cost = part.cost.map { String(format: "$%.2f", $0) } ?? "—"
+                    let cost = part.cost.map { String(format: "$%.2f", locale: posix, $0) } ?? "—"
                     let name = part.kind.title.padding(toLength: 12, withPad: " ", startingAt: 0)
                     let count = String(repeating: " ", count: max(0, 15 - part.tokens.formatted().count)) + part.tokens.formatted()
                     print("  \(name)\(count)  \(cost)")
                 }
-                print("  total tokens \(b.tokens.formatted()) · cache reads \(String(format: "%.1f", b.cacheReadShare * 100))%")
-                print("  reasoning \(b.reasoning.formatted()) · tool calls \(b.toolCalls.formatted()) · requests \(b.requests.formatted()) · cost \(String(format: "$%.2f", b.cost))")
+                print("  total tokens \(b.tokens.formatted()) · cache reads \(String(format: "%.1f", locale: posix, b.cacheReadShare * 100))%")
+                print("  reasoning \(b.reasoning.formatted()) · tool calls \(b.toolCalls.formatted()) · requests \(b.requests.formatted()) · cost \(String(format: "$%.2f", locale: posix, b.cost))")
                 let models = usage.models.filter { $0.provider == provider }.map { "\($0.model)=\($0.totals.requests)" }
                 print("  models \(models.joined(separator: ", "))")
             }

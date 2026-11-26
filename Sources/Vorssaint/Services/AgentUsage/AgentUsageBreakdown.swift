@@ -98,11 +98,10 @@ struct AgentUsageBreakdown: Equatable {
 
 /// Chart axis labels without scientific notation: 200M, not 2.0E8.
 enum AgentAxisFormat {
-    static func tokens(_ value: Double) -> String {
+    static func tokens(_ value: Double, locale: Locale = .autoupdatingCurrent) -> String {
         let magnitude = abs(value)
         func trimmed(_ scaled: Double, _ suffix: String) -> String {
-            let text = scaled.rounded() == scaled ? String(Int(scaled)) : String(format: "%.1f", scaled)
-            return text + suffix
+            scaled.formatted(.number.precision(.fractionLength(0...1)).locale(locale)) + suffix
         }
         switch magnitude {
         case ..<1000: return String(Int(value.rounded()))
@@ -112,8 +111,9 @@ enum AgentAxisFormat {
         }
     }
 
-    static func cost(_ value: Double) -> String {
-        if abs(value) >= 1000 { return "$" + tokens(value) }
-        return value.rounded() == value ? "$\(Int(value))" : String(format: "$%.2f", value)
+    static func cost(_ value: Double, locale: Locale = .autoupdatingCurrent) -> String {
+        if abs(value) >= 1000 { return "$" + tokens(value, locale: locale) }
+        let digits = value.rounded() == value ? 0 : 2
+        return "$" + value.formatted(.number.precision(.fractionLength(digits)).grouping(.never).locale(locale))
     }
 }
