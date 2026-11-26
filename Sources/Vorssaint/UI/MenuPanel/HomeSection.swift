@@ -57,6 +57,16 @@ private struct HomePanelRoutines: View {
             }
             if let status = service.status ?? service.hueStatus {
                 Text(status).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            // Bento: refine — a refused key is fixed only by pairing again.
+            if service.hueNeedsPairing, service.hueHost != nil {
+                Button("Pair Again…") {
+                    service.hueRepairRequested = true
+                    openSettings()
+                }
+                .controlSize(.small)
+                .help("Press the link button on the Hue bridge, then choose Pair in Settings.")
             }
             if !service.routines.isEmpty || service.snapshot?.rooms.isEmpty == false {
                 HStack {

@@ -12,6 +12,41 @@ enum HomeWorkstreamTests {
         radial(suite)
     }
 
+    // Bento: refine — how bridge replies become resources or errors.
+    private static func hueReplies(_ suite: TestSuite) {
+        let reply = Data(#"""
+        {"errors":[],"data":[
+          {"type":"room","id":"r","metadata":{"name":"Office"},"services":[{"rid":"g","rtype":"grouped_light"}]},
+          {"type":"room","id":"odd","metadata":{"archetype":"office"}},
+          {"type":"grouped_light","id":"g","on":{"on":true},"dimming":{"brightness":40}}
+        ]}
+        """#.utf8)
+        let resources = try? HueBridge.resources(from: reply)
+        suite.expect(resources?.map(\.id) == ["r", "odd", "g"],
+                     "a resource missing an optional field still decodes")
+        let mismatched = Data(#"{"errors":[],"data":[{"type":"room","id":"a","on":"yes"},{"type":"room","id":"b"}]}"#.utf8)
+        suite.expect((try? HueBridge.resources(from: mismatched))?.map(\.id) == ["b"],
+                     "one resource of an unexpected shape is skipped instead of failing the whole read")
+        let refused = Data(#"{"errors":[{"description":"unauthorized user"}],"data":[]}"#.utf8)
+        suite.expect(catching { try HueBridge.resources(from: refused) } == .unauthorized(status: nil),
+                     "a v2 unauthorized reply asks for pairing again")
+        let v1 = Data(#"[{"error":{"type":1,"address":"/","description":"unauthorized user"}}]"#.utf8)
+        suite.expect(catching { try HueBridge.resources(from: v1) } == .unauthorized(status: nil),
+                     "the v1 unauthorized envelope asks for pairing again")
+        suite.expect(catching { try HueBridge.resources(from: Data("<html>".utf8)) } == .invalidResponse,
+                     "an unreadable body is not reported as a refusal")
+        suite.expect(HueError.status(403).needsPairing && HueError.status(401).needsPairing
+                     && !HueError.status(429).needsPairing && !HueError.status(503).needsPairing,
+                     "only 401 and 403 ask for pairing")
+        suite.expect(HueError.status(403).errorDescription?.contains("answered 403") == true
+                     && HueError.status(503).errorDescription?.contains("503") == true,
+                     "errors name the HTTP status the bridge answered")
+    }
+
+    private static func catching(_ body: () throws -> [HueResource]) -> HueError? {
+        do { _ = try body(); return nil } catch { return error as? HueError }
+    }
+
     private static func hue(_ suite: TestSuite) {
         let original = Data(#"{"bridge":"bridge.test","username":"fake-app-key","scene":"night-scene"}"#.utf8)
         let legacy = try? JSONDecoder().decode(LightsOutHueSettings.self, from: original)
@@ -24,11 +59,16 @@ enum HomeWorkstreamTests {
         suite.expect(HuePairing(host: "bridge.test/path", key: pairing.key) == nil, "bridge address cannot contain a route")
         suite.expect(HuePairing(host: "bridge.test", key: "fake/key") == nil, "legacy v1 path key cannot contain separators")
 
-        let get = try? HueOperation.read.request(pairing: pairing)
+        let get = try? HueOperation.read("scene").request(pairing: pairing)
         suite.expect(get?.httpMethod == "GET" && get?.httpBody == nil, "resource refresh only reads the bridge")
-        suite.expect(get?.url?.absoluteString == "https://bridge.test/clip/v2/resource",
-                     "resource refresh uses HTTPS and never places the app key in the v2 URL")
+        suite.expect(get?.url?.absoluteString == "https://bridge.test/clip/v2/resource/scene",
+                     "resource refresh reads one typed endpoint over HTTPS, never the key in the URL")
         suite.expect(get?.value(forHTTPHeaderField: "hue-application-key") == pairing.key, "v2 carries the key as a header")
+        suite.expect(HueOperation.readTypes.allSatisfy { (try? HueOperation.read($0).request(pairing: pairing)) != nil }
+                     && (try? HueOperation.read("").request(pairing: pairing)) == nil
+                     && (try? HueOperation.read("../api").request(pairing: pairing)) == nil,
+                     "only the typed endpoints Bento models can be read, never the bare resource root")
+        hueReplies(suite)
 
         let registration = try? HueOperation.registrationRequest(pairing: pairing)
         suite.expect(registration?.httpMethod == "POST" && registration?.url?.path == "/api"

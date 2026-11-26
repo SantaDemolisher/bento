@@ -188,13 +188,33 @@ private struct HueSettingsCard: View {
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
+            // Bento: refine — the bridge refused the stored key.
+            if service.hueNeedsPairing, service.hueHost != nil {
+                HStack {
+                    Text("Press the link button on the bridge, then pair again.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Pair Again…", action: repair)
+                        .disabled(service.connecting)
+                }
+            }
         }
         .task { await service.refreshLights() }
+        .onAppear { if service.hueRepairRequested { repair() } }
+        .onChange(of: service.hueRepairRequested) { _, requested in if requested { repair() } }
         .confirmationDialog("Pair your Hue bridge", isPresented: $confirmingPairing) {
             Button("Pair") { Task { _ = await service.pairNewBridge(host: host) } }
         } message: {
             Text("Press the link button on the bridge, then choose Pair.")
         }
+    }
+
+    private func repair() {
+        service.hueRepairRequested = false
+        guard let current = service.hueHost else { return }
+        host = current
+        confirmingPairing = true
     }
 }
 
