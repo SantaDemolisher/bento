@@ -12,6 +12,7 @@ enum PinTests {
         aiUsage(suite)
         store(suite)
         dropZone(suite)
+        temperatureUnits(suite)
     }
 
     private static func mapping(_ suite: TestSuite) {
@@ -122,6 +123,79 @@ enum PinTests {
                                 visibleFrame: CGRect(x: 0, y: 80, width: 1440, height: 795))
         suite.expect(MenuBarPinSupport.menuBarHeight(on: bottomDock, thickness: 24) == 25,
                      "a bottom Dock does not change the bar's height")
+    }
+}
+
+extension PinTests {
+    /// Every temperature formatter in both units, plus editing in °F and
+    /// weather cached in the other unit.
+    static func temperatureUnits(_ suite: TestSuite) {
+        let samples: [(celsius: Double, fahrenheit: String, celsiusText: String)] = [
+            (-40, "-40 °F", "-40 °C"), (0, "32 °F", "0 °C"), (37, "99 °F", "37 °C"),
+            (45, "113 °F", "45 °C"), (100, "212 °F", "100 °C"),
+        ]
+        for sample in samples {
+            suite.expect(MetricFormat.temperature(sample.celsius, unit: .fahrenheit) == sample.fahrenheit
+                         && MetricFormat.temperature(sample.celsius, unit: .celsius) == sample.celsiusText,
+                         "\(sample.celsius) °C formats as \(sample.fahrenheit) and \(sample.celsiusText)")
+            let compactF = String(sample.fahrenheit.dropLast(3)) + "°"
+            let compactC = String(sample.celsiusText.dropLast(3)) + "°"
+            suite.expect(MetricFormat.temperatureCompact(sample.celsius, unit: .fahrenheit) == compactF
+                         && MetricFormat.temperatureCompact(sample.celsius, unit: .celsius) == compactC,
+                         "the menu bar's compact \(sample.celsius) °C follows the unit")
+            for unit in [TemperatureUnit.celsius, .fahrenheit] {
+                suite.expect(abs(unit.celsius(fromDisplay: unit.display(sample.celsius)) - sample.celsius) < 1e-9,
+                             "\(unit.rawValue) round-trips \(sample.celsius) °C")
+            }
+        }
+        suite.expect(MetricFormat.temperatureUnitSuffix(.fahrenheit) == "°F"
+                     && MetricFormat.temperatureUnitSuffix(.celsius) == "°C", "unit suffixes")
+
+        let domain = "com.sachinmitra.bento.tests.pin-units.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { defaults.removePersistentDomain(forName: domain) }
+        defaults.set("fahrenheit", forKey: DefaultsKey.temperatureUnit)
+        suite.expect(TemperatureUnit.current(defaults) == .fahrenheit, "the chosen unit is read from Settings")
+        defaults.set("celsius", forKey: DefaultsKey.temperatureUnit)
+        suite.expect(TemperatureUnit.current(defaults) == .celsius, "switching to Celsius is read back")
+        defaults.set("kelvin", forKey: DefaultsKey.temperatureUnit)
+        suite.expect(TemperatureUnit.current(defaults) == .localeDefault(), "an unknown unit falls back to the region")
+
+        // Heat protection: 25...50 °C stored, edited in whole °F.
+        let heat = 25...50
+        suite.expect(TemperatureUnit.fahrenheit.displayRange(heat) == 77...122
+                     && TemperatureUnit.celsius.displayRange(heat) == heat,
+                     "the heat limit's slider spans 77–122 °F")
+        suite.expect(TemperatureUnit.fahrenheit.storedCelsius(fromDisplay: 104, in: heat) == 40
+                     && TemperatureUnit.fahrenheit.storedCelsius(fromDisplay: 200, in: heat) == 50
+                     && TemperatureUnit.fahrenheit.storedCelsius(fromDisplay: 0, in: heat) == 25
+                     && TemperatureUnit.celsius.storedCelsius(fromDisplay: 41, in: heat) == 41,
+                     "a °F pick is stored as whole °C inside the limits")
+        suite.expect((77...122).allSatisfy { value in
+                         let stored = TemperatureUnit.fahrenheit.storedCelsius(fromDisplay: Double(value), in: heat)
+                         return abs(TemperatureUnit.fahrenheit.display(Double(stored)) - Double(value)) <= 1
+                     }, "every °F pick lands within a degree of what is stored")
+
+        // Weather cached in °C while the person wants °F (and back).
+        let location = WeatherLocation(name: "Test", latitude: 40, longitude: -74)
+        let celsiusSnapshot = WeatherSnapshot(
+            location: location, fetchedAt: Date(),
+            current: .init(temperature: 10, apparentTemperature: 0, weatherCode: 1, isDay: true, windSpeed: 16.09344,
+                           humidity: 50),
+            hours: [.init(time: Date(), temperature: 20, weatherCode: 1, precipitationProbability: nil, isDay: true)],
+            days: [.init(date: Date(), weatherCode: 1, high: 30, low: -10, precipitationProbability: nil,
+                         sunrise: nil, sunset: nil)],
+            usesFahrenheit: false)
+        let inF = WeatherSupport.converted(celsiusSnapshot, fahrenheit: true)
+        suite.expect(inF.usesFahrenheit && inF.current.temperature == 50 && inF.current.apparentTemperature == 32
+                     && abs(inF.current.windSpeed - 10) < 1e-9 && inF.hours[0].temperature == 68
+                     && inF.days[0].high == 86 && inF.days[0].low == 14,
+                     "a Celsius forecast shows in Fahrenheit without waiting for a refetch")
+        suite.expect(WeatherSupport.temperatureText(inF.current.temperature) == "50°"
+                     && WeatherSupport.converted(inF, fahrenheit: false).days == celsiusSnapshot.days
+                     && abs(WeatherSupport.converted(inF, fahrenheit: false).current.windSpeed - 16.09344) < 1e-9
+                     && WeatherSupport.converted(celsiusSnapshot, fahrenheit: false) == celsiusSnapshot,
+                     "converting back is lossless and a matching unit is untouched")
     }
 }
 

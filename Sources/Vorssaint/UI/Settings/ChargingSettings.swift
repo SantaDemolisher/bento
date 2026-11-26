@@ -76,8 +76,8 @@ struct ChargingPolicySettings: View {
                 }
                 Toggle("Pause charging when the battery gets hot", isOn: $preferences.heatProtection)
                 if preferences.heatProtection {
-                    limitControl(label: "Pause at", value: $preferences.maximumTemperature, range: 25...50, unit: "",
-                                 display: { MetricFormat.temperature(Double($0), unit: temperatureUnit) })
+                    // Bento: pin — stored in °C, picked in the chosen unit.
+                    temperatureControl(label: "Pause at", celsius: $preferences.maximumTemperature, range: 25...50)
                 }
             }
 
@@ -117,6 +117,25 @@ struct ChargingPolicySettings: View {
 
     private var powerModes: some View {
         ForEach(PowerModePreference.allCases) { Text($0.label).tag($0) }
+    }
+
+    /// A whole-°C preference edited in whole degrees of the chosen unit.
+    private func temperatureControl(label: LocalizedStringKey, celsius: Binding<Int>,
+                                    range: ClosedRange<Int>) -> some View {
+        let unit = temperatureUnit
+        let shown = unit.displayRange(range)
+        return HStack {
+            Text(label)
+                .frame(minWidth: 145, alignment: .leading)
+            Slider(value: Binding(get: { unit.display(Double(celsius.wrappedValue)).rounded() },
+                                  set: { celsius.wrappedValue = unit.storedCelsius(fromDisplay: $0, in: range) }),
+                   in: Double(shown.lowerBound)...Double(shown.upperBound), step: 1) { Text(label) }
+                .labelsHidden()
+            Text(MetricFormat.temperature(Double(celsius.wrappedValue), unit: unit))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 52, alignment: .trailing)
+        }
     }
 
     private func limitControl(label: LocalizedStringKey, value: Binding<Int>,

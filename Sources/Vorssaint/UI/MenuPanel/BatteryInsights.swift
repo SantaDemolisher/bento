@@ -134,7 +134,7 @@ struct BatteryHistoryChart: View {
             switch trace {
             case .charge: value = Double(point.charge)
             case .temperature:
-                value = point.temperature.map { unit == .celsius ? $0 : ($0 * 1.8 + 32) }
+                value = point.temperature.map(unit.display)
             case .power: value = point.systemWatts
             }
             guard let value else { continue }
@@ -191,6 +191,10 @@ struct BatteryHistoryChart: View {
     private func chart(_ data: [Datum]) -> some View {
         let maximum = data.map(\.value).max() ?? 1
         let cap = trace == .charge ? 100.0 : max(1.0, (maximum * 1.1).rounded(.up))
+        // Bento: pin — temperatures sit far from zero (°F especially), so
+        // the axis starts a little under the coolest reading.
+        let minimum = data.map(\.value).min() ?? 0
+        let floor = trace == .temperature ? max(0, ((minimum - 5) / 5).rounded(.down) * 5) : 0
         return Chart(data) { point in
             LineMark(x: .value("Time", point.time), y: .value("Reading", point.value),
                      series: .value("Session", point.group))
@@ -207,7 +211,7 @@ struct BatteryHistoryChart: View {
             }
         }
         .chartXScale(domain: start...end)
-        .chartYScale(domain: 0...cap)
+        .chartYScale(domain: floor...cap)
         .chartXSelection(value: $selected)
         .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
         .chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
@@ -218,7 +222,7 @@ struct BatteryHistoryChart: View {
     private func formatted(_ value: Double) -> String {
         switch trace {
         case .charge: return "\(Int(value.rounded()))%"
-        case .temperature: return "\(Int(value.rounded()))°"
+        case .temperature: return "\(Int(value.rounded())) " + MetricFormat.temperatureUnitSuffix(unit)
         case .power: return MetricFormat.watts(value)
         }
     }

@@ -95,8 +95,20 @@ struct FanControlCurveEditor: View {
                                  disabled: disabled)
                 .frame(height: 92)
 
+            // Bento: pin — the graph's temperature axis, ends labeled in the
+            // chosen unit, and the unit named in the column header.
             HStack {
-                Text(strings.temperature)
+                Text(formattedTemperature(Double(FanControlPolicy.minimumCurveTemperature)))
+                Spacer()
+                Text(formattedTemperature(Double(FanControlPolicy.maximumCurveTemperature)))
+            }
+            .font(.system(size: 9).monospacedDigit())
+            .foregroundStyle(.tertiary)
+            .padding(.top, -6)
+            .accessibilityHidden(true)
+
+            HStack {
+                Text("\(strings.temperature) (\(MetricFormat.temperatureUnitSuffix(temperatureUnit)))")
                 Spacer()
                 Text(strings.fanSpeed)
                 Spacer().frame(width: 20)
