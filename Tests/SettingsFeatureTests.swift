@@ -1026,7 +1026,7 @@ enum SettingsFeatureTests {
         suite.expect(configPath([:], false) == "/Users/someone/.config/bento/settings.plist",
                "without XDG_CONFIG_HOME the settings file lives in ~/.config")
         suite.expect(configPath(["XDG_CONFIG_HOME": "/Users/someone/dotfiles"], false)
-                == "/Users/someone/dotfiles/vorssaint/settings.plist",
+                == "/Users/someone/dotfiles/bento/settings.plist",
                "an absolute XDG_CONFIG_HOME holds the settings file")
         suite.expect(configPath(["XDG_CONFIG_HOME": ""], false) == configPath([:], false)
                 && configPath(["XDG_CONFIG_HOME": "dotfiles"], false) == configPath([:], false),
