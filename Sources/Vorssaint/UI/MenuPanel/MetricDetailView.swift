@@ -114,6 +114,10 @@ extension MenuBarMetric {
             return .fan
         case .connectedDevices:
             return .connectedDevices
+        // Bento: refine — the glyph opens the Wi-Fi tab (see AppDelegate);
+        // the network detail is the fallback when that tab is hidden.
+        case .wifi:
+            return .network
         }
     }
 }

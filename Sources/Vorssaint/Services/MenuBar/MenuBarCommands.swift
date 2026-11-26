@@ -28,6 +28,9 @@ enum MenuBarCommands {
                     keywords: "menu bar always hidden icons",
                     icon: .symbol("menubar.dock.rectangle"),
                     run: { _ in later { manager.handle(.chevronOptionClick) } }))
+            }
+            // Bento: refine — search works without the dividers too (macOS 27+).
+            if manager.isRunning || !MenuBarHidingSupport.isSupported() {
                 entries.append(CommandBarEntry(
                     id: "menubar.search",
                     title: "Search Menu Bar Items",
@@ -35,6 +38,15 @@ enum MenuBarCommands {
                     keywords: "menu bar find icon item",
                     icon: .symbol("magnifyingglass"),
                     run: { _ in later { manager.showSearch() } }))
+            }
+            if !MenuBarHidingSupport.isSupported() {
+                entries.append(CommandBarEntry(
+                    id: "menubar.allowInMenuBar",
+                    title: "Choose Menu Bar Items",
+                    subtitle: area,
+                    keywords: "menu bar hide icons allow in the menu bar declutter bartender ice",
+                    icon: .symbol("menubar.rectangle"),
+                    run: { _ in later { NSWorkspace.shared.open(MenuBarHidingSupport.systemMenuBarSettingsURL) } }))
             }
             // Every live item, opened by name ("tailscale" → its menu).
             for item in MenuBarInventory.items() where !item.isBento {

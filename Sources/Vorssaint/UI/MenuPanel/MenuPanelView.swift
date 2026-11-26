@@ -67,6 +67,9 @@ final class MenuPanelFocus: ObservableObject {
 /// the system monitor.
 struct MenuPanelView: View {
     var notchSize: CGSize? = nil
+    /// Bento: refine — fixed Overview rows for offscreen snapshots, which
+    /// must never start live services (or their permission prompts).
+    var overviewFixture: [PanelOverviewRow]? = nil
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var updates = UpdateService.shared
     @ObservedObject private var panelFocus = MenuPanelFocus.shared
@@ -90,6 +93,7 @@ struct MenuPanelView: View {
     @AppStorage(DefaultsKey.panelShowToggles) private var showToggles = true
     @AppStorage(DefaultsKey.panelShowWallpaper) private var showWallpaper = true
     @AppStorage(DefaultsKey.panelShowToday) private var showToday = true // Bento: menubar
+    @AppStorage(DefaultsKey.panelShowOverview) private var showOverview = true // Bento: refine
     @AppStorage(DefaultsKey.panelSectionOrder) private var sectionOrderRaw = ""
     @State private var navigableContentHeight: CGFloat = 0
     @State private var metricContentHeight: CGFloat = 0
@@ -159,6 +163,7 @@ struct MenuPanelView: View {
         case .network: return SystemMonitorPanelNeeds(network: true)
         case .disk: return SystemMonitorPanelNeeds(disk: true)
         case .power: return SystemMonitorPanelNeeds(power: true, powerCard: true)
+        case .overview: return SystemMonitorPanelNeeds(power: true) // Bento: refine
         default: return .none
         }
     }
@@ -191,9 +196,9 @@ struct MenuPanelView: View {
         VStack(spacing: 12) {
             Group {
                 if let selectedMetric { metricNavigationHeader(selectedMetric) }
-                else { sectionNavigation }
+                else { sectionNavigation(width: size.width) }
             }
-            .frame(height: 38 + extraTabRowsHeight) // Bento: menubar
+            .frame(height: 38 + extraTabRowsHeight(width: size.width)) // Bento: menubar
             OverlayScrollView(measuredHeight: $navigableContentHeight) {
                 Group {
                     if let selectedMetric { MetricDetailView(kind: selectedMetric) }
@@ -203,7 +208,7 @@ struct MenuPanelView: View {
                 .environment(\.notchPresentation, true)
                 .environment(\.colorScheme, .dark)
             }
-            .frame(width: size.width, height: max(0, size.height - 96 - extraTabRowsHeight))
+            .frame(width: size.width, height: max(0, size.height - 96 - extraTabRowsHeight(width: size.width)))
             footer
         }
         .frame(width: size.width, height: size.height, alignment: .top)
@@ -214,20 +219,20 @@ struct MenuPanelView: View {
             UpdateBanner()
                 .reportHeight($updateBannerHeight)
             header
-            sectionNavigation
+            sectionNavigation(width: PanelMetrics.contentWidth)
 
             OverlayScrollView(measuredHeight: $navigableContentHeight) {
                 VStack(alignment: .leading, spacing: 12) {
                     section(for: activeSection, collapsible: false)
                 }
-                .frame(width: 308)
+                .frame(width: PanelMetrics.contentWidth)
             }
-            .frame(width: 308, height: navigableScrollHeight)
+            .frame(width: PanelMetrics.contentWidth, height: navigableScrollHeight)
 
             footer
         }
         .padding(12)
-        .frame(width: 332, height: navigablePanelHeight)
+        .frame(width: PanelMetrics.panelWidth, height: navigablePanelHeight)
         .panelGlassSurface()
     }
 
@@ -241,15 +246,15 @@ struct MenuPanelView: View {
                 metricNavigationHeader(selectedMetric)
                 OverlayScrollView(measuredHeight: $metricContentHeight) {
                     MetricDetailView(kind: selectedMetric)
-                        .frame(width: 308)
+                        .frame(width: PanelMetrics.contentWidth)
                 }
-                .frame(width: 308, height: metricScrollHeight)
+                .frame(width: PanelMetrics.contentWidth, height: metricScrollHeight)
             }
 
             footer
         }
         .padding(12)
-        .frame(width: 332, height: metricPanelHeight)
+        .frame(width: PanelMetrics.panelWidth, height: metricPanelHeight)
         .panelGlassSurface()
     }
 
@@ -292,14 +297,31 @@ struct MenuPanelView: View {
         let bannerHeight = updates.state.showsMenuPanelBanner
             ? (max(updateBannerHeight, 48) + 12)
             : 0
-        return 180 + bannerHeight + extraTabRowsHeight
+        return 180 + bannerHeight + extraTabRowsHeight(width: PanelMetrics.contentWidth)
     }
 
-    /// Bento: menubar — height the wrapped tab strip adds past one row.
-    private var extraTabRowsHeight: CGFloat {
-        let count = visibleSections.count
-        let rows = (count + PanelLayout.tabsPerRow(count) - 1) / max(1, PanelLayout.tabsPerRow(count))
-        return CGFloat(max(0, rows - 1)) * 32
+    /// Bento: refine — height the labeled navigation adds past the one
+    /// 38 pt strip the chrome estimate always counted.
+    private func extraTabRowsHeight(width: CGFloat) -> CGFloat {
+        max(0, navigationHeight(width: width) - 38)
+    }
+
+    private func navigationGroups() -> [[PanelSectionID]] {
+        PanelNavigationSupport.groups(visibleSections.map(\.rawValue))
+            .map { $0.compactMap(PanelSectionID.init(rawValue:)) }
+    }
+
+    private func navigationColumns(width: CGFloat) -> Int {
+        PanelNavigationSupport.columns(width: Double(width - 8))
+    }
+
+    private func navigationHeight(width: CGFloat) -> CGFloat {
+        let groups = navigationGroups()
+        let rows = PanelNavigationSupport.rowCount(groups.map { $0.map(\.rawValue) },
+                                                   columns: navigationColumns(width: width))
+        let separators = max(0, groups.count - 1)
+        return CGFloat(rows) * PanelMetrics.tabHeight + CGFloat(max(0, rows - 1)) * 2
+            + CGFloat(separators) * 5 + 8
     }
 
     private var estimatedNavigableContentHeight: CGFloat {
@@ -322,6 +344,8 @@ struct MenuPanelView: View {
         case .wallpaper: return 480
         // Bento: menubar
         case .today: return 520
+        // Bento: refine
+        case .overview: return 290
         }
     }
 
@@ -380,6 +404,14 @@ struct MenuPanelView: View {
         case .wallpaper: if showWallpaper { WallpaperSection(collapsible: collapsible) }
         // Bento: menubar
         case .today: if showToday { TodaySection(collapsible: collapsible) }
+        // Bento: refine — like Wi-Fi and Bluetooth, it watches services only
+        // while the popover (or the island) shows it.
+        case .overview:
+            if let overviewFixture {
+                PanelOverviewSection(collapsible: collapsible, model: PanelOverviewModel(fixedRows: overviewFixture))
+            } else if showOverview, notchSize != nil || panelFocus.popoverIsVisible {
+                PanelOverviewSection(collapsible: collapsible)
+            }
         }
     }
 
@@ -398,29 +430,29 @@ struct MenuPanelView: View {
     private func isSectionVisible(_ id: PanelSectionID) -> Bool {
         _ = (showKeepAwake, showBrightness, brightnessEnabled, showMixer, showSystem, showNetwork, showWiFi, showBluetooth,
              showDisk, showPower, showFanControl, showFocus, showUtilities, showControls, showToggles, showWallpaper, showHome,
-             showToday) // Bento: menubar
+             showToday, showOverview) // Bento: menubar, refine
         return PanelLayout.isVisibleInPanel(id)
     }
 
-    // Bento: menubar — past 10 tabs the strip wraps into rows so every
-    // icon keeps a usable hit target (see docs/PANEL.md).
-    private var sectionNavigation: some View {
-        let perRow = PanelLayout.tabsPerRow(visibleSections.count)
-        let rows = stride(from: 0, to: visibleSections.count, by: max(1, perRow)).map {
-            Array(visibleSections[$0..<min($0 + perRow, visibleSections.count)])
-        }
-        // Bento: polish — rows share one column grid, so the second row's
-        // icons sit under the first row's instead of spreading wider, and a
-        // hairline separates Apple's-menu replacements from the tools.
-        return VStack(spacing: 3) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+    // Bento: refine — labeled navigation: every tab shows its name, in
+    // groups (glance · connections · tools · monitor) that keep the saved
+    // order, four to a row, so nobody has to guess what an icon is.
+    private func sectionNavigation(width: CGFloat) -> some View {
+        let groups = navigationGroups()
+        let columns = navigationColumns(width: width)
+        return VStack(spacing: 0) {
+            ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
                 if index > 0 {
                     Rectangle()
                         .fill(PanelSurface.border(for: colorScheme))
                         .frame(height: 0.7)
                         .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
                 }
-                sectionNavigationRow(row, columns: rows.count > 1 ? perRow : row.count)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: columns),
+                          spacing: 2) {
+                    ForEach(group) { id in navigationTab(id) }
+                }
             }
         }
         .padding(4)
@@ -434,40 +466,38 @@ struct MenuPanelView: View {
         )
     }
 
-    private func sectionNavigationRow(_ sections: [PanelSectionID], columns: Int) -> some View {
-        HStack(spacing: 2) {
-            ForEach(sections) { id in
-                let isActive = activeSection == id
-                Button {
-                    selectedSection = id
-                    focusedSection = id
-                } label: {
-                    Image(systemName: id.symbolName)
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 30)
-                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .focused($focusedSection, equals: id)
-                .foregroundStyle(isActive ? (notchSize != nil ? Color.white : Color.accentColor) : Color.secondary.opacity(0.86))
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isActive ? navigationActiveFill : Color.clear)
-                )
-                .help(id.title(l10n.s))
-                // Icon-only tabs: VoiceOver reads the section name, not the
-                // symbol's, and hears which one is showing.
-                .accessibilityLabel(id.title(l10n.s))
-                .accessibilityAddTraits(isActive ? .isSelected : [])
+    private func navigationTab(_ id: PanelSectionID) -> some View {
+        let isActive = activeSection == id
+        return Button {
+            selectedSection = id
+            focusedSection = id
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: id.symbolName)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(isActive || notchSize != nil ? AnyShapeStyle(.foreground) : AnyShapeStyle(id.accent))
+                    .frame(width: 14)
+                Text(id.navigationTitle)
+                    .font(.system(size: 11, weight: isActive ? .semibold : .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            ForEach(0..<max(0, columns - sections.count), id: \.self) { _ in
-                Color.clear
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 30)
-                    .accessibilityHidden(true)
-            }
+            .padding(.horizontal, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: PanelMetrics.tabHeight)
+            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
+        .animation(.easeOut(duration: 0.15), value: isActive)
+        .buttonStyle(.plain)
+        .focused($focusedSection, equals: id)
+        .foregroundStyle(isActive ? (notchSize != nil ? Color.white : Color.accentColor) : Color.primary.opacity(0.78))
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(isActive ? navigationActiveFill : Color.clear)
+        )
+        .help(id.title(l10n.s))
+        .accessibilityLabel(id.title(l10n.s))
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
     private var navigationActiveFill: Color {

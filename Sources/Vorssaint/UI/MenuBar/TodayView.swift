@@ -560,7 +560,7 @@ struct TodaySection: View {
 
     var body: some View {
         PanelSection(.today, title: "Today", collapsible: collapsible) {
-            TodayView(width: 308, context: .panel)
+            TodayView(width: PanelMetrics.contentWidth, context: .panel)
         }
     }
 }

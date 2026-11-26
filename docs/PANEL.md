@@ -2,8 +2,13 @@
 
 Owner: `ws/menubar`. Every workstream that adds a panel tab reads this first.
 
-Bento has one menu bar icon. Clicking it opens **the panel**: a header, a strip
-of icon tabs, one section at a time below it, and a footer (Settings, Quit). The
+Bento has one menu bar icon. Clicking it opens **the panel** (392 pt wide,
+`PanelMetrics`): a header, labeled tabs (icon + name, four to a row, in groups:
+glance · connections · monitor · tools, each group keeping the saved order),
+one section at a time below it, and a footer (Settings, Quit). The first tab,
+**Overview**, shows one line per essential state (next event + weather,
+battery, Wi-Fi, Bluetooth devices, sound + now playing, Focus, Keep Awake);
+each line opens its tab. The
 same sections also render inside the Dynamic Island (`MenuPanelView(notchSize:)`).
 Apple's Wi-Fi, Bluetooth, Sound, Battery, Focus and Now Playing items get hidden
 because these tabs replace them, so each tab must answer "what would I have
@@ -17,6 +22,7 @@ its raw value (saved layouts depend on it); **new** means: add a case.
 
 | # | Raw value (`PanelSectionID`) | Tab title | SF Symbol | Owner | Status |
 |---|---|---|---|---|---|
+| 0 | `overview` | Overview | `square.grid.2x2` | refine | new: one-line summary of every other tab; always installed |
 | 1 | `today` | Today | `calendar` | menubar | new: date, month calendar, agenda, weather, time zones |
 | 2 | `focus` | Focus | `scope` | focus | new: session/Pomodoro, blocker state, one-thing, screen time today |
 | 3 | `keepAwake` | Keep Awake | `moon.zzz.fill` | (existing) | reuse |
@@ -45,8 +51,10 @@ Rules of thumb:
 - Don't add a second tab for something an existing tab already covers: Sound is
   the `mixer` tab, Battery is the `power` tab, Fans is `fanControl`, Displays is
   `brightness`. Change the title string, keep the raw value.
-- The tab strip wraps to a second row past 10 visible tabs (menubar does this),
-  so a new tab never squeezes the others below a usable hit target.
+- Tabs show their `navigationTitle` (keep it ≤ 10 characters) and group by
+  `PanelNavigationSupport.group(for:)`; add the raw value there if the
+  default group (tools) is wrong. Add a line to the Overview when the tab
+  replaces an Apple menu item.
 
 ## How a section registers (checklist)
 
@@ -76,7 +84,7 @@ All edits to shared files go at the **end** of each list or switch, under a
 5. Your view lives in your own file under `UI/MenuPanel/` (or your own folder).
    Wrap it in `PanelSection(.<id>, title:, collapsible:)` like the existing
    sections, use `panelCard()`, `PanelToggleRow`, `PanelRowGroup` and the
-   `Theme.swift` type scale. Width is 308 pt; keep the first screen useful
+   `Theme.swift` type scale. Width is `PanelMetrics.contentWidth` (368 pt); keep the first screen useful
    without scrolling (aim for ≤ 420 pt tall).
 6. Start live sampling only while your tab is the active one (see
    `monitorNeeds` / `.menuPanelWillShow` in `MenuPanelView`), and stop when the

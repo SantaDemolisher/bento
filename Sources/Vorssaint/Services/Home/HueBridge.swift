@@ -31,7 +31,7 @@ struct LightsOutHueSettings: Decodable {
 }
 
 struct HueResource: Decodable, Identifiable {
-    struct Metadata: Decodable { let name: String }
+    struct Metadata: Decodable { let name: String? }
     struct Reference: Decodable { let rid: String; let rtype: String }
     struct On: Decodable { let on: Bool }
     struct Dimming: Decodable { let brightness: Double }
@@ -98,7 +98,13 @@ struct HueSnapshot {
 }
 
 enum HueOperation {
-    case read
+    /// The CLIP v2 resource types Bento reads, one typed GET each, the way
+    /// Lights Out reads scenes. The bare `/clip/v2/resource` (everything the
+    /// bridge knows: sensors, entertainment, behaviours…) is not requested:
+    /// it is large, and Bento never saw it succeed on the owner's bridge.
+    static let readTypes = ["room", "zone", "grouped_light", "scene", "light", "device"]
+
+    case read(String)
     case room(id: String, on: Bool)
     case brightness(id: String, percent: Double)
     case color(id: String, xy: HueResource.XY)
@@ -108,8 +114,9 @@ enum HueOperation {
         let resource: String
         let body: [String: Any]?
         switch self {
-        case .read:
-            resource = ""
+        case let .read(type):
+            guard Self.readTypes.contains(type) else { throw HueError.invalidRequest }
+            resource = "/\(type)"
             body = nil
         case let .room(id, on):
             resource = try Self.resource("grouped_light", id)
@@ -179,9 +186,26 @@ enum HueOperation {
     }
 }
 
-enum HueError: LocalizedError {
-    case invalidRequest, disconnected, unreachable, invalidResponse, bridgeRejected, linkButtonRequired,
+enum HueError: LocalizedError, Equatable {
+    case invalidRequest, disconnected, unreachable, invalidResponse, linkButtonRequired,
          certificateChanged, keychain(OSStatus)
+    /// The bridge answered, but not with success. `status` is the HTTP code
+    /// when the refusal was an HTTP status, nil when it came in the body.
+    case bridgeRejected(status: Int?)
+    /// The bridge no longer accepts the app key (HTTP 401/403, or the v1
+    /// "unauthorized user" error): only pairing again fixes it.
+    case unauthorized(status: Int?)
+
+    /// The error a non-2xx HTTP status stands for.
+    static func status(_ code: Int) -> HueError {
+        code == 401 || code == 403 ? .unauthorized(status: code) : .bridgeRejected(status: code)
+    }
+
+    /// An auth failure, which the UI answers with "Pair Again…".
+    var needsPairing: Bool {
+        if case .unauthorized = self { return true }
+        return false
+    }
 
     var errorDescription: String? {
         switch self {
@@ -189,11 +213,45 @@ enum HueError: LocalizedError {
         case .disconnected: return "Connect your Hue bridge first."
         case .unreachable: return "Bento couldn't reach the Hue bridge. Check the network and Bento's Local Network access."
         case .invalidResponse: return "The Hue bridge returned an unreadable response."
-        case .bridgeRejected: return "The Hue bridge rejected the request. Check its address and app key."
+        case let .bridgeRejected(status):
+            if let status {
+                return "The Hue bridge answered \(status) (\(Self.reason(status))). Try again in a moment."
+            }
+            return "The Hue bridge refused the request."
+        case let .unauthorized(status):
+            let answered = status.map { " (answered \($0))" } ?? ""
+            return "The Hue bridge no longer accepts Bento's app key\(answered). Pair again to get a new key."
         case .linkButtonRequired: return "Press the link button on the Hue bridge and try again."
         case .certificateChanged: return "The bridge certificate changed. Reconnect to the bridge you trust."
         case let .keychain(code): return "Bento could not access the Hue key in Keychain (\(code))."
         }
+    }
+
+    private static func reason(_ status: Int) -> String {
+        switch status {
+        case 404: return "not found"
+        case 405: return "method not allowed"
+        case 429: return "too many requests"
+        case 500...599: return "bridge busy or failing"
+        default: return HTTPURLResponse.localizedString(forStatusCode: status)
+        }
+    }
+
+    /// Classifies a CLIP v2 error description or v1 error type in a reply
+    /// body. Only "unauthorized user" (v1 type 1) means the key is bad.
+    static func fromBody(descriptions: [String], v1Types: [Int] = []) -> HueError {
+        let unauthorized = v1Types.contains(1)
+            || descriptions.contains { $0.localizedCaseInsensitiveContains("unauthorized") }
+        return unauthorized ? .unauthorized(status: nil) : .bridgeRejected(status: nil)
+    }
+
+    /// The v1 API answers errors with 200 and `[{"error":{"type":…}}]`.
+    static func fromV1(_ data: Data) -> HueError? {
+        guard let reply = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
+        let errors = reply.compactMap { $0["error"] as? [String: Any] }
+        guard !errors.isEmpty else { return nil }
+        return fromBody(descriptions: errors.compactMap { $0["description"] as? String },
+                        v1Types: errors.compactMap { $0["type"] as? Int })
     }
 }
 
@@ -249,10 +307,30 @@ enum HueCredentialStore {
 }
 
 final class HueBridge {
-    private struct Envelope: Decodable {
-        struct Issue: Decodable {}
+    struct Envelope: Decodable {
+        struct Issue: Decodable { let description: String? }
+        /// One resource that does not match Bento's model (a field type a
+        /// newer bridge changed) is skipped instead of failing the read.
+        struct Lossy: Decodable {
+            let resource: HueResource?
+            init(from decoder: Decoder) throws { resource = try? HueResource(from: decoder) }
+        }
         let errors: [Issue]
-        let data: [HueResource]?
+        let data: [Lossy]?
+
+        var resources: [HueResource] { (data ?? []).compactMap(\.resource) }
+    }
+
+    /// Decodes a CLIP v2 reply, or names why it is not one.
+    static func resources(from data: Data) throws -> [HueResource] {
+        guard let envelope = try? JSONDecoder().decode(Envelope.self, from: data) else {
+            // A wrong key can make some bridges return their v1 error envelope.
+            throw HueError.fromV1(data) ?? .invalidResponse
+        }
+        guard envelope.errors.isEmpty else {
+            throw HueError.fromBody(descriptions: envelope.errors.compactMap(\.description))
+        }
+        return envelope.resources
     }
 
     private let pairing: HuePairing
@@ -289,11 +367,15 @@ final class HueBridge {
                 return pairing
             }
         }
-        throw HueError.bridgeRejected
+        throw HueError.bridgeRejected(status: nil)
     }
 
     func snapshot() async throws -> HueSnapshot {
-        HueSnapshot(resources: try await send(.read))
+        var resources: [HueResource] = []
+        for type in HueOperation.readTypes {
+            resources += try await send(.read(type))
+        }
+        return HueSnapshot(resources: resources)
     }
 
     var verifiedPairing: HuePairing {
@@ -307,13 +389,7 @@ final class HueBridge {
         guard request.httpMethod == "GET" || trust.fingerprint != nil else {
             throw HueError.disconnected
         }
-        let data = try await exchange(request)
-        guard let envelope = try? JSONDecoder().decode(Envelope.self, from: data) else {
-            // A wrong key can make some bridges return their v1 error envelope.
-            throw HueError.bridgeRejected
-        }
-        guard envelope.errors.isEmpty else { throw HueError.bridgeRejected }
-        return envelope.data ?? []
+        return try Self.resources(from: try await exchange(request))
     }
 
     func scheduleOff(group: String, minutes: Int) async throws {
@@ -321,18 +397,20 @@ final class HueBridge {
         let base = "/api/\(pairing.key)/schedules"
         let body = try HueOperation.scheduleBody(pairing: pairing, group: group, minutes: minutes)
         let existing = try await exchange(HueOperation.request(pairing: pairing, path: base, method: "GET"))
-        guard let schedules = try JSONSerialization.jsonObject(with: existing) as? [String: [String: Any]]
-        else { throw HueError.bridgeRejected }
+        guard let schedules = try? JSONSerialization.jsonObject(with: existing) as? [String: [String: Any]]
+        else { throw HueError.fromV1(existing) ?? .invalidResponse }
         let reply = try await exchange(HueOperation.request(pairing: pairing, path: base, method: "POST", body: body))
-        guard let result = try JSONSerialization.jsonObject(with: reply) as? [[String: Any]],
-              result.contains(where: { $0["success"] != nil }) else { throw HueError.bridgeRejected }
+        guard let result = try? JSONSerialization.jsonObject(with: reply) as? [[String: Any]],
+              result.contains(where: { $0["success"] != nil })
+        else { throw HueError.fromV1(reply) ?? .bridgeRejected(status: nil) }
         // Create the replacement before removing existing timers. Only Bento's
         // timers for this particular group are eligible for replacement.
         for (id, timer) in schedules where timer["name"] as? String == body["name"] as? String
             && id.allSatisfy(\.isNumber) {
             let removed = try await exchange(HueOperation.request(pairing: pairing, path: "\(base)/\(id)", method: "DELETE"))
-            guard let result = try JSONSerialization.jsonObject(with: removed) as? [[String: Any]],
-                  result.contains(where: { $0["success"] != nil }) else { throw HueError.bridgeRejected }
+            guard let result = try? JSONSerialization.jsonObject(with: removed) as? [[String: Any]],
+                  result.contains(where: { $0["success"] != nil })
+            else { throw HueError.fromV1(removed) ?? .bridgeRejected(status: nil) }
         }
     }
 
@@ -348,7 +426,7 @@ final class HueBridge {
             throw HueError.unreachable
         }
         guard let response = response as? HTTPURLResponse else { throw HueError.invalidResponse }
-        guard (200..<300).contains(response.statusCode) else { throw HueError.bridgeRejected }
+        guard (200..<300).contains(response.statusCode) else { throw HueError.status(response.statusCode) }
         return data
     }
 

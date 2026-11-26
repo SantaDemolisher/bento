@@ -19,7 +19,14 @@ final class HomeRoutineService: ObservableObject {
     @Published private(set) var status: String?
     @Published private(set) var snapshot: HueSnapshot?
     @Published private(set) var hueHost: String?
-    @Published private(set) var hueStatus: String?
+    @Published private(set) var hueStatus: String? {
+        didSet { if hueStatus == nil { hueNeedsPairing = false } }
+    }
+    /// The last Hue failure was the bridge refusing the app key; the panel
+    /// and Settings offer "Pair Again…" (link-button pairing) for it.
+    @Published private(set) var hueNeedsPairing = false
+    /// Set by the panel's "Pair Again…": Settings opens its pairing dialog.
+    @Published var hueRepairRequested = false
     @Published private(set) var connecting = false
     @Published private(set) var lightingHeld = false
 
@@ -188,6 +195,7 @@ final class HomeRoutineService: ObservableObject {
                         try await self.perform(step)
                     } catch {
                         failures.append("\(step.action.title) · \(error.localizedDescription)")
+                        if (error as? HueError)?.needsPairing == true { self.hueNeedsPairing = true }
                     }
                 }
             }
@@ -249,10 +257,10 @@ final class HomeRoutineService: ObservableObject {
             // Pairing succeeded even if the first resource fetch fails.
             try install(candidate)
             do { snapshot = try await candidate.snapshot() }
-            catch { hueStatus = error.localizedDescription }
+            catch { reportHue(error) }
             return true
         } catch {
-            hueStatus = error.localizedDescription
+            reportHue(error)
             return false
         }
     }
@@ -272,7 +280,7 @@ final class HomeRoutineService: ObservableObject {
             snapshot = loaded
             return true
         } catch {
-            hueStatus = error.localizedDescription
+            reportHue(error)
             return false
         }
     }
@@ -302,7 +310,7 @@ final class HomeRoutineService: ObservableObject {
             snapshot = loaded
             hueStatus = nil
         } catch {
-            hueStatus = error.localizedDescription
+            reportHue(error)
         }
     }
 
@@ -316,7 +324,7 @@ final class HomeRoutineService: ObservableObject {
             hueHost = nil
             hueStatus = nil
         } catch {
-            hueStatus = error.localizedDescription
+            reportHue(error)
         }
     }
 
@@ -337,7 +345,7 @@ final class HomeRoutineService: ObservableObject {
             snapshot = loaded
             hueStatus = nil
         } catch {
-            hueStatus = error.localizedDescription
+            reportHue(error)
         }
     }
 
@@ -347,6 +355,11 @@ final class HomeRoutineService: ObservableObject {
         guard AppFeature.homeRoutines.isAvailable else { throw CancellationError() }
         persistPin(from: bridge)
         return snapshot
+    }
+
+    private func reportHue(_ error: Error) {
+        hueStatus = error.localizedDescription
+        hueNeedsPairing = (error as? HueError)?.needsPairing == true
     }
 
     private func persistPin(from bridge: HueBridge) {

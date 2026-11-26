@@ -39,6 +39,7 @@ final class MenuBarManager: NSObject, ObservableObject {
 
     var isEnabled: Bool {
         AppFeature.menuBarManager.isAvailable && defaults.bool(forKey: DefaultsKey.menuBarManagerEnabled)
+            && MenuBarHidingSupport.isSupported() // Bento: refine — no hiding on macOS 27+
     }
 
     // MARK: Lifecycle
@@ -290,10 +291,11 @@ final class MenuBarManager: NSObject, ObservableObject {
 
     /// The search: everything, in the Bento Bar, with the field focused.
     func showSearch() {
-        guard isRunning else { return }
+        // Bento: refine — search lists and opens items with or without the
+        // dividers (they are unavailable on macOS 27+).
         refreshItems()
         bentoBar.show(items: items, showAll: true, anchor: chevron?.button, focusSearch: true)
-        if state == .collapsed {
+        if isRunning, state == .collapsed {
             state = .revealedAll
             revealedAt = Date()
             scheduleRehideTimer()
