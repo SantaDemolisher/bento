@@ -42,7 +42,6 @@ struct RecallView: View {
             }
         }
         .frame(minWidth: 720, minHeight: 450)
-        .onDisappear(perform: model.stop)
     }
 
     private var search: some View {
@@ -66,9 +65,11 @@ struct RecallView: View {
             Divider()
             if model.moments.isEmpty {
                 ContentUnavailableView {
-                    Label(model.loading ? "Searching History…" : "Search Screen History", systemImage: "magnifyingglass")
+                    Label(model.loading ? "Searching History…" : model.searched ? "No Matches" : "Search Screen History",
+                          systemImage: "magnifyingglass")
                 } description: {
-                    Text("Enter words from a window or select an app and time range.")
+                    Text(model.searched ? "Try another phrase or widen the time range."
+                         : "Enter words from a window or select an app and time range.")
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

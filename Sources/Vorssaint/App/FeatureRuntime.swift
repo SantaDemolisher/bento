@@ -304,6 +304,10 @@ final class FeatureRuntime: ObservableObject {
         .recall: {
             if !AppFeature.recall.isAvailable { RecallWindow.shared.close() }
         },
+        .agentUsage: {
+            AgentUsageService.shared.syncWithPreferences()
+            AgentUsageDashboard.shared.syncWithPreferences()
+        },
         .diskImageInstaller: { DiskImageInstallerService.shared.syncWithPreferences() },
         .mixer: {
             PreciseVolumeRollerService.shared.syncWithPreferences()
@@ -385,7 +389,7 @@ final class FeatureRuntime: ObservableObject {
         },
         .notchAgents: {
             if AppFeature.notch.isAvailable { NotchService.shared.syncWithPreferences() }
-            else { AgentUsageService.shared.stop() }
+            else { AgentUsageService.shared.syncWithPreferences() }
         },
         .notchWatch: {
             if AppFeature.notch.isAvailable { NotchService.shared.syncWithPreferences() }

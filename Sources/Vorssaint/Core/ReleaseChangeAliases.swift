@@ -144,6 +144,7 @@ enum ReleaseChangeAliases {
         case .selectionActions: return ["selection actions", "selected text", "popclip"]
         case .browserRouting: return ["browser routing", "browser picker", "velja"]
         case .recall: return ["recall", "screen history", "timeline"]
+        case .agentUsage: return ["ai usage", "codexbar", "agent quotas", "provider status"]
         case .notch: return ["dynamic island", "island", "islands", "notch", "volume keys", "volume key",
             "mute key", "volume feedback", "volume indicator", "volume notice", "new track indicator",
             "displays without a notch", "displays without a camera cutout"]

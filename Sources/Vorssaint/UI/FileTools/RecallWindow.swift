@@ -37,6 +37,7 @@ final class RecallWindow: ObservableObject {
     @Published private(set) var moments: [RecallMoment] = []
     @Published private(set) var frames: [RecallMoment] = []
     @Published private(set) var total = 0
+    @Published private(set) var searched = false
     @Published private(set) var offset = 0
     @Published private(set) var loading = false
     @Published private(set) var error: String?
@@ -52,12 +53,13 @@ final class RecallWindow: ObservableObject {
     func show(tab: Tab = .search) {
         guard AppFeature.recall.isAvailable else { return }
         open(tab)
-        window.show("Recall", size: CGSize(width: 920, height: 620)) { RecallView(model: self) }
+        window.show("Recall", size: CGSize(width: 920, height: 620), onClose: { [weak self] in self?.stop() }) { RecallView(model: self) }
     }
 
     func close() {
         stop()
         moments = []
+        searched = false
         frames = []
         selection = nil
         frameIndex = 0
@@ -102,6 +104,7 @@ final class RecallWindow: ObservableObject {
             guard let self else { return }
             self.offset = nextOffset
             self.total = result.total
+            self.searched = true
             self.moments = result.moments
             self.selection = result.moments.first?.id
         }
@@ -201,6 +204,7 @@ final class RecallWindow: ObservableObject {
         selection = moments.first?.id
         frameIndex = 0
         total = moments.count
+        searched = true
         query = "release checklist"
     }
     #endif

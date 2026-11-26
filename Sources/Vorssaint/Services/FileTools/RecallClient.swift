@@ -94,7 +94,7 @@ actor RecallClient {
         }
         let calendar = Calendar.current
         guard let day = calendar.dateInterval(of: .day, for: date) else { return [] }
-        // Sample at most one frame per ten-second interval and screen. Times
+        // Sample at most one frame per ten-second interval. Times
         // are produced by Date, never by a string from the user.
         let sql = """
             SELECT id, timestamp, app_name, window_name, browser_url

@@ -61,6 +61,18 @@ enum AgentCodexResetTests {
                         && business?.windows.first?.resetsAt == Date(timeIntervalSince1970: 1793491201),
                      "a Business account's individual allowance is used when its legacy windows are empty")
 
+        let account = json(#"{"account":{"type":"chatgpt","planType":"pro"}}"#)
+        let quotaOnly = json(#"{"rateLimits":{"limitId":"codex","primary":{"usedPercent":22,"windowDurationMins":300},"credits":{"balance":"12.50","hasCredits":true,"unlimited":false}}}"#)
+        let overview = AgentCodexServer.accountOverview(account, result: quotaOnly, now: now)
+        suite.expect(overview.plan == "Pro" && overview.limits?.windows.first?.usedPercent == 22
+                       && overview.credits == AgentCodexCredits(balance: "12.50", unlimited: false, hasCredits: true)
+                       && overview.resets == nil && overview.checkedAt == now,
+                     "Codex plan, credits and quotas read independently of the banked reset API")
+        let modelOnly = json(#"{"rateLimits":{"limitId":"codex_other","planType":"pro","credits":{"balance":999,"hasCredits":true}}}"#)
+        let modelOverview = AgentCodexServer.accountOverview([:], result: modelOnly, now: now)
+        suite.expect(modelOverview.limits == nil && modelOverview.plan == nil && modelOverview.credits == nil,
+                     "a model allowance cannot be displayed as the default Codex account")
+
         let countOnly = AgentCodexServer.summary(json(#"{"rateLimitResetCredits":{"availableCount":2,"credits":null}}"#), now: now)
         let none = AgentCodexServer.summary(json(#"{"rateLimitResetCredits":null}"#), now: now)
         suite.expect(countOnly?.available == 2 && countOnly?.resets.isEmpty == true && countOnly?.nextExpiry == nil

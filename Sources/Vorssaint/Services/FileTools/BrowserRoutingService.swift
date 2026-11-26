@@ -61,6 +61,7 @@ final class BrowserRoutingService: ObservableObject {
             for app in workspace.urlsForApplications(toOpen: example) {
                 guard let id = Bundle(url: app)?.bundleIdentifier,
                       id != Bundle.main.bundleIdentifier, id != "com.apple.finder",
+                      id != "com.sachinmitra.bento", !id.hasPrefix("com.sachinmitra.bento.dev"),
                       !browsers.contains(where: { $0.id == id }) else { continue }
                 let name = Bundle(url: app)?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
                     ?? app.deletingPathExtension().lastPathComponent

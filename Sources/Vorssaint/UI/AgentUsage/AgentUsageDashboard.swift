@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import AppKit
+import Combine
+import SwiftUI
+
+final class AgentUsageDashboard: ObservableObject {
+    static let shared = AgentUsageDashboard()
+
+    enum Pin: String, CaseIterable, Identifiable {
+        case off, both, codex, claude
+        var id: Self { self }
+        var title: String {
+            switch self {
+            case .off: return "Off"
+            case .both: return "Codex and Claude"
+            case .codex: return "Codex"
+            case .claude: return "Claude"
+            }
+        }
+        var providers: [AgentProvider] {
+            switch self {
+            case .off: return []
+            case .both: return [.codex, .claude]
+            case .codex: return [.codex]
+            case .claude: return [.claude]
+            }
+        }
+    }
+
+    @Published private(set) var status: [AgentProvider: AgentProviderStatus] = [:]
+    @Published private(set) var providers: [AgentProvider] = []
+    private let window = BentoUtilityWindow()
+    private var windowVisible = false
+    private var showsClaudeQuotas = false
+    private var pinnedProviders: [AgentProvider] = []
+    private var item: NSStatusItem?
+    private var quotaSubscription: AnyCancellable?
+    private var timer: Timer?
+    private var statusJob: Task<Void, Never>?
+    private var statusAttempted = Date.distantPast
+    private var statusProviders: Set<AgentProvider> = []
+
+    func show() {
+        guard AppFeature.agentUsage.isAvailable else { return }
+        windowVisible = true
+        syncWithPreferences()
+        window.show("AI Usage", size: CGSize(width: 790, height: 654), onClose: { [weak self] in self?.closed() }) {
+            LiveAgentUsageDashboard(model: self)
+        }
+    }
+
+    private func closed() {
+        windowVisible = false
+        syncWithPreferences()
+    }
+
+    func syncWithPreferences() {
+        guard AppFeature.agentUsage.isAvailable else {
+            deactivate()
+            window.close()
+            return
+        }
+        let pin = Pin(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.agentUsagePin) ?? "") ?? .off
+        providers = NotchAgentSupport.providers()
+        let pinned = pin.providers.filter(providers.contains)
+        let showsClaude = (windowVisible && providers.contains(.claude)) || pinned.contains(.claude)
+        if showsClaudeQuotas != showsClaude {
+            showsClaudeQuotas = showsClaude
+            AgentUsageService.shared.dashboardVisibilityChanged(showsClaude)
+        }
+        CodexProfileLimitsService.shared.dashboardVisibilityChanged(windowVisible && providers.contains(.codex))
+        syncMenuItem(with: pinned)
+        if !windowVisible { stopStatusChecks() }
+        if windowVisible || !pinned.isEmpty {
+            refreshIfStale()
+            if timer == nil {
+                let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
+                    guard let self else { return }
+                    self.refreshIfStale()
+                    self.updateMenuItem(providers: self.pinnedProviders)
+                }
+                timer.tolerance = 10
+                RunLoop.main.add(timer, forMode: .common)
+                self.timer = timer
+            }
+        } else {
+            timer?.invalidate()
+            timer = nil
+        }
+    }
+
+    func refresh(_ provider: AgentProvider, profileID: String?) {
+        guard AppFeature.agentUsage.isAvailable, providers.contains(provider) else { return }
+        switch provider {
+        case .codex:
+            if let profileID {
+                CodexProfileLimitsService.shared.refresh(id: profileID, force: true)
+            } else {
+                let service = AgentCodexResetService.shared
+                service.refresh(searchingShell: service.failure == .missing)
+            }
+        case .claude:
+            AgentUsageService.shared.checkClaudeAccount()
+        case .opencode, .copilot, .cursor:
+            break
+        }
+        refreshStatus(force: true)
+    }
+
+    private func refreshIfStale() {
+        if (windowVisible && providers.contains(.codex)) || pinnedProviders.contains(.codex) {
+            AgentCodexResetService.shared.refreshIfStale()
+        }
+        if windowVisible { refreshStatus() }
+    }
+
+    private func stopStatusChecks() {
+        guard let statusJob else { return }
+        statusJob.cancel()
+        self.statusJob = nil
+        statusAttempted = .distantPast
+    }
+
+    private func refreshStatus(force: Bool = false) {
+        guard windowVisible, UserDefaults.standard.bool(forKey: DefaultsKey.agentUsageCheckStatus) else {
+            stopStatusChecks()
+            status = [:]
+            statusAttempted = .distantPast
+            return
+        }
+        let wanted = Set(providers.filter { AgentProviderStatus.page(for: $0) != nil })
+        if statusProviders != wanted {
+            stopStatusChecks()
+            statusProviders = wanted
+            status = status.filter { wanted.contains($0.key) }
+            statusAttempted = .distantPast
+        }
+        guard !wanted.isEmpty, statusJob == nil,
+              force || Date().timeIntervalSince(statusAttempted) >= 300 else { return }
+        statusAttempted = Date()
+        statusJob = Task { @MainActor [weak self] in
+            let results = await withTaskGroup(of: (AgentProvider, AgentProviderStatus?).self) { group in
+                for provider in wanted { group.addTask { (provider, await AgentProviderStatus.read(provider)) } }
+                var readings: [AgentProvider: AgentProviderStatus] = [:]
+                for await (provider, reading) in group { readings[provider] = reading }
+                return readings
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.statusJob = nil
+            // Preserve the last successful status and show when it was checked.
+            self.status.merge(results) { _, new in new }
+        }
+    }
+
+    private func syncMenuItem(with pinnedProviders: [AgentProvider]) {
+        self.pinnedProviders = pinnedProviders
+        if pinnedProviders.isEmpty {
+            removeMenuItem()
+            return
+        }
+        if item == nil {
+            let created = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            created.autosaveName = "BentoAIUsage"
+            created.button?.target = self
+            created.button?.action = #selector(openFromMenu)
+            created.button?.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "AI Usage")
+            created.button?.imagePosition = .imageLeading
+            item = created
+            quotaSubscription = AgentUsageService.shared.$snapshot.receive(on: DispatchQueue.main).sink { [weak self] snapshot in
+                guard let self else { return }
+                self.updateMenuItem(providers: self.pinnedProviders, snapshot: snapshot)
+            }
+        }
+        updateMenuItem(providers: pinnedProviders)
+    }
+
+    private func updateMenuItem(providers: [AgentProvider], snapshot: AgentUsageSnapshot? = nil) {
+        guard let button = item?.button else { return }
+        let snapshot = snapshot ?? AgentUsageService.shared.snapshot
+        let now = Date()
+        let display = NotchAgentSupport.limitDisplay()
+        let readouts = providers.map { provider -> (label: String, tooltip: String) in
+            let limit = NotchAgentSupport.focusedLimit(snapshot.limits[provider], focus: NotchAgentSupport.limitFocus(), now: now)
+            let value = limit.map { AgentFormat.percent(display == .remaining ? $0.remainingFraction : $0.usedFraction) } ?? "—"
+            let suffix = display == .remaining ? "remaining" : "used"
+            return (value, "\(provider.displayName) \(value) \(suffix)")
+        }
+        let title = readouts.map(\.label).joined(separator: " · ")
+        if button.title != title { button.title = title }
+        button.toolTip = readouts.map(\.tooltip).joined(separator: "\n")
+        button.setAccessibilityLabel("AI Usage, " + readouts.map(\.tooltip).joined(separator: ", "))
+    }
+
+    private func deactivate() {
+        windowVisible = false
+        showsClaudeQuotas = false
+        AgentUsageService.shared.dashboardVisibilityChanged(false)
+        CodexProfileLimitsService.shared.dashboardVisibilityChanged(false)
+        pinnedProviders = []
+        removeMenuItem()
+        timer?.invalidate()
+        timer = nil
+        stopStatusChecks()
+        statusAttempted = .distantPast
+        status = [:]
+        providers = []
+    }
+
+    private func removeMenuItem() {
+        quotaSubscription = nil
+        if let item { NSStatusBar.system.removeStatusItem(item) }
+        item = nil
+    }
+
+    @objc private func openFromMenu() { show() }
+}

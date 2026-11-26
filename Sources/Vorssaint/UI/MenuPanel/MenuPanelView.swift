@@ -556,7 +556,7 @@ private enum UtilityPanelItem: String, PanelOrderItem, Identifiable {
     // are migrated once without disturbing the rest of the user's layout.
     case screenshot, quickLauncher, appUpdates, cleaner, homebrew, media, clipboard, windowLayout,
          uninstaller, cleanURL, cleaning, screenOCR, colorPicker, cameraPreview, scratchpad,
-         commandBar, screenRecorder, portManager, fileTools, recall
+         commandBar, screenRecorder, portManager, fileTools, recall, agentUsage
 
     var id: String { rawValue }
 
@@ -584,6 +584,7 @@ private enum UtilityPanelItem: String, PanelOrderItem, Identifiable {
         case .portManager: return .portManager
         case .fileTools: return .fileTools
         case .recall: return .recall
+        case .agentUsage: return .agentUsage
         }
     }
 }
@@ -591,6 +592,7 @@ private enum UtilityPanelItem: String, PanelOrderItem, Identifiable {
 struct UtilitiesSection: View {
     @AppStorage(DefaultsKey.panelShowFileTools) private var showFileTools = true
     @AppStorage(DefaultsKey.panelShowRecall) private var showRecall = true
+    @AppStorage(DefaultsKey.panelShowAgentUsage) private var showAgentUsage = true
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var features = FeatureRuntime.shared
@@ -788,6 +790,7 @@ struct UtilitiesSection: View {
         case .portManager: return showPortManager
         case .fileTools: return showFileTools
         case .recall: return showRecall
+        case .agentUsage: return showAgentUsage
         }
     }
 
@@ -1023,6 +1026,14 @@ struct UtilitiesSection: View {
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                                         CommandBarService.shared.show()
                                     }
+                                })
+        case .agentUsage:
+            UtilityActionButton(title: "AI Usage", caption: "Account quotas and local usage",
+                                systemImage: AppFeature.agentUsage.symbolName,
+                                isEditing: editing, showsDragHandle: true, visibility: $showAgentUsage,
+                                action: {
+                                    appDelegate()?.closePopover()
+                                    AgentUsageDashboard.shared.show()
                                 })
         case .fileTools:
             UtilityActionButton(title: "File Tools", caption: "Convert and archive files",

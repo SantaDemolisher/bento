@@ -9,6 +9,8 @@ enum AgentClaudeServerTests {
         static func limitThreshold() -> Double? { defaultLimitThreshold }
         /// Whether anything but the page's Limits card uses the limits.
         static var used = true
+        static var enabled = true
+        static func isEnabled() -> Bool { enabled }
         static func limitsInUse(pageShown: Bool) -> Bool { used || pageShown }
     }
 
@@ -17,6 +19,7 @@ enum AgentClaudeServerTests {
         var paused = false
         var online = true
         var providers: [AgentProvider] = [.claude]
+        var dashboardVisible = false
         var pageVisible = false
         var claudeAccountRequest: AgentClaudeServer.Request?
         var claudeAccountAttempted = Date.distantPast
@@ -296,7 +299,10 @@ enum AgentClaudeServerTests {
 
     /// The production schedule for Claude Code's checks, run without one.
     private static func checks(_ suite: TestSuite) {
-        defer { NotchAgentSupport.used = true }
+        defer {
+            NotchAgentSupport.used = true
+            NotchAgentSupport.enabled = true
+        }
         let host = Host()
         var now = Date(timeIntervalSince1970: 2_000_000)
         func wait() -> TimeInterval {
@@ -330,6 +336,12 @@ enum AgentClaudeServerTests {
         host.pageVisible = true
         suite.expect(unused && shown && host.claudeLimitsDue(at: now + 86_400, pageShows: false),
                      "Claude Code is not asked while nothing shows or alerts on the limits, and the page's Limits card counts")
+        NotchAgentSupport.enabled = false
+        NotchAgentSupport.used = true
+        suite.expect(!host.claudeLimitsDue(at: now + 86_400, pageShows: false),
+                     "an inactive island cannot cause Claude account requests")
+        host.dashboardVisible = true
+        suite.expect(wait() == 60, "the standalone Claude quota view refreshes without the island")
     }
 
     /// Where people install Claude Code, each in a home of its own, with

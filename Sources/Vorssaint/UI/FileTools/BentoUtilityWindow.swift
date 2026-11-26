@@ -5,8 +5,10 @@ import SwiftUI
 
 final class BentoUtilityWindow {
     private var window: NSWindow?
+    private var closeObserver: NSObjectProtocol?
 
-    func show<Content: View>(_ title: String, size: CGSize, @ViewBuilder content: () -> Content) {
+    func show<Content: View>(_ title: String, size: CGSize, onClose: (() -> Void)? = nil,
+                             @ViewBuilder content: () -> Content) {
         if let window {
             NSApp.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
@@ -22,12 +24,22 @@ final class BentoUtilityWindow {
         window.setContentSize(size)
         window.center()
         self.window = window
+        if let onClose {
+            closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification,
+                                                                    object: window, queue: .main) { _ in
+                onClose()
+            }
+        }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
 
     func close() {
-        window?.close()
+        let closing = window
         window = nil
+        let observer = closeObserver
+        closeObserver = nil
+        closing?.close()
+        if let observer { NotificationCenter.default.removeObserver(observer) }
     }
 }

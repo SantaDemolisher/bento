@@ -385,6 +385,13 @@ enum CommandBarCatalog {
                 afterBeat { BrowserRoutingService.shared.pickClipboardLink() }
             })
         }
+        if AppFeature.agentUsage.isAvailable {
+            entries.append(CommandBarEntry(id: "action.agentUsage", title: "Open AI Usage",
+                                           subtitle: "Agents", keywords: "codex claude quota plan credits provider status",
+                                           icon: .symbol(AppFeature.agentUsage.symbolName)) { _ in
+                afterBeat { AgentUsageDashboard.shared.show() }
+            })
+        }
         if AppFeature.recall.isAvailable {
             entries.append(CommandBarEntry(id: "action.recallSearch", title: "Search Screen History",
                                            subtitle: "Recall", keywords: "recall recorded OCR screenpipe",

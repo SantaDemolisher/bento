@@ -33,11 +33,16 @@ final class FileToolsWindow: ObservableObject {
 
     private let window = BentoUtilityWindow()
     private var job: Task<Void, Never>?
+    private var pendingIntake: [(tab: Tab, urls: [URL])] = []
 
     func show(tab: Tab = .converter, inputs: [URL] = []) {
         guard AppFeature.fileTools.isAvailable else { return }
-        if !busy { self.tab = tab }
-        if !inputs.isEmpty { add(inputs) }
+        if busy {
+            if !inputs.isEmpty { pendingIntake.append((tab, inputs)) }
+        } else {
+            self.tab = tab
+            if !inputs.isEmpty { add(inputs) }
+        }
         window.show("File Tools", size: CGSize(width: 730, height: 530)) { FileToolsView(model: self) }
     }
 
@@ -123,6 +128,7 @@ final class FileToolsWindow: ObservableObject {
 
     func disable() {
         stop()
+        pendingIntake = []
         rows = []
         clearArchives()
         window.close()
@@ -184,7 +190,11 @@ final class FileToolsWindow: ObservableObject {
         busy = true
         archiveError = nil
         job = Task { @MainActor in
-            defer { self.job = nil; self.busy = false }
+            defer {
+                self.job = nil
+                self.busy = false
+                self.drainIntake()
+            }
             do {
                 try await action()
             } catch is CancellationError {
@@ -194,6 +204,28 @@ final class FileToolsWindow: ObservableObject {
             }
         }
     }
+
+    private func drainIntake() {
+        while !busy, !pendingIntake.isEmpty, AppFeature.fileTools.isAvailable {
+            let request = pendingIntake.removeFirst()
+            tab = request.tab
+            if tab == .archives, canExtract { clearArchives() }
+            add(request.urls)
+        }
+    }
+
+    #if VORSSAINT_DEVELOPMENT
+    func prepareSnapshot(rows: [Row]) {
+        tab = .converter
+        self.rows = rows
+    }
+
+    func prepareSnapshot(archive: URL, entries: [FileArchive.Entry]) {
+        tab = .archives
+        archiveInputs = [archive]
+        archiveEntries = entries
+    }
+    #endif
 
     private static func background<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
         let task = Task.detached(priority: .userInitiated, operation: work)

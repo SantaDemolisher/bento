@@ -608,6 +608,7 @@ struct SettingsView: View {
         case .selectionActions: SelectionActionsSettings()
         case .browserRouting: BrowserRoutingSettings()
         case .recall: RecallSettings()
+        case .agentUsage: AgentUsageDashboardSettings()
         case .urlCleaner: URLCleanerSettings()
         case .cleaner: CleanerSettings()
         case .homebrew: HomebrewSettings()

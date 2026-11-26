@@ -4,6 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct BrowserRoutingSettings: View {
+    var previewRules: [BrowserRule]?
     @AppStorage(DefaultsKey.browserRoutingRules) private var storedRules = ""
     @AppStorage(DefaultsKey.browserRoutingFallback) private var fallback = ""
     @AppStorage(DefaultsKey.browserRoutingModifier) private var modifier = BrowserRoutingService.Modifier.option.rawValue
@@ -13,7 +14,7 @@ struct BrowserRoutingSettings: View {
     @State private var requesting = false
     @State private var error: String?
 
-    private var rules: [BrowserRule] { BrowserRules.decode(storedRules) }
+    private var rules: [BrowserRule] { previewRules ?? BrowserRules.decode(storedRules) }
 
     var body: some View {
         Form {

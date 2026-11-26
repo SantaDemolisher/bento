@@ -557,6 +557,8 @@ enum SettingsDirectory {
                                       keywords: ["port", "ports", "listening", "socket", "PID", "kill port"]),
             ]),
             (categories.utilities, [
+                SettingsDirectoryItem(page: .agentUsage, title: "AI Usage", icon: AppFeature.agentUsage.symbolName,
+                                      keywords: ["Codex", "Claude", "quota", "reset", "tokens", "credits", "status"]),
                 SettingsDirectoryItem(page: .recall, title: "Recall", icon: AppFeature.recall.symbolName,
                                       keywords: ["search", "screen history", "timeline", "screenpipe"]),
                 SettingsDirectoryItem(page: .notch,

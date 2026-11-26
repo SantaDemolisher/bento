@@ -7,6 +7,9 @@ import Foundation
 
 /// Every UserDefaults key used by the app, in one place.
 enum DefaultsKey {
+    static let agentUsagePin = "agentUsage.pin"
+    static let agentUsageCheckStatus = "agentUsage.checkStatus"
+    static let panelShowAgentUsage = "panel.showAgentUsage"
     static let fileToolsWatchAirDrop = "fileTools.watchAirDrop"
     static let fileToolsOptimizeClipboard = "fileTools.optimizeClipboard"
     static let fileToolsOptimizeScreenshots = "fileTools.optimizeScreenshots"
@@ -1271,6 +1274,9 @@ enum Defaults {
     static let allowedMonitorAlertCooldowns = [2, 5, 15, 30, 60]
 
     static let registeredDefaults: [String: Any] = [
+        DefaultsKey.agentUsagePin: "off",
+        DefaultsKey.agentUsageCheckStatus: true,
+        DefaultsKey.panelShowAgentUsage: true,
         DefaultsKey.fileToolsWatchAirDrop: false,
         DefaultsKey.fileToolsOptimizeClipboard: false,
         DefaultsKey.fileToolsOptimizeScreenshots: false,

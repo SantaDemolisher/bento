@@ -6,6 +6,8 @@ import SwiftUI
 
 /// The Codex homes that get limits cards of their own on the AI page.
 struct CodexAccountsSettings: View {
+    var standalone = false
+
     @AppStorage(DefaultsKey.notchAgentsCodexProfiles) private var saved = ""
     /// Hiding the Limits card stops the checks, so Check limits greys out with it.
     @AppStorage(DefaultsKey.notchAgentsHiddenCards) private var hiddenCards = ""
@@ -61,7 +63,13 @@ struct CodexAccountsSettings: View {
             Text(profiles.isEmpty ? text.fallback : text.resetsNote)
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        .onAppear { service.synchronize() }
+        .onAppear {
+            if standalone { service.dashboardSettingsVisibilityChanged(true) }
+            else { service.synchronize() }
+        }
+        .onDisappear {
+            if standalone { service.dashboardSettingsVisibilityChanged(false) }
+        }
         .alert(text.chooseFolder, isPresented: $invalidFolder) {
             Button("OK", role: .cancel) {}
         } message: {

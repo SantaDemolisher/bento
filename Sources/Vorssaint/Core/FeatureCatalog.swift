@@ -28,7 +28,7 @@ enum AppFeature: String, CaseIterable {
     // Tools
     case quickLauncher, quickToggles, quitApps, colorPicker, screenOCR, cleaningMode, mediaTools,
          cleaner, uninstaller, homebrew, appUpdates, screenshot, cameraPreview, radialMenu, scratchpad,
-         commandBar, screenRecorder, wallpaper, killProcess, portManager, recall
+         commandBar, screenRecorder, wallpaper, killProcess, portManager, recall, agentUsage
     // Dynamic Island, then its extensions
     case notch, notchCalendar, notchNotifications, notchGestures, notchTimer, notchAccessories, notchLyrics,
          notchQueue, notchLiveEqualizer, notchDownloads, notchAgents, notchWatch, notchMascot
@@ -83,7 +83,7 @@ extension AppFeature {
         // Watch asks when an area is chosen and checks on every reading. The
         // companion uses no permission at all.
         case .screenOCR, .cleaningMode, .screenshot, .commandBar, .screenRecorder, .wallpaper, .notchWatch,
-             .notchMascot, .fileTools, .browserRouting, .recall:
+             .notchMascot, .fileTools, .browserRouting, .recall, .agentUsage:
             return false
         default:
             return true
@@ -115,7 +115,7 @@ extension AppFeature {
             return .energyDisplay
         case .quickLauncher, .quickToggles, .quitApps, .colorPicker, .screenOCR, .cleaningMode, .mediaTools,
              .cleaner, .uninstaller, .homebrew, .appUpdates, .screenshot, .cameraPreview, .radialMenu,
-             .scratchpad, .commandBar, .screenRecorder, .wallpaper, .killProcess, .portManager, .recall:
+             .scratchpad, .commandBar, .screenRecorder, .wallpaper, .killProcess, .portManager, .recall, .agentUsage:
             return .tools
         case .notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories,
              .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads, .notchAgents, .notchWatch,
@@ -163,6 +163,7 @@ extension AppFeature {
         case .selectionActions: return "text.cursor"
         case .browserRouting: return "safari"
         case .recall: return "clock.arrow.circlepath"
+        case .agentUsage: return "gauge.with.dots.needle.50percent"
         case .shelf: return "tray.full"
         case .urlCleaner: return "link"
         case .diskImageInstaller: return "externaldrive.badge.plus"
@@ -300,7 +301,7 @@ extension AppFeature {
              .cleaner, .uninstaller, .homebrew, .appUpdates, .screenshot, .cameraPreview, .scratchpad,
              .commandBar, .screenRecorder, .wallpaper, .killProcess, .portManager,
              .monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork, .monitorDisk, .monitorPower,
-             .connectedDevices, .fanControl, .fileTools, .browserRouting, .recall:
+             .connectedDevices, .fanControl, .fileTools, .browserRouting, .recall, .agentUsage:
             return []
         }
     }
@@ -308,8 +309,8 @@ extension AppFeature {
     /// Turn on the feature's main behavior at install time. Features with
     /// several independent controls start with one useful behavior, except
     /// audio priority, whose output and input controls work together. The
-    /// live equalizer stays off: it asks for system audio recording on the
-    /// first song, so only the user's own switch turns it on.
+    /// live equalizer and selection toolbar stay off until their own switches
+    /// are turned on, because they need contextual permission grants.
     private var initialEnableKeys: [String] {
         switch self {
         case .windowLayout: return [DefaultsKey.windowLayoutShortcutsEnabled]
@@ -397,7 +398,7 @@ extension AppFeature {
              .soundOutputSwitcher, .audioPriority,
              .extraBrightness, .bluetoothSleep, .quickLauncher, .colorPicker, .micMute, .mediaTools,
              .scratchpad, .wallpaper, .monitorGPU, .monitorNetwork, .connectedDevices, .fanControl, .killProcess,
-             .portManager, .browserRouting, .recall,
+             .portManager, .browserRouting, .recall, .agentUsage,
              // Each app gets the ordinary quit request it would from its own menu.
              .quitApps:
             return []
@@ -411,7 +412,7 @@ extension AppFeature {
         switch self {
         case .keepAwake, .brightness, .radialMenu, .quickToggles, .cleaner,
              .uninstaller, .homebrew, .appUpdates, .mixer, .cameraPreview,
-             .micMute, .musicBlock, .notchWatch:
+             .micMute, .musicBlock, .notchWatch, .selectionActions:
             return []
         default:
             return permissions.filter { $0 == .accessibility || $0 == .screenRecording }
@@ -499,7 +500,7 @@ extension AppFeature {
             return true
         case .focusFollowsMouse, .scrollHorizontal, .scrollZoom, .linearScroll, .scrollSpeed, .diskImageInstaller, .audioPriority,
              .wallpaper, .killProcess, .portManager, .fanControl, .notchMascot, .spacesOrder, .quitApps,
-             .fileTools, .selectionActions, .browserRouting, .recall:
+             .fileTools, .selectionActions, .browserRouting, .recall, .agentUsage:
             return false
         }
     }
@@ -576,6 +577,8 @@ extension AppFeature {
                 return AppUpdatesSupport.CheckFrequency
                     .sanitized(stringFor(DefaultsKey.appUpdatesCheckFrequency)) != .off
                     && boolFor(DefaultsKey.appUpdatesNotify)
+            case (.fileTools, .filesAndFolders):
+                return boolFor(DefaultsKey.fileToolsWatchAirDrop) || boolFor(DefaultsKey.fileToolsOptimizeClipboard)
             case (.cleaner, .filesAndFolders):
                 return boolFor(DefaultsKey.whatsAppDownloadsEnabled)
             case (.cleaner, .notifications):
