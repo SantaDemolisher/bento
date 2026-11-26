@@ -243,7 +243,8 @@ final class HomeRoutineService: ObservableObject {
         return await connect(pairing)
     }
 
-    func pairNewBridge(host: String, before deadline: ContinuousClock.Instant) async -> Bool {
+    func pairNewBridge(host: String, before deadline: ContinuousClock.Instant,
+                       onPaired: () -> Void) async -> Bool {
         guard AppFeature.homeRoutines.isAvailable, !shuttingDown, !connecting, routineTask == nil else { return false }
         connecting = true
         defer {
@@ -255,9 +256,10 @@ final class HomeRoutineService: ObservableObject {
                   AppFeature.homeRoutines.isAvailable, !shuttingDown, !Task.isCancelled,
                   .now < deadline else { return false }
             try install(HueBridge(pairing: pairing))
+            onPaired()
             return true
         } catch {
-            reportHue(error)
+            if !Task.isCancelled, !(error is CancellationError) { reportHue(error) }
             return false
         }
     }

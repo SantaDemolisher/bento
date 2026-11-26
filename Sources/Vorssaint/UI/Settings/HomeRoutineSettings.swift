@@ -443,8 +443,11 @@ struct HuePairingFlow: View {
         pairingWindow = window
         attempt = Task { @MainActor in
             while .now < window.deadline, !Task.isCancelled {
-                if await service.pairNewBridge(host: host, before: window.deadline) {
+                let paired = await service.pairNewBridge(host: host, before: window.deadline) {
                     phase = .paired
+                    attempt = nil
+                }
+                if paired {
                     Task { await service.refreshLights() }
                     return
                 }
@@ -455,6 +458,7 @@ struct HuePairingFlow: View {
     }
 
     private func cancel() {
+        guard phase != .paired else { return }
         attempt?.cancel()
         finish()
     }
