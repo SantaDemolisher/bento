@@ -31,11 +31,12 @@ struct LauncherSettingsSections: View {
                 Picker(text.settingsModel, selection: $anthropicModel) {
                     ForEach(LauncherAIWire.anthropicModels, id: \.self) { Text($0).tag($0) }
                 }
+                // Bento: final — two numbered steps, or a green tick once saved.
                 if hasKey {
-                    HStack {
-                        Label(text.settingsAPIKeySaved, systemImage: "key.fill")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        PanelIconChip(symbol: "key.fill", tint: .green, size: 26, filled: true)
+                        Text(text.settingsAPIKeySaved)
+                            .font(.system(size: 12, weight: .medium))
                         Spacer()
                         Button(text.settingsAPIKeyRemove) {
                             LauncherKeychain.setAnthropicKey(nil)
@@ -44,14 +45,35 @@ struct LauncherSettingsSections: View {
                         .controlSize(.small)
                     }
                 } else {
-                    HStack {
-                        SecureField(text.settingsAPIKey, text: $keyDraft)
-                            .textFieldStyle(.roundedBorder)
-                        Button(FeatureStrings.snippets(l10n.language).saveButton) {
-                            hasKey = LauncherKeychain.setAnthropicKey(keyDraft) && !keyDraft.isEmpty
-                            keyDraft = ""
+                    HStack(alignment: .top, spacing: 10) {
+                        SetupStepNumber(number: 1, tint: .orange, done: !keyDraft.isEmpty)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Create a key in the Anthropic Console").fontWeight(.medium)
+                            Link(destination: URL(string: "https://console.anthropic.com/settings/keys")!) {
+                                Label("Open the Console", systemImage: "arrow.up.right.square")
+                                    .font(.callout)
+                            }
                         }
-                        .disabled(keyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                    HStack(alignment: .top, spacing: 10) {
+                        SetupStepNumber(number: 2, tint: .orange, done: false)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Paste it here").fontWeight(.medium)
+                            HStack {
+                                SecureField(text.settingsAPIKey, text: $keyDraft)
+                                    .textFieldStyle(.roundedBorder)
+                                Button(FeatureStrings.snippets(l10n.language).saveButton) {
+                                    hasKey = LauncherKeychain.setAnthropicKey(keyDraft) && !keyDraft.isEmpty
+                                    keyDraft = ""
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(.orange)
+                                .disabled(keyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                            }
+                            Text("It stays in your Keychain and is only sent to Anthropic.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             } else {
@@ -92,10 +114,23 @@ struct LauncherSettingsSections: View {
         }
 
         Section {
-            ForEach(scriptFolders, id: \.self) { folder in
-                HStack {
-                    Image(systemName: "folder")
+            // Bento: final — tinted folder rows, and a clear first step when
+            // there are none yet.
+            if scriptFolders.isEmpty {
+                HStack(spacing: 10) {
+                    PanelIconChip(symbol: "folder.badge.plus", tint: PanelPalette.slate, size: 28)
+                    Text("Pick a folder of scripts and each one becomes a launcher command.")
+                        .font(.callout)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Button { addScriptFolder() } label: { Label(text.settingsAddFolder, systemImage: "plus") }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+            ForEach(scriptFolders, id: \.self) { folder in
+                HStack(spacing: 10) {
+                    PanelIconChip(symbol: "folder.fill", tint: PanelPalette.slate, size: 24)
                     Text(folder)
                         .font(.system(size: 12))
                         .lineLimit(1)
@@ -108,7 +143,9 @@ struct LauncherSettingsSections: View {
                     .controlSize(.mini)
                 }
             }
-            Button(text.settingsAddFolder) { addScriptFolder() }
+            if !scriptFolders.isEmpty {
+                Button { addScriptFolder() } label: { Label(text.settingsAddFolder, systemImage: "plus") }
+            }
             Text(text.settingsScriptFoldersNote)
                 .font(.caption)
                 .foregroundStyle(.secondary)
