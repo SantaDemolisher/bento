@@ -6,27 +6,37 @@ import Charts
 import SwiftUI
 
 struct WiFiSection: View {
-    @ObservedObject private var wifi = WiFiPanelService.shared
-    @StateObject private var diagnostics = WiFiDiagnostics()
-    @State private var showDiagnostics = false
+    @ObservedObject private var wifi: WiFiPanelService
+    private let interactive: Bool
+    @StateObject private var diagnostics: WiFiDiagnostics
+    @State private var showDiagnostics: Bool
     @State private var networkToJoin: WiFiNearbyNetwork?
     @State private var password = ""
 
-    var collapsible = true
+    let collapsible: Bool
+
+    init(collapsible: Bool = true, wifi: WiFiPanelService = .shared, interactive: Bool = true,
+         diagnostics: WiFiDiagnostics? = nil, showDiagnostics: Bool = false) {
+        self.collapsible = collapsible
+        self.wifi = wifi
+        self.interactive = interactive
+        _diagnostics = StateObject(wrappedValue: diagnostics ?? WiFiDiagnostics())
+        _showDiagnostics = State(initialValue: showDiagnostics)
+    }
 
     var body: some View {
         PanelSection(.wifi, title: "Wi-Fi", collapsible: collapsible) {
             VStack(alignment: .leading, spacing: 12) {
                 connectionCard
                 if let link = wifi.link, link.powered {
-                    if link.signal != nil || !link.addresses.isEmpty { linkCard(link) }
+                    if link.signal != nil || link.channel != nil || !link.addresses.isEmpty { linkCard(link) }
                     nearbyCard
                     toolsCard(link)
                 }
             }
-            .onAppear(perform: wifi.begin)
+            .onAppear { if interactive { wifi.begin() } }
             .onDisappear {
-                wifi.end()
+                if interactive { wifi.end() }
                 diagnostics.reset()
             }
             .onChange(of: wifi.link?.networkID) { _, _ in diagnostics.reset() }
@@ -103,17 +113,20 @@ struct WiFiSection: View {
     }
 
     private var signalChart: some View {
-        Chart(Array(wifi.history.enumerated()), id: \.offset) { index, sample in
-            LineMark(x: .value("Sample", index), y: .value("dBm", sample.rssi), series: .value("Reading", "RSSI"))
+        let first = 60 - wifi.history.count
+        return Chart(Array(wifi.history.enumerated()), id: \.offset) { index, sample in
+            LineMark(x: .value("Sample", first + index), y: .value("dBm", sample.rssi), series: .value("Reading", "RSSI"))
                 .foregroundStyle(Color.accentColor)
-            LineMark(x: .value("Sample", index), y: .value("dBm", sample.noise), series: .value("Reading", "Noise"))
+            LineMark(x: .value("Sample", first + index), y: .value("dBm", sample.noise), series: .value("Reading", "Noise"))
                 .foregroundStyle(Color.secondary.opacity(0.65))
-            LineMark(x: .value("Sample", index), y: .value("dB", sample.snr), series: .value("Reading", "SNR"))
+            LineMark(x: .value("Sample", first + index), y: .value("dB", sample.snr), series: .value("Reading", "SNR"))
                 .foregroundStyle(Color.green)
         }
+        .chartXScale(domain: 0...59)
+        .chartYScale(domain: -110...65)
         .chartXAxis(.hidden)
         .chartYAxis {
-            AxisMarks(values: .automatic(desiredCount: 3)) { _ in
+            AxisMarks(values: [-100, -50, 0, 50]) { _ in
                 AxisGridLine()
                 AxisValueLabel()
             }
@@ -139,7 +152,7 @@ struct WiFiSection: View {
         if let value {
             GridRow(alignment: .firstTextBaseline) {
                 Text(label).foregroundStyle(.secondary)
-                Text(value).textSelection(.enabled)
+                Text(value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
             .font(.system(size: 11))
         }
@@ -161,8 +174,9 @@ struct WiFiSection: View {
             if !wifi.canSeeNames {
                 Text("Allow Location access to see network names and join nearby Wi-Fi.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button("Location Settings…") {
-                    openSettings("PrivacySecurity.extension?Privacy_LocationServices")
+                    openSettings("settings.PrivacySecurity.extension?Privacy_LocationServices")
                 }
             } else if let error = wifi.scanError {
                 Text(error).font(.caption).foregroundStyle(.orange)
@@ -192,9 +206,12 @@ struct WiFiSection: View {
                     switch network.security {
                     case .open: wifi.join(network)
                     case .personal:
-                        password = ""
-                        networkToJoin = network
-                    case .system: openSettings("Wi-Fi-Settings.extension")
+                        if network.remembered {
+                            wifi.join(network) { requestPassword(for: network) }
+                        } else {
+                            requestPassword(for: network)
+                        }
+                    case .system: openSettings("wifi-settings-extension")
                     }
                 }
                 .disabled(wifi.changing || wifi.scanning)
@@ -205,7 +222,12 @@ struct WiFiSection: View {
         .padding(.vertical, 2)
     }
 
-    private func passwordForm(_ network: WiFiNearbyNetwork) -> some View {
+    private func requestPassword(for network: WiFiNearbyNetwork) {
+        password = ""
+        networkToJoin = network
+    }
+
+    func passwordForm(_ network: WiFiNearbyNetwork) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Join \(network.name)").font(.headline)
             SecureField("Wi-Fi password", text: $password)
@@ -214,11 +236,12 @@ struct WiFiSection: View {
                 Button("Cancel") { networkToJoin = nil; password = "" }
                     .keyboardShortcut(.cancelAction)
                 Button("Join") {
-                    wifi.join(network, password: password.isEmpty ? nil : password)
+                    wifi.join(network, password: password)
                     networkToJoin = nil
                     password = ""
                 }
                 .keyboardShortcut(.defaultAction)
+                .disabled(password.isEmpty)
             }
         }
         .onDisappear { password = "" }
@@ -234,6 +257,7 @@ struct WiFiSection: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Check your router, DNS, internet and network sign-in. Internet checks use the Mac’s active route.")
                         .font(.system(size: 11)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     ForEach(diagnostics.checks) { check in
                         HStack {
                             Image(systemName: check.passed == true ? "checkmark.circle"
@@ -241,7 +265,8 @@ struct WiFiSection: View {
                                 .foregroundStyle(check.passed == true ? Color.green : .secondary)
                             Text(check.id)
                             Spacer()
-                            Text(check.result).foregroundStyle(.secondary).lineLimit(1)
+                            Text(check.result).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         .font(.system(size: 11))
                         .accessibilityElement(children: .combine)

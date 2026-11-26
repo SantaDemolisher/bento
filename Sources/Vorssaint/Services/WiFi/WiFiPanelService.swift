@@ -36,6 +36,7 @@ struct WiFiNearbyNetwork: Identifiable, Equatable {
     let name: String
     let rssi: Int
     let security: Security
+    var remembered = false
 }
 
 final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDelegate {
@@ -46,7 +47,6 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published private(set) var history: [WiFiLink.Signal] = []
     @Published private(set) var networks: [WiFiNearbyNetwork] = []
     @Published private(set) var scanning = false
-    @Published private(set) var hasScanned = false
     @Published private(set) var changing = false
     @Published private(set) var scanError: String?
     @Published private(set) var actionError: String?
@@ -58,6 +58,9 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
     private var location: CLLocationManager?
     private var requestedLocation = false
     private var sampling = false
+    private var refreshAfterSample = false
+    private var attemptedScan = false
+    private var lastScanAt = Date.distantPast
     private var viewers = 0
     private var timer: AnyCancellable?
 
@@ -74,6 +77,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
             requestedLocation = true
             manager.requestWhenInUseAuthorization()
         }
+        attemptedScan = Date().timeIntervalSince(lastScanAt) < 30
         refresh()
         timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect().sink { [weak self] _ in
             self?.refresh()
@@ -97,20 +101,27 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
             link?.ssid = nil
             link?.bssid = nil
             networks = []
-            hasScanned = false
+            attemptedScan = false
+            lastScanAt = .distantPast
             scanError = nil
             radioQueue.async { self.discovered.removeAll() }
         }
     }
 
-    func refresh() {
-        guard !sampling else { return }
+    func refresh(afterPendingSample: Bool = false) {
+        if sampling {
+            if afterPendingSample { refreshAfterSample = true }
+            return
+        }
         sampling = true
         let names = canSeeNames
         sampleQueue.async {
             let current = Self.readLink(names: names)
             DispatchQueue.main.async {
                 self.sampling = false
+                let repeatSample = self.refreshAfterSample
+                self.refreshAfterSample = false
+                defer { if repeatSample { self.refresh() } }
                 guard names == self.canSeeNames else {
                     if self.viewers > 0 { self.refresh() }
                     return
@@ -123,8 +134,11 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
                 }
                 if self.link != current { self.link = current }
                 if !current.powered, !self.networks.isEmpty { self.networks = [] }
-                if !current.powered { self.hasScanned = false }
-                if self.viewers > 0, current.powered, names, !self.hasScanned, self.scanError == nil {
+                if !current.powered {
+                    self.attemptedScan = false
+                    self.lastScanAt = .distantPast
+                }
+                if self.viewers > 0, current.powered, names, !self.attemptedScan {
                     self.scan()
                 }
             }
@@ -134,11 +148,14 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
     func scan() {
         guard canSeeNames, link?.powered == true, !scanning, !changing else { return }
         scanning = true
+        attemptedScan = true
         scanError = nil
         radioQueue.async {
             let result = Result { () -> [WiFiNearbyNetwork] in
                 let interface = try Self.interface()
                 let found = try interface.scanForNetworks(withSSID: nil)
+                let profiles = interface.configuration()?.networkProfiles.array as? [CWNetworkProfile] ?? []
+                let remembered = Set(profiles.compactMap(\.ssidData))
                 var mapped: [String: CWNetwork] = [:]
                 var rows: [WiFiNearbyNetwork] = []
                 for network in found.sorted(by: { $0.rssiValue > $1.rssiValue }) {
@@ -146,7 +163,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
                     let security: WiFiNearbyNetwork.Security
                     if network.supportsSecurity(.none) {
                         security = .open
-                    } else if [.wpaPersonal, .wpa2Personal, .wpa3Personal, .wpa3Transition, .personal]
+                    } else if [CWSecurity.WEP, .wpaPersonal, .wpa2Personal, .wpa3Personal, .wpa3Transition, .personal]
                         .contains(where: network.supportsSecurity) {
                         security = .personal
                     } else {
@@ -156,7 +173,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
                     guard mapped[key] == nil else { continue }
                     mapped[key] = network
                     rows.append(WiFiNearbyNetwork(id: key, name: name, rssi: network.rssiValue,
-                                                 security: security))
+                                                 security: security, remembered: remembered.contains(ssid)))
                 }
                 self.discovered = mapped
                 return rows
@@ -167,7 +184,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
                 switch result {
                 case .success(let rows):
                     self.networks = rows
-                    self.hasScanned = true
+                    self.lastScanAt = Date()
                 case .failure(let error): self.scanError = error.localizedDescription
                 }
             }
@@ -178,15 +195,38 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
         perform { try $0.setPower(enabled) }
     }
 
-    func join(_ network: WiFiNearbyNetwork, password: String? = nil) {
-        guard canSeeNames else { return }
-        perform { interface in
+    func join(_ network: WiFiNearbyNetwork, password: String? = nil, promptForPassword: (() -> Void)? = nil) {
+        guard canSeeNames, link?.powered == true else { return }
+        perform(onError: { error in
+            if let promptForPassword, case WiFiError.passwordRequired = error {
+                promptForPassword()
+                return true
+            }
+            return false
+        }) { interface in
             guard let accessPoint = self.discovered[network.id] else { throw WiFiError.networkUnavailable }
-            try interface.associate(to: accessPoint, password: password)
+            var credential = password
+            if credential == nil, network.security == .personal {
+                guard network.remembered, let ssid = accessPoint.ssidData else { throw WiFiError.passwordRequired }
+                // Read a remembered credential only as part of an explicit
+                // join request. The system keychain owns its access prompt.
+                var saved: NSString?
+                guard CWKeychainFindWiFiPassword(.user, ssid, &saved) == noErr, let saved else {
+                    throw WiFiError.passwordRequired
+                }
+                credential = saved as String
+            }
+            do {
+                try interface.associate(to: accessPoint, password: credential)
+            } catch {
+                if password == nil, network.security == .personal { throw WiFiError.passwordRequired }
+                throw error
+            }
         }
     }
 
-    private func perform(_ action: @escaping (CWInterface) throws -> Void) {
+    private func perform(onError: ((Error) -> Bool)? = nil,
+                         _ action: @escaping (CWInterface) throws -> Void) {
         guard !changing, !scanning else { return }
         changing = true
         actionError = nil
@@ -194,19 +234,22 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
             let result = Result { try action(Self.interface()) }
             DispatchQueue.main.async {
                 self.changing = false
-                if case .failure(let error) = result { self.actionError = error.localizedDescription }
-                self.refresh()
+                if case .failure(let error) = result, onError?(error) != true {
+                    self.actionError = error.localizedDescription
+                }
+                self.refresh(afterPendingSample: true)
             }
         }
     }
 
     private enum WiFiError: LocalizedError {
-        case noInterface, networkUnavailable
+        case noInterface, networkUnavailable, passwordRequired
 
         var errorDescription: String? {
             switch self {
             case .noInterface: return "No Wi-Fi interface is available."
             case .networkUnavailable: return "This network is no longer in the scan results."
+            case .passwordRequired: return "This network requires a password."
             }
         }
     }
@@ -254,19 +297,68 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
         let rate = interface.transmitRate()
         if rate.isFinite, rate > 0, rate < Double(Int32.max) { link.rate = Int(rate.rounded()) }
         link.addresses = NetworkAddressService.interfaceAddresses(named: name)
-        if let store = SCDynamicStoreCreate(nil, "Bento Wi-Fi" as CFString, nil, nil) {
-            for family in ["IPv4", "IPv6"] {
-                let global = SCDynamicStoreCopyValue(store, "State:/Network/Global/\(family)" as CFString)
-                guard let values = global as? [String: Any],
-                      values["PrimaryInterface"] as? String == name,
-                      let service = values["PrimaryService"] as? String else { continue }
-                if link.router == nil { link.router = values["Router"] as? String }
-                if let dns = SCDynamicStoreCopyValue(store, "State:/Network/Service/\(service)/DNS" as CFString)
-                    as? [String: Any], let servers = dns["ServerAddresses"] as? [String] {
-                    link.dns = (link.dns + servers.filter { !link.dns.contains($0) })
-                }
-            }
-        }
+        if !link.addresses.isEmpty { readNetworkConfiguration(interface: name, into: &link) }
         return link
     }
+
+    private static func readNetworkConfiguration(interface: String, into link: inout WiFiLink) {
+        guard let store = SCDynamicStoreCreate(nil, "Bento Wi-Fi" as CFString, nil, nil) else { return }
+        func values(_ key: String) -> [String: Any] {
+            SCDynamicStoreCopyValue(store, key as CFString) as? [String: Any] ?? [:]
+        }
+
+        var serviceIDs: [String] = []
+        for family in ["IPv4", "IPv6"] {
+            let global = values("State:/Network/Global/\(family)")
+            guard global["PrimaryInterface"] as? String == interface,
+                  let service = global["PrimaryService"] as? String else { continue }
+            if link.router == nil { link.router = global["Router"] as? String }
+            if !serviceIDs.contains(service) { serviceIDs.append(service) }
+        }
+        if serviceIDs.isEmpty {
+            let pattern = "Setup:/Network/Service/[^/]+/Interface" as CFString
+            for key in SCDynamicStoreCopyKeyList(store, pattern) as? [String] ?? [] {
+                guard values(key)["DeviceName"] as? String == interface,
+                      let service = key.split(separator: "/").dropLast().last else { continue }
+                serviceIDs.append(String(service))
+            }
+        }
+        for service in serviceIDs {
+            let root = "State:/Network/Service/\(service)"
+            if link.router == nil {
+                link.router = values(root + "/IPv4")["Router"] as? String ?? values(root + "/IPv6")["Router"] as? String
+            }
+            for resolver in values(root + "/DNS")["ServerAddresses"] as? [String] ?? []
+                where !link.dns.contains(resolver) {
+                link.dns.append(resolver)
+            }
+        }
+    }
 }
+
+#if VORSSAINT_DEVELOPMENT
+extension WiFiPanelService {
+    static func snapshot(authorized: Bool) -> WiFiPanelService {
+        let service = WiFiPanelService()
+        service.authorization = authorized ? .authorizedAlways : .denied
+        service.link = WiFiLink(interface: "en0", powered: true,
+            ssid: authorized ? "Studio Wi-Fi" : nil,
+            bssid: authorized ? "02:00:00:00:00:01" : nil,
+            signal: .init(rssi: -52, noise: -94), channel: "149 · 5 GHz",
+            phy: "Wi-Fi 6 (802.11ax)", rate: 960, addresses: ["192.168.1.23", "fd00::23"],
+            router: "192.168.1.1", dns: ["192.168.1.1"])
+        service.history = (0..<60).map { step in
+            let variation = Int(7 * sin(Double(step) * 0.16) + 2 * cos(Double(step) * 0.76))
+            return .init(rssi: -54 + variation, noise: -94 + step % 3)
+        }
+        if authorized {
+            service.networks = [
+                WiFiNearbyNetwork(id: "studio", name: "Studio Wi-Fi", rssi: -52, security: .personal),
+                WiFiNearbyNetwork(id: "guest", name: "Studio Guest", rssi: -63, security: .open),
+                WiFiNearbyNetwork(id: "office", name: "Office Wi-Fi", rssi: -76, security: .system),
+            ]
+        }
+        return service
+    }
+}
+#endif

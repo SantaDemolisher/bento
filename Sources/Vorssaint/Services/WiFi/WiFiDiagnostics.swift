@@ -21,7 +21,7 @@ final class WiFiDiagnostics: ObservableObject {
         checks = []
         running = true
         let probes: [(BoundedProcessCancellation) -> Check] = [
-            { Self.ping("Router", address: link.router, missing: "No Wi-Fi default route", cancellation: $0) },
+            { Self.ping("Router", address: Self.scopedRouter(link), missing: "No Wi-Fi router found", cancellation: $0) },
             { Self.ping("Internet", address: "1.1.1.1", missing: "", cancellation: $0) },
             { Self.dns(server: link.dns.first, cancellation: $0) },
             { Self.portal(cancellation: $0) },
@@ -53,6 +53,26 @@ final class WiFiDiagnostics: ObservableObject {
         cancellations = []
         running = false
         checks = []
+    }
+
+#if VORSSAINT_DEVELOPMENT
+    static func snapshot() -> WiFiDiagnostics {
+        let diagnostics = WiFiDiagnostics()
+        diagnostics.checks = [
+            .init(id: "Router", result: "1.73 ms · 192.168.1.1", passed: true),
+            .init(id: "Internet", result: "12.41 ms · 1.1.1.1", passed: true),
+            .init(id: "DNS", result: "8 ms · 192.168.1.1", passed: true),
+            .init(id: "Captive portal", result: "No sign-in required", passed: true),
+        ]
+        return diagnostics
+    }
+#endif
+
+    private static func scopedRouter(_ link: WiFiLink) -> String? {
+        guard let router = link.router else { return nil }
+        guard router.lowercased().hasPrefix("fe80:"), !router.contains("%"),
+              let interface = link.interface else { return router }
+        return router + "%" + interface
     }
 
     private static func ping(_ title: String, address: String?, missing: String,
