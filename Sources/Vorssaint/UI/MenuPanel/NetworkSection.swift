@@ -20,15 +20,10 @@ struct NetworkSection: View {
     @AppStorage(DefaultsKey.panelNetworkOrder) private var networkOrderRaw = ""
     @AppStorage(DefaultsKey.networkSpeedUnit) private var speedUnit = NetworkSpeedUnit.bytes
     @State private var draggingBlock: Block?
-    @State private var appRows: [ProcessUsage] = []
-    @State private var appRowsLoading = false
+    @State private var appRows: [ProcessUsage]?
     @State private var lastAppRefresh = Date.distantPast
     @State private var appRefreshSerial = 0
     @State private var networkMonitoringActive = false
-    /// Bento: final — when the per-app list started measuring; after a few
-    /// seconds without rows it says so instead of "Measuring…" forever.
-    @State private var appsMeasuringSince = Date()
-    private let appsMeasuringLimit: TimeInterval = 6
     private let appLimit = 6
 
     var body: some View {
@@ -55,7 +50,6 @@ struct NetworkSection: View {
             .panelCard()
         }
         .onAppear {
-            appsMeasuringSince = Date()
             if netApps {
                 startNetworkMonitoringIfNeeded()
             }
@@ -66,20 +60,17 @@ struct NetworkSection: View {
         }
         .onChange(of: netApps) { _, visible in
             if visible {
-                appsMeasuringSince = Date()
                 startNetworkMonitoringIfNeeded()
                 refreshAppRows(force: true, delay: 0.2)
             } else {
                 appRefreshSerial &+= 1
-                appRows = []
-                appRowsLoading = false
+                appRows = nil
                 stopNetworkMonitoringIfNeeded()
             }
         }
         .onDisappear {
             appRefreshSerial &+= 1
-            appRows = []
-            appRowsLoading = false
+            appRows = nil
             stopNetworkMonitoringIfNeeded()
         }
         // Bento: livefix — the speed, graph and totals sample while shown.
@@ -157,29 +148,27 @@ struct NetworkSection: View {
                         PanelInlineHideButton(isVisible: $netApps)
                     }
                 }
-                if appRows.isEmpty {
-                    let measuring = appRowsLoading
-                        && Date().timeIntervalSince(appsMeasuringSince) < appsMeasuringLimit
+                if let appRows, !appRows.isEmpty {
+                    ForEach(appRows) { row in
+                        ProcessUsageRow(row: row,
+                                        value: networkValue(row),
+                                        iconSize: 14)
+                    }
+                } else {
                     HStack(spacing: 6) {
-                        if measuring {
+                        if appRows == nil {
                             ProgressView().controlSize(.mini)
                         } else {
                             Image(systemName: "checkmark.circle")
                                 .font(.system(size: 10.5, weight: .semibold))
                                 .foregroundStyle(PanelSectionID.network.accent)
                         }
-                        Text(measuring ? l10n.s.breakdownMeasuring : l10n.s.networkAppsIdle)
+                        Text(appRows == nil ? l10n.s.breakdownMeasuring : l10n.s.networkAppsIdle)
                             .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
                     }
                     .frame(minHeight: 16)
                     .transition(.opacity)
-                } else {
-                    ForEach(appRows) { row in
-                        ProcessUsageRow(row: row,
-                                        value: networkValue(row),
-                                        iconSize: 14)
-                    }
                 }
             }
         }
@@ -336,13 +325,7 @@ struct NetworkSection: View {
     private func refreshAppRows(force: Bool, delay: TimeInterval = 0) {
         guard netApps else { return }
         if force {
-            if let cached = ProcessUsageService.shared.cachedTop(.network, limit: appLimit) {
-                appRows = cached
-                appRowsLoading = false
-            } else {
-                appRows = []
-                appRowsLoading = true
-            }
+            appRows = ProcessUsageService.shared.cachedTop(.network, limit: appLimit)
         }
         guard force || Date().timeIntervalSince(lastAppRefresh) > 2 else { return }
         lastAppRefresh = Date()
@@ -351,17 +334,13 @@ struct NetworkSection: View {
         let serial = appRefreshSerial
         let run = {
             guard self.appRefreshSerial == serial, self.netApps else { return }
-            self.appRowsLoading = self.appRows.isEmpty
             DispatchQueue.global(qos: .utility).async {
-                let rows = ProcessUsageService.shared.top(.network, limit: appLimit)
-                let isWarmingUp = ProcessUsageService.shared.networkMonitoringIsWarmingUp
+                let rows = ProcessUsageService.shared.topNetworkSample(limit: appLimit)
                 DispatchQueue.main.async {
                     guard self.appRefreshSerial == serial, self.netApps else { return }
-                    self.appRowsLoading = rows.isEmpty && isWarmingUp
-                    if !rows.isEmpty || self.appRows.isEmpty {
+                    if let rows {
                         self.appRows = rows
-                    }
-                    if rows.isEmpty && isWarmingUp {
+                    } else {
                         self.refreshAppRows(force: true, delay: 1.0)
                     }
                 }

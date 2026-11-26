@@ -13,7 +13,7 @@ struct NetworkProcessSample: Equatable {
 
 enum NetworkProcessSupport {
     static let nettopArguments = [
-        "-P", "-d", "-x",
+        "-n", "-P", "-d", "-x",
         "-J", "bytes_in,bytes_out",
         "-L", "1",
         "-s", "1",
@@ -26,8 +26,8 @@ enum NetworkProcessSupport {
         "-s", "1",
     ]
 
-    static func currentActivitySamples(timeout: TimeInterval = 5.5) -> [NetworkProcessSample] {
-        currentActivitySamples(arguments: nettopArguments, timeout: timeout) ?? []
+    static func currentActivitySamples(timeout: TimeInterval = 5.5) -> [NetworkProcessSample]? {
+        currentActivitySamples(arguments: nettopArguments, timeout: timeout)
     }
 
     /// Uses socket-flow counters instead of interface counters. This stays idle
@@ -132,15 +132,11 @@ struct NetworkProcessDeltaTracker {
         self.maxGap = maxGap
     }
 
-    /// Whether the next `rates(from:now:)` call can produce deltas, or will
-    /// only prime the baseline and return nothing.
-    func hasBaseline(now: TimeInterval) -> Bool {
-        guard let previousAt else { return false }
-        return now > previousAt && now - previousAt <= maxGap
-    }
-
-    mutating func rates(from samples: [NetworkProcessSample],
-                        now: TimeInterval) -> [NetworkProcessSample] {
+    /// Nil indicates that no rate was measured. An empty result means the
+    /// two snapshots showed no traffic from a process seen in both.
+    mutating func rates(from samples: [NetworkProcessSample]?,
+                        now: TimeInterval) -> [NetworkProcessSample]? {
+        guard let samples else { return nil }
         defer {
             previousAt = now
             previousByPID = Dictionary(uniqueKeysWithValues: samples.map { ($0.pid, $0) })
@@ -149,7 +145,7 @@ struct NetworkProcessDeltaTracker {
         guard let previousAt,
               now > previousAt,
               now - previousAt <= maxGap
-        else { return [] }
+        else { return nil }
 
         let elapsed = now - previousAt
         return samples.compactMap { sample in
