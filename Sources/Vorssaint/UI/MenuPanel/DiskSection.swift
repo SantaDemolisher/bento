@@ -17,7 +17,7 @@ struct DiskSection: View {
     @AppStorage(DefaultsKey.monitorDiskProtection) private var diskProtection = true
     @AppStorage(DefaultsKey.monitorDiskTools) private var diskTools = true
     @AppStorage(DefaultsKey.panelDiskOrder) private var diskOrderRaw = ""
-    @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius.rawValue
+    @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.localeDefault().rawValue
     @State private var draggingBlock: Block?
     @State private var selectedDiskID: String?
 
@@ -504,7 +504,7 @@ struct DiskSection: View {
     }
 
     private var displayTemperatureUnit: TemperatureUnit {
-        TemperatureUnit(rawValue: temperatureUnit) ?? .celsius
+        TemperatureUnit(rawValue: temperatureUnit) ?? .localeDefault()
     }
 }
 

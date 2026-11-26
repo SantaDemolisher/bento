@@ -1814,7 +1814,7 @@ enum Defaults {
         // The panel shows every monitoring block by default; users hide what
         // they don't want.
         DefaultsKey.monitorInterval: 2,
-        DefaultsKey.temperatureUnit: TemperatureUnit.celsius.rawValue,
+        DefaultsKey.temperatureUnit: TemperatureUnit.localeDefault().rawValue,
         DefaultsKey.menuBarCPUTemperature: false,
         DefaultsKey.menuBarGPUTemperature: false,
         DefaultsKey.menuBarBatteryTemperature: false,
@@ -2190,7 +2190,7 @@ enum Defaults {
         DefaultsKey.menuBarRevealShortcut: GlobalShortcut.menuBarRevealDefault.storageValue,
         DefaultsKey.menuBarRevealShortcutEnabled: false,
         DefaultsKey.menuBarClockEnabled: false,
-        DefaultsKey.menuBarClockFormat: "EEE d MMM  H:mm",
+        DefaultsKey.menuBarClockFormat: ClockCalendarSupport.defaultPattern,
         DefaultsKey.menuBarClockShowsWeather: true,
         DefaultsKey.todayShowsWeekNumbers: true,
         DefaultsKey.todayISOWeekNumbers: true,

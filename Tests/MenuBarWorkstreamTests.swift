@@ -164,6 +164,18 @@ enum MenuBarWorkstreamTests {
         calendar.locale = Locale(identifier: "en_US")
 
         suite.expect(C.sanitizedPattern("  ") == C.defaultPattern, "empty pattern falls back")
+        let us = Locale(identifier: "en_US"), gb = Locale(identifier: "en_GB")
+        // ICU puts a narrow no-break space before "a"; compare the letters.
+        let usTime = C.localePattern("jmm", locale: us).replacingOccurrences(of: "\u{202F}", with: " ")
+        suite.expect(usTime == "h:mm a", "the US clock is 12-hour: \(usTime)")
+        suite.expect(C.localePattern("jmm", locale: gb) == "HH:mm", "the UK clock is 24-hour")
+        suite.expect(C.presets(locale: us).first?.pattern.contains("h:mm") == true,
+                     "the first clock preset follows the region")
+        suite.expect(!C.localePattern("EEEMMMdjmm", locale: us).contains(","), "menu bar clocks drop commas")
+        for locale in [us, gb, Locale(identifier: "de_DE"), Locale(identifier: "ja_JP")] {
+            let patterns = C.presets(locale: locale).map(\.pattern)
+            suite.expect(Set(patterns).count == patterns.count, "clock presets are unique in \(locale.identifier)")
+        }
         suite.expect(C.sanitizedPattern(String(repeating: "H", count: 200)).count == C.maxPatternLength, "patterns are bounded")
         suite.expect(C.showsSeconds("H:mm:ss"), "seconds detected")
         suite.expect(!C.showsSeconds("'seconds' H:mm"), "quoted literals do not count as seconds")

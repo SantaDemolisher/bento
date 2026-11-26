@@ -186,7 +186,7 @@ final class MonitorAlertService {
     }
 
     private static func formattedTemperature(_ celsius: Double, defaults: UserDefaults) -> String {
-        let unit = TemperatureUnit(rawValue: defaults.string(forKey: DefaultsKey.temperatureUnit) ?? "") ?? .celsius
+        let unit = TemperatureUnit(rawValue: defaults.string(forKey: DefaultsKey.temperatureUnit) ?? "") ?? .localeDefault()
         return MetricFormat.temperature(celsius, unit: unit)
     }
 

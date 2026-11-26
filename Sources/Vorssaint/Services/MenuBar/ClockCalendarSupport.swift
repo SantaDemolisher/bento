@@ -14,19 +14,44 @@ enum ClockCalendarSupport {
         let pattern: String
     }
 
-    /// Patterns use `DateFormatter` syntax (Unicode TR35).
-    static let presets: [FormatPreset] = [
-        FormatPreset(id: "dayTime", title: "Thu 26 Nov  9:41", pattern: "EEE d MMM  H:mm"),
-        FormatPreset(id: "dayTime12", title: "Thu Nov 26  9:41 AM", pattern: "EEE MMM d  h:mm a"),
-        FormatPreset(id: "time", title: "9:41", pattern: "H:mm"),
-        FormatPreset(id: "time12", title: "9:41 AM", pattern: "h:mm a"),
-        FormatPreset(id: "timeSeconds", title: "9:41:07", pattern: "H:mm:ss"),
-        FormatPreset(id: "dateOnly", title: "Thu 26", pattern: "EEE d"),
-        FormatPreset(id: "iso", title: "2026-11-26 09:41", pattern: "yyyy-MM-dd HH:mm"),
-        FormatPreset(id: "week", title: "W48 Thu 9:41", pattern: "'W'w EEE H:mm"),
-    ]
+    /// Patterns use `DateFormatter` syntax (Unicode TR35). The first ones
+    /// follow the person's region and 12/24-hour setting; the explicit
+    /// 12- and 24-hour ones stay for anyone who wants the other.
+    static var presets: [FormatPreset] { presets(locale: .current) }
 
-    static let defaultPattern = "EEE d MMM  H:mm"
+    static func presets(locale: Locale) -> [FormatPreset] {
+        let candidates = [
+            FormatPreset(id: "dayTime", title: "Thu Nov 26 9:41 AM", pattern: localePattern("EEEMMMdjmm", locale: locale)),
+            FormatPreset(id: "time", title: "9:41 AM", pattern: localePattern("jmm", locale: locale)),
+            FormatPreset(id: "timeSeconds", title: "9:41:07 AM", pattern: localePattern("jmmss", locale: locale)),
+            FormatPreset(id: "dayTime12", title: "Thu Nov 26  9:41 AM", pattern: "EEE MMM d  h:mm a"),
+            FormatPreset(id: "dayTime24", title: "Thu 26 Nov  9:41", pattern: "EEE d MMM  H:mm"),
+            FormatPreset(id: "time12", title: "9:41 AM", pattern: "h:mm a"),
+            FormatPreset(id: "time24", title: "9:41", pattern: "H:mm"),
+            FormatPreset(id: "dateOnly", title: "Thu 26", pattern: localePattern("EEEd", locale: locale)),
+            FormatPreset(id: "iso", title: "2026-11-26 09:41", pattern: "yyyy-MM-dd HH:mm"),
+            FormatPreset(id: "week", title: "W48 Thu 9:41 AM", pattern: "'W'w EEE " + localePattern("jmm", locale: locale)),
+        ]
+        // Two presets can spell the same pattern in some regions; the picker
+        // is keyed by pattern, so keep the first.
+        var seen = Set<String>()
+        return candidates.filter { seen.insert($0.pattern).inserted }
+    }
+
+    /// The clock a fresh install shows: weekday, date and time the way the
+    /// region writes them ("Thu Nov 26 9:41 AM" in the US), without the
+    /// commas a menu bar has no room for.
+    static var defaultPattern: String { localePattern("EEEMMMdjmm", locale: .current) }
+
+    /// A skeleton ("jmm") resolved for `locale`: "h:mm a" in the US, "HH:mm"
+    /// in most of Europe, and whatever the 12/24-hour setting forces.
+    static func localePattern(_ template: String, locale: Locale) -> String {
+        let pattern = DateFormatter.dateFormat(fromTemplate: template, options: 0, locale: locale) ?? template
+        return pattern.replacingOccurrences(of: ",", with: "")
+            .replacingOccurrences(of: "  ", with: " ")
+            .trimmingCharacters(in: .whitespaces)
+    }
+
     static let maxPatternLength = 64
 
     /// A usable pattern: trimmed, bounded, never empty.

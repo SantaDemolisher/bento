@@ -3601,8 +3601,12 @@ enum SwitcherModelFeatureTests {
                "disk protection block is shown by default")
         suite.expect(registeredDefaults[DefaultsKey.monitorDiskTools] as? Bool == true,
                "disk tools block is shown by default")
-        suite.expect(registeredDefaults[DefaultsKey.temperatureUnit] as? String == TemperatureUnit.celsius.rawValue,
-               "temperature defaults to Celsius")
+        suite.expect(registeredDefaults[DefaultsKey.temperatureUnit] as? String == TemperatureUnit.localeDefault().rawValue,
+               "temperature defaults to the locale's unit")
+        suite.expect(TemperatureUnit.localeDefault(Locale(identifier: "en_US")) == .fahrenheit
+                        && TemperatureUnit.localeDefault(Locale(identifier: "en_GB")) == .celsius
+                        && TemperatureUnit.localeDefault(Locale(identifier: "de_DE")) == .celsius,
+               "the US reads Fahrenheit, everyone else Celsius")
         suite.expect(registeredDefaults[DefaultsKey.menuBarCPUTemperature] as? Bool == false,
                "menu bar CPU temperature is opt-in")
         suite.expect(registeredDefaults[DefaultsKey.menuBarGPUTemperature] as? Bool == false,

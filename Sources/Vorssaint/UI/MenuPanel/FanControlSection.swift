@@ -13,7 +13,7 @@ struct FanControlSection: View {
         FanControlConfiguration.defaultCurvesStorage
     @AppStorage(DefaultsKey.fanControlResume) private var resume = false
     @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit =
-        TemperatureUnit.celsius.rawValue
+        TemperatureUnit.localeDefault().rawValue
     var collapsible = true
     var fallbackFanSpeeds: [Double] = []
 
@@ -73,7 +73,7 @@ struct FanControlSection: View {
     }
 
     private var displayTemperatureUnit: TemperatureUnit {
-        TemperatureUnit(rawValue: temperatureUnit) ?? .celsius
+        TemperatureUnit(rawValue: temperatureUnit) ?? .localeDefault()
     }
 }
 

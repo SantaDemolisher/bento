@@ -101,7 +101,7 @@ enum LauncherRecall {
         let date = parser.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
         guard let date else { return "" }
         let formatter = DateFormatter()
-        formatter.setLocalizedDateFormatFromTemplate("MMMd HH:mm")
+        formatter.setLocalizedDateFormatFromTemplate("MMMdjmm")
         return formatter.string(from: date)
     }
 }

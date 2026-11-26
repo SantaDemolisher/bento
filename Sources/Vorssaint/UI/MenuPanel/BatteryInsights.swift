@@ -119,14 +119,14 @@ struct BatteryHistoryChart: View {
     }
 
     let points: [BatteryHistoryPoint]
-    @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius.rawValue
+    @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.localeDefault().rawValue
     @State private var trace: Trace = .charge
     @State private var range = 24
     @State private var selected: Date?
 
     private var end: Date { max(points.last?.time ?? .distantPast, Date()) }
     private var start: Date { end.addingTimeInterval(Double(-range) * 3600) }
-    private var unit: TemperatureUnit { TemperatureUnit(rawValue: temperatureUnit) ?? .celsius }
+    private var unit: TemperatureUnit { TemperatureUnit(rawValue: temperatureUnit) ?? .localeDefault() }
 
     private var series: [Datum] {
         var series: [Datum] = []

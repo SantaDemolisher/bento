@@ -532,6 +532,12 @@ enum MetricFormat {
 enum TemperatureUnit: String {
     case celsius
     case fahrenheit
+
+    // Bento: polish — until the person picks a unit, temperatures read the
+    // way their region writes them (°F in the US).
+    static func localeDefault(_ locale: Locale = .current) -> TemperatureUnit {
+        locale.measurementSystem == .us ? .fahrenheit : .celsius
+    }
 }
 
 /// How live network speeds read: bytes ("1.5 MB/s"), the default, or bits
