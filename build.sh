@@ -76,6 +76,13 @@ NOW_PLAYING_ADAPTER="libVorssaintNowPlaying.dylib"
 TARGET="arm64-apple-macosx14.0"
 ENTITLEMENTS="Resources/Bento.entitlements"
 LEGACY_IDENTITY="Bento Signing"
+# Bento: prefer the owner's Apple Development identity when it is installed.
+# macOS ties Login Items (helper) approval and Keychain access to a signing
+# team; a self-signed identity has none, so every update lost both. Picked by
+# certificate hash so two certificates with the same name cannot clash.
+APPLE_DEVELOPMENT_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
+    | grep 'Apple Development' | head -1 | awk '{print $2}' || true)"
+[[ -n "$APPLE_DEVELOPMENT_IDENTITY" ]] && LEGACY_IDENTITY="$APPLE_DEVELOPMENT_IDENTITY"
 
 developer_id_identity() {
     security find-identity -v -p codesigning 2>/dev/null \
