@@ -201,7 +201,7 @@ extension LauncherFeatureStrings {
         settingsSearchEngine: "Web search",
         settingsRememberQuery: "Reopen with the last search",
         settingsBrowsers: "Browsers",
-        settingsBrowsersNote: "Bookmarks and history are read from the browsers' own files on this Mac. Open tabs need Automation access per browser; Safari also needs Full Disk Access.",
+        settingsBrowsersNote: "Bookmarks and history are read from the browsers’ own files on this Mac. Open tabs need Automation access per browser; Safari also needs Full Disk Access.",
         settingsCurrencyNote: "Currency rates are fetched from frankfurter.app at most twice a day, only after you type a conversion.")
 }
 
