@@ -227,8 +227,9 @@ struct GlobalShortcut: Equatable, Hashable {
     static let screenshotClipboardDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_P),
                                                            modifiers: [.control, .option, .command])
     // Space for the wheel, on the same free control-option-command layer.
-    static let autoClickerDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_K),
-                                                   modifiers: [.command, .option, .control])
+    // A for auto clicker; K belongs to Keep Awake on this layer.
+    static let autoClickerDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_A),
+                                                   modifiers: [.control, .option, .command])
     static let radialMenuDefault = GlobalShortcut(keyCode: Int64(kVK_Space),
                                                   modifiers: [.control, .option, .command])
     // N for notes, on the same free control-option-command layer.
@@ -961,7 +962,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .screenshotClipboard: return [DefaultsKey.screenshotClipboardShortcutEnabled]
         case .cameraPreview: return [DefaultsKey.cameraPreviewShortcutEnabled]
         case .radialMenu: return [DefaultsKey.radialMenuEnabled]
-        case .autoClicker: return []
+        case .autoClicker: return [DefaultsKey.autoClickerShortcutEnabled]
         case .scratchpad: return [DefaultsKey.scratchpadShortcutEnabled]
         case .snippetLibrary: return [DefaultsKey.snippetLibraryEnabled]
         case .commandBar: return [DefaultsKey.commandBarShortcutEnabled]

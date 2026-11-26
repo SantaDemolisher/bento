@@ -315,16 +315,22 @@ final class RadialMenuService: ObservableObject {
         let activeApp = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
         guard RadialMenuSupport.claimedMouseButtons(data, defaults: defaults, activeApp: activeApp).contains(button)
         else { return Unmanaged.passUnretained(event) }
-        let matches = RadialMenuSupport.decodeProfiles(data, defaults: defaults).filter {
-            RadialMenuMouseTrigger.sanitized($0.mouseButton).buttonNumber == button
-        }
-        guard let profile = RadialMenuSupport.matchingProfile(in: matches, activeApp: activeApp())
-        else { return Unmanaged.passUnretained(event) }
+        // Claimed by the cheap read: both halves of this click are swallowed
+        // from here on, so the app under the pointer never gets half a click.
         consumedExtraButtons.insert(button)
-        if !sessionActive {
-            openOrRun(profile, hold: false, heldButton: button)
-        } else if !holdPhase {
-            endSession()
+        if type == .otherMouseDown {
+            if !sessionActive {
+                // A profile the full decode drops but the cheap read keeps (a
+                // corrupt blob) opens nothing and still costs the app nothing.
+                let matches = RadialMenuSupport.decodeProfiles(data, defaults: defaults).filter {
+                    RadialMenuMouseTrigger.sanitized($0.mouseButton).buttonNumber == button
+                }
+                if let profile = RadialMenuSupport.matchingProfile(in: matches, activeApp: activeApp()) {
+                    openOrRun(profile, hold: false, heldButton: button)
+                }
+            } else if !holdPhase {
+                endSession()
+            }
         }
         return nil
     }

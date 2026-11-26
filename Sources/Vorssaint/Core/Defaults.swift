@@ -18,6 +18,7 @@ enum DefaultsKey {
     static let panelShowHome = "panelShowHome"
     static let autoClickerConfiguration = "autoClickerConfiguration"
     static let autoClickerHotkey = "autoClickerHotkey"
+    static let autoClickerShortcutEnabled = "autoClickerShortcutEnabled"
     static let language = "appLanguage"                   // AppLanguage.rawValue
     static let appearance = "appAppearance"               // AppAppearance.rawValue
     static let liquidGlassEnabled = "liquidGlassEnabled"  // Liquid Glass in windows and panels on macOS 26+
@@ -1656,6 +1657,7 @@ enum Defaults {
         DefaultsKey.radialMenuEnabled: false,
         DefaultsKey.radialMenuShortcut: GlobalShortcut.radialMenuDefault.storageValue,
         DefaultsKey.autoClickerHotkey: GlobalShortcut.autoClickerDefault.storageValue,
+        DefaultsKey.autoClickerShortcutEnabled: true,
         DefaultsKey.radialMenuAtPointer: true,
         DefaultsKey.radialMenuMouseButton: RadialMenuMouseTrigger.off.rawValue,
         DefaultsKey.radialMenuActivationMode: RadialMenuActivationMode.pressOrHold.rawValue,
