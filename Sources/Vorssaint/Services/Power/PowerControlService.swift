@@ -187,6 +187,10 @@ final class PowerControlService: ObservableObject {
         }
     }
 
+    /// Reads the shared helper's registration state on its own, for Set Up:
+    /// it must be right even with Monitor Power off or no internal battery.
+    func refreshHelperStatus() { updateAccess() }
+
     private func updateAccess() {
         let status = PowerHelperClient.service.status
         if status == .enabled {
@@ -360,7 +364,8 @@ final class PowerControlService: ObservableObject {
         stopControl()
     }
 
-    /// The removal failed and Bento stays installed: take control back.
+    /// A teardown ended with Bento still running (a failed uninstall, or
+    /// clearing permissions): take control back.
     func resumeAfterFailedRemoval() {
         suspendedForRemoval = false
         sync()

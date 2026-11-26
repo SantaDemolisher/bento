@@ -384,6 +384,8 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
                                     longitude: location.coordinate.longitude, timeZone: nil)
         CLGeocoder().reverseGeocodeLocation(location) { [weak self] placemarks, _ in
             DispatchQueue.main.async {
+                // The person may have picked a city since this lookup started.
+                guard UserDefaults.standard.bool(forKey: DefaultsKey.weatherUsesCurrentLocation) else { return }
                 var place = place
                 if let city = placemarks?.first?.locality { place.name = city }
                 if let data = try? JSONEncoder().encode(place) {
@@ -398,6 +400,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        guard UserDefaults.standard.bool(forKey: DefaultsKey.weatherUsesCurrentLocation) else { return }
         let force = forceNextFetch
         forceNextFetch = false
         if let location = savedLocation { fetch(location, force: force) } else { status = .needsLocation }

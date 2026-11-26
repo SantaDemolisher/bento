@@ -306,11 +306,13 @@ struct SetupChecklistSettings: View {
         .formStyle(.grouped)
         .onAppear {
             model.start()
+            power.refreshHelperStatus()
             power.refresh()
         }
         .onDisappear { model.stop() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refresh()
+            power.refreshHelperStatus()
             power.refresh()
             isDefaultBrowser = BrowserRoutingService.isDefault
         }

@@ -26,6 +26,7 @@ enum SelfUninstall {
                 Permissions.shared.refresh()
                 FeatureRuntime.shared.sync(AppFeature.allCases)
                 BrightnessService.shared.resumeInputTaps()
+                PowerControlService.shared.resumeAfterFailedRemoval()
                 completion(false)
             }
         }
@@ -58,6 +59,8 @@ enum SelfUninstall {
                             FeatureRuntime.shared.sync(AppFeature.allCases)
                         }
                         BrightnessService.shared.resumeInputTaps()
+                        // Bento keeps running after clearing permissions.
+                        PowerControlService.shared.resumeAfterFailedRemoval()
                         completion(ruleRemoved && reset)
                     }
                 }
@@ -77,6 +80,7 @@ enum SelfUninstall {
                 Permissions.shared.refresh()
                 FeatureRuntime.shared.sync(AppFeature.allCases)
                 BrightnessService.shared.resumeInputTaps()
+                PowerControlService.shared.resumeAfterFailedRemoval()
                 onFailure(body)
             }
         }
@@ -205,7 +209,6 @@ enum SelfUninstall {
             Thread.sleep(forTimeInterval: 1)
             detached = FanControlService.restoreAndUnregisterForRemoval()
         }
-        if !detached { DispatchQueue.main.async { PowerControlService.shared.resumeAfterFailedRemoval() } }
         return detached
     }
 

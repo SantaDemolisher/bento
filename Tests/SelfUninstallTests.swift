@@ -49,6 +49,12 @@ enum SelfUninstallContract {
         static let shared = BrightnessService()
         func resumeInputTaps() { events.append("resume brightness") }
     }
+    // Bento: charging control resumes on every exit that keeps the app
+    // running; it records nothing so the teardown order stays as specified.
+    struct PowerControlService {
+        static let shared = PowerControlService()
+        func resumeAfterFailedRemoval() {}
+    }
     enum SpacesOrderHold {
         static var restores = true
         static func restoreForRemoval() -> Bool { events.append("spaces"); return restores }
