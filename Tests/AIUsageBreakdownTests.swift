@@ -129,6 +129,22 @@ enum AIUsageBreakdownTests {
                      "copies with different usage keys deduplicate calls without adding requests or tokens")
         suite.expect(store.saved.records.first { $0.key == "codex-tool:c2" }?.sources == ["a", "b"],
                      "both logs refer to the same tool call in the saved store")
+
+        // Copy read first: the live log's turn still gets its calls, once.
+        let reversed = AgentUsageStore()
+        func applyTo(_ target: AgentUsageStore, _ lines: [Data], file: String, state: inout AgentLogState) {
+            let entries = lines.flatMap { AgentLogParser.parseCodex($0, state: &state, now: now) }
+            target.apply(entries, file: file, provider: .codex, tracksTurns: true, modified: now, now: now)
+        }
+        var copyFirst = AgentLogState()
+        applyTo(reversed, [metadata, context, start, firstCall, copiedUsage, lastCall, end], file: "b", state: &copyFirst)
+        var liveAfter = AgentLogState()
+        applyTo(reversed, [metadata, context, start, firstCall, output, totals, firstCall, lastCall], file: "a", state: &liveAfter)
+        suite.expect(reversed.turns["a"]?.tokens.toolCalls == 2,
+                     "the emitting turn is credited even when a copy was read first: \(reversed.turns["a"]?.tokens.toolCalls ?? -1)")
+        let reversedSnapshot = AgentUsageStore(saved: reversed.saved).snapshot(plans: [:], providers: [.codex], now: now, calendar: calendar)
+        suite.expect(AgentUsageBreakdown.forProvider(.codex, in: reversedSnapshot.usage(.today)).toolCalls == 2,
+                     "either read order still counts each call once")
     }
 
     private static func costSplit(_ suite: TestSuite) {

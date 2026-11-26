@@ -270,6 +270,7 @@ final class AgentUsageStore {
                         }
                     }
                 }
+                if key.hasPrefix("codex-tool:"), let file { creditToolCall(key, record: record, file: file) }
                 return
             }
             if date == old.date { summary.recordChanged(at: position, previous: old, billable: billables[position]) } else { summary.invalidate() }
@@ -314,6 +315,7 @@ final class AgentUsageStore {
         guard var turn = turns[file] ?? waiting[file],
               record.date >= turn.started.addingTimeInterval(-1) else { return }
         waiting[file] = nil
+        if key.hasPrefix("codex-tool:") { noteToolCall(key, file: file, turnStarted: turn.started) }
         turn.tokens += delta
         turn.cost += extra
         turn.lastActivity = max(turn.lastActivity, record.date)
@@ -321,6 +323,33 @@ final class AgentUsageStore {
             if !record.model.isEmpty { turn.model = record.model }
             if !record.project.isEmpty { turn.project = record.project }
         }
+        turns[file] = turn
+    }
+
+    /// Tool calls each live turn has counted, so a call that reached the store
+    /// first through a copied log is still credited to the turn that emitted
+    /// it, and only once. Reset whenever that log starts a new turn.
+    private var toolCallCredits: [String: (started: Date, keys: Set<String>)] = [:]
+
+    /// Records `key` for the turn; false when the turn already counted it.
+    @discardableResult
+    private func noteToolCall(_ key: String, file: String, turnStarted: Date) -> Bool {
+        var credits = toolCallCredits[file]
+        if credits?.started != turnStarted { credits = (turnStarted, []) }
+        let inserted = credits!.keys.insert(key).inserted
+        toolCallCredits[file] = credits
+        return inserted
+    }
+
+    /// A call already stored from a copy: the emitting log's live turn still
+    /// owes it, independent of the order the logs were read in.
+    private func creditToolCall(_ key: String, record: AgentUsageRecord, file: String) {
+        guard var turn = turns[file] ?? waiting[file],
+              record.date >= turn.started.addingTimeInterval(-1),
+              noteToolCall(key, file: file, turnStarted: turn.started) else { return }
+        waiting[file] = nil
+        turn.tokens += record.tokens
+        turn.lastActivity = max(turn.lastActivity, record.date)
         turns[file] = turn
     }
 
