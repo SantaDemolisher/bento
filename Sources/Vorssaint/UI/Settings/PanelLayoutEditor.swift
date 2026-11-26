@@ -138,6 +138,8 @@ private extension PanelSectionID {
         case .wallpaper: return FeatureStrings.wallpaper(L10n.shared.language).panelDescription
         // Bento: menubar
         case .today: return FeatureStrings.menuBar(L10n.shared.language).todayPanelDescription
+        // Bento: refine
+        case .overview: return "Everything at a glance: next event, battery, Wi-Fi, Bluetooth, sound, Focus and Keep Awake."
         }
     }
 }

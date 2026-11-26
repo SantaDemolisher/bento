@@ -14,6 +14,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
          toggles, wallpaper, home
     // Bento: menubar
     case today
+    // Bento: refine
+    case overview
 
     var id: String { rawValue }
 
@@ -38,6 +40,33 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .wallpaper: return FeatureStrings.wallpaper(L10n.shared.language).pageTitle
         // Bento: menubar
         case .today: return FeatureStrings.menuBar(L10n.shared.language).todayTitle
+        // Bento: refine
+        case .overview: return "Overview"
+        }
+    }
+
+    /// Bento: refine — the short name the labeled navigation shows under
+    /// the panel header; the full title stays for headers and Settings.
+    var navigationTitle: String {
+        switch self {
+        case .keepAwake: return "Keep Awake"
+        case .home: return "Home"
+        case .brightness: return "Displays"
+        case .mixer: return "Sound"
+        case .wifi: return "Wi-Fi"
+        case .bluetooth: return "Bluetooth"
+        case .system: return "System"
+        case .network: return "Network"
+        case .disk: return "Disk"
+        case .power: return "Battery"
+        case .focus: return "Focus"
+        case .fanControl: return "Fans"
+        case .utilities: return "Utilities"
+        case .controls: return "Controls"
+        case .toggles: return "Toggles"
+        case .wallpaper: return "Wallpaper"
+        case .today: return "Today"
+        case .overview: return "Overview"
         }
     }
 
@@ -61,6 +90,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .wallpaper: return "photo.on.rectangle"
         // Bento: menubar
         case .today: return "calendar"
+        // Bento: refine
+        case .overview: return "square.grid.2x2"
         }
     }
 
@@ -87,6 +118,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .wallpaper: return DefaultsKey.panelShowWallpaper
         // Bento: menubar
         case .today: return DefaultsKey.panelShowToday
+        // Bento: refine
+        case .overview: return DefaultsKey.panelShowOverview
         }
     }
 
@@ -124,10 +157,13 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .wallpaper: return [.wallpaper]
         // Bento: menubar
         case .today: return [.menuBarClock]
+        // Bento: refine — the Overview summarizes the other tabs; it is not
+        // a feature of its own and is always installed.
+        case .overview: return []
         }
     }
 
-    var isAvailable: Bool { featureGate.contains(where: \.isAvailable) }
+    var isAvailable: Bool { self == .overview || featureGate.contains(where: \.isAvailable) }
 }
 
 /// Persisted panel layout: the order the sections appear in and which ones are
@@ -161,6 +197,7 @@ enum PanelLayout {
     // name tabs whose workstream has not merged yet; unknown ones are skipped
     // and any case not listed here follows in declaration order.
     static let canonicalOrder: [String] = [
+        "overview", // Bento: refine
         "today", "focus", "keepAwake", "mixer", "wifi", "bluetooth", "power", "brightness",
         "home", "system", "network", "disk", "fanControl", "utilities", "controls", "toggles",
         "wallpaper",

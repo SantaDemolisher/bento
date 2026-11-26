@@ -11,6 +11,11 @@ enum RefineTests {
         wifiSignal(suite)
         overviewLines(suite)
         navigation(suite)
+        suite.expect(MenuBarHidingSupport.isSupported(majorVersion: 26) && !MenuBarHidingSupport.isSupported(majorVersion: 27),
+                     "divider hiding is offered only before macOS 27")
+        suite.expect(MenuBarHidingSupport.systemMenuBarSettingsURL.absoluteString
+                     == "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension",
+                     "the native Allow in the Menu Bar list opens from Settings")
     }
 
     private static func wifiSignal(_ suite: TestSuite) {
@@ -103,7 +108,7 @@ enum RefineTests {
         let custom = PanelNavigationSupport.groups(["disk", "overview", "system", "wifi"])
         suite.expect(custom == [["disk", "system"], ["overview"], ["wifi"]],
                      "a group sits where its first tab sits in the saved order")
-        suite.expect(PanelNavigationSupport.columns(width: 356) == 4, "four labeled tabs across the panel")
+        suite.expect(PanelNavigationSupport.columns(width: 360) == 4, "four labeled tabs across the panel")
         suite.expect(PanelNavigationSupport.rowCount(groups, columns: 4) == 5, "17 tabs take five rows")
     }
 

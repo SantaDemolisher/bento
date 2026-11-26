@@ -208,7 +208,7 @@ enum PanelNavigationSupport {
     }
 
     /// Columns per row for a navigation `width`: labels stay legible at
-    /// ≥ 84 pt a chip, so 4 across the 356 pt panel.
+    /// ≥ 84 pt a chip, so 4 across the 368 pt panel.
     static func columns(width: Double, minimumChip: Double = 84, spacing: Double = 3) -> Int {
         max(2, Int((width + spacing) / (minimumChip + spacing)))
     }

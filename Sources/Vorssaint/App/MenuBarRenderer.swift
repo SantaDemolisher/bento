@@ -815,7 +815,7 @@ enum MenuBarRenderer {
     /// part showing signal, a slashed or exclamation glyph when not joined.
     private static func wifiAttachment(_ state: WiFiSignalSupport.State) -> NSAttributedString {
         let symbol = WiFiSignalSupport.symbol(for: state)
-        let configuration = NSImage.SymbolConfiguration(pointSize: 13.2, weight: .semibold)
+        let configuration = NSImage.SymbolConfiguration(pointSize: 13.8, weight: .semibold)
             .applying(NSImage.SymbolConfiguration(paletteColors: [.labelColor]))
         let base: NSImage?
         if let value = symbol.value {
@@ -828,8 +828,8 @@ enum MenuBarRenderer {
         let attachment = NSTextAttachment()
         attachment.image = image
         let aspect = image.size.height > 0 ? image.size.width / image.size.height : 1.2
-        let height: CGFloat = 12.4
-        attachment.bounds = NSRect(x: 0, y: -2.2, width: (height * aspect).rounded(), height: height)
+        let height: CGFloat = 13
+        attachment.bounds = NSRect(x: 0, y: -2.4, width: (height * aspect).rounded(), height: height)
         return NSAttributedString(attachment: attachment)
     }
 
