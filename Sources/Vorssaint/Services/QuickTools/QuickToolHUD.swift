@@ -12,6 +12,7 @@ enum QuickToolHUD {
     private static var scrollingPanel: ScrollingCapturePanel?
     private static var scrollingModel: ScrollingCaptureHUDModel?
     private static var dismissWork: DispatchWorkItem?
+    private static weak var bluetoothNotice: BluetoothConnectionNotice?
     /// Confirmations size to their text up to this width. Persistent capture
     /// instructions wrap at this width and grow vertically to remain readable.
     fileprivate static let messageWidthLimit: CGFloat = 360
@@ -81,6 +82,14 @@ enum QuickToolHUD {
 
     static func showBluetoothConnection(_ notice: BluetoothConnectionNotice) {
         present(AnyView(BluetoothConnectionNoticeView(notice: notice)), dismissAfter: 5)
+        bluetoothNotice = notice
+    }
+
+    static func dismissBluetoothConnection(_ notice: BluetoothConnectionNotice) {
+        guard bluetoothNotice === notice else { return }
+        bluetoothNotice = nil
+        dismissWork?.cancel()
+        dismiss()
     }
 
     static func showCountdown(_ value: Int) {
@@ -168,6 +177,7 @@ enum QuickToolHUD {
     private static func present(_ content: AnyView,
                                 dismissAfter: Double,
                                 windowShadow: Bool = true) {
+        bluetoothNotice = nil
         let host = NSHostingController(rootView: content)
         host.view.layoutSubtreeIfNeeded()
         let size = host.view.fittingSize

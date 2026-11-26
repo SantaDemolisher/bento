@@ -20,9 +20,9 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .keepAwake: return s.keepAwakeTitle
         case .brightness: return FeatureStrings.brightness(L10n.shared.language).pageTitle
-        case .mixer: return "Sound"
-        case .wifi: return "Wi-Fi"
-        case .bluetooth: return "Bluetooth"
+        case .mixer: return FeatureStrings.connectionPanels(L10n.shared.language).sound
+        case .wifi: return FeatureStrings.connectionPanels(L10n.shared.language).wifi
+        case .bluetooth: return FeatureStrings.connectionPanels(L10n.shared.language).bluetooth
         case .system: return s.systemSection
         case .network: return s.networkSection
         case .disk: return s.diskSection

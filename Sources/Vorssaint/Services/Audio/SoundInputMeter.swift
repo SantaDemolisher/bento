@@ -16,6 +16,7 @@ final class SoundInputMeter: NSObject, ObservableObject, AVCaptureAudioDataOutpu
     private var generation = UUID()
     private var capture: (session: AVCaptureSession, generation: UUID)?
     private var lastSample: TimeInterval = 0
+    private var invalidationObservers: [NSObjectProtocol] = []
 
     func start(uid: String) {
         stop()
@@ -41,10 +42,7 @@ final class SoundInputMeter: NSObject, ObservableObject, AVCaptureAudioDataOutpu
         generation = UUID()
         if level != 0 { level = 0 }
         if state != .idle { state = .idle }
-        queue.async { [self] in
-            capture?.session.stopRunning()
-            capture = nil
-        }
+        queue.async { [self] in closeCapture() }
     }
 
     private func open(uid: String, generation: UUID) {
@@ -61,16 +59,43 @@ final class SoundInputMeter: NSObject, ObservableObject, AVCaptureAudioDataOutpu
             session.addOutput(output)
             output.setSampleBufferDelegate(self, queue: queue)
             capture = (session, generation)
+            observeInvalidation(session: session, device: device, generation: generation)
             lastSample = 0
             session.startRunning()
             publish(session.isRunning ? .measuring : .unavailable, for: generation)
-            if !session.isRunning { capture = nil }
+            if !session.isRunning { closeCapture() }
         }
+    }
+
+    private func observeInvalidation(session: AVCaptureSession, device: AVCaptureDevice, generation: UUID) {
+        let center = NotificationCenter.default
+        invalidationObservers = [
+            center.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session,
+                               queue: nil) { [weak self] _ in self?.invalidate(generation) },
+            center.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: device,
+                               queue: nil) { [weak self] _ in self?.invalidate(generation) },
+        ]
+    }
+
+    private func invalidate(_ generation: UUID) {
+        queue.async { [weak self] in
+            guard let self, capture?.generation == generation else { return }
+            closeCapture()
+            publish(.unavailable, for: generation)
+        }
+    }
+
+    private func closeCapture() {
+        for observer in invalidationObservers { NotificationCenter.default.removeObserver(observer) }
+        invalidationObservers.removeAll()
+        capture?.session.stopRunning()
+        capture = nil
     }
 
     private func publish(_ state: State, for generation: UUID) {
         DispatchQueue.main.async {
             guard self.generation == generation else { return }
+            if state != .measuring { self.level = 0 }
             self.state = state
         }
     }

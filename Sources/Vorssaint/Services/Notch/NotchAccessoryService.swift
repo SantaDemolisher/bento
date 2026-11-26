@@ -73,17 +73,16 @@ final class NotchAccessoryService: NSObject {
 
     private func handleConnection(_ event: NotchAccessoryConnectionEvent) {
         switch event {
-        case let .connected(name, majorClass, minorClass):
-            guard !AppFeature.bluetoothPanel.isAvailable
-                    || !UserDefaults.standard.bool(forKey: DefaultsKey.bluetoothConnectionHUD) else { return }
+        case let .connected(address, name, majorClass, minorClass):
+            guard !BluetoothPanelService.shouldShowConnectionNotices else { return }
             let text = FeatureStrings.notchActivities(L10n.shared.language)
             // The status stays short beside its icon, so the name gets a
             // whole wing to itself before it has to be shortened.
             self.enqueue(NotchNotice(event: .accessory, title: text.connected, detail: name,
                 symbol: NotchAccessorySupport.symbol(name: name, majorClass: majorClass, minorClass: minorClass)),
-                         device: name)
-        case let .disconnected(name):
-            if let name { pending.removeAll { $0.device == name } }
+                         device: address)
+        case let .disconnected(address):
+            pending.removeAll { $0.device == address }
         }
     }
 

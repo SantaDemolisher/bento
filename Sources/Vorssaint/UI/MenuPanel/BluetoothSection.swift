@@ -5,8 +5,10 @@ import AppKit
 import SwiftUI
 
 struct BluetoothSection: View {
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var bluetooth: BluetoothPanelService
     private let interactive: Bool
+    private let settingsMode: Bool
     @ObservedObject private var shortcuts = BluetoothDeviceShortcuts.shared
     @AppStorage(DefaultsKey.bluetoothConnectionHUD) private var showConnectionPopup = false
     @AppStorage(DefaultsKey.bluetoothSleepEnabled) private var bluetoothSleep = false
@@ -15,35 +17,42 @@ struct BluetoothSection: View {
 
     let collapsible: Bool
 
-    init(collapsible: Bool = true, bluetooth: BluetoothPanelService = .shared,
+    init(collapsible: Bool = true, settingsMode: Bool = false, bluetooth: BluetoothPanelService = .shared,
          interactive: Bool = true, batteries: [PeripheralBatteryDevice]? = nil) {
         self.collapsible = collapsible
+        self.settingsMode = settingsMode
         self.bluetooth = bluetooth
         self.interactive = interactive
         _batteries = State(initialValue: batteries ?? SystemMonitor.shared.snapshot.peripheralBatteries)
     }
 
     var body: some View {
-        PanelSection(.bluetooth, title: "Bluetooth", collapsible: collapsible) {
-            VStack(alignment: .leading, spacing: 12) {
-                radioCard
-                if bluetooth.authorization == .allowedAlways {
-                    devicesCard
-                    optionsCard
-                } else {
-                    permissionCard
-                }
-            }
-            .onAppear { if interactive { bluetooth.begin() } }
-            .onDisappear { if interactive { bluetooth.end() } }
-            .task {
-                guard interactive else { return }
-                for await snapshot in SystemMonitor.shared.$snapshot.map(\.peripheralBatteries).removeDuplicates().values {
-                    batteries = snapshot
-                }
-            }
-            .popover(item: $editingDevice, arrowEdge: .trailing) { device in shortcutEditor(device) }
+        if settingsMode {
+            controls
+        } else {
+            PanelSection(.bluetooth, title: PanelSectionID.bluetooth.title(l10n.s), collapsible: collapsible) { controls }
         }
+    }
+
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            radioCard
+            if bluetooth.authorization == .allowedAlways {
+                devicesCard
+                optionsCard
+            } else {
+                permissionCard
+            }
+        }
+        .onAppear { if interactive { bluetooth.begin() } }
+        .onDisappear { if interactive { bluetooth.end() } }
+        .task {
+            guard interactive else { return }
+            for await snapshot in SystemMonitor.shared.$snapshot.map(\.peripheralBatteries).removeDuplicates().values {
+                batteries = snapshot
+            }
+        }
+        .popover(item: $editingDevice, arrowEdge: .trailing) { device in shortcutEditor(device) }
     }
 
     private var radioCard: some View {

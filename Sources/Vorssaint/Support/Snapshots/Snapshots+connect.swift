@@ -6,6 +6,7 @@ import SwiftUI
 
 extension SnapshotCatalog {
     @MainActor static var connect: [Entry] {
+        let titles = FeatureStrings.connectionPanels(L10n.shared.language)
         let headphones = BluetoothPanelDevice(id: "02:00:00:00:00:40", name: "AirPods Pro",
                                               symbol: "airpodspro", connected: true)
         let mouse = BluetoothPanelDevice(id: "02:00:00:00:00:41", name: "Magic Mouse",
@@ -23,7 +24,7 @@ extension SnapshotCatalog {
             connectPanel("connect-wifi-connected", height: 580) {
                 WiFiSection(collapsible: false, wifi: .snapshot(authorized: true), interactive: false)
             },
-            connectPanel("connect-wifi-diagnostics", height: 715) {
+            connectPanel("connect-wifi-diagnostics", height: 740) {
                 WiFiSection(collapsible: false, wifi: .snapshot(authorized: true), interactive: false,
                             diagnostics: .snapshot(), showDiagnostics: true)
             },
@@ -57,6 +58,18 @@ extension SnapshotCatalog {
             connectPanel("connect-sound-permission", height: 450) {
                 MixerSection(collapsible: false, mixer: .soundSnapshot(needsPermission: true),
                              inputManager: .soundSnapshot(), interactive: false)
+            },
+            Entry("connect-wifi-settings", width: 540, height: 650) {
+                AnyView(SettingsCard(title: titles.wifi) {
+                    WiFiSection(settingsMode: true, wifi: .snapshot(authorized: true), interactive: false)
+                }.padding(20))
+            },
+            Entry("connect-bluetooth-settings", width: 540, height: 420) {
+                AnyView(SettingsCard(title: titles.bluetooth) {
+                    BluetoothSection(settingsMode: true,
+                                     bluetooth: .snapshot(authorized: true, devices: [headphones, keyboard, mouse]),
+                                     interactive: false, batteries: [battery, keyboardBattery])
+                }.padding(20))
             },
         ]
     }

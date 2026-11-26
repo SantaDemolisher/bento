@@ -1214,8 +1214,8 @@ extension AppFeature {
         case .monitorCPU: return s.monitorShowCPU
         case .monitorGPU: return s.monitorShowGPU
         case .monitorMemory: return s.monitorShowMemory
-        case .wifiPanel: return "Wi-Fi"
-        case .bluetoothPanel: return "Bluetooth"
+        case .wifiPanel: return FeatureStrings.connectionPanels(language).wifi
+        case .bluetoothPanel: return FeatureStrings.connectionPanels(language).bluetooth
         case .monitorNetwork: return s.monitorShowNetwork
         case .monitorDisk: return s.diskSection
         case .monitorPower: return s.powerSection

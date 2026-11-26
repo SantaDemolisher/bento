@@ -7,8 +7,8 @@ import IOBluetooth
 /// Only values cross into presentation; reading an IOBluetoothDevice there
 /// would put a synchronous Bluetooth request back on the main thread.
 enum NotchAccessoryConnectionEvent: Equatable {
-    case connected(name: String, majorClass: UInt32, minorClass: UInt32)
-    case disconnected(name: String?)
+    case connected(address: String, name: String, majorClass: UInt32, minorClass: UInt32)
+    case disconnected(address: String)
 }
 
 protocol NotchAccessoryConnectionSource: AnyObject {
@@ -156,7 +156,7 @@ private final class NotchAccessoryBluetoothSource: NSObject, NotchAccessoryConne
             guard !self.isCancelled() else { return }
             let minor = UInt32(device.deviceClassMinor)
             guard !self.isCancelled() else { return }
-            self.onEvent?(.connected(name: name, majorClass: major, minorClass: minor))
+            self.onEvent?(.connected(address: id, name: name, majorClass: major, minorClass: minor))
         }
     }
 
@@ -166,10 +166,9 @@ private final class NotchAccessoryBluetoothSource: NSObject, NotchAccessoryConne
             guard !self.isCancelled(), let id = device.addressString,
                   self.disconnectNotifications[id] === notification else { return }
             self.connectionState.disconnected(id)
-            let name = device.name
             self.disconnectNotifications.removeValue(forKey: id)?.unregister()
             guard !self.isCancelled() else { return }
-            self.onEvent?(.disconnected(name: name))
+            self.onEvent?(.disconnected(address: id))
         }
     }
 }

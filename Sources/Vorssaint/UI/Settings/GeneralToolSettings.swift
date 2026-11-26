@@ -11,6 +11,7 @@ struct GeneralToolSettings: View {
     @ObservedObject private var l10n = L10n.shared
 
     private var text: GeneralSettingsStrings { FeatureStrings.generalSettings(l10n.language) }
+    private var connectionText: ConnectionPanelStrings { FeatureStrings.connectionPanels(l10n.language) }
 
     var body: some View {
         ScrollView {
@@ -34,6 +35,12 @@ struct GeneralToolSettings: View {
                         }
                     }
                     .settingsSectionAnchor(.panelConfiguration, cornerRadius: 16)
+                case .wifiPanel:
+                    SettingsCard(title: connectionText.wifi) { WiFiSection(settingsMode: true) }
+                        .settingsSectionAnchor(.wifiPanel, cornerRadius: 16)
+                case .bluetoothPanel:
+                    SettingsCard(title: connectionText.bluetooth) { BluetoothSection(settingsMode: true) }
+                        .settingsSectionAnchor(.bluetoothPanel, cornerRadius: 16)
                 case .mixer:
                     MixerSection(settingsMode: true)
                         .settingsSectionAnchor(.mixer, cornerRadius: 16)

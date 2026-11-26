@@ -69,7 +69,7 @@ struct MixerSection: View {
     private var soundPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 8) {
-                universalOutputPicker
+                defaultOutputPicker
                 Divider()
                 microphonePicker
                 SoundInputMeterControl(uid: inputManager.effectiveInputDeviceUID, muted: micMute.isMuted)
@@ -107,7 +107,7 @@ struct MixerSection: View {
             .labelsHidden().pickerStyle(.menu).controlSize(.small)
             .frame(width: 164)
             .disabled(!AppVolumeMixer.isSupported)
-            .help("Applies to apps supported by the mixer.")
+            .help("Applies to supported app and system audio streams.")
         }
     }
 
@@ -143,7 +143,7 @@ struct MixerSection: View {
 
     private var audioDevicesSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            universalOutputPicker
+            defaultOutputPicker
             systemSoundOutputPicker
             microphonePicker
             if let outputSwitchError = mixer.outputSwitchError {
@@ -175,7 +175,7 @@ struct MixerSection: View {
 
             if optionsExpanded {
                 VStack(alignment: .leading, spacing: 8) {
-                    if !settingsMode, !universalOutputDevices.isEmpty {
+                    if !universalOutputDevices.isEmpty {
                         Menu("Move All Apps to…") {
                             ForEach(universalOutputDevices) { device in
                                 Button(device.name) { mixer.setUniversalOutputDeviceUID(device.uid) }
@@ -191,7 +191,7 @@ struct MixerSection: View {
         }
     }
 
-    private var universalOutputPicker: some View {
+    private var defaultOutputPicker: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Label {
@@ -206,7 +206,7 @@ struct MixerSection: View {
 
                 Spacer(minLength: 6)
 
-                Picker(l10n.s.mixerSystemOutputTooltip, selection: universalOutputSelectionBinding) {
+                Picker(l10n.s.mixerSystemOutputTooltip, selection: defaultOutputSelectionBinding) {
                     if mixer.currentOutputDeviceUID == nil {
                         Text(l10n.s.mixerOutputUnavailable)
                             .tag(MixerRoutingSupport.systemDefaultSelectionID)
@@ -332,13 +332,12 @@ struct MixerSection: View {
         mixer.outputDevices.filter(\.canBeDefaultSystemOutput)
     }
 
-    private var universalOutputSelectionBinding: Binding<String> {
+    private var defaultOutputSelectionBinding: Binding<String> {
         Binding(
             get: { mixer.currentOutputDeviceUID ?? MixerRoutingSupport.systemDefaultSelectionID },
             set: { selection in
                 guard selection != MixerRoutingSupport.systemDefaultSelectionID else { return }
-                if settingsMode { mixer.setUniversalOutputDeviceUID(selection) }
-                else { mixer.setPriorityOutputDeviceUID(selection) }
+                mixer.setDefaultOutputPreservingAppRoutes(selection)
             }
         )
     }

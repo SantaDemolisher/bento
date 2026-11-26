@@ -27,7 +27,12 @@ final class BluetoothPanelService: NSObject, ObservableObject, CBCentralManagerD
     private var refreshing = false
     private var noticeSubscription: AnyCancellable?
     private var noticeTimeout: DispatchWorkItem?
-    private var noticeDevice: String?
+    private var currentNotice: (address: String, content: BluetoothConnectionNotice)?
+
+    static var shouldShowConnectionNotices: Bool {
+        AppFeature.bluetoothPanel.isAvailable && CBManager.authorization == .allowedAlways
+            && UserDefaults.standard.bool(forKey: DefaultsKey.bluetoothConnectionHUD)
+    }
 
     func begin() {
         viewers += 1
@@ -61,21 +66,21 @@ final class BluetoothPanelService: NSObject, ObservableObject, CBCentralManagerD
         let allowed = AppFeature.bluetoothPanel.isAvailable && CBManager.authorization == .allowedAlways
         BluetoothDeviceShortcuts.shared.sync(enabled: allowed)
         updateBatteryDemand()
-        let showsNotices = allowed && UserDefaults.standard.bool(forKey: DefaultsKey.bluetoothConnectionHUD)
+        let showsNotices = Self.shouldShowConnectionNotices
         guard showsNotices != monitoringConnections else { return }
         monitoringConnections = showsNotices
         if showsNotices {
             connectionMonitor.start { [weak self] event in self?.handle(event) }
         } else {
             connectionMonitor.stop()
-            cancelNotice()
+            cancelNotice(dismiss: true)
         }
     }
 
     private func updateBatteryDemand() {
         SystemMonitor.shared.setBluetoothConnectionBatteryMonitoring(
             (viewers > 0 && AppFeature.bluetoothPanel.isAvailable && CBManager.authorization == .allowedAlways)
-                || noticeTimeout != nil)
+                || noticeSubscription != nil)
     }
 
     func refresh() {
@@ -209,42 +214,39 @@ final class BluetoothPanelService: NSObject, ObservableObject, CBCentralManagerD
     private func handle(_ event: NotchAccessoryConnectionEvent) {
         if viewers > 0 { refresh() }
         switch event {
-        case let .connected(name, major, minor):
-            cancelNotice()
-            noticeDevice = name
+        case let .connected(address, name, major, minor):
+            cancelNotice(dismiss: false)
             let startedAt = ProcessInfo.processInfo.systemUptime
             let symbol = NotchAccessorySupport.symbol(name: name, majorClass: major, minorClass: minor)
+            let device = BluetoothPanelDevice(id: address, name: name, symbol: symbol, connected: true)
             let notice = BluetoothConnectionNotice(name: name, symbol: symbol)
+            currentNotice = (address, notice)
             QuickToolHUD.showBluetoothConnection(notice)
             noticeSubscription = SystemMonitor.shared.$snapshot.map(\.peripheralBatterySample)
                 .receive(on: DispatchQueue.main).sink { [weak self] sample in
-                    let matching = sample.devices.filter {
-                        $0.name.caseInsensitiveCompare(name) == .orderedSame
-                            && (sample.observedAt[$0.id] ?? 0) >= startedAt
-                    }
-                    if matching.count == 1, let battery = matching.first, self?.noticeTimeout != nil {
-                        notice.battery = battery
-                        self?.cancelNotice()
-                    }
+                    guard let self, currentNotice?.content === notice,
+                          let battery = device.battery(in: sample, observedSince: startedAt) else { return }
+                    notice.battery = battery
+                    noticeSubscription = nil
+                    updateBatteryDemand()
                 }
-            let timeout = DispatchWorkItem { [weak self] in self?.cancelNotice() }
+            let timeout = DispatchWorkItem { [weak self] in self?.cancelNotice(dismiss: false) }
             noticeTimeout = timeout
             DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: timeout)
             updateBatteryDemand()
             SystemMonitor.shared.requestBluetoothBatteryRefresh()
-        case .disconnected(let name):
-            if let name, name == noticeDevice { cancelNotice() }
+        case .disconnected(let address):
+            if currentNotice?.address == address { cancelNotice(dismiss: true) }
         }
     }
 
-    private func cancelNotice() {
+    private func cancelNotice(dismiss: Bool) {
+        if dismiss, let currentNotice { QuickToolHUD.dismissBluetoothConnection(currentNotice.content) }
+        currentNotice = nil
         noticeSubscription = nil
-        noticeDevice = nil
-        if let noticeTimeout {
-            noticeTimeout.cancel()
-            self.noticeTimeout = nil
-            updateBatteryDemand()
-        }
+        noticeTimeout?.cancel()
+        noticeTimeout = nil
+        updateBatteryDemand()
     }
 }
 

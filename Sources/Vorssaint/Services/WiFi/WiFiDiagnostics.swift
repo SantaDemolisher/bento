@@ -6,6 +6,8 @@ import Darwin
 import Foundation
 
 final class WiFiDiagnostics: ObservableObject {
+    private static let checkOrder = ["Router", "Internet", "DNS server", "DNS lookup", "Captive portal"]
+
     struct Check: Identifiable, Equatable {
         let id: String
         let result: String
@@ -20,10 +22,15 @@ final class WiFiDiagnostics: ObservableObject {
         guard !running else { return }
         checks = []
         running = true
+        let ipv6Only = !link.addresses.isEmpty && link.addresses.allSatisfy { $0.contains(":") }
+        let internet = ipv6Only ? "2606:4700:4700::1111" : "1.1.1.1"
+        let resolver = Self.scopedAddress(link.dns.first, interface: link.interface)
         let probes: [(BoundedProcessCancellation) -> Check] = [
-            { Self.ping("Router", address: Self.scopedRouter(link), missing: "No Wi-Fi router found", cancellation: $0) },
-            { Self.ping("Internet", address: "1.1.1.1", missing: "", cancellation: $0) },
-            { Self.dns(server: link.dns.first, cancellation: $0) },
+            { Self.ping("Router", address: Self.scopedAddress(link.router, interface: link.interface),
+                        interface: link.interface, cancellation: $0) },
+            { Self.ping("Internet", address: internet, cancellation: $0) },
+            { Self.ping("DNS server", address: resolver, cancellation: $0) },
+            { Self.dns(server: resolver, cancellation: $0) },
             { Self.portal(cancellation: $0) },
         ]
         cancellations = probes.map { _ in BoundedProcessCancellation() }
@@ -33,9 +40,8 @@ final class WiFiDiagnostics: ObservableObject {
                 let check = probe(cancellation)
                 DispatchQueue.main.async {
                     guard self.cancellations.contains(where: { $0 === cancellation }) else { return }
-                    let order = ["Router", "Internet", "DNS", "Captive portal"]
                     self.checks = (self.checks + [check]).sorted {
-                        (order.firstIndex(of: $0.id) ?? 0) < (order.firstIndex(of: $1.id) ?? 0)
+                        (Self.checkOrder.firstIndex(of: $0.id) ?? 0) < (Self.checkOrder.firstIndex(of: $1.id) ?? 0)
                     }
                 }
             }
@@ -61,26 +67,27 @@ final class WiFiDiagnostics: ObservableObject {
         diagnostics.checks = [
             .init(id: "Router", result: "1.73 ms · 192.168.1.1", passed: true),
             .init(id: "Internet", result: "12.41 ms · 1.1.1.1", passed: true),
-            .init(id: "DNS", result: "8 ms · 192.168.1.1", passed: true),
+            .init(id: "DNS server", result: "1.48 ms · 192.168.1.1", passed: true),
+            .init(id: "DNS lookup", result: "8 ms · 192.168.1.1", passed: true),
             .init(id: "Captive portal", result: "No sign-in required", passed: true),
         ]
         return diagnostics
     }
 #endif
 
-    private static func scopedRouter(_ link: WiFiLink) -> String? {
-        guard let router = link.router else { return nil }
-        guard router.lowercased().hasPrefix("fe80:"), !router.contains("%"),
-              let interface = link.interface else { return router }
-        return router + "%" + interface
+    private static func scopedAddress(_ address: String?, interface: String?) -> String? {
+        guard let address, let interface, address.lowercased().hasPrefix("fe80:"),
+              !address.contains("%") else { return address }
+        return address + "%" + interface
     }
 
-    private static func ping(_ title: String, address: String?, missing: String,
+    private static func ping(_ title: String, address: String?, interface: String? = nil,
                              cancellation: BoundedProcessCancellation) -> Check {
-        guard let address else { return Check(id: title, result: missing, passed: nil) }
+        guard let address else { return Check(id: title, result: "No address found", passed: nil) }
         let ipv6 = address.contains(":")
+        let binding = interface.map { [ipv6 ? "-B" : "-b", $0] } ?? []
         let result = BoundedProcessRunner.run(ipv6 ? "/sbin/ping6" : "/sbin/ping",
-                                              ["-n", "-c", "1", address], timeout: 2,
+                                              binding + ["-n", "-c", "1", address], timeout: 2,
                                               maxOutputBytes: 4096, cancellation: cancellation)
         let output = String(decoding: result.output, as: UTF8.self)
         guard result.status == 0,
@@ -99,10 +106,10 @@ final class WiFiDiagnostics: ObservableObject {
         guard result.status == 0,
               output.contains("\tIN\tA\t"),
               let timing = output.range(of: #"Query time: [0-9]+ msec"#, options: .regularExpression) else {
-            return Check(id: "DNS", result: "No answer" + (server.map { " · " + $0 } ?? ""), passed: false)
+            return Check(id: "DNS lookup", result: "No answer" + (server.map { " · " + $0 } ?? ""), passed: false)
         }
         let ms = output[timing].dropFirst("Query time: ".count).dropLast("msec".count)
-        return Check(id: "DNS", result: ms + "ms" + (server.map { " · " + $0 } ?? ""), passed: true)
+        return Check(id: "DNS lookup", result: ms + "ms" + (server.map { " · " + $0 } ?? ""), passed: true)
     }
 
     private static func portal(cancellation: BoundedProcessCancellation) -> Check {

@@ -437,7 +437,7 @@ final class AudioPriorityService: ObservableObject {
             currentUID: currentUID) else { return }
         // Automatic selection preserves the configured priority order and
         // explicit per-app routes; only the normal system default changes.
-        AppVolumeMixer.shared.setPriorityOutputDeviceUID(target)
+        AppVolumeMixer.shared.setDefaultOutputPreservingAppRoutes(target)
     }
 
     private func enforceInputPriority() {

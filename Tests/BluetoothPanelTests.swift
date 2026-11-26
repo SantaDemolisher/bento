@@ -28,5 +28,14 @@ enum BluetoothPanelTests {
                                          symbol: "airpodspro", connected: true)
         suite.expect(other.battery(in: batteries) == nil,
                      "a battery reading with a different Bluetooth address cannot match by name")
+        guard let reading else { return }
+        let homonym = PeripheralBatteryDevice(id: "Bluetooth:" + other.id, name: reading.name,
+                                               percent: 15, kind: .audio)
+        let sample = PeripheralBatterySample(devices: [homonym, reading],
+                                             observedAt: [homonym.id: 20, reading.id: 10])
+        suite.expect(paired.battery(in: sample, observedSince: 10) == reading,
+                     "the connection popup identifies a renamed device despite another device with the same profiler name")
+        suite.expect(paired.battery(in: sample, observedSince: 11) == nil,
+                     "the connection popup waits for a fresh reading from that address")
     }
 }

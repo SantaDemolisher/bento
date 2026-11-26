@@ -6,8 +6,10 @@ import Charts
 import SwiftUI
 
 struct WiFiSection: View {
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var wifi: WiFiPanelService
     private let interactive: Bool
+    private let settingsMode: Bool
     @StateObject private var diagnostics: WiFiDiagnostics
     @State private var showDiagnostics: Bool
     @State private var networkToJoin: WiFiNearbyNetwork?
@@ -15,9 +17,11 @@ struct WiFiSection: View {
 
     let collapsible: Bool
 
-    init(collapsible: Bool = true, wifi: WiFiPanelService = .shared, interactive: Bool = true,
+    init(collapsible: Bool = true, settingsMode: Bool = false,
+         wifi: WiFiPanelService = .shared, interactive: Bool = true,
          diagnostics: WiFiDiagnostics? = nil, showDiagnostics: Bool = false) {
         self.collapsible = collapsible
+        self.settingsMode = settingsMode
         self.wifi = wifi
         self.interactive = interactive
         _diagnostics = StateObject(wrappedValue: diagnostics ?? WiFiDiagnostics())
@@ -25,24 +29,30 @@ struct WiFiSection: View {
     }
 
     var body: some View {
-        PanelSection(.wifi, title: "Wi-Fi", collapsible: collapsible) {
-            VStack(alignment: .leading, spacing: 12) {
-                connectionCard
-                if let link = wifi.link, link.powered {
-                    if link.signal != nil || link.channel != nil || !link.addresses.isEmpty { linkCard(link) }
-                    nearbyCard
-                    toolsCard(link)
-                }
+        if settingsMode {
+            controls
+        } else {
+            PanelSection(.wifi, title: PanelSectionID.wifi.title(l10n.s), collapsible: collapsible) { controls }
+        }
+    }
+
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            connectionCard
+            if let link = wifi.link, link.powered {
+                if link.signal != nil || link.channel != nil || !link.addresses.isEmpty { linkCard(link) }
+                nearbyCard
+                toolsCard(link)
             }
-            .onAppear { if interactive { wifi.begin() } }
-            .onDisappear {
-                if interactive { wifi.end() }
-                diagnostics.reset()
-            }
-            .onChange(of: wifi.link?.networkID) { _, _ in diagnostics.reset() }
-            .popover(item: $networkToJoin, arrowEdge: .trailing) { network in
-                passwordForm(network)
-            }
+        }
+        .onAppear { if interactive { wifi.begin() } }
+        .onDisappear {
+            if interactive { wifi.end() }
+            diagnostics.reset()
+        }
+        .onChange(of: wifi.link?.networkID) { _, _ in diagnostics.reset() }
+        .popover(item: $networkToJoin, arrowEdge: .trailing) { network in
+            passwordForm(network)
         }
     }
 

@@ -426,6 +426,17 @@ enum MixerRoutingSupport {
         return !availableUIDs.contains(selectedUID)
     }
 
+    /// An equalizer-only tap keeps the process on its original output. An
+    /// empty device read can retain an established route while it is idle.
+    static func equalizerOutputUID(processDevices: Set<AudioObjectID>, listedOutputs: [AudioObjectID: String],
+                                   previousUID: String?) -> String? {
+        if processDevices.isEmpty {
+            return previousUID.flatMap { listedOutputs.values.contains($0) ? $0 : nil }
+        }
+        guard processDevices.count == 1, let id = processDevices.first else { return nil }
+        return listedOutputs[id]
+    }
+
     static func preferencesAfterUniversalOutputSwitch(outputDeviceUIDs: [String: String],
                                                       volumes: [String: Double],
                                                       switchSucceeded: Bool) -> MixerOutputPreferences {

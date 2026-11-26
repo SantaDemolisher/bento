@@ -129,12 +129,14 @@ enum SettingsDirectory {
             }
         guard let essentials = grouped.first(where: { $0.id == 0 }) else { return grouped }
         let categories = FeatureStrings.settingsCategories(language)
+        let connectionAnchors: Set<SettingsSectionAnchor> = [.wifiPanel, .bluetoothPanel]
         // Monitor keeps its tool rows, such as Fan Control, beside it.
         let core = essentials.items.filter { item in
             switch item.id {
             case .page(.general), .page(.features),
                  .setting(.panelConfiguration): return true
             default: return item.destination.page == .monitor
+                || item.destination.sectionAnchor.map(connectionAnchors.contains) == true
             }
         }
         // The companion lives in the island, and its settings in a tab of the
@@ -147,6 +149,7 @@ enum SettingsDirectory {
             item.destination.page == .general
                 && item.destination.sectionAnchor != nil
                 && item.destination.sectionAnchor != .panelConfiguration
+                && item.destination.sectionAnchor.map(connectionAnchors.contains) == false
         }
         let energy: [SettingsSidebarItem] = essentials.items.filter {
             $0.destination.page == .energy
@@ -237,6 +240,7 @@ enum SettingsDirectory {
         -> [(title: String, items: [SettingsDirectoryItem])] {
         let categories = FeatureStrings.settingsCategories(language)
         let quitProtection = FeatureStrings.quitProtection(language)
+        let connections = FeatureStrings.connectionPanels(language)
         let brightness = FeatureStrings.brightness(language)
         let bluetooth = FeatureStrings.bluetoothSleep(language)
         let barStyle = FeatureStrings.menuBarAppearance(language)
@@ -321,8 +325,10 @@ enum SettingsDirectory {
                                        // The first title of each feature places its sidebar row,
                                        // so these follow the sidebar's order.
                                        featureKeywords: [
+                                        (.wifiPanel, [connections.wifi, "Wi-Fi", "network diagnostics", "nearby networks"]),
+                                        (.bluetoothPanel, [connections.bluetooth, "Bluetooth", "paired devices", "connection popup", "device shortcuts"]),
                                         (.musicBlock, [s.musicBlockTitle, s.musicBlockSection]),
-                                        (.mixer, [s.mixerSection]),
+                                        (.mixer, [s.mixerSection, connections.sound, "equalizer", "input level"]),
                                         (.soundOutputSwitcher, [s.soundOutputSwitcherTitle]),
                                         (.audioPriority, [s.audioPrioritySection]),
                                         (.keepAwake, [s.globalHotkeySection, s.hotkeyToggle]),

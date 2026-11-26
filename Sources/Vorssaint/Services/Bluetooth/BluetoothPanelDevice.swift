@@ -9,6 +9,10 @@ struct BluetoothPanelDevice: Identifiable, Equatable {
     let symbol: String
     let connected: Bool
 
+    func battery(in sample: PeripheralBatterySample, observedSince date: TimeInterval) -> PeripheralBatteryDevice? {
+        battery(in: sample.devices.filter { (sample.observedAt[$0.id] ?? -.infinity) >= date })
+    }
+
     func battery(in devices: [PeripheralBatteryDevice]) -> PeripheralBatteryDevice? {
         guard connected else { return nil }
         let exact = devices.first { device in
