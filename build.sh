@@ -46,6 +46,11 @@ if (( DEV )); then
     APP_NAME="Bento (Developer)"
     EXECUTABLE="BentoDeveloper"
     APP_BUNDLE_ID="com.sachinmitra.bento.dev"
+    # Parallel worktrees can each run their own Developer build side by side.
+    if [[ -n "${BENTO_DEV_SUFFIX:-}" ]]; then
+        APP_NAME="Bento (Dev $BENTO_DEV_SUFFIX)"
+        APP_BUNDLE_ID="$APP_BUNDLE_ID.$BENTO_DEV_SUFFIX"
+    fi
     BUILD_VARIANT_FLAGS=(-D VORSSAINT_DEVELOPMENT)
     APP_OPTIMIZATION_FLAGS=(-Onone)
     BUILD_CONFIGURATION="debug"
@@ -680,9 +685,12 @@ echo "▸ Generating app icon…"
 swift -sdk "$SDK" Tools/MakeIcon.swift build/AppIcon.iconset
 xattr -c -r build/AppIcon.iconset build/AppIcon.icns build/MenuBarIcon.png build/MenuBarIcon@2x.png build/BrandMark.png 2>/dev/null || true
 ACTOOL_BIN="$(xcrun --find actool 2>/dev/null || true)"
+rm -f build/Assets.car
 ICON_TMP="$(mktemp -d)"
 ADAPTIVE_SKIP=""
-if [[ -z "$ACTOOL_BIN" ]]; then
+if [[ ! -d "Resources/Brand/AppIcon.icon" ]]; then
+    ADAPTIVE_SKIP="no Icon Composer source (Bento ships AppIcon.icns only)"
+elif [[ -z "$ACTOOL_BIN" ]]; then
     ADAPTIVE_SKIP="actool not found (adaptive icons need Xcode 26+)"
 else
     echo "▸ Compiling adaptive icon catalog…"
