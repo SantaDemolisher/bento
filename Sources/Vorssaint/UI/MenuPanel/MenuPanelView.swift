@@ -74,6 +74,7 @@ struct MenuPanelView: View {
     @ObservedObject private var updates = UpdateService.shared
     @ObservedObject private var panelFocus = MenuPanelFocus.shared
     @ObservedObject private var features = FeatureRuntime.shared
+    @ObservedObject private var menuBarPins = MenuBarPins.shared // Bento: pin
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(DefaultsKey.panelShowBluetooth) private var showBluetooth = true
     @AppStorage(DefaultsKey.panelShowWiFi) private var showWiFi = true
@@ -498,6 +499,19 @@ struct MenuPanelView: View {
         .help(id.title(l10n.s))
         .accessibilityLabel(id.title(l10n.s))
         .accessibilityAddTraits(isActive ? .isSelected : [])
+        // Bento: pin — a tab with a menu bar readout drags onto the bar, and
+        // shows a pin while any of its readouts is there.
+        .overlay(alignment: .topTrailing) {
+            if MenuBarPinSupport.pins(forSection: id.rawValue).contains(where: menuBarPins.isPinned) {
+                MenuBarPinBadge(tint: id.accent, size: 6.5)
+                    .padding(.top, 2)
+                    .padding(.trailing, 3)
+                    .allowsHitTesting(false)
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .menuBarPinSource(MenuBarPinSupport.primaryPin(forSection: id.rawValue, isOffered: menuBarPins.isOffered),
+                          extraPins: MenuBarPinSupport.pins(forSection: id.rawValue))
     }
 
     private var navigationActiveFill: Color {
@@ -1130,6 +1144,7 @@ struct UtilitiesSection: View {
                                     appDelegate()?.closePopover()
                                     AgentUsageDashboard.shared.show()
                                 })
+            .menuBarPinSource(editing ? nil : .aiUsage(.both)) // Bento: pin
         case .fileTools:
             UtilityActionButton(title: "File Tools", caption: "Convert and archive files",
                                 systemImage: AppFeature.fileTools.symbolName,
