@@ -446,7 +446,7 @@ struct MenuBarSettings: View {
         } header: {
             Text("Weather")
         } footer: {
-            Text("Network: forecasts come from Open-Meteo (api.open-meteo.com, no account or key) at most every 30 minutes while weather is shown, with your location rounded to about 1 km; typed cities are looked up on geocoding-api.open-meteo.com.")
+            Text("Network: forecasts come from Open-Meteo (api.open-meteo.com, no account or key) at most every 30 minutes while weather is shown, with your location rounded to about 1 km. City names (yours, or your time zone's city until you pick one) are looked up on geocoding-api.open-meteo.com.")
         }
     }
 }

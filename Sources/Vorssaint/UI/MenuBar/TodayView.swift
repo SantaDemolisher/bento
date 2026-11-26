@@ -585,3 +585,32 @@ struct WeatherGlyph: View {
         .frame(height: size + 3)
     }
 }
+
+/// The current conditions in the Dynamic Island's calendar page: symbol,
+/// temperature and today's high/low. Nothing when weather is off or stale.
+struct NotchWeatherGlance: View {
+    @ObservedObject private var weather = WeatherService.shared
+    @AppStorage(DefaultsKey.todayShowsWeather) private var showsWeather = true
+
+    var body: some View {
+        if AppFeature.menuBarClock.isAvailable, showsWeather, let snapshot = weather.usableSnapshot {
+            HStack(spacing: 5) {
+                Image(systemName: WeatherSupport.symbolName(code: snapshot.current.weatherCode, isDay: snapshot.current.isDay))
+                    .symbolRenderingMode(.multicolor)
+                    .font(.system(size: 13))
+                Text(WeatherSupport.temperatureText(snapshot.current.temperature))
+                    .font(.system(size: 13, weight: .semibold))
+                    .monospacedDigit()
+                if let today = snapshot.days.first {
+                    Text("\(WeatherSupport.temperatureText(today.high))/\(WeatherSupport.temperatureText(today.low))")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .monospacedDigit()
+                }
+            }
+            .fixedSize()
+            .help("\(WeatherSupport.description(code: snapshot.current.weatherCode)) in \(snapshot.location.name)")
+            .onAppear { weather.refresh() }
+        }
+    }
+}

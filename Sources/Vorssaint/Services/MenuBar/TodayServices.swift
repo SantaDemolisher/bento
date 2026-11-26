@@ -247,7 +247,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
             return
         }
         guard let location = savedLocation else {
-            status = .needsLocation
+            guessLocationFromTimeZone()
             return
         }
         fetch(location, force: force)
@@ -282,6 +282,38 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         }
         inFlight = task
         task.resume()
+    }
+
+    private var guessedFromTimeZone = false
+
+    /// Until a city is chosen, the time zone's city stands in (New York for
+    /// America/New_York), so weather works with zero setup. Asked once.
+    private func guessLocationFromTimeZone() {
+        guard !guessedFromTimeZone else {
+            status = .needsLocation
+            return
+        }
+        guessedFromTimeZone = true
+        let city = ClockCalendarSupport.cityName(TimeZone.current.identifier)
+        guard let url = WeatherSupport.geocodingURL(for: city) else {
+            status = .needsLocation
+            return
+        }
+        status = .loading
+        session.dataTask(with: url) { [weak self] data, _, _ in
+            let first = data.map(WeatherSupport.decodeGeocoding)?.first
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard let first, self.savedLocation == nil else {
+                    self.status = .needsLocation
+                    return
+                }
+                if let encoded = try? JSONEncoder().encode(first) {
+                    UserDefaults.standard.set(encoded, forKey: DefaultsKey.weatherLocation)
+                }
+                self.fetch(first, force: false)
+            }
+        }.resume()
     }
 
     func search(_ query: String) {
