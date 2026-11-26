@@ -57,6 +57,8 @@ struct DiskSection: View {
             .onAppear(perform: ensureSelectedDisk)
             .onChange(of: disks.map(\.id)) { _, _ in ensureSelectedDisk() }
         }
+        // Bento: livefix — volumes and activity sample while shown.
+        .holdsMonitorNeeds(SystemMonitorPanelNeeds(disk: true))
     }
 
     private var disks: [DiskDeviceReading] {

@@ -190,7 +190,8 @@ final class BluetoothPanelService: NSObject, ObservableObject, CBCentralManagerD
             return BluetoothPanelDevice(id: id, name: name,
                 symbol: NotchAccessorySupport.symbol(name: name, majorClass: UInt32(device.deviceClassMajor),
                                                       minorClass: UInt32(device.deviceClassMinor)),
-                connected: powered != false && device.isConnected())
+                connected: powered != false && device.isConnected(),
+                lastUsed: device.recentAccessDate())
         }.sorted {
             if $0.connected != $1.connected { return $0.connected }
             let comparison = $0.name.localizedStandardCompare($1.name)

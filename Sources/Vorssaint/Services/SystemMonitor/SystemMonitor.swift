@@ -148,6 +148,13 @@ final class SystemMonitor: ObservableObject {
     private var intervalSeconds = 2
     private var panelClients = 0
     private var menuPanelNeeds: SystemMonitorPanelNeeds = .none
+    /// Bento: livefix — needs held by monitor sections while they are on
+    /// screen, keyed per view instance. The panel's single slot above can be
+    /// overwritten by an unrelated appear/disappear; these cannot.
+    private var sectionLeases: [UUID: SystemMonitorPanelNeeds] = [:]
+    private var panelNeeds: SystemMonitorPanelNeeds {
+        sectionLeases.values.reduce(menuPanelNeeds) { $0.merging($1) }
+    }
     private var notchVisible = false
     private var notchDetailNeeds: SystemMonitorPanelNeeds = .none
     private var notchAccessoryMonitoring = false
@@ -397,6 +404,32 @@ final class SystemMonitor: ObservableObject {
         }
     }
 
+    /// Bento: livefix — a monitor section on screen holds what it shows.
+    /// Each view instance has its own token, so a section appearing in one
+    /// host and disappearing from another never cancels the first.
+    func retainSectionNeeds(_ needs: SystemMonitorPanelNeeds, token: UUID) {
+        runOnMain { [weak self] in
+            guard let self, sectionLeases[token] != needs else { return }
+            let hadLease = sectionLeases[token] != nil
+            sectionLeases[token] = needs.any ? needs : nil
+            if shouldRun {
+                ensureTimer()
+                // A section opening reads at once; the first rate follows on
+                // the next tick instead of after a slow background stride.
+                if !hadLease { refresh(suppressImmediateGPU: true) }
+            } else {
+                stopTimerIfIdle()
+            }
+        }
+    }
+
+    func releaseSectionNeeds(token: UUID) {
+        runOnMain { [weak self] in
+            guard let self, sectionLeases.removeValue(forKey: token) != nil else { return }
+            if shouldRun { ensureTimer() } else { stopTimerIfIdle() }
+        }
+    }
+
     /// The menu popover animation can briefly raise compositor GPU usage. When
     /// GPU is pinned to the menu bar, keep the previous value through that short
     /// window instead of sampling the animation itself.
@@ -503,7 +536,7 @@ final class SystemMonitor: ObservableObject {
     /// independent surfaces cannot desync.
     private var fullMonitorVisible: Bool { panelClients > 0 }
 
-    private var shouldRun: Bool { fullMonitorVisible || menuPanelNeeds.any || notchDetailNeeds.any || notchVisible || notchAccessoryMonitoring || bluetoothConnectionBatteryMonitoring || menuBarActive || alertsActive }
+    private var shouldRun: Bool { fullMonitorVisible || panelNeeds.any || notchDetailNeeds.any || notchVisible || notchAccessoryMonitoring || bluetoothConnectionBatteryMonitoring || menuBarActive || alertsActive }
 
     private func shouldSample(defaults: UserDefaults = .standard) -> Bool {
         shouldRun && currentPlan(defaults: defaults).any
@@ -568,7 +601,7 @@ final class SystemMonitor: ObservableObject {
     }
 
     private func currentPlan(defaults: UserDefaults) -> SamplingPlan {
-        let menuPanelNeeds = self.menuPanelNeeds.merging(notchDetailNeeds)
+        let menuPanelNeeds = panelNeeds.merging(notchDetailNeeds)
         var plan = SamplingPlan()
         let hasInternalBattery = PowerSampler.hasInternalBattery
         let panelNeedsSystem = fullMonitorVisible || menuPanelNeeds.system
@@ -703,7 +736,7 @@ final class SystemMonitor: ObservableObject {
     /// onto the new grid or `tick % stride` could become unreachable.
     private func syncTimerCadence(plan: SamplingPlan) {
         lastSyncedPlan = plan
-        let foreground = fullMonitorVisible || menuPanelNeeds.any || notchDetailNeeds.any || notchVisible
+        let foreground = fullMonitorVisible || panelNeeds.any || notchDetailNeeds.any || notchVisible
         let desired = MonitorSamplingPolicy.wakeTicks(for: Self.neededKinds(of: plan),
                                                       intervalSeconds: intervalSeconds,
                                                       foreground: foreground)
@@ -769,7 +802,7 @@ final class SystemMonitor: ObservableObject {
         syncTimerCadence(plan: plan)
         refreshInFlight = true
         let suppressGPUReadsUntil = self.suppressGPUReadsUntil
-        let foregroundSampling = fullMonitorVisible || menuPanelNeeds.any || notchDetailNeeds.any || notchVisible
+        let foregroundSampling = fullMonitorVisible || panelNeeds.any || notchDetailNeeds.any || notchVisible
         let intervalSeconds = self.intervalSeconds
         // Ticks advance by the timer's cadence so `tick % stride` keeps
         // measuring base intervals; mutated on main only, read by the queue

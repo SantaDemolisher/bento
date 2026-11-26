@@ -61,6 +61,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
     private var refreshAfterSample = false
     private var attemptedScan = false
     private var lastScanAt = Date.distantPast
+    private var scanSerial = 0
     private var viewers = 0
     private var timer: AnyCancellable?
 
@@ -150,45 +151,79 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
         scanning = true
         attemptedScan = true
         scanError = nil
+        scanSerial &+= 1
+        let serial = scanSerial
+        // Bento: livefix — a first scan takes about ten seconds on a busy
+        // radio. The system keeps its last results; show those at once and
+        // let the full scan replace them.
+        let showCached = networks.isEmpty
         radioQueue.async {
+            if showCached, let interface = try? Self.interface(),
+               let cached = interface.cachedScanResults(), !cached.isEmpty {
+                let (rows, mapped) = Self.rows(from: cached, interface: interface)
+                self.discovered = mapped
+                DispatchQueue.main.async {
+                    guard serial == self.scanSerial, self.scanning, self.networks.isEmpty,
+                          self.canSeeNames, self.link?.powered == true else { return }
+                    self.networks = rows
+                }
+            }
             let result = Result { () -> [WiFiNearbyNetwork] in
                 let interface = try Self.interface()
                 let found = try interface.scanForNetworks(withSSID: nil)
-                let profiles = interface.configuration()?.networkProfiles.array as? [CWNetworkProfile] ?? []
-                let remembered = Set(profiles.compactMap(\.ssidData))
-                var mapped: [String: CWNetwork] = [:]
-                var rows: [WiFiNearbyNetwork] = []
-                for network in found.sorted(by: { $0.rssiValue > $1.rssiValue }) {
-                    guard let name = network.ssid, !name.isEmpty, let ssid = network.ssidData else { continue }
-                    let security: WiFiNearbyNetwork.Security
-                    if network.supportsSecurity(.none) {
-                        security = .open
-                    } else if [CWSecurity.WEP, .wpaPersonal, .wpa2Personal, .wpa3Personal, .wpa3Transition, .personal]
-                        .contains(where: network.supportsSecurity) {
-                        security = .personal
-                    } else {
-                        security = .system
-                    }
-                    let key = ssid.base64EncodedString() + "/" + security.rawValue
-                    guard mapped[key] == nil else { continue }
-                    mapped[key] = network
-                    rows.append(WiFiNearbyNetwork(id: key, name: name, rssi: network.rssiValue,
-                                                 security: security, remembered: remembered.contains(ssid)))
-                }
+                let (rows, mapped) = Self.rows(from: found, interface: interface)
                 self.discovered = mapped
                 return rows
             }
             DispatchQueue.main.async {
+                guard serial == self.scanSerial else { return }
                 self.scanning = false
                 guard self.canSeeNames, self.link?.powered == true else { return }
                 switch result {
                 case .success(let rows):
                     self.networks = rows
+                    self.scanError = nil
                     self.lastScanAt = Date()
-                case .failure(let error): self.scanError = error.localizedDescription
+                case .failure(let error):
+                    // Keep cached rows; say why the list may be stale.
+                    self.scanError = WiFiScanStatus.message(for: error, haveRows: !self.networks.isEmpty)
                 }
             }
         }
+        // A scan that never returns must not leave the card on "Looking for
+        // networks…". The late result still lands if it arrives.
+        DispatchQueue.main.asyncAfter(deadline: .now() + WiFiScanStatus.timeout) { [weak self] in
+            guard let self, serial == self.scanSerial, self.scanning else { return }
+            self.scanning = false
+            if self.networks.isEmpty { self.scanError = WiFiScanStatus.timedOut }
+        }
+    }
+
+    /// One row per name and security kind, strongest first.
+    private static func rows(from found: Set<CWNetwork>, interface: CWInterface)
+        -> ([WiFiNearbyNetwork], [String: CWNetwork]) {
+        let profiles = interface.configuration()?.networkProfiles.array as? [CWNetworkProfile] ?? []
+        let remembered = Set(profiles.compactMap(\.ssidData))
+        var mapped: [String: CWNetwork] = [:]
+        var rows: [WiFiNearbyNetwork] = []
+        for network in found.sorted(by: { $0.rssiValue > $1.rssiValue }) {
+            guard let name = network.ssid, !name.isEmpty, let ssid = network.ssidData else { continue }
+            let security: WiFiNearbyNetwork.Security
+            if network.supportsSecurity(.none) {
+                security = .open
+            } else if [CWSecurity.WEP, .wpaPersonal, .wpa2Personal, .wpa3Personal, .wpa3Transition, .personal]
+                .contains(where: network.supportsSecurity) {
+                security = .personal
+            } else {
+                security = .system
+            }
+            let key = ssid.base64EncodedString() + "/" + security.rawValue
+            guard mapped[key] == nil else { continue }
+            mapped[key] = network
+            rows.append(WiFiNearbyNetwork(id: key, name: name, rssi: network.rssiValue,
+                                         security: security, remembered: remembered.contains(ssid)))
+        }
+        return (rows, mapped)
     }
 
     func setPower(_ enabled: Bool) {
@@ -336,16 +371,33 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
     }
 }
 
+/// Bento: livefix — how the Nearby Networks card reports a scan that failed
+/// or ran too long.
+enum WiFiScanStatus {
+    static let timeout: TimeInterval = 20
+    static let timedOut = "Scanning is taking longer than usual. Try again in a moment."
+
+    static func message(for error: Error, haveRows: Bool) -> String {
+        let nsError = error as NSError
+        // EBUSY from the Wi-Fi driver: another scan or a join is running.
+        if nsError.domain == NSPOSIXErrorDomain, nsError.code == Int(EBUSY) {
+            return haveRows ? "Showing the last results; the radio is busy." : "The Wi-Fi radio is busy. Try again in a moment."
+        }
+        let reason = nsError.localizedDescription
+        return haveRows ? "Showing the last results. Scan failed: \(reason)" : "Scan failed: \(reason)"
+    }
+}
+
 #if VORSSAINT_DEVELOPMENT
 extension WiFiPanelService {
-    static func snapshot(authorized: Bool) -> WiFiPanelService {
+    static func snapshot(authorized: Bool, addresses: [String]? = nil) -> WiFiPanelService {
         let service = WiFiPanelService()
         service.authorization = authorized ? .authorizedAlways : .denied
         service.link = WiFiLink(interface: "en0", powered: true,
             ssid: authorized ? "Studio Wi-Fi" : nil,
             bssid: authorized ? "02:00:00:00:00:01" : nil,
             signal: .init(rssi: -52, noise: -94), channel: "149 · 5 GHz",
-            phy: "Wi-Fi 6 (802.11ax)", rate: 960, addresses: ["192.168.1.23", "fd00::23"],
+            phy: "Wi-Fi 6 (802.11ax)", rate: 960, addresses: addresses ?? ["192.168.1.23", "fd00::23"],
             router: "192.168.1.1", dns: ["192.168.1.1"])
         service.history = (0..<60).map { step in
             let variation = Int(7 * sin(Double(step) * 0.16) + 2 * cos(Double(step) * 0.76))
