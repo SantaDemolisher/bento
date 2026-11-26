@@ -186,14 +186,8 @@ private struct WelcomeStep: View {
 
     private func featureRow(icon: String, title: String, text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Theme.spaceGradient)
-                    .frame(width: 30, height: 30)
-                Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
+            // Bento: final — each feature wears its own colour.
+            PanelIconChip(symbol: icon, tint: PanelPalette.tint(forSymbol: icon), size: 30, filled: true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.system(size: 13, weight: .semibold))
@@ -295,11 +289,8 @@ private struct PurposeStep: View {
             selectedFeatures = preset.features
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: preset.symbolName)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 26)
-                    .accessibilityHidden(true)
+                PanelIconChip(symbol: preset.symbolName, tint: PanelPalette.tint(forSymbol: preset.symbolName),
+                              size: 30, filled: selected)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name(preset))
                         .font(.system(size: 13, weight: .semibold))
@@ -354,17 +345,8 @@ private struct PurposeStep: View {
             }
         } label: {
             HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(selected
-                          ? AnyShapeStyle(Theme.spaceGradient)
-                          : AnyShapeStyle(Color.secondary.opacity(0.16)))
-                    .frame(width: 32, height: 32)
-                    .overlay {
-                        Image(systemName: feature.symbolName)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
-                            .accessibilityHidden(true)
-                    }
+                PanelIconChip(symbol: feature.symbolName, tint: PanelPalette.tint(forSymbol: feature.symbolName),
+                              size: 32, filled: selected)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(feature.hubTitle(l10n.s, hub: hub))
                         .font(.system(size: 12.5, weight: .semibold))
