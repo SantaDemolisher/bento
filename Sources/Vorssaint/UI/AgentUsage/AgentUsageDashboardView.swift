@@ -550,6 +550,8 @@ struct AgentTokenBreakdownView: View {
                         detail("of which reasoning", AgentFormat.tokens(breakdown.reasoning))
                     }
                 }
+                if breakdown.webSearchCost > 0 { feeRow("Web Search", cost: breakdown.webSearchCost) }
+                if breakdown.otherCost > 0 { feeRow("Other Charges", cost: breakdown.otherCost) }
             }
             Text(footnote)
                 .font(.caption2).foregroundStyle(.secondary)
@@ -580,6 +582,18 @@ struct AgentTokenBreakdownView: View {
         }
         .font(.system(size: 11.5, weight: muted ? .regular : .medium).monospacedDigit())
         .help(part.tokens.formatted() + " tokens")
+        .accessibilityElement(children: .combine)
+    }
+
+    private func feeRow(_ title: String, cost: Double) -> some View {
+        HStack(spacing: 7) {
+            Color.clear.frame(width: 8, height: 1)
+            Text(title)
+            Spacer(minLength: 4)
+            Text(AgentFormat.cost(cost)).foregroundStyle(.secondary)
+                .frame(minWidth: 52, alignment: .trailing)
+        }
+        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
         .accessibilityElement(children: .combine)
     }
 

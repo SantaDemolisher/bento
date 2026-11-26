@@ -49,6 +49,9 @@ enum AgentUsageBreakdownReport {
                     let count = String(repeating: " ", count: max(0, 15 - part.tokens.formatted().count)) + part.tokens.formatted()
                     print("  \(name)\(count)  \(cost)")
                 }
+                for (name, cost) in [("Web Search", b.webSearchCost), ("Other Charges", b.otherCost)] where cost > 0 {
+                    print("  \(name) \(String(format: "$%.2f", locale: posix, cost))")
+                }
                 print("  total tokens \(b.tokens.formatted()) · cache reads \(String(format: "%.1f", locale: posix, b.cacheReadShare * 100))%")
                 print("  reasoning \(b.reasoning.formatted()) · tool calls \(b.toolCalls.formatted()) · requests \(b.requests.formatted()) · cost \(String(format: "$%.2f", locale: posix, b.cost))")
                 let models = usage.models.filter { $0.provider == provider }.map { "\($0.model)=\($0.totals.requests)" }

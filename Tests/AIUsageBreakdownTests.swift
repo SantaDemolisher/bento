@@ -108,27 +108,58 @@ enum AIUsageBreakdownTests {
     }
 
     private static func costSplit(_ suite: TestSuite) {
-        let price = AgentPrice(input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25, cacheWriteLong: 10)
-        var totals = AgentTotals()
-        totals.tokens = AgentTokens(input: 1_000_000, cacheWrite: 0, cacheRead: 2_000_000, output: 1_000_000)
-        // A premium on the whole request scales every part alike.
-        totals.cost = (5 + 1 + 25) * 2
-        totals.requests = 1
-        let share = AgentShare(id: "claude:Opus", name: "Opus", provider: .claude, totals: totals, model: "m")
-        let b = AgentUsageBreakdown(totals: totals, models: [share], price: { _ in price })
-        suite.expectClose(b.part(.input).cost ?? -1, 10, "input share of a doubled cost")
-        suite.expectClose(b.part(.cacheRead).cost ?? -1, 2, "cache read share of a doubled cost")
-        suite.expectClose(b.part(.output).cost ?? -1, 50, "output share of a doubled cost")
-        // Long-lived cache writes bill above the short rate; the rest is exact.
-        var writes = AgentTotals()
-        writes.tokens = AgentTokens(input: 1_000_000, cacheWrite: 1_000_000, cacheRead: 1_000_000, output: 1_000_000)
-        writes.cost = 5 + 10 + 0.5 + 25
-        let mixed = AgentUsageBreakdown(totals: writes, models: [AgentShare(id: "x", name: "x", provider: .claude,
-                                                                            totals: writes, model: "m")], price: { _ in price })
-        suite.expectClose(mixed.part(.cacheWrite).cost ?? -1, 10, "long-lived writes priced from the remainder")
-        suite.expectClose(mixed.part(.output).cost ?? -1, 25, "output at its list rate")
-        let unpriced = AgentUsageBreakdown(totals: totals, models: [share], price: { _ in nil })
-        suite.expect(unpriced.parts.allSatisfy { $0.cost == nil }, "no estimate without a price")
+        let now = AgentTimestamp.parse("2026-11-26T18:00:00Z")!
+        let model = "claude-sonnet-4-5"
+        let usage = #"""
+        {"input_tokens":200000,"cache_creation_input_tokens":1000,"cache_read_input_tokens":20000,
+        "output_tokens":1000,"cache_creation":{"ephemeral_1h_input_tokens":500}}
+        """#
+        func entry(usage: String, state: inout AgentLogState) -> [AgentLogEntry] {
+            let json = """
+            {"type":"assistant","timestamp":"2026-11-26T15:00:00.000Z","sessionId":"s1","requestId":"req",
+            "message":{"id":"msg","model":"\(model)","role":"assistant","content":[],"usage":\(usage)}}
+            """
+            return AgentLogParser.parseClaude(line(json), state: &state, now: now)
+        }
+
+        let store = AgentUsageStore()
+        var state = AgentLogState()
+        func apply(_ entries: [AgentLogEntry]) {
+            store.apply(entries, file: "charges.jsonl", provider: .claude, tracksTurns: false, modified: now, now: now)
+        }
+        func breakdown() -> AgentUsageBreakdown {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+            let snapshot = store.snapshot(plans: [:], providers: [.claude], now: now, calendar: calendar)
+            return .forProvider(.claude, in: snapshot.usage(.today))
+        }
+        apply(entry(usage: usage, state: &state))
+        suite.expectClose(breakdown().webSearchCost, 0, "no web search fee before the final usage update")
+        let withSearch = usage.dropLast() + #","server_tool_use":{"web_search_requests":1}}"#
+        apply(entry(usage: String(withSearch), state: &state))
+
+        // This response uses the same model but has no price for its service tier.
+        let unpriced = AgentTokens(input: 300_000, output: 20_000)
+        apply([.usage(key: "unpriced", record: AgentUsageRecord(provider: .claude, date: now, model: model,
+                     project: "", session: "s1", tokens: unpriced, cost: nil, savings: 0),
+                     billable: AgentBillable(tokens: unpriced, serviceTier: .unknown))])
+        let other = AgentTokens(output: 100)
+        apply([.usage(key: "reported", record: AgentUsageRecord(provider: .claude, date: now, model: model,
+                     project: "", session: "s1", tokens: other, cost: 0.05, savings: 0, reportedCost: true),
+                     billable: AgentBillable(tokens: other))])
+        let b = breakdown()
+        suite.expect(b.part(.input).tokens == 500_000 && b.part(.output).tokens == 21_100 && b.partialCost,
+                     "unpriced responses keep their tokens and mark the total partial")
+        suite.expectClose(b.part(.input).cost ?? -1, 1.2, "long-context input uses its own rate")
+        suite.expectClose(b.part(.output).cost ?? -1, 0.0225, "long-context output uses its own rate")
+        suite.expectClose(b.part(.cacheRead).cost ?? -1, 0.012, "cache reads use the long-context input multiplier")
+        suite.expectClose(b.part(.cacheWrite).cost ?? -1, 0.00975, "short and long-lived writes use their respective rates")
+        suite.expectClose(b.webSearchCost, 0.01, "a web search reported later is charged separately")
+        suite.expectClose(b.otherCost, 0.05, "a reported lump-sum charge remains unitemized")
+        suite.expectClose(b.parts.compactMap(\.cost).reduce(0, +) + b.webSearchCost + b.otherCost, b.cost,
+                          "all categories add up to the total", tol: 1e-9)
+        store.reprice()
+        suite.expectClose(breakdown().webSearchCost, b.webSearchCost, "repricing preserves the itemized charges")
     }
 
     private static func archiveKeepsToolCalls(_ suite: TestSuite) {
