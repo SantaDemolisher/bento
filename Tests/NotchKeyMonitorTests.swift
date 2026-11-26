@@ -190,7 +190,7 @@ enum NotchKeyMonitorTests {
                      "Command-Comma opens the island's settings from inside it")
         // Keep open, Settings and Collapse have no button in the row; besides
         // the secondary-click menu, VoiceOver reaches them as named actions.
-        let islandSource = ((try? String(contentsOfFile: "Sources/Bento/UI/Notch/NotchView.swift",
+        let islandSource = ((try? String(contentsOfFile: "Sources/Vorssaint/UI/Notch/NotchView.swift",
                                          encoding: .utf8)) ?? "")
             .filter { !$0.isWhitespace }
         suite.expect([".accessibilityAction(named:service.pinned?text.unpin:text.pin){service.pinned.toggle()}",
@@ -201,7 +201,7 @@ enum NotchKeyMonitorTests {
         // Swapping the gallery out for its empty state rebuilt the top row, and
         // the search field there took focus again with its query selected, so
         // the next key replaced what was typed (#4244).
-        let sectionsSource = ((try? String(contentsOfFile: "Sources/Bento/UI/Notch/NotchSectionsView.swift",
+        let sectionsSource = ((try? String(contentsOfFile: "Sources/Vorssaint/UI/Notch/NotchSectionsView.swift",
                                            encoding: .utf8)) ?? "")
             .filter { !$0.isWhitespace }
         suite.expect(sectionsSource.contains("gallery.accessibilityHidden(sections.isEmpty).overlay{ifsections.isEmpty{NotchEmptyView("),
