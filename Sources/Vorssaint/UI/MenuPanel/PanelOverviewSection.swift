@@ -284,9 +284,11 @@ struct PanelOverviewRows: View {
         guard AppFeature.wifiPanel.isAvailable else { return nil }
         let state: WiFiSignalSupport.State
         var ssid: String?
+        var rssi: Int?
         if watchingWiFi, let link = wifi.link, link.interface != nil {
             state = WiFiSignalSupport.state(powered: link.powered, rssi: link.signal?.rssi)
             ssid = link.ssid
+            rssi = link.signal?.rssi
         } else if let quiet = monitor.snapshot.wifi ?? quietWiFi {
             state = quiet
         } else {
@@ -294,7 +296,7 @@ struct PanelOverviewRows: View {
         }
         let symbol = WiFiSignalSupport.symbol(for: state)
         return PanelOverviewRow(id: "wifi", section: .wifi, symbol: symbol.name, tint: PanelSectionID.wifi.accent,
-                                label: "Wi-Fi", value: PanelOverviewSupport.wifiLine(state: state, ssid: ssid),
+                                label: "Wi-Fi", value: PanelOverviewSupport.wifiLine(state: state, ssid: ssid, rssi: rssi),
                                 secondary: state == .disconnected || state == .off, symbolValue: symbol.value)
     }
 
