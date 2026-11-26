@@ -114,7 +114,7 @@ struct WiFiSection: View {
                 detail("Channel", link.channel)
                 detail("PHY", link.phy)
                 detail("Tx rate", link.rate.map { "\($0) Mbps" })
-                detail("IP", link.addresses.isEmpty ? nil : link.addresses.joined(separator: "\n"))
+                addressRow(NetworkAddressDisplay.lines(link.addresses)) // Bento: livefix
                 detail("Router", link.router)
                 detail("DNS", link.dns.isEmpty ? nil : link.dns.joined(separator: ", "))
             }
@@ -163,6 +163,28 @@ struct WiFiSection: View {
             GridRow(alignment: .firstTextBaseline) {
                 Text(label).foregroundStyle(.secondary)
                 Text(value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.system(size: 11))
+        }
+    }
+
+    /// Bento: livefix — IPv4 first, one compact IPv6, each on one line.
+    @ViewBuilder
+    private func addressRow(_ lines: [String]) -> some View {
+        if !lines.isEmpty {
+            GridRow(alignment: .firstTextBaseline) {
+                Text("IP").foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(lines, id: \.self) { line in
+                        Text(line)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .foregroundStyle(line.contains(":") ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                            .help(line)
+                    }
+                }
+                .monospacedDigit()
+                .textSelection(.enabled)
             }
             .font(.system(size: 11))
         }
