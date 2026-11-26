@@ -117,7 +117,11 @@ struct MenuPanelView: View {
     }
 
     var body: some View {
-        Group {
+        // Bento: final — a ZStack, not a Group: a Group hands its modifiers
+        // to whichever child is showing, so switching between a metric and
+        // the tabs ran the old child's onDisappear (clearing the shared
+        // sampling plan) after the new child's onAppear had set it.
+        ZStack(alignment: .top) {
             if let notchSize {
                 embeddedPanel(size: notchSize)
             } else if selectedMetric != nil {
@@ -558,8 +562,10 @@ struct MenuPanelView: View {
         CleaningModeManager.shared.activate()
     }
 
+    /// Bento: final — Today and the Overview lead with the date and the
+    /// weather themselves, so the header keeps just the mark there.
     private var header: some View {
-        MenuPanelHeader()
+        MenuPanelHeader(showsGlance: selectedMetric != nil || (activeSection != .today && activeSection != .overview))
     }
 
     private var footer: some View {
@@ -612,6 +618,7 @@ struct MenuPanelView: View {
 }
 
 private struct MenuPanelHeader: View {
+    var showsGlance = true
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var l10n = L10n.shared
 
@@ -621,7 +628,9 @@ private struct MenuPanelHeader: View {
                 .frame(height: 28)
                 .accessibilityHidden(true)
 
-            if !AppInfo.isBeta { PanelHeaderGlance() } // Bento: menubar
+            if !AppInfo.isBeta, showsGlance { // Bento: menubar, final
+                PanelHeaderGlance().transition(.opacity)
+            }
 
             if AppInfo.isBeta {
                 HStack {
@@ -652,6 +661,7 @@ private struct MenuPanelHeader: View {
         .frame(height: 28)
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity)
+        .animation(.easeOut(duration: 0.2), value: showsGlance)
     }
 
     private var markTint: Color {
