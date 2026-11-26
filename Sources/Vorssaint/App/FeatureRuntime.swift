@@ -350,6 +350,7 @@ final class FeatureRuntime: ObservableObject {
         .notchGestures: {
             if AppFeature.notch.isAvailable { NotchService.shared.syncWithPreferences() }
         },
+        .focus: { FocusService.syncAvailability() },
         .notchTimer: {
             if AppFeature.notch.isAvailable { NotchService.shared.syncWithPreferences() }
             else { NotchTimerService.shared.stop() }

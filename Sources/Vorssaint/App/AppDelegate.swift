@@ -380,6 +380,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         SoundOutputSwitcher.shared.stop()
         PreciseVolumeRollerService.shared.stop()
         AppVolumeMixer.shared.stopAll()
+        FocusService.stopIfLoaded()
         FanControlService.restoreBeforeTerminationIfNeeded()
         // Restore a singular preferred-microphone override. An active
         // microphone priority selection remains the system input on quit.

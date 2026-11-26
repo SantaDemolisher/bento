@@ -274,6 +274,10 @@ if (( TEST )); then
         Sources/Vorssaint/Core/NotchEditorStrings.swift
         Sources/Vorssaint/UI/Settings/NotchSettingsTabRow.swift
         Sources/Vorssaint/Core/NotchActivityStrings.swift
+        Sources/Vorssaint/Core/FocusSettingsStrings.swift
+        Sources/Vorssaint/Services/Focus/FocusRules.swift
+        Sources/Vorssaint/Services/Focus/FocusHistory.swift
+        Sources/Vorssaint/Services/Focus/FocusHardBlockSupport.swift
         Sources/Vorssaint/Services/Notch/NotchTimerSupport.swift
         Sources/Vorssaint/Services/Notch/NotchAppFullscreen.swift
         Sources/Vorssaint/Services/Notch/NotchTimerAlert.swift
@@ -690,6 +694,9 @@ swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${BUILD_VARIAN
     Sources/FanControlHelper/PowerControlTransaction.swift \
     Sources/FanControlHelper/PowerControlLease.swift \
     Sources/FanControlHelper/PowerControlEndpoint.swift \
+    Sources/Vorssaint/Services/Focus/FocusRules.swift \
+    Sources/Vorssaint/Services/Focus/FocusHardBlockSupport.swift \
+    Sources/FanControlHelper/FocusHostsController.swift \
     Sources/FanControlHelper/main.swift \
     -o "build/$FAN_HELPER_ID"
 "build/$FAN_HELPER_ID" --selftest

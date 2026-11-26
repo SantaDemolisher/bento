@@ -225,6 +225,7 @@ enum SettingsBackupSupport {
         DefaultsKey.powerScheduleLog,
         DefaultsKey.powerCalibration,
         DefaultsKey.powerLastCalibration,
+        DefaultsKey.focusRequestsHelper,
         DefaultsKey.fanControlRecoveryNeeded,
         DefaultsKey.fanControlUnregisterPending,
         DefaultsKey.fanControlInterruptedStop,

@@ -16,7 +16,8 @@ enum FanControlIdentifiers {
         if let id = Bundle.main.bundleIdentifier, id == base || id.hasPrefix(base + ".") {
             return id
         }
-        let executable = URL(fileURLWithPath: CommandLine.arguments[0]).lastPathComponent
+        let executable = Bundle.main.executableURL?.lastPathComponent
+            ?? URL(fileURLWithPath: CommandLine.arguments[0]).lastPathComponent
         let suffix = ".fan-control"
         if executable.hasPrefix(base + "."), executable.hasSuffix(suffix) {
             return String(executable.dropLast(suffix.count))
@@ -96,6 +97,8 @@ enum FanControlIdentifiers {
     func restoreAutomatic(withReply reply: @escaping (Data) -> Void)
     func restoreOwnedControl(withReply reply: @escaping (Data) -> Void)
     func prepareForUnregister(withReply reply: @escaping (Data) -> Void)
+    func focusBlockStatus(withReply reply: @escaping (Data) -> Void)
+    func startFocusBlock(_ request: Data, withReply reply: @escaping (Data) -> Void)
 }
 
 enum FanControlIPC {

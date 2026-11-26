@@ -251,6 +251,7 @@ enum SettingsDirectory {
         let categories = FeatureStrings.settingsCategories(language)
         let quitProtection = FeatureStrings.quitProtection(language)
         let connections = FeatureStrings.connectionPanels(language)
+        let focus = FocusSettingsStrings.localized(language)
         let brightness = FeatureStrings.brightness(language)
         let bluetooth = FeatureStrings.bluetoothSleep(language)
         let barStyle = FeatureStrings.menuBarAppearance(language)
@@ -571,6 +572,12 @@ enum SettingsDirectory {
                                       keywords: ["port", "ports", "listening", "socket", "PID", "kill port"]),
             ]),
             (categories.utilities, [
+                SettingsDirectoryItem(page: .focus, title: focus.title, icon: AppFeature.focus.symbolName,
+                                      keywords: [focus.intention, focus.session, focus.hardLock, focus.agenda,
+                                                 focus.doNotDisturb, focus.eyeBreaks, focus.sessionHistory, focus.blockList,
+                                                 focus.alwaysAllow, focus.mindfulPause, focus.schedules, focus.browserAccess,
+                                                 focus.screenTime, focus.retention, focus.appLimits,
+                                                 "pomodoro", "block websites", "agenda", "intention"]),
                 SettingsDirectoryItem(page: .notch,
                                       title: notch.title,
                                       icon: "macbook",
