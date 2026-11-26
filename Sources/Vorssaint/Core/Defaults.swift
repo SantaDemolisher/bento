@@ -2101,7 +2101,7 @@ enum Defaults {
         DefaultsKey.menuBarAutoRehideSeconds: 10,
         DefaultsKey.menuBarNotchStrategy: "automatic",
         DefaultsKey.menuBarShowDividers: true,
-        DefaultsKey.menuBarRevealShortcut: "control+option+command:11",
+        DefaultsKey.menuBarRevealShortcut: GlobalShortcut.menuBarRevealDefault.storageValue,
         DefaultsKey.menuBarRevealShortcutEnabled: false,
         DefaultsKey.menuBarClockEnabled: false,
         DefaultsKey.menuBarClockFormat: "EEE d MMM  H:mm",

@@ -20,7 +20,6 @@ struct MenuBarSettings: View {
     @AppStorage(DefaultsKey.menuBarNotchStrategy) private var notchStrategy = MenuBarNotchStrategy.automatic.rawValue
     @AppStorage(DefaultsKey.menuBarShowDividers) private var showDividers = true
     @AppStorage(DefaultsKey.menuBarRevealShortcutEnabled) private var shortcutEnabled = false
-    @AppStorage(DefaultsKey.menuBarRevealShortcut) private var shortcutRaw = "control+option+command:11"
 
     @AppStorage(DefaultsKey.menuBarClockEnabled) private var clockEnabled = false
     @AppStorage(DefaultsKey.menuBarClockFormat) private var clockFormat = ClockCalendarSupport.defaultPattern
@@ -111,13 +110,10 @@ struct MenuBarSettings: View {
                     Text("Always expand in the menu bar").tag(MenuBarNotchStrategy.inline.rawValue)
                 }
                 Toggle("Show the dividers while items are shown", isOn: $showDividers)
-                Toggle(isOn: $shortcutEnabled) {
-                    HStack {
-                        Text("Keyboard shortcut")
-                        Spacer()
-                        Text(GlobalShortcut(storageValue: shortcutRaw)?.displayString ?? "⌃⌥⌘B")
-                            .font(.system(.body, design: .rounded))
-                            .foregroundStyle(.secondary)
+                Toggle("Keyboard shortcut to show and hide items", isOn: $shortcutEnabled)
+                if shortcutEnabled {
+                    ShortcutPreferenceRow(role: .menuBarReveal, isEnabled: shortcutEnabled) {
+                        manager.syncWithPreferences()
                     }
                 }
                 HStack {

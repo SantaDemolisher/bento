@@ -363,9 +363,8 @@ final class MenuBarManager: NSObject, ObservableObject {
     // MARK: Hotkey
 
     private func syncHotkey() {
-        let raw = defaults.string(forKey: DefaultsKey.menuBarRevealShortcut) ?? ""
         guard isRunning, defaults.bool(forKey: DefaultsKey.menuBarRevealShortcutEnabled),
-              let shortcut = GlobalShortcut(storageValue: raw) else {
+              let shortcut = GlobalShortcutRole.menuBarReveal.assignedShortcut() else {
             hotkey.unregister()
             return
         }
