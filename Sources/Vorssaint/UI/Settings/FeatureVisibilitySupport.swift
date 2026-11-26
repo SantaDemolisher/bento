@@ -436,6 +436,7 @@ extension AppFeature {
         case .screenRecorder:
             return FeatureSettingsDestination(.screenshot, sectionAnchor: .screenRecorder)
 
+        case .wifiPanel: return FeatureSettingsDestination(.general, sectionAnchor: .panelConfiguration)
         case .monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork, .monitorDisk, .monitorPower, .connectedDevices:
             return FeatureSettingsDestination(.monitor)
         case .fanControl:

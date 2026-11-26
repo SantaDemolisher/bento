@@ -1214,6 +1214,7 @@ extension AppFeature {
         case .monitorCPU: return s.monitorShowCPU
         case .monitorGPU: return s.monitorShowGPU
         case .monitorMemory: return s.monitorShowMemory
+        case .wifiPanel: return "Wi-Fi"
         case .monitorNetwork: return s.monitorShowNetwork
         case .monitorDisk: return s.diskSection
         case .monitorPower: return s.powerSection
@@ -1307,6 +1308,7 @@ extension AppFeature {
         case .monitorCPU: return hub.descMonitorCPU
         case .monitorGPU: return hub.descMonitorGPU
         case .monitorMemory: return hub.descMonitorMemory
+        case .wifiPanel: return "See your Wi-Fi connection, join nearby networks and run diagnostics from the menu bar."
         case .monitorNetwork: return hub.descMonitorNetwork
         case .monitorDisk: return hub.descMonitorDisk
         case .monitorPower: return hub.descMonitorPower

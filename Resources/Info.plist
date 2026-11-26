@@ -59,7 +59,11 @@
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Bento uses each app's audio to adjust its volume in the mixer, to move Dynamic Island's music bars and to include the Mac's sound in the screen recordings you start. Nothing leaves your Mac.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Bento uses Bluetooth only to read the battery level of connected peripherals. Nothing leaves your Mac.</string>
+	<string>Bento uses Bluetooth to show paired devices and battery levels, and to connect or disconnect devices when you ask.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Bento uses Location access to show the current Wi-Fi network name and nearby networks. Bento does not track or store your location.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Bento uses Location access to show the current Wi-Fi network name and nearby networks. Bento does not track or store your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Bento records your microphone only when you turn it on for a screen recording. The audio stays on your Mac unless you choose to create a temporary link.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
