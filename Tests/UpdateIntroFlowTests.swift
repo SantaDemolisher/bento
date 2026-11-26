@@ -10,6 +10,9 @@ enum UpdateIntroFlowTests {
         static var version = "3.4.0"
         static var isBeta: Bool { version.contains("beta") }
         static var isDeveloperBuild = false
+        // Bento: polish — the flow below is Vorssaint's, exercised as if a
+        // feed existed; Bento ships with none (see the check that follows).
+        static var hasUpdateFeed = true
     }
     enum UserDefaults { static var standard: Foundation.UserDefaults! }
     enum DispatchQueue {
@@ -108,6 +111,15 @@ enum UpdateIntroFlowTests {
             host.windowWillClose(Notification(name: NSWindow.willCloseNotification, object: window))
             DispatchQueue.main.drain()
             suite.expect(DispatchQueue.main.jobs.isEmpty, "intro transitions settle without a loop")
+        }
+        do {
+            // Bento: polish — without an update feed no release tour, media
+            // or support invitation appears; only the pending setup prompt.
+            AppInfo.hasUpdateFeed = false
+            let host = reset("3.4.5")
+            host.presentUpdateIntros()
+            suite.expect(host.shown == ["finished"], "no feed shows no upstream intros: \(host.shown)")
+            AppInfo.hasUpdateFeed = true
         }
         for version in ["3.4.5", "3.4.6"] {
             for previous in [nil, "3.3.2", "3.4.0-beta.1"] as [String?] {
