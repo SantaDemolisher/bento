@@ -32,17 +32,25 @@ struct AutoClickerSettings: View {
                     ForEach(AutoClickerConfiguration.Position.allCases) { Text($0.title).tag($0) }
                 }
                 .fixedSize()
-                Stepper("Interval · \(configuration.intervalMS) ms",
-                        value: $configuration.intervalMS, in: 25...60_000, step: 25)
-                Stepper("Start delay · \(configuration.startDelaySeconds) sec",
-                        value: $configuration.startDelaySeconds, in: 0...30)
-                Stepper(configuration.countLimit == 0 ? "Click limit · Off" : "Click limit · \(configuration.countLimit)",
-                        value: $configuration.countLimit, in: 0...100_000)
-                Stepper(configuration.timeLimitSeconds == 0 ? "Time limit · Off" : "Time limit · \(configuration.timeLimitSeconds) sec",
-                        value: $configuration.timeLimitSeconds, in: 0...86_400)
+                Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 10) {
+                    GridRow {
+                        quantity("Interval", value: $configuration.intervalMS, unit: "ms")
+                        quantity("Start delay", value: $configuration.startDelaySeconds, unit: "sec")
+                    }
+                    GridRow {
+                        quantity("Click limit", value: $configuration.countLimit, unit: "clicks")
+                        quantity("Time limit", value: $configuration.timeLimitSeconds, unit: "sec")
+                    }
+                }
+                Text("Set one limit to 0 to use only the other.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             .disabled(clicker.state != .idle)
             Divider()
+            ShortcutPreferenceRow(role: .autoClicker, isEnabled: clicker.state == .idle,
+                                  label: "Start / Stop Shortcut") {
+                clicker.syncWithPreferences()
+            }
             if !permissions.accessibility {
                 PermissionRow(kind: .accessibility)
             }
@@ -62,6 +70,20 @@ struct AutoClickerSettings: View {
             if let data = try? JSONEncoder().encode(value.sanitized), data != stored { stored = data }
         }
     }
+
+    private func quantity(_ title: String, value: Binding<Int>, unit: String) -> some View {
+        HStack(spacing: 7) {
+            Text(title)
+            Spacer(minLength: 3)
+            TextField(title, value: value, format: .number.grouping(.never))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 64)
+            Text(unit).foregroundStyle(.secondary).frame(width: 32, alignment: .leading)
+        }
+    }
 }
 
 struct AutoClickerRunControls: View {
@@ -71,7 +93,7 @@ struct AutoClickerRunControls: View {
     var body: some View {
         HStack(spacing: 8) {
             if clicker.state != .idle {
-                Text(clicker.state == .countdown ? "Starting…" : "\(clicker.count) clicks")
+                Text(clicker.state == .countdown ? "Starting in \(clicker.countdownSeconds)s" : "\(clicker.count) clicks")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                 Button("Stop", role: .destructive) { clicker.stop() }
@@ -82,8 +104,8 @@ struct AutoClickerRunControls: View {
                 }
                 Button("Start") {
                     if !permissions.accessibility { permissions.requestAccessibility() }
-                    else if !CGPreflightListenEventAccess() { _ = CGRequestListenEventAccess() }
-                    else { clicker.start() }
+                    else if CGPreflightListenEventAccess() || CGRequestListenEventAccess() { clicker.start() }
+                    else { clicker.stop(message: "Enable Bento in Privacy & Security → Input Monitoring.") }
                 }
                 .buttonStyle(.bordered)
             }

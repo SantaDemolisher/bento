@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import AppKit
-import os
+import IOKit.pwr_mgt
 
 @MainActor
 final class HomeRoutineService: ObservableObject {
-    static let shared = HomeRoutineService()
+    private(set) static var existing: HomeRoutineService?
+
+    static let shared: HomeRoutineService = {
+        let service = HomeRoutineService()
+        existing = service
+        return service
+    }()
 
     @Published private(set) var routines: [HomeRoutine] = []
     @Published private(set) var nextRun: Date?
@@ -18,17 +24,20 @@ final class HomeRoutineService: ObservableObject {
     @Published private(set) var lightingHeld = false
 
     private var bridge: HueBridge?
+    private var shuttingDown = false
     private var timer: Timer?
-    private var clockObserver: NSObjectProtocol?
+    private var clockObservers: [NSObjectProtocol] = []
     private var wakeObserver: NSObjectProtocol?
     private var bounceTask: Task<Void, Never>?
     private var routineTask: Task<Void, Never>?
     private var mouse: HomeMouseLight?
+    private var nightAssertion = IOPMAssertionID(0)
     private var galaxyLevel: UInt8?
     private var keyboardLevel: Float?
     private var dockPorts: [HomeDockLight.Ports] = []
     private var restoreGeneration = 0
     private var restoreAfterRoutine = false
+    private var pendingScheduled: [UUID: Date] = [:]
     private var hardwareTask: Task<Void, Never>?
     private let defaults = UserDefaults.standard
 
@@ -43,7 +52,8 @@ final class HomeRoutineService: ObservableObject {
             timer?.invalidate()
             timer = nil
             nextRun = nil
-            removeClockObserver()
+            removeClockObservers()
+            pendingScheduled.removeAll()
             routineTask?.cancel()
             bounceTask?.cancel()
             bridge = nil
@@ -84,9 +94,9 @@ final class HomeRoutineService: ObservableObject {
         timer?.invalidate()
         timer = nil
         nextRun = nil
-        guard AppFeature.homeRoutines.isAvailable,
+        guard AppFeature.homeRoutines.isAvailable, !shuttingDown,
               let fire = routines.compactMap({ $0.nextRun(after: now) }).min() else {
-            removeClockObserver()
+            removeClockObservers()
             return
         }
         nextRun = fire
@@ -96,48 +106,59 @@ final class HomeRoutineService: ObservableObject {
         timer.tolerance = 1
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        if clockObserver == nil {
-            clockObserver = NotificationCenter.default.addObserver(
-                forName: .NSSystemClockDidChange, object: nil, queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor in self?.reschedule() }
+        if clockObservers.isEmpty {
+            for name in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] {
+                let observer = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    Task { @MainActor in self?.reschedule() }
+                }
+                clockObservers.append(observer)
             }
         }
     }
 
-    private func removeClockObserver() {
-        if let clockObserver { NotificationCenter.default.removeObserver(clockObserver) }
-        clockObserver = nil
+    private func removeClockObservers() {
+        for observer in clockObservers { NotificationCenter.default.removeObserver(observer) }
+        clockObservers.removeAll()
     }
 
     private func fireScheduled(at fire: Date) {
         guard nextRun == fire else { return }
         let now = Date()
-        // A sleeping Mac does not replay the previous night's actions on wake.
-        guard now.timeIntervalSince(fire) < 90 else {
-            reschedule(after: now)
-            return
-        }
         let due = routines.filter { $0.nextRun(after: fire.addingTimeInterval(-1)) == fire }
-        let once = Set(due.filter { $0.scheduling == .once }.map(\.id))
+        for routine in due { pendingScheduled[routine.id] = fire }
+        reschedule(after: max(now, fire))
+        runPendingSchedules()
+    }
+
+    private func runPendingSchedules() {
+        guard AppFeature.homeRoutines.isAvailable, !shuttingDown, routineTask == nil, hardwareTask == nil,
+              !connecting, !pendingScheduled.isEmpty else { return }
+        let now = Date()
+        let pending = pendingScheduled
+        pendingScheduled.removeAll()
+        let due = routines.compactMap { routine -> (HomeRoutine, Date)? in
+            guard let fire = pending[routine.id],
+                  routine.nextRun(after: fire.addingTimeInterval(-1)) == fire else { return nil }
+            return (routine, fire)
+        }
+        let once = Set(due.filter { $0.0.scheduling == .once }.map { $0.0.id })
         if !once.isEmpty {
             save(routines.map { routine in
                 var routine = routine
                 if once.contains(routine.id) { routine.scheduled = false }
                 return routine
             })
-        } else {
-            reschedule(after: max(now, fire))
         }
-        run(due)
+        // A Mac waking up later skips missed actions.
+        run(due.filter { HomeRoutine.isTimely($0.1, now: now) }.sorted { $0.1 < $1.1 }.map { $0.0 })
     }
 
     func run(_ routine: HomeRoutine) { run([routine]) }
 
     private func run(_ items: [HomeRoutine]) {
-        guard AppFeature.homeRoutines.isAvailable, !items.isEmpty else { return }
-        guard routineTask == nil, hardwareTask == nil else {
-            status = "A routine or lighting restore is already running."
+        guard AppFeature.homeRoutines.isAvailable, !shuttingDown, !items.isEmpty else { return }
+        guard routineTask == nil, hardwareTask == nil, !connecting else {
+            status = "Bento is already running a routine or a lighting operation."
             return
         }
         routineTask = Task { [weak self] in
@@ -149,8 +170,10 @@ final class HomeRoutineService: ObservableObject {
                     self.restoreAfterRoutine = false
                     self.restoreLighting()
                 }
+                self.runPendingSchedules()
             }
             self.bounceTask?.cancel()
+            await self.bounceTask?.value
             let hadLighting = self.lightingHeld
             var failures: [String] = []
             for routine in items {
@@ -212,20 +235,21 @@ final class HomeRoutineService: ObservableObject {
         return await connect(pairing)
     }
 
-    private func connect(_ pairing: HuePairing) async -> Bool {
-        guard AppFeature.homeRoutines.isAvailable, !connecting, runningID == nil else { return false }
+    func pairNewBridge(host: String) async -> Bool {
+        guard AppFeature.homeRoutines.isAvailable, !shuttingDown, !connecting, routineTask == nil else { return false }
         connecting = true
-        defer { connecting = false }
+        defer {
+            connecting = false
+            runPendingSchedules()
+        }
         do {
+            let pairing = try await HueBridge.requestAppKey(host: host)
             let candidate = HueBridge(pairing: pairing)
-            let loaded = try await candidate.snapshot()
-            guard AppFeature.homeRoutines.isAvailable, !Task.isCancelled else { return false }
-            try HueCredentialStore.save(candidate.verifiedPairing)
-            if hueHost != pairing.host { defaults.removeObject(forKey: DefaultsKey.homeFireplaceScene) }
-            bridge = candidate
-            snapshot = loaded
-            hueHost = pairing.host
-            hueStatus = nil
+            guard AppFeature.homeRoutines.isAvailable, !shuttingDown, !Task.isCancelled else { return false }
+            // Pairing succeeded even if the first resource fetch fails.
+            try install(candidate)
+            do { snapshot = try await candidate.snapshot() }
+            catch { hueStatus = error.localizedDescription }
             return true
         } catch {
             hueStatus = error.localizedDescription
@@ -233,14 +257,47 @@ final class HomeRoutineService: ObservableObject {
         }
     }
 
-    func refreshLights() async {
-        guard hueHost != nil, !connecting, AppFeature.homeRoutines.isAvailable else { return }
+    private func connect(_ pairing: HuePairing) async -> Bool {
+        guard AppFeature.homeRoutines.isAvailable, !shuttingDown, !connecting, routineTask == nil else { return false }
         connecting = true
-        defer { connecting = false }
+        defer {
+            connecting = false
+            runPendingSchedules()
+        }
+        do {
+            let candidate = HueBridge(pairing: pairing)
+            let loaded = try await candidate.snapshot()
+            guard AppFeature.homeRoutines.isAvailable, !shuttingDown, !Task.isCancelled else { return false }
+            try install(candidate)
+            snapshot = loaded
+            return true
+        } catch {
+            hueStatus = error.localizedDescription
+            return false
+        }
+    }
+
+    private func install(_ candidate: HueBridge) throws {
+        let pairing = candidate.verifiedPairing
+        try HueCredentialStore.save(pairing)
+        if hueHost != pairing.host { defaults.removeObject(forKey: DefaultsKey.homeFireplaceScene) }
+        bridge = candidate
+        snapshot = nil
+        hueHost = pairing.host
+        hueStatus = nil
+    }
+
+    func refreshLights() async {
+        guard hueHost != nil, !shuttingDown, !connecting, routineTask == nil, AppFeature.homeRoutines.isAvailable else { return }
+        connecting = true
+        defer {
+            connecting = false
+            runPendingSchedules()
+        }
         do {
             let bridge = try hueBridge()
             let loaded = try await bridge.snapshot()
-            guard AppFeature.homeRoutines.isAvailable else { return }
+            guard AppFeature.homeRoutines.isAvailable, !shuttingDown else { return }
             persistPin(from: bridge)
             snapshot = loaded
             hueStatus = nil
@@ -264,16 +321,19 @@ final class HomeRoutineService: ObservableObject {
     }
 
     func changeLight(_ operation: HueOperation) async {
-        guard AppFeature.homeRoutines.isAvailable, !connecting else { return }
+        guard AppFeature.homeRoutines.isAvailable, !shuttingDown, !connecting, routineTask == nil else { return }
         connecting = true
-        defer { connecting = false }
+        defer {
+            connecting = false
+            runPendingSchedules()
+        }
         do {
             let bridge = try hueBridge()
             let _ = try await verifiedSnapshot(from: bridge)
             try Task.checkCancellation()
             try await bridge.send(operation)
             let loaded = try await bridge.snapshot()
-            guard AppFeature.homeRoutines.isAvailable else { return }
+            guard AppFeature.homeRoutines.isAvailable, !shuttingDown else { return }
             snapshot = loaded
             hueStatus = nil
         } catch {
@@ -314,6 +374,7 @@ final class HomeRoutineService: ObservableObject {
             else { throw HomeStepError("Set up a Fireplace scene in Hue first.") }
             try Task.checkCancellation()
             try await bridge.send(.scene(id: scene.id, dynamic: scene.auto_dynamic == true, brightness: 20))
+            try Task.checkCancellation()
             try await bridge.scheduleOff(group: group, minutes: min(max(step.count, 1), 1439))
         case .hueScene:
             let bridge = try hueBridge()
@@ -341,10 +402,10 @@ final class HomeRoutineService: ObservableObject {
             watchForWake()
             guard mac != nil || previous.0 else { throw HomeStepError("No supported keyboard lighting was reachable.") }
         case .mouseLightOff:
-            let mouse = mouse ?? HomeMouseLight()
-            guard await mouse.start() else { throw HomeStepError("HyperX Pulsefire Haste lighting was unavailable.") }
-            self.mouse = mouse
-            watchForWake()
+            try await holdMouseLight(.black)
+        case .mouseColor:
+            guard let color = HomeMouseColor(hex: step.argument) else { throw HomeStepError("Choose a mouse color.") }
+            try await holdMouseLight(color)
         case .dockLightOff:
             let switched = await Task.detached(priority: .utility) { HomeDockLight.powerOffEmpty() }.value
             dockPorts.append(contentsOf: switched.filter { !dockPorts.contains($0) })
@@ -382,12 +443,55 @@ final class HomeRoutineService: ObservableObject {
             }
         case .sleepDisplays:
             try await Self.runProcess("/usr/bin/pmset", arguments: ["displaysleepnow"])
+        case .nightSwitch:
+            try await runNightSwitch()
         }
     }
 
+    private func holdMouseLight(_ color: HomeMouseColor) async throws {
+        let mouse = mouse ?? HomeMouseLight()
+        guard await mouse.start(color: color) else {
+            throw HomeStepError("HyperX Pulsefire Haste lighting was unavailable. Check Input Monitoring and the mouse connection.")
+        }
+        self.mouse = mouse
+        watchForWake()
+    }
+
+    private func runNightSwitch() async throws {
+        let externalConnected = NSScreen.screens.contains { screen in
+            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+            else { return false }
+            return CGDisplayIsBuiltin(number.uint32Value) == 0
+        }
+        guard externalConnected else {
+            throw HomeStepError("Skipped because no external display was connected.")
+        }
+        guard nightAssertion == 0 else { return }
+        let assertion = IOPMAssertionCreateWithName("PreventUserIdleSystemSleep" as CFString,
+                                                    IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                                                    "Bento Night Switch" as CFString, &nightAssertion)
+        guard assertion == kIOReturnSuccess else {
+            nightAssertion = 0
+            throw HomeStepError("Bento could not keep the Mac awake.")
+        }
+        watchForWake()
+        var mouseFailure: Error?
+        do { try await holdMouseLight(.black) }
+        catch { mouseFailure = error }
+
+        do {
+            try Task.checkCancellation()
+            try await Self.runProcess("/usr/bin/pmset", arguments: ["displaysleepnow"])
+        } catch {
+            await restoreDevices()
+            throw error
+        }
+        if let mouseFailure { throw mouseFailure }
+    }
+
     private func watchForWake() {
-        lightingHeld = mouse != nil || galaxyLevel != nil || keyboardLevel != nil || !dockPorts.isEmpty
-        guard lightingHeld, wakeObserver == nil else { return }
+        lightingHeld = nightAssertion != 0 || mouse != nil || galaxyLevel != nil || keyboardLevel != nil || !dockPorts.isEmpty
+        guard lightingHeld, !shuttingDown, wakeObserver == nil else { return }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -396,7 +500,7 @@ final class HomeRoutineService: ObservableObject {
     }
 
     func restoreLighting() {
-        guard hardwareTask == nil, lightingHeld else { return }
+        guard !shuttingDown, hardwareTask == nil, lightingHeld else { return }
         if routineTask != nil {
             restoreAfterRoutine = true
             return
@@ -404,6 +508,7 @@ final class HomeRoutineService: ObservableObject {
         hardwareTask = Task { [weak self] in
             await self?.restoreDevices()
             self?.hardwareTask = nil
+            self?.runPendingSchedules()
         }
     }
 
@@ -411,8 +516,13 @@ final class HomeRoutineService: ObservableObject {
         restoreGeneration += 1
         let generation = restoreGeneration
         bounceTask?.cancel()
+        await bounceTask?.value
         stopWatchingWake()
-        mouse?.stop()
+        if nightAssertion != 0 {
+            IOPMAssertionRelease(nightAssertion)
+            nightAssertion = 0
+        }
+        await mouse?.stop()
         mouse = nil
         if let keyboardLevel {
             if BrightnessService.shared.restoreTemporaryKeyboardLight(keyboardLevel) {
@@ -426,6 +536,17 @@ final class HomeRoutineService: ObservableObject {
         }
         watchForWake()
         guard let galaxyLevel else { return }
+        let restored = await Task.detached(priority: .utility) {
+            HomeGalaxyKeyboard.setBrightness(galaxyLevel)
+        }.value
+        guard restoreGeneration == generation else { return }
+        if restored {
+            self.galaxyLevel = nil
+            stopWatchingWake()
+            watchForWake()
+            return
+        }
+        guard !shuttingDown else { return }
         // The wireless keyboard may still be sleeping after the screens return.
         bounceTask = Task { [weak self] in
             for _ in 0..<200 {
@@ -451,28 +572,39 @@ final class HomeRoutineService: ObservableObject {
         wakeObserver = nil
     }
 
-    func shutDown() {
+    var needsTerminationWork: Bool {
+        !shuttingDown && (routineTask != nil || hardwareTask != nil || lightingHeld)
+    }
+
+    func shutDown() async {
+        shuttingDown = true
         timer?.invalidate()
-        bounceTask?.cancel()
+        removeClockObservers()
+        pendingScheduled.removeAll()
+        stopWatchingWake()
         routineTask?.cancel()
-        mouse?.stop()
-        if let keyboardLevel { _ = BrightnessService.shared.restoreTemporaryKeyboardLight(keyboardLevel) }
-        if let galaxyLevel { _ = HomeGalaxyKeyboard.setBrightness(galaxyLevel) }
-        _ = HomeDockLight.powerOn(dockPorts)
+        bounceTask?.cancel()
+        await routineTask?.value
+        await hardwareTask?.value
+        bounceTask?.cancel()
+        await bounceTask?.value
+
+        await restoreDevices()
+        stopWatchingWake()
     }
 
     private static func runProcess(_ executable: String, arguments: [String]) async throws {
-        let result = await Task.detached(priority: .utility) { () -> Bool in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: executable)
-            process.arguments = arguments
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            do { try process.run() } catch { return false }
-            process.waitUntilExit()
-            return process.terminationStatus == 0
-        }.value
-        guard result else { throw HomeStepError("The system command didn't complete.") }
+        let cancellation = BoundedProcessCancellation()
+        let result = await withTaskCancellationHandler {
+            await Task.detached(priority: .utility) {
+                BoundedProcessRunner.run(executable, arguments, timeout: 20, maxOutputBytes: 0,
+                                         cancellation: cancellation)
+            }.value
+        } onCancel: {
+            cancellation.cancel()
+        }
+        try Task.checkCancellation()
+        guard result.status == 0, !result.timedOut else { throw HomeStepError("The system command didn't complete.") }
     }
 }
 

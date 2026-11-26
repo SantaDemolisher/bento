@@ -35,7 +35,21 @@ struct HueResource: Decodable, Identifiable {
     struct Reference: Decodable { let rid: String; let rtype: String }
     struct On: Decodable { let on: Bool }
     struct Dimming: Decodable { let brightness: Double }
-    struct XY: Codable { let x: Double; let y: Double }
+    struct XY: Codable {
+        let x: Double
+        let y: Double
+
+        static func sRGB(red: Double, green: Double, blue: Double) -> Self? {
+            let channels = [red, green, blue]
+            guard channels.allSatisfy({ $0.isFinite && (0...1).contains($0) }) else { return nil }
+            let linear = channels.map { $0 > 0.04045 ? pow(($0 + 0.055) / 1.055, 2.4) : $0 / 12.92 }
+            let x = linear[0] * 0.664511 + linear[1] * 0.154324 + linear[2] * 0.162028
+            let y = linear[0] * 0.283881 + linear[1] * 0.668433 + linear[2] * 0.047685
+            let z = linear[0] * 0.000088 + linear[1] * 0.072310 + linear[2] * 0.986039
+            let total = x + y + z
+            return total > 0 ? Self(x: x / total, y: y / total) : nil
+        }
+    }
     struct Color: Decodable { let xy: XY }
 
     let id: String
@@ -43,6 +57,7 @@ struct HueResource: Decodable, Identifiable {
     let id_v1: String?
     let metadata: Metadata?
     let services: [Reference]?
+    let children: [Reference]?
     let group: Reference?
     let auto_dynamic: Bool?
     let on: On?
@@ -60,6 +75,15 @@ struct HueSnapshot {
     func light(for room: HueResource) -> HueResource? {
         guard let id = room.services?.first(where: { $0.rtype == "grouped_light" })?.rid else { return nil }
         return resources.first { $0.type == "grouped_light" && $0.id == id }
+    }
+
+    func supportsColor(in room: HueResource) -> Bool {
+        if light(for: room)?.color != nil { return true }
+        let devices = Set((room.children ?? []).map(\.rid))
+        let lamps = Set(resources.filter { devices.contains($0.id) }
+            .flatMap { ($0.services ?? []).filter { $0.rtype == "light" }.map(\.rid) })
+            .union(devices)
+        return resources.contains { $0.type == "light" && lamps.contains($0.id) && $0.color != nil }
     }
 
     func fireplace(preferred: String?) -> HueResource? {
@@ -94,6 +118,7 @@ enum HueOperation {
             resource = try Self.resource("grouped_light", id)
             body = ["on": ["on": true], "dimming": ["brightness": try Self.bounded(percent, 1...100)]]
         case let .color(id, xy):
+            guard xy.x >= 0, xy.y >= 0, xy.x + xy.y <= 1.00001 else { throw HueError.invalidRequest }
             resource = try Self.resource("grouped_light", id)
             body = ["on": ["on": true], "color": ["xy": ["x": try Self.bounded(xy.x, 0...1),
                                                          "y": try Self.bounded(xy.y, 0...1)]]]
@@ -117,6 +142,13 @@ enum HueOperation {
             "localtime": String(format: "PT%02d:%02d:00", minutes / 60, minutes % 60),
             "autodelete": true
         ]
+    }
+
+    static func registrationRequest(pairing: HuePairing) throws -> URLRequest {
+        var request = try request(pairing: pairing, path: "/api", method: "POST",
+                                  body: ["devicetype": "bento#mac"])
+        request.setValue(nil, forHTTPHeaderField: "hue-application-key")
+        return request
     }
 
     static func request(pairing: HuePairing, path: String, method: String,
@@ -148,14 +180,17 @@ enum HueOperation {
 }
 
 enum HueError: LocalizedError {
-    case invalidRequest, disconnected, invalidResponse, bridgeRejected, certificateChanged, keychain(OSStatus)
+    case invalidRequest, disconnected, unreachable, invalidResponse, bridgeRejected, linkButtonRequired,
+         certificateChanged, keychain(OSStatus)
 
     var errorDescription: String? {
         switch self {
         case .invalidRequest: return "The Hue address, key, or action is invalid."
         case .disconnected: return "Connect your Hue bridge first."
+        case .unreachable: return "Bento couldn't reach the Hue bridge. Check the network and Bento's Local Network access."
         case .invalidResponse: return "The Hue bridge returned an unreadable response."
         case .bridgeRejected: return "The Hue bridge rejected the request. Check its address and app key."
+        case .linkButtonRequired: return "Press the link button on the Hue bridge and try again."
         case .certificateChanged: return "The bridge certificate changed. Reconnect to the bridge you trust."
         case let .keychain(code): return "Bento could not access the Hue key in Keychain (\(code))."
         }
@@ -231,10 +266,31 @@ final class HueBridge {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCredentialStorage = nil
         configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         session = URLSession(configuration: configuration, delegate: trust, delegateQueue: nil)
     }
 
     deinit { session.finishTasksAndInvalidate() }
+
+    static func requestAppKey(host: String) async throws -> HuePairing {
+        guard let address = HuePairing(host: host, key: "unpaired") else { throw HueError.invalidRequest }
+        let bridge = HueBridge(pairing: address)
+        let data = try await bridge.exchange(HueOperation.registrationRequest(pairing: address))
+        guard let reply = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            throw HueError.invalidResponse
+        }
+        for entry in reply {
+            if let error = entry["error"] as? [String: Any], error["type"] as? Int == 101 {
+                throw HueError.linkButtonRequired
+            }
+            if let success = entry["success"] as? [String: Any], let key = success["username"] as? String,
+               let pairing = HuePairing(host: address.host, key: key, fingerprint: bridge.trust.fingerprint) {
+                return pairing
+            }
+        }
+        throw HueError.bridgeRejected
+    }
 
     func snapshot() async throws -> HueSnapshot {
         HueSnapshot(resources: try await send(.read))
@@ -288,8 +344,8 @@ final class HueBridge {
         } catch {
             if trust.rejected { throw HueError.certificateChanged }
             // Transport errors can contain the full v1 route, which has the key.
-            if error is CancellationError { throw error }
-            throw HueError.disconnected
+            if error is CancellationError || Task.isCancelled { throw CancellationError() }
+            throw HueError.unreachable
         }
         guard let response = response as? HTTPURLResponse else { throw HueError.invalidResponse }
         guard (200..<300).contains(response.statusCode) else { throw HueError.bridgeRejected }

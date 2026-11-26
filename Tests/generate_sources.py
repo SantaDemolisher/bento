@@ -2795,6 +2795,7 @@ def main():
           + "func refresh(force: Bool = false) { refreshes += 1 }\n"
           + declaration(brightness, "    func setSoftwareDimmingPreferred(")
           + declaration(brightness, "    func setExtendedDimmingPreferred(")
+          + "var overlayDimmingIDs = Set<CGDirectDisplayID>()\n"
           + declaration(brightness, "    private func restoreAllGamma(").replace("private func", "func", 1)
           + declaration(brightness, "    private func forcedSoftwarePaths(")
           + declaration(brightness, "    private func writeDDCLuminance(")

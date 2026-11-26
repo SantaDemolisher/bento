@@ -3,6 +3,31 @@
 import Foundation
 import IOKit.hid
 
+struct HomeMouseColor: Equatable, Sendable {
+    var red: UInt8
+    var green: UInt8
+    var blue: UInt8
+
+    static let black = Self(red: 0, green: 0, blue: 0)
+
+    init(red: UInt8, green: UInt8, blue: UInt8) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
+
+    init?(hex: String) {
+        let text = hex.hasPrefix("#") ? hex.dropFirst() : hex[...]
+        guard text.utf8.count == 6, text.utf8.allSatisfy({
+            (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0)
+        }), let value = UInt32(text, radix: 16) else { return nil }
+        self.init(red: UInt8(value >> 16), green: UInt8(truncatingIfNeeded: value >> 8),
+                  blue: UInt8(truncatingIfNeeded: value))
+    }
+
+    var hex: String { String(format: "#%02X%02X%02X", red, green, blue) }
+}
+
 /// HyperX Pulsefire Haste direct mode expires naturally when reports stop.
 /// Keep the session alive only while a routine owns it.
 final class HomeMouseLight: @unchecked Sendable {
@@ -11,50 +36,73 @@ final class HomeMouseLight: @unchecked Sendable {
     private let queue = DispatchQueue(label: "bento.home.mouse-light")
     private var timer: DispatchSourceTimer?
     private var device: MouseConnection?
+    private var frames = HomeMouseLight.packets()
+    private var retryAt: TimeInterval = 0
 
-    func start() async -> Bool {
+    func start(color: HomeMouseColor = .black) async -> Bool {
         await withCheckedContinuation { continuation in
             queue.async { [self] in
-                if self.timer != nil {
+                let frames = Self.packets(color: color)
+                if let device, device.write(frames) {
+                    self.frames = frames
                     continuation.resume(returning: true)
                     return
                 }
-                guard let connection = MouseConnection.open(), connection.darkFrame() else {
+                self.device = nil
+                guard let connection = MouseConnection.open(frames: frames) else {
                     continuation.resume(returning: false)
                     return
                 }
-                self.device = connection
-                let timer = DispatchSource.makeTimerSource(queue: self.queue)
-                timer.schedule(deadline: .now() + .milliseconds(40), repeating: .milliseconds(40),
-                               leeway: .milliseconds(5))
-                timer.setEventHandler { [weak self] in
-                    guard let self else { return }
-                    if self.device?.darkFrame() != true { self.releaseConnection() }
+                device = connection
+                self.frames = frames
+                if timer == nil {
+                    let timer = DispatchSource.makeTimerSource(queue: queue)
+                    timer.schedule(deadline: .now() + .milliseconds(40), repeating: .milliseconds(40),
+                                   leeway: .milliseconds(5))
+                    timer.setEventHandler { [weak self] in self?.refresh() }
+                    self.timer = timer
+                    timer.resume()
                 }
-                self.timer = timer
-                timer.resume()
                 continuation.resume(returning: true)
             }
         }
     }
 
-    func stop() {
-        queue.sync { releaseConnection() }
+    func stop() async {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                releaseConnection()
+                continuation.resume()
+            }
+        }
+    }
+
+    private func refresh() {
+        if let device, device.write(frames) { return }
+        device = nil
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now >= retryAt else { return }
+        device = MouseConnection.open(frames: frames)
+        retryAt = now + 1
     }
 
     private func releaseConnection() {
         timer?.cancel()
         timer = nil
         device = nil
+        retryAt = 0
     }
 
-    static func packets() -> [[UInt8]] {
+    static func packets(color rgb: HomeMouseColor = .black) -> [[UInt8]] {
         var setup = [UInt8](repeating: 0, count: 64)
         setup[0] = 0x04
         setup[1] = 0xf2
         setup[7] = 0x02
         var color = [UInt8](repeating: 0, count: 64)
         color[0] = 0x81
+        color[1] = rgb.red
+        color[2] = rgb.green
+        color[3] = rgb.blue
         color[7] = 0x02
         return [setup, color]
     }
@@ -71,11 +119,9 @@ final class HomeMouseLight: @unchecked Sendable {
 
         deinit { close() }
 
-        private static let frames = HomeMouseLight.packets()
+        func write(_ frames: [[UInt8]]) -> Bool { frames.allSatisfy(send) }
 
-        func darkFrame() -> Bool { Self.frames.allSatisfy(send) }
-
-        static func open() -> MouseConnection? {
+        static func open(frames: [[UInt8]]) -> MouseConnection? {
             let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
             IOHIDManagerSetDeviceMatching(manager, [
                 kIOHIDVendorIDKey: vendor, kIOHIDProductIDKey: product
@@ -89,9 +135,10 @@ final class HomeMouseLight: @unchecked Sendable {
                 let connection = MouseConnection(send: { packet in
                     IOHIDDeviceSetReport(device, kIOHIDReportTypeFeature, 0, packet, packet.count) == kIOReturnSuccess
                 }, close: { IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone)) })
-                if connection.darkFrame() { return connection }
+                if connection.write(frames) { return connection }
             }
-            return openUSB()
+            guard let connection = openUSB(), connection.write(frames) else { return nil }
+            return connection
         }
 
         // Karabiner can hold the HID interface exclusively. The owner's

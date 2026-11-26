@@ -312,6 +312,33 @@ struct RadialMenuSettings: View {
         }
         .disabled(!enabled)
 
+        RadialAppTriggerControls(
+            applicationID: Binding(get: { profile.applicationID }, set: { value in
+                guard profiles.indices.contains(pIndex) else { return }
+                profiles[pIndex].applicationID = value
+                persist()
+            }),
+            swipe: Binding(get: { profile.swipe }, set: { direction in
+                guard profiles.indices.contains(pIndex) else { return }
+                profiles[pIndex].swipe = direction
+                if let direction {
+                    for index in profiles.indices where index != pIndex
+                        && profiles[index].applicationID == profile.applicationID
+                        && profiles[index].swipe == direction {
+                        profiles[index].swipe = nil
+                    }
+                }
+                persist()
+                if direction != nil, !permissions.accessibility { permissions.requestAccessibility() }
+            }),
+            behavior: Binding(get: { profile.triggerBehavior }, set: { value in
+                guard profiles.indices.contains(pIndex) else { return }
+                profiles[pIndex].triggerBehavior = value
+                persist()
+            })
+        )
+        .disabled(!enabled)
+
         ProfileShortcutRow(
             shortcutValue: Binding(
                 get: { profile.shortcut },
@@ -370,8 +397,9 @@ struct RadialMenuSettings: View {
             get: { profile.trackpadTap },
             set: { on in
                 guard profiles.indices.contains(pIndex) else { return }
-                // One wheel owns the tap: claiming it here releases the others.
-                for index in profiles.indices { profiles[index].trackpadTap = on && index == pIndex }
+                for index in profiles.indices where profiles[index].applicationID == profile.applicationID {
+                    profiles[index].trackpadTap = on && index == pIndex
+                }
                 persist()
                 if on, !permissions.accessibility { permissions.requestAccessibility() }
             }
@@ -680,6 +708,8 @@ private struct RadialItemRow: View {
         case .file: return text.kindFile
         case .url: return text.kindURL
         case .shortcut: return text.kindShortcut
+        case .appleScript: return "AppleScript"
+        case .delay: return "Delay"
         case .tool: return text.kindTool
         case .quickToggle: return FeatureStrings.quickToggles(L10n.shared.language).pageTitle
         case .windowLayout: return FeatureStrings.windowLayout(L10n.shared.language).title
@@ -859,6 +889,8 @@ private struct RadialItemEditor: View {
                     Text(text.kindFile).tag(RadialMenuItem.Kind.file)
                     Text(text.kindURL).tag(RadialMenuItem.Kind.url)
                     Text(text.kindShortcut).tag(RadialMenuItem.Kind.shortcut)
+                    Text("AppleScript").tag(RadialMenuItem.Kind.appleScript)
+                    Text("Delay").tag(RadialMenuItem.Kind.delay)
                     if !availableTools.isEmpty {
                         Text(text.kindTool).tag(RadialMenuItem.Kind.tool)
                     }
@@ -1020,6 +1052,13 @@ private struct RadialItemEditor: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+        case .appleScript:
+            RadialAppleScriptEditor(source: $item.payload)
+        case .delay:
+            TextField("Delay in seconds (0.05–30)", text: $item.payload)
+                .textFieldStyle(.roundedBorder)
+            Text("Delay pauses a direct action sequence before its next action.")
+                .font(.caption).foregroundStyle(.secondary)
         case .shortcut:
             LabeledContent(text.kindShortcut) {
                 ShortcutRecorderButton(shortcut: GlobalShortcut(storageValue: item.payload) ?? .radialMenuDefault,

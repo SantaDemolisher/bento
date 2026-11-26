@@ -170,6 +170,7 @@ struct MetricsTests {
                 MonitorVolumeKeySettingsTests.run(suite)
             }),
             ("software-dimming", { SoftwareDimmingRouteTests.run { suite.expect($0, $1) } }),
+            ("home", { HomeWorkstreamTests.run(suite) }),
             ("capture", {
                 ScreenshotSelectionRefreshContract.run(suite)
                 ScreenshotCountdownTests.run(suite)

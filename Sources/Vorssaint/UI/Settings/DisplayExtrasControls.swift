@@ -7,10 +7,9 @@ struct DisplayBrightnessLinkToggle: View {
     @ObservedObject private var service = BrightnessService.shared
 
     var body: some View {
-        Toggle("Match built-in brightness", isOn: $linked)
+        Toggle("Match built-in brightness", isOn: Binding(get: { linked }, set: service.setBrightnessLinked))
             .help("External displays follow changes to your MacBook display brightness.")
-            .disabled(!linked && !service.displays.contains { $0.isBuiltIn && $0.isActive && $0.method == .system })
-            .onChange(of: linked) { _, _ in service.syncWithPreferences() }
+            .disabled(!linked && !service.canLinkBrightness)
     }
 }
 

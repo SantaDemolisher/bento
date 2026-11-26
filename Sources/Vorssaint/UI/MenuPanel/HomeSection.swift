@@ -36,6 +36,10 @@ private struct HomePanelRoutines: View {
                 }
                 .buttonStyle(.link)
             }
+            if service.routines.isEmpty, service.snapshot?.rooms.isEmpty != false {
+                Text("Set up Hue or add a routine in Home Settings.")
+                    .foregroundStyle(.secondary)
+            }
             ForEach(service.routines) { routine in
                 HStack {
                     Label(routine.title, systemImage: routine.scheduled ? "clock" : "sparkles")
@@ -53,9 +57,11 @@ private struct HomePanelRoutines: View {
             if let snapshot = service.snapshot {
                 ForEach(snapshot.rooms) { room in
                     HueRoomControls(room: room, light: snapshot.light(for: room),
-                                    scenes: snapshot.scenes.filter { $0.group?.rid == room.id })
+                                    scenes: snapshot.scenes.filter { $0.group?.rid == room.id },
+                                    supportsColor: snapshot.supportsColor(in: room))
                 }
-            } else if let status = service.hueStatus {
+            }
+            if let status = service.status ?? service.hueStatus {
                 Text(status).foregroundStyle(.secondary)
             }
         }

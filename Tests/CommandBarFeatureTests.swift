@@ -3336,7 +3336,7 @@ enum CommandBarInputSourceContract {
 /// run-loop modes, with inert replies and input sources. No app quits or layout changes.
 enum CommandBarTerminationContract {
     final class Application {
-        enum TerminateReply { case terminateNow, terminateLater }
+        enum TerminateReply { case terminateNow, terminateLater, terminateCancel }
         var replies: [Bool] = []
         var sourceAtReply: [String] = []
         func reply(toApplicationShouldTerminate accepted: Bool) {
@@ -3351,6 +3351,7 @@ enum CommandBarTerminationContract {
         typealias NSApplication = Application
         typealias CommandBarService = Bar
         var inputSourceRestorationPending = false
+        func deferTerminationForHome(_ sender: Application) -> Bool { false }
     }
     static func run(_ suite: TestSuite) {
         func reset(borrowed: Bool) -> (Host, Application) {

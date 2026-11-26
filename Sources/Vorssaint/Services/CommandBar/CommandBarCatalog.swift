@@ -548,6 +548,14 @@ enum CommandBarCatalog {
                 subtitle: area(.brightness), keywords: "display resolution hidpi brightness displaylink",
                 icon: .symbol("display.2"),
                 run: { _ in openSettings(at: AppFeature.brightness.settingsDestination, targetFeature: .brightness) }))
+            let linked = UserDefaults.standard.bool(forKey: DefaultsKey.displayBrightnessLinked)
+            if linked || BrightnessService.shared.canLinkBrightness {
+                entries.append(CommandBarEntry(
+                    id: "action.displayBrightnessLink", title: linked ? "Unlink Display Brightness" : "Match Built-In Brightness",
+                    subtitle: area(.brightness), keywords: "sync external monitor luminance",
+                    icon: .symbol("link"), isActive: linked,
+                    run: { _ in BrightnessService.shared.setBrightnessLinked(!linked) }))
+            }
         }
 
         if AppFeature.homeRoutines.isAvailable {
@@ -566,7 +574,23 @@ enum CommandBarCatalog {
             }
         }
 
+        if AppFeature.radialMenu.isAvailable, UserDefaults.standard.bool(forKey: DefaultsKey.radialMenuEnabled) {
+            let profiles = RadialMenuSupport.decodeProfiles(UserDefaults.standard.data(forKey: DefaultsKey.radialMenuProfiles))
+            for profile in profiles where profile.triggerBehavior != .openMenu && !profile.name.isEmpty {
+                entries.append(CommandBarEntry(
+                    id: "action.radialMenu.profile.\(profile.id.uuidString)", title: "Run \(profile.name)",
+                    subtitle: area(.radialMenu), keywords: "action sequence gesture macro", icon: .symbol("circle.dotted"),
+                    confirmationPrompt: "Run \(profile.name)?",
+                    run: { _ in RadialMenuService.shared.triggerProfile(profile.id) }))
+            }
+        }
+
         if AppFeature.autoClicker.isAvailable {
+            entries.append(CommandBarEntry(
+                id: "action.autoClicker.start", title: "Start Auto Clicker",
+                subtitle: "Mouse & Trackpad", keywords: "autoclick repeat mouse",
+                icon: .symbol("play.circle"), confirmationPrompt: "Start Auto Clicker?",
+                run: { _ in Task { @MainActor in AutoClickerService.shared.start() } }))
             entries.append(CommandBarEntry(
                 id: "action.autoClicker.settings", title: "Open Auto Clicker",
                 subtitle: "Mouse & Trackpad", keywords: "autoclick interval repeat",

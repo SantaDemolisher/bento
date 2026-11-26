@@ -153,10 +153,11 @@ enum SettingsSearchCoverageTests {
         }
 
         /// The files that draw Settings rows. The menu bar panel reuses the
-        /// components for its own controls, and SettingsCard.swift defines them.
+        /// components for its own controls, and snapshots use them for render fixtures.
         func settingsSources() -> [SwiftSource] {
             Self.swiftFiles(in: sourceRoot).compactMap { path in
-                guard !path.contains("/UI/MenuPanel/"), !path.hasSuffix("/SettingsCard.swift"),
+                guard !path.contains("/UI/MenuPanel/"), !path.contains("/Support/Snapshots/"),
+                      !path.hasSuffix("/SettingsCard.swift"),
                       let text = try? String(contentsOfFile: path, encoding: .utf8),
                       components.contains(where: { text.contains($0 + "(") }) else { return nil }
                 return SwiftSource(path: path, text: text)

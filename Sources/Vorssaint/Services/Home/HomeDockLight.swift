@@ -57,15 +57,9 @@ enum HomeDockLight {
     }
 
     private static func command(_ arguments: [String]) -> String {
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/uhubctl")
-        process.arguments = arguments
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return "" }
-        let output = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return process.terminationStatus == 0 ? String(decoding: output, as: UTF8.self) : ""
+        let result = BoundedProcessRunner.run("/opt/homebrew/bin/uhubctl", arguments, timeout: 3,
+                                              maxOutputBytes: 32_768)
+        guard result.status == 0, !result.timedOut else { return "" }
+        return String(decoding: result.output, as: UTF8.self)
     }
 }

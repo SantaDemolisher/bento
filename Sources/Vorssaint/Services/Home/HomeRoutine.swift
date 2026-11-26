@@ -5,7 +5,7 @@ import Foundation
 struct HomeRoutine: Codable, Identifiable, Equatable {
     enum Action: String, Codable, CaseIterable, Identifiable {
         case fireplace, hueScene, roomOff, keyboardLightsOff, mouseLightOff, dockLightOff
-        case restoreLighting, focus, keepAwake, endKeepAwake, wallpaper, quitApp, sleepDisplays
+        case restoreLighting, focus, keepAwake, endKeepAwake, wallpaper, quitApp, sleepDisplays, nightSwitch, mouseColor
 
         var id: String { rawValue }
         var title: String {
@@ -15,6 +15,7 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
             case .roomOff: return "Turn Hue room off"
             case .keyboardLightsOff: return "Turn keyboard lighting off"
             case .mouseLightOff: return "Turn mouse lighting off"
+            case .mouseColor: return "Set mouse lighting color"
             case .dockLightOff: return "Turn dock light bar off"
             case .restoreLighting: return "Restore device lighting"
             case .focus: return "Run a Focus shortcut"
@@ -23,6 +24,7 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
             case .wallpaper: return "Set wallpaper"
             case .quitApp: return "Quit app"
             case .sleepDisplays: return "Sleep displays"
+            case .nightSwitch: return "Night Switch until displays wake"
             }
         }
     }
@@ -61,15 +63,26 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
         Step(action: .fireplace), Step(action: .keyboardLightsOff), Step(action: .dockLightOff),
         Step(action: .mouseLightOff), Step(action: .sleepDisplays)
     ])
-    static let nightSwitch = HomeRoutine(title: "Night Switch", steps: [
-        Step(action: .mouseLightOff), Step(action: .sleepDisplays)
-    ])
+    static let nightSwitch = HomeRoutine(title: "Night Switch", steps: [Step(action: .nightSwitch)],
+                                         scheduling: .once)
 
-    static func template(_ source: HomeRoutine) -> HomeRoutine {
+    static func nightSwitchDate(hour: Int, minute: Int, after now: Date, calendar: Calendar = .current) -> Date? {
+        calendar.nextDate(after: now, matching: DateComponents(hour: hour, minute: minute, second: 0),
+                          matchingPolicy: .nextTime, repeatedTimePolicy: .first)
+    }
+
+    static func template(_ source: HomeRoutine, now: Date = Date(), calendar: Calendar = .current) -> HomeRoutine {
         var copy = source
         copy.id = UUID()
+        if copy.scheduling == .once {
+            copy.date = nightSwitchDate(hour: copy.hour, minute: copy.minute, after: now, calendar: calendar) ?? now
+        }
         copy.steps = copy.steps.map { var step = $0; step.id = UUID(); return step }
         return copy
+    }
+
+    static func isTimely(_ deadline: Date, now: Date) -> Bool {
+        (0..<90).contains(now.timeIntervalSince(deadline))
     }
 
     func nextRun(after now: Date, calendar: Calendar = .current) -> Date? {

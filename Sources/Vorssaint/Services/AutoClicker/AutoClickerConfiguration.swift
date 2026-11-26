@@ -1,6 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import Carbon.HIToolbox
+import CoreGraphics
 import Foundation
+
+enum AutoClickerEmergencyStop: Equatable {
+    case escape, tapDisabled
+
+    init?(event: CGEventType, keyCode: Int64) {
+        switch event {
+        case .keyDown where keyCode == kVK_Escape: self = .escape
+        case .tapDisabledByTimeout, .tapDisabledByUserInput: self = .tapDisabled
+        default: return nil
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .escape: return "Emergency stop."
+        case .tapDisabled: return "Clicking stopped because the emergency shortcut was unavailable."
+        }
+    }
+}
 
 struct AutoClickerConfiguration: Codable, Equatable {
     enum Click: String, Codable, CaseIterable, Identifiable {
@@ -12,7 +33,7 @@ struct AutoClickerConfiguration: Codable, Equatable {
     enum Position: String, Codable, CaseIterable, Identifiable {
         case cursor, captureOnStart
         var id: String { rawValue }
-        var title: String { self == .cursor ? "Follow pointer" : "Lock position when started" }
+        var title: String { self == .cursor ? "Follow pointer" : "Lock position after start delay" }
     }
 
     var intervalMS = 500

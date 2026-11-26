@@ -15,6 +15,8 @@ final class AutoClickerService: ObservableObject {
     @Published private(set) var count = 0
     @Published private(set) var status: String?
     @Published private(set) var hotkeyReady = false
+    @Published private(set) var shortcutLabel = GlobalShortcut.autoClickerDefault.displayString
+    @Published private(set) var countdownSeconds = 0
 
     private let hotkey = QuickToolHotkey(id: 0x4143_4c4b)
     private var hotkeyHeld = false
@@ -22,9 +24,6 @@ final class AutoClickerService: ObservableObject {
     private var tapSource: CFRunLoopSource?
     private var clickTask: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
-
-    static let shortcut = GlobalShortcut(keyCode: Int64(kVK_ANSI_K),
-                                         modifiers: [.command, .option, .control])
 
     private init() {
         hotkey.onPress = { [weak self] in
@@ -35,15 +34,20 @@ final class AutoClickerService: ObservableObject {
         hotkey.onRelease = { [weak self] in self?.hotkeyHeld = false }
     }
 
-    var shortcutLabel: String { Self.shortcut.displayString }
-
     func syncWithPreferences() {
+        let role = GlobalShortcutRole.autoClicker
         let enabled = AppFeature.autoClicker.isAvailable
         if !enabled { stop() }
         hotkeyHeld = false
-        hotkeyReady = enabled && hotkey.sync(enabled: true, shortcut: Self.shortcut,
-                                             storageKey: DefaultsKey.autoClickerHotkey)
-        if !enabled { hotkey.unregister() }
+        guard enabled, let shortcut = role.assignedShortcut(),
+              !shortcut.conflictsWithSystemShortcut || SystemShortcutTakeover.isTakenOver(role.storageKey)
+        else {
+            hotkey.unregister()
+            hotkeyReady = false
+            return
+        }
+        shortcutLabel = shortcut.displayString
+        hotkeyReady = hotkey.sync(enabled: true, shortcut: shortcut, storageKey: role.storageKey)
     }
 
     func toggle() {
@@ -52,25 +56,44 @@ final class AutoClickerService: ObservableObject {
 
     func start() {
         guard AppFeature.autoClicker.isAvailable, state == .idle, !ShortcutCapture.isCapturing else { return }
-        guard AXIsProcessTrusted(), CGPreflightPostEventAccess(), installEscapeTap() else {
-            status = "Allow Accessibility and Input Monitoring before starting."
+        guard SessionActivity.shared.isActive else { return }
+        guard AXIsProcessTrusted(), CGPreflightPostEventAccess() else {
+            stop(message: "Allow Accessibility before starting.")
+            return
+        }
+        guard !IsSecureEventInputEnabled() else {
+            stop(message: "Leave the secure input field before starting.")
+            return
+        }
+        guard CGPreflightListenEventAccess(), installEscapeTap() else {
+            stop(message: "Enable Input Monitoring so Esc can stop a run.")
             return
         }
         let configuration = AutoClickerConfiguration.decode(
             UserDefaults.standard.data(forKey: DefaultsKey.autoClickerConfiguration))
-        let fixed = configuration.position == .captureOnStart ? CGEvent(source: nil)?.location : nil
-        guard configuration.position == .cursor || fixed != nil else {
-            stop(message: "The pointer position wasn't available.")
-            return
-        }
         status = nil
         count = 0
-        state = configuration.startDelaySeconds > 0 ? .countdown : .clicking
+        countdownSeconds = configuration.startDelaySeconds
+        state = countdownSeconds > 0 ? .countdown : .clicking
         observeSession()
         clickTask = Task { [weak self] in
             do {
-                try await Task.sleep(for: .seconds(configuration.startDelaySeconds))
-                guard let self, !Task.isCancelled else { return }
+                guard let self else { return }
+                while self.countdownSeconds > 0 {
+                    try await Task.sleep(for: .seconds(1))
+                    try Task.checkCancellation()
+                    guard self.canContinue else {
+                        self.stop(message: "Clicking stopped because the emergency shortcut was unavailable.")
+                        return
+                    }
+                    self.countdownSeconds -= 1
+                }
+                try Task.checkCancellation()
+                let fixed = configuration.position == .captureOnStart ? CGEvent(source: nil)?.location : nil
+                guard configuration.position == .cursor || fixed != nil else {
+                    self.stop(message: "The pointer position wasn't available.")
+                    return
+                }
                 self.state = .clicking
                 let start = ProcessInfo.processInfo.systemUptime
                 while !Task.isCancelled {
@@ -79,8 +102,7 @@ final class AutoClickerService: ObservableObject {
                         self.stop(message: "Click limit reached.")
                         return
                     }
-                    guard AppFeature.autoClicker.isAvailable, AXIsProcessTrusted(),
-                          let tap = self.tap, CGEvent.tapIsEnabled(tap: tap),
+                    guard self.canContinue,
                           let point = fixed ?? CGEvent(source: nil)?.location,
                           Self.post(configuration.click, at: point) else {
                         self.stop(message: "Clicking stopped because input was unavailable.")
@@ -103,6 +125,12 @@ final class AutoClickerService: ObservableObject {
         }
     }
 
+    private var canContinue: Bool {
+        AppFeature.autoClicker.isAvailable && SessionActivity.shared.isActive
+            && AXIsProcessTrusted() && !IsSecureEventInputEnabled()
+            && tap.map { CGEvent.tapIsEnabled(tap: $0) } == true
+    }
+
     func stop(message: String? = nil) {
         clickTask?.cancel()
         clickTask = nil
@@ -112,15 +140,17 @@ final class AutoClickerService: ObservableObject {
         tap = nil
         for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         observers.removeAll()
+        countdownSeconds = 0
         state = .idle
         status = message
     }
 
     private func installEscapeTap() -> Bool {
         let callback: CGEventTapCallBack = { _, type, event, _ in
-            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput
-                || (type == .keyDown && event.getIntegerValueField(.keyboardEventKeycode) == kVK_Escape) {
-                Task { @MainActor in AutoClickerService.shared.stop(message: "Emergency stop.") }
+            let key = type == .keyDown ? event.getIntegerValueField(.keyboardEventKeycode) : 0
+            if let reason = AutoClickerEmergencyStop(event: type, keyCode: key) {
+                // Cancel future clicks here and invalidate the port after its callback returns.
+                MainActor.assumeIsolated { AutoClickerService.shared.handleEmergencyStop(reason) }
             }
             return Unmanaged.passUnretained(event)
         }
@@ -136,12 +166,23 @@ final class AutoClickerService: ObservableObject {
         return CGEvent.tapIsEnabled(tap: tap)
     }
 
+    private func handleEmergencyStop(_ reason: AutoClickerEmergencyStop) {
+        clickTask?.cancel()
+        guard let tap else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard self?.tap === tap else { return }
+            self?.stop(message: reason.message)
+        }
+    }
+
     private func observeSession() {
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
                      NSWorkspace.sessionDidResignActiveNotification] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in
-                Task { @MainActor in AutoClickerService.shared.stop(message: "Clicking stopped when the session changed.") }
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.stop(message: "Clicking stopped when the session changed.")
+                }
             })
         }
     }

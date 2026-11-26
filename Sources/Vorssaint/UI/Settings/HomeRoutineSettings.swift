@@ -7,6 +7,7 @@ struct HomeRoutineSettings: View {
     @ObservedObject private var service = HomeRoutineService.shared
     @State private var editor: HomeRoutine?
     @State private var confirmingRun: HomeRoutine?
+    @State private var mousePermissionGranted = CGPreflightListenEventAccess()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -18,6 +19,9 @@ struct HomeRoutineSettings: View {
             HueSettingsCard()
             routinesCard
         }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(
+            for: NSWorkspace.didActivateApplicationNotification
+        )) { _ in mousePermissionGranted = CGPreflightListenEventAccess() }
         .sheet(item: $editor) { item in
             HomeRoutineEditor(routine: item, snapshot: service.snapshot) { updated in
                 service.save(updated)
@@ -55,6 +59,18 @@ struct HomeRoutineSettings: View {
             ForEach(service.routines) { routine in
                 Divider()
                 routineRow(routine)
+            }
+            if !mousePermissionGranted && service.routines.contains(where: { routine in
+                routine.steps.contains { [.mouseLightOff, .mouseColor, .nightSwitch].contains($0.action) }
+            }) {
+                HStack {
+                    Text("Mouse lighting may need Input Monitoring.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Allow Input Monitoring…") {
+                        mousePermissionGranted = CGPreflightListenEventAccess() || CGRequestListenEventAccess()
+                    }
+                }
             }
             if let status = service.status {
                 Text(status).font(.caption).foregroundStyle(.secondary)
@@ -105,6 +121,7 @@ private struct HueSettingsCard: View {
     @ObservedObject private var service = HomeRoutineService.shared
     @State private var host = ""
     @State private var appKey = ""
+    @State private var confirmingPairing = false
 
     var body: some View {
         SettingsCard {
@@ -131,7 +148,8 @@ private struct HueSettingsCard: View {
                     ForEach(snapshot.rooms) { room in
                         Divider()
                         HueRoomControls(room: room, light: snapshot.light(for: room),
-                                        scenes: snapshot.scenes.filter { $0.group?.rid == room.id })
+                                        scenes: snapshot.scenes.filter { $0.group?.rid == room.id },
+                                        supportsColor: snapshot.supportsColor(in: room))
                     }
                 }
             } else {
@@ -150,12 +168,16 @@ private struct HueSettingsCard: View {
                             .textFieldStyle(.roundedBorder)
                         SecureField("Hue app key", text: $appKey)
                             .textFieldStyle(.roundedBorder)
-                        Button("Connect") {
-                            Task {
-                                if await service.connect(host: host, key: appKey) { appKey = "" }
+                        HStack {
+                            Button("Connect with Key") {
+                                Task {
+                                    if await service.connect(host: host, key: appKey) { appKey = "" }
+                                }
                             }
+                            .disabled(host.isEmpty || appKey.isEmpty)
+                            Button("Pair New Key…") { confirmingPairing = true }
+                                .disabled(host.isEmpty)
                         }
-                        .disabled(host.isEmpty || appKey.isEmpty)
                     }
                     .padding(.top, 8)
                 }
@@ -168,6 +190,11 @@ private struct HueSettingsCard: View {
             }
         }
         .task { await service.refreshLights() }
+        .confirmationDialog("Pair your Hue bridge", isPresented: $confirmingPairing) {
+            Button("Pair") { Task { _ = await service.pairNewBridge(host: host) } }
+        } message: {
+            Text("Press the link button on the bridge, then choose Pair.")
+        }
     }
 }
 
@@ -176,7 +203,10 @@ struct HueRoomControls: View {
     let room: HueResource
     let light: HueResource?
     let scenes: [HueResource]
+    let supportsColor: Bool
     @State private var brightness: Double = 50
+    @State private var pickerColor = Color.orange
+    @State private var showColor = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -211,15 +241,30 @@ struct HueRoomControls: View {
                     Text("\(Int(brightness.rounded()))%")
                         .font(.caption.monospacedDigit())
                         .frame(width: 38, alignment: .trailing)
-                    if light.color != nil {
-                        Menu {
-                            Button("Candlelight") { change(.color(id: light.id, xy: .init(x: 0.55, y: 0.41))) }
-                            Button("Daylight") { change(.color(id: light.id, xy: .init(x: 0.31, y: 0.33))) }
-                            Button("Rose") { change(.color(id: light.id, xy: .init(x: 0.55, y: 0.27))) }
-                            Button("Lavender") { change(.color(id: light.id, xy: .init(x: 0.27, y: 0.15))) }
-                            Button("Ocean") { change(.color(id: light.id, xy: .init(x: 0.16, y: 0.26))) }
-                        } label: { Image(systemName: "paintpalette").accessibilityLabel("Room color") }
-                        .fixedSize()
+                    if supportsColor {
+                        Button {
+                            showColor.toggle()
+                        } label: {
+                            Image(systemName: "paintpalette")
+                                .accessibilityLabel("Room color")
+                        }
+                        .help("Room color")
+                        .popover(isPresented: $showColor, arrowEdge: .bottom) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                ColorPicker("Room color", selection: $pickerColor, supportsOpacity: false)
+                                Button("Apply Color") {
+                                    guard let color = NSColor(pickerColor).usingColorSpace(.sRGB),
+                                          let xy = HueResource.XY.sRGB(red: color.redComponent,
+                                                                      green: color.greenComponent,
+                                                                      blue: color.blueComponent) else { return }
+                                    showColor = false
+                                    change(.color(id: light.id, xy: xy))
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                            .padding(14)
+                            .frame(width: 205)
+                        }
                     }
                 }
             }
@@ -259,6 +304,23 @@ struct HomeRoutineEditor: View {
                 }
                 Spacer()
             }
+            if routine.steps.contains(where: { $0.action == .nightSwitch }) {
+                if routine.scheduling == .once {
+                    Button(nightSwitchScheduleTitle) {
+                        if let next = nightSwitchSchedule {
+                            routine.date = next
+                            routine.scheduled = true
+                        }
+                    }
+                    .disabled(nightSwitchSchedule == nil)
+                }
+                Text("Night Switch requires an external display and keeps your Mac awake until the displays wake.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if routine.scheduled && routine.scheduling != .manual {
+                Text("Scheduled routines run while Bento is open and the Mac is awake.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 9) {
@@ -267,7 +329,9 @@ struct HomeRoutineEditor: View {
                     }
                     Menu {
                         ForEach(HomeRoutine.Action.allCases) { action in
-                            Button(action.title) { routine.steps.append(.init(action: action)) }
+                            Button(action.title) {
+                                routine.steps.append(.init(action: action, argument: action == .mouseColor ? "#000000" : ""))
+                            }
                         }
                     } label: {
                         Label("Add Action", systemImage: "plus")
@@ -286,7 +350,8 @@ struct HomeRoutineEditor: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(routine.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || routine.steps.isEmpty)
+                .disabled(routine.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || routine.steps.isEmpty
+                          || (routine.scheduled && routine.scheduling == .once && routine.date <= Date()))
             }
         }
         .padding(22)
@@ -297,6 +362,17 @@ struct HomeRoutineEditor: View {
                 routine.date = Date().addingTimeInterval(3600)
             }
         }
+    }
+
+    private var nightSwitchSchedule: Date? {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: routine.date)
+        guard let hour = parts.hour, let minute = parts.minute else { return nil }
+        return HomeRoutine.nightSwitchDate(hour: hour, minute: minute, after: Date())
+    }
+
+    private var nightSwitchScheduleTitle: String {
+        nightSwitchSchedule.map { Calendar.current.isDateInToday($0) } == true
+            ? "Schedule Tonight" : "Schedule Tomorrow"
     }
 
     private var dateBinding: Binding<Date> {
@@ -335,6 +411,16 @@ struct HomeRoutineEditor: View {
                 resourcePicker("Scene", selection: step.argument, resources: snapshot?.scenes ?? [])
             case .roomOff:
                 resourcePicker("Room", selection: step.argument, resources: snapshot?.rooms ?? [])
+            case .mouseColor:
+                ColorPicker("Mouse color", selection: Binding(get: {
+                    let rgb = HomeMouseColor(hex: step.argument.wrappedValue) ?? .black
+                    return Color(red: Double(rgb.red) / 255, green: Double(rgb.green) / 255, blue: Double(rgb.blue) / 255)
+                }, set: { picked in
+                    guard let rgb = NSColor(picked).usingColorSpace(.sRGB) else { return }
+                    func byte(_ channel: CGFloat) -> UInt8 { UInt8((min(max(channel, 0), 1) * 255).rounded()) }
+                    step.argument.wrappedValue = HomeMouseColor(red: byte(rgb.redComponent), green: byte(rgb.greenComponent),
+                                                                 blue: byte(rgb.blueComponent)).hex
+                }), supportsOpacity: false)
             case .keepAwake:
                 Stepper(step.count.wrappedValue == 0 ? "Until stopped" : "\(step.count.wrappedValue) min",
                         value: step.count, in: 0...720, step: 5)

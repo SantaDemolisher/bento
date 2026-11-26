@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import Carbon.HIToolbox
+import Foundation
+
+enum HomeWorkstreamTests {
+    static func run(_ suite: TestSuite) {
+        hue(suite)
+        routines(suite)
+        clicker(suite)
+        displays(suite)
+        radial(suite)
+    }
+
+    private static func hue(_ suite: TestSuite) {
+        let original = Data(#"{"bridge":"bridge.test","username":"fake-app-key","scene":"night-scene"}"#.utf8)
+        let legacy = try? JSONDecoder().decode(LightsOutHueSettings.self, from: original)
+        guard let pairing = legacy?.pairing else {
+            suite.expect(false, "Lights Out pairing file decodes")
+            return
+        }
+        suite.expect(pairing.host == "bridge.test" && legacy?.scene == "night-scene",
+                     "Lights Out host and scene are available for migration")
+        suite.expect(HuePairing(host: "bridge.test/path", key: pairing.key) == nil, "bridge address cannot contain a route")
+        suite.expect(HuePairing(host: "bridge.test", key: "fake/key") == nil, "legacy v1 path key cannot contain separators")
+
+        let get = try? HueOperation.read.request(pairing: pairing)
+        suite.expect(get?.httpMethod == "GET" && get?.httpBody == nil, "resource refresh only reads the bridge")
+        suite.expect(get?.url?.absoluteString == "https://bridge.test/clip/v2/resource",
+                     "resource refresh uses HTTPS and never places the app key in the v2 URL")
+        suite.expect(get?.value(forHTTPHeaderField: "hue-application-key") == pairing.key, "v2 carries the key as a header")
+
+        let registration = try? HueOperation.registrationRequest(pairing: pairing)
+        suite.expect(registration?.httpMethod == "POST" && registration?.url?.path == "/api"
+                     && registration?.value(forHTTPHeaderField: "hue-application-key") == nil,
+                     "new pairing requires a separate request without a key")
+
+        let roomID = "11111111-2222-4333-8444-555555555555"
+        let dim = try? HueOperation.brightness(id: roomID, percent: 200).request(pairing: pairing)
+        let dimBody = body(of: dim)
+        suite.expect(dim?.httpMethod == "PUT" && dim?.url?.path == "/clip/v2/resource/grouped_light/\(roomID)",
+                     "room brightness targets grouped light")
+        suite.expect((dimBody["dimming"] as? [String: Double])?["brightness"] == 100, "Hue brightness clamps to 100%")
+        suite.expect((try? HueOperation.brightness(id: roomID, percent: .nan).request(pairing: pairing)) == nil,
+                     "Hue brightness rejects nonfinite values")
+        suite.expect((try? HueOperation.room(id: "../", on: true).request(pairing: pairing)) == nil,
+                     "invalid Hue resource IDs are rejected")
+
+        let recall = try? HueOperation.scene(id: roomID, dynamic: true, brightness: 20).request(pairing: pairing)
+        let recallBody = body(of: recall)["recall"] as? [String: Any]
+        suite.expect(recallBody?["action"] as? String == "dynamic_palette", "Fireplace preserves dynamic recall")
+        suite.expect((recallBody?["dimming"] as? [String: Double])?["brightness"] == 20,
+                     "Lights Out uses the saved wind-down brightness")
+
+        let timer = try? HueOperation.scheduleBody(pairing: pairing, group: "/groups/4", minutes: 65)
+        suite.expect(timer?["localtime"] as? String == "PT01:05:00" && timer?["autodelete"] as? Bool == true,
+                     "Hue room-off timer runs on the bridge and deletes itself")
+        let command = timer?["command"] as? [String: Any]
+        suite.expect(command?["address"] as? String == "/api/fake-app-key/groups/4/action",
+                     "Hue schedule is scoped to the selected bridge group")
+        suite.expect((command?["body"] as? [String: Any])?["on"] as? Bool == false,
+                     "the bridge timer switches off the room")
+        suite.expect((try? HueOperation.scheduleBody(pairing: pairing, group: "/lights/4", minutes: 65)) == nil,
+                     "the timer refuses targets outside a Hue group")
+
+        let red = HueResource.XY.sRGB(red: 1, green: 0, blue: 0)
+        suite.expectClose(red?.x ?? 0, 0.7006, "Hue sRGB red converts to the expected CIE x", tol: 0.001)
+        suite.expect(HueResource.XY.sRGB(red: 0, green: 0, blue: 0) == nil, "black has no hue")
+        suite.expect((try? HueOperation.color(id: roomID, xy: .init(x: 0.9, y: 0.9)).request(pairing: pairing)) == nil,
+                     "Hue color rejects malformed chromaticity")
+
+        let keys = SettingsBackupSupport.exportKeys()
+        suite.expect(keys.contains(DefaultsKey.homeRoutines) && keys.contains(DefaultsKey.autoClickerHotkey)
+                     && keys.contains(DefaultsKey.displayPresets), "portable home, input and display preferences back up")
+        suite.expect(!keys.contains(DefaultsKey.homeHueHost) && !keys.contains(DefaultsKey.homeHueFingerprint),
+                     "Hue pairing metadata stays on its Mac with the Keychain item")
+    }
+
+    private static func body(of request: URLRequest?) -> [String: Any] {
+        guard let bytes = request?.httpBody else { return [:] }
+        return (try? JSONSerialization.jsonObject(with: bytes) as? [String: Any]) ?? [:]
+    }
+
+    private static func routines(_ suite: TestSuite) {
+        let builtIn = HomeRoutine.lightsOut
+        let template = HomeRoutine.template(builtIn)
+        suite.expect(template.id != builtIn.id && template.steps.first?.id != builtIn.steps.first?.id,
+                     "a new Lights Out routine has independent identities")
+        suite.expect(template.steps.last?.action == .sleepDisplays && !template.scheduled,
+                     "Lights Out sleeps displays after device steps and starts unarmed")
+        suite.expect(HomeRoutine.nightSwitch.steps.map(\.action) == [.nightSwitch],
+                     "Night Switch uses the wake-bound display and mouse action")
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        let now = Date(timeIntervalSince1970: 1_798_761_600) // 2027-01-01 00:00 UTC
+        let night = HomeRoutine.template(.nightSwitch, now: now, calendar: calendar)
+        suite.expect(night.scheduling == .once && !night.scheduled && night.date == now.addingTimeInterval(23 * 3_600),
+                     "Night Switch opens with tonight preselected and remains unarmed")
+        let late = now.addingTimeInterval(23 * 3_600 + 5 * 60)
+        suite.expect(HomeRoutine.nightSwitchDate(hour: 23, minute: 0, after: late, calendar: calendar)
+                     == night.date.addingTimeInterval(86_400), "the elapsed Night Switch time rolls over to tomorrow")
+        suite.expect(HomeRoutine.isTimely(now, now: now.addingTimeInterval(89))
+                     && !HomeRoutine.isTimely(now, now: now.addingTimeInterval(90)),
+                     "schedules leave a brief delivery window and skip stale runs")
+        var routine = template
+        routine.date = now.addingTimeInterval(60)
+        routine.scheduling = .once
+        suite.expect(routine.nextRun(after: now, calendar: calendar) == nil, "saved time alone never arms a routine")
+        routine.scheduled = true
+        suite.expect(routine.nextRun(after: now, calendar: calendar) == routine.date, "armed one-shot keeps its deadline")
+        suite.expect(routine.nextRun(after: routine.date, calendar: calendar) == nil,
+                     "elapsed one-shot is not replayed")
+        routine.scheduling = .weekdays
+        routine.hour = 22
+        routine.minute = 30
+        if let friday = calendar.date(from: .init(year: 2026, month: 11, day: 27, hour: 23)),
+           let next = routine.nextRun(after: friday, calendar: calendar) {
+            let parts = calendar.dateComponents([.weekday, .hour, .minute], from: next)
+            suite.expect(parts.weekday == 2 && parts.hour == 22 && parts.minute == 30,
+                         "weekday recurrence skips the weekend")
+        } else {
+            suite.expect(false, "weekday recurrence produces a date")
+        }
+
+        let frames = HomeMouseLight.packets()
+        suite.expect(frames.count == 2 && frames.allSatisfy { $0.count == 64 }, "mouse direct mode uses 64-byte reports")
+        suite.expect(frames[0][0...1] == [0x04, 0xf2] && frames[1][0...3] == [0x81, 0, 0, 0],
+                     "mouse packets switch to direct mode and set black")
+        let rgb = HomeMouseColor(hex: "#14A0FF")
+        suite.expect(rgb?.hex == "#14A0FF" && HomeMouseColor(hex: "blue") == nil, "mouse colors round-trip as RGB hex")
+        if let rgb {
+            suite.expect(HomeMouseLight.packets(color: rgb)[1][0...3] == [0x81, 0x14, 0xa0, 0xff],
+                         "mouse RGB changes only the color bytes of the report")
+        }
+        suite.expect(!HomeDockLight.isEmptyAndPowered(2, in: "Port 2: 0103 power connect [Keyboard]"),
+                     "dock routine leaves an enumerated device alone")
+        suite.expect(HomeDockLight.isEmptyAndPowered(2, in: "Port 2: 0100 power"),
+                     "dock routine recognizes a powered empty port")
+        suite.expect(!HomeDockLight.isEmptyAndPowered(2, in: "Port 2: 0000 off"),
+                     "dock routine leaves a previously disabled port alone")
+    }
+
+    private static func clicker(_ suite: TestSuite) {
+        suite.expect(AutoClickerEmergencyStop(event: .keyDown, keyCode: Int64(kVK_Escape)) == .escape
+                     && AutoClickerEmergencyStop(event: .keyUp, keyCode: Int64(kVK_Escape)) == nil
+                     && AutoClickerEmergencyStop(event: .keyDown, keyCode: Int64(kVK_Return)) == nil,
+                     "only an Esc key-down stops the clicker")
+        suite.expect(AutoClickerEmergencyStop(event: .tapDisabledByTimeout, keyCode: 0) == .tapDisabled
+                     && AutoClickerEmergencyStop(event: .tapDisabledByUserInput, keyCode: 0) == .tapDisabled,
+                     "both event-tap interruptions stop the clicker")
+        var configuration = AutoClickerConfiguration()
+        suite.expect(!configuration.limitReached(clicks: 0, elapsed: 0), "an explicit start begins below either limit")
+        suite.expect(configuration.limitReached(clicks: 50, elapsed: 2), "count limit ends a session")
+        suite.expect(configuration.limitReached(clicks: 5, elapsed: 30), "time limit also ends a session")
+        configuration.intervalMS = -2
+        configuration.countLimit = 0
+        configuration.timeLimitSeconds = 0
+        configuration.startDelaySeconds = 999
+        let safe = configuration.sanitized
+        suite.expect(safe.intervalMS == 25 && safe.startDelaySeconds == 30, "invalid click timings are bounded")
+        suite.expect(safe.countLimit == 0 && safe.timeLimitSeconds == 30, "a run always has at least one limit")
+        suite.expect(!AppFeature.autoClicker.installedByDefault, "Auto Clicker must be explicitly enabled")
+    }
+
+    private static func displays(_ suite: TestSuite) {
+        let high = DisplayModeChoice(width: 1920, height: 1080, pixelWidth: 3840, pixelHeight: 2160, refreshHz: 60)
+        let standard = DisplayModeChoice(width: 1920, height: 1080, pixelWidth: 1920, pixelHeight: 1080, refreshHz: 60)
+        suite.expect(high.isHiDPI && !standard.isHiDPI && high != standard, "HiDPI modes remain distinct from standard modes")
+        suite.expect(DisplayModeSupport.overlayOpacity(1) == 0, "maximum level clears the software shade")
+        suite.expect(DisplayModeSupport.overlayOpacity(0) < 1, "software dimming leaves a visible image to recover from")
+        suite.expect(DisplayModeSupport.overlayOpacity(.nan) == 0, "invalid values do not apply an overlay")
+        let preset = DisplayPreset(name: "Focus", brightness: 0.42, mode: high)
+        let packed = try? JSONEncoder().encode(["display": [preset, preset]])
+        suite.expect(DisplayPreset.decode(packed)["display"] == [preset], "a display's presets round-trip with mode and brightness")
+    }
+
+    private static func radial(_ suite: TestSuite) {
+        var specific = RadialMenuProfile(name: "Finder")
+        specific.applicationID = "com.apple.finder"
+        specific.swipe = .down
+        specific.runsFirstAction = true
+        specific.mouseButton = RadialMenuMouseTrigger.button(3).rawValue
+        let universal = RadialMenuProfile(name: "All apps")
+        suite.expect(RadialMenuSupport.matchingProfile(in: [universal, specific], activeApp: "com.apple.finder") == specific,
+                     "active app uses its own profile even when the fallback is first")
+        suite.expect(RadialMenuSupport.matchingProfile(in: [specific], activeApp: "com.apple.mail") == nil,
+                     "unmatched app-specific trigger falls through")
+        let stored = RadialMenuSupport.encodeProfiles([specific, universal])
+        let decoded = RadialMenuSupport.decodeProfiles(stored)
+        suite.expect(decoded.first == specific, "app scope and swipe survive a radial profile backup")
+        suite.expect(RadialMenuSupport.claimedMouseButtons(stored, activeApp: { "com.apple.mail" }).isEmpty,
+                     "unmatched scoped mouse button is available to other tools")
+        suite.expect(RadialMenuSupport.claimedMouseButtons(stored, activeApp: { "com.apple.finder" }) == [3],
+                     "matching app claims the scoped mouse button")
+        suite.expect(RadialMenuSupport.isValidPayload(.init(kind: .appleScript, payload: "return 42")),
+                     "AppleScript runs as a radial action")
+        suite.expect(!RadialMenuSupport.isValidPayload(.init(kind: .appleScript, payload: "")),
+                     "empty AppleScript cannot be saved")
+
+        var sequence = specific
+        sequence.triggerBehavior = .sequence
+        suite.expect(RadialMenuSupport.decodeProfiles(RadialMenuSupport.encodeProfiles([sequence])).first?.triggerBehavior == .sequence,
+                     "profiles persist the direct action sequence choice")
+        suite.expect(RadialMenuSupport.delaySeconds("0.5") == 0.5 && RadialMenuSupport.delaySeconds("NaN") == nil
+                     && RadialMenuSupport.delaySeconds("31") == nil, "delay actions use bounded finite seconds")
+
+        var three = RadialSwipeRecognizer(fingerCounts: [3, 4])
+        _ = three.consume(device: 1, count: 3, geometry: ((0.5, 0.5), 0.08), at: 0)
+        _ = three.consume(device: 1, count: 3, geometry: ((0.7, 0.5), 0.08), at: 0.2)
+        _ = three.consume(device: 1, count: 2, geometry: ((0.3, 0.5), 0.06), at: 0.3)
+        suite.expect(three.consume(device: 1, count: 0, geometry: nil, at: 0.35) == .threeRight,
+                     "a three-finger swipe uses movement before fingers start lifting")
+        _ = three.consume(device: 1, count: 3, geometry: ((0.5, 0.5), 0.08), at: 1)
+        _ = three.consume(device: 1, count: 4, geometry: ((0.5, 0.5), 0.1), at: 1.1)
+        _ = three.consume(device: 1, count: 4, geometry: ((0.7, 0.5), 0.1), at: 1.35)
+        suite.expect(three.consume(device: 1, count: 0, geometry: nil, at: 1.4) == .right,
+                     "a fourth finger landing early promotes it to a four-finger swipe")
+        _ = three.consume(device: 1, count: 3, geometry: ((0.5, 0.5), 0.08), at: 2)
+        _ = three.consume(device: 1, count: 3, geometry: ((0.7, 0.5), 0.08), at: 2.2)
+        three.pointerPressed()
+        suite.expect(three.consume(device: 1, count: 0, geometry: nil, at: 2.3) == nil,
+                     "a pointer click cancels the swipe")
+
+        var gesture = RadialSwipeRecognizer()
+        _ = gesture.consume(device: 1, count: 4, geometry: ((0.5, 0.5), 0.08), at: 0)
+        _ = gesture.consume(device: 1, count: 4, geometry: ((0.5, 0.28), 0.08), at: 0.2)
+        suite.expect(gesture.consume(device: 2, count: 0, geometry: nil, at: 0.3) == nil,
+                     "another trackpad cannot end an active swipe")
+        suite.expect(gesture.consume(device: 1, count: 0, geometry: nil, at: 0.35) == .down,
+                     "fingers lifting fires a deliberate downward gesture once")
+        suite.expect(gesture.consume(device: 1, count: 0, geometry: nil, at: 0.4) == nil, "a swipe does not repeat")
+        _ = gesture.consume(device: 1, count: 4, geometry: ((0.5, 0.5), 0.08), at: 1)
+        _ = gesture.consume(device: 1, count: 4, geometry: ((0.28, 0.5), 0.25), at: 1.2)
+        suite.expect(gesture.consume(device: 1, count: 0, geometry: nil, at: 1.3) == nil, "a pinch is not a swipe")
+    }
+}
