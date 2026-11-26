@@ -16,6 +16,23 @@ its left off screen. A newborn item lands to the left of existing ones, so
 Bento creates chevron → hidden divider → always-hidden divider in that order
 to end up as `┊ │ ‹ [Bento]`.
 
+## macOS 27: hiding is not supported
+
+Verified on 27.2: with the hidden divider collapsed (AX reports it 5002 pt
+wide) every item to its left stays visible; MenuBarAgent no longer lets a
+wide item push others off the bar. On 27+ (`MenuBarHidingSupport`) the
+manager never starts, Settings › Menu Bar › Hidden items opens System
+Settings › Menu Bar (Allow in the Menu Bar), and search plus the launcher's
+per-item rows keep working without the dividers. The sections below describe
+macOS 26 and earlier.
+
+## Wi-Fi in Bento's status item
+
+The `wifi` menu bar metric (Settings › Monitor, on by default, after battery)
+draws the system wifi arcs filled by signal (−60/−70 dBm thresholds),
+`wifi.exclamationmark` when on but not joined, `wifi.slash` when off. RSSI
+needs no Location access; it is read once per monitor tick while pinned.
+
 ## What Bento does
 
 - **Hidden / always-hidden sections**: two divider items. `│` hides
