@@ -23,6 +23,11 @@ struct MetricsTests {
                 SystemMonitorPlanTests.run(suite)
                 SystemSectionBreakdownTests.run(suite)
             }),
+            ("charging", {
+                ChargePolicyTests.run(suite)
+                CalibrationMachineTests.run(suite)
+                ScheduleMathTests.run(suite)
+            }),
             ("clipboard", {
                 ClipboardFeatureTests.run(suite)
                 PastePlainTests.run(suite)
