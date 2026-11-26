@@ -67,8 +67,6 @@ struct BatteryPackDetails: View {
                 }
                 if let date = telemetry.manufactureDate {
                     detail("Manufactured", date.formatted(Date.FormatStyle(timeZone: .gmt).month(.wide).day().year()))
-                } else {
-                    detail("Manufactured", String(localized: "Unavailable"))
                 }
             }
             .padding(.top, 6)

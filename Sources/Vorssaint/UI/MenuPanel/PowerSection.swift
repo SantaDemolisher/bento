@@ -19,7 +19,7 @@ struct PowerSection: View {
     @AppStorage(DefaultsKey.monitorPwrTemperature) private var showTemperature = true
     @AppStorage(DefaultsKey.monitorPwrPeripherals) private var showPeripherals = false
     @AppStorage(DefaultsKey.monitorGraphBattery) private var graphBattery = true
-    @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.celsius.rawValue
+    @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.localeDefault().rawValue
     @AppStorage(DefaultsKey.monitorPwrSystem) private var pwrSystem = true
     @AppStorage(DefaultsKey.monitorPwrAdapter) private var pwrAdapter = true
     @AppStorage(DefaultsKey.monitorPwrBattery) private var pwrBattery = true
@@ -157,7 +157,7 @@ struct PowerSection: View {
             if (batteryDetail || showTemperature), let value = batteryTemperature {
                 row(icon: "thermometer.medium", color: .secondary,
                     label: l10n.s.monitorShowBatteryTemperature,
-                    value: MetricFormat.temperature(value, unit: TemperatureUnit(rawValue: temperatureUnit) ?? .celsius),
+                    value: MetricFormat.temperature(value, unit: TemperatureUnit(rawValue: temperatureUnit) ?? .localeDefault()),
                     visible: $showTemperature, editing: editing)
             } else if editing && !showTemperature {
                 PanelHiddenItemRow(title: l10n.s.monitorShowBatteryTemperature,
@@ -220,15 +220,20 @@ struct PowerSection: View {
             }
         case .health:
             if (batteryDetail || pwrHealth), let power {
-                if let health = power.healthPercent {
-                    row(icon: "heart.fill", color: PanelMetricColor.pink(for: colorScheme),
-                        label: l10n.s.powerHealth,
-                        value: "\(Int(health.rounded()))%",
-                        caption: power.cycleCount.map { "\($0) \(l10n.s.powerCycles)" },
-                        visible: $pwrHealth, editing: editing)
-                }
-                if !editing, let battery = power.battery {
-                    BatteryPackDetails(telemetry: battery, cycles: power.cycleCount)
+                // Bento: polish — stacked: the block's row is an HStack, and
+                // side by side the health row and the disclosure crushed
+                // each other into four wrapped lines.
+                VStack(alignment: .leading, spacing: 6) {
+                    if let health = power.healthPercent {
+                        row(icon: "heart.fill", color: PanelMetricColor.pink(for: colorScheme),
+                            label: l10n.s.powerHealth,
+                            value: "\(Int(health.rounded()))%",
+                            caption: power.cycleCount.map { "\($0) \(l10n.s.powerCycles)" },
+                            visible: $pwrHealth, editing: editing)
+                    }
+                    if !editing, let battery = power.battery {
+                        BatteryPackDetails(telemetry: battery, cycles: power.cycleCount)
+                    }
                 }
             } else if editing && !pwrHealth {
                 PanelHiddenItemRow(title: l10n.s.powerHealth,
@@ -400,33 +405,20 @@ private struct EnergyAppsBreakdown: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Button {
-                expanded.toggle()
-                requestID = UUID()
-                if expanded {
-                    rows = ProcessUsageService.shared.cachedTop(.energy, limit: 15) ?? []
-                    refresh()
-                } else {
-                    rows = []
+            // Bento: polish — a native disclosure, like Battery history and
+            // Battery specifications next to it.
+            DisclosureGroup(isExpanded: Binding(get: { expanded }, set: setExpanded)) {
+                Group {
+                    if rows.isEmpty {
+                        Text(loading ? l10n.s.breakdownMeasuring : l10n.s.energyAppsIdle)
+                            .foregroundStyle(.tertiary)
+                    } else {
+                        SignificantEnergyRows(rows: rows)
+                    }
                 }
+                .padding(.top, 4)
             } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 8, weight: .semibold))
-                        .rotationEffect(.degrees(expanded ? 90 : 0))
-                    Text(l10n.s.energyAppsTitle)
-                    Spacer()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if expanded {
-                if rows.isEmpty {
-                    Text(loading ? l10n.s.breakdownMeasuring : l10n.s.energyAppsIdle)
-                        .foregroundStyle(.tertiary)
-                } else {
-                    SignificantEnergyRows(rows: rows)
-                }
+                Text(l10n.s.energyAppsTitle)
             }
         }
         .font(.system(size: 10.5))
@@ -442,6 +434,17 @@ private struct EnergyAppsBreakdown: View {
             requestID = UUID()
             rows = []
             loading = false
+        }
+    }
+
+    private func setExpanded(_ value: Bool) {
+        expanded = value
+        requestID = UUID()
+        if value {
+            rows = ProcessUsageService.shared.cachedTop(.energy, limit: 15) ?? []
+            refresh()
+        } else {
+            rows = []
         }
     }
 
