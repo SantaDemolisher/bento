@@ -529,7 +529,8 @@ enum CommandBarSearch {
         // name, each run starting a word in order. Initials from the first
         // word read as deliberate as a prefix; looser runs sit just under it.
         if best == nil, token.isFuzzy, token.count >= 2,
-           let chunks = LauncherFuzzy.wordStartChunks(token.text, in: words.prefix(titleWords)) {
+           let chunks = LauncherFuzzy.wordStartChunks(token.text, in: words.prefix(titleWords)),
+           !literalOnly || chunks.isAcronymFromStart {
             return chunks.isAcronymFromStart ? 100 : (chunks.isAcronym ? 70 : 60)
         }
         // Fuzzy passes only rescue typing mistakes, so they need some length

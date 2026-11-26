@@ -295,7 +295,11 @@ enum LauncherBrowserData {
         let pieces: [Substring] = path.split(whereSeparator: { (character: Character) -> Bool in
             !character.isLetter && !character.isNumber
         })
-        let pathWords = pieces.filter { $0.count >= 3 }.prefix(6).joined(separator: " ")
+        // Only real words: ids and hashes in a path (a channel id, a commit)
+        // would otherwise answer to almost any three letters.
+        let pathWords = pieces.filter { piece in
+            (3...15).contains(piece.count) && piece.allSatisfy(\.isLetter)
+        }.prefix(6).joined(separator: " ")
         return [host, hostWords, pathWords].filter { !$0.isEmpty }.joined(separator: " ")
     }
 

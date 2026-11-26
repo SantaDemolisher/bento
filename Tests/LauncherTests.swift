@@ -69,6 +69,10 @@ enum LauncherTests {
         suite.expect(ranked(["Spotify", "Finder"], "spotfy") == ["Spotify"], "one typo still finds the app")
         suite.expect(ranked(["Activity Monitor", "Mail"], "am").first == "Activity Monitor",
                      "two-letter initials work")
+        var deep = CommandBarCandidate(index: 0, title: "Revision history writing process visibility schools classroom")
+        deep.requiresLiteralMatch = true
+        suite.expect(CommandBarSearch.rankedIndexes(candidates: [deep], matching: "vsc").isEmpty,
+                     "deep sources take only initials from the first word")
     }
 
     /// The ranking pass is what a keystroke costs. It must stay far inside a
@@ -290,6 +294,9 @@ enum LauncherTests {
                      "URL normalization")
         suite.expect(LauncherBrowserData.keywords(for: "https://github.com/vorssaint/utils").contains("github"),
                      "a page answers to its site's name")
+        suite.expect(!LauncherBrowserData.keywords(for: "https://youtube.com/channel/UCrDwWp7EBBv4NwvScIpBDOA")
+                        .lowercased().contains("vsc"),
+                     "ids in a path are not keywords")
         let tabs = LauncherBrowserData.parseTabs("1\t1\thttps://a.com\tA\n1\t2\thttps://b.com\t\nbad line\n",
                                                  browser: chrome)
         suite.expect(tabs.count == 2 && tabs[1].title == "https://b.com" && tabs[1].index == 2,
