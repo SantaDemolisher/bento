@@ -541,6 +541,8 @@ private struct MenuPanelHeader: View {
                 .frame(height: 28)
                 .accessibilityHidden(true)
 
+            if !AppInfo.isBeta { PanelHeaderGlance() } // Bento: menubar
+
             if AppInfo.isBeta {
                 HStack {
                     Text(l10n.s.betaBadgeLabel.uppercased())

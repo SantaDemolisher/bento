@@ -573,10 +573,16 @@ struct WeatherGlyph: View {
         Group {
             if colorScheme == .dark || name.hasPrefix("sun") {
                 Image(systemName: name).symbolRenderingMode(.multicolor)
-            } else if name.hasPrefix("cloud") {
+            } else if name.hasPrefix("cloud"), name.contains("sun") || name.contains("moon") || name.contains("bolt") {
+                // Layers: cloud, then sun/moon/bolt, then precipitation.
                 Image(systemName: name)
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(Color(white: 0.55), name.contains("moon") ? Color.indigo : Color.yellow, Color.cyan)
+            } else if name.hasPrefix("cloud") {
+                // Layers: cloud, then precipitation.
+                Image(systemName: name)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(Color(white: 0.55), Color.cyan)
             } else {
                 Image(systemName: name).foregroundStyle(Color.indigo)
             }
@@ -612,5 +618,49 @@ struct NotchWeatherGlance: View {
             .help("\(WeatherSupport.description(code: snapshot.current.weatherCode)) in \(snapshot.location.name)")
             .onAppear { weather.refresh() }
         }
+    }
+}
+
+/// The panel header's glance: the date on the left, the weather on the
+/// right, either one opening the Today tab. Nothing when Today is off.
+struct PanelHeaderGlance: View {
+    @ObservedObject private var weather = WeatherService.shared
+    @AppStorage(DefaultsKey.todayShowsWeather) private var showsWeather = true
+    @AppStorage(DefaultsKey.panelShowToday) private var showToday = true
+
+    var body: some View {
+        if AppFeature.menuBarClock.isAvailable {
+            HStack(spacing: 0) {
+                Button(action: openToday) {
+                    Text(Date().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Today")
+                Spacer(minLength: 60)
+                if showsWeather, let snapshot = weather.usableSnapshot {
+                    Button(action: openToday) {
+                        HStack(spacing: 4) {
+                            WeatherGlyph(code: snapshot.current.weatherCode, isDay: snapshot.current.isDay, size: 11)
+                            Text(WeatherSupport.temperatureText(snapshot.current.temperature))
+                                .font(.system(size: 11, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("\(WeatherSupport.description(code: snapshot.current.weatherCode)) in \(snapshot.location.name)")
+                }
+            }
+            .padding(.horizontal, 4)
+        }
+    }
+
+    private func openToday() {
+        guard showToday, PanelLayout.isVisibleInPanel(.today) else { return }
+        MenuPanelFocus.shared.focus(.today)
     }
 }
