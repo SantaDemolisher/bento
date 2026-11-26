@@ -126,3 +126,33 @@ enum PanelTabStripSupport {
         return (count + rows - 1) / rows
     }
 }
+
+/// Arrangements of Bento's own manager items that would defeat it.
+enum MenuBarLayoutProblem: Equatable {
+    /// The chevron sits left of its divider: folding would hide the chevron.
+    case chevronInsideHidden
+    /// The always-hidden divider sits right of the hidden one.
+    case dividersSwapped
+    /// The chevron would land under the notch of the built-in display.
+    case chevronUnderNotch
+
+    /// Positions are points from the right end of the bar (nil: unknown).
+    static func check(chevron: Double?, hidden: Double?, alwaysHidden: Double?,
+                      notchFreeWidth: Double) -> MenuBarLayoutProblem? {
+        if let chevron, let hidden, chevron > hidden { return .chevronInsideHidden }
+        if let hidden, let alwaysHidden, alwaysHidden < hidden { return .dividersSwapped }
+        if let chevron, notchFreeWidth > 0, chevron + 20 > notchFreeWidth { return .chevronUnderNotch }
+        return nil
+    }
+
+    var message: String {
+        switch self {
+        case .chevronInsideHidden:
+            return "The ‹ chevron is left of its │ divider, so hiding is paused. ⌘-drag the chevron to the right of the divider, or place both next to the Bento icon."
+        case .dividersSwapped:
+            return "The dashed ┊ divider is right of the │ divider. ⌘-drag it farther left."
+        case .chevronUnderNotch:
+            return "The ‹ chevron sits under the notch on the built-in display. Place it next to the Bento icon, or use the shortcut."
+        }
+    }
+}

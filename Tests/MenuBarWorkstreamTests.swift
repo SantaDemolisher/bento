@@ -125,6 +125,16 @@ enum MenuBarWorkstreamTests {
                      "displays without a notch expand inline")
         suite.expect(P.usesBentoBar(strategy: .bentoBar, screenHasNotch: false, hiddenWidth: 0, freeWidthRightOfNotch: 0),
                      "always means always")
+        suite.expect(MenuBarLayoutProblem.check(chevron: 10, hidden: 20, alwaysHidden: 900, notchFreeWidth: 663) == nil,
+                     "a healthy arrangement")
+        suite.expect(MenuBarLayoutProblem.check(chevron: 30, hidden: 20, alwaysHidden: 900, notchFreeWidth: 0) == .chevronInsideHidden,
+                     "a chevron left of its divider is caught")
+        suite.expect(MenuBarLayoutProblem.check(chevron: 10, hidden: 20, alwaysHidden: 15, notchFreeWidth: 0) == .dividersSwapped,
+                     "swapped dividers are caught")
+        suite.expect(MenuBarLayoutProblem.check(chevron: 700, hidden: 720, alwaysHidden: 900, notchFreeWidth: 663) == .chevronUnderNotch,
+                     "a chevron under the notch is caught")
+        suite.expect(MenuBarLayoutProblem.check(chevron: nil, hidden: nil, alwaysHidden: nil, notchFreeWidth: 663) == nil,
+                     "unknown positions are not a problem")
         suite.expect(PanelTabStripSupport.tabsPerRow(12) == 6, "12 tabs wrap into two rows of 6")
         suite.expect(PanelTabStripSupport.tabsPerRow(17) == 9, "17 tabs wrap 9 + 8")
         suite.expect(PanelTabStripSupport.tabsPerRow(10) == 10 && PanelTabStripSupport.tabsPerRow(0) == 1,

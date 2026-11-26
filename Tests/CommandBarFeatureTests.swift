@@ -36,6 +36,10 @@ enum CommandBarFeatureTests {
         }
         static func snippetEntries(_ bar: CommandBarFeatureStrings) -> [CommandBarEntry] { [] }
         static func linkEntries(_ links: [Int], bar: CommandBarFeatureStrings) -> [CommandBarEntry] { [] }
+        // Bento: menubar
+        enum MenuBarCommands {
+            static func entries() -> [CommandBarEntry] { [] }
+        }
     }
 
     /// Runs the production answer row and its copy action against a test pasteboard and HUD.

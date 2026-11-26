@@ -67,11 +67,12 @@ final class MenuBarManager: NSObject, ObservableObject {
     private func start() {
         guard !isRunning else { return }
         seedPositionsIfNeeded()
-        // Created left to right of the eventual order so a first launch
-        // lands them next to each other.
-        alwaysHiddenDivider = makeItem(name: MenuBarInventory.alwaysHiddenDividerName)
-        hiddenDivider = makeItem(name: MenuBarInventory.hiddenDividerName)
+        // macOS places a newborn item at the left end of the status area, so
+        // creating them right to left leaves chevron │ hidden ┊ in order:
+        // the chevron right of its divider, the always-hidden one leftmost.
         chevron = makeItem(name: MenuBarInventory.chevronName)
+        hiddenDivider = makeItem(name: MenuBarInventory.hiddenDividerName)
+        alwaysHiddenDivider = makeItem(name: MenuBarInventory.alwaysHiddenDividerName)
         if let button = chevron?.button {
             button.target = self
             button.action = #selector(chevronClicked(_:))
@@ -130,9 +131,10 @@ final class MenuBarManager: NSObject, ObservableObject {
             $0.owner == MenuBarInventory.ownBundleID && $0.itemName == StatusItemPlacementSupport.mainAutosaveName(in: defaults)
         }?.position
         let base = agentMain ?? (defaults.object(forKey: mainKey) as? Double) ?? 0
-        for (offset, name) in names.enumerated() {
-            defaults.set(base + Double(offset + 1), forKey: prefix + name)
-        }
+        defaults.set(base + 1, forKey: prefix + MenuBarInventory.chevronName)
+        defaults.set(base + 2, forKey: prefix + MenuBarInventory.hiddenDividerName)
+        // Far left: nothing is "always hidden" until the person puts it there.
+        defaults.set(base + 5_000, forKey: prefix + MenuBarInventory.alwaysHiddenDividerName)
     }
 
     // MARK: State
@@ -152,8 +154,16 @@ final class MenuBarManager: NSObject, ObservableObject {
 
     func toggle() { handle(.hotkey) }
 
+    /// What is wrong with the arrangement of Bento's own items, if anything.
+    @Published private(set) var layoutProblem: MenuBarLayoutProblem?
+
     private func applyState(animated: Bool) {
-        let lengths = MenuBarRevealPolicy.dividerLengths(for: state)
+        layoutProblem = MenuBarManager.currentLayoutProblem()
+        // A chevron left of its own divider would be pushed off with the
+        // items it is meant to reveal: never fold in that state.
+        let lengths = layoutProblem == .chevronInsideHidden
+            ? MenuBarRevealPolicy.dividerLengths(for: .revealedAll)
+            : MenuBarRevealPolicy.dividerLengths(for: state)
         let showDividers = defaults.bool(forKey: DefaultsKey.menuBarShowDividers)
         let useBar = state.showsHidden && usesBentoBar()
         // With the Bento Bar standing in, the bar itself stays folded.
@@ -302,6 +312,37 @@ final class MenuBarManager: NSObject, ObservableObject {
 
     func refreshItems() {
         items = MenuBarInventory.items()
+        let problem = MenuBarManager.currentLayoutProblem()
+        if problem != layoutProblem {
+            layoutProblem = problem
+            if isRunning { applyState(animated: false) }
+        }
+    }
+
+    static func currentLayoutProblem() -> MenuBarLayoutProblem? {
+        let own = MenuBarInventory.ownBundleID
+        let entries = MenuBarInventory.rawEntries().filter { $0.owner == own }
+        func position(_ name: String) -> Double? { entries.first { $0.itemName == name }?.position }
+        return MenuBarLayoutProblem.check(chevron: position(MenuBarInventory.chevronName),
+                                          hidden: position(MenuBarInventory.hiddenDividerName),
+                                          alwaysHidden: position(MenuBarInventory.alwaysHiddenDividerName),
+                                          notchFreeWidth: MenuBarInventory.freeWidthRightOfNotch())
+    }
+
+    /// Positions that put the chevron and its divider just left of Bento's
+    /// own icon and the always-hidden divider at the far left, for the
+    /// "Place next to the Bento icon" repair (written only on request).
+    static func repairPositions() -> [String: Double] {
+        let own = MenuBarInventory.ownBundleID
+        let entries = MenuBarInventory.rawEntries()
+        let main = StatusItemPlacementSupport.mainAutosaveName(in: .standard)
+        let mainPosition = entries.first { $0.owner == own && $0.itemName == main }?.position ?? 0
+        let farthest = entries.map(\.position).max() ?? 0
+        return [
+            MenuBarLayoutSupport.makeKey(owner: own, itemName: MenuBarInventory.chevronName): mainPosition + 0.25,
+            MenuBarLayoutSupport.makeKey(owner: own, itemName: MenuBarInventory.hiddenDividerName): mainPosition + 0.5,
+            MenuBarLayoutSupport.makeKey(owner: own, itemName: MenuBarInventory.alwaysHiddenDividerName): farthest + 40,
+        ]
     }
 
     // MARK: Hotkey

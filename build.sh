@@ -612,6 +612,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/ManagedDownloads/WhatsAppDownloadSupport.swift
         Sources/Vorssaint/Core/SecureInputSupport.swift
         # Bento: menubar
+        Sources/Vorssaint/Core/MenuBarStrings.swift
         Sources/Vorssaint/Services/MenuBar/MenuBarLayoutSupport.swift
         Sources/Vorssaint/Services/MenuBar/MenuBarRevealPolicy.swift
         Sources/Vorssaint/Services/MenuBar/ClockCalendarSupport.swift

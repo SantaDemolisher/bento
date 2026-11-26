@@ -137,6 +137,18 @@ struct MenuBarSettings: View {
 
     private var itemsSection: some View {
         Section {
+            if let problem = manager.layoutProblem {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text(problem.message)
+                        .font(.callout)
+                    Spacer()
+                    Button("Place Next to Bento") {
+                        pendingLayout = ("the chevron and dividers", MenuBarManager.repairPositions())
+                    }
+                }
+            }
             accessibilityRow
             let groups: [(String, [MenuBarItemInfo])] = [
                 ("Visible", manager.items.filter { $0.section == .visible && !$0.underNotch }),
@@ -419,7 +431,7 @@ struct MenuBarSettings: View {
                         Image(systemName: "mappin.circle")
                         Text(place.name)
                         Spacer()
-                        Text(String(format: "%.2f, %.2f", place.latitude, place.longitude))
+                        Text(place.latitude.formatted(.number.precision(.fractionLength(2))) + ", " + place.longitude.formatted(.number.precision(.fractionLength(2))))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
