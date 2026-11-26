@@ -84,6 +84,11 @@ enum LauncherTests {
         let strong = CommandBarCandidate(index: 1, title: "Visual Studio Code")
         suite.expect(CommandBarSearch.rankedIndexes(candidates: [pinned, strong], matching: "vsc") == [0, 1],
                      "a row chosen on purpose is never cut")
+        var realPin = CommandBarCandidate(index: 0, title: "Invert Vertical Scrolling",
+                                          boost: CommandBarPreferences.pinTieBreak)
+        realPin.isPinned = true
+        suite.expect(CommandBarSearch.rankedIndexes(candidates: [realPin, strong], matching: "vsc") == [1, 0],
+                     "a pinned row survives the cutoff and keeps its tie-break place")
         var deep = CommandBarCandidate(index: 0, title: "Revision history writing process visibility schools classroom")
         deep.requiresLiteralMatch = true
         suite.expect(CommandBarSearch.rankedIndexes(candidates: [deep], matching: "vsc").isEmpty,

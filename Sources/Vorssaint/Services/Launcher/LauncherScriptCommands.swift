@@ -70,6 +70,7 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
     private var commands: [LauncherScriptCommand] = []
     private var inlineOutput: [String: (text: String, at: Date)] = [:]
     private var inlineRefreshTimer: Timer?
+    private var isOpen = false
     private var scanning = false
 
     static func folders() -> [String] {
@@ -90,6 +91,7 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
         // (a new needsConfirmation, a changed mode) must never run on stale
         // metadata, and a slow volume must never stall the bar. The previous
         // rows show until the scan lands; inline commands run only after it.
+        isOpen = true
         startInlineRefreshTimer()
         guard !scanning else { return }
         scanning = true
@@ -100,12 +102,13 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
                 self.scanning = false
                 self.commands = found
                 self.rebuild()
-                self.refreshInline()
+                if self.isOpen { self.refreshInline() }
             }
         }
     }
 
     func launcherDidClose() {
+        isOpen = false
         inlineRefreshTimer?.invalidate()
         inlineRefreshTimer = nil
     }
@@ -142,16 +145,28 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
     }
 
     private func refreshInline() {
+        guard isOpen else { return }
         let now = Date()
         for command in commands where command.mode == .inline && command.arguments.isEmpty
             && !command.needsConfirmation {
             let interval = command.refreshSeconds ?? 60
             if let last = inlineOutput[command.path], now.timeIntervalSince(last.at) < interval { continue }
             inlineOutput[command.path] = (inlineOutput[command.path]?.text ?? "", now)
-            LauncherScriptRunner.run(command, arguments: [], timeout: 10) { [weak self] output, _ in
-                guard let self else { return }
-                self.inlineOutput[command.path] = (LauncherScriptCommandParser.lastLine(output), Date())
-                self.rebuild()
+            // Read the script again right before it runs on its own: an edit
+            // made while the bar is open (needsConfirmation, a changed mode)
+            // must win over what the last scan saw.
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                guard let contents = try? String(contentsOfFile: command.path, encoding: .utf8),
+                      let fresh = LauncherScriptCommandParser.parse(contents, path: command.path),
+                      fresh.mode == .inline, fresh.arguments.isEmpty, !fresh.needsConfirmation else { return }
+                DispatchQueue.main.async {
+                    guard let self, self.isOpen else { return }
+                    LauncherScriptRunner.run(fresh, arguments: [], timeout: 10) { [weak self] output, _ in
+                        guard let self else { return }
+                        self.inlineOutput[command.path] = (LauncherScriptCommandParser.lastLine(output), Date())
+                        self.rebuild()
+                    }
+                }
             }
         }
     }

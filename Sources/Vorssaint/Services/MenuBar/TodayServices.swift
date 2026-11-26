@@ -171,6 +171,8 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     private var inFlight: URLSessionDataTask?
     /// Bumped per request, so a superseded answer never lands.
     private var requestGeneration = 0
+    /// A forced refresh waiting for the current location to arrive.
+    private var forceNextFetch = false
     private var locationManager: CLLocationManager?
     private var timer: Timer?
     private let session: URLSession = {
@@ -247,6 +249,9 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     func refresh(force: Bool = false) {
         guard isWanted else { return }
         if UserDefaults.standard.bool(forKey: DefaultsKey.weatherUsesCurrentLocation) {
+            // The forecast is fetched once the location arrives; a new unit
+            // or city must still supersede the request in flight then.
+            if force { forceNextFetch = true }
             requestCurrentLocation()
             return
         }
@@ -384,12 +389,17 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
                 if let data = try? JSONEncoder().encode(place) {
                     UserDefaults.standard.set(data, forKey: DefaultsKey.weatherLocation)
                 }
-                self?.fetch(place, force: false)
+                guard let self else { return }
+                let force = self.forceNextFetch
+                self.forceNextFetch = false
+                self.fetch(place, force: force)
             }
         }
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        if let location = savedLocation { fetch(location, force: false) } else { status = .needsLocation }
+        let force = forceNextFetch
+        forceNextFetch = false
+        if let location = savedLocation { fetch(location, force: force) } else { status = .needsLocation }
     }
 }

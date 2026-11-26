@@ -198,7 +198,7 @@ final class PowerControlService: ObservableObject {
     }
 
     func refresh() {
-        guard canRun, !reading, !sleeping else { return }
+        guard canRun, !reading, !sleeping, !suspendedForRemoval else { return }
         updateAccess()
         lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
         reading = true
@@ -242,6 +242,7 @@ final class PowerControlService: ObservableObject {
     }
 
     private func tick() {
+        guard !suspendedForRemoval else { stopControl(); return }
         guard !writing else { return }
         guard canRun, enabled, access == .ready, verifiedHelper else { stopControl(); return }
         runSchedule()
@@ -353,10 +354,21 @@ final class PowerControlService: ObservableObject {
     /// In-app uninstall: stop renewing the helper lease so the helper can be
     /// unregistered. `sync()` takes control back if the removal fails.
     func suspendForRemoval() {
+        suspendedForRemoval = true
         timer?.invalidate()
         timer = nil
         stopControl()
     }
+
+    /// The removal failed and Bento stays installed: take control back.
+    func resumeAfterFailedRemoval() {
+        suspendedForRemoval = false
+        sync()
+    }
+
+    /// While set, nothing may take the helper lease again, including a
+    /// telemetry read or helper check already in flight.
+    private var suspendedForRemoval = false
 
     private func stopControl() {
         generation += 1

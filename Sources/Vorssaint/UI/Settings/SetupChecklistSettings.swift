@@ -304,7 +304,10 @@ struct SetupChecklistSettings: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { model.start() }
+        .onAppear {
+            model.start()
+            power.refresh()
+        }
         .onDisappear { model.stop() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refresh()

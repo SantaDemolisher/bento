@@ -136,6 +136,9 @@ struct CommandBarCandidate {
     /// Bento: launcher — deep sources (history, bookmarks, contacts) only
     /// count literal matches: a typo-rescue across thousands of URLs is noise.
     var requiresLiteralMatch = false
+    /// Bento: pinned by the person. A pin only breaks ties in ranking, but the
+    /// relative quality cutoff must never hide it.
+    var isPinned = false
     /// Bento: launcher — the row's text split once per opening, with its
     /// character mask; nil means it is prepared on the spot.
     var prepared: CommandBarPreparedText?
@@ -421,7 +424,7 @@ enum CommandBarSearch {
             (mask: LauncherFuzzy.characterMask(token.text),
              allowance: token.isFuzzy && token.count >= 4 ? 1 : 0)
         }
-        let scored: [(index: Int, priority: Int, tier: Int, score: Int, position: Int, weak: Bool)] = candidates.enumerated()
+        let scored: [(index: Int, priority: Int, tier: Int, score: Int, position: Int, weak: Bool, pinned: Bool)] = candidates.enumerated()
             .compactMap { position, candidate in
                 if let rowMask = candidate.prepared?.mask {
                     for token in tokenMasks where (token.mask & ~rowMask).nonzeroBitCount > token.allowance {
@@ -442,7 +445,7 @@ enum CommandBarSearch {
                 let weak = isWeakMatch(tier: tier, textScore: base, tokenCount: tokens.count)
                     && !isTitleWordTypo(tokens: tokens, title: candidate.normalizedTitle)
                 return (candidate.index, candidate.priority, tier,
-                        base + candidate.boost, position, weak)
+                        base + candidate.boost, position, weak, candidate.isPinned)
             }
         // Bento: polish — a relative cutoff. Once some row's title spells the
         // query (exact, prefix, initials or a literal run), rows that matched
@@ -452,7 +455,7 @@ enum CommandBarSearch {
         // a learned habit) are never cut.
         let hasStrongMatch = scored.contains { $0.tier >= strongMatchTier }
         return scored
-            .filter { !hasStrongMatch || !$0.weak || $0.priority > 0 }
+            .filter { !hasStrongMatch || !$0.weak || $0.priority > 0 || $0.pinned }
             .sorted {
                 if $0.priority != $1.priority { return $0.priority > $1.priority }
                 if $0.tier != $1.tier { return $0.tier > $1.tier }

@@ -2204,6 +2204,7 @@ final class CommandBarService: ObservableObject {
                                         ? CommandBarPreferences.pinTieBreak : 0))
             // Bento: launcher — no typo rescues across thousands of pages.
             candidate.requiresLiteralMatch = Self.literalSources.contains(sources[index])
+            candidate.isPinned = pinnedKeys.contains(entry.stableKey)
             candidate.prepared = preparedRows[index]
             return candidate
         }

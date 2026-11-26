@@ -198,8 +198,14 @@ enum SelfUninstall {
         // Bento's own charging loop renews a helper lease every few seconds,
         // and the helper refuses to be unregistered while one is held.
         onMain { PowerControlService.shared.suspendForRemoval() }
-        let detached = FanControlService.restoreAndUnregisterForRemoval()
-        if !detached { DispatchQueue.main.async { PowerControlService.shared.sync() } }
+        var detached = FanControlService.restoreAndUnregisterForRemoval()
+        if !detached {
+            // The helper drops a closed connection's lease on its own queue;
+            // give it a moment once before calling the removal failed.
+            Thread.sleep(forTimeInterval: 1)
+            detached = FanControlService.restoreAndUnregisterForRemoval()
+        }
+        if !detached { DispatchQueue.main.async { PowerControlService.shared.resumeAfterFailedRemoval() } }
         return detached
     }
 
