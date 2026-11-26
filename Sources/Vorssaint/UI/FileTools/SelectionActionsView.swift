@@ -21,21 +21,50 @@ struct SelectionToolbar: View {
         }
     }
 
+    // Bento: polish — the toolbar floats over another app in a panel that
+    // never becomes key, where AppKit tooltips do not appear. The hovered
+    // action names itself in a caption above the bar instead; the space it
+    // uses is transparent (clicks pass through) until something is hovered.
+    @State private var hovered: SelectionAction?
+
     var body: some View {
-        HStack(spacing: 3) {
+        VStack(spacing: 4) {
+            Text(hovered?.title ?? " ")
+                .font(.system(size: 11, weight: .medium))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(.regularMaterial, in: Capsule())
+                .overlay { Capsule().strokeBorder(.primary.opacity(0.12)) }
+                .opacity(hovered == nil ? 0 : 1)
+                .animation(.easeOut(duration: 0.12), value: hovered)
+                .accessibilityHidden(true)
+            bar
+        }
+        .padding(.horizontal, 4)
+        .fixedSize()
+    }
+
+    private var bar: some View {
+        HStack(spacing: 2) {
             ForEach(actions) { action in
                 Button(action.title, systemImage: action.symbol) { onAction(action) }
                     .labelStyle(.iconOnly)
                     .font(.system(size: 15, weight: .medium))
                     .frame(width: 34, height: 30)
+                    .background {
+                        RoundedRectangle(cornerRadius: 7)
+                            .fill(Color.primary.opacity(hovered == action ? 0.1 : 0))
+                    }
                     .contentShape(Rectangle())
                     .buttonStyle(.plain)
+                    .onHover { inside in
+                        if inside { hovered = action } else if hovered == action { hovered = nil }
+                    }
                     .help(action.title)
                     .accessibilityLabel(action.title)
             }
         }
         .padding(6)
-        .fixedSize()
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 13))
         .overlay {
             RoundedRectangle(cornerRadius: 13).strokeBorder(.primary.opacity(0.12))
