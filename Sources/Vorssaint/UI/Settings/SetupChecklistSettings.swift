@@ -281,7 +281,7 @@ struct SetupChecklistSettings: View {
     @State private var defaultBrowserFailed = false
     /// The steps that were open when the page appeared (and any that open
     /// later) stay listed, ticking to ✓ as they are done, so progress shows.
-    @State private var stepIDs: [String] = []
+    @State private var stepIDs: Set<String> = []
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -436,12 +436,7 @@ struct SetupChecklistSettings: View {
 
     /// The steps shown: ones open now, plus ones finished while the page is up.
     private var visibleSteps: [SetupStep] {
-        let steps = allSteps
-        let kept = stepIDs.compactMap { id in steps.first { $0.id == id } }
-        // Open steps not yet remembered show at once, so the list never
-        // flashes "nothing left" before the first refresh.
-        let fresh = steps.filter { step in !stepIDs.contains(step.id) && Self.isOpen(step) }
-        return kept + fresh
+        SetupChecklistSupport.visibleSteps(allSteps, remembered: stepIDs, isOpen: Self.isOpen)
     }
 
     private static func isOpen(_ step: SetupStep) -> Bool {
@@ -451,10 +446,7 @@ struct SetupChecklistSettings: View {
     private var allStepsDone: Bool { visibleSteps.allSatisfy(\.isDone) }
 
     private func collectSteps() {
-        let open = allSteps.filter(Self.isOpen).map(\.id)
-        let added = open.filter { !stepIDs.contains($0) }
-        guard !added.isEmpty else { return }
-        stepIDs += added
+        stepIDs.formUnion(allSteps.lazy.filter(Self.isOpen).map(\.id))
     }
 
     @ViewBuilder

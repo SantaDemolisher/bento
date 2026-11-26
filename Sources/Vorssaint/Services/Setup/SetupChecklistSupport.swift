@@ -59,6 +59,13 @@ enum SetupChecklistSupport {
         }
     }
 
+    /// Keep completed steps from this visit and show new work immediately,
+    /// always in the order provided by the checklist.
+    static func visibleSteps<Step: Identifiable>(_ steps: [Step], remembered: Set<Step.ID>,
+                                                 isOpen: (Step) -> Bool) -> [Step] {
+        steps.filter { remembered.contains($0.id) || isOpen($0) }
+    }
+
     /// "5 of 12 ready". Rows whose state cannot be read do not count either way.
     static func progress(_ statuses: [Status]) -> (done: Int, total: Int) {
         let countable = statuses.filter {

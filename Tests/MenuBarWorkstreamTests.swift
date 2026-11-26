@@ -167,6 +167,20 @@ enum MenuBarWorkstreamTests {
                      "a refused permission can only be changed in System Settings")
         suite.expect(S.action(for: .unknowable("Asked on first use"), canAsk: false) == .openSettings,
                      "unreadable permissions still offer their pane")
+        struct Step: Identifiable {
+            let id: String
+            let status: S.Status
+        }
+        let steps = [
+            Step(id: "essential", status: .denied),
+            Step(id: "helper", status: .granted),
+            Step(id: "localNetwork", status: .unknowable("Asked on first use")),
+            Step(id: "browser", status: .notAsked),
+            Step(id: "defaultBrowser", status: .notAsked),
+        ]
+        let visible = S.visibleSteps(steps, remembered: ["defaultBrowser", "helper"]) { $0.status.isOpen }
+        suite.expect(visible.map(\.id) == ["essential", "helper", "browser", "defaultBrowser"],
+                     "revoked and late-arriving steps use checklist order, alongside remembered steps")
         let statuses: [S.Status] = [.granted, .notAsked, .denied, .unknowable("x"), .granted]
         suite.expect(S.progress(statuses) == (2, 4), "unreadable rows do not count toward progress")
         suite.expect(S.summary(statuses) == "2 of 4 ready", "summary counts what is ready")
