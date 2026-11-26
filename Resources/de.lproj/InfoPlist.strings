@@ -5,10 +5,10 @@
 "NSAudioCaptureUsageDescription" = "Bento nutzt den Ton jeder App, um ihre Lautstärke im Mixer zu regeln, die Musikbalken von Dynamic Island zu bewegen und den Ton des Mac in die Bildschirmaufnahmen aufzunehmen, die du startest. Nichts verlässt deinen Mac.";
 
 /* macOS Bluetooth permission prompt. */
-"NSBluetoothAlwaysUsageDescription" = "Bento verwendet Bluetooth nur, um den Akkustand verbundener Peripheriegeräte zu lesen. Nichts verlässt deinen Mac.";
+"NSBluetoothAlwaysUsageDescription" = "Bento zeigt gekoppelte Bluetooth-Geräte und deren Akkustand an. Auf Wunsch verbindet oder trennt Bento ein Gerät.";
 
 /* macOS Microphone permission prompt. */
-"NSMicrophoneUsageDescription" = "Bento nimmt dein Mikrofon nur auf, wenn du es für eine Bildschirmaufnahme einschaltest. Der Ton bleibt auf deinem Mac, außer du erstellst einen temporären Link.";
+"NSMicrophoneUsageDescription" = "Bento verwendet das Mikrofon, wenn du den Eingangspegel misst oder deine Stimme in eine Bildschirmaufnahme aufnimmst. Die Pegelmessung speichert keinen Ton.";
 
 /* macOS Camera permission prompt. */
 "NSCameraUsageDescription" = "Bento zeigt deine Kamera nur im Vorschaufenster, das du öffnest, damit du vor einem Anruf prüfen kannst, wie du aussiehst. Es wird nichts aufgezeichnet und nichts verlässt deinen Mac.";

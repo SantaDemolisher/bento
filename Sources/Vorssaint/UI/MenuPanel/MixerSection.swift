@@ -73,6 +73,8 @@ struct MixerSection: View {
                 Divider()
                 microphonePicker
                 SoundInputMeterControl(uid: inputManager.effectiveInputDeviceUID, muted: micMute.isMuted)
+                Divider()
+                equalizerPicker
                 if let error = mixer.outputSwitchError {
                     inputMessage(String(format: l10n.s.mixerSystemOutputErrorFormat, error),
                                  systemImage: "exclamationmark.triangle")
@@ -87,8 +89,6 @@ struct MixerSection: View {
             .panelCard(interactive: false)
 
             VStack(alignment: .leading, spacing: 9) {
-                equalizerPicker
-                Divider()
                 systemSoundOutputPicker
                 optionsDisclosure
             }
@@ -174,8 +174,19 @@ struct MixerSection: View {
             .buttonStyle(.plain)
 
             if optionsExpanded {
-                MixerOptionsControls(includeSharedAudioFeatures: !settingsMode)
-                    .padding(.leading, 19)
+                VStack(alignment: .leading, spacing: 8) {
+                    if !settingsMode, !universalOutputDevices.isEmpty {
+                        Menu("Move All Apps to…") {
+                            ForEach(universalOutputDevices) { device in
+                                Button(device.name) { mixer.setUniversalOutputDeviceUID(device.uid) }
+                            }
+                        }
+                        .controlSize(.small)
+                        .help("Resets per-app output routing and moves the default output.")
+                    }
+                    MixerOptionsControls(includeSharedAudioFeatures: !settingsMode)
+                }
+                .padding(.leading, 19)
             }
         }
     }
@@ -260,6 +271,8 @@ struct MixerSection: View {
 
             if universalOutputDevices.isEmpty {
                 inputMessage(l10n.s.mixerSystemOutputNoDevices, systemImage: "speaker.slash")
+            } else if !settingsMode, mixer.currentOutputDeviceUID != nil, mixer.systemOutputVolume == nil {
+                inputMessage("Volume is controlled by the output device.", systemImage: "speaker")
             }
         }
     }

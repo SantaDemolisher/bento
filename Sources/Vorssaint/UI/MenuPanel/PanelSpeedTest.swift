@@ -17,6 +17,9 @@ struct PanelSpeedTest<Accessory: View>: View {
                     Text(l10n.s.speedTestTesting)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
+                    Button("Stop", action: speed.cancel)
+                        .controlSize(.small)
+                        .accessibilityLabel("Stop speed test")
                 } else {
                     Button {
                         speed.start()

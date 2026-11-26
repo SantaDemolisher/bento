@@ -128,8 +128,6 @@ final class BluetoothPanelService: NSObject, ObservableObject, CBCentralManagerD
                 self.apply(snapshot)
                 if self.powered != on {
                     self.error = "macOS did not change Bluetooth power. Try Bluetooth Settings."
-                } else if on {
-                    SystemMonitor.shared.requestBluetoothBatteryRefresh()
                 }
             }
         }
@@ -169,7 +167,6 @@ final class BluetoothPanelService: NSObject, ObservableObject, CBCentralManagerD
                 if message != nil, self.viewers == 0 {
                     QuickToolHUD.show(icon: "exclamationmark.circle", message: message ?? "")
                 }
-                if message == nil { SystemMonitor.shared.requestBluetoothBatteryRefresh() }
                 if self.viewers > 0 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { self.refresh() }
                 }
@@ -199,7 +196,13 @@ final class BluetoothPanelService: NSObject, ObservableObject, CBCentralManagerD
 
     private func apply(_ snapshot: Snapshot) {
         if powered != snapshot.powered { powered = snapshot.powered }
-        if devices != snapshot.devices { devices = snapshot.devices }
+        if devices != snapshot.devices {
+            let previouslyConnected = Set(devices.filter(\.connected).map(\.id))
+            devices = snapshot.devices
+            if viewers > 0, devices.contains(where: { $0.connected && !previouslyConnected.contains($0.id) }) {
+                SystemMonitor.shared.requestBluetoothBatteryRefresh()
+            }
+        }
         if !loaded { loaded = true }
     }
 

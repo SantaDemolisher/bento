@@ -5,10 +5,10 @@
 "NSAudioCaptureUsageDescription" = "Bentoは、ミキサーで各アプリの音量を調整するため、Dynamic Islandの音楽バーを動かすため、また開始した画面収録にMacの音声を含めるために、各アプリの音声を使用します。Macの外に送信されることはありません。";
 
 /* macOS Bluetooth permission prompt. */
-"NSBluetoothAlwaysUsageDescription" = "Bentoは、接続済み周辺機器のバッテリー残量を読み取るためだけにBluetoothを使用します。データがMacの外に送信されることはありません。";
+"NSBluetoothAlwaysUsageDescription" = "Bento はペアリング済みの Bluetooth デバイスとバッテリー残量を表示し、操作に応じて接続または切断します。";
 
 /* macOS Microphone permission prompt. */
-"NSMicrophoneUsageDescription" = "Bentoは、画面収録でマイクをオンにしたときだけ音声を収録します。一時リンクを作成しない限り、音声はMac上に保存されます。";
+"NSMicrophoneUsageDescription" = "Bento は入力レベルを測定するときや、画面収録に声を含めるときにマイクを使用します。入力レベル測定では音声を保存しません。";
 
 /* macOS Camera permission prompt. */
 "NSCameraUsageDescription" = "Bentoは、開いたプレビューウインドウにのみカメラを表示し、通話前に自分の映りを確認できるようにします。何も録画されず、Macの外に送信されることもありません。";

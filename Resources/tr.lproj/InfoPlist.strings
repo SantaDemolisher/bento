@@ -5,10 +5,10 @@
 "NSAudioCaptureUsageDescription" = "Bento, mikserde ses düzeyini ayarlamak, Dynamic Island'ın müzik çubuklarını hareket ettirmek ve başlattığın ekran kayıtlarına Mac'in sesini eklemek için her uygulamanın sesini kullanır. Hiçbir şey Mac'inden çıkmaz.";
 
 /* macOS Bluetooth permission prompt. */
-"NSBluetoothAlwaysUsageDescription" = "Bento, Bluetooth'u yalnızca bağlı çevre birimlerinin pil düzeyini okumak için kullanır. Hiçbir veri Mac'inden çıkmaz.";
+"NSBluetoothAlwaysUsageDescription" = "Bento, eşleştirilmiş Bluetooth aygıtlarını ve pil düzeylerini gösterir. İstediğinizde aygıtları bağlar veya bağlantılarını keser.";
 
 /* macOS Microphone permission prompt. */
-"NSMicrophoneUsageDescription" = "Bento, mikrofonunuzu yalnızca ekran kaydı için açtığınızda kaydeder. Geçici bir bağlantı oluşturmadığınız sürece ses Mac'inizde kalır.";
+"NSMicrophoneUsageDescription" = "Bento, giriş düzeyini ölçtüğünüzde veya ekran kaydına sesinizi eklediğinizde mikrofonu kullanır. Giriş düzeyi ölçümü ses kaydetmez.";
 
 /* macOS Camera permission prompt. */
 "NSCameraUsageDescription" = "Bento, kameranızı yalnızca açtığınız önizleme penceresinde gösterir; böylece aramadan önce nasıl göründüğünüzü kontrol edebilirsiniz. Hiçbir şey kaydedilmez veya Mac'inizden çıkmaz.";

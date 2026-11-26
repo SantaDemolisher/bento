@@ -656,7 +656,7 @@ final class SystemMonitor: ObservableObject {
         if !available(.monitorPower) {
             plan.needPower = false
             plan.needPowerDraw = false
-            plan.needPeripheralBattery = false
+            plan.needPeripheralBattery = bluetoothConnectionBatteryMonitoring
             plan.needBatteryTemperature = false
         }
         if !available(.fanControl) {
