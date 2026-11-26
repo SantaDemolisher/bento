@@ -156,6 +156,7 @@ final class MenuBarManager: NSObject, ObservableObject {
             return
         }
         state = next
+        if !next.showsHidden { inlineOverride = false }
         revealedAt = next.showsHidden ? Date() : nil
         pointerLeftBarAt = nil
         applyState(animated: true)
@@ -192,7 +193,12 @@ final class MenuBarManager: NSObject, ObservableObject {
         scheduleRehideTimer()
     }
 
+    /// Set while an item opened from the Bento Bar needs to be really in the
+    /// bar for its menu to open there; cleared when the bar folds again.
+    private var inlineOverride = false
+
     private func usesBentoBar() -> Bool {
+        if inlineOverride { return false }
         let raw = defaults.string(forKey: DefaultsKey.menuBarNotchStrategy) ?? ""
         let strategy = MenuBarNotchStrategy(rawValue: raw) ?? .automatic
         let screen = chevron?.button?.window?.screen ?? NSScreen.main
@@ -285,13 +291,18 @@ final class MenuBarManager: NSObject, ObservableObject {
     /// Opens an item: presses it through Accessibility, else reveals the bar
     /// so it can be clicked, and for an item under the notch opens its app.
     func activate(_ item: MenuBarItemInfo) {
-        if state == .collapsed || (item.section == .alwaysHidden && state != .revealedAll) {
-            handle(item.section == .alwaysHidden ? .search : .chevronClick)
+        let viaBar = usesBentoBar() || item.underNotch
+        if isRunning, item.section != .visible || viaBar {
+            // Unfold in place so the item has a real spot to open its menu at.
+            inlineOverride = MenuBarInventory.accessibilityTrusted
+            state = item.section == .alwaysHidden || state == .revealedAll ? .revealedAll : .revealed
+            revealedAt = Date()
+            applyState(animated: false)
         }
         bentoBar.close()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             if MenuBarInventory.press(item) { return }
-            if item.underNotch || self.usesBentoBar(), let pid = item.pid,
+            if viaBar, let pid = item.pid,
                let app = NSRunningApplication(processIdentifier: pid) {
                 if let url = app.bundleURL {
                     NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
