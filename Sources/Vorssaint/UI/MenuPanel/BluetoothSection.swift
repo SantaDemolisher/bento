@@ -102,6 +102,7 @@ struct BluetoothSection: View {
             }
             .controlSize(.small)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .panelCard()
     }
 

@@ -24,21 +24,15 @@ private struct HomePanelRoutines: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                if let next = service.nextRun {
-                    Text("Next routine \(next.formatted(date: .abbreviated, time: .shortened))")
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Home Settings") {
-                    SettingsRouter.shared.request(AppFeature.homeRoutines.settingsDestination)
-                    appDelegate()?.openSettingsWindow()
-                }
-                .buttonStyle(.link)
-            }
+            // Bento: polish — empty: one sentence and one button, like every
+            // other tab. Otherwise the settings link sits under the list.
             if service.routines.isEmpty, service.snapshot?.rooms.isEmpty != false {
-                Text("Set up Hue or add a routine in Home Settings.")
+                Text("Connect a Hue bridge or add a routine to control your lights from here.")
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Set Up Home…", action: openSettings)
+                    .controlSize(.small)
             }
             ForEach(service.routines) { routine in
                 HStack {
@@ -64,8 +58,25 @@ private struct HomePanelRoutines: View {
             if let status = service.status ?? service.hueStatus {
                 Text(status).foregroundStyle(.secondary)
             }
+            if !service.routines.isEmpty || service.snapshot?.rooms.isEmpty == false {
+                HStack {
+                    if let next = service.nextRun {
+                        Text("Next routine \(next.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Home Settings…", action: openSettings)
+                        .controlSize(.small)
+                }
+            }
         }
         .font(.callout)
         .task { await service.refreshLights() }
+    }
+
+    private func openSettings() {
+        SettingsRouter.shared.request(AppFeature.homeRoutines.settingsDestination)
+        appDelegate()?.openSettingsWindow()
     }
 }
