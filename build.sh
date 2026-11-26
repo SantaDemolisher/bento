@@ -382,6 +382,7 @@ if (( TEST )); then
         Sources/Vorssaint/Core/GeneralSettingsStrings.swift
         Sources/Vorssaint/Core/SettingsPageStrings.swift
         Sources/Vorssaint/Core/BatteryTimeStrings.swift
+        Sources/Vorssaint/Core/ChargingSettingsStrings.swift
         Sources/Vorssaint/Core/CPUCoreStrings.swift
         Sources/Vorssaint/Core/MonitorLayoutStrings.swift
         Sources/Vorssaint/Core/KeepAwakeStrings.swift
@@ -617,6 +618,14 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Uninstall/UninstallerSupport.swift
         Sources/Vorssaint/Services/ManagedDownloads/WhatsAppDownloadSupport.swift
         Sources/Vorssaint/Core/SecureInputSupport.swift
+        Sources/FanControlHelper/PowerControlTransaction.swift
+        Sources/FanControlHelper/PowerHardware.swift
+        Sources/Vorssaint/Services/SystemMonitor/SMCClient.swift
+        Sources/Vorssaint/Services/Power/BatteryTelemetry.swift
+        Sources/Vorssaint/Services/Power/ExternalSMCController.swift
+        Sources/Vorssaint/Services/Power/PowerControlIPC.swift
+        Sources/Vorssaint/Services/Power/ChargePolicy.swift
+        Sources/Vorssaint/Services/Power/CalibrationMachine.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )
@@ -664,13 +673,20 @@ swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysc
     "${APP_SOURCES[@]}" "${GIF_CODEC_OBJECTS[@]}" -o "build/$EXECUTABLE"
 xcrun dyld_info -imports "build/$EXECUTABLE" | awk -f Tests/AudioTapImports.awk
 
-echo "▸ Compiling protected fan helper…"
+echo "▸ Compiling protected SMC helper…"
 swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
     Sources/Vorssaint/Services/FanControl/FanControlSupport.swift \
     Sources/Vorssaint/Services/FanControl/FanControlXPC.swift \
     Sources/Vorssaint/Services/SystemMonitor/SMCClient.swift \
     Sources/Vorssaint/Services/Metrics/TemperatureSensorSelector.swift \
     Sources/Vorssaint/Services/FanControl/FanControlHardware.swift \
+    Sources/Vorssaint/Services/Power/ExternalSMCController.swift \
+    Sources/Vorssaint/Services/Power/PowerControlIPC.swift \
+    Sources/Vorssaint/Services/Power/BatteryTelemetry.swift \
+    Sources/FanControlHelper/PowerHardware.swift \
+    Sources/FanControlHelper/PowerControlTransaction.swift \
+    Sources/FanControlHelper/PowerControlLease.swift \
+    Sources/FanControlHelper/PowerControlEndpoint.swift \
     Sources/FanControlHelper/main.swift \
     -o "build/$FAN_HELPER_ID"
 "build/$FAN_HELPER_ID" --selftest

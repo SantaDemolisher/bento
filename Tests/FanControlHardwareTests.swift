@@ -129,9 +129,13 @@ enum FanControlHardwareContract {
         let hardware: FanControlHardware
         init(_ hardware: FanControlHardware) { self.hardware = hardware }
 
-        override func readTemperatures() -> FanControlTemperatureSample { hardware.readTemperatures() }
+        override func readTemperatures(sensorKeys: Set<String> = []) -> FanControlTemperatureSample {
+            hardware.readTemperatures(sensorKeys: sensorKeys)
+        }
         override func coolingIsIntact() -> Bool { hardware.coolingIsIntact() }
-        override func holdCooling(level: Int) throws { try hardware.holdCooling(level: level) }
+        override func holdCooling(level: Int, individual: [Int: Int] = [:]) throws {
+            try hardware.holdCooling(level: level, individual: individual)
+        }
         override func restoreAutomatic() -> Bool { hardware.restoreAutomatic() }
     }
 
@@ -147,7 +151,7 @@ enum FanControlHardwareContract {
                                                            .init(sensor: .hottestGPU, points: points)])
         controller.hardware = driver
         controller.activeConfiguration = configuration
-        let level = controller.requestedLevel(for: configuration, hardware: driver)
+        let level = controller.requestedLevels(for: configuration, hardware: driver)?.shared
         let started = level.flatMap { try? hardware.startCooling(level: $0) }
         controller.coolingLevel = level
         suite.expect(level == 50 && started?.count == 2 && started?.allSatisfy(\.isManuallyControlled) == true,
@@ -166,6 +170,31 @@ enum FanControlHardwareContract {
 
     static func run(_ suite: TestSuite) {
         sensorLossDuringReclaim(suite)
+        let (asymmetric, asymmetricState) = fresh()
+        asymmetricState.values["TB0T"] = 50
+        let shared = FanControlCurve(sensor: .hottestSoC,
+                                     points: FanControlConfiguration.defaultCurve.points)
+        let battery = FanControlCurve(sensor: .hottestSoC, points: shared.points, fanIndex: 1, sensorKey: "TB0T")
+        let sample = FanControlTemperatureSample(readings: [.init(source: .hottestSoC, celsius: 70)],
+                                                 gpuPoweredDown: false, sensors: [.init(key: "TB0T", celsius: 50)])
+        let levels = FanControlPolicy.curveLevels(curves: [shared, battery], sample: sample)
+        suite.expect(levels == FanControlLevels(shared: 100, individual: [1: 0]),
+                     "a fan can follow its own named sensor independent of the shared curve")
+        let noBatteryReading = FanControlTemperatureSample(readings: sample.readings, gpuPoweredDown: false)
+        suite.expect(FanControlPolicy.curveLevels(curves: [shared, battery], sample: noBatteryReading) == nil,
+                     "a missing named sensor does not fall back to a different reading")
+        let startedIndividually = levels.flatMap {
+            try? asymmetric.startCooling(level: $0.shared, individual: $0.individual)
+        }
+        suite.expect(startedIndividually?.count == 2 && asymmetricState.values["F0Tg"] == 5800
+                        && asymmetricState.values["F1Tg"] == 1200 && asymmetric.coolingIsIntact(),
+                     "individual levels translate into distinct verified SMC targets")
+        asymmetricState.values["F1Tg"] = 3200
+        asymmetricState.writes.removeAll()
+        suite.expect(asymmetric.handoffToExternalController() && asymmetricState.bytes["F0md"] == [0]
+                        && asymmetricState.bytes["F1md"] == [1] && asymmetricState.values["F1Tg"] == 3200
+                        && asymmetricState.writes.allSatisfy { $0.key == "F0md" },
+                     "handoff releases Bento's still-owned target and preserves the other controller's fan")
         let (healthy, healthyState) = fresh()
         let started = try? healthy.startCooling(level: 50)
         suite.expect(started?.count == 2 && started?.allSatisfy(\.isManuallyControlled) == true

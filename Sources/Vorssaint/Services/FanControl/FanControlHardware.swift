@@ -43,7 +43,10 @@ final class FanControlHardware {
     private var cachedForceTestKey: SMCClient.Key?
     private var didDiscoverForceTestKey = false
     private var activeTargets: [Double] = []
+    private var activeForceTest = false
     private var temperatureKeys: TemperatureKeys?
+    private var rawTemperatureKeys: [String: SMCClient.Key]?
+    private var sensorSnapshot: (uptime: TimeInterval, values: [FanControlSensorReading])?
     private let temperaturePlatform = TemperatureSensorSelector.currentPlatform()
 
     init?() {
@@ -75,14 +78,17 @@ final class FanControlHardware {
                                     targetRPM: 0,
                                     isManuallyControlled: false)
         }
+        let temperatures = readTemperatures()
         return FanControlSnapshot(fans: readings, isCooling: false,
                                   endsAt: nil, stopReason: nil,
                                   coolingLevel: nil,
                                   configuration: nil,
-                                  temperatures: nil)
+                                  temperatures: temperatures.readings,
+                                  gpuPoweredDown: temperatures.gpuPoweredDown,
+                                  sensors: availableSensors())
     }
 
-    func startCooling(level: Int) throws -> [FanControlFanReading] {
+    func startCooling(level: Int, individual: [Int: Int] = [:]) throws -> [FanControlFanReading] {
         let fans = try discoverControlledFans()
         guard try fans.allSatisfy({ try FanControlPolicy.isAutomaticMode(modeValue($0.mode)) }) else {
             throw FanControlHardwareError.alreadyControlled
@@ -91,15 +97,8 @@ final class FanControlHardware {
             throw FanControlHardwareError.alreadyControlled
         }
 
-        let targets = try fans.map { fan -> Double in
-            guard let target = FanControlPolicy.coolingTargetRPM(
-                    minimum: fan.minimumRPM,
-                    maximum: fan.maximumRPM,
-                    level: level
-                  ) else {
-                throw FanControlHardwareError.operationFailed
-            }
-            return target
+        guard let targets = targetRPMs(for: fans, level: level, individual: individual) else {
+            throw FanControlHardwareError.operationFailed
         }
 
         // Keep the target write adjacent to manual mode. The thermal controller
@@ -117,6 +116,7 @@ final class FanControlHardware {
         if !directSucceeded {
             let forceTest = forceTestKey()
             let forced = forceTest.map { setByte(1, for: $0, attempts: 20) } ?? false
+            activeForceTest = forced
             guard FanControlPolicy.forceTestSatisfied(keyExists: forceTest != nil,
                                                       writeSucceeded: forced) else {
                 _ = restoreAutomatic()
@@ -163,15 +163,11 @@ final class FanControlHardware {
 
     /// The watchdog can retry a refused write only while every fan still
     /// holds its previously verified manual target.
-    func holdCooling(level: Int) throws {
+    func holdCooling(level: Int, individual: [Int: Int] = [:]) throws {
         guard let fans = try? discoverControlledFans() else {
             throw FanControlHardwareError.unsafeControlState
         }
-        let targets = fans.compactMap { fan in
-            FanControlPolicy.coolingTargetRPM(minimum: fan.minimumRPM,
-                                              maximum: fan.maximumRPM, level: level)
-        }
-        guard targets.count == fans.count,
+        guard let targets = targetRPMs(for: fans, level: level, individual: individual),
               zip(fans, targets).allSatisfy({ fan, target in
                   setTargetRPM(target, for: fan, attempts: 10)
               }),
@@ -186,13 +182,13 @@ final class FanControlHardware {
 
     /// A user's change to an active session. Unlike the watchdog's hold, any
     /// failure here returns the fans to the system at once.
-    func updateCooling(level: Int) throws -> [FanControlFanReading] {
+    func updateCooling(level: Int, individual: [Int: Int] = [:]) throws -> [FanControlFanReading] {
         let fans = try discoverControlledFans()
         guard FanControlPolicy.validCoolingLevel(level) else {
             throw FanControlHardwareError.operationFailed
         }
         do {
-            try holdCooling(level: level)
+            try holdCooling(level: level, individual: individual)
             return try readings(for: fans)
         } catch {
             _ = restoreAutomatic()
@@ -227,8 +223,43 @@ final class FanControlHardware {
             (try? modeValue(fan.mode)).map(FanControlPolicy.isAutomaticMode) == true
         }
         let forceTestOff = forceTestKey().map { (try? byteValue($0)) == 0 } ?? true
-        if automatic && forceTestOff { activeTargets.removeAll() }
+        if automatic && forceTestOff {
+            activeTargets.removeAll()
+            activeForceTest = false
+        }
         return automatic && forceTestOff
+    }
+
+    /// Once a competitor is alive, release only manual targets that still
+    /// match our last verified writes. Leave force-test on if another client
+    /// appears to own a manual target.
+    func handoffToExternalController() -> Bool {
+        guard let fans = try? discoverControlledFans(), fans.count == activeTargets.count else { return false }
+        var owned: [Fan] = []
+        var externalManualTarget = false
+        for (fan, target) in zip(fans, activeTargets) {
+            guard let mode = try? modeValue(fan.mode) else { return false }
+            if FanControlPolicy.isAutomaticMode(mode) { continue }
+            guard let current = client.readValue(fan.target) else { return false }
+            if mode == 1, FanControlPolicy.targetRPMMatches(target: current, expected: target) {
+                owned.append(fan)
+            } else {
+                externalManualTarget = true
+            }
+        }
+        var automatic = true
+        for fan in owned {
+            _ = setMode(0, for: fan, attempts: 3)
+            if (try? modeValue(fan.mode)).map(FanControlPolicy.isAutomaticMode) != true { automatic = false }
+        }
+        guard automatic else { return false }
+        if activeForceTest, !externalManualTarget, let key = forceTestKey() {
+            guard (try? byteValue(key)) == 0 || (setByte(0, for: key, attempts: 3) && (try? byteValue(key)) == 0)
+                else { return false }
+        }
+        activeForceTest = false
+        activeTargets.removeAll()
+        return true
     }
 
     func snapshot(isCooling: Bool, endsAt: Date?,
@@ -245,7 +276,8 @@ final class FanControlHardware {
                                   coolingLevel: coolingLevel,
                                   configuration: configuration,
                                   temperatures: temperatures.readings,
-                                  gpuPoweredDown: temperatures.gpuPoweredDown)
+                                  gpuPoweredDown: temperatures.gpuPoweredDown,
+                                  sensors: availableSensors(), supportsIndividualCurves: true)
     }
 
     func coolingIsIntact() -> Bool {
@@ -253,7 +285,7 @@ final class FanControlHardware {
         return verifyCooling(fans, targets: activeTargets)
     }
 
-    func readTemperatures() -> FanControlTemperatureSample {
+    func readTemperatures(sensorKeys: Set<String> = []) -> FanControlTemperatureSample {
         let keys = discoverTemperatureKeys()
         let cpuReadings = temperatureReadings(keys.cpu)
         let gpuReadings = keys.gpu.map { (key: $0.name, value: client.readValue($0)) }
@@ -265,7 +297,43 @@ final class FanControlHardware {
         let gpuPoweredDown = FanControlPolicy.gpuIsPoweredDown(
             modelIdentifier: TemperatureSensorSelector.modelIdentifier, readings: gpuReadings
         )
-        return FanControlTemperatureSample(readings: readings, gpuPoweredDown: gpuPoweredDown)
+        return FanControlTemperatureSample(readings: readings, gpuPoweredDown: gpuPoweredDown,
+                                           sensors: sensorKeys.isEmpty ? [] : readSensors(sensorKeys))
+    }
+
+    private func availableSensors() -> [FanControlSensorReading] {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let sensorSnapshot, now - sensorSnapshot.uptime < 5 { return sensorSnapshot.values }
+        let values = readSensors(Set(discoverRawTemperatureKeys().keys)).sorted { $0.key < $1.key }
+        sensorSnapshot = (now, values)
+        return values
+    }
+
+    private func readSensors(_ names: Set<String>) -> [FanControlSensorReading] {
+        let keys = discoverRawTemperatureKeys()
+        return names.compactMap { name in
+            guard let key = keys[name], let value = client.readValue(key),
+                  FanControlPolicy.validTemperature(value) else { return nil }
+            return FanControlSensorReading(key: name, celsius: value)
+        }
+    }
+
+    private func discoverRawTemperatureKeys() -> [String: SMCClient.Key] {
+        if let rawTemperatureKeys { return rawTemperatureKeys }
+        let readings = client.keys(where: FanControlPolicy.isTemperatureKey)
+            .filter { ["flt ", "sp78"].contains($0.dataType) }
+        let keys = Dictionary(readings.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        rawTemperatureKeys = keys
+        return keys
+    }
+
+    private func targetRPMs(for fans: [Fan], level: Int, individual: [Int: Int]) -> [Double]? {
+        guard Set(individual.keys).isSubset(of: Set(fans.map(\.index))) else { return nil }
+        let targets = fans.compactMap { fan in
+            FanControlPolicy.coolingTargetRPM(minimum: fan.minimumRPM, maximum: fan.maximumRPM,
+                                              level: individual[fan.index] ?? level)
+        }
+        return targets.count == fans.count ? targets : nil
     }
 
     // MARK: - Discovery

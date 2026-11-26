@@ -670,6 +670,7 @@ def main():
     fan_panel = "Sources/Vorssaint/UI/MenuPanel"
     write("FanControlCard.swift", (ROOT / fan_panel / "FanControlCurveEditor.swift").read_text()
           + "\nextension FanControlResumeContract {\ntypealias FanControlService = Service\n"
+          + declaration(fan_panel + "/FanControlSection.swift", "struct FanSensorList:")
           + declaration(fan_panel + "/FanControlSection.swift", "struct FanControlCardContent:")
           + "struct Section {\nlet service: Service\n@Binding var modeRaw: String\n"
           + declaration(fan_panel + "/FanControlSection.swift", "    private var modeBinding:")
@@ -736,7 +737,7 @@ def main():
           + "".join(declaration("Sources/FanControlHelper/main.swift", prefix)
                     .replace("private func", "func", 1) for prefix in [
                         "    private func updateActiveConfiguration(", "    private func finishFailedStart(",
-                        "    private func requestedLevel(", "    private func performRestore(",
+                        "    private func requestedLevels(", "    private func performRestore(",
                         "    private func watchdogStopReason()",
                         "    private func watchdogTick()", "    private func stopWatchdogIfIdle()",
                         "    private func statusResponse()", "    private func currentSnapshot()"])

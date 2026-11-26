@@ -404,7 +404,15 @@ final class FeatureRuntime: ObservableObject {
         .monitorMemory: { FeatureRuntime.syncMonitor() },
         .monitorNetwork: { FeatureRuntime.syncMonitor() },
         .monitorDisk: { FeatureRuntime.syncMonitor() },
-        .monitorPower: { FeatureRuntime.syncMonitor() },
+        .monitorPower: {
+            FeatureRuntime.syncMonitor()
+            BatteryHistoryStore.shared.syncWithPreferences()
+            PowerControlService.syncFeature()
+            if !AppFeature.monitorPower.isAvailable, !AppFeature.fanControl.isAvailable,
+               !(UserDefaults.standard.string(forKey: DefaultsKey.fanControlHelperVersion) ?? "").isEmpty {
+                FanControlService.shared.syncWithPreferences()
+            }
+        },
         .fanControl: {
             SystemMonitor.shared.planDidChange()
             let defaults = UserDefaults.standard

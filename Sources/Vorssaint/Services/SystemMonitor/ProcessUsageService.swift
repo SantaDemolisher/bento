@@ -100,10 +100,7 @@ final class ProcessUsageService {
                           aggregatePercentage: gpuPercentage)
         case .memory: return topMemory(limit: limit)
         case .energy:
-            return topEnergy(limit: limit,
-                             sampleInterval: sampleInterval,
-                             cpuPercentage: cpuPercentage,
-                             gpuPercentage: gpuPercentage)
+            return topEnergy(limit: limit, sampleInterval: sampleInterval)
         case .network: return topNetwork(limit: limit)
         }
     }
@@ -222,13 +219,10 @@ final class ProcessUsageService {
 
     // MARK: - Energy
 
-    /// macOS does not expose Activity Monitor's Energy Impact as a `ps` column.
-    /// For the live battery list, combine the current CPU and GPU app shares and
-    /// keep only rows that are meaningfully active right now.
-    func topEnergy(limit: Int = 5,
-                   sampleInterval: TimeInterval = 2,
-                   cpuPercentage: Double? = nil,
-                   gpuPercentage: Double? = nil) -> [ProcessUsage] {
+    /// macOS offers no public per-app Energy Impact API. The second
+    /// /usr/bin/top sample provides interval-based POWER scores, which we sum
+    /// under each responsible app. These scores are unitless.
+    func topEnergy(limit: Int, sampleInterval: TimeInterval) -> [ProcessUsage] {
         let now = ProcessInfo.processInfo.systemUptime
         let freshness = max(0.5, sampleInterval * 0.8)
         cacheLock.lock()
@@ -244,32 +238,23 @@ final class ProcessUsageService {
         energyLoading = true
         cacheLock.unlock()
 
-        let sampleLimit = max(limit * 3, 12)
-        let cpuRows = topCPU(limit: sampleLimit,
-                             sampleInterval: sampleInterval,
-                             aggregatePercentage: cpuPercentage)
-        let gpuRows = topGPU(limit: sampleLimit,
-                             sampleInterval: sampleInterval,
-                             aggregatePercentage: gpuPercentage)
-        var scores: [pid_t: (name: String, value: Double, startedAt: UInt64?)] = [:]
-
-        for row in cpuRows + gpuRows {
-            var score = scores[row.pid] ?? (row.name, 0, row.startedAt)
-            score.value += row.value
-            if score.name.hasPrefix("pid ") { score.name = row.name }
-            if score.startedAt != row.startedAt { score.startedAt = nil }
-            scores[row.pid] = score
-        }
-
-        let rows = scores
-            .filter { _, score in score.value >= 2 }
-            .sorted { $0.value.value > $1.value.value }
-            .map { pid, score in
-                ProcessUsage(pid: pid,
-                             name: score.name,
-                             value: MetricFormat.boundedPercentage(score.value),
-                             startedAt: score.startedAt)
+        let sampleStartedAt = mach_absolute_time()
+        let result = BoundedProcessRunner.run(
+            "/usr/bin/top", ["-l", "2", "-s", "1", "-n", "120", "-o", "power", "-stats", "pid,power,command"],
+            timeout: 5, maxOutputBytes: 64 * 1024, environment: ["LC_ALL": "C"])
+        let output = result.status == 0 && !result.timedOut
+            ? String(data: result.output, encoding: .utf8) : nil
+        let lines = output?.split(separator: "\n") ?? []
+        let header = lines.lastIndex { $0.split(whereSeparator: \.isWhitespace).prefix(2).elementsEqual(["PID", "POWER"]) }
+        let scores = header.map { index in
+            lines.dropFirst(index + 1).compactMap { line -> ProcessUsage? in
+                let fields = line.split(maxSplits: 2, whereSeparator: \.isWhitespace)
+                guard fields.count == 3, let pid = pid_t(fields[0]), pid > 0,
+                      let score = Double(fields[1]), score.isFinite, score > 0 else { return nil }
+                return ProcessUsage(pid: pid, name: String(fields[2]), value: score)
             }
+        } ?? []
+        let rows = groupedByApp(scores, sampleStartedAt: sampleStartedAt).filter { $0.value >= 2 }
         cacheLock.lock()
         energyCache = cachedRows(from: rows)
         energyLoading = false

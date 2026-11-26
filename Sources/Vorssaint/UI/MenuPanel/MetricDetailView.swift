@@ -106,9 +106,9 @@ extension MenuBarMetric {
             return .network
         case .diskUsage, .diskActivity:
             return .disk
-        case .battery, .batteryTemperature, .peripheralBattery:
+        case .battery, .batteryTemperature, .batteryTime, .peripheralBattery:
             return .battery
-        case .batteryTime, .power:
+        case .power:
             return .power
         case .fanSpeed:
             return .fan
@@ -161,6 +161,14 @@ struct MetricDetailView: View {
     private let processLimit = 15
 
     var body: some View {
+        if kind == .battery, AppFeature.monitorPower.isAvailable, PowerSampler.hasInternalBattery {
+            PowerSection(collapsible: false, batteryDetail: true)
+        } else {
+            metricContent
+        }
+    }
+
+    private var metricContent: some View {
         VStack(alignment: .leading, spacing: 10) {
             summaryCard
             detailCard
@@ -724,7 +732,8 @@ struct MetricDetailView: View {
             let up = row.networkUpBytesPerSec ?? 0
             return "↓\(MetricFormat.networkRateCompact(down)) ↑\(MetricFormat.networkRateCompact(up))"
         default:
-            return String(format: "%.1f%%", locale: MetricFormat.locale, row.value)
+            return String(format: kind == .power ? "%.1f" : "%.1f%%",
+                          locale: MetricFormat.locale, row.value)
         }
     }
 

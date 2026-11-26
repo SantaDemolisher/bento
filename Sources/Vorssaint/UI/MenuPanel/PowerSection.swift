@@ -11,6 +11,9 @@ struct PowerSection: View {
     @ObservedObject private var monitor = SystemMonitor.shared
     @Environment(\.colorScheme) private var colorScheme
     var collapsible = true
+    var batteryDetail = false
+    var showChargeControls = true
+    var snapshotOverride: SystemSnapshot?
     @AppStorage(DefaultsKey.monitorGraphPower) private var showGraph = true
     @AppStorage(DefaultsKey.monitorSysBattery) private var showCharge = true
     @AppStorage(DefaultsKey.monitorPwrTemperature) private var showTemperature = true
@@ -25,33 +28,50 @@ struct PowerSection: View {
     @AppStorage(DefaultsKey.panelPowerOrder) private var powerOrderRaw = ""
     @State private var draggingBlock: Block?
 
+    private var snapshot: SystemSnapshot { snapshotOverride ?? monitor.snapshot }
+
     var body: some View {
-        PanelSection(.power, title: l10n.s.powerSection, collapsible: collapsible,
-                     supportsEditing: true,
-                     resetAction: resetPanelDefaults) { editing in
-            VStack(alignment: .leading, spacing: 10) {
-                if blocks(editing: editing).isEmpty {
-                    Text(l10n.s.powerUnavailable)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
-                }
-                ForEach(Array(blocks(editing: editing).enumerated()), id: \.element) { index, block in
-                    if index > 0 { Divider() }
-                    PanelReorderableItem(item: block,
-                                         isEnabled: editing,
-                                         order: blockOrderBinding,
-                                         dragging: $draggingBlock) {
-                        HStack(alignment: .top, spacing: 8) {
-                            if editing {
-                                PanelDragHandle()
-                            }
-                            blockContent(block, editing: editing)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+        if batteryDetail {
+            VStack(alignment: .leading, spacing: 8) {
+                content(editing: false)
+            }
+        } else {
+            PanelSection(.power, title: l10n.s.powerSection, collapsible: collapsible,
+                         supportsEditing: true,
+                         resetAction: resetPanelDefaults) { editing in
+                content(editing: editing)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func content(editing: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            let visibleBlocks = blocks(editing: editing)
+            if visibleBlocks.isEmpty {
+                Text(l10n.s.powerUnavailable)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+            }
+            ForEach(Array(visibleBlocks.enumerated()), id: \.element) { index, block in
+                if index > 0 { Divider() }
+                PanelReorderableItem(item: block,
+                                     isEnabled: editing,
+                                     order: blockOrderBinding,
+                                     dragging: $draggingBlock) {
+                    HStack(alignment: .top, spacing: 8) {
+                        if editing {
+                            PanelDragHandle()
                         }
+                        blockContent(block, editing: editing)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
-            .panelCard()
+        }
+        .panelCard()
+        if showChargeControls && PowerSampler.hasInternalBattery && !editing {
+            ChargeControlPanel()
         }
     }
 
@@ -71,7 +91,9 @@ struct PowerSection: View {
     }
 
     private func blocks(editing: Bool) -> [Block] {
-        let available = orderedBlocks.filter(isAvailable)
+        let available = (batteryDetail
+            ? [.charge, .remaining, .adapter, .system, .battery, .temperature, .health, .peripherals]
+            : orderedBlocks).filter(isAvailable)
         return available.filter { isVisible($0) || (editing && !isEnabled($0)) }
     }
 
@@ -97,36 +119,42 @@ struct PowerSection: View {
 
     private func isVisible(_ block: Block) -> Bool {
         switch block {
-        case .charge: return showCharge && monitor.snapshot.power?.chargePercent != nil
-        case .temperature: return showTemperature && monitor.snapshot.batteryTemperature != nil
-        case .peripherals: return showPeripherals && !monitor.snapshot.peripheralBatteries.isEmpty
+        case .charge: return (batteryDetail || showCharge) && snapshot.power?.chargePercent != nil
+        case .temperature: return (batteryDetail || showTemperature) && batteryTemperature != nil
+        case .peripherals: return (batteryDetail || showPeripherals) && !snapshot.peripheralBatteries.isEmpty
         default: break
         }
-        guard let power = monitor.snapshot.power, !power.isEmpty else { return false }
+        guard let power = snapshot.power, !power.isEmpty else { return false }
         switch block {
         case .charge, .temperature, .peripherals: return false
-        case .system: return pwrSystem && power.systemWatts != nil
-        case .adapter: return pwrAdapter && power.externalConnected && power.adapterWatts != nil
-        case .battery: return pwrBattery && power.hasBattery && power.batteryWatts != nil
+        case .system: return (batteryDetail || pwrSystem) && power.systemWatts != nil
+        case .adapter: return (batteryDetail || pwrAdapter) && (power.battery?.adapterPresent ?? power.externalConnected)
+            && (power.adapterWatts != nil || power.adapterMaxWatts != nil)
+        case .battery: return (batteryDetail || pwrBattery) && power.hasBattery && power.batteryWatts != nil
         case .remaining:
-            return pwrTimeRemaining && power.hasBattery
-                && !power.externalConnected && !power.isCharging
-        case .health: return pwrHealth && power.healthPercent != nil
+            return (batteryDetail || pwrTimeRemaining) && power.hasBattery
+                && ((!power.externalConnected && !power.isCharging)
+                    || (power.isCharging && power.battery?.timeToFullMinutes != nil))
+        case .health: return (batteryDetail || pwrHealth) && (power.healthPercent != nil || power.battery != nil)
         }
+    }
+
+    private var batteryTemperature: Double? {
+        snapshot.power?.battery?.temperature ?? snapshot.batteryTemperature
     }
 
     @ViewBuilder
     private func blockContent(_ block: Block, editing: Bool) -> some View {
-        let power = monitor.snapshot.power
+        let power = snapshot.power
         switch block {
         case .charge:
-            if showCharge {
+            if batteryDetail || showCharge {
                 batteryUsageRow(editing: editing)
             } else if editing {
                 PanelHiddenItemRow(title: l10n.s.batteryCharge, systemImage: "battery.100", isVisible: $showCharge)
             }
         case .temperature:
-            if showTemperature, let value = monitor.snapshot.batteryTemperature {
+            if (batteryDetail || showTemperature), let value = batteryTemperature {
                 row(icon: "thermometer.medium", color: .secondary,
                     label: l10n.s.monitorShowBatteryTemperature,
                     value: MetricFormat.temperature(value, unit: TemperatureUnit(rawValue: temperatureUnit) ?? .celsius),
@@ -136,7 +164,7 @@ struct PowerSection: View {
                                    systemImage: "thermometer.medium", isVisible: $showTemperature)
             }
         case .peripherals:
-            if showPeripherals, !monitor.snapshot.peripheralBatteries.isEmpty {
+            if (batteryDetail || showPeripherals), !snapshot.peripheralBatteries.isEmpty {
                 peripheralBatteryRows(editing: editing)
             } else if editing && !showPeripherals {
                 PanelHiddenItemRow(title: l10n.s.monitorShowPeripheralBattery,
@@ -144,15 +172,15 @@ struct PowerSection: View {
                                    isVisible: $showPeripherals)
             }
         case .system:
-            if pwrSystem, let watts = power?.systemWatts {
+            if (batteryDetail || pwrSystem), let watts = power?.systemWatts {
                 VStack(alignment: .leading, spacing: 6) {
                     row(icon: "bolt.fill", color: PanelMetricColor.orange(for: colorScheme),
                         label: l10n.s.powerSystem, value: MetricFormat.watts(watts),
                         visible: $pwrSystem, editing: editing)
-                    if showGraph, monitor.snapshot.systemPowerHistory.count >= 2 {
-                        let peak = MetricFormat.graphCeiling(monitor.snapshot.systemPowerHistory.max() ?? 0,
+                    if showGraph, snapshot.systemPowerHistory.count >= 2 {
+                        let peak = MetricFormat.graphCeiling(snapshot.systemPowerHistory.max() ?? 0,
                                                              unitStep: 1000)
-                        Sparkline(values: monitor.snapshot.systemPowerHistory,
+                        Sparkline(values: snapshot.systemPowerHistory,
                                   color: PanelMetricColor.orange(for: colorScheme),
                                   maxValue: peak,
                                   showsZeroBaseline: true)
@@ -166,10 +194,11 @@ struct PowerSection: View {
                                    isVisible: $pwrSystem)
             }
         case .adapter:
-            if pwrAdapter, let power, power.externalConnected, let adapter = power.adapterWatts {
+            if (batteryDetail || pwrAdapter), let power,
+               let adapter = power.adapterWatts ?? power.adapterMaxWatts {
                 row(icon: "powerplug.fill", color: .accentColor,
                     label: l10n.s.powerAdapter, value: MetricFormat.watts(adapter),
-                    caption: adapterCaption(power),
+                    caption: power.adapterWatts == nil ? String(localized: "Rated capacity") : adapterCaption(power),
                     visible: $pwrAdapter, editing: editing)
             } else if editing && !pwrAdapter {
                 PanelHiddenItemRow(title: l10n.s.powerAdapter,
@@ -177,12 +206,12 @@ struct PowerSection: View {
                                    isVisible: $pwrAdapter)
             }
         case .battery:
-            if pwrBattery, power?.hasBattery == true, let flow = power?.batteryWatts {
+            if (batteryDetail || pwrBattery), power?.hasBattery == true, let flow = power?.batteryWatts {
                 row(icon: flow >= 0 ? "battery.100.bolt" : "battery.50",
                     color: flow >= 0 ? PanelMetricColor.green(for: colorScheme) : .secondary,
                     label: l10n.s.powerBattery,
                     value: MetricFormat.watts(abs(flow)),
-                    caption: flow >= 0 ? l10n.s.powerCharging : l10n.s.powerOnBattery,
+                    caption: flow == 0 ? "Idle" : (flow > 0 ? l10n.s.powerCharging : l10n.s.powerOnBattery),
                     visible: $pwrBattery, editing: editing)
             } else if editing && !pwrBattery {
                 PanelHiddenItemRow(title: l10n.s.powerBattery,
@@ -190,20 +219,31 @@ struct PowerSection: View {
                                    isVisible: $pwrBattery)
             }
         case .health:
-            if pwrHealth, let power, let health = power.healthPercent {
-                row(icon: "heart.fill", color: PanelMetricColor.pink(for: colorScheme),
-                    label: l10n.s.powerHealth,
-                    value: "\(Int(health.rounded()))%",
-                    caption: power.cycleCount.map { "\($0) \(l10n.s.powerCycles)" },
-                    visible: $pwrHealth, editing: editing)
+            if (batteryDetail || pwrHealth), let power {
+                if let health = power.healthPercent {
+                    row(icon: "heart.fill", color: PanelMetricColor.pink(for: colorScheme),
+                        label: l10n.s.powerHealth,
+                        value: "\(Int(health.rounded()))%",
+                        caption: power.cycleCount.map { "\($0) \(l10n.s.powerCycles)" },
+                        visible: $pwrHealth, editing: editing)
+                }
+                if !editing, let battery = power.battery {
+                    BatteryPackDetails(telemetry: battery, cycles: power.cycleCount)
+                }
             } else if editing && !pwrHealth {
                 PanelHiddenItemRow(title: l10n.s.powerHealth,
                                    systemImage: "heart.fill",
                                    isVisible: $pwrHealth)
             }
         case .remaining:
-            if pwrTimeRemaining, let power, power.hasBattery,
-               !power.externalConnected, !power.isCharging {
+            if (batteryDetail || pwrTimeRemaining), let power, power.hasBattery, power.isCharging,
+               let minutes = power.battery?.timeToFullMinutes,
+               let value = BatteryTimeSupport.formatted(seconds: Double(minutes) * 60) {
+                row(icon: "clock", color: PanelMetricColor.green(for: colorScheme),
+                    label: "Until full", value: value, caption: FeatureStrings.batteryTime(l10n.language).systemEstimate,
+                    visible: $pwrTimeRemaining, editing: editing)
+            } else if (batteryDetail || pwrTimeRemaining), let power, power.hasBattery,
+                      !power.externalConnected, !power.isCharging {
                 let strings = FeatureStrings.batteryTime(l10n.language)
                 let value = power.timeRemainingSeconds.flatMap(BatteryTimeSupport.formatted)
                 row(icon: "clock", color: PanelMetricColor.green(for: colorScheme),
@@ -223,50 +263,25 @@ struct PowerSection: View {
         Text(text).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.secondary)
     }
 
-    /// External power earns the bolt whether or not a charge is running, so a
-    /// Mac held at a limit is not drawn as one on its own battery.
-    private var batteryUsageSymbol: String {
-        switch BatteryPowerSupport.state(isCharging: monitor.snapshot.power?.isCharging ?? false,
-                                         externalConnected: monitor.snapshot.power?.externalConnected ?? false,
-                                         hasBattery: monitor.snapshot.power?.hasBattery ?? true) {
-        case .charging, .externalPower: return "bolt.fill"
-        case .onBattery, .unavailable: return "battery.100"
-        }
-    }
-
     @ViewBuilder
     private func batteryUsageRow(editing: Bool) -> some View {
-        if let charge = monitor.snapshot.power?.chargePercent {
+        if let power = snapshot.power, let charge = power.chargePercent {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Image(systemName: batteryUsageSymbol)
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 10)
-                    Text(l10n.s.batteryLabel)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(width: 52, alignment: .leading)
-                    UsageBar(fraction: Double(charge) / 100, tint: chargeTint(charge))
-                    Text("\(charge)%")
-                        .font(.system(size: 11, weight: .medium))
-                        .monospacedDigit()
-                        .frame(width: 38, alignment: .trailing)
-                    if editing {
-                        PanelInlineHideButton(isVisible: $showCharge)
-                    }
-                }
-                if graphBattery, monitor.snapshot.batteryHistory.count >= 2 {
-                    Sparkline(values: monitor.snapshot.batteryHistory,
+                BatteryChargeHeadline(charge: charge, isCharging: power.isCharging,
+                                      external: power.externalConnected, tint: chargeTint(charge))
+                if editing { PanelInlineHideButton(isVisible: $showCharge) }
+                if !batteryDetail, graphBattery, snapshot.batteryHistory.count >= 2 {
+                    Sparkline(values: snapshot.batteryHistory,
                               color: PanelMetricColor.green(for: colorScheme),
                               maxValue: 1,
                               showsZeroBaseline: true)
                         .frame(height: 30)
                         .graphCeilingLabel(MetricFormat.percent(1))
                 }
-                EnergyAppsBreakdown()
+                if !editing {
+                    if batteryDetail || graphBattery { BatteryHistoryDisclosure() }
+                    EnergyAppsBreakdown()
+                }
             }
         }
     }
@@ -280,7 +295,8 @@ struct PowerSection: View {
                     PanelInlineHideButton(isVisible: $showPeripherals)
                 }
             }
-            ForEach(PeripheralBatterySupport.sorted(monitor.snapshot.peripheralBatteries).prefix(5)) { device in
+            let devices = PeripheralBatterySupport.sorted(snapshot.peripheralBatteries)
+            ForEach(devices.prefix(batteryDetail ? devices.count : 5)) { device in
                 HStack(spacing: 8) {
                     Image(systemName: peripheralIcon(for: device.kind))
                         .font(.system(size: 9))
@@ -297,8 +313,8 @@ struct PowerSection: View {
                         .monospacedDigit()
                 }
             }
-            let extra = max(0, monitor.snapshot.peripheralBatteries.count - 5)
-            if extra > 0 {
+            let extra = max(0, devices.count - 5)
+            if !batteryDetail, extra > 0 {
                 Text("+\(extra)")
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
@@ -409,11 +425,7 @@ private struct EnergyAppsBreakdown: View {
                     Text(loading ? l10n.s.breakdownMeasuring : l10n.s.energyAppsIdle)
                         .foregroundStyle(.tertiary)
                 } else {
-                    ForEach(rows) { row in
-                        ProcessUsageRow(row: row,
-                                        value: String(format: "%.1f%%", locale: MetricFormat.locale, row.value),
-                                        iconSize: 14, leadingPadding: 16)
-                    }
+                    SignificantEnergyRows(rows: rows)
                 }
             }
         }
@@ -421,7 +433,7 @@ private struct EnergyAppsBreakdown: View {
         .foregroundStyle(.secondary)
         .onReceive(monitor.$snapshot) { _ in
             guard expanded, !loading,
-                  Date().timeIntervalSince(lastRefresh) >= Double(Defaults.sanitizedMonitorInterval(monitorInterval))
+                  Date().timeIntervalSince(lastRefresh) >= max(5, Double(Defaults.sanitizedMonitorInterval(monitorInterval)))
             else { return }
             refresh()
         }
@@ -444,6 +456,20 @@ private struct EnergyAppsBreakdown: View {
                 guard expanded, requestID == currentRequest else { return }
                 loading = false
                 if !result.isEmpty || rows.isEmpty { rows = result }
+            }
+        }
+    }
+}
+
+struct SignificantEnergyRows: View {
+    let rows: [ProcessUsage]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(rows) { row in
+                ProcessUsageRow(row: row,
+                                value: String(format: "%.1f", locale: MetricFormat.locale, row.value),
+                                iconSize: 14, leadingPadding: 16)
             }
         }
     }

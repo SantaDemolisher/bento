@@ -208,6 +208,16 @@ enum SettingsDirectory {
             keywords: [s.showMenuBarIcon, FeatureStrings.generalSettings(language).menuBarIconTitle,
                        FeatureStrings.generalSettings(language).iconMissingTitle, "SF Symbols"]))
         items.append(SettingsSearchSupport.scrollingScreenshotItem(language: language))
+        if state.hardware.battery {
+            let charging = ChargingSettingsStrings.localized(language)
+            items.append(SettingsSearchItem(
+                id: .setting(.charging),
+                destination: FeatureSettingsDestination(.monitor, sectionAnchor: .charging),
+                title: charging.charging, icon: "battery.75percent", terms: [
+                    .init([charging.manageCharging, charging.powerSources, charging.schedule,
+                           "Charge limit", "Sailing mode", "Calibration", "Low Power Mode"], feature: .monitorPower),
+                ], feature: .monitorPower))
+        }
         let alerts = FeatureStrings.monitorAlerts(language)
         items.append(SettingsSearchItem(
             id: .setting(.monitorAlerts), destination: FeatureSettingsDestination(.monitor, sectionAnchor: .monitorAlerts),
@@ -383,6 +393,7 @@ enum SettingsDirectory {
                                        featureKeywords: [
                                         (.monitorMemory, [s.monitorMemoryPressureDot, s.monitorMemoryMetricLabel]),
                                         (.monitorNetwork, [FeatureStrings.monitorLayout(language).networkSpeedUnit]),
+                                        (.monitorPower, ["Battery", "Charging", "Charge limit", "Calibration", "Low Power Mode"]),
                                         (.fanControl, [FeatureStrings.fanControl(language).menuBarTitle]),
                                        ], terms: [
                                         .init([s.monitorCombineTemperatures], when: !state.bars),

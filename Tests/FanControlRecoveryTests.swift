@@ -33,17 +33,17 @@ enum FanControlRecoveryContract {
             if isManual { throw FanControlHardwareError.alreadyControlled }
         }
 
-        func startCooling(level: Int) throws -> [FanControlFanReading] {
+        func startCooling(level: Int, individual: [Int: Int] = [:]) throws -> [FanControlFanReading] {
             if writeError == .unsafeControlState { isManual = true }
             return try updateCooling(level: level)
         }
 
-        func updateCooling(level: Int) throws -> [FanControlFanReading] {
+        func updateCooling(level: Int, individual: [Int: Int] = [:]) throws -> [FanControlFanReading] {
             try holdCooling(level: level)
             return []
         }
 
-        func holdCooling(level: Int) throws {
+        func holdCooling(level: Int, individual: [Int: Int] = [:]) throws {
             updates.append(level)
             if let writeError { throw writeError }
             isManual = true
@@ -57,12 +57,14 @@ enum FanControlRecoveryContract {
             return succeeded
         }
 
+        func handoffToExternalController() -> Bool { restoreAutomatic() }
+
         func coolingIsIntact() -> Bool {
             checks += 1
             return controlIntact
         }
 
-        func readTemperatures() -> FanControlTemperatureSample {
+        func readTemperatures(sensorKeys: Set<String> = []) -> FanControlTemperatureSample {
             FanControlTemperatureSample(readings: temperatures, gpuPoweredDown: gpuPoweredDown)
         }
 
@@ -134,7 +136,16 @@ enum FanControlRecoveryContract {
         func error(_ message: LogMessage) { errors.append(message.text) }
     }
 
+    final class PowerFixture {
+        var isIdle = true
+        @discardableResult
+        func release(session: UUID? = nil) -> Bool { true }
+    }
+
     class Fixture {
+        let power = PowerFixture()
+        func externalFanControllerActive() -> Bool { false }
+
         let log = Log()
         let queue = ImmediateQueue()
         var connectionCount = 1
@@ -151,6 +162,7 @@ enum FanControlRecoveryContract {
         var temperatureFailures = 0
         var lastStopReason: FanControlStopReason?
         var coolingLevel: Int? = 0
+        var individualLevels: [Int: Int] = [:]
         var activeConfiguration: FanControlConfiguration? = .curve([.init(
             sensor: .hottestSoC,
             points: [.init(temperature: 40, coolingLevel: 0),

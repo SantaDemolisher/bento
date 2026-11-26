@@ -17,12 +17,9 @@ struct FanControlCurveEditor: View {
                 if index < curves.count - 1 { Divider().opacity(0.55) }
             }
 
-            if let source = nextAvailableSource {
+            if let candidate = nextCurve {
                 Button {
-                    curves.append(FanControlCurve(
-                        sensor: source,
-                        points: FanControlConfiguration.defaultCurve.points
-                    ))
+                    curves.append(candidate)
                 } label: {
                     Label(strings.addSensor, systemImage: "plus.circle")
                 }
@@ -38,9 +35,32 @@ struct FanControlCurveEditor: View {
         let curve = curveBinding(at: curveIndex)
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
-                Picker(strings.sensor, selection: curve.sensor) {
+                if snapshot.supportsIndividualCurves == true, snapshot.fans.count > 1 {
+                    Picker("Fan", selection: curve.fanIndex) {
+                        if canAssign(curve.wrappedValue, to: nil, excluding: curveIndex) {
+                            Text("Shared").tag(Int?.none)
+                        }
+                        ForEach(snapshot.fans) { fan in
+                            if canAssign(curve.wrappedValue, to: fan.index, excluding: curveIndex) {
+                                Text(String(format: strings.fanNameFormat, fan.index + 1)).tag(Int?.some(fan.index))
+                            }
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .disabled(disabled)
+                }
+
+                Picker(strings.sensor, selection: sourceBinding(at: curveIndex)) {
                     ForEach(sourceOptions(at: curveIndex)) { source in
-                        Text(sourceName(source)).tag(source)
+                        Text(sourceName(source)).tag(source.rawValue)
+                    }
+                    if snapshot.supportsIndividualCurves == true {
+                        Section("Temperature sensors") {
+                            ForEach(sensorOptions(at: curveIndex), id: \.self) { key in
+                                Text(sensorName(key)).tag("key:\(key)")
+                            }
+                        }
                     }
                 }
                 .labelsHidden()
@@ -50,7 +70,7 @@ struct FanControlCurveEditor: View {
 
                 Spacer(minLength: 4)
 
-                if let temperature = temperature(for: curve.wrappedValue.sensor) {
+                if let temperature = temperature(for: curve.wrappedValue) {
                     Text(formattedTemperature(temperature))
                         .font(.system(size: 10, weight: .semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -194,26 +214,82 @@ struct FanControlCurveEditor: View {
         return lower...max(lower, upper)
     }
 
-    private func sourceOptions(at index: Int) -> [FanControlTemperatureSource] {
-        let current = curves[index].sensor
-        let detected = snapshot.availableTemperatureSources
-        let base = detected.isEmpty ? Set(FanControlTemperatureSource.allCases) : detected
-        let used = Set(curves.enumerated().compactMap { $0.offset == index ? nil : $0.element.sensor })
-        return FanControlTemperatureSource.allCases.filter {
-            ($0 == current || (base.contains($0) && !used.contains($0)))
+    private func sourceBinding(at index: Int) -> Binding<String> {
+        Binding {
+            curves[index].sourceID
+        } set: { sourceID in
+            var curve = curves[index]
+            if sourceID.hasPrefix("key:") {
+                curve.sensorKey = String(sourceID.dropFirst(4))
+            } else if let source = FanControlTemperatureSource(rawValue: sourceID) {
+                curve.sensor = source
+                curve.sensorKey = nil
+            }
+            curves[index] = curve
         }
     }
 
-    private var nextAvailableSource: FanControlTemperatureSource? {
-        let used = Set(curves.map(\.sensor))
-        let detected = snapshot.availableTemperatureSources
-        let candidates = detected.isEmpty ? FanControlTemperatureSource.allCases
-                                          : FanControlTemperatureSource.allCases.filter(detected.contains)
-        return candidates.first { !used.contains($0) }
+    private func canAssign(_ curve: FanControlCurve, to fan: Int?, excluding index: Int) -> Bool {
+        curve.fanIndex == fan || !curves.enumerated().contains {
+            $0.offset != index && $0.element.fanIndex == fan && $0.element.sourceID == curve.sourceID
+        }
     }
 
-    private func temperature(for source: FanControlTemperatureSource) -> Double? {
-        snapshot.temperatures?.first { $0.source == source }?.celsius
+    private var availableSources: [FanControlTemperatureSource] {
+        let detected = snapshot.availableTemperatureSources
+        return detected.isEmpty ? FanControlTemperatureSource.allCases
+            : FanControlTemperatureSource.allCases.filter(detected.contains)
+    }
+
+    private func sourceOptions(at index: Int) -> [FanControlTemperatureSource] {
+        let curve = curves[index]
+        let used = usedSources(for: curve.fanIndex, excluding: index)
+        return FanControlTemperatureSource.allCases.filter {
+            (curve.sensorKey == nil && $0 == curve.sensor)
+                || (availableSources.contains($0) && !used.contains($0.rawValue))
+        }
+    }
+
+    private func sensorOptions(at index: Int) -> [String] {
+        let curve = curves[index]
+        let used = usedSources(for: curve.fanIndex, excluding: index)
+        var available = Set((snapshot.sensors ?? []).map(\.key).filter { !used.contains("key:\($0)") })
+        if let current = curve.sensorKey { available.insert(current) }
+        return available.sorted()
+    }
+
+    private func usedSources(for fan: Int?, excluding index: Int? = nil) -> Set<String> {
+        Set(curves.enumerated().compactMap { $0.offset != index && $0.element.fanIndex == fan ? $0.element.sourceID : nil })
+    }
+
+    private var nextCurve: FanControlCurve? {
+        guard curves.count < FanControlPolicy.maximumCurveCount else { return nil }
+        let individual = snapshot.supportsIndividualCurves == true && snapshot.fans.count > 1
+            ? snapshot.fans.map { Optional($0.index) } : []
+        for fan in [Int?.none] + individual {
+            let used = usedSources(for: fan)
+            if let source = availableSources.first(where: { !used.contains($0.rawValue) }) {
+                return FanControlCurve(sensor: source, points: FanControlConfiguration.defaultCurve.points, fanIndex: fan)
+            }
+            if snapshot.supportsIndividualCurves == true,
+               let sensor = snapshot.sensors?.first(where: { !used.contains("key:\($0.key)") }) {
+                return FanControlCurve(sensor: .hottestSoC, points: FanControlConfiguration.defaultCurve.points,
+                                       fanIndex: fan, sensorKey: sensor.key)
+            }
+        }
+        return nil
+    }
+
+    private func temperature(for curve: FanControlCurve) -> Double? {
+        if let key = curve.sensorKey {
+            return snapshot.sensors?.first { $0.key == key }?.celsius
+        }
+        return snapshot.temperatures?.first { $0.source == curve.sensor }?.celsius
+    }
+
+    private func sensorName(_ key: String) -> String {
+        guard let reading = snapshot.sensors?.first(where: { $0.key == key }) else { return key }
+        return reading.label
     }
 
     private func formattedTemperature(_ celsius: Double) -> String {

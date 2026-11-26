@@ -16,6 +16,7 @@ struct PowerReading {
     var timeRemainingSeconds: TimeInterval? // system estimate while discharging
     var healthPercent: Double?     // max capacity vs design (battery health)
     var cycleCount: Int?
+    var battery: BatteryTelemetry?
     var isCharging = false
     var externalConnected = false
     var hasBattery = false
@@ -72,7 +73,7 @@ final class PowerSampler {
         }
     }
 
-    func sample() -> PowerReading {
+    func sample(includeBatteryHealth: Bool = true) -> PowerReading {
         var reading = PowerReading()
         var dcInRailWatts: Double?
 
@@ -102,6 +103,7 @@ final class PowerSampler {
         }
         if Self.hasInternalBattery, let props {
             reading.hasBattery = true
+            reading.battery = BatteryTelemetry(properties: props, smc: smc)
             reading.isCharging = (props["IsCharging"] as? Bool) ?? false
             reading.timeRemainingSeconds = BatteryTimeSupport.remainingSeconds(
                 timeToEmptyMinutes: timeToEmptyMinutes(),
@@ -110,9 +112,9 @@ final class PowerSampler {
 
             let voltageMv = (props["Voltage"] as? Int) ?? 0
             let amperageMa = (props["Amperage"] as? Int) ?? (props["InstantAmperage"] as? Int) ?? 0
-            if voltageMv > 0, amperageMa != 0 {
+            if voltageMv > 0 {
                 // Power = V x I, signed by the amperage (negative while discharging).
-                reading.batteryWatts = (Double(voltageMv) / 1000.0) * (Double(amperageMa) / 1000.0)
+                reading.batteryWatts = Double(voltageMv) * Double(amperageMa) / 1_000_000
             }
 
             if let capacity = props["CurrentCapacity"] as? Int,
@@ -135,9 +137,11 @@ final class PowerSampler {
             // (a smoothed value no raw ratio reproduces). Cached + off the hot path;
             // the ratio above stands in until the first reading lands or when macOS
             // doesn't expose the field.
-            MaxCapacityProbe.shared.refreshIfStale()
-            if let exact = MaxCapacityProbe.shared.percent {
-                reading.healthPercent = Double(exact)
+            if includeBatteryHealth {
+                MaxCapacityProbe.shared.refreshIfStale()
+                if let exact = MaxCapacityProbe.shared.percent {
+                    reading.healthPercent = Double(exact)
+                }
             }
         }
 

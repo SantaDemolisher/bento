@@ -84,6 +84,9 @@ private final class FanControlController {
     private let log = Logger(subsystem: FanControlIdentifiers.helperID, category: "FanControl")
     private let queue = DispatchQueue(label: "com.sachinmitra.bento.fan-control.helper")
     private let ownership = FanControlOwnership()
+    private lazy var power = PowerControlEndpoint(queue: queue) { [weak self] in
+        self?.scheduleExitIfIdle()
+    }
     private var hardware: FanControlHardware?
     private var owner: UUID?
     private var unregisterSession: UUID?
@@ -96,13 +99,17 @@ private final class FanControlController {
     private var temperatureFailures = 0
     private var lastStopReason: FanControlStopReason?
     private var coolingLevel: Int?
+    private var individualLevels: [Int: Int] = [:]
     private var activeConfiguration: FanControlConfiguration?
     private var connectionCount = 0
     private var idleGeneration = 0
     private var timer: DispatchSourceTimer?
 
     init() {
-        queue.async { [weak self] in self?.recoverAbandonedControlIfNeeded() }
+        queue.async { [weak self] in
+            self?.recoverAbandonedControlIfNeeded()
+            self?.power.recover()
+        }
     }
 
     func connectionOpened() {
@@ -114,6 +121,7 @@ private final class FanControlController {
 
     func connectionClosed(_ id: UUID) {
         queue.async {
+            self.power.release(session: id)
             self.connectionCount = max(0, self.connectionCount - 1)
             if self.owner == id, self.isCooling {
                 _ = self.performRestore(reason: .appDisconnected)
@@ -134,7 +142,7 @@ private final class FanControlController {
     func prepareForUnregister(session id: UUID, reply: @escaping (Data) -> Void) {
         queue.async {
             guard self.unregisterSession == nil || self.unregisterSession == id,
-                  !self.isCooling, !self.isRecovering, self.ownership.acquire() else {
+                  self.power.isIdle, !self.isCooling, !self.isRecovering, self.ownership.acquire() else {
                 reply(FanControlIPC.encode(.failure(.alreadyControlled)))
                 return
             }
@@ -211,13 +219,28 @@ private final class FanControlController {
 
     func shutdown(completion: @escaping (Bool) -> Void) {
         queue.async {
+            let powerRestored = self.power.release()
             guard self.isCooling || self.isRecovering || self.ownership.isHeld else {
-                completion(true)
+                completion(powerRestored)
                 return
             }
             let restored = self.performRestore(reason: .appDisconnected)
-            completion(restored)
+            completion(restored && powerRestored)
         }
+    }
+
+    // MARK: - Charging and power mode
+
+    func powerStatus(reply: @escaping (Data) -> Void) {
+        queue.async { self.power.status(reply) }
+    }
+
+    func applyPowerControl(_ request: Data, session: UUID, reply: @escaping (Data) -> Void) {
+        queue.async { self.power.apply(request, session: session, canStart: self.unregisterSession == nil, reply: reply) }
+    }
+
+    func setLowPowerMode(_ enabled: Bool, scope: String, reply: @escaping (Data) -> Void) {
+        queue.async { self.power.lowPowerMode(enabled, scope: scope, canStart: self.unregisterSession == nil, reply: reply) }
     }
 
     // MARK: - Control
@@ -233,7 +256,9 @@ private final class FanControlController {
                 ? .success(currentSnapshot())
                 : .failure(.controlFailed, snapshot: currentSnapshot())
         }
-        guard unregisterSession == nil else { return .failure(.alreadyControlled) }
+        guard unregisterSession == nil, !externalFanControllerActive() else {
+            return .failure(.alreadyControlled)
+        }
         if isCooling {
             guard owner == id else {
                 return .failure(.alreadyControlled, snapshot: currentSnapshot())
@@ -270,14 +295,15 @@ private final class FanControlController {
         }
 
         do {
-            guard let level = requestedLevel(for: configuration, hardware: control) else {
+            guard let levels = requestedLevels(for: configuration, hardware: control) else {
                 finishFailedStart(mayHaveChangedHardware: false)
                 return .failure(.controlFailed, retryableApply: true)
             }
-            _ = try control.startCooling(level: level)
+            _ = try control.startCooling(level: levels.shared, individual: levels.individual)
             owner = id
             isCooling = true
-            coolingLevel = level
+            coolingLevel = levels.shared
+            individualLevels = levels.individual
             activeConfiguration = configuration
             isRecovering = false
             let uptime = ProcessInfo.processInfo.systemUptime
@@ -310,13 +336,14 @@ private final class FanControlController {
                                            duration: TimeInterval?) -> FanControlResponse {
         if hardware == nil { hardware = FanControlHardware() }
         guard let hardware,
-              let level = requestedLevel(for: configuration, hardware: hardware) else {
+              let levels = requestedLevels(for: configuration, hardware: hardware) else {
             return .failure(.controlFailed, snapshot: currentSnapshot())
         }
         do {
-            _ = try hardware.updateCooling(level: level)
+            _ = try hardware.updateCooling(level: levels.shared, individual: levels.individual)
             activeConfiguration = configuration
-            coolingLevel = level
+            coolingLevel = levels.shared
+            individualLevels = levels.individual
             let uptime = ProcessInfo.processInfo.systemUptime
             endsAt = duration.map { Date().addingTimeInterval($0) }
             endsAtUptime = duration.map { uptime + $0 }
@@ -331,22 +358,17 @@ private final class FanControlController {
         }
     }
 
-    private func requestedLevel(for configuration: FanControlConfiguration,
-                                hardware: FanControlHardware,
-                                previousLevel: Int? = nil) -> Int? {
+    private func requestedLevels(for configuration: FanControlConfiguration,
+                                 hardware: FanControlHardware,
+                                 previous: FanControlLevels? = nil) -> FanControlLevels? {
         switch configuration.mode {
         case .system:
             return nil
         case .manual:
-            return configuration.manualLevel
+            return FanControlLevels(shared: configuration.manualLevel)
         case .curve:
-            let sample = hardware.readTemperatures()
-            return FanControlPolicy.curveCoolingLevel(
-                curves: configuration.curves,
-                temperatures: sample.readings,
-                gpuPoweredDown: sample.gpuPoweredDown,
-                previousLevel: previousLevel
-            )
+            let sample = hardware.readTemperatures(sensorKeys: Set(configuration.curves.compactMap(\.sensorKey)))
+            return FanControlPolicy.curveLevels(curves: configuration.curves, sample: sample, previous: previous)
         }
     }
 
@@ -376,11 +398,14 @@ private final class FanControlController {
         // Retrying the restore must preserve the reason the session ended.
         if !isRecovering { lastStopReason = reason }
         if hardware == nil { hardware = FanControlHardware() }
-        let restored = hardware?.restoreAutomatic() == true && ownership.removeMarker()
+        let yielded = externalFanControllerActive()
+        let released = yielded ? hardware?.handoffToExternalController() : hardware?.restoreAutomatic()
+        let restored = released == true && ownership.removeMarker()
         isRecovering = !restored
         isCooling = false
         owner = nil
         coolingLevel = nil
+        individualLevels = [:]
         activeConfiguration = nil
         endsAt = nil
         endsAtUptime = nil
@@ -395,7 +420,7 @@ private final class FanControlController {
         stopWatchdogIfIdle()
         // The reason is the only trace of why a session ended; the app's card
         // folds most of them into one generic message.
-        log.notice("Automatic fan control restored: \(self.lastStopReason?.rawValue ?? "requested", privacy: .public)")
+        log.notice("Bento fan control released: \(self.lastStopReason?.rawValue ?? "requested", privacy: .public)")
         return true
     }
 
@@ -437,19 +462,20 @@ private final class FanControlController {
             stopWatchdogIfIdle()
             return
         }
-        var level = coolingLevel
+        let previous = coolingLevel.map { FanControlLevels(shared: $0, individual: individualLevels) }
+        var levels = previous
         if let configuration = activeConfiguration, configuration.mode == .curve {
-            if let hardware, let requested = requestedLevel(for: configuration, hardware: hardware,
-                                                           previousLevel: coolingLevel) {
+            if let hardware, let requested = requestedLevels(for: configuration, hardware: hardware,
+                                                              previous: previous) {
                 temperatureFailures = 0
-                level = requested
+                levels = requested
             } else {
                 temperatureFailures += 1
             }
         }
         // Check the previous targets even when the curve is changing level.
         // A successful write cannot prove that firmware will leave them in place.
-        let controlIntact = level != nil && hardware?.coolingIsIntact() == true
+        let controlIntact = levels != nil && hardware?.coolingIsIntact() == true
         if !controlIntact { verificationFailures += 1 }
         if let reason = watchdogStopReason() {
             _ = performRestore(reason: reason)
@@ -465,14 +491,15 @@ private final class FanControlController {
             }
             return
         }
-        guard let hardware, let level else { return }
-        if controlIntact && level == coolingLevel {
+        guard let hardware, let levels else { return }
+        if controlIntact && levels == previous {
             verificationFailures = 0
             return
         }
         do {
-            try hardware.holdCooling(level: level)
-            coolingLevel = level
+            try hardware.holdCooling(level: levels.shared, individual: levels.individual)
+            coolingLevel = levels.shared
+            individualLevels = levels.individual
             if controlIntact {
                 verificationFailures = 0
             } else {
@@ -490,7 +517,12 @@ private final class FanControlController {
         if let reason = watchdogStopReason() { _ = performRestore(reason: reason) }
     }
 
+    private func externalFanControllerActive() -> Bool {
+        ExternalSMCController.active(in: .fans) != nil
+    }
+
     private func watchdogStopReason() -> FanControlStopReason? {
+        if externalFanControllerActive() { return .hardwareChanged }
         let nowUptime = ProcessInfo.processInfo.systemUptime
         let deadlineNow: Date
         if let endsAt, let endsAtUptime, nowUptime >= endsAtUptime {
@@ -561,12 +593,12 @@ private final class FanControlController {
     }
 
     private func scheduleExitIfIdle() {
-        guard connectionCount == 0, !isCooling, !isRecovering else { return }
+        guard connectionCount == 0, power.isIdle, !isCooling, !isRecovering else { return }
         idleGeneration += 1
         let generation = idleGeneration
         queue.asyncAfter(deadline: .now() + 1) {
             guard generation == self.idleGeneration,
-                  self.connectionCount == 0, !self.isCooling, !self.isRecovering else { return }
+                  self.connectionCount == 0, self.power.isIdle, !self.isCooling, !self.isRecovering else { return }
             exit(EXIT_SUCCESS)
         }
     }
@@ -578,6 +610,18 @@ private final class FanControlSession: NSObject, FanControlXPCProtocol {
 
     init(controller: FanControlController) {
         self.controller = controller
+    }
+
+    func powerStatus(withReply reply: @escaping (Data) -> Void) {
+        controller.powerStatus(reply: reply)
+    }
+
+    func applyPowerControl(_ request: Data, withReply reply: @escaping (Data) -> Void) {
+        controller.applyPowerControl(request, session: id, reply: reply)
+    }
+
+    func setLowPowerMode(_ enabled: Bool, scope: String, withReply reply: @escaping (Data) -> Void) {
+        controller.setLowPowerMode(enabled, scope: scope, reply: reply)
     }
 
     func status(withReply reply: @escaping (Data) -> Void) {

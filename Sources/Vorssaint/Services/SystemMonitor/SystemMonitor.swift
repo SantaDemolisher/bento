@@ -853,6 +853,7 @@ final class SystemMonitor: ObservableObject {
                     let power = powerSampler.sample()
                     self.lastPowerReading = power
                     next.power = power
+                    BatteryHistoryStore.shared.record(power, now: Date())
                     if let watts = power.systemWatts { self.powerHistory.push(watts) }
                     if let charge = power.chargePercent { self.batteryHistory.push(Double(charge) / 100.0) }
                 } else {

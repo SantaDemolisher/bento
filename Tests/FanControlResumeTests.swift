@@ -119,6 +119,7 @@ enum FanControlResumeContract {
         }
     }
     class Fixture {
+        func refreshExternalController() {}
         enum AccessState { case notRegistered, requiresApproval, enabled, unavailable }
         final class Registration {
             var unregisterCalls = 0
@@ -155,6 +156,8 @@ enum FanControlResumeContract {
         static let appService = Registration()
         static var shared = Service()
         static var helperVersion = "bundled"
+        static var retainHelperForPowerUse = false
+        var capabilityResumePending: FanControlConfiguration?
         static let log = Logger(subsystem: "com.sachinmitra.bento.tests", category: "FanControlResume")
         var accessState = AccessState.enabled
         var snapshot = FanControlSnapshot.empty
@@ -213,6 +216,7 @@ enum FanControlResumeContract {
         func reset(resume: Bool = true, stored: FanControlConfiguration? = manual,
                    recovery: Bool = false) {
             Environment.available = true
+            Service.retainHelperForPowerUse = false
             Service.appService.unregisterCalls = 0
             Service.appService.registerCalls = 0
             Service.appService.unregisterAttempts = 0
@@ -700,6 +704,14 @@ enum FanControlResumeContract {
         suite.expect(storedResume == nil && service.proxy.statusReads == 1 && service.proxy.restores == 0
                         && service.proxy.preparationCount == 1 && Service.appService.unregisterCalls == 1,
                      "removing the feature confirms idle status without a global restore before unregistering the helper")
+        reset()
+        Environment.available = false
+        Service.retainHelperForPowerUse = true
+        defaults.values[DefaultsKey.fanControlHelperVersion] = Service.helperVersion
+        service.syncWithPreferences()
+        suite.expect(Service.appService.unregisterCalls == 0 && service.proxy.preparationCount == 0
+            && defaults.string(forKey: DefaultsKey.fanControlHelperVersion) == Service.helperVersion,
+            "removing fan controls leaves the shared helper registered for charging")
         for failureDuringRemoval in [false, true] {
             for reenable in [false, true] {
                 reset(stored: nil)

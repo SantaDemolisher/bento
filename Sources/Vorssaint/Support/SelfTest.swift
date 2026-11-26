@@ -225,6 +225,21 @@ enum SensorDump {
                          locale: Locale(identifier: "en_US_POSIX"),
                          component as NSString, key.name, key.dataType, value))
         }
+        let power = PowerSampler(smc: smc).sample()
+        if let battery = power.battery {
+            let capabilities = PowerControlCapabilities.detect(smc: smc, hasBattery: true)
+            print("Battery display/raw: \(power.chargePercent ?? -1)% / \(battery.rawCharge ?? -1)%")
+            print("Battery capacity: \(battery.fullCapacity ?? -1) / \(battery.designCapacity ?? -1) mAh")
+            print("Battery cycles: \(power.cycleCount ?? -1) / \(battery.designCycles ?? -1)")
+            print("Battery manufacture date: \(battery.manufactureDate.map { $0.ISO8601Format() } ?? "unavailable")")
+            print("System / adapter draw: \(power.systemWatts ?? -1) / \(power.adapterWatts ?? -1) W")
+            print("Charging backend: \(capabilities.backend?.rawValue ?? "unavailable"), adapter cut: \(capabilities.canDischarge)")
+        }
+        for (label, domain) in [("Charging", ExternalSMCController.Domain.charging), ("Fans", .fans)] {
+            if let controller = ExternalSMCController.active(in: domain) {
+                print("\(label) controller running: \(controller.rawValue)")
+            }
+        }
         exit(0)
     }
 }

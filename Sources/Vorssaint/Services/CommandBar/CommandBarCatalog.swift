@@ -924,6 +924,66 @@ enum CommandBarCatalog {
                 run: { _ in CommandBarExtras.run(action) }))
         }
 
+        if AppFeature.monitorPower.isAvailable, PowerSampler.hasInternalBattery {
+            entries.append(CommandBarEntry(
+                id: "action.power.settings", title: String(localized: "Battery and Charging Settings"),
+                subtitle: s.powerSection, keywords: "battery health charge limit sailing energy",
+                icon: .symbol("battery.75percent"),
+                run: { _ in openSettings(at: FeatureSettingsDestination(.monitor, sectionAnchor: .charging),
+                                         targetFeature: .monitorPower) }))
+            if UserDefaults.standard.bool(forKey: DefaultsKey.powerChargingEnabled) {
+                let actions: [(ScheduledActionKind, String)] = [(.topUp, "bolt"), (.pauseCharging, "pause"),
+                                                               (.discharge, "battery.25percent"), (.calibrate, "arrow.trianglehead.clockwise")]
+                for (action, symbol) in actions {
+                    entries.append(CommandBarEntry(
+                        id: "action.battery.\(action.rawValue)", title: action.label, subtitle: s.powerSection,
+                        icon: .symbol(symbol),
+                        confirmationPrompt: action == .calibrate ? "Run a full battery calibration cycle?" : nil,
+                        run: { _ in
+                            if !PowerControlService.shared.perform(action) {
+                                openSettings(at: FeatureSettingsDestination(.monitor, sectionAnchor: .charging),
+                                             targetFeature: .monitorPower)
+                            }
+                        }))
+                }
+                entries.append(CommandBarEntry(
+                    id: "action.battery.resumeLimit", title: String(localized: "Resume Charge Limit"),
+                    subtitle: s.powerSection, icon: .symbol("play"),
+                    run: { _ in PowerControlService.shared.resumeChargeLimit() }))
+            }
+            entries.append(CommandBarEntry(
+                id: "action.battery.lowPower", title: String(localized: "Toggle Low Power Mode"),
+                subtitle: s.powerSection, icon: .symbol("leaf"),
+                run: { _ in
+                    let service = PowerControlService.shared
+                    if !service.setLowPowerMode(!ProcessInfo.processInfo.isLowPowerModeEnabled) {
+                        openSettings(at: FeatureSettingsDestination(.monitor, sectionAnchor: .charging),
+                                     targetFeature: .monitorPower)
+                    }
+                }))
+        }
+
+        if AppFeature.fanControl.isAvailable {
+            let fanStrings = FeatureStrings.fanControl(language)
+            for preset in FanControlPreset.allCases {
+                entries.append(CommandBarEntry(
+                    id: "action.fan.\(preset.rawValue)",
+                    title: String(localized: "Fan Control · \(preset.title)"),
+                    subtitle: fanStrings.title, keywords: "fans cooling rpm",
+                    icon: .symbol(preset.symbol),
+                    run: { _ in
+                        let fans = FanControlService.shared
+                        if fans.accessState == .enabled {
+                            UserDefaults.standard.set(preset.configuration.mode.rawValue, forKey: DefaultsKey.fanControlMode)
+                            fans.applyConfiguration(preset.configuration)
+                        } else {
+                            openSettings(at: FeatureSettingsDestination(.monitor, sectionAnchor: .fanControl),
+                                         targetFeature: .fanControl)
+                        }
+                    }))
+            }
+        }
+
         if let wifiOn = CommandBarExtras.cachedWiFiPower {
             entries.append(CommandBarEntry(
                 id: "action.wifi",
