@@ -48,6 +48,16 @@ enum HomeWorkstreamTests {
     }
 
     private static func hue(_ suite: TestSuite) {
+        let start = ContinuousClock.now
+        let pairingWindow = HuePairingWindow(start: start)
+        let finalHalfSecond = start.advanced(by: .milliseconds(29_500))
+        suite.expect(pairingWindow.secondsRemaining(at: finalHalfSecond) == 1
+                     && pairingWindow.secondsRemaining(at: pairingWindow.deadline) == 0,
+                     "pairing countdown and registration use the same deadline")
+        suite.expect(pairingWindow.nextAttempt(after: start) == start.advanced(by: .seconds(2))
+                     && pairingWindow.nextAttempt(after: finalHalfSecond) == pairingWindow.deadline,
+                     "the retry wait ends by the registration deadline")
+
         let original = Data(#"{"bridge":"bridge.test","username":"fake-app-key","scene":"night-scene"}"#.utf8)
         let legacy = try? JSONDecoder().decode(LightsOutHueSettings.self, from: original)
         guard let pairing = legacy?.pairing else {

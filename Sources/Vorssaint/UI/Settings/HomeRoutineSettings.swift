@@ -287,11 +287,9 @@ struct HuePairingFlow: View {
     var preview: (phase: Phase, remaining: Int)?
     @ObservedObject private var service = HomeRoutineService.shared
     @State private var phase: Phase = .waiting
-    @State private var deadline = Date().addingTimeInterval(HuePairingFlow.window)
+    @State private var pairingWindow = HuePairingWindow()
     @State private var attempt: Task<Void, Never>?
     @State private var pulse = false
-
-    static let window: TimeInterval = 30
 
     private var currentPhase: Phase { preview?.phase ?? phase }
 
@@ -329,15 +327,14 @@ struct HuePairingFlow: View {
     }
 
     private var waiting: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let remaining = preview?.remaining
-                ?? max(0, Int(deadline.timeIntervalSince(context.date).rounded(.up)))
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let remaining = preview?.remaining ?? pairingWindow.secondsRemaining()
             VStack(spacing: 14) {
                 ZStack {
                     Circle()
                         .stroke(tint.opacity(0.15), lineWidth: 7)
                     Circle()
-                        .trim(from: 0, to: CGFloat(remaining) / CGFloat(Self.window))
+                        .trim(from: 0, to: CGFloat(remaining) / CGFloat(HuePairingWindow.seconds))
                         .stroke(LinearGradient(colors: [PanelPalette.amber, .orange], startPoint: .top,
                                                endPoint: .bottom),
                                 style: StrokeStyle(lineWidth: 7, lineCap: .round))
@@ -442,14 +439,16 @@ struct HuePairingFlow: View {
     private func start() {
         attempt?.cancel()
         phase = .waiting
-        deadline = Date().addingTimeInterval(Self.window)
+        let window = HuePairingWindow()
+        pairingWindow = window
         attempt = Task { @MainActor in
-            while Date() < deadline, !Task.isCancelled {
-                if !service.connecting, await service.pairNewBridge(host: host) {
+            while .now < window.deadline, !Task.isCancelled {
+                if await service.pairNewBridge(host: host, before: window.deadline) {
                     phase = .paired
+                    Task { await service.refreshLights() }
                     return
                 }
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(until: window.nextAttempt(), clock: .continuous)
             }
             if !Task.isCancelled { phase = .timedOut }
         }

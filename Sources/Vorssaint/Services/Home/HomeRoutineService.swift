@@ -243,7 +243,7 @@ final class HomeRoutineService: ObservableObject {
         return await connect(pairing)
     }
 
-    func pairNewBridge(host: String) async -> Bool {
+    func pairNewBridge(host: String, before deadline: ContinuousClock.Instant) async -> Bool {
         guard AppFeature.homeRoutines.isAvailable, !shuttingDown, !connecting, routineTask == nil else { return false }
         connecting = true
         defer {
@@ -251,13 +251,10 @@ final class HomeRoutineService: ObservableObject {
             runPendingSchedules()
         }
         do {
-            let pairing = try await HueBridge.requestAppKey(host: host)
-            let candidate = HueBridge(pairing: pairing)
-            guard AppFeature.homeRoutines.isAvailable, !shuttingDown, !Task.isCancelled else { return false }
-            // Pairing succeeded even if the first resource fetch fails.
-            try install(candidate)
-            do { snapshot = try await candidate.snapshot() }
-            catch { reportHue(error) }
+            guard let pairing = try await HueBridge.requestAppKey(host: host, before: deadline),
+                  AppFeature.homeRoutines.isAvailable, !shuttingDown, !Task.isCancelled,
+                  .now < deadline else { return false }
+            try install(HueBridge(pairing: pairing))
             return true
         } catch {
             reportHue(error)
