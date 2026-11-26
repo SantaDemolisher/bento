@@ -181,11 +181,20 @@ enum MenuBarWorkstreamTests {
         let visible = S.visibleSteps(steps, remembered: ["defaultBrowser", "helper"]) { $0.status.isOpen }
         suite.expect(visible.map(\.id) == ["essential", "helper", "browser", "defaultBrowser"],
                      "revoked and late-arriving steps use checklist order, alongside remembered steps")
-        let statuses: [S.Status] = [.granted, .notAsked, .denied, .unknowable("x"), .granted]
-        suite.expect(S.progress(statuses) == (2, 4), "unreadable rows do not count toward progress")
-        suite.expect(S.summary(statuses) == "2 of 4 ready", "summary counts what is ready")
-        suite.expect(S.summary([.granted, .unknowable("x")]) == "Everything Bento can use is allowed.",
-                     "a finished checklist says so")
+        let approval = Step(id: "helper", status: .unknowable("Waiting for approval"))
+        let links = Step(id: "defaultBrowser", status: .notAsked)
+        let actionable = S.visibleSteps([approval, links], remembered: []) {
+            $0.status.isOpen || $0.id == "helper"
+        }
+        let progress = S.Progress(actionable.map { $0.status == .granted })
+        suite.expect(!progress.isComplete && progress.summary == "0 of 2 ready",
+                     "pending helper approval and default-browser setup both keep the checklist open")
+        let oneLeft = S.Progress([true, false])
+        suite.expect(oneLeft.fraction == 0.5 && !oneLeft.isComplete,
+                     "completing one of two listed steps leaves setup halfway done")
+        let allDone = S.Progress([true, true])
+        suite.expect(allDone.isComplete && allDone.fraction == 1 && S.Progress([]).isComplete,
+                     "a finished or empty list shows complete progress")
     }
 
     // MARK: Clock and calendar
