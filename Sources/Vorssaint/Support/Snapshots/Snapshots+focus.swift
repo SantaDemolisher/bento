@@ -7,7 +7,7 @@ import SwiftUI
 extension SnapshotCatalog {
     @MainActor static var focus: [Entry] {
         [
-            Entry("focus-settings-session", width: 620, height: 1280) {
+            Entry("focus-settings-session", width: 620, height: 1325) {
                 AnyView(FocusSettings(service: focusFixture(), readsHelperStatus: false))
             },
             Entry("focus-settings-rules", width: 620, height: 1120) {
@@ -46,6 +46,10 @@ extension SnapshotCatalog {
                 AnyView(FocusHardBlockConfirmation(domains: ["forum.example", "video.example"],
                                                    minutes: 25, cancel: {}, start: { _, _ in },
                                                    selected: ["video.example"]))
+            },
+            Entry("focus-eye-break", width: 320, height: 196) {
+                AnyView(FocusEyeBreakView(end: .now + .seconds(14), seconds: 20,
+                                          strict: false, skip: {}, snooze: {}))
             },
         ]
     }

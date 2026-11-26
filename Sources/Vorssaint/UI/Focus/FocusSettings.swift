@@ -10,9 +10,12 @@ enum FocusSettingsTab: String, CaseIterable, Identifiable {
 
 struct FocusSettings: View {
     @ObservedObject var service = FocusService.shared
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var hard = FocusHardBlockClient.shared
     var readsHelperStatus = true
+
+    private var text: FocusSettingsStrings { .localized(l10n.language) }
 
     static func open(_ tab: FocusSettingsTab = .session) {
         FocusService.shared.settingsTab = tab
@@ -31,7 +34,7 @@ struct FocusSettings: View {
                         .background(.indigo.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Focus").font(.title2.bold())
+                        Text(text.title).font(.title2.bold())
                         Text("Sessions, distractions, and time on this Mac.")
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
@@ -62,13 +65,13 @@ struct FocusSettings: View {
 
     private var sessionSettings: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SettingsCard(title: "One thing") {
+            SettingsCard(title: text.intention) {
                 TextField("What do you want to work on?", text: service.binding(\.intention))
                     .accessibilityLabel("Your intention")
                 Text("Your intention appears in the Focus panel, on the Island timer, and during mindful pauses.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            SettingsCard(title: "Session") {
+            SettingsCard(title: text.session) {
                 FocusSessionControls(service: service, expanded: true)
                 Divider()
                 Toggle("Apply enabled block rules during focus", isOn: service.binding(\.blocksDuringSessions))
@@ -76,13 +79,13 @@ struct FocusSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             FocusHardBlockSettings(service: service)
-            SettingsCard(title: "Today’s agenda") {
+            SettingsCard(title: text.agenda) {
                 Toggle("Show today’s Calendar events", isOn: service.binding(\.showsAgenda))
                 if service.configuration.showsAgenda {
                     FocusAgendaRows(agenda: service.agenda, maxItems: 5)
                 }
             }
-            SettingsCard(title: "Do Not Disturb") {
+            SettingsCard(title: text.doNotDisturb) {
                 Text("Create two shortcuts in Apple Shortcuts, one to turn Do Not Disturb on and one to turn it off. Bento runs them when focus begins and when it pauses or ends.")
                     .font(.caption).foregroundStyle(.secondary)
                 TextField("Start shortcut name", text: service.binding(\.flipDNDOn))
@@ -96,7 +99,7 @@ struct FocusSettings: View {
     }
 
     private var eyeBreakSettings: some View {
-        SettingsCard(title: "Eye breaks") {
+        SettingsCard(title: text.eyeBreaks) {
             Toggle("Remind me to look away from the screen", isOn: Binding(
                 get: { service.configuration.eyeBreakMinutes != nil },
                 set: { enabled in service.update { $0.eyeBreakMinutes = enabled ? 20 : nil } }
@@ -106,15 +109,23 @@ struct FocusSettings: View {
                     get: { service.configuration.eyeBreakMinutes ?? 20 },
                     set: { value in service.update { $0.eyeBreakMinutes = value } }
                 ), in: 5...60)
-                Text("Look 20 feet away for 20 seconds. Bento pauses the clock during sleep and extended inactivity.")
+                Stepper("Break lasts \(service.configuration.eyeBreakSeconds ?? 20) seconds", value: Binding(
+                    get: { service.configuration.eyeBreakSeconds ?? 20 },
+                    set: { value in service.update { $0.eyeBreakSeconds = value } }
+                ), in: 10...120, step: 5)
+                Toggle("Hide Skip and Snooze", isOn: Binding(
+                    get: { service.configuration.strictEyeBreaks == true },
+                    set: { enabled in service.update { $0.strictEyeBreaks = enabled } }
+                ))
+                Text("Bento pauses the interval during sleep and extended inactivity.")
                     .font(.caption).foregroundStyle(.secondary)
-                Button("Allow Notifications") { Notifier.requestPermission() }.buttonStyle(.link)
+                Button("Allow Fallback Notifications") { Notifier.requestPermission() }.buttonStyle(.link)
             }
         }
     }
 
     private var history: some View {
-        SettingsCard(title: "Session history") {
+        SettingsCard(title: text.sessionHistory) {
             let sessions = service.historySnapshot().sessions.reversed()
             if sessions.isEmpty {
                 Label("Focus periods appear here after they end.", systemImage: "clock.arrow.circlepath")

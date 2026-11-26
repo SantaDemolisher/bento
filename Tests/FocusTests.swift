@@ -33,6 +33,9 @@ enum FocusTests {
         config.allowedDomains = ["class.example.com"]
         suite.expect(config.isAllowed("course.class.example.com"), "allow an override and its subdomains")
         suite.expect(config.hardDomains == ["news.example.com"], "omit protected hosts and overlapping family rules")
+        config.rules[0].includesSubdomains = false
+        suite.expect(config.hardDomains == ["news.example.com"],
+                     "protect the sign-in parent of a school domain even with an exact rule")
         suite.expect(FocusConfiguration.decode(config.encode()) == config, "backup preferences round-trip")
         suite.expect(config.activeRules(at: .now, session: false).isEmpty, "no rules when idle and unscheduled")
         config.rules[0].enabled = false
@@ -104,6 +107,19 @@ enum FocusTests {
         clock.resume(at: start.addingTimeInterval(2200))
         suite.expect(clock.elapsed(at: start.addingTimeInterval(2400)) == 1200,
                      "the eye break clock resumes the existing interval without a second anchor")
+        clock.snooze(for: 300, interval: 1200)
+        clock.resume(at: start.addingTimeInterval(2400))
+        suite.expect(clock.elapsed(at: start.addingTimeInterval(2699)) == 1199
+                     && clock.elapsed(at: start.addingTimeInterval(2700)) == 1200,
+                     "snooze offers another break after five minutes of active use")
+        var config = FocusConfiguration()
+        config.eyeBreakMinutes = 20
+        let saved = FocusConfiguration.decode(config.encode())
+        suite.expect(saved.eyeBreakMinutes == 20 && saved.eyeBreakSeconds == nil && saved.strictEyeBreaks == nil,
+                     "older Focus setups keep the default eye break duration and controls")
+        config.eyeBreakSeconds = 145
+        suite.expect(FocusConfiguration.decode(config.encode()).eyeBreakSeconds == 120,
+                     "an imported break duration stays within the supported range")
     }
 
     private static func hosts(_ suite: TestSuite) {
@@ -166,6 +182,13 @@ enum FocusTests {
         var config = FocusConfiguration()
         config.tracksWebsites = true
         config.showsAgenda = true
+        let configuration = config.encode() ?? ""
+        let machineData: [String: Any] = [DefaultsKey.focusConfiguration: configuration,
+                                         DefaultsKey.focusRequestsHelper: true,
+                                         "Focus/History.json": "private usage history"]
+        let backup = SettingsBackupSupport.payload(appVersion: "1") { machineData[$0] }
+        suite.expect(backup[SettingsBackupSupport.settingsKey] as? [String: String]
+                     == [DefaultsKey.focusConfiguration: configuration], "only preferences leave the Mac in a backup")
         suite.expect(AppFeature.activeFeatures(using: .calendar, isAvailable: appGroup, boolFor: { _ in false },
                                               stringFor: { _ in config.encode() }) == [.focus],
                      "agenda permission follows its switch")

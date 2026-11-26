@@ -274,6 +274,7 @@ if (( TEST )); then
         Sources/Vorssaint/Core/NotchEditorStrings.swift
         Sources/Vorssaint/UI/Settings/NotchSettingsTabRow.swift
         Sources/Vorssaint/Core/NotchActivityStrings.swift
+        Sources/Vorssaint/Core/FocusSettingsStrings.swift
         Sources/Vorssaint/Services/Focus/FocusRules.swift
         Sources/Vorssaint/Services/Focus/FocusHistory.swift
         Sources/Vorssaint/Services/Focus/FocusHardBlockSupport.swift

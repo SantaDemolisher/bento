@@ -5,15 +5,18 @@ import SwiftUI
 
 struct FocusRuleSettings: View {
     @ObservedObject var service: FocusService
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @State private var website = ""
     @State private var allowedWebsite = ""
     @State private var message: String?
     @State private var automationMessage: String?
 
+    private var text: FocusSettingsStrings { .localized(l10n.language) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SettingsCard(title: "Block list") {
+            SettingsCard(title: text.blockList) {
                 Text("Rules apply during focus or a schedule you configure. Add individual websites to keep school and work tabs reachable.")
                     .font(.caption).foregroundStyle(.secondary)
                 if service.configuration.rules.isEmpty {
@@ -32,8 +35,8 @@ struct FocusRuleSettings: View {
                 }
                 if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
             }
-            SettingsCard(title: "Always allow") {
-                Text("Add school and work domains before blocking a larger site. Exceptions include subdomains and override website rules.")
+            SettingsCard(title: text.alwaysAllow) {
+                Text("Add school and work domains before blocking a larger site. Exceptions override website rules and keep parent domains out of hard locks.")
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(service.configuration.allowedDomains, id: \.self) { domain in
                     HStack {
@@ -56,7 +59,7 @@ struct FocusRuleSettings: View {
                     }
                 }
             }
-            SettingsCard(title: "Mindful pause") {
+            SettingsCard(title: text.mindfulPause) {
                 HStack {
                     Text("Wait before allowing")
                     Spacer()
@@ -72,7 +75,7 @@ struct FocusRuleSettings: View {
                         .fixedSize()
                 }
             }
-            SettingsCard(title: "Schedules") {
+            SettingsCard(title: text.schedules) {
                 Text("Choose days, hours, and the rules each schedule applies. An end time before the start time runs overnight.")
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(service.configuration.schedules) { schedule in
@@ -84,7 +87,7 @@ struct FocusRuleSettings: View {
                 }
                 .disabled(service.configuration.rules.isEmpty || service.configuration.schedules.count >= 64)
             }
-            SettingsCard(title: "Browser access") {
+            SettingsCard(title: text.browserAccess) {
                 Text("Accessibility lets Bento read the current website in Safari, Chrome, Arc, Zen, Edge, and Vivaldi. Automation allows tab redirection. When redirection is unavailable, Focus hides the browser on the blocked page.")
                     .font(.caption).foregroundStyle(.secondary)
                 if permissions.accessibility {

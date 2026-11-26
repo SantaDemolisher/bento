@@ -136,6 +136,8 @@ struct FocusConfiguration: Codable, Equatable {
     var tracksWebsites = false
     var showsAgenda = false
     var eyeBreakMinutes: Int?
+    var eyeBreakSeconds: Int?
+    var strictEyeBreaks: Bool?
 
     static func decode(_ encoded: String?) -> Self {
         guard let encoded, let data = encoded.data(using: .utf8),
@@ -153,6 +155,7 @@ struct FocusConfiguration: Codable, Equatable {
         value.retentionDays = min(365, max(1, value.retentionDays))
         value.focusMinutes = min(180, max(1, value.focusMinutes))
         value.eyeBreakMinutes = value.eyeBreakMinutes.map { min(60, max(5, $0)) }
+        value.eyeBreakSeconds = value.eyeBreakSeconds.map { min(120, max(10, $0)) }
         value.intention = String(value.intention.prefix(180))
         return value
     }
@@ -173,14 +176,13 @@ struct FocusConfiguration: Codable, Equatable {
         return rules.filter { $0.enabled && ((session && blocksDuringSessions) || scheduled.contains($0.id)) }
     }
 
-    /// Hosts mode addresses only the exact configured website names. Skip
-    /// family rules that overlap a protected school or work hostname.
+    /// A protected site may depend on its parent domain for sign-in or redirects.
     var hardDomains: [String] {
         Set(rules.filter { rule in
             rule.enabled && rule.kind == .website && !isAllowed(rule.target)
-                && !(rule.includesSubdomains && allowedDomains.contains {
+                && !allowedDomains.contains {
                     FocusDomain.matches($0, domain: rule.target, includeSubdomains: true)
-                })
+                }
         }.map(\.target)).sorted()
     }
 }

@@ -19,7 +19,9 @@ final class FocusService: ObservableObject {
     static let shared = FocusService()
     static func syncAvailability() { shared.sync() }
     static func stopIfLoaded() {
-        if AppFeature.focus.isAvailable { shared.stop() }
+        guard AppFeature.focus.isAvailable else { return }
+        shared.stop()
+        shared.shortcuts.finishBeforeTermination()
     }
 
     @Published private(set) var configuration = FocusConfiguration()
@@ -53,6 +55,8 @@ final class FocusService: ObservableObject {
     private var history: FocusHistory?
     private var ledger = FocusUsageLedger()
     private var eyeBreak = FocusEyeBreakClock()
+    private var eyeBreakPanel: FocusEyeBreakPanel?
+    private var eyeBreakEnd: Task<Void, Never>?
     private var capture: Capture?
     private var runningFocus = false
     private var appliesSessionRules = false
@@ -93,17 +97,21 @@ final class FocusService: ObservableObject {
     func sync() {
         guard AppFeature.focus.isAvailable else { stop(); return }
         let config = FocusConfiguration.decode(UserDefaults.standard.string(forKey: DefaultsKey.focusConfiguration))
-        if !running {
+        let starting = !running
+        if starting {
             running = true
             installLifecycle()
         }
+        let updateAgenda = starting || configuration.showsAgenda != config.showsAgenda
         if config != configuration {
             let previous = configuration
             configuration = config
             if previous.schedules != config.schedules { nextScheduleBoundary = nil }
             if previous.retentionDays != config.retentionDays { pruneHistory() }
-            if previous.showsAgenda != config.showsAgenda { agenda.sync(enabled: config.showsAgenda) }
-            if previous.eyeBreakMinutes != config.eyeBreakMinutes { eyeBreak = FocusEyeBreakClock() }
+            if previous.eyeBreakMinutes != config.eyeBreakMinutes {
+                dismissEyeBreak()
+                eyeBreak = FocusEyeBreakClock()
+            }
             if previous.tracksApps != config.tracksApps || previous.tracksWebsites != config.tracksWebsites
                 || previous.eyeBreakMinutes != config.eyeBreakMinutes {
                 if !config.tracksApps { updateVisit(.app, target: nil, at: Date()) }
@@ -115,6 +123,7 @@ final class FocusService: ObservableObject {
                 }
             }
         }
+        if updateAgenda { agenda.sync(enabled: config.showsAgenda) }
         reevaluate()
     }
 
@@ -199,6 +208,7 @@ final class FocusService: ObservableObject {
         finishDND()
         agenda.sync(enabled: false)
         dismissInterruption()
+        dismissEyeBreak()
         stopObserving(at: accountingTime())
         lifecycle.removeAll()
         boundary?.cancel(); boundary = nil
@@ -228,15 +238,13 @@ final class FocusService: ObservableObject {
         }
         timer.$session.removeDuplicates().receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.timerDidChange($0) }.store(in: &lifecycle)
-        if UserDefaults.standard.bool(forKey: DefaultsKey.focusRequestsHelper) {
-            let hard = FocusHardBlockClient.shared
-            hard.$endsAt.compactMap { $0 }.receive(on: DispatchQueue.main)
-                .sink { [weak self] end in
-                    guard let self, self.running, !self.timer.session.isFocusOwned else { return }
-                    _ = self.timer.startFocus(pomodoro: false, minutes: 1, lockedSeconds: end.timeIntervalSinceNow)
-                }.store(in: &lifecycle)
-            hard.refresh()
-        }
+        let hard = FocusHardBlockClient.shared
+        hard.$endsAt.compactMap { $0 }.receive(on: DispatchQueue.main)
+            .sink { [weak self] end in
+                guard let self, self.running else { return }
+                _ = self.timer.startFocus(pomodoro: false, minutes: 1, lockedSeconds: end.timeIntervalSinceNow)
+            }.store(in: &lifecycle)
+        if UserDefaults.standard.bool(forKey: DefaultsKey.focusRequestsHelper) { hard.refresh() }
     }
 
     private func timerDidChange(_ session: NotchTimerSession) {
@@ -363,6 +371,7 @@ final class FocusService: ObservableObject {
         inactive = value
         if value {
             dismissInterruption()
+            dismissEyeBreak()
             let lastActive = accountingTime()
             eyeBreak.pause(at: lastActive)
             flushVisits(at: lastActive)
@@ -380,20 +389,18 @@ final class FocusService: ObservableObject {
     }
 
     private func foregroundDidChange(_ front: NSRunningApplication?, countOpen: Bool) {
+        guard front?.processIdentifier == NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
+        let now = Date()
         guard let front, let bundleID = front.bundleIdentifier,
-              bundleID != Bundle.main.bundleIdentifier, front.activationPolicy == .regular,
-              front.processIdentifier == NSWorkspace.shared.frontmostApplication?.processIdentifier else {
-            if front?.bundleIdentifier == Bundle.main.bundleIdentifier {
-                updateVisit(.app, target: nil, at: Date())
-                updateVisit(.website, target: nil, at: Date())
-                app = nil; browserURL = nil
-                browser.stop()
-            }
+              bundleID != Bundle.main.bundleIdentifier, front.activationPolicy == .regular else {
+            updateVisit(.app, target: nil, at: now)
+            updateVisit(.website, target: nil, at: now)
+            app = nil; browserURL = nil
+            browser.stop()
             return
         }
         let didChange = app?.processIdentifier != front.processIdentifier
         app = front
-        let now = Date()
         if didChange {
             browserURL = nil
             updateVisit(.website, target: nil, at: now)
@@ -403,6 +410,9 @@ final class FocusService: ObservableObject {
         }
         let wantsBrowser = configuration.tracksWebsites || activeRules.contains { $0.kind == .website }
         if wantsBrowser { browser.watch(front) } else { browser.stop() }
+        if configuration.tracksWebsites, let browserURL, let host = FocusDomain.normalize(browserURL.absoluteString) {
+            updateVisit(.website, target: host, name: host, at: now)
+        }
         enforce(for: front, url: browserURL)
     }
 
@@ -498,7 +508,7 @@ final class FocusService: ObservableObject {
             let remaining = Double(limit) * 60 - todaySeconds(bundleID: id, at: now)
             if remaining > 0 { delays.append(remaining + 0.05) }
         }
-        if let minutes = configuration.eyeBreakMinutes, !inactive, !idle {
+        if let minutes = configuration.eyeBreakMinutes, eyeBreakPanel == nil, !inactive, !idle {
             delays.append(Double(minutes * 60) - eyeBreak.elapsed(at: accountingTime()))
         }
         guard let delay = delays.min() else { return }
@@ -525,17 +535,47 @@ final class FocusService: ObservableObject {
     }
 
     private func updateEyeBreak(at now: Date) {
-        guard let minutes = configuration.eyeBreakMinutes, !inactive, !idle else { return }
+        guard let minutes = configuration.eyeBreakMinutes, eyeBreakPanel == nil, !inactive, !idle else { return }
         eyeBreak.resume(at: now)
         guard eyeBreak.elapsed(at: accountingTime()) >= Double(minutes * 60) else { return }
+        eyeBreak = FocusEyeBreakClock()
+        let seconds = configuration.eyeBreakSeconds ?? 20
+        let end = ContinuousClock.now + .seconds(seconds)
+        let panel = FocusEyeBreakPanel(end: end, seconds: seconds, strict: configuration.strictEyeBreaks == true,
+                                      skip: { [weak self] in self?.finishEyeBreak(snoozed: false) },
+                                      snooze: { [weak self] in self?.finishEyeBreak(snoozed: true) })
+        if let panel {
+            eyeBreakPanel = panel
+            eyeBreakEnd = Task { @MainActor [weak self] in
+                do { try await ContinuousClock().sleep(until: end) }
+                catch { return }
+                self?.finishEyeBreak(snoozed: false)
+            }
+            return
+        }
         let title = "Rest your eyes"
-        let detail = "Look 20 feet away for 20 seconds."
+        let detail = "Look 20 feet away for \(seconds) seconds."
         if !NotchSupport.isEnabled()
             || !NotchService.shared.show(NotchNotice(event: .timer, title: title, detail: detail, symbol: "eye")) {
             Notifier.post(title: title, body: detail)
         }
-        eyeBreak = FocusEyeBreakClock()
         eyeBreak.resume(at: now)
+    }
+
+    private func dismissEyeBreak() {
+        eyeBreakEnd?.cancel()
+        eyeBreakEnd = nil
+        eyeBreakPanel?.close()
+        eyeBreakPanel = nil
+    }
+
+    private func finishEyeBreak(snoozed: Bool) {
+        dismissEyeBreak()
+        if snoozed, let minutes = configuration.eyeBreakMinutes {
+            eyeBreak.snooze(for: 5 * 60, interval: Double(minutes * 60))
+        }
+        updateEyeBreak(at: Date())
+        scheduleBoundary()
     }
 
     private func scheduleIdleCheck() {
@@ -544,6 +584,7 @@ final class FocusService: ObservableObject {
         let elapsed = inputIdleTime
         if elapsed >= idleThreshold {
             idle = true
+            dismissEyeBreak()
             let lastActive = accountingTime()
             eyeBreak.pause(at: lastActive)
             flushVisits(at: lastActive)
@@ -554,13 +595,25 @@ final class FocusService: ObservableObject {
                     [weak self] _ in self?.becameActive()
                 }
             }
-            // A foreground activation can also wake the ledger.
+            // Global keyboard events require Accessibility. Check the input
+            // age while idle so typing in the same app can resume accounting.
+            scheduleIdlePoll()
             scheduleBoundary()
             return
         }
         let work = DispatchWorkItem { [weak self] in self?.scheduleIdleCheck() }
         idleCheck = work
         DispatchQueue.main.asyncAfter(deadline: .now() + idleThreshold - elapsed + 0.1, execute: work)
+    }
+
+    private func scheduleIdlePoll() {
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.idle, !self.inactive else { return }
+            if self.inputIdleTime < self.idleThreshold { self.becameActive() }
+            else { self.scheduleIdlePoll() }
+        }
+        idleCheck = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
     }
 
     private func becameActive() {

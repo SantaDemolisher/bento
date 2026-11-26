@@ -129,4 +129,9 @@ struct FocusEyeBreakClock {
         accumulated = elapsed(at: now)
         activeSince = nil
     }
+
+    mutating func snooze(for seconds: TimeInterval, interval: TimeInterval) {
+        accumulated = max(0, interval - seconds)
+        activeSince = nil
+    }
 }

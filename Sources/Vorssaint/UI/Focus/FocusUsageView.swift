@@ -5,15 +5,18 @@ import SwiftUI
 
 struct FocusUsageView: View {
     @ObservedObject var service: FocusService
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @State var kind: FocusUsageKind = .app
     @State var weekly = false
     @State private var clear = false
     @State private var dayOffset = 0
 
+    private var text: FocusSettingsStrings { .localized(l10n.language) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SettingsCard(title: "Screen time") {
+            SettingsCard(title: text.screenTime) {
                 HStack {
                     Picker("Report", selection: $weekly) {
                         Text("Day").tag(false)
@@ -43,7 +46,7 @@ struct FocusUsageView: View {
                     report(at: context.date)
                 }
             }
-            SettingsCard(title: "Recording & retention") {
+            SettingsCard(title: text.retention) {
                 Toggle("Record app usage", isOn: service.binding(\.tracksApps))
                 Toggle("Record website usage", isOn: service.binding(\.tracksWebsites))
                 if service.configuration.tracksWebsites && !permissions.accessibility {
@@ -175,10 +178,13 @@ struct FocusUsageView: View {
 
 private struct FocusAppLimits: View {
     @ObservedObject var service: FocusService
+    @ObservedObject private var l10n = L10n.shared
     @State private var message: String?
 
+    private var text: FocusSettingsStrings { .localized(l10n.language) }
+
     var body: some View {
-        SettingsCard(title: "Daily app limits") {
+        SettingsCard(title: text.appLimits) {
             Text(service.configuration.tracksApps
                  ? "After an app reaches its limit, Focus offers a mindful pause before more access."
                  : "Turn on app usage recording to enforce limits.")

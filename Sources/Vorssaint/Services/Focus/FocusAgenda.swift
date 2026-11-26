@@ -68,6 +68,7 @@ final class FocusAgenda: ObservableObject {
 }
 
 final class FocusShortcuts {
+    private let pending = DispatchGroup()
     private let queue: OperationQueue = {
         let queue = OperationQueue()
         queue.name = "Bento Focus Shortcuts"
@@ -79,7 +80,9 @@ final class FocusShortcuts {
     func run(_ name: String, failure: @escaping () -> Void) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        queue.addOperation {
+        pending.enter()
+        queue.addOperation { [pending] in
+            defer { pending.leave() }
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
             // The name is literal and may start with a dash.
@@ -100,5 +103,11 @@ final class FocusShortcuts {
                 DispatchQueue.main.async { failure() }
             }
         }
+    }
+
+    func finishBeforeTermination() {
+        // Give the queued end shortcut a chance to restore Do Not Disturb
+        // without holding up quit indefinitely if Shortcuts is unresponsive.
+        _ = pending.wait(timeout: .now() + 5)
     }
 }

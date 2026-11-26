@@ -5,12 +5,15 @@ import SwiftUI
 
 struct FocusHardBlockSettings: View {
     @ObservedObject var service: FocusService
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var hard = FocusHardBlockClient.shared
     @ObservedObject private var timer = NotchTimerService.shared
     @State private var confirm = false
 
+    private var text: FocusSettingsStrings { .localized(l10n.language) }
+
     var body: some View {
-        SettingsCard(title: "Hard lock") {
+        SettingsCard(title: text.hardLock) {
             Text("Block selected hostnames system-wide until time expires, even after quitting Bento. This uses the system helper and covers exact hostnames.")
                 .font(.caption).foregroundStyle(.secondary)
             if let endsAt = hard.endsAt {
