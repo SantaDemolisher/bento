@@ -14,11 +14,13 @@ struct BluetoothSection: View {
     @AppStorage(DefaultsKey.bluetoothSleepEnabled) private var bluetoothSleep = false
     @State private var batteries: [PeripheralBatteryDevice]
     @State private var editingDevice: BluetoothPanelDevice?
+    @State private var showAllDevices = false
 
     let collapsible: Bool
 
     init(collapsible: Bool = true, settingsMode: Bool = false, bluetooth: BluetoothPanelService = .shared,
-         interactive: Bool = true, batteries: [PeripheralBatteryDevice]? = nil) {
+         interactive: Bool = true, batteries: [PeripheralBatteryDevice]? = nil, showAllDevices: Bool = false) {
+        _showAllDevices = State(initialValue: showAllDevices)
         self.collapsible = collapsible
         self.settingsMode = settingsMode
         self.bluetooth = bluetooth
@@ -119,7 +121,29 @@ struct BluetoothSection: View {
                 Text(bluetooth.loaded ? "No paired devices found" : "Reading paired devices…")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
-            ForEach(bluetooth.devices) { device in deviceRow(device) }
+            // Bento: livefix — connected, then recent, the rest folded.
+            let pinned = Set([bluetooth.busyDevice, editingDevice?.id].compactMap { $0 })
+            let folded = BluetoothDeviceListPolicy.visible(bluetooth.devices, showAll: false, pinned: pinned)
+            let list = showAllDevices
+                ? BluetoothDeviceListPolicy.visible(bluetooth.devices, showAll: true)
+                : folded
+            ForEach(list.devices) { device in deviceRow(device) }
+            if folded.hiddenCount > 0 {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { showAllDevices.toggle() }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(showAllDevices ? "Show fewer" : "Show all \(bluetooth.devices.count) devices")
+                        Image(systemName: showAllDevices ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 8.5, weight: .semibold))
+                    }
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 2)
+            }
         }
         .panelCard()
     }
