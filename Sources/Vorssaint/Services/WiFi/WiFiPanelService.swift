@@ -294,8 +294,10 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
         return interface
     }
 
+    /// Bento: final — newer macOS can report a When-In-Use grant (raw 4)
+    /// for the same Location switch; both let CoreWLAN name the network.
     private static func isAuthorized(_ status: CLAuthorizationStatus) -> Bool {
-        status == .authorizedAlways
+        status == .authorizedAlways || status.rawValue == 4
     }
 
     private static func readLink(names: Bool) -> WiFiLink {
@@ -390,7 +392,7 @@ enum WiFiScanStatus {
 
 #if VORSSAINT_DEVELOPMENT
 extension WiFiPanelService {
-    static func snapshot(authorized: Bool, addresses: [String]? = nil) -> WiFiPanelService {
+    static func snapshot(authorized: Bool, addresses: [String]? = nil, extraNetworks: Int = 0) -> WiFiPanelService {
         let service = WiFiPanelService()
         service.authorization = authorized ? .authorizedAlways : .denied
         service.link = WiFiLink(interface: "en0", powered: true,
@@ -409,6 +411,15 @@ extension WiFiPanelService {
                 WiFiNearbyNetwork(id: "guest", name: "Studio Guest", rssi: -63, security: .open),
                 WiFiNearbyNetwork(id: "office", name: "Office Wi-Fi", rssi: -76, security: .system),
             ]
+            let names = ["Linksys-2G", "NETGEAR47", "xfinitywifi", "Verizon_8KQ", "TP-Link_5G", "Pixel Hotspot",
+                         "DIRECT-HP Printer", "Cafe Luna", "ATT9xH2", "Mitra-5G-Ext", "Ring Setup", "Fios-ZK3",
+                         "Spectrum-77", "HOME-4C1A", "Optimum WiFi", "Neighbor 5G", "eero", "Library Guest",
+                         "Tesla Model Y", "iPhone (2)", "Starbucks WiFi", "Google Nest", "Roku-5F"]
+            service.networks += names.prefix(extraNetworks).enumerated().map { index, name in
+                WiFiNearbyNetwork(id: "extra\(index)", name: name, rssi: -66 - index * 2,
+                                  security: index % 4 == 2 ? .open : .personal)
+            }
+            service.networks.sort { $0.rssi > $1.rssi }
         }
         return service
     }

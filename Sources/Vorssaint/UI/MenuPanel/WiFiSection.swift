@@ -14,6 +14,7 @@ struct WiFiSection: View {
     @State private var showDiagnostics: Bool
     @State private var networkToJoin: WiFiNearbyNetwork?
     @State private var password = ""
+    @State private var showAllNetworks = false
 
     let collapsible: Bool
 
@@ -57,15 +58,19 @@ struct WiFiSection: View {
     }
 
     private var connectionCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let state = WiFiSignalSupport.state(powered: wifi.link?.powered ?? false, rssi: wifi.link?.signal?.rssi)
+        let symbol = WiFiSignalSupport.symbol(for: state)
+        let connected = wifi.link?.powered == true && wifi.link?.signal != nil
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Image(systemName: wifi.link?.powered == false ? "wifi.slash" : "wifi")
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(wifi.link?.powered == true ? Color.accentColor : .secondary)
-                    .frame(width: 30, height: 30)
-                VStack(alignment: .leading, spacing: 3) {
+                // Bento: final — the hero chip fills with the area's blue
+                // while joined, its arcs showing the signal.
+                PanelIconChip(symbol: symbol.name, tint: PanelSectionID.wifi.accent, size: 34,
+                              filled: connected, variableValue: symbol.value)
+                VStack(alignment: .leading, spacing: 2) {
                     Text(connectionTitle).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                    Text(connectionDetail).font(.system(size: 11)).foregroundStyle(.secondary)
+                        .contentTransition(.opacity)
+                    Text(connectionDetail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 if wifi.changing { ProgressView().controlSize(.small) }
@@ -73,13 +78,14 @@ struct WiFiSection: View {
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .labelsHidden()
+                    .tint(PanelSectionID.wifi.accent)
                     .disabled(wifi.link?.interface == nil || wifi.changing || wifi.scanning)
             }
             if let error = wifi.actionError {
                 Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
             }
         }
-        .panelCard()
+        .panelHeroCard(tint: PanelSectionID.wifi.accent, active: connected)
     }
 
     private var connectionTitle: String {
@@ -93,6 +99,12 @@ struct WiFiSection: View {
 
     private var connectionDetail: String {
         guard let link = wifi.link else { return "Reading the wireless interface" }
+        // Bento: final — what the link is like, not its hardware address.
+        if link.ssid != nil, let signal = link.signal {
+            let quality = WiFiSignalSupport.quality(bars: WiFiSignalSupport.bars(rssi: signal.rssi))
+            let band = link.channel?.components(separatedBy: " · ").last
+            return [quality + " signal", band, link.rate.map { "\($0) Mbps" }].compactMap { $0 }.joined(separator: " · ")
+        }
         if let bssid = link.bssid { return bssid }
         if !link.powered { return link.interface == nil ? "No wireless interface found" : "Wireless radio disabled" }
         if link.signal == nil { return link.addresses.isEmpty ? "No active link detected" : "Network has an IP address" }
@@ -103,7 +115,7 @@ struct WiFiSection: View {
         VStack(alignment: .leading, spacing: 9) {
             if let signal = link.signal {
                 HStack(spacing: 0) {
-                    reading("RSSI", value: "\(signal.rssi)", unit: "dBm", tint: .accentColor)
+                    reading("RSSI", value: "\(signal.rssi)", unit: "dBm", tint: PanelSectionID.wifi.accent)
                     reading("Noise", value: "\(signal.noise)", unit: "dBm", tint: .secondary)
                     reading("SNR", value: "\(signal.snr)", unit: "dB", tint: .green)
                 }
@@ -126,7 +138,7 @@ struct WiFiSection: View {
         let first = 60 - wifi.history.count
         return Chart(Array(wifi.history.enumerated()), id: \.offset) { index, sample in
             LineMark(x: .value("Sample", first + index), y: .value("dBm", sample.rssi), series: .value("Reading", "RSSI"))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(PanelSectionID.wifi.accent)
             LineMark(x: .value("Sample", first + index), y: .value("dBm", sample.noise), series: .value("Reading", "Noise"))
                 .foregroundStyle(Color.secondary.opacity(0.65))
             LineMark(x: .value("Sample", first + index), y: .value("dB", sample.snr), series: .value("Reading", "SNR"))
@@ -190,17 +202,26 @@ struct WiFiSection: View {
         }
     }
 
+    /// Bento: final — the strongest few; the rest fold behind "Show all".
+    private static let nearbyFolded = 7
+
     private var nearbyCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Nearby Networks").font(.system(size: 12, weight: .semibold))
-                Spacer()
-                if wifi.scanning { ProgressView().controlSize(.small) }
+        let networks = wifi.networks
+        let shown = showAllNetworks ? networks : Array(networks.prefix(Self.nearbyFolded))
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                PanelCardCaption(title: "Nearby Networks", tint: PanelSectionID.wifi.accent,
+                                 trailing: networks.isEmpty ? nil : "\(networks.count)")
+                if wifi.scanning { ProgressView().controlSize(.mini) }
                 if wifi.canSeeNames {
-                    Button(action: wifi.scan) { Image(systemName: "arrow.clockwise") }
-                        .accessibilityLabel("Rescan nearby networks")
-                        .help("Rescan nearby networks")
-                        .disabled(wifi.scanning || wifi.changing)
+                    Button(action: wifi.scan) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Rescan nearby networks")
+                    .help("Rescan nearby networks")
+                    .disabled(wifi.scanning || wifi.changing)
                 }
             }
             if !wifi.canSeeNames {
@@ -212,26 +233,57 @@ struct WiFiSection: View {
                 }
             } else if let error = wifi.scanError {
                 Text(error).font(.caption).foregroundStyle(.orange)
-            } else if wifi.networks.isEmpty {
+            } else if networks.isEmpty {
                 Text(wifi.scanning ? "Looking for networks…" : "No nearby networks found")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
-            ForEach(wifi.networks) { network in networkRow(network) }
+            VStack(spacing: 0) {
+                ForEach(shown) { network in networkRow(network) }
+            }
+            .animation(.easeOut(duration: 0.2), value: showAllNetworks)
+            if networks.count > Self.nearbyFolded {
+                Button {
+                    showAllNetworks.toggle()
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(showAllNetworks ? "Show fewer" : "Show all \(networks.count)")
+                        Image(systemName: showAllNetworks ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 8.5, weight: .bold))
+                    }
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(PanelSectionID.wifi.accent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 22)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(showAllNetworks ? "Show fewer networks" : "Show all \(networks.count) networks")
+            }
         }
         .controlSize(.small)
         .panelCard()
     }
 
     private func networkRow(_ network: WiFiNearbyNetwork) -> some View {
-        HStack(spacing: 7) {
-            Image(systemName: network.security == .open ? "wifi" : "lock")
-                .foregroundStyle(.secondary)
-                .frame(width: 15)
+        let bars = WiFiSignalSupport.bars(rssi: network.rssi)
+        let current = network.name == wifi.link?.ssid
+        return HStack(spacing: 8) {
+            Image(systemName: "wifi", variableValue: Double(bars) / 3)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(current ? AnyShapeStyle(PanelSectionID.wifi.accent) : AnyShapeStyle(.secondary))
+                .frame(width: 16)
             Text(network.name).lineLimit(1)
+                .fontWeight(current ? .semibold : .regular)
+            if network.security != .open {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 8))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityLabel("Secured")
+            }
             Spacer(minLength: 5)
-            Text("\(network.rssi) dBm").monospacedDigit().foregroundStyle(.secondary)
-            if network.name == wifi.link?.ssid {
-                Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+            Text("\(network.rssi) dBm").monospacedDigit().foregroundStyle(.tertiary)
+            if current {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(PanelSectionID.wifi.accent)
                     .accessibilityLabel("Connected")
             } else {
                 Button(network.security == .system ? "Settings…" : "Join") {
@@ -251,7 +303,7 @@ struct WiFiSection: View {
             }
         }
         .font(.system(size: 11))
-        .padding(.vertical, 2)
+        .frame(minHeight: 24)
     }
 
     private func requestPassword(for network: WiFiNearbyNetwork) {
