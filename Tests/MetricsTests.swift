@@ -272,6 +272,8 @@ struct MetricsTests {
                 WallpaperThumbnailTests.run(suite)
             }),
             ("emoji", { CommandBarEmojiContract.run(suite) }),
+            // Bento: menubar
+            ("menubar", { MenuBarWorkstreamTests.run(suite) }),
         ]
         var selected = Set<String>()
         var listOnly = false

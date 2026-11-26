@@ -1078,6 +1078,29 @@ enum DefaultsKey {
     /// Registered true: unavailable features vanish from every surface and
     /// hold no resources, without ever touching their own enable keys.
     static func featureAvailable(_ id: String) -> String { "featureAvailable.\(id)" }
+
+    // Bento: menubar
+    static let menuBarManagerEnabled = "menuBarManagerEnabled"
+    static let menuBarRevealOnHover = "menuBarRevealOnHover"
+    static let menuBarRevealOnScroll = "menuBarRevealOnScroll"
+    static let menuBarRevealOnEmptyClick = "menuBarRevealOnEmptyClick"
+    static let menuBarAutoRehideSeconds = "menuBarAutoRehideSeconds"   // Int, 0 = never
+    static let menuBarNotchStrategy = "menuBarNotchStrategy"           // MenuBarNotchStrategy.rawValue
+    static let menuBarShowDividers = "menuBarShowDividers"
+    static let menuBarRevealShortcut = "menuBarRevealShortcut"
+    static let menuBarRevealShortcutEnabled = "menuBarRevealShortcutEnabled"
+    static let menuBarClockEnabled = "menuBarClockEnabled"
+    static let menuBarClockFormat = "menuBarClockFormat"
+    static let menuBarClockShowsWeather = "menuBarClockShowsWeather"
+    static let todayShowsWeekNumbers = "todayShowsWeekNumbers"
+    static let todayISOWeekNumbers = "todayISOWeekNumbers"
+    static let todayWorldClocks = "todayWorldClocks"                   // "Label=Area/City" lines
+    static let todayShowsWeather = "todayShowsWeather"
+    static let weatherUsesCurrentLocation = "weatherUsesCurrentLocation"
+    static let weatherLocation = "weatherLocation"                     // Data: WeatherLocation JSON
+    static let weatherUnit = "weatherUnit"                             // "auto" | "celsius" | "fahrenheit"
+    static let weatherCache = "weatherCache"                           // Data: WeatherSnapshot JSON (machine state)
+    static let panelShowToday = "panelShowToday"
 }
 
 /// Bump `currentFeatureSet` when first-run feature defaults need a quiet marker.
@@ -2148,6 +2171,26 @@ enum Defaults {
         DefaultsKey.windowLayoutShortcutBottomCenterSixth: WindowLayoutAction.clearedShortcutStorageValue,
         DefaultsKey.windowLayoutShortcutBottomRightSixth: WindowLayoutAction.clearedShortcutStorageValue,
         DefaultsKey.windowLayoutShortcutFullScreen: WindowLayoutAction.clearedShortcutStorageValue,
+        // Bento: menubar
+        DefaultsKey.menuBarManagerEnabled: false,
+        DefaultsKey.menuBarRevealOnHover: false,
+        DefaultsKey.menuBarRevealOnScroll: true,
+        DefaultsKey.menuBarRevealOnEmptyClick: true,
+        DefaultsKey.menuBarAutoRehideSeconds: 10,
+        DefaultsKey.menuBarNotchStrategy: "automatic",
+        DefaultsKey.menuBarShowDividers: true,
+        DefaultsKey.menuBarRevealShortcut: GlobalShortcut.menuBarRevealDefault.storageValue,
+        DefaultsKey.menuBarRevealShortcutEnabled: false,
+        DefaultsKey.menuBarClockEnabled: false,
+        DefaultsKey.menuBarClockFormat: "EEE d MMM  H:mm",
+        DefaultsKey.menuBarClockShowsWeather: true,
+        DefaultsKey.todayShowsWeekNumbers: true,
+        DefaultsKey.todayISOWeekNumbers: true,
+        DefaultsKey.todayWorldClocks: "",
+        DefaultsKey.todayShowsWeather: true,
+        DefaultsKey.weatherUsesCurrentLocation: false,
+        DefaultsKey.weatherUnit: "auto",
+        DefaultsKey.panelShowToday: true,
     ]
 
     static func register() {

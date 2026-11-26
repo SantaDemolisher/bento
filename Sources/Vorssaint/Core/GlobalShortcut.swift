@@ -238,6 +238,9 @@ struct GlobalShortcut: Equatable, Hashable {
     // I for island, on the same free control-option-command layer.
     static let notchDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_I),
                                              modifiers: [.control, .option, .command])
+    // Bento: menubar — ⌃⌥⌘B
+    static let menuBarRevealDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_B),
+                                                     modifiers: [.control, .option, .command])
     // L for library (S already belongs to the sound output switcher), on the
     // same free control-option-command layer.
     static let snippetLibraryDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_L),
@@ -744,6 +747,8 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
     case keyboardBrightnessIncrease
     case pointerNextDisplay
     case notch
+    // Bento: menubar
+    case menuBarReveal
 
     var id: String { storageKey }
 
@@ -784,6 +789,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .keyboardBrightnessIncrease: return DefaultsKey.keyboardBrightnessIncreaseShortcut
         case .pointerNextDisplay: return DefaultsKey.pointerDisplayShortcut
         case .notch: return DefaultsKey.notchShortcut
+        case .menuBarReveal: return DefaultsKey.menuBarRevealShortcut // Bento: menubar
         }
     }
 
@@ -824,6 +830,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .keyboardBrightnessIncrease: return .keyboardBrightnessIncreaseDefault
         case .pointerNextDisplay: return .pointerNextDisplayDefault
         case .notch: return .notchDefault
+        case .menuBarReveal: return .menuBarRevealDefault // Bento: menubar
         }
     }
 
@@ -908,6 +915,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
             return FeatureStrings.brightness(L10n.shared.language).keyboardBrightnessIncrease
         case .pointerNextDisplay: return PointerDisplayStrings.localized(L10n.shared.language).title
         case .notch: return FeatureStrings.notch(L10n.shared.language).title
+        case .menuBarReveal: return "Show Hidden Menu Bar Items" // Bento: menubar
         }
     }
 
@@ -973,6 +981,8 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
             return [DefaultsKey.keyboardBrightnessShortcutsEnabled]
         case .pointerNextDisplay: return [DefaultsKey.pointerDisplayEnabled]
         case .notch: return [DefaultsKey.notchEnabled, DefaultsKey.notchShortcutEnabled]
+        // Bento: menubar
+        case .menuBarReveal: return [DefaultsKey.menuBarManagerEnabled, DefaultsKey.menuBarRevealShortcutEnabled]
         }
     }
 
@@ -1007,6 +1017,7 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .keyboardBrightnessDecrease, .keyboardBrightnessIncrease: return .brightness
         case .pointerNextDisplay: return .windowLayout
         case .notch: return .notch
+        case .menuBarReveal: return .menuBarManager // Bento: menubar
         }
     }
 

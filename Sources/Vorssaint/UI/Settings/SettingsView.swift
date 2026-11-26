@@ -610,6 +610,8 @@ struct SettingsView: View {
         case .browserRouting: BrowserRoutingSettings()
         case .recall: RecallSettings()
         case .agentUsage: AgentUsageDashboardSettings()
+        // Bento: menubar
+        case .menuBar: MenuBarSettings()
         case .urlCleaner: URLCleanerSettings()
         case .cleaner: CleanerSettings()
         case .homebrew: HomebrewSettings()

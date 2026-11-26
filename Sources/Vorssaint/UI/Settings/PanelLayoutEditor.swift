@@ -136,6 +136,8 @@ private extension PanelSectionID {
         case .controls: return text.sectionControls
         case .toggles: return text.sectionToggles
         case .wallpaper: return FeatureStrings.wallpaper(L10n.shared.language).panelDescription
+        // Bento: menubar
+        case .today: return FeatureStrings.menuBar(L10n.shared.language).todayPanelDescription
         }
     }
 }

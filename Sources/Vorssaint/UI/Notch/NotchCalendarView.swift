@@ -205,6 +205,7 @@ struct NotchCalendarView: View {
             .font(.system(size: 13, weight: .semibold))
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: .leading)
+            NotchWeatherGlance() // Bento: menubar
             if selectedDay != nil {
                 NotchIconButton(symbol: "calendar.badge.clock", title: text.week) {
                     selectedDay = nil

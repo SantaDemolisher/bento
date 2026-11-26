@@ -639,6 +639,13 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Power/PowerControlIPC.swift
         Sources/Vorssaint/Services/Power/ChargePolicy.swift
         Sources/Vorssaint/Services/Power/CalibrationMachine.swift
+        # Bento: menubar
+        Sources/Vorssaint/Core/MenuBarStrings.swift
+        Sources/Vorssaint/Services/MenuBar/MenuBarLayoutSupport.swift
+        Sources/Vorssaint/Services/MenuBar/MenuBarRevealPolicy.swift
+        Sources/Vorssaint/Services/MenuBar/ClockCalendarSupport.swift
+        Sources/Vorssaint/Services/MenuBar/QuickEventParser.swift
+        Sources/Vorssaint/Services/MenuBar/WeatherSupport.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )

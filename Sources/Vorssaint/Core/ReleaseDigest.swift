@@ -212,6 +212,8 @@ enum WhatsNewInfo {
         "notchMascot",
         "monitorCPU", "monitorGPU", "monitorMemory", "monitorNetwork", "monitorDisk", "monitorPower",
         "connectedDevices", "fanControl",
+        // Bento: menubar
+        "menuBarManager", "menuBarClock",
     ]
 
     /// What to store once the window is done: every feature this version has.

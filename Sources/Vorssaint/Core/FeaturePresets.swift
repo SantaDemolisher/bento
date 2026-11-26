@@ -33,7 +33,9 @@ enum FeaturePreset: String, CaseIterable, Identifiable {
         case .essential:
             return [.mixer, .keepAwake,
                     .monitorCPU, .monitorGPU, .monitorMemory,
-                    .monitorNetwork, .monitorDisk, .monitorPower]
+                    .monitorNetwork, .monitorDisk, .monitorPower,
+                    // Bento: menubar — the Today tab is the hub's front page.
+                    .menuBarClock]
         case .windows:
             return [.switcher, .windowLayout, .dockPreview, .dockClick, .windowMaximizer]
         case .battery:
@@ -164,8 +166,12 @@ extension AppFeature {
              .homeRoutines, .autoClicker, .bluetoothSleep, .keepAwake, .quickLauncher, .quickToggles, .quitApps, .colorPicker,
              .screenOCR, .cleaningMode, .mediaTools, .cleaner, .uninstaller, .homebrew, .screenshot,
              .cameraPreview, .scratchpad, .commandBar, .screenRecorder, .wallpaper, .fanControl,
-             .diskImageInstaller, .killProcess, .portManager, .browserRouting, .recall:
+             .diskImageInstaller, .killProcess, .portManager, .browserRouting, .recall,
+             // Bento: menubar
+             .menuBarClock:
             return .idle
+        case .menuBarManager:
+            return UserDefaults.standard.bool(forKey: DefaultsKey.menuBarManagerEnabled) ? .pointer : .idle
         case .appUpdates:
             // The list is on demand; only a background schedule keeps a timer.
             return AppUpdatesSupport.CheckFrequency.sanitized(

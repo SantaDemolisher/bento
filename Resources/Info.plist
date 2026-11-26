@@ -111,13 +111,13 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Bento uses Bluetooth to show paired devices and battery levels, and to connect or disconnect devices when you ask.</string>
 	<key>NSLocationUsageDescription</key>
-	<string>Bento uses Location access to show the current Wi-Fi network name and nearby networks. Bento does not track or store your location.</string>
+	<string>Bento uses Location access to show the current Wi-Fi network name and nearby networks, and, if you allow it, an approximate location rounded to about a kilometre for the weather forecast from Open-Meteo. Bento does not track or store your location.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Bento uses Location access to show the current Wi-Fi network name and nearby networks. Bento does not track or store your location.</string>
+	<string>Bento uses Location access to show the current Wi-Fi network name and nearby networks, and, if you allow it, an approximate location rounded to about a kilometre for the weather forecast from Open-Meteo. Bento does not track or store your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Bento uses the microphone when you measure input level or include your voice in a screen recording. The input meter does not store audio.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Show your upcoming appointments in the notch. Calendar events stay on this Mac.</string>
+	<string>Show your upcoming appointments in the notch and the Today panel, and add the events you type there. Calendar events stay on this Mac.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Bento connects to your Philips Hue bridge to read and control your lights.</string>
 	<key>NSCameraUsageDescription</key>

@@ -12,6 +12,8 @@ protocol PanelOrderItem: RawRepresentable, CaseIterable, Hashable where RawValue
 enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
     case keepAwake, focus, brightness, mixer, wifi, bluetooth, system, network, disk, power, fanControl, utilities, controls,
          toggles, wallpaper, home
+    // Bento: menubar
+    case today
 
     var id: String { rawValue }
 
@@ -34,6 +36,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .controls: return s.quickControlsSection
         case .toggles: return FeatureStrings.quickToggles(L10n.shared.language).pageTitle
         case .wallpaper: return FeatureStrings.wallpaper(L10n.shared.language).pageTitle
+        // Bento: menubar
+        case .today: return FeatureStrings.menuBar(L10n.shared.language).todayTitle
         }
     }
 
@@ -55,6 +59,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .controls: return "switch.2"
         case .toggles: return "togglepower"
         case .wallpaper: return "photo.on.rectangle"
+        // Bento: menubar
+        case .today: return "calendar"
         }
     }
 
@@ -79,6 +85,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .controls: return DefaultsKey.panelShowControls
         case .toggles: return DefaultsKey.panelShowToggles
         case .wallpaper: return DefaultsKey.panelShowWallpaper
+        // Bento: menubar
+        case .today: return DefaultsKey.panelShowToday
         }
     }
 
@@ -114,6 +122,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
                                 .middleClick, .textSnippets, .superKey, .radialMenu, .mouseClickDebounce, .notch]
         case .toggles: return [.quickToggles, .micMute, .quitApps]
         case .wallpaper: return [.wallpaper]
+        // Bento: menubar
+        case .today: return [.menuBarClock]
         }
     }
 
@@ -137,20 +147,46 @@ enum PanelLayout {
         var seen = Set<PanelSectionID>()
         var result: [PanelSectionID] = []
         for id in saved where seen.insert(id).inserted { result.append(id) }
-        for id in PanelSectionID.allCases where seen.insert(id).inserted {
-            if id == .disk, let networkIndex = result.firstIndex(of: .network) {
-                result.insert(id, at: networkIndex + 1)
-            } else if id == .controls, let utilitiesIndex = result.firstIndex(of: .utilities) {
-                result.insert(id, at: utilitiesIndex + 1)
-            } else if id == .brightness, let keepAwakeIndex = result.firstIndex(of: .keepAwake) {
-                // New in 3.1.13: saved orders predate it, so it slots in at
-                // its canonical place instead of the end.
-                result.insert(id, at: keepAwakeIndex + 1)
-            } else {
-                result.append(id)
-            }
+        // Bento: menubar — a section missing from the saved order (new in a
+        // later build or merged from another workstream) slots in after its
+        // nearest canonical predecessor instead of at the end.
+        for id in canonicalSections where seen.insert(id).inserted {
+            result.insert(id, at: insertionIndex(for: id, in: result))
         }
         return result
+    }
+
+    // Bento: menubar — canonical tab order for a fresh install, as raw
+    // values (see docs/PANEL.md). Raw strings, not cases, so this list can
+    // name tabs whose workstream has not merged yet; unknown ones are skipped
+    // and any case not listed here follows in declaration order.
+    static let canonicalOrder: [String] = [
+        "today", "focus", "keepAwake", "mixer", "wifi", "bluetooth", "power", "brightness",
+        "home", "system", "network", "disk", "fanControl", "utilities", "controls", "toggles",
+        "wallpaper",
+    ]
+
+    static var canonicalSections: [PanelSectionID] {
+        let listed = canonicalOrder.compactMap(PanelSectionID.init(rawValue:))
+        return listed + PanelSectionID.allCases.filter { !listed.contains($0) }
+    }
+
+    /// Where a section missing from `order` belongs: right after the closest
+    /// section that precedes it canonically and is already present, or first
+    /// when none does.
+    static func insertionIndex(for id: PanelSectionID, in order: [PanelSectionID]) -> Int {
+        let canonical = canonicalSections
+        guard let position = canonical.firstIndex(of: id) else { return order.count }
+        for predecessor in canonical[..<position].reversed() {
+            if let index = order.firstIndex(of: predecessor) { return index + 1 }
+        }
+        return 0
+    }
+
+    /// Bento: menubar — tabs per strip row: one row up to 10, then rows
+    /// split evenly (17 tabs → 9 + 8) so no icon gets narrower than ~30 pt.
+    static func tabsPerRow(_ count: Int) -> Int {
+        PanelTabStripSupport.tabsPerRow(count)
     }
 
     static func setOrder(_ ids: [PanelSectionID]) {

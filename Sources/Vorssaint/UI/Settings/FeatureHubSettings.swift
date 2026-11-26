@@ -1229,6 +1229,9 @@ extension AppFeature {
         case .monitorPower: return s.powerSection
         case .connectedDevices: return FeatureStrings.connectedDevices(language).title
         case .fanControl: return FeatureStrings.fanControl(language).title
+        // Bento: menubar
+        case .menuBarManager: return FeatureStrings.menuBar(language).managerTitle
+        case .menuBarClock: return FeatureStrings.menuBar(language).clockTitle
         }
     }
 
@@ -1332,6 +1335,9 @@ extension AppFeature {
         case .monitorPower: return hub.descMonitorPower
         case .connectedDevices: return FeatureStrings.connectedDevices(L10n.shared.language).hubDescription
         case .fanControl: return FeatureStrings.fanControl(L10n.shared.language).hubDescription
+        // Bento: menubar
+        case .menuBarManager: return FeatureStrings.menuBar(L10n.shared.language).managerHubDescription
+        case .menuBarClock: return FeatureStrings.menuBar(L10n.shared.language).clockHubDescription
         }
     }
 }

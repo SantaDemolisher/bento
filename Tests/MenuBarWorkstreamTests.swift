@@ -1,0 +1,347 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bento contributors
+
+import Foundation
+
+/// ws/menubar: menu bar layout parsing, the reveal state machine, notch
+/// overflow, clock and calendar rules, quick event parsing and weather.
+enum MenuBarWorkstreamTests {
+    static func run(_ suite: TestSuite) {
+        layout(suite)
+        reveal(suite)
+        clock(suite)
+        quickEvents(suite)
+        weather(suite)
+    }
+
+    // MARK: Layout
+
+    static func layout(_ suite: TestSuite) {
+        let parsed = MenuBarLayoutSupport.parseKey("status:com.foo.app::Item-0")
+        suite.expect(parsed?.owner == "com.foo.app" && parsed?.itemName == "Item-0" && parsed?.isModule == false,
+                     "status keys split into owner and item")
+        suite.expect(MenuBarLayoutSupport.parseKey("module:WiFi")?.isModule == true, "module keys parse")
+        suite.expect(MenuBarLayoutSupport.parseKey("status:nope") == nil, "keys without :: are rejected")
+        suite.expect(MenuBarLayoutSupport.parseKey("other:x") == nil, "unknown prefixes are rejected")
+        suite.expect(MenuBarLayoutSupport.parseKey("status:com.discord::699e-ab::x")?.itemName == "699e-ab::x",
+                     "only the first :: splits")
+
+        let raw: [String: Any] = [
+            "module:Clock": 0, "module:WiFi": "253", "status:com.a::Item-0": 120.5,
+            "status:com.b::Item-0": NSNumber(value: 300), "status:bad": 4, "module:Sound": "x",
+        ]
+        let entries = MenuBarLayoutSupport.entries(fromAgentPositions: raw)
+        suite.expect(entries.map(\.key) == ["module:Clock", "status:com.a::Item-0", "module:WiFi", "status:com.b::Item-0"],
+                     "entries sort rightmost first and drop junk: \(entries.map(\.key))")
+        let live = MenuBarLayoutSupport.live(entries, runningOwners: ["com.a"])
+        suite.expect(live.map(\.key) == ["module:Clock", "status:com.a::Item-0", "module:WiFi"],
+                     "items of apps that are not running are dropped; modules stay")
+
+        let legacy = MenuBarLayoutSupport.legacyEntries(owner: "com.x", domain: [
+            "NSStatusItem Preferred Position Item-0": 455, "NSStatusItem Visible Item-0": true, "Other": 1,
+        ])
+        suite.expect(legacy.count == 1 && legacy[0].key == "status:com.x::Item-0" && legacy[0].position == 455,
+                     "legacy per-app positions read")
+
+        suite.expect(MenuBarLayoutSupport.section(of: 50, hiddenDivider: 100, alwaysHiddenDivider: 200) == .visible,
+                     "right of the divider is visible")
+        suite.expect(MenuBarLayoutSupport.section(of: 150, hiddenDivider: 100, alwaysHiddenDivider: 200) == .hidden,
+                     "between dividers is hidden")
+        suite.expect(MenuBarLayoutSupport.section(of: 250, hiddenDivider: 100, alwaysHiddenDivider: 200) == .alwaysHidden,
+                     "past the second divider is always hidden")
+        suite.expect(MenuBarLayoutSupport.section(of: 250, hiddenDivider: nil, alwaysHiddenDivider: nil) == .visible,
+                     "without dividers everything is visible")
+
+        // Notch: 663.5 pt to the right of the camera housing on a 14" MacBook Pro.
+        let row = (0..<25).map { index in
+            MenuBarLayoutSupport.Entry(key: "k\(index)", owner: "o\(index)", itemName: "Item-0",
+                                       isSystemModule: false, position: Double(index * 30))
+        }
+        let overflow = MenuBarLayoutSupport.overflowing(row, availableWidth: 663.5)
+        suite.expect(overflow.first?.key == "k22", "the first item past 663.5 pt overflows: \(overflow.first?.key ?? "none")")
+        suite.expect(overflow.count == 3, "everything left of it overflows too")
+        suite.expect(MenuBarLayoutSupport.overflowing(row, availableWidth: 0).isEmpty, "no notch, no overflow")
+        suite.expect(MenuBarLayoutSupport.estimatedWidths([row[0], row[1]]) == [30, 30], "widths come from gaps")
+
+        let moved = MenuBarLayoutSupport.moving("k0", nextTo: "k2", leftOfAnchor: true, in: Array(row.prefix(4)))
+        let order = moved.sorted { $0.value < $1.value }.map(\.key)
+        suite.expect(order == ["k1", "k2", "k0", "k3"], "moving left of an anchor reorders: \(order)")
+        let planned = MenuBarLayoutSupport.plannedPositions(orderedKeys: ["a", "b", "a"], widths: ["a": 20], start: 5, gap: 2)
+        suite.expect(planned == ["a": 5, "b": 27], "planning packs items and ignores repeats: \(planned)")
+
+        suite.expect(MenuBarItemSpacing.matching(spacing: nil, padding: nil) == .system, "no keys is the default")
+        suite.expect(MenuBarItemSpacing.matching(spacing: 8, padding: 6) == .compact, "a stored pair is recognised")
+        suite.expect(MenuBarItemSpacing.matching(spacing: 7, padding: 6) == nil, "foreign values are not claimed")
+        suite.expect(MenuBarItemSpacing.compact.extraItems(in: 663.5) == 5, "compact fits 5 more beside the notch: \(MenuBarItemSpacing.compact.extraItems(in: 663.5))")
+        suite.expect(MenuBarItemSpacing.system.extraItems(in: 663.5) == 0, "default fits nothing extra")
+        suite.expect(MenuBarLayoutSupport.displayName(forModule: "WiFi") == "Wi-Fi", "module names are friendly")
+        suite.expect(MenuBarLayoutSupport.displayName(forModule: "KeyboardBrightness") == "Keyboard Brightness",
+                     "known modules")
+        suite.expect(MenuBarLayoutSupport.displayName(forModule: "NewThingModule") == "New Thing Module",
+                     "unknown modules split camel case")
+        suite.expect(MenuBarLayoutSupport.displayName(forItemName: "com.apple.menuextra.TimeMachine") == "Time Machine",
+                     "menu extras get names")
+        suite.expect(MenuBarLayoutSupport.matches("wi", names: ["Wi-Fi"]) == 3, "prefix match ranks highest")
+        suite.expect(MenuBarLayoutSupport.matches("drive", names: ["Google Drive"]) == 2, "word start ranks next")
+        suite.expect(MenuBarLayoutSupport.matches("zz", names: ["Wi-Fi"]) == nil, "non-matches are nil")
+        suite.expect(MenuBarLayoutSupport.matches("ZOOM", names: ["us.zoom.xos"]) == 2, "bundle ids match case-insensitively")
+    }
+
+    // MARK: Reveal
+
+    static func reveal(_ suite: TestSuite) {
+        typealias P = MenuBarRevealPolicy
+        suite.expect(P.next(.collapsed, on: .chevronClick) == .revealed, "click reveals")
+        suite.expect(P.next(.revealed, on: .chevronClick) == .collapsed, "click again hides")
+        suite.expect(P.next(.revealedAll, on: .hotkey) == .collapsed, "hotkey from all hides")
+        suite.expect(P.next(.collapsed, on: .chevronOptionClick) == .revealedAll, "option-click shows all")
+        suite.expect(P.next(.revealed, on: .chevronOptionClick) == .revealedAll, "option-click from revealed shows all")
+        suite.expect(P.next(.revealedAll, on: .chevronOptionClick) == .collapsed, "option-click again hides")
+        suite.expect(P.next(.revealedAll, on: .hover) == .revealedAll, "hover never narrows a reveal")
+        suite.expect(P.next(.collapsed, on: .scrollReveal) == .revealed, "scroll reveals")
+        suite.expect(P.next(.revealed, on: .scrollHide) == .collapsed, "scroll back hides")
+        suite.expect(P.next(.collapsed, on: .search) == .revealedAll, "search shows everything")
+        suite.expect(P.next(.revealed, on: .rehide) == .collapsed, "rehide collapses")
+
+        suite.expect(P.dividerLengths(for: .collapsed) == (10_000, 10_000), "collapsed pushes both sections off")
+        suite.expect(P.dividerLengths(for: .revealed) == (14, 10_000), "revealed keeps always-hidden out")
+        suite.expect(P.dividerLengths(for: .revealedAll) == (14, 14), "all shows both")
+
+        let t0 = Date(timeIntervalSinceReferenceDate: 1000)
+        func rehide(_ state: MenuBarRevealState = .revealed, after: TimeInterval?, at: TimeInterval,
+                    inBar: Bool = false, menu: Bool = false, left: TimeInterval? = nil) -> Bool {
+            P.shouldRehide(state: state, revealedAt: t0, now: t0.addingTimeInterval(at), autoRehideAfter: after,
+                           pointerInBar: inBar, menuOpen: menu, pointerLeftBarAt: left.map { t0.addingTimeInterval($0) })
+        }
+        suite.expect(!rehide(after: 10, at: 5), "not before the delay")
+        suite.expect(rehide(after: 10, at: 10), "at the delay")
+        suite.expect(!rehide(after: 10, at: 60, menu: true), "an open menu holds the reveal")
+        suite.expect(!rehide(after: 10, at: 60, inBar: true), "the pointer on the bar holds the reveal")
+        suite.expect(!rehide(after: 10, at: 15, left: 8), "the delay restarts when the pointer leaves the bar")
+        suite.expect(rehide(after: 10, at: 18, left: 8), "and runs out after it")
+        suite.expect(!rehide(after: nil, at: 10_000), "never means never")
+        suite.expect(!rehide(.collapsed, after: 1, at: 100), "nothing to rehide when collapsed")
+
+        suite.expect(P.usesBentoBar(strategy: .automatic, screenHasNotch: true, hiddenWidth: 400, freeWidthRightOfNotch: 200),
+                     "automatic uses the Bento Bar when the notch would swallow items")
+        suite.expect(!P.usesBentoBar(strategy: .automatic, screenHasNotch: true, hiddenWidth: 100, freeWidthRightOfNotch: 200),
+                     "automatic expands inline when it fits")
+        suite.expect(!P.usesBentoBar(strategy: .automatic, screenHasNotch: false, hiddenWidth: 900, freeWidthRightOfNotch: 0),
+                     "displays without a notch expand inline")
+        suite.expect(P.usesBentoBar(strategy: .bentoBar, screenHasNotch: false, hiddenWidth: 0, freeWidthRightOfNotch: 0),
+                     "always means always")
+        suite.expect(MenuBarLayoutProblem.check(chevron: 10, hidden: 20, alwaysHidden: 900, notchFreeWidth: 663) == nil,
+                     "a healthy arrangement")
+        suite.expect(MenuBarLayoutProblem.check(chevron: 30, hidden: 20, alwaysHidden: 900, notchFreeWidth: 0) == .chevronInsideHidden,
+                     "a chevron left of its divider is caught")
+        suite.expect(MenuBarLayoutProblem.check(chevron: 10, hidden: 20, alwaysHidden: 15, notchFreeWidth: 0) == .dividersSwapped,
+                     "swapped dividers are caught")
+        suite.expect(MenuBarLayoutProblem.check(chevron: 700, hidden: 720, alwaysHidden: 900, notchFreeWidth: 663) == .chevronUnderNotch,
+                     "a chevron under the notch is caught")
+        suite.expect(MenuBarLayoutProblem.check(chevron: nil, hidden: nil, alwaysHidden: nil, notchFreeWidth: 663) == nil,
+                     "unknown positions are not a problem")
+        suite.expect(PanelTabStripSupport.tabsPerRow(12) == 6, "12 tabs wrap into two rows of 6")
+        suite.expect(PanelTabStripSupport.tabsPerRow(17) == 9, "17 tabs wrap 9 + 8")
+        suite.expect(PanelTabStripSupport.tabsPerRow(10) == 10 && PanelTabStripSupport.tabsPerRow(0) == 1,
+                     "up to 10 tabs stay on one row")
+        suite.expect(PanelTabStripSupport.tabsPerRow(25) == 9, "25 tabs make three rows")
+        suite.expect(P.sanitizedRehideDelay(7) == 10 && P.sanitizedRehideDelay(0) == 0, "rehide delay sanitizes")
+        suite.expect(P.pointerIsInStatusBand(pointerX: 900, pointerYFromTop: 10, barHeight: 24, appMenusEndX: 600),
+                     "status band hit")
+        suite.expect(!P.pointerIsInStatusBand(pointerX: 300, pointerYFromTop: 10, barHeight: 24, appMenusEndX: 600),
+                     "app menus are not the status band")
+        suite.expect(!P.pointerIsInStatusBand(pointerX: 900, pointerYFromTop: 40, barHeight: 24, appMenusEndX: 600),
+                     "below the bar is not the band")
+    }
+
+    // MARK: Clock and calendar
+
+    static func clock(_ suite: TestSuite) {
+        typealias C = ClockCalendarSupport
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        calendar.firstWeekday = 1
+        calendar.locale = Locale(identifier: "en_US")
+
+        suite.expect(C.sanitizedPattern("  ") == C.defaultPattern, "empty pattern falls back")
+        suite.expect(C.sanitizedPattern(String(repeating: "H", count: 200)).count == C.maxPatternLength, "patterns are bounded")
+        suite.expect(C.showsSeconds("H:mm:ss"), "seconds detected")
+        suite.expect(!C.showsSeconds("'seconds' H:mm"), "quoted literals do not count as seconds")
+        let date = calendar.date(from: DateComponents(year: 2026, month: 11, day: 26, hour: 9, minute: 41, second: 7))!
+        let tick = C.nextTick(after: date, showsSeconds: false, calendar: calendar)
+        suite.expect(calendar.component(.minute, from: tick) == 42 && calendar.component(.second, from: tick) == 0,
+                     "minute clocks tick on the minute")
+        suite.expect(C.nextTick(after: date, showsSeconds: true, calendar: calendar).timeIntervalSince(date) <= 1,
+                     "second clocks tick each second")
+
+        let grid = C.monthGrid(for: date, calendar: calendar)
+        suite.expect(grid.count == 42, "six weeks")
+        suite.expect(calendar.component(.day, from: grid[0]) == 1 && calendar.component(.month, from: grid[0]) == 11,
+                     "November 2026 starts on a Sunday")
+        calendar.firstWeekday = 2
+        let mondayGrid = C.monthGrid(for: date, calendar: calendar)
+        suite.expect(calendar.component(.day, from: mondayGrid[0]) == 26 && calendar.component(.month, from: mondayGrid[0]) == 10,
+                     "Monday-first grids lead with October 26")
+        suite.expect(C.weekdaySymbols(calendar: calendar).first == "M", "symbols follow the first weekday")
+        suite.expect(C.weekNumber(of: date, iso: true, calendar: calendar) == 48, "26 Nov 2026 is ISO week 48")
+        let newYear = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!
+        suite.expect(C.weekNumber(of: newYear, iso: true, calendar: calendar) == 53, "1 Jan 2027 is in ISO week 53 of 2026")
+
+        let clocks = C.decodeWorldClocks("Tokyo=Asia/Tokyo\nEurope/London\nBad=Not/AZone\n")
+        suite.expect(clocks.map(\.label) == ["Tokyo", "London"], "world clocks decode and skip bad zones")
+        suite.expect(C.decodeWorldClocks(C.encodeWorldClocks(clocks)) == clocks, "world clocks round-trip")
+        suite.expect(C.cityName("America/Los_Angeles") == "Los Angeles", "city names")
+        let ny = TimeZone(identifier: "America/New_York")!
+        suite.expect(C.offsetText(of: TimeZone(identifier: "Asia/Kolkata")!, relativeTo: ny, at: date) == "+10:30",
+                     "half-hour offsets")
+        suite.expect(C.offsetText(of: TimeZone(identifier: "America/Los_Angeles")!, relativeTo: ny, at: date) == "−3h",
+                     "negative offsets")
+        suite.expect(C.offsetText(of: ny, relativeTo: ny, at: date) == "same time", "same zone")
+        suite.expect(C.searchTimeZones("tok").first == "Asia/Tokyo", "zone search by city")
+        suite.expect(C.searchTimeZones("los ang").first == "America/Los_Angeles", "zone search with spaces")
+
+        let zoom = C.meetingLink(url: nil, location: "Zoom", notes: "Join: https://us02web.zoom.us/j/123456789?pwd=abc thanks")
+        suite.expect(zoom?.service == .zoom, "zoom links found in notes")
+        suite.expect(zoom?.url.scheme == "zoommtg" && zoom?.url.absoluteString.contains("confno=123456789") == true
+                     && zoom?.url.absoluteString.contains("pwd=abc") == true, "zoom opens the app: \(zoom?.url.absoluteString ?? "")")
+        suite.expect(C.meetingLink(url: "https://meet.google.com/abc-defg-hij", location: nil, notes: nil)?.service == .meet,
+                     "meet links from the URL field")
+        suite.expect(C.meetingLink(url: nil, location: "https://teams.microsoft.com/l/meetup-join/x", notes: nil)?.service == .teams,
+                     "teams links from the location")
+        suite.expect(C.meetingLink(url: "https://example.com", location: "Room 4", notes: "no link") == nil,
+                     "ordinary links are not meetings")
+
+        let now = date
+        suite.expect(C.startsInText(start: now.addingTimeInterval(-60), end: now.addingTimeInterval(600), now: now) == "now",
+                     "ongoing events are now")
+        suite.expect(C.startsInText(start: now.addingTimeInterval(299), end: now.addingTimeInterval(900), now: now) == "in 5 min",
+                     "minutes round up")
+        suite.expect(C.startsInText(start: now.addingTimeInterval(80 * 60), end: now.addingTimeInterval(9000), now: now) == "in 1 h 20 min",
+                     "hours and minutes")
+        suite.expect(C.startsInText(start: now.addingTimeInterval(4 * 3600), end: now.addingTimeInterval(5 * 3600), now: now) == nil,
+                     "far events have no countdown")
+    }
+
+    // MARK: Quick events
+
+    static func quickEvents(_ suite: TestSuite) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        // Thursday 26 Nov 2026, 9:41.
+        let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 26, hour: 9, minute: 41))!
+        func parse(_ text: String) -> QuickEventDraft? { QuickEventParser.parse(text, now: now, calendar: calendar) }
+        func parts(_ date: Date) -> [Int] {
+            let c = calendar.dateComponents([.month, .day, .hour, .minute], from: date)
+            return [c.month!, c.day!, c.hour!, c.minute!]
+        }
+
+        let lunch = parse("Lunch with Sam tomorrow 1pm for 90m @ Cafe Luna")
+        suite.expect(lunch?.title == "Lunch with Sam", "title: \(lunch?.title ?? "nil")")
+        suite.expect(lunch.map { parts($0.start) } == [11, 27, 13, 0], "tomorrow 1pm")
+        suite.expect(lunch.map { $0.end.timeIntervalSince($0.start) } == 5400, "for 90m")
+        suite.expect(lunch?.location == "Cafe Luna", "location after @")
+        suite.expect(lunch?.allDay == false, "timed")
+
+        let range = parse("Design review fri 3-4:30pm")
+        suite.expect(range?.title == "Design review", "range title: \(range?.title ?? "nil")")
+        suite.expect(range.map { parts($0.start) } == [11, 27, 15, 0], "fri is tomorrow here: \(range.map { parts($0.start) } ?? [])")
+        suite.expect(range.map { parts($0.end) } == [11, 27, 16, 30], "range end")
+
+        let allDay = parse("Mom's birthday dec 3")
+        suite.expect(allDay?.allDay == true && allDay.map { parts($0.start) } == [12, 3, 0, 0], "date without time is all day")
+        suite.expect(allDay?.title == "Mom's birthday", "all-day title")
+
+        let next = parse("Standup next monday at 9:30")
+        suite.expect(next.map { parts($0.start) } == [12, 7, 9, 30], "next monday skips this coming one: \(next.map { parts($0.start) } ?? [])")
+        suite.expect(next?.title == "Standup", "standup title")
+
+        let thursday = parse("Gym thursday 6pm")
+        suite.expect(thursday.map { parts($0.start) } == [12, 3, 18, 0], "a weekday named on that day means next week")
+
+        let atThree = parse("Call dentist at 3")
+        suite.expect(atThree.map { parts($0.start) } == [11, 26, 15, 0], "'at 3' means 3 pm today")
+
+        let past = parse("Coffee 8am")
+        suite.expect(past.map { parts($0.start) } == [11, 27, 8, 0], "a time long past today moves to tomorrow")
+
+        let noTime = parse("Think about taxes")
+        suite.expect(noTime.map { parts($0.start) } == [11, 26, 10, 0], "no time means the next full hour")
+
+        let iso = parse("Flight 2026-12-24 07:15")
+        suite.expect(iso.map { parts($0.start) } == [12, 24, 7, 15], "ISO dates with 24 h times")
+
+        let slash = parse("Pay rent 12/1")
+        suite.expect(slash.map { parts($0.start) } == [12, 1, 0, 0] && slash?.allDay == true, "US slash dates")
+        let european = QuickEventParser.parse("Pay rent 1/12", now: now, calendar: calendar, monthFirst: false)
+        suite.expect(european.map { parts($0.start) } == [12, 1, 0, 0], "day-first slash dates")
+
+        let inDays = parse("Renew passport in 3 days all day")
+        suite.expect(inDays?.allDay == true && inDays.map { parts($0.start) } == [11, 29, 0, 0], "in N days")
+
+        let noon = parse("Team lunch today noon")
+        suite.expect(noon.map { parts($0.start) } == [11, 26, 12, 0], "noon")
+
+        suite.expect(parse("   ") == nil, "blank is nothing")
+        suite.expect(parse("tomorrow 3pm") == nil, "no title is nothing")
+        let overnight = parse("Party sat 10pm-1am")
+        suite.expect(overnight.map { parts($0.end) } == [11, 29, 1, 0], "ranges past midnight end the next day")
+    }
+
+    // MARK: Weather
+
+    static func weather(_ suite: TestSuite) {
+        let location = WeatherLocation(name: "Newark", latitude: 40.73571, longitude: -74.17236, timeZone: nil)
+        let url = WeatherSupport.forecastURL(for: location, fahrenheit: true)?.absoluteString ?? ""
+        suite.expect(url.hasPrefix("https://api.open-meteo.com/v1/forecast?"), "forecast host")
+        suite.expect(url.contains("latitude=40.74") && url.contains("longitude=-74.17"), "coordinates are rounded: \(url)")
+        suite.expect(url.contains("temperature_unit=fahrenheit"), "unit is passed")
+        suite.expect(WeatherSupport.geocodingURL(for: "x") == nil, "one letter does not geocode")
+        suite.expect(WeatherSupport.geocodingURL(for: "San Jose")?.absoluteString.contains("name=San%20Jose") == true,
+                     "geocoding query is encoded")
+
+        let json = """
+        {"timezone":"America/New_York","current":{"temperature_2m":4.6,"apparent_temperature":1.2,"weather_code":2,"is_day":1,"wind_speed_10m":12.5,"relative_humidity_2m":60},
+         "hourly":{"time":[1795600800,1795604400,1795608000],"temperature_2m":[4.0,null,5.5],"weather_code":[2,3,61],"precipitation_probability":[0,10,80],"is_day":[1,1,0]},
+         "daily":{"time":[1795582800,1795669200],"weather_code":[61,0],"temperature_2m_max":[7.1,9.0],"temperature_2m_min":[1.0,2.5],"precipitation_probability_max":[80,null],"sunrise":[1795607000,1795693000],"sunset":[1795642000,null]}}
+        """
+        let now = Date(timeIntervalSince1970: 1795600000)
+        let snapshot = WeatherSupport.decodeForecast(Data(json.utf8), location: location, fahrenheit: false, now: now)
+        suite.expect(snapshot?.current.temperature == 4.6 && snapshot?.current.weatherCode == 2, "current decodes")
+        suite.expect(snapshot?.hours.count == 2, "hours with gaps are skipped")
+        suite.expect(snapshot?.days.count == 2 && snapshot?.days[1].sunset == nil, "days decode with nulls")
+        suite.expect(snapshot?.location.timeZone == "America/New_York", "time zone filled from the answer")
+        suite.expect(WeatherSupport.decodeForecast(Data("{}".utf8), location: location, fahrenheit: false, now: now) == nil,
+                     "garbage is nil")
+
+        let geo = WeatherSupport.decodeGeocoding(Data("""
+        {"results":[{"name":"Newark","latitude":40.7,"longitude":-74.1,"country":"United States","admin1":"New Jersey","timezone":"America/New_York"}]}
+        """.utf8))
+        suite.expect(geo.first?.name == "Newark, New Jersey", "geocoding names: \(geo.first?.name ?? "")")
+        suite.expect(WeatherSupport.decodeGeocoding(Data("{}".utf8)).isEmpty, "no results")
+
+        if let snapshot {
+            suite.expect(WeatherSupport.verdict(for: snapshot, location: location, fahrenheit: false, now: now.addingTimeInterval(60)) == .fresh,
+                         "a minute-old reading is fresh")
+            suite.expect(WeatherSupport.verdict(for: snapshot, location: location, fahrenheit: false, now: now.addingTimeInterval(3600)) == .stale,
+                         "an hour-old reading is stale")
+            suite.expect(WeatherSupport.verdict(for: snapshot, location: location, fahrenheit: false, now: now.addingTimeInterval(7 * 3600)) == .missing,
+                         "a seven-hour-old reading is gone")
+            suite.expect(WeatherSupport.verdict(for: snapshot, location: location, fahrenheit: true, now: now) == .missing,
+                         "a unit change refetches")
+            var moved = location
+            moved.latitude += 1
+            suite.expect(WeatherSupport.verdict(for: snapshot, location: moved, fahrenheit: false, now: now) == .missing,
+                         "a new place refetches")
+            suite.expect(WeatherSupport.upcomingHours(snapshot, now: now).count == 2, "upcoming hours")
+        }
+        suite.expect(WeatherSupport.verdict(for: nil, location: location, fahrenheit: false, now: now) == .missing, "no cache")
+        suite.expect(!WeatherSupport.mayRequest(lastFailure: now, now: now.addingTimeInterval(60)), "back off after a failure")
+        suite.expect(WeatherSupport.mayRequest(lastFailure: now, now: now.addingTimeInterval(700)), "then try again")
+        suite.expect(WeatherSupport.symbolName(code: 0, isDay: false) == "moon.stars.fill", "clear night")
+        suite.expect(WeatherSupport.symbolName(code: 95, isDay: true) == "cloud.bolt.rain.fill", "storms")
+        suite.expect(WeatherSupport.description(code: 63) == "Rain", "descriptions")
+        suite.expect(WeatherSupport.temperatureText(-0.4) == "0°" && WeatherSupport.temperatureText(21.6) == "22°",
+                     "temperatures round without minus zero")
+        suite.expect(WeatherSupport.rounded(40.73571) == 40.74, "rounding")
+    }
+}

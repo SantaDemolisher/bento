@@ -14,5 +14,8 @@
 	<true/>
 	<key>com.apple.security.personal-information.calendars</key>
 	<true/>
+	<!-- Bento: menubar — weather location (optional, asked only when chosen) -->
+	<key>com.apple.security.personal-information.location</key>
+	<true/>
 </dict>
 </plist>
