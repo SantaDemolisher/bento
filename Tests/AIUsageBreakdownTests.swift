@@ -12,6 +12,8 @@ enum AIUsageBreakdownTests {
         suite.expect(shipped != nil, "the shipped price list decodes")
         AgentPricing.install(shipped ?? .empty)
         defer { AgentPricing.install(previous) }
+        suite.expect(Set(AgentProvider.allCases.filter(\.reportsToolCalls)) == [.claude, .codex],
+                     "the Tool Calls metric is available only for readers that count calls")
         claudeFixture(suite)
         codexToolCalls(suite)
         costSplit(suite)

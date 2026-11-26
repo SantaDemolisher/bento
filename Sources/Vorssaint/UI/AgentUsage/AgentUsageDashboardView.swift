@@ -436,7 +436,9 @@ struct AgentUsageDashboardView: View {
             hero(AgentFormat.cost(b.cost, partial: b.partialCost), "Est. API Cost", value: b.cost, emphasized: true)
             hero(AgentFormat.tokens(b.tokens), "Tokens", value: Double(b.tokens))
             hero(b.requests.formatted(), "Requests", value: Double(b.requests))
-            hero(b.toolCalls.formatted(), "Tool Calls", value: Double(b.toolCalls))
+            if provider.reportsToolCalls {
+                hero(b.toolCalls.formatted(), "Tool Calls", value: Double(b.toolCalls))
+            }
         }
     }
 
