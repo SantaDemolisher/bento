@@ -44,10 +44,12 @@ for DEV in 1 0; do
             [[ "$(cat "$install_test_dir/Applications/$name.app/content")" == original ]]
         done
     else
-        [[ "${stopped[*]}" == 'Vorssaint Vorss VorssaintUtils' ]]
-        [[ ! -e "$install_test_dir/Applications/Vorss.app" ]]
-        [[ ! -e "$install_test_dir/Applications/Vorssaint Utils.app" ]]
-        [[ "$(cat "$install_test_dir/Applications/Vorssaint (Developer).app/content")" == original ]]
+        # Bento: the release install only replaces its own bundle; it never
+        # stops or removes another app, including upstream Vorssaint's.
+        [[ "${stopped[*]}" == Vorssaint ]]
+        for name in Vorss 'Vorssaint Utils' 'Vorssaint (Developer)'; do
+            [[ "$(cat "$install_test_dir/Applications/$name.app/content")" == original ]]
+        done
     fi
 done
 print 'DEVELOPER INSTALL ISOLATION TESTS OK'
