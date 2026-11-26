@@ -48,6 +48,8 @@ extension EnvironmentValues {
 /// window that docks it back. The content is rebuilt on each move, so its
 /// state belongs in its model, not in view state.
 final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate {
+    private static weak var activeDropdown: BentoSurfacePresenter?
+
     let id: String
     let title: String
     /// The "Open as" preference this surface follows.
@@ -146,6 +148,7 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
 
     private func presentDropdown(from button: NSStatusBarButton) {
         guard let content else { return }
+        replaceActiveDropdown()
         anchor = button
         let popover = NSPopover()
         popover.behavior = .applicationDefined
@@ -168,6 +171,14 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
             window.makeKey()
         }
         installMonitors()
+    }
+
+    private func replaceActiveDropdown() {
+        if let active = Self.activeDropdown, active !== self {
+            active.popover?.animates = false
+            active.popover?.close()
+        }
+        Self.activeDropdown = self
     }
 
     private func installMonitors() {
@@ -208,6 +219,7 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
     }
 
     private func teardownDropdown() {
+        if Self.activeDropdown === self { Self.activeDropdown = nil }
         removeMonitors()
         popover?.delegate = nil
         popover?.contentViewController = nil
@@ -215,7 +227,7 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
     }
 
     func popoverDidClose(_ notification: Notification) {
-        guard !moving else { return }
+        guard !moving, let closed = notification.object as? NSPopover, closed === popover else { return }
         teardownDropdown()
         onClose?()
     }

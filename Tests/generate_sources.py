@@ -668,6 +668,11 @@ def main():
           + "}\n}\n")
     write("WiFiRadioActivity.swift",
           declaration("Sources/Vorssaint/Services/WiFi/WiFiPanelService.swift", "enum WiFiRadioActivity {"))
+    surface = "Sources/Vorssaint/UI/Surface/BentoSurfacePresenter.swift"
+    write("SurfaceDropdown.swift", "extension RefineTests.DropdownPresenter {\n"
+          + "".join(declaration(surface, prefix).replace("private func", "func", 1) for prefix in [
+              "    private func replaceActiveDropdown(", "    private func teardownDropdown("])
+          + "}\n")
     fan_control = "Sources/Vorssaint/Services/FanControl/FanControlService.swift"
     fan_panel = "Sources/Vorssaint/UI/MenuPanel"
     write("FanControlCard.swift", (ROOT / fan_panel / "FanControlCurveEditor.swift").read_text()

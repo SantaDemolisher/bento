@@ -8,6 +8,7 @@ import Foundation
 enum RefineTests {
     static func run(_ suite: TestSuite) {
         settingsRouting(suite)
+        dropdownReplacement(suite)
         wifiSignal(suite)
         overviewLines(suite)
         navigation(suite)
@@ -110,6 +111,42 @@ enum RefineTests {
                      "a group sits where its first tab sits in the saved order")
         suite.expect(PanelNavigationSupport.columns(width: 360) == 4, "four labeled tabs across the panel")
         suite.expect(PanelNavigationSupport.rowCount(groups, columns: 4) == 5, "17 tabs take five rows")
+    }
+
+    final class DropdownPresenter {
+        final class Popover {
+            var animates = true
+            var closeCount = 0
+            var onClose: (() -> Void)?
+            var delegate: AnyObject?
+            var contentViewController: AnyObject?
+
+            func close() {
+                closeCount += 1
+                onClose?()
+            }
+        }
+
+        static weak var activeDropdown: DropdownPresenter?
+        var popover: Popover?
+        func removeMonitors() {}
+    }
+
+    private static func dropdownReplacement(_ suite: TestSuite) {
+        let first = DropdownPresenter()
+        let second = DropdownPresenter()
+        let popover = DropdownPresenter.Popover()
+        popover.onClose = { [weak first] in first?.teardownDropdown() }
+        first.popover = popover
+        first.replaceActiveDropdown()
+        second.replaceActiveDropdown()
+        suite.expect(popover.closeCount == 1 && !popover.animates && first.popover == nil
+                     && DropdownPresenter.activeDropdown === second,
+                     "opening another surface first closes the previous popover")
+        first.teardownDropdown()
+        suite.expect(DropdownPresenter.activeDropdown === second,
+                     "late cleanup from the previous presenter leaves the new popover active")
+        second.teardownDropdown()
     }
 
     private static func settingsRouting(_ suite: TestSuite) {
