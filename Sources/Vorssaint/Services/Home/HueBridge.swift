@@ -59,6 +59,8 @@ struct HueResource: Decodable, Identifiable {
     let services: [Reference]?
     let children: [Reference]?
     let group: Reference?
+    /// Bento: final — a grouped light names its room here.
+    let owner: Reference?
     let auto_dynamic: Bool?
     let on: On?
     let dimming: Dimming?
@@ -73,8 +75,13 @@ struct HueSnapshot {
     var scenes: [HueResource] { named(types: ["scene"]) }
 
     func light(for room: HueResource) -> HueResource? {
-        guard let id = room.services?.first(where: { $0.rtype == "grouped_light" })?.rid else { return nil }
-        return resources.first { $0.type == "grouped_light" && $0.id == id }
+        if let id = room.services?.first(where: { $0.rtype == "grouped_light" })?.rid,
+           let light = resources.first(where: { $0.type == "grouped_light" && $0.id == id }) {
+            return light
+        }
+        // Bento: final — some bridges list the group only on the light's
+        // side; without it the room had nothing to switch or dim.
+        return resources.first { $0.type == "grouped_light" && $0.owner?.rid == room.id }
     }
 
     func supportsColor(in room: HueResource) -> Bool {

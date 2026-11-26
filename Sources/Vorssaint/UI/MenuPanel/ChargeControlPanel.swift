@@ -114,10 +114,8 @@ struct ChargeControlCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "battery.75percent")
-                    .foregroundStyle(status.canAct ? Color.teal : Color.secondary)
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 19)
+                PanelIconChip(symbol: "battery.75percent", tint: PanelSectionID.power.accent, size: 24,
+                              filled: status.canAct) // Bento: final
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Charge control").font(.system(size: 12, weight: .semibold))
                     Text(status.subtitle)
@@ -141,6 +139,8 @@ struct ChargeControlCard: View {
                 Button(status.access == .setup ? "Set Up Helper…" : (status.access == .approval ? "Approve Helper…" : "Update Helper…"),
                        action: openSetup)
                     .controlSize(.small)
+                    .buttonStyle(.borderedProminent)
+                    .tint(PanelSectionID.power.accent)
             } else if status.enabled {
                 chargeActions
             } else {
@@ -234,15 +234,31 @@ struct ChargeHelperSetup: View {
         }
     }
 
+    private func approvalStep(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            SetupStepNumber(number: number, tint: PanelSectionID.power.accent, done: false)
+            Text(text)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Image(systemName: "battery.75percent")
-                .font(.system(size: 27, weight: .medium))
-                .foregroundStyle(.teal)
+            PanelIconChip(symbol: "lock.shield.fill", tint: PanelSectionID.power.accent, size: 44, filled: true)
             Text(title).font(.title2.weight(.semibold))
             Text("Bento uses a shared helper for charging, Low Power Mode, and fans. macOS may ask for an administrator password or approval in Login Items & Extensions.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            // Bento: final — approval is three plain steps.
+            if access == .approval {
+                VStack(alignment: .leading, spacing: 8) {
+                    approvalStep(1, "Click Open System Settings below.")
+                    approvalStep(2, "In Login Items & Extensions, turn on Bento under Allow in the Background.")
+                    approvalStep(3, "Come back here: charge control turns on by itself.")
+                }
+            }
             Text("Battery readings and history work without setup.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -255,6 +271,8 @@ struct ChargeHelperSetup: View {
                     authorize()
                 }
                 .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .tint(PanelSectionID.power.accent)
             }
         }
         .padding(24)

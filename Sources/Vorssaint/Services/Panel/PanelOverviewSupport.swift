@@ -116,12 +116,15 @@ enum PanelOverviewSupport {
 
     // MARK: Wi-Fi
 
-    static func wifiLine(state: WiFiSignalSupport.State, ssid: String?) -> String {
+    /// Bento: final — the network's name, how good the link is and, when
+    /// known, the signal in dBm ("Home · Strong · −52 dBm").
+    static func wifiLine(state: WiFiSignalSupport.State, ssid: String?, rssi: Int? = nil) -> String {
         switch state {
         case .off: return "Wi-Fi off"
         case .disconnected: return "Not connected"
         case .connected(let bars):
-            return [ssid, WiFiSignalSupport.quality(bars: bars)].compactMap { $0 }.joined(separator: " · ")
+            let signal = rssi.flatMap { $0 < 0 ? "\u{2212}\(-$0) dBm" : nil }
+            return [ssid, WiFiSignalSupport.quality(bars: bars), signal].compactMap { $0 }.joined(separator: " · ")
         }
     }
 

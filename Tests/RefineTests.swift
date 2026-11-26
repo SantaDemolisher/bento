@@ -72,7 +72,9 @@ enum RefineTests {
         suite.expect(PanelOverviewSupport.wifiLine(state: .connected(bars: 3), ssid: "Home") == "Home · Strong"
                      && PanelOverviewSupport.wifiLine(state: .connected(bars: 1), ssid: nil) == "Weak"
                      && PanelOverviewSupport.wifiLine(state: .disconnected, ssid: nil) == "Not connected"
-                     && PanelOverviewSupport.wifiLine(state: .off, ssid: nil) == "Wi-Fi off",
+                     && PanelOverviewSupport.wifiLine(state: .off, ssid: nil) == "Wi-Fi off"
+                     && PanelOverviewSupport.wifiLine(state: .connected(bars: 2), ssid: "Home", rssi: -64)
+                        == "Home · Good · \u{2212}64 dBm",
                      "Wi-Fi reads name and strength, or why there is none")
 
         let devices = [PanelOverviewSupport.Accessory(name: "AirPods Pro", percent: 80),

@@ -319,13 +319,16 @@ final class ProcessUsageService {
                 self.stopNetworkSampler()
                 return
             }
-            self.publishNetworkSamples(samples, sampleStartedAt: sampleStartedAt)
+            let primed = self.publishNetworkSamples(samples, sampleStartedAt: sampleStartedAt)
             guard self.networkLeaseIsCurrent() else {
                 self.stopNetworkSampler()
                 return
             }
+            // Bento: final — a priming sample yields no rates; take the
+            // first real one soon after instead of a full interval later.
             self.scheduleNetworkSample(generation: generation,
-                                       delay: NetworkProcessSamplingPolicy.sampleInterval)
+                                       delay: primed ? NetworkProcessSamplingPolicy.primingInterval
+                                           : NetworkProcessSamplingPolicy.sampleInterval)
         }
     }
 
@@ -348,7 +351,9 @@ final class ProcessUsageService {
         return current
     }
 
-    private func publishNetworkSamples(_ samples: [NetworkProcessSample], sampleStartedAt: UInt64?) {
+    /// Returns true when the sample only primed the baseline.
+    @discardableResult
+    private func publishNetworkSamples(_ samples: [NetworkProcessSample], sampleStartedAt: UInt64?) -> Bool {
         let now = ProcessInfo.processInfo.systemUptime
         cacheLock.lock()
         // A priming sample only records the baseline and yields no rates; keep
@@ -360,6 +365,7 @@ final class ProcessUsageService {
             networkLoading = false
         }
         cacheLock.unlock()
+        guard hadBaseline else { return true }
 
         let rows = groupedNetworkByApp(rateSamples, sampleStartedAt: sampleStartedAt)
 
@@ -369,10 +375,11 @@ final class ProcessUsageService {
            !cache.rows.isEmpty,
            now - cache.updatedAt <= cacheFreshSeconds {
             cacheLock.unlock()
-            return
+            return false
         }
         networkCache = cachedRows(from: rows)
         cacheLock.unlock()
+        return false
     }
 
     private func networkMonitoringActive(now: TimeInterval) -> Bool {

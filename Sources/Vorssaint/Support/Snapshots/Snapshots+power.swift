@@ -53,7 +53,7 @@ extension SnapshotCatalog {
             Entry("power-helper-setup", width: 390, height: 270) {
                 AnyView(ChargeHelperSetup(access: .setup, authorize: {}))
             },
-            Entry("power-helper-approval", width: 390, height: 270) {
+            Entry("power-helper-approval", width: 390, height: 400) {
                 AnyView(ChargeHelperSetup(access: .approval, authorize: {}))
             },
             Entry("power-helper-update", width: 390, height: 270) {

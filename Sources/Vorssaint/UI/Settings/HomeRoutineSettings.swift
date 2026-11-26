@@ -121,15 +121,17 @@ private struct HueSettingsCard: View {
     @ObservedObject private var service = HomeRoutineService.shared
     @State private var host = ""
     @State private var appKey = ""
-    @State private var confirmingPairing = false
+    /// Bento: final — the bridge being paired; shows the guided step.
+    @State private var pairingHost: String?
 
     var body: some View {
         SettingsCard {
             HStack(spacing: 10) {
-                Image(systemName: "lightbulb.led.wide.fill").foregroundStyle(.tint)
+                PanelIconChip(symbol: "lightbulb.led.wide.fill", tint: PanelSectionID.home.accent, size: 26,
+                              filled: service.hueHost != nil)
                 Text("Philips Hue").font(.headline)
                 Spacer()
-                if service.connecting { ProgressView().controlSize(.small) }
+                if service.connecting, pairingHost == nil { ProgressView().controlSize(.small) }
                 if service.hueHost != nil {
                     Button("Refresh") { Task { await service.refreshLights() } }
                         .disabled(service.connecting)
@@ -139,7 +141,9 @@ private struct HueSettingsCard: View {
                     .fixedSize()
                 }
             }
-            if let host = service.hueHost {
+            if let pairing = pairingHost {
+                HuePairingFlow(host: pairing) { pairingHost = nil }
+            } else if let host = service.hueHost {
                 Text(host).font(.caption.monospaced()).foregroundStyle(.secondary)
                 if let snapshot = service.snapshot {
                     if snapshot.rooms.isEmpty {
@@ -153,49 +157,23 @@ private struct HueSettingsCard: View {
                     }
                 }
             } else {
-                if service.canImportLightsOut {
-                    HStack {
-                        Text("Use your existing Lights Out pairing.")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Import from Lights Out") { Task { await service.importLightsOut() } }
-                            .buttonStyle(.borderedProminent)
-                    }
-                }
-                DisclosureGroup("Connect a bridge manually") {
-                    VStack(alignment: .leading, spacing: 9) {
-                        TextField("Bridge address", text: $host)
-                            .textFieldStyle(.roundedBorder)
-                        SecureField("Hue app key", text: $appKey)
-                            .textFieldStyle(.roundedBorder)
-                        HStack {
-                            Button("Connect with Key") {
-                                Task {
-                                    if await service.connect(host: host, key: appKey) { appKey = "" }
-                                }
-                            }
-                            .disabled(host.isEmpty || appKey.isEmpty)
-                            Button("Pair New Key…") { confirmingPairing = true }
-                                .disabled(host.isEmpty)
-                        }
-                    }
-                    .padding(.top, 8)
-                }
-                .disabled(service.connecting)
+                connectSteps
             }
-            if let error = service.hueStatus {
+            if pairingHost == nil, let error = service.hueStatus {
                 Label(error, systemImage: "exclamationmark.circle")
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
             // Bento: refine — the bridge refused the stored key.
-            if service.hueNeedsPairing, service.hueHost != nil {
+            if pairingHost == nil, service.hueNeedsPairing, service.hueHost != nil {
                 HStack {
-                    Text("Press the link button on the bridge, then pair again.")
+                    Text("The bridge no longer accepts Bento's key. Pairing again takes one button press.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Pair Again…", action: repair)
+                        .buttonStyle(.borderedProminent)
+                        .tint(PanelSectionID.home.accent)
                         .disabled(service.connecting)
                 }
             }
@@ -203,18 +181,283 @@ private struct HueSettingsCard: View {
         .task { await service.refreshLights() }
         .onAppear { if service.hueRepairRequested { repair() } }
         .onChange(of: service.hueRepairRequested) { _, requested in if requested { repair() } }
-        .confirmationDialog("Pair your Hue bridge", isPresented: $confirmingPairing) {
-            Button("Pair") { Task { _ = await service.pairNewBridge(host: host) } }
-        } message: {
-            Text("Press the link button on the bridge, then choose Pair.")
+    }
+
+    /// Not connected: one address, one button. A key from elsewhere is the
+    /// rare case and waits behind a disclosure.
+    private var connectSteps: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if service.canImportLightsOut {
+                HStack {
+                    Text("Use your existing Lights Out pairing.")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Import from Lights Out") { Task { await service.importLightsOut() } }
+                        .buttonStyle(.borderedProminent)
+                        .tint(PanelSectionID.home.accent)
+                }
+                Divider()
+            }
+            HStack(alignment: .top, spacing: 10) {
+                SetupStepNumber(number: 1, tint: PanelSectionID.home.accent, done: !host.isEmpty)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Your bridge's address").fontWeight(.medium)
+                    TextField("192.168.1.20", text: $host)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 260)
+                    Text("In the Hue app: Settings › My Hue System › your bridge › IP address.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            HStack(alignment: .top, spacing: 10) {
+                SetupStepNumber(number: 2, tint: PanelSectionID.home.accent, done: false)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Pair with one button press").fontWeight(.medium)
+                    Button {
+                        pairingHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
+                    } label: {
+                        Label("Pair with Bridge…", systemImage: "link")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(PanelSectionID.home.accent)
+                    .disabled(host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || service.connecting)
+                }
+            }
+            DisclosureGroup("I already have an app key") {
+                VStack(alignment: .leading, spacing: 9) {
+                    SecureField("Hue app key", text: $appKey)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Connect with Key") {
+                        Task {
+                            if await service.connect(host: host, key: appKey) { appKey = "" }
+                        }
+                    }
+                    .disabled(host.isEmpty || appKey.isEmpty)
+                }
+                .padding(.top, 8)
+            }
+            .font(.callout)
         }
+        .disabled(service.connecting)
     }
 
     private func repair() {
         service.hueRepairRequested = false
         guard let current = service.hueHost else { return }
         host = current
-        confirmingPairing = true
+        pairingHost = current
+    }
+}
+
+/// A numbered step marker that turns into a tick when done.
+struct SetupStepNumber: View {
+    let number: Int
+    var tint: Color = .accentColor
+    var done: Bool
+
+    var body: some View {
+        ZStack {
+            Circle().fill(done ? AnyShapeStyle(Color.green)
+                          : AnyShapeStyle(LinearGradient(colors: [tint.opacity(0.85), tint],
+                                                         startPoint: .top, endPoint: .bottom)))
+            if done {
+                Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                    .transition(.scale.combined(with: .opacity))
+            } else {
+                Text("\(number)").font(.system(size: 11, weight: .bold, design: .rounded))
+            }
+        }
+        .foregroundStyle(.white)
+        .frame(width: 22, height: 22)
+        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: done)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Bento: final — "Press the button on your bridge": a big, friendly step
+/// that keeps asking the bridge for a key for 30 seconds, so the owner can
+/// walk to the bridge and press it without coming back to click anything.
+struct HuePairingFlow: View {
+    enum Phase: Equatable { case waiting, paired, timedOut }
+
+    let host: String
+    let finish: () -> Void
+    /// Offscreen snapshots: a fixed phase and seconds left; nothing is sent.
+    var preview: (phase: Phase, remaining: Int)?
+    @ObservedObject private var service = HomeRoutineService.shared
+    @State private var phase: Phase = .waiting
+    @State private var deadline = Date().addingTimeInterval(HuePairingFlow.window)
+    @State private var attempt: Task<Void, Never>?
+    @State private var pulse = false
+
+    static let window: TimeInterval = 30
+
+    private var currentPhase: Phase { preview?.phase ?? phase }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            switch currentPhase {
+            case .waiting: waiting
+            case .paired: paired
+            case .timedOut: timedOut
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 18)
+        .padding(.horizontal, 16)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(LinearGradient(colors: [tint.opacity(0.16), tint.opacity(0.04)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(tint.opacity(0.28), lineWidth: 0.8)
+        )
+        .onAppear { if preview == nil { start() } }
+        .onDisappear { attempt?.cancel() }
+        .animation(.easeOut(duration: 0.25), value: currentPhase)
+    }
+
+    private var tint: Color {
+        switch currentPhase {
+        case .waiting: return PanelSectionID.home.accent
+        case .paired: return .green
+        case .timedOut: return .orange
+        }
+    }
+
+    private var waiting: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let remaining = preview?.remaining
+                ?? max(0, Int(deadline.timeIntervalSince(context.date).rounded(.up)))
+            VStack(spacing: 14) {
+                ZStack {
+                    Circle()
+                        .stroke(tint.opacity(0.15), lineWidth: 7)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(remaining) / CGFloat(Self.window))
+                        .stroke(LinearGradient(colors: [PanelPalette.amber, .orange], startPoint: .top,
+                                               endPoint: .bottom),
+                                style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.linear(duration: 1), value: remaining)
+                    bridgeDrawing
+                }
+                .frame(width: 112, height: 112)
+                VStack(spacing: 5) {
+                    Text("Press the button on your bridge")
+                        .font(.title3.bold())
+                    Text("It's the big round button on top of the Hue bridge. Bento keeps listening, so you don't need to click anything here.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 360)
+                }
+                HStack(spacing: 10) {
+                    Label("\(remaining)s left", systemImage: "timer")
+                        .font(.callout.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(tint)
+                        .contentTransition(.numericText(countsDown: true))
+                    Text("·").foregroundStyle(.tertiary)
+                    Text(host).font(.callout.monospaced()).foregroundStyle(.secondary)
+                }
+                Button("Cancel", action: cancel)
+                    .controlSize(.regular)
+            }
+        }
+    }
+
+    /// The bridge from above: a rounded square with its glowing button.
+    private var bridgeDrawing: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(LinearGradient(colors: [Color.white, Color(white: 0.86)], startPoint: .top, endPoint: .bottom))
+                .frame(width: 56, height: 56)
+                .shadow(color: .black.opacity(0.18), radius: 3, y: 2)
+            Circle()
+                .fill(tint.opacity(0.35))
+                .frame(width: 34, height: 34)
+                .scaleEffect(pulse ? 1.25 : 0.9)
+                .opacity(pulse ? 0 : 0.9)
+            Circle()
+                .fill(LinearGradient(colors: [Color(white: 0.97), Color(white: 0.82)], startPoint: .top,
+                                     endPoint: .bottom))
+                .overlay(Circle().strokeBorder(tint, lineWidth: 2))
+                .frame(width: 26, height: 26)
+            Image(systemName: "hand.point.down.fill")
+                .font(.system(size: 15))
+                .foregroundStyle(tint)
+                .offset(y: -26)
+        }
+        .onAppear {
+            withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) { pulse = true }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var paired: some View {
+        VStack(spacing: 10) {
+            PanelIconChip(symbol: "checkmark", tint: .green, size: 52, filled: true)
+            Text("Paired with your bridge").font(.title3.bold())
+            Text(roomsLine).font(.callout).foregroundStyle(.secondary)
+            Button("Done", action: finish)
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+                .controlSize(.large)
+        }
+    }
+
+    private var roomsLine: String {
+        guard let rooms = service.snapshot?.rooms.count, rooms > 0 else {
+            return "Your rooms appear here and in the panel's Home tab."
+        }
+        return "Found \(rooms) room\(rooms == 1 ? "" : "s"). They're in the panel's Home tab too."
+    }
+
+    private var timedOut: some View {
+        VStack(spacing: 10) {
+            PanelIconChip(symbol: "hand.raised.fill", tint: .orange, size: 52)
+            Text("The bridge didn't hear a press").font(.title3.bold())
+            Text(service.hueStatus.flatMap { $0.contains("link button") ? nil : $0 }
+                 ?? "Make sure the address is right and the bridge is on the same network, then try again.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 360)
+            HStack {
+                Button("Cancel", action: cancel)
+                Button("Try Again", action: start)
+                    .buttonStyle(.borderedProminent)
+                    .tint(PanelSectionID.home.accent)
+            }
+            .controlSize(.large)
+        }
+    }
+
+    private func start() {
+        attempt?.cancel()
+        phase = .waiting
+        deadline = Date().addingTimeInterval(Self.window)
+        attempt = Task { @MainActor in
+            while Date() < deadline, !Task.isCancelled {
+                if !service.connecting, await service.pairNewBridge(host: host) {
+                    phase = .paired
+                    return
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+            if !Task.isCancelled { phase = .timedOut }
+        }
+    }
+
+    private func cancel() {
+        attempt?.cancel()
+        finish()
     }
 }
 

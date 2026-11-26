@@ -341,8 +341,8 @@ struct SystemSection: View {
         VStack(spacing: 3) {
             HStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(PanelSectionID.system.accent) // Bento: final
                 Text(label)
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
@@ -355,7 +355,9 @@ struct SystemSection: View {
         .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color.primary.opacity(0.045))
+                .fill(LinearGradient(colors: [PanelSectionID.system.accent.opacity(0.12),
+                                              PanelSectionID.system.accent.opacity(0.03)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
         )
     }
 
@@ -646,7 +648,12 @@ struct UsageBar: View {
 
     // Bento: pin — a gradient fill that springs to each new reading.
     var body: some View {
-        PanelLevelBar(fraction: fraction, colors: [tint ?? barColor])
+        PanelLevelBar(fraction: fraction, colors: tint.map { [$0] } ?? barColors)
+    }
+
+    /// Bento: final — the System tab's teal while there is headroom.
+    private var barColors: [Color] {
+        fraction < 0.6 ? [PanelSectionID.system.accent, PanelSectionID.network.accent] : [barColor]
     }
 
     private var barColor: Color {

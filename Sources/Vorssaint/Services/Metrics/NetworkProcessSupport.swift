@@ -104,6 +104,8 @@ enum NetworkProcessSamplingPolicy {
     static let leaseDuration: TimeInterval = 12
     static let stopGrace: TimeInterval = 4
     static let sampleInterval: TimeInterval = 5
+    /// Bento: final — the wait after a priming (baseline-only) sample.
+    static let primingInterval: TimeInterval = 1.5
     static let maxDeltaGap: TimeInterval = 30
 
     static func renewedLease(now: TimeInterval) -> TimeInterval {

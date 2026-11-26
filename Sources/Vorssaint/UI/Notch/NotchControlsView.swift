@@ -189,7 +189,7 @@ struct NotchAudioControls: View {
             // In the island's top row the volume draws as slim as the song's
             // position bar, keeping the full height to grab it by.
             NotchLevelSlider(value: Binding(get: { level }, set: { adjustOutput(volume: $0) }),
-                             label: FeatureStrings.notch(l10n.language).volume, trackThickness: 8, easesChanges: true)
+                             label: FeatureStrings.notch(l10n.language).volume, tint: PanelSectionID.mixer.accent, trackThickness: 8, easesChanges: true)
                 .frame(height: 24)
         } else {
             Text(l10n.s.mixerOutputUnavailable).font(.system(size: 10)).foregroundStyle(.secondary)
@@ -320,7 +320,7 @@ private struct NotchBrightnessControls: View {
                 // The slider shows the level it sets, so neither a reading in
                 // the row nor the system's indicator repeats it.
                 service.setBrightness($0, for: display.id, announces: false)
-            }), label: FeatureStrings.notch(l10n.language).brightness, trackThickness: 8, easesChanges: true)
+            }), label: FeatureStrings.notch(l10n.language).brightness, tint: PanelSectionID.brightness.accent, trackThickness: 8, easesChanges: true)
                 .frame(height: 24)
         } else {
             Text(FeatureStrings.brightness(l10n.language).noDisplays)
@@ -373,7 +373,7 @@ private struct NotchKeyboardLightControls: View {
             NotchLevelSlider(value: Binding(get: { Double(level) }, set: {
                 NotchService.shared.noteOwnLevelAdjustment(.keyboardLight)
                 service.setKeyboardLightLevel(Float($0))
-            }), label: title, trackThickness: 8, easesChanges: true, onEditingChanged: service.keyboardLightDragChanged)
+            }), label: title, tint: PanelPalette.amber, trackThickness: 8, easesChanges: true, onEditingChanged: service.keyboardLightDragChanged)
                 .frame(height: 24)
         } else {
             Text(FeatureStrings.notchEditor(l10n.language).keyboardLightUnavailable)

@@ -284,9 +284,11 @@ struct PanelOverviewRows: View {
         guard AppFeature.wifiPanel.isAvailable else { return nil }
         let state: WiFiSignalSupport.State
         var ssid: String?
+        var rssi: Int?
         if watchingWiFi, let link = wifi.link, link.interface != nil {
             state = WiFiSignalSupport.state(powered: link.powered, rssi: link.signal?.rssi)
             ssid = link.ssid
+            rssi = link.signal?.rssi
         } else if let quiet = monitor.snapshot.wifi ?? quietWiFi {
             state = quiet
         } else {
@@ -294,7 +296,7 @@ struct PanelOverviewRows: View {
         }
         let symbol = WiFiSignalSupport.symbol(for: state)
         return PanelOverviewRow(id: "wifi", section: .wifi, symbol: symbol.name, tint: PanelSectionID.wifi.accent,
-                                label: "Wi-Fi", value: PanelOverviewSupport.wifiLine(state: state, ssid: ssid),
+                                label: "Wi-Fi", value: PanelOverviewSupport.wifiLine(state: state, ssid: ssid, rssi: rssi),
                                 secondary: state == .disconnected || state == .off, symbolValue: symbol.value)
     }
 
@@ -409,12 +411,17 @@ extension PanelSectionID {
         case .bluetooth: return .indigo
         case .mixer: return .pink
         case .brightness: return .yellow
-        case .system: return .cyan
-        case .network: return .teal
-        case .disk: return .gray
+        // Bento: final — the agreed palette: system teal, network cyan,
+        // disk slate, home amber, and a colour of their own for the tools.
+        case .system: return .teal
+        case .network: return .cyan
+        case .disk: return PanelPalette.slate
         case .fanControl: return .mint
-        case .home: return .orange
-        case .utilities, .controls, .toggles, .wallpaper: return .secondary
+        case .home: return PanelPalette.amber
+        case .utilities: return .brown
+        case .controls: return PanelPalette.coral
+        case .toggles: return PanelPalette.steel
+        case .wallpaper: return PanelPalette.magenta
         }
     }
 }
