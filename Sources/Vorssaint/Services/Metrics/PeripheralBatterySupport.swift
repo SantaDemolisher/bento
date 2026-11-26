@@ -26,6 +26,19 @@ struct PeripheralBatteryDevice: Identifiable, Equatable {
     let name: String
     let percent: Int
     let kind: PeripheralBatteryKind
+    var components: BluetoothBatteryComponents = .init()
+}
+
+struct BluetoothBatteryComponents: Equatable {
+    var left: Int?
+    var right: Int?
+    var chargingCase: Int?
+
+    var readings: [(label: String, percent: Int)] {
+        [("Left", left), ("Right", right), ("Case", chargingCase)].compactMap { label, percent in
+            percent.map { (label, $0) }
+        }
+    }
 }
 
 struct BluetoothBatteryReading: Equatable {
@@ -196,7 +209,7 @@ enum PeripheralBatterySupport {
     static func bluetoothDevices(fromSystemProfilerJSON data: Data) -> [PeripheralBatteryDevice] {
         var devices: [PeripheralBatteryDevice] = []
         for (name, properties) in connectedBluetoothEntries(from: data) {
-            guard let percent = bluetoothPercent(in: properties) else { continue }
+            guard let level = bluetoothPercent(in: properties) else { continue }
             let minorType = string(from: properties["device_minorType"])
             let kind = kind(product: name,
                             minorType: minorType,
@@ -208,8 +221,12 @@ enum PeripheralBatterySupport {
                 ?? "BluetoothName:\(name.lowercased())"
             devices.append(PeripheralBatteryDevice(id: id,
                                                    name: name,
-                                                   percent: percent,
-                                                   kind: kind))
+                                                   percent: level,
+                                                   kind: kind,
+                                                   components: .init(
+                                                    left: percent(from: properties["device_batteryLevelLeft"]),
+                                                    right: percent(from: properties["device_batteryLevelRight"]),
+                                                    chargingCase: percent(from: properties["device_batteryLevelCase"]))))
         }
         return sorted(devices)
     }

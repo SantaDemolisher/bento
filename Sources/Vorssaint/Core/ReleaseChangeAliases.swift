@@ -114,6 +114,8 @@ enum ReleaseChangeAliases {
         case .homeRoutines: return ["home routines", "hue", "lights out", "night switch"]
         case .autoClicker: return ["auto clicker", "autoclicker"]
         case .extraBrightness: return ["extra brightness", "xdr"]
+        case .bluetoothPanel: return ["bluetooth panel", "bluetooth devices", "airpods batteries"]
+        case .wifiPanel: return ["wi-fi panel", "wireless diagnostics", "nearby networks"]
         case .bluetoothSleep: return ["bluetooth on sleep", "bluetooth power", "bluetooth off during sleep"]
         case .quickLauncher: return ["quick panel", "quick launcher"]
         case .quickToggles: return ["quick toggles"]

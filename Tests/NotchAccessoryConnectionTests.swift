@@ -67,7 +67,7 @@ enum NotchAccessoryConnectionTests {
                 hasRunLoop = hasRunLoop && CFRunLoopCopyCurrentMode(CFRunLoopGetCurrent()) != nil
             }
         }
-        let event = Event.connected(name: "Keyboard", majorClass: 5, minorClass: 16)
+        let event = Event.connected(address: "keyboard", name: "Keyboard", majorClass: 5, minorClass: 16)
         let monitor = NotchAccessoryConnectionMonitor(makeSource: { perform in
             recordThread()
             return Source(onStart: { _, emit in
@@ -124,7 +124,7 @@ enum NotchAccessoryConnectionTests {
                     lock.withLock { sawCancellation = isCancelled() }
                 }
                 // Deliberately send a result even after the first read was cancelled.
-                emit(.connected(name: "Device \(number)", majorClass: 5, minorClass: 16))
+                emit(.connected(address: "fixture", name: "Device \(number)", majorClass: 5, minorClass: 16))
                 if number == 2 { restarted.signal() }
             }, onStop: {
                 lock.withLock { order.append("stop \(number)") }
@@ -144,7 +144,7 @@ enum NotchAccessoryConnectionTests {
         release.signal()
         suite.expect(restarted.wait(timeout: .now() + 2) == .success, "a replacement starts after old cleanup finishes")
         pump { !delivered.isEmpty }
-        suite.expect(delivered == [.connected(name: "Device 2", majorClass: 5, minorClass: 16)],
+        suite.expect(delivered == [.connected(address: "fixture", name: "Device 2", majorClass: 5, minorClass: 16)],
                      "a read returning after cancellation cannot publish into the new activation")
         suite.expect(lock.withLock { sawCancellation && order == ["start 1", "stop 1", "start 2"] },
                      "cancellation is visible during the blocked read and old cleanup precedes replacement")
@@ -204,22 +204,22 @@ enum NotchAccessoryConnectionTests {
         monitor.start { delivered.append($0) }
         worker.drain()
         guard let old = sources.first else { suite.expect(false, "the first observation starts"); return }
-        old.callback?(.connected(name: "Old keyboard", majorClass: 5, minorClass: 16))
+        old.callback?(.connected(address: "keyboard", name: "Old keyboard", majorClass: 5, minorClass: 16))
         suite.expect(ui.pending.count == 1, "the old event is queued for presentation before disable")
         monitor.stop()
         monitor.start { delivered.append($0) }
         worker.drain()
         ui.drain()
         suite.expect(delivered.isEmpty, "an event already waiting on the UI is discarded after reenable")
-        old.callback?(.disconnected(name: "Keyboard"))
+        old.callback?(.disconnected(address: "keyboard"))
         ui.drain()
         suite.expect(delivered.isEmpty, "a late disconnect from the old observer cannot clear new notices")
         guard sources.count == 2 else { suite.expect(false, "one replacement observation starts"); return }
-        let current = Event.connected(name: "Keyboard", majorClass: 5, minorClass: 16)
+        let current = Event.connected(address: "keyboard", name: "Keyboard", majorClass: 5, minorClass: 16)
         sources[1].callback?(current)
         ui.drain()
         suite.expect(delivered == [current], "the current observer still delivers connection events")
-        sources[1].callback?(.disconnected(name: "Keyboard"))
+        sources[1].callback?(.disconnected(address: "keyboard"))
         monitor.stop()
         monitor.stop()
         worker.drain()

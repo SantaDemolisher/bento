@@ -72,6 +72,9 @@ enum MixerUniversalRoutingContract {
             get { Preferences.standard.savedLevels }
             set { Preferences.standard.savedLevels = newValue }
         }
+        var equalizerPreset: MixerEqualizerPreset = .off
+        var equalizerRelease: DispatchWorkItem?
+        var engines: [String: Bool] = [:]
         var lastAudibleVolume: [String: Double] = [:]
         func isUnity(_ value: Double) -> Bool { MixerRoutingSupport.isUnity(value) }
         func reconcileEngines(with apps: [MixerApp]) {}
@@ -218,6 +221,40 @@ enum MixerUniversalRoutingContract {
     }
 
     static func run(_ suite: TestSuite) {
+        let eqMixer = Mixer()
+        eqMixer.equalizerPreset = .bassBoost
+        var playing = row()
+        playing.nativeEqualizerOutputUID = "speakers"
+        suite.expect(eqMixer.appNeedsEngine(playing) && eqMixer.rowMayBeTapped(playing)
+                     && eqMixer.engineOutputDeviceUID(for: playing) == "speakers"
+                     && !eqMixer.needsVolumeOrRoutingEngine(playing),
+                     "EQ uses the existing tap path at unity and preserves the process's native output")
+        playing.selectedOutputDeviceUID = "airpods"
+        suite.expect(eqMixer.engineOutputDeviceUID(for: playing) == "airpods"
+                     && eqMixer.needsVolumeOrRoutingEngine(playing),
+                     "an explicit per-app route takes precedence while EQ is active")
+        playing.selectedOutputDeviceUID = nil
+        playing.supportsVolumeOverride = true
+        suite.expect(!eqMixer.appNeedsEngine(playing) && !eqMixer.rowMayBeTapped(playing),
+                     "the EQ leaves protected Discord and Teams audio untapped at unity after volume opt-in")
+        playing.supportsVolumeOverride = false
+        playing.nativeEqualizerOutputUID = nil
+        suite.expect(!eqMixer.shouldEqualize(playing), "the equalizer never taps when there is no output available")
+
+        let outputs: [AudioObjectID: String] = [10: "speakers", 20: "airpods"]
+        suite.expect(MixerRoutingSupport.equalizerOutputUID(processDevices: [10], listedOutputs: outputs,
+                                                          previousUID: "airpods") == "speakers",
+                     "a confirmed native output replaces the previous EQ destination")
+        suite.expect(MixerRoutingSupport.equalizerOutputUID(processDevices: [], listedOutputs: outputs,
+                                                          previousUID: "airpods") == "airpods",
+                     "an idle process can keep its established EQ destination")
+        suite.expect(MixerRoutingSupport.equalizerOutputUID(processDevices: [10, 20], listedOutputs: outputs,
+                                                          previousUID: "airpods") == nil,
+                     "EQ leaves a process with multiple native outputs untouched")
+        suite.expect(MixerRoutingSupport.equalizerOutputUID(processDevices: [99], listedOutputs: outputs,
+                                                          previousUID: "airpods") == nil,
+                     "EQ never sends a stream with an unknown output to a different device")
+
         Preferences.standard.values = [:]
         Preferences.standard.arrays = [:]
         distinctProcessVolumes(suite)

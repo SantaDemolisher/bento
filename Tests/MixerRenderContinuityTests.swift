@@ -29,12 +29,18 @@ enum MixerRenderContinuityTests {
         let appliedGain = MixerRender.AppliedGain()
         let cycles = Counter()
         let configuration = Configuration()
+        let tone: MixerEqualizer?
+        let equalizerPreset: FloatBox?
+        let playback = FloatBox(1)
         let tapChannels: Int
         let limiterBox: LimiterBox
 
-        init(tapChannels: Int = 2, channelCapacity: Int? = nil) {
+        init(tapChannels: Int = 2, channelCapacity: Int? = nil, usesLookahead: Bool = true,
+             preset: MixerEqualizerPreset? = nil) {
             self.tapChannels = tapChannels
-            limiterBox = LimiterBox(channelCapacity: channelCapacity ?? tapChannels)
+            limiterBox = LimiterBox(channelCapacity: channelCapacity ?? tapChannels, usesLookahead: usesLookahead)
+            tone = preset.map { MixerEqualizer(sampleRate: 48_000, channels: tapChannels, initialPreset: $0) }
+            equalizerPreset = preset.map { FloatBox(Float($0.rawValue)) }
         }
 
         func render(_ source: [Float]?, frames: Int, layout: [UInt32],
@@ -86,6 +92,21 @@ enum MixerRenderContinuityTests {
 
     static func run(_ suite: TestSuite) {
         muteDuringSilentCallbacks(suite)
+        let eqOnly = Renderer(usesLookahead: false, preset: .bassBoost)
+        let input: [Float] = [0.6, 0] + Array(repeating: 0, count: 126)
+        let filtered = eqOnly.render(input, frames: 64, layout: [2])
+        suite.expect(abs(filtered[0]) > 0.1 && filtered[0] != input[0],
+                     "an EQ-only engine emits its filtered impulse in the first frame")
+
+        let replacement = Renderer()
+        replacement.playback.value = 0
+        let signal = Array(repeating: Float(0.3), count: 512 * 2)
+        suite.expect(replacement.render(signal, frames: 512, layout: [2]).allSatisfy { $0 == 0 }
+                     && replacement.cycles.value == 1,
+                     "a replacement engine primes its state while its playback gate is closed")
+        replacement.playback.value = 1
+        suite.expect(replacement.render(signal, frames: 512, layout: [2]).first == signal.first,
+                     "a primed replacement resumes without waiting another lookahead interval")
         for channels in [2, 8, 16, 32] {
             let frames = 768
             var source: [Float] = []

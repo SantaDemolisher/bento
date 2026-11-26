@@ -17,6 +17,8 @@ enum SettingsPage: Hashable {
 /// be added but never renamed.
 enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     case panelConfiguration
+    case wifiPanel
+    case bluetoothPanel
     case mixer
     case audioPriority
     case musicBlocking
@@ -67,7 +69,7 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
 
     var page: SettingsPage {
         switch self {
-        case .panelConfiguration, .mixer, .audioPriority, .musicBlocking,
+        case .panelConfiguration, .wifiPanel, .bluetoothPanel, .mixer, .audioPriority, .musicBlocking,
              .soundOutputSwitcher:
             return .general
         case .keepAwake, .brightness, .extraBrightness, .bluetoothSleep, .homeRoutines: return .energy
@@ -443,6 +445,8 @@ extension AppFeature {
         case .screenRecorder:
             return FeatureSettingsDestination(.screenshot, sectionAnchor: .screenRecorder)
 
+        case .wifiPanel: return FeatureSettingsDestination(.general, sectionAnchor: .wifiPanel)
+        case .bluetoothPanel: return FeatureSettingsDestination(.general, sectionAnchor: .bluetoothPanel)
         case .monitorPower:
             return FeatureSettingsDestination(.monitor, sectionAnchor: .charging)
         case .monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork, .monitorDisk, .connectedDevices:

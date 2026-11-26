@@ -403,6 +403,11 @@ enum DefaultsKey {
     static let panelControlFilesExpanded = "panelControlFilesExpanded"
     // Show/hide whole panel sections that have no monitorShow* key of their own.
     static let panelShowKeepAwake = "panelShowKeepAwake"
+    static let panelShowBluetooth = "panelShowBluetooth"
+    static let mixerEqualizerPreset = "mixerEqualizerPreset"
+    static let bluetoothConnectionHUD = "bluetoothConnectionHUD"
+    static let bluetoothDeviceShortcuts = "bluetoothDeviceShortcuts"
+    static let panelShowWiFi = "panelShowWiFi"
     static let panelShowBrightness = "panelShowBrightness"
     static let panelShowUtilities = "panelShowUtilities"
     static let panelShowControls = "panelShowControls"
@@ -1713,6 +1718,10 @@ enum Defaults {
         DefaultsKey.panelShowKeepAwake: true,
         DefaultsKey.panelShowHome: true,
         DefaultsKey.displayBrightnessLinked: false,
+        DefaultsKey.panelShowWiFi: true,
+        DefaultsKey.panelShowBluetooth: true,
+        DefaultsKey.bluetoothConnectionHUD: false,
+        DefaultsKey.mixerEqualizerPreset: 0,
         DefaultsKey.panelShowBrightness: true,
         DefaultsKey.panelShowUtilities: true,
         DefaultsKey.panelShowControls: true,

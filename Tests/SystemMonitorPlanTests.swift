@@ -13,6 +13,7 @@ enum SystemMonitorPlanTests {
         var fullMonitorVisible = false
         var notchVisible = false
         var notchAccessoryMonitoring = false
+        var bluetoothConnectionBatteryMonitoring = false
         static var fanTelemetryAvailable: Bool { true }
     }
 
@@ -103,6 +104,12 @@ enum SystemMonitorPlanTests {
         defaults.set(false, forKey: AppFeature.monitorPower.availabilityKey)
         suite.expect(!monitor.currentPlan(defaults: defaults).needPeripheralBattery,
                      "an uninstalled Power monitor reads no peripheral battery for its card")
+        monitor.bluetoothConnectionBatteryMonitoring = true
+        suite.expect(monitor.currentPlan(defaults: defaults).needPeripheralBattery,
+                     "Bluetooth battery demand does not depend on having the Power monitor installed")
+        monitor.bluetoothConnectionBatteryMonitoring = false
+        suite.expect(!monitor.currentPlan(defaults: defaults).needPeripheralBattery,
+                     "ending the Bluetooth battery demand does not start unrelated monitor reads")
         defaults.set(true, forKey: AppFeature.monitorPower.availabilityKey)
         monitor.menuPanelNeeds = .none
         suite.expect(!monitor.currentPlan(defaults: defaults).needPeripheralBattery,

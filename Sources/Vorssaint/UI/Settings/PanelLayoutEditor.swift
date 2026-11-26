@@ -124,6 +124,8 @@ private extension PanelSectionID {
         case .home: return "Lights, routines and auto clicker controls."
         case .brightness: return text.sectionDisplays
         case .mixer: return text.sectionMixer
+        case .wifi: return "Wireless signal, nearby networks and connection diagnostics."
+        case .bluetooth: return "Paired devices, battery levels and connection shortcuts."
         case .system: return text.sectionSystem
         case .network: return text.sectionNetwork
         case .disk: return text.sectionDisks

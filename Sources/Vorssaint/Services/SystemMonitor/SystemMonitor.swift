@@ -148,6 +148,7 @@ final class SystemMonitor: ObservableObject {
     private var notchVisible = false
     private var notchDetailNeeds: SystemMonitorPanelNeeds = .none
     private var notchAccessoryMonitoring = false
+    private var bluetoothConnectionBatteryMonitoring = false
     private var menuBarActive = false
     private var alertsActive = false
     private var refreshInFlight = false
@@ -300,6 +301,23 @@ final class SystemMonitor: ObservableObject {
             self.stopTimerIfIdle()
             self.ensureTimer()
             if enabled { self.refresh(suppressImmediateGPU: true) }
+        }
+    }
+
+    func setBluetoothConnectionBatteryMonitoring(_ enabled: Bool) {
+        runOnMain { [weak self] in
+            guard let self, bluetoothConnectionBatteryMonitoring != enabled else { return }
+            bluetoothConnectionBatteryMonitoring = enabled
+            if enabled { ensureTimer() } else { stopTimerIfIdle() }
+        }
+    }
+
+    func requestBluetoothBatteryRefresh() {
+        runOnMain { [weak self] in
+            guard let self, peripheralSamplingEnabled else { return }
+            peripheralBatterySampler.requestBluetoothRefresh()
+            peripheralSampleDue = true
+            refresh(suppressImmediateGPU: true)
         }
     }
 
@@ -482,7 +500,7 @@ final class SystemMonitor: ObservableObject {
     /// independent surfaces cannot desync.
     private var fullMonitorVisible: Bool { panelClients > 0 }
 
-    private var shouldRun: Bool { fullMonitorVisible || menuPanelNeeds.any || notchDetailNeeds.any || notchVisible || notchAccessoryMonitoring || menuBarActive || alertsActive }
+    private var shouldRun: Bool { fullMonitorVisible || menuPanelNeeds.any || notchDetailNeeds.any || notchVisible || notchAccessoryMonitoring || bluetoothConnectionBatteryMonitoring || menuBarActive || alertsActive }
 
     private func shouldSample(defaults: UserDefaults = .standard) -> Bool {
         shouldRun && currentPlan(defaults: defaults).any
@@ -586,6 +604,7 @@ final class SystemMonitor: ObservableObject {
             || alertBattery
         plan.needPowerDraw = defaults.bool(forKey: DefaultsKey.menuBarPower)
         plan.needPeripheralBattery = menuPanelNeeds.peripheralBattery || notchAccessoryMonitoring
+            || bluetoothConnectionBatteryMonitoring
             || (menuPanelNeeds.powerCard && defaults.bool(forKey: DefaultsKey.monitorPwrPeripherals))
             || defaults.bool(forKey: DefaultsKey.menuBarPeripheralBattery)
         plan.needGPUUsage = panelGPU || defaults.bool(forKey: DefaultsKey.menuBarGPU)
@@ -637,7 +656,7 @@ final class SystemMonitor: ObservableObject {
         if !available(.monitorPower) {
             plan.needPower = false
             plan.needPowerDraw = false
-            plan.needPeripheralBattery = false
+            plan.needPeripheralBattery = bluetoothConnectionBatteryMonitoring
             plan.needBatteryTemperature = false
         }
         if !available(.fanControl) {

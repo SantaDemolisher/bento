@@ -495,8 +495,9 @@ enum MetricsFeatureTests {
         suite.expect(bluetoothDevices.contains(PeripheralBatteryDevice(id: "Bluetooth:E5:04:BE:68:C2:93",
                                                                  name: "AirPods Pro",
                                                                  percent: 88,
-                                                                 kind: .audio)),
-               "peripheral battery uses the lowest connected AirPods component")
+                                                                 kind: .audio,
+                                                                 components: .init(left: 92, right: 90, chargingCase: 88))),
+               "peripheral battery preserves each AirPods component and reports the lowest overall level")
         suite.expect(!bluetoothDevices.contains { $0.name == "Old Mouse" },
                "peripheral battery ignores disconnected Bluetooth devices")
         let bluetoothKinds = PeripheralBatterySupport.bluetoothKindsByName(

@@ -57,10 +57,11 @@ enum MixerTapConfigurationTests {
         var engines: [String: Engine] = [:]
         var engineRenderProgress: [String: MixerRoutingSupport.EngineRenderObservation] = [:]
         var apps: [App] = []
+        var routingApps: [App] { apps }
         var engineRecovery = MixerEngineRecovery()
         var scheduledDelays: [Double] = []
 
-        func appNeedsEngine(_ app: App) -> Bool { app.needsEngine }
+        func engineOutputDeviceUID(for app: App) -> String? { app.needsEngine ? app.effectiveOutputDeviceUID : nil }
         func scheduleEngineReconcile(after delay: Double) { scheduledDelays.append(delay) }
     }
 

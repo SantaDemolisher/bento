@@ -28,25 +28,47 @@ final class NetworkAddressService: ObservableObject {
 
     static func readLocalAddresses() -> [String] {
         let names = connectionNames()
+        return Set(readAddresses(where: includesLocalAddress).map { address in
+            names[address.name].map { "\(address.ip) (\($0))" } ?? address.ip
+        }).sorted()
+    }
+
+    static func interfaceAddresses(named interface: String) -> [String] {
+        let addresses = readAddresses { name, flags, family in
+            name == interface && flags & UInt32(IFF_UP | IFF_RUNNING) == UInt32(IFF_UP | IFF_RUNNING)
+                && (family == AF_INET || family == AF_INET6)
+        }
+        return Array(Set(addresses.map(\.ip))).sorted {
+            let leftRank = addressRank($0)
+            let rightRank = addressRank($1)
+            return leftRank == rightRank ? $0 < $1 : leftRank < rightRank
+        }
+    }
+
+    private static func addressRank(_ ip: String) -> Int {
+        if ip.hasPrefix("fe80:") { return 2 }
+        return ip.contains(":") ? 1 : 0
+    }
+
+    private static func readAddresses(where includes: (String, UInt32, Int32) -> Bool)
+        -> [(name: String, ip: String)] {
         var first: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&first) == 0 else { return [] }
         defer { freeifaddrs(first) }
-        var addresses = Set<String>()
+        var addresses: [(name: String, ip: String)] = []
         var current = first
         while let entry = current?.pointee {
             defer { current = entry.ifa_next }
             guard let address = entry.ifa_addr else { continue }
             let name = String(cString: entry.ifa_name)
-            guard includesLocalAddress(name: name, flags: entry.ifa_flags,
-                                       family: Int32(address.pointee.sa_family)) else { continue }
+            guard includes(name, entry.ifa_flags,
+                                       Int32(address.pointee.sa_family)) else { continue }
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             guard getnameinfo(address, socklen_t(address.pointee.sa_len), &host, socklen_t(host.count),
                               nil, 0, NI_NUMERICHOST) == 0 else { continue }
-            let ip = String(cString: host)
-            // The system knows en0 as "Wi-Fi"; the BSD name means nothing on screen.
-            addresses.insert(names[name].map { "\(ip) (\($0))" } ?? ip)
+            addresses.append((name, String(cString: host)))
         }
-        return addresses.sorted()
+        return addresses
     }
 
     /// The system's own name per interface ("Wi-Fi", "Ethernet"), keyed by BSD

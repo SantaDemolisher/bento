@@ -323,6 +323,7 @@ final class FeatureRuntime: ObservableObject {
         .homeRoutines: { MainActor.assumeIsolated { HomeRoutineService.shared.syncWithPreferences() } },
         .autoClicker: { MainActor.assumeIsolated { AutoClickerService.shared.syncWithPreferences() } },
         .extraBrightness: { ExtraBrightnessService.shared.syncWithPreferences() },
+        .bluetoothPanel: { BluetoothPanelService.shared.syncWithPreferences() },
         .bluetoothSleep: { BluetoothSleepService.shared.syncWithPreferences() },
         .quickLauncher: { QuickLauncherService.shared.syncWithPreferences() },
         .colorPicker: {

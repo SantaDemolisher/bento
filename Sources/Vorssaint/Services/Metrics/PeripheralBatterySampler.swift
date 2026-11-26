@@ -25,6 +25,7 @@ final class PeripheralBatterySampler {
     private var bluetoothObservedAt: TimeInterval = -.greatestFiniteMagnitude
     private var bluetoothStartedAt: TimeInterval = -.greatestFiniteMagnitude
     private var bluetoothFinishedAt: TimeInterval = -.greatestFiniteMagnitude
+    private var bluetoothRefreshRequested = false
     private var request: BoundedProcessCancellation?
     // The reader itself belongs only to bluetoothQueue.
     private var bluetoothBatteryRead: (request: BoundedProcessCancellation, reader: PeripheralBluetoothReading)?
@@ -58,6 +59,7 @@ final class PeripheralBatterySampler {
         cachedAt = -.greatestFiniteMagnitude
         let oldRequest = request
         request = nil
+        bluetoothRefreshRequested = false
         if oldRequest != nil {
             bluetoothStartedAt = -.greatestFiniteMagnitude
             bluetoothFinishedAt = -.greatestFiniteMagnitude
@@ -77,6 +79,13 @@ final class PeripheralBatterySampler {
         }
         lock.unlock()
         oldRequest?.cancel()
+    }
+
+    func requestBluetoothRefresh() {
+        lock.withLock {
+            guard enabled else { return }
+            bluetoothRefreshRequested = true
+        }
     }
 
     func sample(now: TimeInterval) -> PeripheralBatterySample {
@@ -113,14 +122,16 @@ final class PeripheralBatterySampler {
 
     private func startBluetoothRefreshIfNeeded(now: TimeInterval) {
         lock.lock()
-        guard enabled, PeripheralBatteryRefreshPolicy.shouldStartBluetoothRefresh(
+        let scheduled = PeripheralBatteryRefreshPolicy.shouldStartBluetoothRefresh(
             now: now, lastStartedAt: bluetoothStartedAt, lastFinishedAt: bluetoothFinishedAt,
-            isRunning: request != nil, interval: bluetoothCacheInterval) else {
+            isRunning: request != nil, interval: bluetoothCacheInterval)
+        guard enabled, request == nil, scheduled || bluetoothRefreshRequested else {
             lock.unlock()
             return
         }
         let request = BoundedProcessCancellation()
         self.request = request
+        bluetoothRefreshRequested = false
         bluetoothStartedAt = now
         lock.unlock()
 
@@ -130,11 +141,14 @@ final class PeripheralBatterySampler {
             guard !request.isCancelled else { return }
             let profilerDevices = PeripheralBatterySupport.bluetoothDevices(fromSystemProfilerJSON: profilerData)
             let knownKinds = PeripheralBatterySupport.bluetoothKindsByName(fromSystemProfilerJSON: profilerData)
+            if !profilerDevices.isEmpty {
+                self.publishBluetoothRefresh(profilerDevices, request: request, observedAt: now, finished: false)
+            }
             let reader = self.makeBluetoothRead(self.bluetoothQueue, request) { [weak self] readings in
                 guard let self, !request.isCancelled else { return }
                 let devices = PeripheralBatterySupport.mergingBluetoothReadings(
                     readings, into: profilerDevices, knownKinds: knownKinds)
-                self.finishBluetoothRefresh(with: devices, request: request, observedAt: now)
+                self.publishBluetoothRefresh(devices, request: request, observedAt: now, finished: true)
                 if self.bluetoothBatteryRead?.request === request { self.bluetoothBatteryRead = nil }
             }
             self.bluetoothBatteryRead = (request, reader)
@@ -145,14 +159,17 @@ final class PeripheralBatterySampler {
         }
     }
 
-    private func finishBluetoothRefresh(with devices: [PeripheralBatteryDevice],
-                                        request: BoundedProcessCancellation, observedAt: TimeInterval) {
+    private func publishBluetoothRefresh(_ devices: [PeripheralBatteryDevice],
+                                         request: BoundedProcessCancellation, observedAt: TimeInterval,
+                                         finished: Bool) {
         lock.lock()
         guard enabled, self.request === request, !request.isCancelled else { lock.unlock(); return }
         cachedBluetoothDevices = devices
         bluetoothObservedAt = observedAt
-        bluetoothFinishedAt = currentTime()
-        self.request = nil
+        if finished {
+            bluetoothFinishedAt = currentTime()
+            self.request = nil
+        }
         cachedAt = -.greatestFiniteMagnitude
         let onRefresh = onBluetoothRefresh
         lock.unlock()
@@ -287,6 +304,9 @@ private final class BluetoothBatteryRead: NSObject, PeripheralBluetoothReading, 
 
     func start() {
         guard !finished, !cancellation.isCancelled else { return }
+        // Background battery sampling can use an existing grant. The
+        // Bluetooth panel owns the first permission request.
+        guard CBManager.authorization == .allowedAlways else { finish(); return }
         central = CBCentralManager(delegate: self,
                                    queue: queue,
                                    options: [CBCentralManagerOptionShowPowerAlertKey: false])

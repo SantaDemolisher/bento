@@ -107,12 +107,13 @@ final class BluetoothSleepService {
                 unsafeBitCast(setSymbol, to: PowerSet.self))
     }()
 
-    private static var isPoweredOn: Bool {
-        guard let controllerPower else { return false }
-        return controllerPower.get() != 0
+    static var controllerIsPowered: Bool? {
+        controllerPower.map { $0.get() != 0 }
     }
 
-    private static func setPowered(_ on: Bool) {
+    private static var isPoweredOn: Bool { controllerIsPowered ?? false }
+
+    static func setPowered(_ on: Bool) {
         controllerPower?.set(on ? 1 : 0)
     }
 }
