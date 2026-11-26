@@ -89,6 +89,9 @@ enum SnapshotRenderer {
         let root = entry.make()
             .frame(width: entry.size.width, height: entry.size.height)
             .background(Color(nsColor: .windowBackgroundColor))
+            // Bento: polish — draw controls as in the active window people
+            // see, not greyed out like a window in the background.
+            .environment(\.controlActiveState, .key)
         let host = NSHostingView(rootView: root)
         host.frame = CGRect(origin: .zero, size: entry.size)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless],
