@@ -304,7 +304,7 @@ enum RepositoryFeatureTests {
             } ?? ""
         }
         let storedRules = memberText(repository.lines(at: "Sources/Vorssaint/Services/URLCleanerService.swift"),
-                                     "    private static var rules: URLCleaning.Rules {")
+                                     "    static var rules: URLCleaning.Rules {")
         let ruleKeys = storedRules.components(separatedBy: "DefaultsKey.").dropFirst()
             .map { rest in String(rest.prefix { $0.isLetter || $0.isNumber }) }
         for (surface, path) in [("Settings", "Sources/Vorssaint/UI/Settings/URLCleanerSettings.swift"),
