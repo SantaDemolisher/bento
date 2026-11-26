@@ -55,6 +55,10 @@ enum MenuBarInventory {
     static let hiddenDividerName = "BentoMenuBarHiddenDivider"
     static let alwaysHiddenDividerName = "BentoMenuBarAlwaysHiddenDivider"
     static let clockName = "BentoMenuBarClock"
+    /// Accessibility labels of the dividers, so a measured inventory can
+    /// find them among Bento's own items.
+    static let hiddenDividerLabel = "Bento hidden items divider"
+    static let alwaysHiddenDividerLabel = "Bento always hidden items divider"
 
     static var ownBundleID: String { Bundle.main.bundleIdentifier ?? "" }
 
@@ -102,8 +106,13 @@ enum MenuBarInventory {
 
     static var hasNotchedScreen: Bool { freeWidthRightOfNotch() > 0 }
 
-    /// The live inventory, rightmost first.
+    /// The live inventory, rightmost first. With Accessibility it is complete
+    /// and measured; without it, it holds the items macOS has remembered a
+    /// position for (every item that was ever moved).
     static func items() -> [MenuBarItemInfo] {
+        if accessibilityTrusted, let measured = measuredItems(), !measured.isEmpty {
+            return measured
+        }
         let raw = rawEntries()
         let (owners, apps) = runningOwners()
         let live = MenuBarLayoutSupport.live(raw, runningOwners: owners)
@@ -139,6 +148,85 @@ enum MenuBarInventory {
                                    pid: entry.isSystemModule ? controlCenterPID() : app?.processIdentifier,
                                    isBento: isBento)
         }
+    }
+
+    /// Every app's extras menu bar items read through Accessibility, placed
+    /// in sections by comparing their x with Bento's own dividers.
+    static func measuredItems() -> [MenuBarItemInfo]? {
+        guard let screen = NSScreen.screens.first else { return nil }
+        let own = ProcessInfo.processInfo.processIdentifier
+        struct Found { let app: NSRunningApplication; let index: Int; let frame: CGRect; let title: String; let identifier: String }
+        var found: [Found] = []
+        var ownFrames: [String: CGRect] = [:]
+        for app in NSWorkspace.shared.runningApplications where !app.isTerminated {
+            let element = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(element, 0.15)
+            var extras: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(element, "AXExtrasMenuBar" as CFString, &extras) == .success,
+                  let extras, CFGetTypeID(extras) == AXUIElementGetTypeID() else { continue }
+            var children: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(extras as! AXUIElement, kAXChildrenAttribute as CFString, &children) == .success,
+                  let elements = children as? [AXUIElement] else { continue }
+            for (index, child) in elements.enumerated() {
+                guard let frame = frame(of: child) else { continue }
+                let identifier = string(child, "AXIdentifier") ?? ""
+                let title = string(child, kAXTitleAttribute) ?? string(child, kAXDescriptionAttribute) ?? ""
+                if app.processIdentifier == own {
+                    ownFrames[identifier.isEmpty ? title : identifier] = frame
+                }
+                found.append(Found(app: app, index: index, frame: frame, title: title, identifier: identifier))
+            }
+        }
+        guard !found.isEmpty else { return nil }
+        // Bento's dividers: the widest own items when folded, else by label.
+        let ownItems = found.filter { $0.app.processIdentifier == own }.sorted { $0.frame.minX < $1.frame.minX }
+        let hiddenX = ownItems.first { $0.identifier == hiddenDividerName || $0.title == hiddenDividerLabel }?.frame.maxX
+        let alwaysX = ownItems.first { $0.identifier == alwaysHiddenDividerName || $0.title == alwaysHiddenDividerLabel }?.frame.maxX
+        let notch: ClosedRange<CGFloat>? = NSScreen.screens.compactMap { screen -> ClosedRange<CGFloat>? in
+            guard screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea,
+                  let right = screen.auxiliaryTopRightArea, left.maxX < right.minX else { return nil }
+            return left.maxX...right.minX
+        }.first
+        let right = screen.frame.maxX
+        return found.filter { $0.app.processIdentifier != own }.map { item in
+            let x = item.frame.minX
+            let section: MenuBarLayoutSupport.Section =
+                alwaysX.map { x < $0 } == true ? .alwaysHidden : (hiddenX.map { x < $0 } == true ? .hidden : .visible)
+            let underNotch = notch.map { $0.overlaps(item.frame.minX...max(item.frame.minX, item.frame.maxX)) } ?? false
+            let isControlCenter = item.app.bundleIdentifier == "com.apple.controlcenter"
+            let name = item.title.isEmpty ? (item.app.localizedName ?? "Item") : item.title
+            let owner = isControlCenter ? item.identifier.replacingOccurrences(of: "com.apple.menuextra.", with: "")
+                : (item.app.bundleIdentifier ?? item.app.localizedName ?? "")
+            return MenuBarItemInfo(key: "ax:\(item.app.processIdentifier):\(item.index)",
+                                   name: isControlCenter ? name : (item.app.localizedName ?? name),
+                                   owner: owner, itemName: item.identifier.isEmpty ? "Item-\(item.index)" : item.identifier,
+                                   isSystemModule: false,
+                                   position: Double(right - item.frame.maxX),
+                                   section: section,
+                                   underNotch: underNotch,
+                                   pid: item.app.processIdentifier, isBento: false)
+        }
+        .sorted { $0.position < $1.position }
+    }
+
+    /// Where one of Bento's own items is, read through Accessibility.
+    static func ownItemFrame(named name: String) -> CGRect? {
+        guard accessibilityTrusted else { return nil }
+        let app = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
+        var extras: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, "AXExtrasMenuBar" as CFString, &extras) == .success,
+              let extras, CFGetTypeID(extras) == AXUIElementGetTypeID() else { return nil }
+        var children: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(extras as! AXUIElement, kAXChildrenAttribute as CFString, &children) == .success,
+              let elements = children as? [AXUIElement] else { return nil }
+        let label = name == hiddenDividerName ? hiddenDividerLabel
+            : name == alwaysHiddenDividerName ? alwaysHiddenDividerLabel : "Show hidden menu bar items"
+        for element in elements {
+            let identifier = string(element, "AXIdentifier") ?? ""
+            let title = string(element, kAXTitleAttribute) ?? string(element, kAXDescriptionAttribute) ?? ""
+            if identifier == name || title == label, let frame = frame(of: element) { return frame }
+        }
+        return nil
     }
 
     static func icon(for item: MenuBarItemInfo) -> NSImage? {

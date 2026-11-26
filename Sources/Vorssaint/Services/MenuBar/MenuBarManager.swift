@@ -115,6 +115,15 @@ final class MenuBarManager: NSObject, ObservableObject {
         // Dividers may be Command-dragged around like any item, never off.
         item.behavior = []
         item.isVisible = true
+        item.button?.setAccessibilityIdentifier(name)
+        switch name {
+        case MenuBarInventory.hiddenDividerName:
+            item.button?.setAccessibilityLabel(MenuBarInventory.hiddenDividerLabel)
+        case MenuBarInventory.alwaysHiddenDividerName:
+            item.button?.setAccessibilityLabel(MenuBarInventory.alwaysHiddenDividerLabel)
+        default:
+            break
+        }
         return item
     }
 
@@ -299,12 +308,18 @@ final class MenuBarManager: NSObject, ObservableObject {
     func move(_ item: MenuBarItemInfo, to section: MenuBarLayoutSupport.Section) -> Bool {
         guard MenuBarInventory.accessibilityTrusted, isRunning else { return false }
         handle(.search)
-        let target: NSStatusItem? = section == .visible ? chevron : (section == .hidden ? hiddenDivider : alwaysHiddenDivider)
+        let name: String
+        switch section {
+        case .visible: name = MenuBarInventory.chevronName
+        case .hidden: name = MenuBarInventory.hiddenDividerName
+        case .alwaysHidden: name = MenuBarInventory.alwaysHiddenDividerName
+        }
+        let fallback: NSStatusItem? = section == .visible ? chevron : (section == .hidden ? hiddenDivider : alwaysHiddenDivider)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            guard let frame = target?.button?.window?.frame, let screen = target?.button?.window?.screen ?? NSScreen.main else { return }
-            // Left of the divider (hidden sections) or just left of the chevron.
-            let x = frame.minX - 6 - (NSScreen.screens.first?.frame.minX ?? 0) + screen.frame.minX
-            MenuBarInventory.commandDrag(item, toX: x)
+            // Accessibility reports where the item really is; macOS 27 can
+            // leave a status window's own frame at its birthplace.
+            guard let frame = MenuBarInventory.ownItemFrame(named: name) ?? fallback?.button?.window?.frame else { return }
+            MenuBarInventory.commandDrag(item, toX: frame.minX - 6)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.refreshItems() }
         }
         return true
