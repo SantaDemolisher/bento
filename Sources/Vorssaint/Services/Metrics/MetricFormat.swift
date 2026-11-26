@@ -538,6 +538,11 @@ enum TemperatureUnit: String {
     static func localeDefault(_ locale: Locale = .current) -> TemperatureUnit {
         locale.measurementSystem == .us ? .fahrenheit : .celsius
     }
+
+    /// Bento: pin — the unit the person chose in Settings › Monitor.
+    static func current(_ defaults: UserDefaults = .standard) -> TemperatureUnit {
+        TemperatureUnit(rawValue: defaults.string(forKey: DefaultsKey.temperatureUnit) ?? "") ?? .localeDefault()
+    }
 }
 
 /// How live network speeds read: bytes ("1.5 MB/s"), the default, or bits

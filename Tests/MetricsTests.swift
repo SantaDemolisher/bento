@@ -278,6 +278,8 @@ struct MetricsTests {
             ("launcher-search", { LauncherTests.run(suite) }),
             // Bento: refine
             ("refine", { RefineTests.run(suite) }),
+            // Bento: pin
+            ("pin", { PinTests.run(suite) }),
         ]
         var selected = Set<String>()
         var listOnly = false
