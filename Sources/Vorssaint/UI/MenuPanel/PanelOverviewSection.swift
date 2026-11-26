@@ -106,6 +106,9 @@ struct PanelOverviewRows: View {
                 .foregroundStyle(row.secondary ? Color.secondary : Color.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
+                // Bento: pin — readings roll to their new value.
+                .contentTransition(.numericText())
+                .animation(.snappy, value: row.value)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if isPinned(row) {
                 MenuBarPinBadge(tint: row.tint)
@@ -155,12 +158,17 @@ struct PanelOverviewRows: View {
             }
         }
         .font(.system(size: 11, weight: .semibold))
-        .foregroundStyle(row.tint)
+        // Bento: pin — glyph and chip carry a gentle gradient of the accent.
+        .foregroundStyle(LinearGradient(colors: [row.tint.opacity(0.8), row.tint],
+                                        startPoint: .topLeading, endPoint: .bottomTrailing))
         .frame(width: 22, height: 22)
         .background(
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(row.tint.opacity(colorScheme == .dark || notchPresentation ? 0.20 : 0.13))
+                .fill(LinearGradient(colors: [row.tint.opacity(colorScheme == .dark || notchPresentation ? 0.30 : 0.20),
+                                              row.tint.opacity(colorScheme == .dark || notchPresentation ? 0.14 : 0.08)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
         )
+        .animation(.easeOut(duration: 0.25), value: row.symbolValue)
         .accessibilityHidden(true)
     }
 

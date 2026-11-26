@@ -22,6 +22,7 @@ struct BatteryChargeHeadline: View {
                     .font(.system(size: 34, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText())
+                    .animation(.snappy, value: charge) // Bento: pin
                 Text("%")
                     .font(.system(size: 17, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
@@ -31,7 +32,9 @@ struct BatteryChargeHeadline: View {
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
             }
-            UsageBar(fraction: Double(charge) / 100, tint: tint)
+            // Bento: pin — the charge fills with its state's gradient.
+            PanelLevelBar(fraction: Double(charge) / 100,
+                          colors: PanelVibrance.batteryColors(percent: charge, charging: isCharging), height: 6)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Battery charge \(charge)%. \(isCharging ? "Charging" : (external ? "Power adapter" : "On battery"))"))

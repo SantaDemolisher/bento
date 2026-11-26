@@ -341,7 +341,7 @@ struct PanelSection<Content: View>: View {
             if collapsible {
                 Button(action: toggle) {
                     HStack(spacing: 6) {
-                        sectionTitle(title)
+                        PanelSectionHeaderTitle(id: id, title: title) // Bento: pin
                         Spacer(minLength: 0)
                         collapseIcon
                     }
@@ -349,7 +349,7 @@ struct PanelSection<Content: View>: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                sectionTitle(title)
+                PanelSectionHeaderTitle(id: id, title: title) // Bento: pin
                 Spacer(minLength: 0)
             }
             if supportsEditing {
