@@ -72,6 +72,8 @@ enum MixerUniversalRoutingContract {
             get { Preferences.standard.savedLevels }
             set { Preferences.standard.savedLevels = newValue }
         }
+        var equalizerPreset: MixerEqualizerPreset = .off
+        var engines: [String: Bool] = [:]
         var lastAudibleVolume: [String: Double] = [:]
         func isUnity(_ value: Double) -> Bool { MixerRoutingSupport.isUnity(value) }
         func reconcileEngines(with apps: [MixerApp]) {}
@@ -218,6 +220,18 @@ enum MixerUniversalRoutingContract {
     }
 
     static func run(_ suite: TestSuite) {
+        let eqMixer = Mixer()
+        eqMixer.equalizerPreset = .bassBoost
+        var playing = row()
+        suite.expect(eqMixer.appNeedsEngine(playing) && eqMixer.rowMayBeTapped(playing),
+                     "the system EQ uses the existing tap for eligible apps playing at unity")
+        playing.supportsVolumeOverride = true
+        suite.expect(!eqMixer.appNeedsEngine(playing) && !eqMixer.rowMayBeTapped(playing),
+                     "the EQ leaves protected Discord and Teams audio untapped at unity after volume opt-in")
+        playing.supportsVolumeOverride = false
+        playing.effectiveOutputDeviceUID = nil
+        suite.expect(!eqMixer.shouldEqualize(playing), "the equalizer never taps when there is no output available")
+
         Preferences.standard.values = [:]
         Preferences.standard.arrays = [:]
         distinctProcessVolumes(suite)

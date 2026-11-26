@@ -65,7 +65,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Bento uses Location access to show the current Wi-Fi network name and nearby networks. Bento does not track or store your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Bento records your microphone only when you turn it on for a screen recording. The audio stays on your Mac unless you choose to create a temporary link.</string>
+	<string>Bento uses the microphone when you measure input level or include your voice in a screen recording. The input meter does not store audio.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Show your upcoming appointments in the notch. Calendar events stay on this Mac.</string>
 	<key>NSCameraUsageDescription</key>
@@ -76,6 +76,8 @@
 	<string>Bento organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>Bento organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Bento checks your local router and DNS server when you run Wi-Fi connection diagnostics.</string>
 	<key>NSNetworkVolumesUsageDescription</key>
 	<string>Bento organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
 	<key>NSRemovableVolumesUsageDescription</key>

@@ -53,6 +53,7 @@ struct MetricsTests {
             ("media-layout", { MediaWorkspaceLayoutTests.run(suite) }),
             ("mixer", {
                 MixerRenderContinuityTests.run(suite)
+                MixerEqualizerTests.run(suite)
                 MixerNativeDragTests.run(suite)
                 MixerOutputAdjustmentContract.run(suite)
                 MixerHeadphonesDisconnectContract.run(suite)
@@ -200,6 +201,10 @@ struct MetricsTests {
                 NetworkFeatureTests.run(suite)
                 SpeedTestTests.run(suite)
                 NetworkAddressTests.run { suite.expect($0, $1) }
+            }),
+            ("connect", {
+                BluetoothPanelTests.run(suite)
+                PeripheralBatteryLifecycleTests.run(suite)
             }),
             ("app-updates", {
                 AppUpdateHandoffTests.run(suite)

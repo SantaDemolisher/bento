@@ -1215,6 +1215,7 @@ extension AppFeature {
         case .monitorGPU: return s.monitorShowGPU
         case .monitorMemory: return s.monitorShowMemory
         case .wifiPanel: return "Wi-Fi"
+        case .bluetoothPanel: return "Bluetooth"
         case .monitorNetwork: return s.monitorShowNetwork
         case .monitorDisk: return s.diskSection
         case .monitorPower: return s.powerSection
@@ -1309,6 +1310,7 @@ extension AppFeature {
         case .monitorGPU: return hub.descMonitorGPU
         case .monitorMemory: return hub.descMonitorMemory
         case .wifiPanel: return "See your Wi-Fi connection, join nearby networks and run diagnostics from the menu bar."
+        case .bluetoothPanel: return "Connect paired devices, see battery levels and assign device shortcuts from the menu bar."
         case .monitorNetwork: return hub.descMonitorNetwork
         case .monitorDisk: return hub.descMonitorDisk
         case .monitorPower: return hub.descMonitorPower

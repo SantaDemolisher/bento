@@ -72,6 +72,7 @@ struct MenuPanelView: View {
     @ObservedObject private var panelFocus = MenuPanelFocus.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(DefaultsKey.panelShowBluetooth) private var showBluetooth = true
     @AppStorage(DefaultsKey.panelShowWiFi) private var showWiFi = true
     @AppStorage(DefaultsKey.monitorShowMixer) private var showMixer = true
     @AppStorage(DefaultsKey.monitorShowSystem) private var showSystem = true
@@ -295,8 +296,9 @@ struct MenuPanelView: View {
         switch activeSection {
         case .keepAwake: return 250
         case .brightness: return 140
-        case .mixer: return 250
+        case .mixer: return 440
         case .wifi: return 365
+        case .bluetooth: return 280
         case .system: return 460
         case .network: return 190
         case .disk: return 360
@@ -332,7 +334,14 @@ struct MenuPanelView: View {
             if showWiFi, notchSize != nil || panelFocus.popoverIsVisible {
                 WiFiSection(collapsible: collapsible)
             }
-        case .mixer: if showMixer { mixerOrPrioritySection(collapsible: collapsible) }
+        case .bluetooth:
+            if showBluetooth, notchSize != nil || panelFocus.popoverIsVisible {
+                BluetoothSection(collapsible: collapsible)
+            }
+        case .mixer:
+            if showMixer, notchSize != nil || panelFocus.popoverIsVisible {
+                mixerOrPrioritySection(collapsible: collapsible)
+            }
         case .system:
             if showSystem {
                 SystemSection(collapsible: collapsible) {
@@ -369,7 +378,7 @@ struct MenuPanelView: View {
     /// The rule lives in PanelLayout; reading the @AppStorage values here is
     /// what keeps the tabs refreshing when Settings flips one of them.
     private func isSectionVisible(_ id: PanelSectionID) -> Bool {
-        _ = (showKeepAwake, showBrightness, brightnessEnabled, showMixer, showSystem, showNetwork, showWiFi,
+        _ = (showKeepAwake, showBrightness, brightnessEnabled, showMixer, showSystem, showNetwork, showWiFi, showBluetooth,
              showDisk, showPower, showFanControl, showUtilities, showControls, showToggles, showWallpaper)
         return PanelLayout.isVisibleInPanel(id)
     }

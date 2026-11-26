@@ -625,6 +625,17 @@ enum CommandBarCatalog {
             }
         }
 
+        let connectionPanels: [(PanelSectionID, String, String)] = [
+            (.wifi, "Open Wi-Fi", "wireless signal nearby networks speed test diagnostics"),
+            (.bluetooth, "Open Bluetooth", "paired devices AirPods connect disconnect battery"),
+            (.mixer, "Open Sound", "audio mixer equalizer input output microphone"),
+        ]
+        for (section, title, keywords) in connectionPanels where PanelLayout.isVisibleInPanel(section) {
+            entries.append(CommandBarEntry(id: "panel." + section.rawValue, title: title,
+                subtitle: section.title(L10n.shared.s), keywords: keywords, icon: .symbol(section.symbolName),
+                run: { _ in afterBeat { (NSApp.delegate as? AppDelegate)?.openConnectPanel(section) } }))
+        }
+
         if AppFeature.quickToggles.isAvailable {
             let toggles = QuickTogglesService.shared
             let togglesText = FeatureStrings.quickToggles(language)

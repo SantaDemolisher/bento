@@ -112,6 +112,7 @@ enum ReleaseChangeAliases {
             "brightness shortcuts", "control displays", "display controls", "extra dimming", "closed-lid dimming",
             "brightness overlay", "brightness panel"]
         case .extraBrightness: return ["extra brightness", "xdr"]
+        case .bluetoothPanel: return ["bluetooth panel", "bluetooth devices", "airpods batteries"]
         case .wifiPanel: return ["wi-fi panel", "wireless diagnostics", "nearby networks"]
         case .bluetoothSleep: return ["bluetooth on sleep", "bluetooth power", "bluetooth off during sleep"]
         case .quickLauncher: return ["quick panel", "quick launcher"]

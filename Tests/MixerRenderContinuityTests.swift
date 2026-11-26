@@ -29,6 +29,8 @@ enum MixerRenderContinuityTests {
         let appliedGain = MixerRender.AppliedGain()
         let cycles = Counter()
         let configuration = Configuration()
+        let tone: MixerEqualizer? = nil
+        let equalizerPreset: FloatBox? = nil
         let tapChannels: Int
         let limiterBox: LimiterBox
 

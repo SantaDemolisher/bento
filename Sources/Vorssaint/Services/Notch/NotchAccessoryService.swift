@@ -74,6 +74,8 @@ final class NotchAccessoryService: NSObject {
     private func handleConnection(_ event: NotchAccessoryConnectionEvent) {
         switch event {
         case let .connected(name, majorClass, minorClass):
+            guard !AppFeature.bluetoothPanel.isAvailable
+                    || !UserDefaults.standard.bool(forKey: DefaultsKey.bluetoothConnectionHUD) else { return }
             let text = FeatureStrings.notchActivities(L10n.shared.language)
             // The status stays short beside its icon, so the name gets a
             // whole wing to itself before it has to be shortened.

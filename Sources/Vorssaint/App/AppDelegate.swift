@@ -524,6 +524,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         togglePopover()
     }
 
+    func openConnectPanel(_ section: PanelSectionID) {
+        guard PanelLayout.isVisibleInPanel(section) else { return }
+        if NotchSupport.routesAppPanel(), NotchService.shared.acceptsSystemFeedback {
+            NotchService.shared.openAppPanel()
+            MenuPanelFocus.shared.focus(section)
+            return
+        }
+        MenuPanelFocus.shared.focus(section)
+        if !popoverIsOpen { showPopover() }
+    }
+
     func isOverStatusItem(_ point: NSPoint) -> Bool {
         statusController?.containsStatusItem(at: point) == true
     }

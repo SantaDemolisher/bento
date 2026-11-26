@@ -11,8 +11,9 @@ import SwiftUI
 struct MixerSection: View {
     @Environment(\.notchPresentation) private var inNotch
     @ObservedObject private var l10n = L10n.shared
-    @ObservedObject private var mixer = AppVolumeMixer.shared
-    @ObservedObject private var inputManager = AudioInputDeviceManager.shared
+    @ObservedObject private var mixer: AppVolumeMixer
+    @ObservedObject private var inputManager: AudioInputDeviceManager
+    private let interactive: Bool
     @ObservedObject private var audioPriority = AudioPriorityService.shared
     @ObservedObject private var micMute = MicMuteService.shared
     @AppStorage(DefaultsKey.liquidGlassEnabled) private var windowsGlass = false
@@ -28,8 +29,17 @@ struct MixerSection: View {
     @State private var editingVolumeID: String?
     @State private var draggingAppID: String?
     @State private var dropTarget: MixerAppDropTarget?
-    var collapsible = true
-    var settingsMode = false
+    let collapsible: Bool
+    let settingsMode: Bool
+
+    init(collapsible: Bool = true, settingsMode: Bool = false, mixer: AppVolumeMixer = .shared,
+         inputManager: AudioInputDeviceManager = .shared, interactive: Bool = true) {
+        self.collapsible = collapsible
+        self.settingsMode = settingsMode
+        self.mixer = mixer
+        self.inputManager = inputManager
+        self.interactive = interactive
+    }
 
     private var glassEnabled: Bool {
         LiquidGlassSupport.isEnabled(inNotch: inNotch, windows: windowsGlass, island: islandGlass)
@@ -42,8 +52,8 @@ struct MixerSection: View {
                     mixerControls
                 }
             } else {
-                PanelSection(.mixer, title: l10n.s.mixerSection, collapsible: collapsible) {
-                    mixerControls.panelCard(interactive: false)
+                PanelSection(.mixer, title: PanelSectionID.mixer.title(l10n.s), collapsible: collapsible) {
+                    soundPanel
                 }
             }
         }
@@ -53,7 +63,65 @@ struct MixerSection: View {
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("NSSystemColorsDidChangeNotification"))) { _ in
             refreshSliderTint()
         }
-        .onAppear { mixer.refreshApps() }
+        .onAppear { if interactive { mixer.refreshApps() } }
+    }
+
+    private var soundPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                universalOutputPicker
+                Divider()
+                microphonePicker
+                SoundInputMeterControl(uid: inputManager.effectiveInputDeviceUID, muted: micMute.isMuted)
+                if let error = mixer.outputSwitchError {
+                    inputMessage(String(format: l10n.s.mixerSystemOutputErrorFormat, error),
+                                 systemImage: "exclamationmark.triangle")
+                }
+            }
+            .panelCard(interactive: false)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Applications").font(.system(size: 12, weight: .semibold))
+                appControls
+            }
+            .panelCard(interactive: false)
+
+            VStack(alignment: .leading, spacing: 9) {
+                equalizerPicker
+                Divider()
+                systemSoundOutputPicker
+                optionsDisclosure
+            }
+            .panelCard(interactive: false)
+        }
+    }
+
+    private var equalizerPicker: some View {
+        HStack(spacing: 8) {
+            Label("Equalizer", systemImage: "slider.horizontal.3")
+                .font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
+            Spacer()
+            Picker("Equalizer", selection: Binding(get: { mixer.equalizerPreset }, set: mixer.setEqualizerPreset)) {
+                ForEach(MixerEqualizerPreset.allCases) { preset in Text(preset.title).tag(preset) }
+            }
+            .labelsHidden().pickerStyle(.menu).controlSize(.small)
+            .frame(width: 164)
+            .disabled(!AppVolumeMixer.isSupported)
+            .help("Applies to apps supported by the mixer.")
+        }
+    }
+
+    @ViewBuilder
+    private var appControls: some View {
+        if !AppVolumeMixer.isSupported {
+            emptyLabel(l10n.s.mixerUnavailable)
+        } else if mixer.needsPermission {
+            permissionHint
+        } else if visibleApps.isEmpty {
+            emptyLabel(l10n.s.mixerEmpty)
+        } else {
+            mixerRows
+        }
     }
 
     private var mixerControls: some View {
@@ -64,16 +132,10 @@ struct MixerSection: View {
                 Divider()
             }
 
-            if !AppVolumeMixer.isSupported {
-                emptyLabel(l10n.s.mixerUnavailable)
-            } else if mixer.needsPermission {
-                permissionHint
-            } else if visibleApps.isEmpty {
-                emptyLabel(l10n.s.mixerEmpty)
-            } else {
-                mixerRows
-            }
+            appControls
 
+            Divider()
+            equalizerPicker
             Divider()
             optionsDisclosure
         }
@@ -139,7 +201,7 @@ struct MixerSection: View {
                             .tag(MixerRoutingSupport.systemDefaultSelectionID)
                     }
                     ForEach(universalOutputDevices) { device in
-                        Text(outputDeviceTitle(device))
+                        Text(settingsMode ? outputDeviceTitle(device) : device.name)
                             .tag(device.uid)
                     }
                     if let selected = mixer.currentOutputDeviceUID,
@@ -159,10 +221,17 @@ struct MixerSection: View {
             if let volume = mixer.systemOutputVolume {
                 let showsMute = mixer.systemOutputMuted == true || (!mixer.outputIsMonitorSpeakers && volume <= 0.001)
                 HStack(spacing: 8) {
-                    Image(systemName: showsMute ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 16)
+                    Button {
+                        mixer.requestOutputMuteToggle()
+                    } label: {
+                        Image(systemName: showsMute ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 16)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!mixer.canToggleOutputMute)
+                    .accessibilityLabel(showsMute ? "Unmute output" : "Mute output")
 
                     MixerVolumeSlider(value: systemOutputVolumeBinding,
                                       normalTint: normalSliderTint,
@@ -207,6 +276,8 @@ struct MixerSection: View {
                         .frame(width: 16)
                 }
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
 
                 Spacer(minLength: 6)
 
@@ -217,7 +288,7 @@ struct MixerSection: View {
                             .tag(MixerRoutingSupport.systemDefaultSelectionID)
                     }
                     ForEach(systemSoundOutputDevices) { device in
-                        Text(systemSoundOutputDeviceTitle(device))
+                        Text(settingsMode ? systemSoundOutputDeviceTitle(device) : device.name)
                             .tag(device.uid)
                     }
                     if let selected = mixer.currentSystemSoundOutputDeviceUID,
@@ -253,7 +324,8 @@ struct MixerSection: View {
             get: { mixer.currentOutputDeviceUID ?? MixerRoutingSupport.systemDefaultSelectionID },
             set: { selection in
                 guard selection != MixerRoutingSupport.systemDefaultSelectionID else { return }
-                mixer.setUniversalOutputDeviceUID(selection)
+                if settingsMode { mixer.setUniversalOutputDeviceUID(selection) }
+                else { mixer.setPriorityOutputDeviceUID(selection) }
             }
         )
     }
@@ -290,26 +362,23 @@ struct MixerSection: View {
     private var microphonePicker: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Label {
-                    Text(l10n.s.mixerInputTitle)
-                        .font(.system(size: 11.5, weight: .medium))
-                } icon: {
-                    Image(systemName: "mic.fill")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .frame(width: 16)
+                HStack(spacing: 6) {
+                    microphoneBadge
+                    Text(l10n.s.mixerInputTitle).font(.system(size: 11.5, weight: .medium))
                 }
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: true, vertical: false)
 
                 Spacer(minLength: 6)
-
                 Picker(l10n.s.mixerInputTooltip, selection: inputSelectionBinding) {
-                    Text(l10n.s.mixerOutputDefault)
-                        .tag(MixerRoutingSupport.systemDefaultSelectionID)
+                    if settingsMode || inputManager.currentInputDeviceUID == nil {
+                        Text(l10n.s.mixerOutputDefault).tag(MixerRoutingSupport.systemDefaultSelectionID)
+                    }
                     ForEach(inputManager.inputDevices) { device in
-                        Text(inputDeviceTitle(device))
+                        Text(settingsMode ? inputDeviceTitle(device) : device.name)
                             .tag(device.uid)
                     }
-                    if !audioPriority.inputPriorityEnabled,
+                    if settingsMode, !audioPriority.inputPriorityEnabled,
                        let selected = inputManager.preferredInputDeviceUID,
                        inputManager.preferredUnavailable {
                         Text(l10n.s.mixerInputUnavailable)
@@ -374,9 +443,27 @@ struct MixerSection: View {
         }
     }
 
+    @ViewBuilder
+    private var microphoneBadge: some View {
+        let label = micMute.isMuted ? "Unmute microphone" : "Mute microphone"
+        let icon = Image(systemName: micMute.isMuted ? "mic.slash.fill" : "mic.fill")
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(micMute.isMuted ? Color.orange : .secondary)
+            .frame(width: 16)
+        if !settingsMode, AppFeature.micMute.isAvailable {
+            Button(action: micMute.toggle) { icon }
+                .buttonStyle(.plain)
+                .help(label)
+                .accessibilityLabel(label)
+        } else {
+            icon
+        }
+    }
+
     private var inputSelectionBinding: Binding<String> {
         Binding(
             get: {
+                if !settingsMode { return inputManager.currentInputDeviceUID ?? MixerRoutingSupport.systemDefaultSelectionID }
                 return MixerRoutingSupport.selectedInputDeviceUID(
                     preferredUID: inputManager.preferredInputDeviceUID,
                     currentUID: inputManager.currentInputDeviceUID,
@@ -384,9 +471,9 @@ struct MixerSection: View {
                     ?? MixerRoutingSupport.systemDefaultSelectionID
             },
             set: { selection in
-                if audioPriority.inputPriorityEnabled {
+                if !settingsMode || audioPriority.inputPriorityEnabled {
                     guard selection != MixerRoutingSupport.systemDefaultSelectionID else { return }
-                    inputManager.setCurrentInputDeviceUID(selection)
+                    inputManager.setCurrentInputDeviceUID(selection, releasingPreferredInput: !settingsMode)
                 } else {
                     inputManager.setPreferredInputDeviceUID(
                         selection == MixerRoutingSupport.systemDefaultSelectionID ? nil : selection)
@@ -453,7 +540,7 @@ struct MixerSection: View {
     @ViewBuilder
     private var rowList: some View {
         ForEach(visibleApps) { app in
-            MixerRow(app: app,
+            MixerRow(mixer: mixer, app: app,
                      normalTint: normalSliderTint,
                      accentRevision: accentRevision,
                      glassEnabled: glassEnabled,
@@ -884,7 +971,7 @@ struct SoundOutputSwitcherControls: View {
 }
 
 private struct MixerRow: View {
-    @ObservedObject private var mixer = AppVolumeMixer.shared
+    @ObservedObject var mixer: AppVolumeMixer
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.colorScheme) private var colorScheme
     let app: MixerApp

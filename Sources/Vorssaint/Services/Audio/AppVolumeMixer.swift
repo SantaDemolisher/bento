@@ -82,6 +82,9 @@ final class AppVolumeMixer: ObservableObject {
     /// 200% boost for sources that play too quietly.
     static let maxVolume: Double = 2.0
 
+    @Published private(set) var equalizerPreset: MixerEqualizerPreset = .off
+    private let realtimeEqualizerPreset = AtomicFloatBox(0)
+
     @Published private(set) var apps: [MixerApp] = []
     @Published private(set) var outputDevices: [MixerOutputDevice] = []
     @Published private(set) var currentOutputDeviceUID: String? {
@@ -271,6 +274,9 @@ final class AppVolumeMixer: ObservableObject {
         stopped = false
         processMonitoringEnabled = AppFeature.mixer.isAvailable
         if processMonitoringEnabled {
+            let value = UserDefaults.standard.integer(forKey: DefaultsKey.mixerEqualizerPreset)
+            let preset = MixerEqualizerPreset(rawValue: value) ?? .off
+            if preset != equalizerPreset { applyEqualizerPreset(preset) }
             publishHiddenApps()
             // Created here, on the main thread, before any refresh reads the
             // AirPlay snapshot from the HAL queue.
@@ -1188,6 +1194,20 @@ final class AppVolumeMixer: ObservableObject {
     /// route keeps running at unity gain.
     private func isUnity(_ volume: Double) -> Bool { MixerRoutingSupport.isUnity(volume) }
 
+    func setEqualizerPreset(_ preset: MixerEqualizerPreset) {
+        guard processMonitoringEnabled, preset != equalizerPreset else { return }
+        UserDefaults.standard.set(preset.rawValue, forKey: DefaultsKey.mixerEqualizerPreset)
+        applyEqualizerPreset(preset)
+    }
+
+    private func applyEqualizerPreset(_ preset: MixerEqualizerPreset) {
+        if equalizerPreset == .off { engineRecovery.clearAll() }
+        equalizerPreset = preset
+        realtimeEqualizerPreset.value = Float(preset.rawValue)
+        reconcileEngines(with: apps)
+        clearPermissionIfNoActiveAdjustments()
+    }
+
     func setVolume(_ volume: Double, for app: MixerApp) {
         guard !app.isBypassed else { return }
         engineRecovery.clear(app.id)
@@ -1426,6 +1446,8 @@ final class AppVolumeMixer: ObservableObject {
         guard engineRecovery.allowsBuild(app.id, configuration: configuration) else { return }
         guard #available(macOS 14.4, *), let token = builds.begin(app.id) else { return }
 
+        // The dedicated opt-in for Discord and Teams is volume/routing only.
+        let equalizer = app.supportsVolumeOverride ? nil : realtimeEqualizerPreset
         if MixerRoutingSupport.isAirPlaySentinel(targetOutputDeviceUID) {
             // Without a listed Mac output to clock it, the engine would count
             // as gone on every pass. A device list without one is a passing
@@ -1447,7 +1469,8 @@ final class AppVolumeMixer: ObservableObject {
                 let engine = AirPlayGainEngine(appID: app.id,
                                                objects: app.audioObjects,
                                                gain: MixerRoutingSupport.gain(forVolume: app.volume),
-                                               clockDeviceUID: clockUID)
+                                               clockDeviceUID: clockUID,
+                                               equalizerPreset: equalizer)
                 if engine == nil {
                     AirPlayRouteManager.shared.stopIfIdle()
                 }
@@ -1465,7 +1488,8 @@ final class AppVolumeMixer: ObservableObject {
         buildQueue.async { [weak self] in
             let engine = TapGainEngine(objects: app.audioObjects,
                                        gain: MixerRoutingSupport.gain(forVolume: app.volume),
-                                       outputDeviceUID: targetOutputDeviceUID)
+                                       outputDeviceUID: targetOutputDeviceUID,
+                                       equalizerPreset: equalizer)
             DispatchQueue.main.async {
                 guard let self else {
                     engine?.stop()
@@ -1597,8 +1621,15 @@ final class AppVolumeMixer: ObservableObject {
         return deadline - now
     }
 
+    private func shouldEqualize(_ app: MixerApp) -> Bool {
+        guard equalizerPreset != .off, !app.isBypassed, !app.supportsVolumeOverride,
+              !app.audioObjects.isEmpty, app.effectiveOutputDeviceUID != nil else { return false }
+        return app.isPlaying || engines[app.id] != nil
+    }
+
     private func rowMayBeTapped(_ app: MixerApp) -> Bool {
         guard !app.isBypassed else { return false }
+        if shouldEqualize(app) { return true }
         return MixerRoutingSupport.rowMayBeTapped(
             savedVolume: storedVolume(for: app.identity, saved: savedVolumes()),
             savedRouteUID: storedRoute(for: app.identity, saved: savedOutputDeviceUIDs()),
@@ -1608,6 +1639,7 @@ final class AppVolumeMixer: ObservableObject {
 
     private func appNeedsEngine(_ app: MixerApp) -> Bool {
         guard !app.isBypassed else { return false }
+        if shouldEqualize(app) { return true }
         // A universal route and its effective output come from one snapshot.
         // The picker may already show the next successful choice, but that
         // must not dismantle this route before its replacement is ready.
@@ -3541,7 +3573,8 @@ private final class TapGainEngine: GainEngine {
     private var configuration: MixerTapConfiguration?
     private var levelWatch: LevelCompensationWatch?
 
-    init?(objects: [AudioObjectID], gain: Float, outputDeviceUID: String) {
+    init?(objects: [AudioObjectID], gain: Float, outputDeviceUID: String,
+          equalizerPreset: AtomicFloatBox?) {
         tappedObjects = objects
         gainBox.value = min(max(gain, 0), Float(AppVolumeMixer.maxVolume))
         self.outputDeviceUID = outputDeviceUID
@@ -3603,6 +3636,10 @@ private final class TapGainEngine: GainEngine {
         // would not fit, so a boosted app gets louder without distorting.
         let limiterBox = LimiterBox(
             channelCapacity: max(2, outputChannels.reduce(0, +)))
+        let tone = equalizerPreset.map { setting in
+            MixerEqualizer(sampleRate: sampleRate, channels: outputChannels.reduce(0, +),
+                           initialPreset: MixerEqualizerPreset(rawValue: Int(setting.value)) ?? .off)
+        }
         releaseBox.value = BoostLimiter.release(sampleRate: sampleRate)
         let release = releaseBox
         let cycles = cycleBox
@@ -3615,6 +3652,7 @@ private final class TapGainEngine: GainEngine {
             guard configuration.canRender else {
                 MixerRender.silence(outputBuffers)
                 limiterBox.reset()
+                tone?.reset()
                 appliedGain.reset()
                 return
             }
@@ -3627,6 +3665,7 @@ private final class TapGainEngine: GainEngine {
                 // No samples to put in the buffer is not a reason to leave it:
                 // whatever the HAL left there plays otherwise (issue #326).
                 MixerRender.silence(outputBuffers)
+                tone?.reset()
                 appliedGain.reset()
                 return
             }
@@ -3640,8 +3679,13 @@ private final class TapGainEngine: GainEngine {
             // Draining delayed audio alone must not hide a stalled capture
             // from the engine's recovery check.
             guard frames > 0 else {
+                tone?.reset()
                 appliedGain.reset()
                 return
+            }
+            if let tone, let equalizerPreset,
+               let preset = MixerEqualizerPreset(rawValue: Int(equalizerPreset.value)) {
+                tone.process(outputBuffers, frames: frames, preset: preset)
             }
             cycles.increment()
         }) == noErr else {
@@ -3840,7 +3884,8 @@ private final class AirPlayGainEngine: GainEngine {
     /// The ring, retained for the sample-rate listener while it is installed.
     private var rateListenerClient: UnsafeMutableRawPointer?
 
-    init?(appID: String, objects: [AudioObjectID], gain: Float, clockDeviceUID: String) {
+    init?(appID: String, objects: [AudioObjectID], gain: Float, clockDeviceUID: String,
+          equalizerPreset: AtomicFloatBox?) {
         self.appID = appID
         self.tappedObjects = objects
         self.outputDeviceUID = AirPlayRouteManager.airPlaySentinelUID
@@ -3881,7 +3926,9 @@ private final class AirPlayGainEngine: GainEngine {
 
         let tapChannels = Self.tapChannels(of: tapID)
         let sampleRate = Self.nominalSampleRate(of: aggregateID)
-        self.ringBuffer = AudioRingBuffer(sampleRate: sampleRate)
+        self.ringBuffer = AudioRingBuffer(sampleRate: sampleRate, equalizerPreset: equalizerPreset.map { setting in
+            { MixerEqualizerPreset(rawValue: Int(setting.value)) ?? .off }
+        })
         let ring = self.ringBuffer
         let box = self.gainBox
         let ramp = TapLevelRamp()
@@ -4017,3 +4064,38 @@ private final class AirPlayGainEngine: GainEngine {
         return rate > 0 ? rate : 44_100
     }
 }
+
+#if VORSSAINT_DEVELOPMENT
+extension AppVolumeMixer {
+    static func soundSnapshot(needsPermission: Bool) -> AppVolumeMixer {
+        let mixer = AppVolumeMixer()
+        mixer.needsPermission = needsPermission
+        mixer.equalizerPreset = .vocalClarity
+        mixer.outputDevices = [
+            MixerOutputDevice(id: "speakers", uid: "speakers", name: "MacBook Pro Speakers",
+                isDefault: true, isHeadphones: false, isAirPlay: false, canBeDefaultOutput: true,
+                canBeDefaultSystemOutput: true, priorityTier: .hardware, audioObjectID: 0),
+            MixerOutputDevice(id: "headphones", uid: "headphones", name: "AirPods Pro",
+                isDefault: false, isHeadphones: true, isAirPlay: false, canBeDefaultOutput: true,
+                canBeDefaultSystemOutput: true, priorityTier: .hardware, audioObjectID: 0),
+        ]
+        mixer.currentOutputDeviceUID = "speakers"
+        mixer.currentSystemSoundOutputDeviceUID = "speakers"
+        mixer.systemOutputVolume = 0.62
+        mixer.systemOutputMuted = false
+        mixer.canToggleOutputMute = true
+        mixer.apps = [
+            MixerApp(id: "music", persistenceID: "com.apple.Music", ownerPid: 0, name: "Music",
+                audioObjects: [101], isPlaying: true, selectedOutputDeviceUID: "headphones",
+                effectiveOutputDeviceUID: "headphones", outputDeviceUnavailable: false, volume: 0.68),
+            MixerApp(id: "safari", persistenceID: "com.apple.Safari", ownerPid: 0, name: "Safari",
+                audioObjects: [102], isPlaying: false, effectiveOutputDeviceUID: "speakers",
+                outputDeviceUnavailable: false, volume: 1),
+            MixerApp(id: "teams", persistenceID: "com.microsoft.teams2", ownerPid: 0, name: "Microsoft Teams",
+                audioObjects: [103], isPlaying: false, isBypassed: true, supportsVolumeOverride: true,
+                outputDeviceUnavailable: false, volume: 1),
+        ]
+        return mixer
+    }
+}
+#endif

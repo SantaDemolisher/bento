@@ -1275,6 +1275,7 @@ def main():
               "    private func applyingCurrentVolumes(",
               "    private func savedCallAppVolumeEnabled(", "    func setCallAppVolumeControl(",
               "    private func appNeedsEngine(", "    private func rowMayBeTapped(",
+              "    private func shouldEqualize(",
               "    private func applyOutputRoute(", "    func setOutputDeviceUID(",
               "    func switchToNextSoundOutput(", "    func setUniversalOutputDeviceUID(",
               "    private func setDefaultOutputDeviceUID("])

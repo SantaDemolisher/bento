@@ -79,6 +79,10 @@ enum QuickToolHUD {
         present(AnyView(content), dismissAfter: showsFullMessage ? 4 : 1.5)
     }
 
+    static func showBluetoothConnection(_ notice: BluetoothConnectionNotice) {
+        present(AnyView(BluetoothConnectionNoticeView(notice: notice)), dismissAfter: 5)
+    }
+
     static func showCountdown(_ value: Int) {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { showCountdown(value) }

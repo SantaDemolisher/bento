@@ -778,6 +778,7 @@ final class AirPlayFeedDriver: @unchecked Sendable {
 /// Positions and samples live in manually allocated memory: the IO thread
 /// never goes through Swift array or property access.
 final class AudioRingBuffer: @unchecked Sendable {
+    fileprivate let equalizerPreset: (() -> MixerEqualizerPreset)?
     private let capacityFrames: Int
     private let storage: UnsafeMutablePointer<Float>
     /// [0] = next frame to read (consumer), [1] = next frame to write
@@ -785,7 +786,9 @@ final class AudioRingBuffer: @unchecked Sendable {
     private let positions: UnsafeMutablePointer<Int64>
 
     /// `startingFramePosition` exists for tests that exercise long-running streams.
-    init(sampleRate: Double = 44_100, capacityFrames: Int = 1 << 16, startingFramePosition: Int64 = 0) {
+    init(sampleRate: Double = 44_100, capacityFrames: Int = 1 << 16, startingFramePosition: Int64 = 0,
+         equalizerPreset: (() -> MixerEqualizerPreset)? = nil) {
+        self.equalizerPreset = equalizerPreset
         var cap = 1
         while cap < capacityFrames { cap <<= 1 }
         self.capacityFrames = cap
@@ -886,6 +889,7 @@ final class AudioRingBuffer: @unchecked Sendable {
 /// Resamples one provider's interleaved stereo Float32 frames to 44.1 kHz using linear interpolation.
 final class LinearResampler: @unchecked Sendable {
     private let buffer: AudioRingBuffer
+    private let equalizer: MixerEqualizer?
     private var phase: Double = 0
     private var carry: [Float] = []
     private var scratch = [Float](repeating: 0, count: 8192 * 2)
@@ -903,6 +907,7 @@ final class LinearResampler: @unchecked Sendable {
 
     init(buffer: AudioRingBuffer, startingAt position: Int64? = nil) {
         self.buffer = buffer
+        equalizer = buffer.equalizerPreset.map { MixerEqualizer(sampleRate: 44_100, channels: 2, initialPreset: $0()) }
         self.startPosition = position
     }
 
@@ -920,8 +925,14 @@ final class LinearResampler: @unchecked Sendable {
             buffer.skip(to: buffer.writePosition - Int64(rate * Self.keptBacklog))
             carry.removeAll(keepingCapacity: true)
             phase = 0
+            equalizer?.reset()
         }
         guard frameCount > 0 else { return }
+        defer {
+            if let equalizer, let preset = buffer.equalizerPreset?() {
+                equalizer.process(stereo: destination, frames: frameCount, preset: preset)
+            }
+        }
         let sourceRate = buffer.sampleRate > 0 ? buffer.sampleRate : 44_100
         let ratio = sourceRate / 44_100.0
 

@@ -39,6 +39,7 @@ final class AudioInputDeviceManager: ObservableObject {
     private let volumeWriteLock = NSLock()
     private var volumeWriteLifetime = UUID()
     private var applyingPreferred = false
+    private var explicitInputSwitches = 0
     private var refreshPending = false
     private var lastListenerRefreshAt: CFAbsoluteTime = 0
     /// Same arbitration as the mixer: the device sweep reads the audio HAL off
@@ -153,17 +154,23 @@ final class AudioInputDeviceManager: ObservableObject {
     /// record left by the singular preferred-microphone behavior. The HAL write
     /// runs off-main: a device connecting or disappearing is exactly when
     /// CoreAudio may block.
-    func setCurrentInputDeviceUID(_ uid: String) {
+    func setCurrentInputDeviceUID(_ uid: String, releasingPreferredInput: Bool = false) {
         volumeWriteLock.withLock { volumeWriteLifetime = UUID() }
         guard listenerInstalled,
               uid != currentInputDeviceUID,
               let device = inputDevices.first(where: { $0.uid == uid }) else { return }
+        explicitInputSwitches += 1
         refresh.discardInFlight()
         halQueue.async { [weak self] in
             let status = Self.setDefaultInputDevice(device.audioObjectID)
             DispatchQueue.main.async {
-                guard let self, self.listenerInstalled else { return }
+                guard let self else { return }
+                self.explicitInputSwitches -= 1
+                guard self.listenerInstalled else { return }
                 if status == noErr {
+                    if releasingPreferredInput && !self.inputPriorityIsActive {
+                        UserDefaults.standard.removeObject(forKey: DefaultsKey.preferredInputDevice)
+                    }
                     self.inputDeviceBeforeOverride = nil
                     self.appliedInputDeviceUID = nil
                     if self.lastError != nil { self.lastError = nil }
@@ -321,7 +328,7 @@ final class AudioInputDeviceManager: ObservableObject {
             savedUID: Defaults.sanitizedPreferredInputDeviceUID(
                 UserDefaults.standard.string(forKey: DefaultsKey.preferredInputDevice)),
             inputDeviceBeforeOverride: inputDeviceBeforeOverride,
-            mayApplyPreferred: !applyingPreferred && !inputPriorityIsActive,
+            mayApplyPreferred: !applyingPreferred && !inputPriorityIsActive && explicitInputSwitches == 0,
             priorityIsActive: inputPriorityIsActive,
             preferredInputIsActive: AppFeature.mixer.isAvailable,
             volumeGeneration: volumeRefreshGeneration)
@@ -768,3 +775,19 @@ final class AudioInputDeviceManager: ObservableObject {
         }
     }
 }
+
+#if VORSSAINT_DEVELOPMENT
+extension AudioInputDeviceManager {
+    static func soundSnapshot() -> AudioInputDeviceManager {
+        let manager = AudioInputDeviceManager()
+        manager.inputDevices = [
+            MixerInputDevice(id: "microphone", uid: "microphone", name: "MacBook Pro Microphone",
+                             isDefault: true, priorityTier: .hardware, audioObjectID: 0),
+        ]
+        manager.currentInputDeviceUID = "microphone"
+        manager.effectiveInputDeviceUID = "microphone"
+        manager.inputVolume = 0.76
+        return manager
+    }
+}
+#endif

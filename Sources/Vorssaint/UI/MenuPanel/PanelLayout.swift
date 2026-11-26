@@ -10,7 +10,7 @@ protocol PanelOrderItem: RawRepresentable, CaseIterable, Hashable where RawValue
 /// stable identifiers persisted in the saved order and the collapsed set, so
 /// renaming a case would orphan a user's stored layout — keep them stable.
 enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
-    case keepAwake, brightness, mixer, wifi, system, network, disk, power, fanControl, utilities, controls,
+    case keepAwake, brightness, mixer, wifi, bluetooth, system, network, disk, power, fanControl, utilities, controls,
          toggles, wallpaper
 
     var id: String { rawValue }
@@ -20,8 +20,9 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .keepAwake: return s.keepAwakeTitle
         case .brightness: return FeatureStrings.brightness(L10n.shared.language).pageTitle
-        case .mixer: return s.mixerSection
+        case .mixer: return "Sound"
         case .wifi: return "Wi-Fi"
+        case .bluetooth: return "Bluetooth"
         case .system: return s.systemSection
         case .network: return s.networkSection
         case .disk: return s.diskSection
@@ -40,6 +41,7 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .brightness: return "display.2"
         case .mixer: return "speaker.wave.2"
         case .wifi: return "wifi"
+        case .bluetooth: return "wave.3.right"
         case .system: return "cpu"
         case .network: return "network"
         case .disk: return "internaldrive"
@@ -61,6 +63,7 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .brightness: return DefaultsKey.panelShowBrightness
         case .mixer: return DefaultsKey.monitorShowMixer
         case .wifi: return DefaultsKey.panelShowWiFi
+        case .bluetooth: return DefaultsKey.panelShowBluetooth
         case .system: return DefaultsKey.monitorShowSystem
         case .network: return DefaultsKey.monitorShowNetwork
         case .disk: return DefaultsKey.monitorShowDisk
@@ -86,6 +89,7 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .brightness: return [.brightness]
         case .mixer: return [.mixer, .audioPriority]
         case .wifi: return [.wifiPanel]
+        case .bluetooth: return [.bluetoothPanel]
         case .system: return [.monitorCPU, .monitorGPU, .monitorMemory, .connectedDevices]
         case .network: return [.monitorNetwork]
         case .disk: return [.monitorDisk]
