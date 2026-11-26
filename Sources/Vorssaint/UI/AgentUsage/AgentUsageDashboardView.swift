@@ -87,6 +87,7 @@ struct LiveAgentUsageDashboard: View {
 }
 
 struct AgentUsageDashboardView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let snapshot: AgentUsageSnapshot
     let providers: [AgentProvider]
     let status: [AgentProvider: AgentProviderStatus]
@@ -232,20 +233,29 @@ struct AgentUsageDashboardView: View {
                     Text("Waiting for refresh").foregroundStyle(.secondary)
                 } else {
                     Text("\(AgentFormat.percent(fraction)) \(display == .remaining ? "remaining" : "used")")
-                        .foregroundStyle(used >= 0.8 ? Color.orange : .primary)
+                        .foregroundStyle(used >= 0.8 ? quotaTint(used: used) : .primary)
                         .monospacedDigit()
                 }
             }
             .font(.callout)
-            ProgressView(value: due ? 0 : fraction)
-                .tint(used >= 0.8 && !due ? .orange : .accentColor)
+            // Bento: polish — coloured by what is left, with the island's
+            // thresholds: plenty, running low (80 % used), nearly out (95 %).
+            UsageBar(fraction: due ? 0 : fraction, tint: due ? Color.secondary : quotaTint(used: used))
+                .accessibilityElement()
                 .accessibilityLabel(title)
+                .accessibilityValue("\(AgentFormat.percent(fraction)) \(display == .remaining ? "remaining" : "used")")
             if let resets, resets > now {
                 Text("\(window.resetsAt == nil ? "Estimated reset" : "Resets") in \(AgentFormat.duration(resets.timeIntervalSince(now), locale: .current, units: 2))")
                     .font(.caption).foregroundStyle(.secondary)
                     .help(resets.formatted())
             }
         }
+    }
+
+    private func quotaTint(used: Double) -> Color {
+        if used >= 0.95 { return PanelMetricColor.red(for: colorScheme) }
+        if used >= 0.8 { return PanelMetricColor.orange(for: colorScheme) }
+        return PanelMetricColor.green(for: colorScheme)
     }
 
     private func quotaSource(_ source: AgentLimits.Source) -> String {
