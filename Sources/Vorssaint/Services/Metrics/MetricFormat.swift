@@ -544,17 +544,6 @@ enum TemperatureUnit: String {
     func celsius(fromDisplay value: Double) -> Double {
         self == .celsius ? value : (value - 32) * 5 / 9
     }
-
-    /// A stored whole-°C range as the whole degrees of this unit inside it,
-    /// so a control edited in °F never offers a value outside the limits.
-    func displayRange(_ celsius: ClosedRange<Int>) -> ClosedRange<Int> {
-        Int(display(Double(celsius.lowerBound)).rounded(.up))...Int(display(Double(celsius.upperBound)).rounded(.down))
-    }
-
-    /// The whole °C to store for `value` picked in this unit, kept in `range`.
-    func storedCelsius(fromDisplay value: Double, in range: ClosedRange<Int>) -> Int {
-        min(max(Int(celsius(fromDisplay: value).rounded()), range.lowerBound), range.upperBound)
-    }
 }
 
 /// How live network speeds read: bytes ("1.5 MB/s"), the default, or bits
