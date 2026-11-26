@@ -165,6 +165,8 @@ struct AgentLiveSession: Equatable, Identifiable {
     var project: String
     var tokens: AgentTokens
     var cost: Double
+    /// Codex calls already credited to this turn, even if a log is replayed.
+    var toolCallCredits: Set<String> = []
 }
 
 /// Something worth a moment in the closed island.
