@@ -46,6 +46,11 @@ to end up as `┊ │ ‹ [Bento]`.
     them to `TrailingItemPreferredPositions` and restarts `MenuBarAgent`
     (the bar redraws in ~1 s, no app quits). "Copy Commands" gives the exact
     `defaults write … ; killall MenuBarAgent` instead.
+- **Spacing**: Settings › Menu Bar › Spacing writes the global per-host
+  `NSStatusItemSpacing` / `NSStatusItemSelectionPadding` (Comfortable 12/10,
+  Compact 8/6, Tight 4/4, or remove both) after a confirmation and restarts
+  the menu bar; it shows how many more icons fit beside the notch. Not applied
+  tonight.
 - **Safety**: if the chevron ever sits left of its own divider (it would hide
   itself), folding pauses and Settings offers "Place Next to Bento".
 

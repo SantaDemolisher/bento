@@ -69,6 +69,11 @@ enum MenuBarWorkstreamTests {
         let planned = MenuBarLayoutSupport.plannedPositions(orderedKeys: ["a", "b", "a"], widths: ["a": 20], start: 5, gap: 2)
         suite.expect(planned == ["a": 5, "b": 27], "planning packs items and ignores repeats: \(planned)")
 
+        suite.expect(MenuBarItemSpacing.matching(spacing: nil, padding: nil) == .system, "no keys is the default")
+        suite.expect(MenuBarItemSpacing.matching(spacing: 8, padding: 6) == .compact, "a stored pair is recognised")
+        suite.expect(MenuBarItemSpacing.matching(spacing: 7, padding: 6) == nil, "foreign values are not claimed")
+        suite.expect(MenuBarItemSpacing.compact.extraItems(in: 663.5) == 5, "compact fits 5 more beside the notch: \(MenuBarItemSpacing.compact.extraItems(in: 663.5))")
+        suite.expect(MenuBarItemSpacing.system.extraItems(in: 663.5) == 0, "default fits nothing extra")
         suite.expect(MenuBarLayoutSupport.displayName(forModule: "WiFi") == "Wi-Fi", "module names are friendly")
         suite.expect(MenuBarLayoutSupport.displayName(forModule: "KeyboardBrightness") == "Keyboard Brightness",
                      "known modules")

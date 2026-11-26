@@ -353,4 +353,31 @@ enum MenuBarInventory {
         task.arguments = ["MenuBarAgent"]
         try? task.run()
     }
+
+    // MARK: Item spacing (global; applied only on request)
+
+    static func currentSpacing() -> MenuBarItemSpacing? {
+        func read(_ key: String) -> Int? {
+            CFPreferencesCopyValue(key as CFString, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser,
+                                   kCFPreferencesCurrentHost) as? Int
+        }
+        return MenuBarItemSpacing.matching(spacing: read(MenuBarItemSpacing.spacingKey),
+                                           padding: read(MenuBarItemSpacing.paddingKey))
+    }
+
+    /// Writes the spacing for every app on this Mac and restarts the menu bar
+    /// host so it takes; apps pick it up as they relaunch.
+    static func applySpacing(_ spacing: MenuBarItemSpacing) {
+        let values = spacing.values
+        for (key, value) in [(MenuBarItemSpacing.spacingKey, values?.spacing),
+                             (MenuBarItemSpacing.paddingKey, values?.padding)] {
+            CFPreferencesSetValue(key as CFString, value.map { $0 as CFNumber }, kCFPreferencesAnyApplication,
+                                  kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
+        }
+        CFPreferencesSynchronize(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
+        task.arguments = ["MenuBarAgent", "ControlCenter", "SystemUIServer"]
+        try? task.run()
+    }
 }

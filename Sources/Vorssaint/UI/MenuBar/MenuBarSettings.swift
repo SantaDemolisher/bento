@@ -34,12 +34,15 @@ struct MenuBarSettings: View {
     @State private var zoneQuery = ""
     @State private var cityQuery = ""
     @State private var pendingLayout: (String, [String: Double])?
+    @State private var spacingChoice: MenuBarItemSpacing = MenuBarInventory.currentSpacing() ?? .system
+    @State private var confirmSpacing = false
 
     var body: some View {
         Form {
             if AppFeature.menuBarManager.isAvailable {
                 hidingSection
                 if managerEnabled { itemsSection }
+                spacingSection
                 appleItemsSection
             }
             if AppFeature.menuBarClock.isAvailable {
@@ -246,6 +249,41 @@ struct MenuBarSettings: View {
         let anchor = MenuBarLayoutSupport.makeKey(owner: own, itemName: anchorName)
         let positions = MenuBarLayoutSupport.moving(item.key, nextTo: anchor, leftOfAnchor: true, in: entries)
         pendingLayout = (item.name, positions)
+    }
+
+    // MARK: Spacing
+
+    private var spacingSection: some View {
+        Section {
+            Picker("Space between icons", selection: $spacingChoice) {
+                ForEach(MenuBarItemSpacing.allCases, id: \.self) { choice in
+                    Text(choice.title).tag(choice)
+                }
+            }
+            HStack {
+                Text(spacingCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Apply…") { confirmSpacing = true }
+                    .disabled(spacingChoice == MenuBarInventory.currentSpacing())
+            }
+        } header: {
+            Text("Spacing")
+        }
+        .alert("Change the spacing of every menu bar icon?", isPresented: $confirmSpacing) {
+            Button("Apply and Restart Menu Bar") { MenuBarInventory.applySpacing(spacingChoice) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Bento writes NSStatusItemSpacing and NSStatusItemSelectionPadding for this Mac and restarts the menu bar. Other apps' icons take the new spacing when they relaunch (or after you sign out and in). Choose “macOS default” to undo.")
+        }
+    }
+
+    private var spacingCaption: String {
+        let width = MenuBarInventory.freeWidthRightOfNotch()
+        let extra = spacingChoice.extraItems(in: width)
+        if width > 0, extra > 0 { return "About \(extra) more icons fit beside the notch." }
+        return "Applies to every app's icons, not just Bento's."
     }
 
     // MARK: Apple's items

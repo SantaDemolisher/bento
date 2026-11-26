@@ -234,3 +234,48 @@ enum MenuBarLayoutSupport {
         return best
     }
 }
+
+/// Space between every app's menu bar items: the global, per-host
+/// `NSStatusItemSpacing` and `NSStatusItemSelectionPadding` preferences that
+/// AppKit reads when an app starts. Tighter spacing fits more icons beside
+/// the notch. Written only when the person presses Apply.
+enum MenuBarItemSpacing: String, CaseIterable, Equatable {
+    case system, comfortable, compact, tight
+
+    static let spacingKey = "NSStatusItemSpacing"
+    static let paddingKey = "NSStatusItemSelectionPadding"
+
+    var title: String {
+        switch self {
+        case .system: return "macOS default"
+        case .comfortable: return "Comfortable"
+        case .compact: return "Compact"
+        case .tight: return "Tight"
+        }
+    }
+
+    /// (spacing, selection padding) in points; nil removes both keys.
+    var values: (spacing: Int, padding: Int)? {
+        switch self {
+        case .system: return nil
+        case .comfortable: return (12, 10)
+        case .compact: return (8, 6)
+        case .tight: return (4, 4)
+        }
+    }
+
+    /// Recognises a stored pair, or nil for values set by something else.
+    static func matching(spacing: Int?, padding: Int?) -> MenuBarItemSpacing? {
+        if spacing == nil && padding == nil { return .system }
+        return allCases.first { $0.values.map { $0.spacing == spacing && $0.padding == padding } ?? false }
+    }
+
+    /// How many more items fit in `width` points next to the notch compared
+    /// with the default spacing (16 pt between items of ~22 pt glyphs).
+    func extraItems(in width: Double, glyph: Double = 22) -> Int {
+        guard let values, width > 0 else { return 0 }
+        let defaultSlots = Int(width / (glyph + 16))
+        let slots = Int(width / (glyph + Double(values.spacing)))
+        return max(0, slots - defaultSlots)
+    }
+}
