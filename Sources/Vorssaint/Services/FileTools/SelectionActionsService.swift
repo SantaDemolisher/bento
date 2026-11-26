@@ -10,6 +10,11 @@ enum SelectionAction: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
+    static func hidden(in defaults: UserDefaults = .standard) -> Set<Self> {
+        Set((defaults.string(forKey: DefaultsKey.selectionActionsHidden) ?? "")
+            .split(separator: ",").compactMap { Self(rawValue: String($0)) })
+    }
+
     var title: String {
         switch self {
         case .openLink: return "Open Link"
@@ -40,12 +45,13 @@ final class SelectionActionsService {
     private var panel: NSPanel?
     private var press: CGPoint?
     private var reading = false
-    private var pending: (pid: pid_t, anchor: CGPoint, generation: Int)?
+    private var pending: (pid: pid_t, anchor: CGPoint, prefersBounds: Bool, generation: Int)?
     private var generation = 0
 
     func syncWithPreferences() {
         guard AppFeature.selectionActions.isAvailable,
-              UserDefaults.standard.bool(forKey: DefaultsKey.selectionActionsEnabled) else {
+              UserDefaults.standard.bool(forKey: DefaultsKey.selectionActionsEnabled),
+              AXIsProcessTrusted() else {
             stop()
             return
         }
@@ -94,7 +100,7 @@ final class SelectionActionsService {
             if keys.contains(event.keyCode),
                event.modifierFlags.contains(.shift) ||
                 (event.keyCode == UInt16(kVK_ANSI_A) && event.modifierFlags.contains(.command)) {
-                requestSelection(anchor: NSEvent.mouseLocation)
+                requestSelection(anchor: NSEvent.mouseLocation, prefersBounds: true)
             } else if event.keyCode != UInt16(kVK_Shift) && event.keyCode != UInt16(kVK_RightShift) {
                 hide()
             }
@@ -105,11 +111,12 @@ final class SelectionActionsService {
         }
     }
 
-    private func requestSelection(anchor: CGPoint) {
+    private func requestSelection(anchor: CGPoint, prefersBounds: Bool = false) {
         guard AXIsProcessTrusted(), let front = NSWorkspace.shared.frontmostApplication,
-              front.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+              front.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+              !Self.excludedApps().contains(front.bundleIdentifier?.lowercased() ?? "") else { return }
         hide()
-        pending = (front.processIdentifier, anchor, generation)
+        pending = (front.processIdentifier, anchor, prefersBounds, generation)
         readPending()
     }
 
@@ -120,14 +127,15 @@ final class SelectionActionsService {
         // The mouse-up reaches the target first so its accessibility
         // selection reflects the completed gesture.
         DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.08) { [weak self] in
-            let text = SelectedTextReader.read(processID: pending.pid)?.text
+            let selection = SelectedTextReader.read(processID: pending.pid, includeBounds: pending.prefersBounds)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.reading = false
                 if pending.generation == self.generation,
                    NSWorkspace.shared.frontmostApplication?.processIdentifier == pending.pid,
-                   let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    self.show(text: text, anchor: pending.anchor)
+                   let selection, !selection.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    let anchor = Self.screenAnchor(selection.bounds) ?? pending.anchor
+                    self.show(text: selection.text, anchor: anchor)
                 }
                 self.readPending()
             }
@@ -137,7 +145,9 @@ final class SelectionActionsService {
     private func show(text: String, anchor: CGPoint) {
         hide()
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(anchor) }) ?? NSScreen.main else { return }
-        let host = NSHostingView(rootView: SelectionToolbar(text: text) { [weak self] act in
+        let actions = SelectionToolbar.availableActions(for: text, hidden: SelectionAction.hidden())
+        guard !actions.isEmpty else { return }
+        let host = NSHostingView(rootView: SelectionToolbar(actions: actions) { [weak self] act in
             self?.run(act, text: text)
         })
         let size = host.fittingSize
@@ -156,6 +166,17 @@ final class SelectionActionsService {
         panel.isReleasedWhenClosed = false
         panel.orderFrontRegardless()
         self.panel = panel
+    }
+
+    static func excludedApps(in defaults: UserDefaults = .standard) -> [String] {
+        (defaults.string(forKey: DefaultsKey.selectionActionsExcludedApps) ?? "")
+            .split(separator: ",").map { $0.lowercased() }
+    }
+
+    private static func screenAnchor(_ bounds: CGRect?) -> CGPoint? {
+        guard let bounds, let primary = NSScreen.screens.first else { return nil }
+        let point = CGPoint(x: bounds.midX, y: primary.frame.maxY - bounds.minY)
+        return NSScreen.screens.contains { $0.frame.contains(point) } ? point : nil
     }
 
     private func hide() {

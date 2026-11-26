@@ -34,6 +34,9 @@ extension SnapshotCatalog {
                 ])
                 return AnyView(FileToolsView(model: model))
             },
+            Entry("files-shelf-convert", width: 160, height: 64) {
+                AnyView(ShelfFileConversionButton(onOpen: {}, onDropFiles: { _ in }))
+            },
             Entry("files-file-settings", width: 680, height: 520) {
                 AnyView(FileToolsSettings())
             },
@@ -51,9 +54,10 @@ extension SnapshotCatalog {
                 ]))
             },
             Entry("files-selection-toolbar", width: 280, height: 64) {
-                AnyView(SelectionToolbar(text: "https://example.com") { _ in })
+                let actions = SelectionToolbar.availableActions(for: "https://example.com")
+                return AnyView(SelectionToolbar(actions: actions) { _ in })
             },
-            Entry("files-selection-settings", width: 680, height: 390) {
+            Entry("files-selection-settings", width: 680, height: 555) {
                 AnyView(SelectionActionsSettings())
             },
             Entry("files-selection-count", width: 575, height: 400) {

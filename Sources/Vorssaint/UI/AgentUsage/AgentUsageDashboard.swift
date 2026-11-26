@@ -45,7 +45,8 @@ final class AgentUsageDashboard: ObservableObject {
         guard AppFeature.agentUsage.isAvailable else { return }
         windowVisible = true
         syncWithPreferences()
-        window.show("AI Usage", size: CGSize(width: 790, height: 654), onClose: { [weak self] in self?.closed() }) {
+        window.show("AI Usage", size: CGSize(width: 790, height: 654), minimumSize: CGSize(width: 550, height: 420),
+                    onClose: { [weak self] in self?.closed() }) {
             LiveAgentUsageDashboard(model: self)
         }
     }
@@ -167,21 +168,28 @@ final class AgentUsageDashboard: ObservableObject {
             created.button?.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "AI Usage")
             created.button?.imagePosition = .imageLeading
             item = created
-            quotaSubscription = AgentUsageService.shared.$snapshot.receive(on: DispatchQueue.main).sink { [weak self] snapshot in
-                guard let self else { return }
-                self.updateMenuItem(providers: self.pinnedProviders, snapshot: snapshot)
-            }
+            quotaSubscription = AgentUsageService.shared.$snapshot
+                .combineLatest(AgentCodexResetService.shared.$overview)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] snapshot, codex in
+                    guard let self else { return }
+                    self.updateMenuItem(providers: self.pinnedProviders, snapshot: snapshot, codex: codex)
+                }
         }
         updateMenuItem(providers: pinnedProviders)
     }
 
-    private func updateMenuItem(providers: [AgentProvider], snapshot: AgentUsageSnapshot? = nil) {
+    private func updateMenuItem(providers: [AgentProvider], snapshot: AgentUsageSnapshot? = nil,
+                                codex: AgentCodexAccountOverview? = nil) {
         guard let button = item?.button else { return }
         let snapshot = snapshot ?? AgentUsageService.shared.snapshot
+        let codex = codex ?? AgentCodexResetService.shared.overview
         let now = Date()
         let display = NotchAgentSupport.limitDisplay()
         let readouts = providers.map { provider -> (label: String, tooltip: String) in
-            let limit = NotchAgentSupport.focusedLimit(snapshot.limits[provider], focus: NotchAgentSupport.limitFocus(), now: now)
+            let account = provider == .codex ? codex?.limits : nil
+            let newest = [snapshot.limits[provider], account].compactMap { $0 }.max { $0.observedAt < $1.observedAt }
+            let limit = NotchAgentSupport.focusedLimit(newest, focus: NotchAgentSupport.limitFocus(), now: now)
             let value = limit.map { AgentFormat.percent(display == .remaining ? $0.remainingFraction : $0.usedFraction) } ?? "—"
             let suffix = display == .remaining ? "remaining" : "used"
             return (value, "\(provider.displayName) \(value) \(suffix)")

@@ -49,11 +49,14 @@ final class RecallWindow: ObservableObject {
     private var generation = 0
     private var loadedDay: Date?
     private var target: RecallMoment?
+    private var searchFilters: RecallClient.SearchFilters?
+    private var requestedOffset = 0
 
     func show(tab: Tab = .search) {
         guard AppFeature.recall.isAvailable else { return }
         open(tab)
-        window.show("Recall", size: CGSize(width: 920, height: 620), onClose: { [weak self] in self?.stop() }) { RecallView(model: self) }
+        window.show("Recall", size: CGSize(width: 920, height: 620), minimumSize: CGSize(width: 720, height: 450),
+                    onClose: { [weak self] in self?.stop() }) { RecallView(model: self) }
     }
 
     func close() {
@@ -65,10 +68,15 @@ final class RecallWindow: ObservableObject {
         frameIndex = 0
         loadedDay = nil
         target = nil
+        searchFilters = nil
+        offset = 0
+        requestedOffset = 0
+        total = 0
+        error = nil
         window.close()
     }
 
-    func stop() {
+    private func stop() {
         generation += 1
         job?.cancel()
         job = nil
@@ -91,15 +99,23 @@ final class RecallWindow: ObservableObject {
         }
     }
 
-    func search(page: Int = 0) {
-        let query = String(self.query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(512))
-        let app = String(self.app.trimmingCharacters(in: .whitespacesAndNewlines).prefix(128))
-        let end = Date()
-        let start = range.start(now: end)
+    func search() {
+        let now = Date()
+        searchFilters = RecallClient.SearchFilters(query: query, start: range.start(now: now), end: now, app: app)
+        moments = []
+        selection = nil
+        searched = false
+        offset = 0
+        total = 0
+        search(page: 0)
+    }
+
+    func search(page: Int) {
+        guard let filters = searchFilters else { return search() }
         let nextOffset = max(0, page)
+        requestedOffset = nextOffset
         run { [weak self] in
-            let result = try await RecallClient.shared.search(query: query, start: start, end: end,
-                                                               app: app, offset: nextOffset)
+            let result = try await RecallClient.shared.search(filters, offset: nextOffset)
             try Task.checkCancellation()
             guard let self else { return }
             self.offset = nextOffset
@@ -107,6 +123,13 @@ final class RecallWindow: ObservableObject {
             self.searched = true
             self.moments = result.moments
             self.selection = result.moments.first?.id
+        }
+    }
+
+    func retry() {
+        switch tab {
+        case .search: search(page: requestedOffset)
+        case .timeline: loadTimeline()
         }
     }
 
@@ -121,7 +144,13 @@ final class RecallWindow: ObservableObject {
     func moveDay(_ offset: Int) {
         guard let next = Calendar.current.date(byAdding: .day, value: offset, to: day),
               Calendar.current.startOfDay(for: next) <= Date() else { return }
+        selectDay(next)
+    }
+
+    func selectDay(_ next: Date) {
+        guard !Calendar.current.isDate(next, inSameDayAs: day), next <= Date() else { return }
         day = next
+        target = nil
         loadTimeline()
     }
 
@@ -129,7 +158,7 @@ final class RecallWindow: ObservableObject {
         stopPlayback()
         let date = day
         let target = self.target
-        self.target = nil
+        loadedDay = nil
         frames = []
         frameIndex = 0
         run { [weak self] in
@@ -141,15 +170,18 @@ final class RecallWindow: ObservableObject {
             }
             guard let self else { return }
             self.loadedDay = date
+            self.target = nil
             self.frames = frames
             self.frameIndex = frames.firstIndex { target != nil && $0.frameID == target?.frameID }
                 ?? max(0, frames.count - 1)
         }
     }
 
-    func moveFrame(_ offset: Int) {
+    func moveFrame(_ offset: Int) { selectFrame(frameIndex + offset) }
+
+    func selectFrame(_ index: Int) {
         stopPlayback()
-        frameIndex = max(0, min(frames.count - 1, frameIndex + offset))
+        frameIndex = max(0, min(frames.count - 1, index))
     }
 
     func togglePlayback() {

@@ -3,12 +3,12 @@
 import AppKit
 import SwiftUI
 
-final class BentoUtilityWindow {
+final class BentoUtilityWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
-    private var closeObserver: NSObjectProtocol?
+    private var onClose: (() -> Void)?
 
-    func show<Content: View>(_ title: String, size: CGSize, onClose: (() -> Void)? = nil,
-                             @ViewBuilder content: () -> Content) {
+    func show<Content: View>(_ title: String, size: CGSize, minimumSize: CGSize? = nil,
+                             onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
         if let window {
             NSApp.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
@@ -19,27 +19,26 @@ final class BentoUtilityWindow {
                               backing: .buffered, defer: false)
         window.title = title
         window.isReleasedWhenClosed = false
-        window.contentMinSize = CGSize(width: min(540, size.width), height: min(360, size.height))
+        window.contentMinSize = minimumSize ?? CGSize(width: min(540, size.width), height: min(360, size.height))
         window.contentViewController = NSHostingController(rootView: content())
+        window.delegate = self
         window.setContentSize(size)
         window.center()
         self.window = window
-        if let onClose {
-            closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification,
-                                                                    object: window, queue: .main) { _ in
-                onClose()
-            }
-        }
+        self.onClose = onClose
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
 
-    func close() {
-        let closing = window
+    func close() { window?.close() }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let closing = notification.object as? NSWindow, closing === window else { return }
+        let didClose = onClose
         window = nil
-        let observer = closeObserver
-        closeObserver = nil
-        closing?.close()
-        if let observer { NotificationCenter.default.removeObserver(observer) }
+        onClose = nil
+        closing.delegate = nil
+        closing.contentViewController = nil
+        didClose?()
     }
 }

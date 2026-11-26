@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Local, non-destructive conversion service. JSON in argv / JSON on stdout."""
-import argparse, csv, ctypes, errno, hashlib, json, os, plistlib, shutil, signal, subprocess, sys, tarfile, tempfile, time, zipfile
+import argparse, csv, ctypes, errno, fcntl, hashlib, json, os, plistlib, shutil, signal, subprocess, sys, tarfile, tempfile, time, zipfile
 from pathlib import Path, PurePosixPath
 
 HOME = Path.home()
@@ -125,7 +125,7 @@ def run(args, timeout=None, cwd=None):
             except subprocess.TimeoutExpired:
                 os.killpg(ACTIVE.pid,signal.SIGKILL)
                 ACTIVE.wait()
-                raise RuntimeError("This document took too long to convert. It may contain unsupported features; try PDF or another format.")
+                raise RuntimeError("The conversion tool took too long to respond.")
         finally:
             ACTIVE=None
         capture.seek(0,2); size=capture.tell(); capture.seek(max(0,size-12000))
@@ -134,7 +134,9 @@ def run(args, timeout=None, cwd=None):
     return output
 
 def probe(p):
-    return json.loads(run([FFPROBE,'-v','error','-show_streams','-show_format','-of','json',p]))
+    fields = 'stream=index,codec_type,color_transfer:stream_disposition=attached_pic'
+    return json.loads(run([FFPROBE, '-v', 'error', '-show_entries', fields, '-of', 'json', p],
+                          timeout=30))
 
 def office(p,target,stage):
     c=category(p)
@@ -169,9 +171,12 @@ def media(p,target,kind,quality,out):
         run(base+['-map','0:a:0','-vn','-map_metadata','0']+codecs[target]+[out]); probe(out);return
     video=next((s for s in streams if s.get('codec_type')=='video' and not s.get('disposition',{}).get('attached_pic')),None)
     if not video: raise ValueError('This file has no video track.')
-    if target=='gif':
-        run(base+['-filter_complex','fps=12,scale=min(720\\,iw):-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse','-an',out]);return
-    common=['-map','0:v:0','-map','0:a?','-map_metadata','0']
+    stream = f"0:{video['index']}"
+    if target == 'gif':
+        filters = f'[{stream}]fps=12,scale=min(720\\,iw):-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse'
+        run(base + ['-filter_complex', filters, '-an', out])
+        return
+    common=['-map',stream,'-map','0:a?','-map_metadata','0']
     if quality=='best':
         try:
             tail=['-movflags','+faststart'] if target in ('mp4','mov') else []
@@ -346,21 +351,37 @@ def air_signature(path):
     stat = path.stat()
     return [stat.st_ino, stat.st_size, stat.st_mtime_ns]
 
-def airdrop_scan(folder, since):
-    # The previous agent allocates a new filename on any collision. Defer the
-    # entire rule while it is loaded, including between its periodic invocations.
+def watch_airdrop(folder, since):
+    # The legacy job allocates a new filename on every collision, including
+    # between invocations. It keeps ownership of Downloads until it is retired.
     if legacy_airdrop_status():
-        return {'status': 'Waiting for AirDrop Converter to be retired.'}
+        return waiting_for_legacy()
+    # Release and developer builds share the same watch folder.
+    lock = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return {'status': 'Another Bento instance is scanning Downloads.'}
+        return airdrop_scan(folder, since)
+    finally:
+        os.close(lock)
+
+def waiting_for_legacy():
+    return {'status': 'Waiting for AirDrop Converter to be retired.', 'retry': True}
+
+def airdrop_scan(folder, since, *, now=None):
     legacy_path = HOME / 'Library/Application Support/AirDrop Converter/state.json'
     try:
         legacy = json.loads(legacy_path.read_text())['files']
     except FileNotFoundError:
         legacy = {}
     receipt = 'com.sachinmitra.bento.airdrop-source'
-    now = time.time()
+    now = time.time() if now is None else now
     copied = 0
     errors = []
-    for source in folder.iterdir():
+    items = list(folder.iterdir())
+    for source in items:
         extension = ext(source)
         if source.name.startswith('.') or extension not in AIRDROP_PHOTOS | AIRDROP_VIDEOS:
             continue
@@ -373,17 +394,17 @@ def airdrop_scan(folder, since):
             signature = air_signature(source)
             if legacy.get(source.name, {}).get('done') and legacy[source.name].get('sig') == signature:
                 continue
-            quarantine = subprocess.run(['/usr/bin/xattr', '-p', 'com.apple.quarantine', source],
+            quarantine = subprocess.run(['/usr/bin/xattr', '-s', '-p', 'com.apple.quarantine', source],
                                         capture_output=True).stdout.strip().split(b';')
             if len(quarantine) < 3 or quarantine[2] != b'sharingd':
                 continue
             target = 'jpg' if extension in AIRDROP_PHOTOS else 'mp4'
             key = hashlib.sha256(os.fsencode(source.name) + repr(signature).encode()).hexdigest()
             candidates = [source.with_suffix('.' + target)]
-            candidates += [item for item in folder.iterdir()
+            candidates += [item for item in items
                            if item.suffix == '.' + target and item.stem.startswith(source.stem + ' (converted')]
             for candidate in candidates:
-                if subprocess.run(['/usr/bin/xattr', '-p', receipt, candidate],
+                if subprocess.run(['/usr/bin/xattr', '-s', '-p', receipt, candidate],
                                   capture_output=True).stdout.strip() == key.encode():
                     break
             else:
@@ -402,7 +423,7 @@ def airdrop_scan(folder, since):
                     if air_signature(source) != signature or not output.stat().st_size:
                         raise RuntimeError('The source changed while converting.')
                     if legacy_airdrop_status():
-                        return {'status': 'Waiting for AirDrop Converter to be retired.'}
+                        return waiting_for_legacy()
                     run(['/usr/bin/xattr', '-w', receipt, key, output])
                     index = 0
                     while True:
@@ -410,19 +431,21 @@ def airdrop_scan(folder, since):
                         destination = folder / (source.stem + tag + '.' + target)
                         try:
                             os.link(output, destination)
+                            copied += 1
                             break
                         except FileExistsError:
-                            if subprocess.run(['/usr/bin/xattr', '-p', receipt, destination],
+                            if subprocess.run(['/usr/bin/xattr', '-s', '-p', receipt, destination],
                                               capture_output=True).stdout.strip() == key.encode():
                                 break
                             index += 1
-                    copied += 1
         except FileNotFoundError:
             continue
         except Exception as error:
             errors.append(f'{source.name}: {error}')
     if errors:
         return {'status': errors[0], 'retry': True}
+    if copied == 1:
+        return {'status': 'Converted one AirDrop item.'}
     return {'status': f'Converted {copied} AirDrop items.' if copied else 'Watching Downloads for AirDrop media.'}
 
 def main():
@@ -430,17 +453,7 @@ def main():
     args=parser.parse_args();p=Path(args.path).absolute()
     try:
         if args.operation == 'airdrop':
-            # Both a normal app and a developer build can have the rule armed.
-            # Serialize scans on the watch folder without creating a lock file.
-            import fcntl
-            lock = os.open(p, os.O_RDONLY)
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                result = airdrop_scan(p, args.since)
-            except BlockingIOError:
-                result = {'status': 'Another Bento instance is scanning Downloads.'}
-            finally:
-                os.close(lock)
+            result = watch_airdrop(p, args.since)
         elif args.operation == 'optimize-video':
             if not FFMPEG or not FFPROBE:
                 raise RuntimeError('FFmpeg is required for video optimization.')

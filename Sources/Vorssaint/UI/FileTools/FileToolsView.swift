@@ -123,6 +123,11 @@ struct FileToolsView: View {
                 }
                 if let output = model.archiveOutput { reveal(output).padding(.horizontal, 16) }
                 if model.canExtract {
+                    if model.archiveEntries.count == FileArchive.previewLimit {
+                        Text("Showing the first \(FileArchive.previewLimit.formatted()) entries")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .padding(.horizontal, 16)
+                    }
                     List(model.archiveEntries) { entry in
                         HStack {
                             Label(entry.path, systemImage: entry.isDirectory ? "folder" : "doc")

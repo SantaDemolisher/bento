@@ -18,13 +18,14 @@ enum FileArchive {
         var name: String { rawValue.uppercased() }
     }
 
+    static let previewLimit = 2_000
     static let extensions = ["zip", "tar", "tgz", "txz", "tbz", "tbz2", "gz", "xz", "bz2", "7z", "rar"]
 
     static func supports(_ url: URL) -> Bool {
         extensions.contains(url.pathExtension.lowercased())
     }
 
-    static func preview(_ input: URL, limit: Int = 2_000) throws -> [Entry] {
+    static func preview(_ input: URL, limit: Int = previewLimit) throws -> [Entry] {
         var entries: [Entry] = []
         try read(input) { _, entry, _, _ in
             if entries.count >= limit { return false }
@@ -50,18 +51,16 @@ enum FileArchive {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
             if entry.isDirectory { return true }
-            if let available = availableBytes {
-                guard entry.size <= available else { throw FileToolError.message("There isn’t enough free space to extract this archive.") }
-                availableBytes = available - entry.size
-            }
+            if let availableBytes, entry.size > availableBytes { throw insufficientSpace() }
             let fd = open(output.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW,
                           executable ? 0o700 : 0o600)
             guard fd >= 0 else { throw FileToolError.posix(output) }
             defer { close(fd) }
             if let quarantine { try FileToolAttributes.write(quarantine, name: "com.apple.quarantine", to: output) }
-            guard archive_read_data_into_fd(archive, fd) == BentoArchiveOK else { throw archiveError(archive) }
+            try copyContents(archive, to: fd, availableBytes: &availableBytes)
             return true
         }
+        try Task.checkCancellation()
         let name = stem(input)
         return try publish(root, in: directory, stem: name, extension: "")
     }
@@ -74,12 +73,8 @@ enum FileArchive {
         guard Set(names).count == names.count else {
             throw FileToolError.message("Rename the selected files with matching names before compressing them together.")
         }
-        let realDirectory = directory.resolvingSymlinksInPath().standardizedFileURL
-        for input in inputs {
-            let realInput = input.resolvingSymlinksInPath().standardizedFileURL
-            guard realInput.path != "/", !(realDirectory.path + "/").hasPrefix(realInput.path + "/") else {
-                throw FileToolError.message("Choose an output folder outside the files being compressed.")
-            }
+        guard NotchFileToolsSupport.destinationIsOutsideInputs(directory, inputs: inputs) else {
+            throw FileToolError.message("Choose an output folder outside the files being compressed.")
         }
         let stage = try staging(in: directory)
         defer { try? FileManager.default.removeItem(at: stage) }
@@ -92,6 +87,29 @@ enum FileArchive {
         try Task.checkCancellation()
         return try publish(archive, in: directory,
                            stem: inputs.count == 1 ? stem(first) : "Archive", extension: format.rawValue)
+    }
+
+    private static func copyContents(_ archive: OpaquePointer, to descriptor: Int32,
+                                     availableBytes: inout Int64?) throws {
+        let capacity = 256 * 1024
+        let buffer = UnsafeMutableRawPointer.allocate(byteCount: capacity, alignment: 1)
+        defer { buffer.deallocate() }
+        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
+        while true {
+            try Task.checkCancellation()
+            let count = archive_read_data(archive, buffer, capacity)
+            if count == 0 { return }
+            guard count > 0 else { throw archiveError(archive) }
+            if let available = availableBytes {
+                guard count <= available else { throw insufficientSpace() }
+                availableBytes = available - Int64(count)
+            }
+            try file.write(contentsOf: Data(bytesNoCopy: buffer, count: count, deallocator: .none))
+        }
+    }
+
+    private static func insufficientSpace() -> FileToolError {
+        .message("There isn’t enough free space to extract this archive.")
     }
 
     private static func read(_ url: URL, visit: (OpaquePointer, Entry, [String], Bool) throws -> Bool) throws {

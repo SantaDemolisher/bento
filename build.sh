@@ -270,6 +270,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/FileTools/FileArchive.swift
         Sources/Vorssaint/Services/FileTools/FileToolProcess.swift
         Sources/Vorssaint/Services/FileTools/OCRTableLayout.swift
+        Sources/Vorssaint/Services/FileTools/RecallClient.swift
         Sources/Vorssaint/Services/Media/MediaSupport.swift
         Sources/Vorssaint/Core/QuitProtectionSupport.swift
         Sources/Vorssaint/Core/QuitProtectionStrings.swift

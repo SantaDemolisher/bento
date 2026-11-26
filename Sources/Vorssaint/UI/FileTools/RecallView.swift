@@ -27,10 +27,7 @@ struct RecallView: View {
                 HStack {
                     Label(error, systemImage: "exclamationmark.triangle")
                     Spacer()
-                    Button("Retry") {
-                        if model.tab == .search { model.search(page: model.offset) }
-                        else { model.loadTimeline() }
-                    }
+                    Button("Retry", action: model.retry)
                 }
                 .font(.callout)
                 .padding(12)
@@ -113,12 +110,9 @@ struct RecallView: View {
                 Button("Previous Day", systemImage: "chevron.left") { model.moveDay(-1) }
                     .labelStyle(.iconOnly)
                     .keyboardShortcut("[", modifiers: [])
-                DatePicker("Timeline Day", selection: $model.day, in: ...Date(), displayedComponents: .date)
+                DatePicker("Timeline Day", selection: Binding(get: { model.day }, set: model.selectDay),
+                           in: ...Date(), displayedComponents: .date)
                     .labelsHidden().fixedSize()
-                    .onChange(of: model.day) { _, new in
-                        if model.selectedMoment.map({ Calendar.current.isDate($0.date, inSameDayAs: new) }) != true,
-                           !model.loading { model.loadTimeline() }
-                    }
                 Button("Next Day", systemImage: "chevron.right") { model.moveDay(1) }
                     .labelStyle(.iconOnly)
                     .keyboardShortcut("]", modifiers: [])
@@ -146,16 +140,23 @@ struct RecallView: View {
                     Button(model.playing ? "Pause" : "Play", systemImage: model.playing ? "pause.fill" : "play.fill",
                            action: model.togglePlayback)
                         .labelStyle(.iconOnly).disabled(model.frames.count < 2)
+                        .keyboardShortcut(.space, modifiers: [])
                     Button("Next Frame", systemImage: "forward.end") { model.moveFrame(1) }
                         .labelStyle(.iconOnly).disabled(model.frameIndex + 1 >= model.frames.count)
                         .keyboardShortcut(.rightArrow, modifiers: [])
-                    Slider(value: Binding(get: { Double(model.frameIndex) }, set: { model.frameIndex = Int($0) }),
+                    Slider(value: Binding(get: { Double(model.frameIndex) }, set: { model.selectFrame(Int($0)) }),
                            in: 0...Double(max(1, model.frames.count - 1)), step: 1) {
                         Text("Timeline")
                     }
                     .labelsHidden().disabled(model.frames.count < 2)
-                    Text(model.selectedMoment?.date.formatted(date: .omitted, time: .standard) ?? "")
-                        .monospacedDigit().foregroundStyle(.secondary).font(.callout)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text(model.selectedMoment?.date.formatted(date: .omitted, time: .standard) ?? "")
+                            .font(.callout)
+                        Text("\(model.frameIndex + 1) of \(model.frames.count)")
+                            .font(.caption2)
+                    }
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
                 }
                 .padding(12)
             }
@@ -194,6 +195,12 @@ struct RecallMomentView: View {
                     }
                     Spacer()
                     if let showTimeline, moment.frameID != nil { Button("Timeline", action: showTimeline) }
+                    let displayedText = text.isEmpty ? moment.text : text
+                    if !displayedText.isEmpty {
+                        Button("Copy Text", systemImage: "doc.on.doc") { SelectionActionsService.copy(displayedText) }
+                            .labelStyle(.iconOnly)
+                            .help("Copy recorded text")
+                    }
                 }
                 if moment.frameID != nil {
                     Group {
@@ -230,12 +237,13 @@ struct RecallMomentView: View {
             async let context = try? RecallClient.shared.context(id)
             do {
                 let data = try await RecallClient.shared.image(id)
+                try Task.checkCancellation()
                 image = NSImage(data: data)
                 if image == nil { imageError = "This screenshot couldn’t be decoded." }
             } catch {
                 if !Task.isCancelled { imageError = error.localizedDescription }
             }
-            text = await context?.text ?? ""
+            if let result = await context, !Task.isCancelled { text = result.text ?? "" }
         }
     }
 }

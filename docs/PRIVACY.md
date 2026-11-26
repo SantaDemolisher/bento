@@ -91,6 +91,8 @@ Selecting a Claude account changes only which existing Claude Code profile Vorss
 
 **Public AI provider status.** While the AI Usage window is open, the public status option checks enabled providers at status.openai.com, status.claude.com, status.cursor.com and www.githubstatus.com about every five minutes. The requests contain ordinary HTTPS connection data. Account details and usage stay on the Mac. You can switch off these checks in AI Usage settings.
 
+**Selection actions and Recall.** The selection toolbar asks Accessibility for text after a selection gesture. Copy, count and dictionary lookup run on the Mac. Search opens Google with the selected text when you choose Search. Rewrite sends the selected text to Ollama on the local loopback address when you ask. Recall sends search filters and frame requests to your local screenpipe recorder on port 3030. Search results, frames and the recorder’s access token are kept in memory.
+
 That is the entire list. There are no hidden beacons or background uploads.
 
 ## Changes to this document

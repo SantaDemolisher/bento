@@ -15,10 +15,11 @@ final class FileAutomation: ObservableObject {
     private var readingClipboard = false
     private static let activationKey = "fileTools.airDropActivatedAt"
     private static let optimizedType = NSPasteboard.PasteboardType("com.sachinmitra.bento.optimized-media")
+    private static let rasterExtensions: Set<String> = ["jpg", "jpeg", "png", "tif", "tiff", "heic", "heif", "webp", "bmp"]
 
     private enum Payload {
         case image(Data)
-        case video(URL)
+        case file(URL, isVideo: Bool)
     }
 
     private static var clipboardEnabled: Bool {
@@ -94,9 +95,13 @@ final class FileAutomation: ObservableObject {
                   !ClipboardHistorySensitiveText.isTransient(types),
                   !types.contains(Self.optimizedType.rawValue),
                   board.pasteboardItems?.count == 1 else { return (current, nil) }
-            if let path = board.string(forType: .fileURL), let url = URL(string: path), url.isFileURL,
-               let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .movie) {
-                return (current, .video(url))
+            if let path = board.string(forType: .fileURL), let url = URL(string: path), url.isFileURL {
+                let suffix = url.pathExtension.lowercased()
+                if UTType(filenameExtension: suffix)?.conforms(to: .movie) == true {
+                    return (current, .file(url, isVideo: true))
+                }
+                if Self.rasterExtensions.contains(suffix) { return (current, .file(url, isVideo: false)) }
+                return (current, nil)
             }
             guard !types.contains(NSPasteboard.PasteboardType.string.rawValue),
                   !types.contains(NSPasteboard.PasteboardType.fileURL.rawValue),
@@ -125,25 +130,26 @@ final class FileAutomation: ObservableObject {
                     Self.optimizedImage(input)
                 }.value
                 guard !Task.isCancelled, let optimized else { return }
-                Self.publishToClipboard(changeCount: changeCount) {
+                Self.publishToClipboard(changeCount: changeCount, bytesSaved: input.count - optimized.data.count) {
                     $0.setData(optimized.data, forType: NSPasteboard.PasteboardType(optimized.type.identifier))
                 }
-            case .video(let input):
-                guard let optimized = try? await Self.optimizedVideo(input) else { return }
-                let folder = optimized.deletingLastPathComponent()
+            case .file(let input, let isVideo):
+                guard let optimized = try? await Self.optimizeFile(input, isVideo: isVideo) else { return }
+                let folder = optimized.url.deletingLastPathComponent()
                 guard !Task.isCancelled else { try? FileManager.default.removeItem(at: folder); return }
-                Self.publishToClipboard(changeCount: changeCount, onRejected: {
+                Self.publishToClipboard(changeCount: changeCount, bytesSaved: optimized.bytesSaved, onRejected: {
                     DispatchQueue.global(qos: .utility).async {
                         try? FileManager.default.removeItem(at: folder)
                     }
                 }) {
-                    $0.writeObjects([optimized as NSURL])
+                    $0.writeObjects([optimized.url as NSURL])
                 }
             }
         }
     }
 
-    private static func publishToClipboard(changeCount: Int, onRejected: @escaping () -> Void = {},
+    private static func publishToClipboard(changeCount: Int, bytesSaved: Int,
+                                           onRejected: @escaping () -> Void = {},
                                            _ write: @escaping (NSPasteboard) -> Bool) {
         GeneralPasteboardAccess.shared.async({
             let board = NSPasteboard.general
@@ -155,7 +161,8 @@ final class FileAutomation: ObservableObject {
             return true
         }) { success in
             if success {
-                QuickToolHUD.show(icon: "arrow.down.right.and.arrow.up.left", message: "Copied media optimized")
+                let size = bytesSaved.formatted(.byteCount(style: .file))
+                QuickToolHUD.show(icon: "arrow.down.right.and.arrow.up.left", message: "Saved \(size) on copied media")
             } else {
                 onRejected()
             }
@@ -185,11 +192,12 @@ final class FileAutomation: ObservableObject {
         return (buffer as Data, type)
     }
 
-    private static func optimizedVideo(_ input: URL) async throws -> URL? {
+    private static func optimizeFile(_ input: URL, isVideo: Bool) async throws -> (url: URL, bytesSaved: Int)? {
         let manager = FileManager.default
-        let values = try input.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
-        guard values.isRegularFile == true, values.isSymbolicLink != true,
-              let size = values.fileSize, size > 100_000,
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey]
+        let original = try input.resourceValues(forKeys: keys)
+        guard original.isRegularFile == true, original.isSymbolicLink != true,
+              let size = original.fileSize, size >= (isVideo ? 100_000 : 48_000),
               let caches = manager.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
         let cache = caches.appendingPathComponent(Bundle.main.bundleIdentifier ?? "Bento")
             .appendingPathComponent("Optimized Media", isDirectory: true)
@@ -201,16 +209,41 @@ final class FileAutomation: ObservableObject {
             }
         }
         let folder = try FileArchive.staging(in: cache)
-        let output = folder.appendingPathComponent(input.deletingPathExtension().lastPathComponent + " (optimized).mp4")
         var keep = false
         defer { if !keep { try? manager.removeItem(at: folder) } }
-        try await BentoFileConverter.optimizeVideo(input, to: output)
-        let outputSize = try output.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard outputSize > 0, outputSize < size else { return nil }
+        let name = input.deletingPathExtension().lastPathComponent + " (optimized)"
+        let output: URL
+        if isVideo {
+            output = folder.appendingPathComponent(name + ".mp4")
+            try await BentoFileConverter.optimizeVideo(input, to: output)
+        } else {
+            guard size <= 96_000_000 else { return nil }
+            let worker = Task.detached(priority: .utility) {
+                let data = try Data(contentsOf: input)
+                try Task.checkCancellation()
+                return Self.optimizedImage(data)
+            }
+            let optimized = try await withTaskCancellationHandler {
+                try await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard let optimized, let suffix = optimized.type.preferredFilenameExtension else { return nil }
+            output = folder.appendingPathComponent(name + "." + suffix)
+            try optimized.data.write(to: output)
+        }
+        try Task.checkCancellation()
+        var source = input
+        source.removeAllCachedResourceValues()
+        let current = try source.resourceValues(forKeys: keys)
+        guard current.isRegularFile == true, current.isSymbolicLink != true,
+              current.fileSize == size, current.contentModificationDate == original.contentModificationDate,
+              let outputSize = try output.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              outputSize > 0, outputSize < size else { return nil }
         if let quarantine = FileToolAttributes.read("com.apple.quarantine", from: input) {
             try FileToolAttributes.write(quarantine, name: "com.apple.quarantine", to: output)
         }
         keep = true
-        return output
+        return (output, size - outputSize)
     }
 }

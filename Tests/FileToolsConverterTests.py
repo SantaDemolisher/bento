@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import importlib.util
+import json
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+SCRIPT = Path(__file__).resolve().parents[1] / "Resources/FileTools/converter.py"
+SPEC = importlib.util.spec_from_file_location("bento_converter", SCRIPT)
+converter = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(converter)
+
+
+class AirDropRuleTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.home = Path(temporary.name)
+        self.downloads = self.home / "Downloads"
+        self.downloads.mkdir()
+        self.since = time.time() - 1
+
+    def video(self, name, origin="sharingd"):
+        source = self.downloads / name
+        source.write_bytes(b"source media")
+        subprocess.run(
+            ["/usr/bin/xattr", "-w", "com.apple.quarantine", f"0081;0;{origin};fixture", source],
+            check=True,
+        )
+        return source
+
+    def scan(self):
+        def fake_media(source, target, kind, quality, output):
+            self.assertEqual((target, kind, quality), ("mp4", "video", "best"))
+            output.write_bytes(b"converted media")
+
+        with (
+            patch.object(converter, "HOME", self.home),
+            patch.object(converter, "FFMPEG", "ffmpeg"),
+            patch.object(converter, "FFPROBE", "ffprobe"),
+            patch.object(converter, "legacy_airdrop_status", return_value=False),
+            patch.object(converter, "media", side_effect=fake_media) as media,
+        ):
+            result = converter.airdrop_scan(self.downloads, self.since, now=time.time() + 16)
+            return result, media.call_count
+
+    def test_waits_for_legacy_job_before_touching_downloads(self):
+        with patch.object(converter, "legacy_airdrop_status", return_value=True):
+            missing = self.downloads / "unavailable"
+            self.assertEqual(converter.watch_airdrop(missing, self.since), converter.waiting_for_legacy())
+
+    def test_converts_once_preserving_original_and_name_collision(self):
+        source = self.video("Clip.mov")
+        existing = self.downloads / "Clip.mp4"
+        existing.write_bytes(b"unrelated file")
+        web_download = self.video("Browser.mov", origin="Safari")
+        result, calls = self.scan()
+        self.assertEqual(calls, 1)
+        self.assertEqual(result["status"], "Converted one AirDrop item.")
+        copy = self.downloads / "Clip (converted).mp4"
+        self.assertEqual(copy.read_bytes(), b"converted media")
+        self.assertEqual(source.read_bytes(), b"source media")
+        self.assertEqual(existing.read_bytes(), b"unrelated file")
+        self.assertFalse(web_download.with_suffix(".mp4").exists())
+
+        self.assertEqual(self.scan()[1], 0)
+        self.assertEqual(set(self.downloads.glob("*.mp4")), {existing, copy})
+
+    def test_skips_media_already_processed_by_legacy_job(self):
+        source = self.video("Finished.mov")
+        state = self.home / "Library/Application Support/AirDrop Converter/state.json"
+        state.parent.mkdir(parents=True)
+        state.write_text(json.dumps({"files": {
+            source.name: {"done": True, "sig": converter.air_signature(source)},
+        }}))
+        self.assertEqual(self.scan()[1], 0)
+        self.assertFalse(source.with_suffix(".mp4").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

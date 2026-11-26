@@ -40,8 +40,7 @@ final class FileToolsWindow: ObservableObject {
         if busy {
             if !inputs.isEmpty { pendingIntake.append((tab, inputs)) }
         } else {
-            self.tab = tab
-            if !inputs.isEmpty { add(inputs) }
+            acceptIntake(tab, urls: inputs)
         }
         window.show("File Tools", size: CGSize(width: 730, height: 530)) { FileToolsView(model: self) }
     }
@@ -208,10 +207,15 @@ final class FileToolsWindow: ObservableObject {
     private func drainIntake() {
         while !busy, !pendingIntake.isEmpty, AppFeature.fileTools.isAvailable {
             let request = pendingIntake.removeFirst()
-            tab = request.tab
-            if tab == .archives, canExtract { clearArchives() }
-            add(request.urls)
+            acceptIntake(request.tab, urls: request.urls)
         }
+    }
+
+    private func acceptIntake(_ tab: Tab, urls: [URL]) {
+        self.tab = tab
+        guard !urls.isEmpty else { return }
+        if tab == .archives, canExtract { clearArchives() }
+        add(urls)
     }
 
     #if VORSSAINT_DEVELOPMENT

@@ -6,11 +6,12 @@ import SwiftUI
 import Translation
 
 struct SelectionToolbar: View {
-    let text: String
+    let actions: [SelectionAction]
     let onAction: (SelectionAction) -> Void
 
-    private var actions: [SelectionAction] {
+    static func availableActions(for text: String, hidden: Set<SelectionAction> = []) -> [SelectionAction] {
         SelectionAction.allCases.filter {
+            guard !hidden.contains($0) else { return false }
             switch $0 {
             case .openLink: return BrowserRules.webURL(text) != nil
             case .define: return text.count <= 80
@@ -279,6 +280,12 @@ private struct TranslationResultView: View {
 struct SelectionActionsSettings: View {
     @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.selectionActionsEnabled) private var enabled = false
+    @AppStorage(DefaultsKey.selectionActionsHidden) private var hiddenActions = ""
+    @AppStorage(DefaultsKey.selectionActionsExcludedApps) private var excludedApps = ""
+
+    private var excludedBundleIDs: [String] {
+        excludedApps.split(separator: ",").map(String.init)
+    }
 
     var body: some View {
         Form {
@@ -295,11 +302,34 @@ struct SelectionActionsSettings: View {
                 }
             }
             Section("Actions") {
-                Label("Copy, Search, Open Link, Define, and Word Count", systemImage: "text.cursor")
-                Label("Translate with Apple Translation on macOS 15 or later", systemImage: "translate")
-                Label("Rewrite with a locally installed Ollama model", systemImage: "sparkles")
+                ForEach(SelectionAction.allCases) { action in
+                    Toggle(isOn: actionVisibility(action)) {
+                        Label(action.title, systemImage: action.symbol)
+                    }
+                }
+            }
+            Section {
+                AppBundleList(title: "Excluded Apps", caption: "The selection toolbar stays hidden in these apps.",
+                              addTitle: "Add App", removeLabel: "Remove Exclusion", bundleIDs: excludedBundleIDs,
+                              reachesEveryApp: true, onAdd: { id in
+                                  let ids = Set(excludedBundleIDs + [id])
+                                  excludedApps = ids.sorted().joined(separator: ",")
+                              }, onRemove: { id in
+                                  excludedApps = excludedBundleIDs.filter { $0 != id }.joined(separator: ",")
+                              })
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func actionVisibility(_ action: SelectionAction) -> Binding<Bool> {
+        Binding {
+            !hiddenActions.split(separator: ",").contains(Substring(action.rawValue))
+        } set: { visible in
+            var hidden = Set(hiddenActions.split(separator: ",").map(String.init))
+            if visible { hidden.remove(action.rawValue) }
+            else { hidden.insert(action.rawValue) }
+            hiddenActions = hidden.sorted().joined(separator: ",")
+        }
     }
 }

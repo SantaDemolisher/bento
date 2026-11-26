@@ -15,14 +15,15 @@ struct BrowserRule: Identifiable, Codable, Equatable {
     }
 
     func matches(_ url: URL, source bundleIdentifier: String?) -> Bool {
-        guard enabled, hasCondition, !browser.isEmpty, let host = url.host?.lowercased() else { return false }
+        guard enabled, hasCondition, !browser.isEmpty, let address = url.host else { return false }
         let source = source.trimmingCharacters(in: .whitespacesAndNewlines)
         if !source.isEmpty, bundleIdentifier?.caseInsensitiveCompare(source) != .orderedSame { return false }
         let pattern = domain.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if pattern.isEmpty { return true }
         let wildcard = pattern.hasPrefix("*.")
-        let base = wildcard ? String(pattern.dropFirst(2)) : pattern
-        guard !base.isEmpty, !base.contains("*"), !base.contains("/"), !base.contains("@") else { return false }
+        let domain = wildcard ? String(pattern.dropFirst(2)) : pattern
+        guard let base = BrowserRules.normalizedHost(domain),
+              let host = BrowserRules.normalizedHost(address) else { return false }
         return (!wildcard && host == base) || host.hasSuffix("." + base)
     }
 }
@@ -34,6 +35,16 @@ enum BrowserRules {
 
     static func encode(_ rules: [BrowserRule]) -> String {
         (try? JSONEncoder().encode(rules)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
+    static func normalizedHost(_ value: String) -> String? {
+        let host = value.hasSuffix(".") ? String(value.dropLast()) : value
+        guard !host.isEmpty, !host.contains(".."),
+              !host.contains(where: { $0.isWhitespace || "*/@#?".contains($0) }) else { return nil }
+        var address = URLComponents()
+        address.scheme = "https"
+        address.host = host
+        return address.url?.host?.lowercased()
     }
 
     static func webURL(_ input: String) -> URL? {

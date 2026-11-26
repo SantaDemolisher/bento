@@ -6,6 +6,7 @@ enum FileToolsTests {
     static func run(_ suite: TestSuite) {
         archives(suite)
         browserRules(suite)
+        recallSearch(suite)
         ocrTable(suite)
     }
 
@@ -29,6 +30,20 @@ enum FileToolsTests {
             suite.expect(output == "hello archive\n", "ZIP extracts the original bytes")
             let duplicate = try FileArchive.extract(input, to: root)
             suite.expect(duplicate.lastPathComponent == "example 2", "repeated extraction cannot overwrite the first output")
+
+            let large = root.appendingPathComponent("multiple-blocks.txt")
+            let bytes = Data(repeating: 0x62, count: 600_000)
+            try bytes.write(to: large)
+            let archive = root.appendingPathComponent("multiple-blocks.tar.xz")
+            let tar = Process()
+            tar.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+            tar.arguments = ["-caf", archive.path, "-C", root.path, large.lastPathComponent]
+            try tar.run()
+            tar.waitUntilExit()
+            suite.expect(tar.terminationStatus == 0, "the compressed archive fixture is written")
+            let extracted = try FileArchive.extract(archive, to: root)
+            let expanded = try Data(contentsOf: extracted.appendingPathComponent(large.lastPathComponent))
+            suite.expect(expanded == bytes, "extraction writes every block of a compressed archive member")
 
             let outside = root.appendingPathComponent("sentinel.txt")
             try Data("safe".utf8).write(to: outside)
@@ -80,9 +95,34 @@ enum FileToolsTests {
                                               installed: ["zen", "safari"]) == "zen", "uninstalled browser rule falls through")
         suite.expect(BrowserRules.destination(for: other, source: "com.apple.mail", rules: rules, fallback: "",
                                               installed: installed) == nil, "a lookalike domain does not match")
+        let fullyQualifiedDomain = URL(string: "https://docs.example.org./")!
+        suite.expect(subdomains.matches(fullyQualifiedDomain, source: nil),
+                     "a fully qualified host with a terminal dot matches the same rule")
+        let international = BrowserRule(domain: "bücher.example", browser: "safari")
+        suite.expect(international.matches(URL(string: "https://xn--bcher-kva.example")!, source: nil),
+                     "a Unicode domain matches the browser's encoded host")
         suite.expect(BrowserRules.decode(BrowserRules.encode(rules)) == rules, "routing rule order round-trips")
         suite.expect(BrowserRules.webURL("file:///tmp/example") == nil && BrowserRules.webURL("https://") == nil,
                      "routing accepts only web links with a host")
+    }
+
+    private static func recallSearch(_ suite: TestSuite) {
+        let start = Date(timeIntervalSince1970: 86400)
+        let end = start.addingTimeInterval(3600)
+        let filters = RecallClient.SearchFilters(query: "  C++ & Swift  ", start: start, end: end, app: "   ")
+        let first = RecallClient.requestURL("/search", query: filters.parameters(offset: 0))
+        let next = RecallClient.requestURL("/search", query: filters.parameters(offset: RecallClient.pageSize))
+        let query = URLComponents(url: next, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let values = Dictionary(uniqueKeysWithValues: query.map { ($0.name, $0.value ?? "") })
+        suite.expect(first.absoluteString.contains("C%2B%2B%20%26%20Swift"),
+                     "a Recall search preserves plus signs and ampersands")
+        suite.expect(next.host == "127.0.0.1" && next.port == 3030 && next.path == "/search",
+                     "a Recall query stays on the local recorder")
+        suite.expect(values["q"] == "C++ & Swift" && values["app_name"] == nil
+                        && values["start_time"] == start.ISO8601Format()
+                        && values["end_time"] == end.ISO8601Format()
+                        && values["offset"] == String(RecallClient.pageSize),
+                     "paging reuses the same search and time bounds")
     }
 
     private static func ocrTable(_ suite: TestSuite) {

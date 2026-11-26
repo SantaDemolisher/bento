@@ -13,7 +13,7 @@ struct FileToolsSettings: View {
             Section("File Tools") {
                 Button("Open Converter…") { FileToolsWindow.shared.show() }
                 Button("Open Archives…") { FileToolsWindow.shared.show(tab: .archives) }
-                Text("You can also convert files from the Shelf, Finder’s Services menu, or the Command Bar.")
+                Text("Drop files on the Shelf’s Convert Files button, or open the converter from Finder’s Services menu or the Command Bar.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("AirDrop") {
@@ -27,9 +27,9 @@ struct FileToolsSettings: View {
                 }
             }
             Section("Optimization") {
-                Toggle("Optimize copied images and video files", isOn: $optimizeClipboard)
+                Toggle("Optimize copied images and videos", isOn: $optimizeClipboard)
                     .onChange(of: optimizeClipboard) { _, _ in automation.syncWithPreferences() }
-                Text("Replace the current clipboard item only when the result is smaller. Optimized video copies stay in Bento’s cache for up to a week.")
+                Text("Replace the current clipboard item only when the result is smaller. Optimized file copies stay in Bento’s cache for up to a week.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Use smaller files for screenshots", isOn: $optimizeScreenshots)
                 Text("Save opaque screenshots as JPEG when that makes the file smaller. Screenshots with transparency stay PNG.")

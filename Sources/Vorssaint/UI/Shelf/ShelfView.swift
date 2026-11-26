@@ -19,6 +19,7 @@ struct ShelfView: View {
 
     @EnvironmentObject private var shelf: ShelfService
     @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var features = FeatureRuntime.shared
     @Environment(\.colorScheme) private var colorScheme
     @State private var clearButtonHovered = false
     @State private var shareButtonHovered = false
@@ -102,14 +103,23 @@ struct ShelfView: View {
             .contentShape(Rectangle())
             .overlay(WindowMoveHandle())
 
+            if offersConversion {
+                ShelfFileConversionButton {
+                    FileToolsWindow.shared.show(inputs: shelf.fileURLsForActions())
+                } onDropFiles: { urls in
+                    FileToolsWindow.shared.show(inputs: urls)
+                }
+            }
             if !brandWatermark { pinButton }
             closeButton
         }
     }
 
+    private var offersConversion: Bool { features.isAvailable(.fileTools) }
+
     private var topMoveHandle: some View {
         WindowMoveHandle(acceptsDrops: true)
-            .frame(width: Self.panelWidth - (brandWatermark ? 58 : 96), height: 55)
+            .frame(width: Self.panelWidth - (brandWatermark ? 58 : 96) - (offersConversion ? 37 : 0), height: 55)
     }
 
     private var pinButton: some View {
@@ -270,6 +280,35 @@ struct ShelfView: View {
             shelf.clear()
         } else {
             shelf.removeItems(Array(shelf.selection))
+        }
+    }
+}
+
+struct ShelfFileConversionButton: View {
+    let onOpen: () -> Void
+    let onDropFiles: ([URL]) -> Void
+
+    @State private var targeted = false
+
+    var body: some View {
+        Button(action: onOpen) {
+            Image(systemName: AppFeature.fileTools.symbolName)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 30, height: 30)
+                .foregroundStyle(targeted ? Color.accentColor : Color.secondary)
+                .background(Circle().fill(targeted ? Color.accentColor.opacity(0.24) : Color.primary.opacity(0.08)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help("Convert Files · Drop files here")
+        .accessibilityLabel("Convert Files")
+        .dropDestination(for: URL.self) { urls, _ in
+            let files = urls.filter(\.isFileURL)
+            guard !files.isEmpty else { return false }
+            onDropFiles(files)
+            return true
+        } isTargeted: {
+            targeted = $0
         }
     }
 }

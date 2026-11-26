@@ -34,10 +34,9 @@ struct BrowserPickerView: View {
                     Image(nsImage: browser.icon).resizable().frame(width: 27, height: 27)
                     Text(browser.name)
                     Spacer()
-                    if browser.id == request.preferred {
-                        Text("Suggested").foregroundStyle(.secondary).font(.caption)
-                    }
                 }
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { onChoose(browser, remember) }
                 .tag(browser.id)
                 .padding(.vertical, 3)
             }

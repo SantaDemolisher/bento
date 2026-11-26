@@ -24,6 +24,33 @@ actor RecallClient {
     static let shared = RecallClient()
     static let pageSize = 40
 
+    struct SearchFilters: Sendable {
+        let query: String
+        let start: Date
+        let end: Date
+        let app: String
+
+        init(query: String, start: Date, end: Date, app: String) {
+            self.query = String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(512))
+            self.start = start
+            self.end = end
+            self.app = String(app.trimmingCharacters(in: .whitespacesAndNewlines).prefix(128))
+        }
+
+        func parameters(offset: Int) -> [URLQueryItem] {
+            [
+                URLQueryItem(name: "q", value: query),
+                URLQueryItem(name: "start_time", value: start.ISO8601Format()),
+                URLQueryItem(name: "end_time", value: end.ISO8601Format()),
+                URLQueryItem(name: "app_name", value: app),
+                URLQueryItem(name: "content_type", value: "all"),
+                URLQueryItem(name: "limit", value: String(RecallClient.pageSize)),
+                URLQueryItem(name: "offset", value: String(max(0, offset))),
+                URLQueryItem(name: "max_content_length", value: "4000"),
+            ].filter { $0.value?.isEmpty == false }
+        }
+    }
+
     struct SearchPage {
         let moments: [RecallMoment]
         let total: Int
@@ -45,7 +72,7 @@ actor RecallClient {
         session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
     }
 
-    func search(query: String, start: Date, end: Date, app: String, offset: Int) async throws -> SearchPage {
+    func search(_ filters: SearchFilters, offset: Int) async throws -> SearchPage {
         struct Response: Decodable {
             struct Item: Decodable {
                 struct Content: Decodable {
@@ -64,17 +91,7 @@ actor RecallClient {
             let pagination: Pagination
         }
 
-        let filter = [
-            URLQueryItem(name: "q", value: query),
-            URLQueryItem(name: "start_time", value: start.ISO8601Format()),
-            URLQueryItem(name: "end_time", value: end.ISO8601Format()),
-            URLQueryItem(name: "app_name", value: app),
-            URLQueryItem(name: "content_type", value: "all"),
-            URLQueryItem(name: "limit", value: String(Self.pageSize)),
-            URLQueryItem(name: "offset", value: String(offset)),
-            URLQueryItem(name: "max_content_length", value: "4000"),
-        ].filter { $0.value?.isEmpty == false }
-        let data = try await request("/search", query: filter)
+        let data = try await request("/search", query: filters.parameters(offset: offset))
         let result = try Self.decode(Response.self, from: data)
         return SearchPage(moments: result.data.compactMap { item in
             let row = item.content
@@ -126,10 +143,7 @@ actor RecallClient {
     }
 
     private func request(_ path: String, query: [URLQueryItem] = [], body: [String: String]? = nil) async throws -> Data {
-        let address = Self.base.appendingPathComponent(String(path.dropFirst()))
-        var url = URLComponents(url: address, resolvingAgainstBaseURL: false)!
-        if !query.isEmpty { url.queryItems = query }
-        var request = URLRequest(url: url.url!)
+        var request = URLRequest(url: Self.requestURL(path, query: query))
         request.setValue("api", forHTTPHeaderField: "X-Screenpipe-Client")
         request.setValue("unknown", forHTTPHeaderField: "X-Screenpipe-Agent")
         if let body {
@@ -162,6 +176,17 @@ actor RecallClient {
             throw FileToolError.message("The screenpipe recorder returned HTTP \(status).")
         }
         throw FileToolError.message("Bento couldn’t authenticate with the local recorder.")
+    }
+
+    static func requestURL(_ path: String, query: [URLQueryItem]) -> URL {
+        let address = base.appendingPathComponent(String(path.dropFirst()))
+        var components = URLComponents(url: address, resolvingAgainstBaseURL: false)!
+        if !query.isEmpty {
+            components.queryItems = query
+            // screenpipe parses query parameters as form data.
+            components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        }
+        return components.url!
     }
 
     private static func readLocalToken() async throws -> String {

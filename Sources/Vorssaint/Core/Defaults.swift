@@ -14,6 +14,8 @@ enum DefaultsKey {
     static let fileToolsOptimizeClipboard = "fileTools.optimizeClipboard"
     static let fileToolsOptimizeScreenshots = "fileTools.optimizeScreenshots"
     static let selectionActionsEnabled = "selectionActions.enabled"
+    static let selectionActionsHidden = "selectionActions.hiddenActions"
+    static let selectionActionsExcludedApps = "selectionActions.excludedApps"
     static let selectionTranslationLanguage = "selectionActions.translationLanguage"
     static let browserRoutingRules = "browserRouting.rules"
     static let browserRoutingFallback = "browserRouting.fallback"
@@ -1281,6 +1283,8 @@ enum Defaults {
         DefaultsKey.fileToolsOptimizeClipboard: false,
         DefaultsKey.fileToolsOptimizeScreenshots: false,
         DefaultsKey.selectionActionsEnabled: false,
+        DefaultsKey.selectionActionsHidden: "",
+        DefaultsKey.selectionActionsExcludedApps: "",
         DefaultsKey.selectionTranslationLanguage: "en",
         DefaultsKey.browserRoutingRules: "",
         DefaultsKey.browserRoutingFallback: "",

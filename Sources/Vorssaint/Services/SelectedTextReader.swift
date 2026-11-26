@@ -16,11 +16,13 @@ enum SelectedTextReader {
         /// True when the text came from a text marker range: a web page
         /// where typed letters reach the page, not the selection.
         var fromTextMarkers = false
+        /// Optional selection bounds in Quartz screen coordinates.
+        var bounds: CGRect?
     }
 
     /// Reads the selection of the focused element in the app `processID`.
     /// Blocking, so callers run it off the main thread.
-    static func read(processID: pid_t) -> Selection? {
+    static func read(processID: pid_t, includeBounds: Bool = false) -> Selection? {
         guard AXIsProcessTrusted() else { return nil }
         // Asked of the app, not of the system-wide element: a timeout set on
         // the system-wide element is the DEFAULT FOR THE WHOLE PROCESS, and
@@ -37,11 +39,14 @@ enum SelectedTextReader {
         // Some browsers give the selection on a page only as a text marker
         // range, not as selected text.
         if let text = copyString(focused, kAXSelectedTextAttribute) {
-            return Selection(text: text)
+            let bounds = includeBounds ? copyValue(focused, kAXSelectedTextRangeAttribute)
+                .flatMap { copyRect(focused, kAXBoundsForRangeParameterizedAttribute, $0) } : nil
+            return Selection(text: text, bounds: bounds)
         }
         guard let range = copyValue(focused, "AXSelectedTextMarkerRange"),
               let text = copyString(focused, "AXStringForTextMarkerRange", range) else { return nil }
-        return Selection(text: text, fromTextMarkers: true)
+        let bounds = includeBounds ? copyRect(focused, "AXBoundsForTextMarkerRange", range) : nil
+        return Selection(text: text, fromTextMarkers: true, bounds: bounds)
     }
 
     /// Where a focused text is selected, with that text's length, both in the
@@ -139,6 +144,15 @@ enum SelectedTextReader {
         guard let raw = copyValue(element, attribute, parameter),
               CFGetTypeID(raw) == CFStringGetTypeID() else { return nil }
         return raw as? String
+    }
+
+    private static func copyRect(_ element: AXUIElement, _ attribute: String, _ parameter: CFTypeRef) -> CGRect? {
+        var rect = CGRect.zero
+        guard let raw = copyValue(element, attribute, parameter),
+              CFGetTypeID(raw) == AXValueGetTypeID(),
+              AXValueGetValue(raw as! AXValue, .cgRect, &rect),
+              !rect.isEmpty, !rect.isInfinite, rect.origin.x.isFinite, rect.origin.y.isFinite else { return nil }
+        return rect
     }
 
     /// With a parameter, asks the parameterized attribute of that name.

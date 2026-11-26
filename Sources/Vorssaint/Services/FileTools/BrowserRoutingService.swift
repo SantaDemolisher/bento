@@ -149,7 +149,8 @@ final class BrowserRoutingService: ObservableObject {
         guard let url = urls.first, !browsers.isEmpty else { open(urls, using: nil); return }
         let preferred = destination(for: url, source: source, browsers: browsers, enabled: true)?.id
         request = Request(urls: urls, browsers: browsers, preferred: preferred)
-        picker.show("Open in Browser", size: CGSize(width: 468, height: 410)) {
+        picker.show("Open in Browser", size: CGSize(width: 468, height: 410),
+                    onClose: { [weak self] in self?.request = nil }) {
             ObservedBrowserPicker(service: self)
         }
     }

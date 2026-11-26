@@ -77,7 +77,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         let links = urls.filter { BrowserRules.webURL($0.absoluteString) != nil }
         if !links.isEmpty {
-            BrowserRoutingService.shared.handle(links, source: ReopenRequestSupport.currentSender()?.bundleIdentifier)
+            let sender = ReopenRequestSupport.currentSender()?.bundleIdentifier
+            let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+            let source = sender ?? front
+            BrowserRoutingService.shared.handle(links, source: source == Bundle.main.bundleIdentifier ? nil : source)
         }
     }
 
@@ -236,7 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                     .scrollInverter, .scrollHorizontal, .scrollZoom, .scrollSpeed, .focusFollowsMouse, .smoothScroll, .linearScroll, .mouseNavigation, .switcher,
                     .dockPreview, .finderCutPaste, .finderRename, .autoQuit, .dockClick,
                     .middleClick, .windowMaximizer, .keyboardDebounce, .windowLayout,
-                    .textSnippets, .brightness, .radialMenu, .mouseButtonShortcuts,
+                    .textSnippets, .brightness, .radialMenu, .mouseButtonShortcuts, .selectionActions,
                     .mouseClickDebounce, .superKey, .quitWindowProtection, .mixer, .musicBlock, .notch,
                 ])
             }
