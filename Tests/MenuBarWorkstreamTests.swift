@@ -7,6 +7,7 @@ import Foundation
 /// overflow, clock and calendar rules, quick event parsing and weather.
 enum MenuBarWorkstreamTests {
     static func run(_ suite: TestSuite) {
+        setupChecklist(suite)
         layout(suite)
         reveal(suite)
         clock(suite)
@@ -152,6 +153,25 @@ enum MenuBarWorkstreamTests {
                      "app menus are not the status band")
         suite.expect(!P.pointerIsInStatusBand(pointerX: 900, pointerYFromTop: 40, barHeight: 24, appMenusEndX: 600),
                      "below the bar is not the band")
+    }
+
+    // MARK: Set Up Bento (ws/polish)
+
+    static func setupChecklist(_ suite: TestSuite) {
+        typealias S = SetupChecklistSupport
+        suite.expect(S.action(for: .granted, canAsk: true) == .none, "an allowed permission has no button")
+        suite.expect(S.action(for: .notAsked, canAsk: true) == .ask, "a permission never asked shows the prompt")
+        suite.expect(S.action(for: .notAsked, canAsk: false) == .openSettings,
+                     "a permission with no prompt API opens System Settings")
+        suite.expect(S.action(for: .denied, canAsk: true) == .openSettings,
+                     "a refused permission can only be changed in System Settings")
+        suite.expect(S.action(for: .unknowable("Asked on first use"), canAsk: false) == .openSettings,
+                     "unreadable permissions still offer their pane")
+        let statuses: [S.Status] = [.granted, .notAsked, .denied, .unknowable("x"), .granted]
+        suite.expect(S.progress(statuses) == (2, 4), "unreadable rows do not count toward progress")
+        suite.expect(S.summary(statuses) == "2 of 4 ready", "summary counts what is ready")
+        suite.expect(S.summary([.granted, .unknowable("x")]) == "Everything Bento can use is allowed.",
+                     "a finished checklist says so")
     }
 
     // MARK: Clock and calendar

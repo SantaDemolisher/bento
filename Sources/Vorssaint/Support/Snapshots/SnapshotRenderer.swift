@@ -22,7 +22,7 @@ enum SnapshotCatalog {
     }
 
     @MainActor static var all: [Entry] {
-        base + launcher + menubar + power + connect + focus + home + files
+        base + launcher + menubar + power + connect + focus + home + files + polish
     }
 
     /// Proves the renderer itself works.

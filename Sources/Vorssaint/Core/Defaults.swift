@@ -1109,6 +1109,9 @@ enum DefaultsKey {
     static let launcherSearchEngine = "launcherSearchEngine"     // LauncherSearchEngine.rawValue
     static let launcherRememberQuery = "launcherRememberQuery"   // reopen with the last search
     static let launcherCurrencyRates = "launcherCurrencyRates"   // Data: cached ECB rates (machine-local cache)
+    // Bento: polish
+    /// The Set Up Bento checklist opened once by itself; never again after.
+    static let setupChecklistOffered = "setupChecklistOffered"
 }
 
 /// Bump `currentFeatureSet` when first-run feature defaults need a quiet marker.

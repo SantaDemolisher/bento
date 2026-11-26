@@ -13,6 +13,8 @@ enum SettingsPage: Hashable {
     case shortcuts, advanced, about, releaseNotes, support
     // Bento: menubar
     case menuBar
+    // Bento: polish
+    case setup
 }
 
 /// Stable, non-localized identities for destinations inside shared Settings
@@ -521,6 +523,8 @@ enum FeatureVisibilitySupport {
             return []
         // Bento: menubar
         case .menuBar: return [.menuBarManager, .menuBarClock]
+        // Bento: polish
+        case .setup: return []
         }
     }
 
