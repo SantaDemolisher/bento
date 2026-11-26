@@ -272,12 +272,11 @@ struct MenuBarSettings: View {
                     }
                     Text("Custom").tag("custom")
                 }
-                HStack {
-                    TextField("Pattern", text: $clockFormat)
+                LabeledContent("Custom pattern") {
+                    TextField("", text: $clockFormat, prompt: Text(ClockCalendarSupport.defaultPattern))
                         .font(.system(.body, design: .monospaced))
-                    Text(sample(ClockCalendarSupport.sanitizedPattern(clockFormat)))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
+                        .multilineTextAlignment(.trailing)
+                        .labelsHidden()
                 }
                 Text("Unicode date pattern: EEE weekday, d day, MMM month, H/h hour, mm minutes, ss seconds, a AM/PM, w week. Text in 'quotes' is shown as is.")
                     .font(.caption)

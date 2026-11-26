@@ -167,6 +167,12 @@ enum PanelLayout {
         return 0
     }
 
+    /// Bento: menubar — tabs per strip row: one row up to 10, then rows
+    /// split evenly (17 tabs → 9 + 8) so no icon gets narrower than ~30 pt.
+    static func tabsPerRow(_ count: Int) -> Int {
+        PanelTabStripSupport.tabsPerRow(count)
+    }
+
     static func setOrder(_ ids: [PanelSectionID]) {
         defaults.set(ids.map(\.rawValue).joined(separator: ","), forKey: DefaultsKey.panelSectionOrder)
     }

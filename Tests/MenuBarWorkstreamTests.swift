@@ -125,6 +125,11 @@ enum MenuBarWorkstreamTests {
                      "displays without a notch expand inline")
         suite.expect(P.usesBentoBar(strategy: .bentoBar, screenHasNotch: false, hiddenWidth: 0, freeWidthRightOfNotch: 0),
                      "always means always")
+        suite.expect(PanelTabStripSupport.tabsPerRow(12) == 6, "12 tabs wrap into two rows of 6")
+        suite.expect(PanelTabStripSupport.tabsPerRow(17) == 9, "17 tabs wrap 9 + 8")
+        suite.expect(PanelTabStripSupport.tabsPerRow(10) == 10 && PanelTabStripSupport.tabsPerRow(0) == 1,
+                     "up to 10 tabs stay on one row")
+        suite.expect(PanelTabStripSupport.tabsPerRow(25) == 9, "25 tabs make three rows")
         suite.expect(P.sanitizedRehideDelay(7) == 10 && P.sanitizedRehideDelay(0) == 0, "rehide delay sanitizes")
         suite.expect(P.pointerIsInStatusBand(pointerX: 900, pointerYFromTop: 10, barHeight: 24, appMenusEndX: 600),
                      "status band hit")

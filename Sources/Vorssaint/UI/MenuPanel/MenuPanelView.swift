@@ -189,7 +189,7 @@ struct MenuPanelView: View {
                 if let selectedMetric { metricNavigationHeader(selectedMetric) }
                 else { sectionNavigation }
             }
-            .frame(height: 38)
+            .frame(height: 38 + extraTabRowsHeight) // Bento: menubar
             OverlayScrollView(measuredHeight: $navigableContentHeight) {
                 Group {
                     if let selectedMetric { MetricDetailView(kind: selectedMetric) }
@@ -199,7 +199,7 @@ struct MenuPanelView: View {
                 .environment(\.notchPresentation, true)
                 .environment(\.colorScheme, .dark)
             }
-            .frame(width: size.width, height: max(0, size.height - 96))
+            .frame(width: size.width, height: max(0, size.height - 96 - extraTabRowsHeight))
             footer
         }
         .frame(width: size.width, height: size.height, alignment: .top)
@@ -288,7 +288,14 @@ struct MenuPanelView: View {
         let bannerHeight = updates.state.showsMenuPanelBanner
             ? (max(updateBannerHeight, 48) + 12)
             : 0
-        return 180 + bannerHeight
+        return 180 + bannerHeight + extraTabRowsHeight
+    }
+
+    /// Bento: menubar — height the wrapped tab strip adds past one row.
+    private var extraTabRowsHeight: CGFloat {
+        let count = visibleSections.count
+        let rows = (count + PanelLayout.tabsPerRow(count) - 1) / max(1, PanelLayout.tabsPerRow(count))
+        return CGFloat(max(0, rows - 1)) * 32
     }
 
     private var estimatedNavigableContentHeight: CGFloat {
@@ -374,9 +381,32 @@ struct MenuPanelView: View {
         return PanelLayout.isVisibleInPanel(id)
     }
 
+    // Bento: menubar — past 10 tabs the strip wraps into rows so every
+    // icon keeps a usable hit target (see docs/PANEL.md).
     private var sectionNavigation: some View {
+        let perRow = PanelLayout.tabsPerRow(visibleSections.count)
+        let rows = stride(from: 0, to: visibleSections.count, by: max(1, perRow)).map {
+            Array(visibleSections[$0..<min($0 + perRow, visibleSections.count)])
+        }
+        return VStack(spacing: 2) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                sectionNavigationRow(row)
+            }
+        }
+        .padding(4)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(notchSize != nil ? .black : PanelSurface.cardFill(for: colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
+        )
+    }
+
+    private func sectionNavigationRow(_ sections: [PanelSectionID]) -> some View {
         HStack(spacing: 2) {
-            ForEach(visibleSections) { id in
+            ForEach(sections) { id in
                 let isActive = activeSection == id
                 Button {
                     selectedSection = id
@@ -402,15 +432,6 @@ struct MenuPanelView: View {
                 .accessibilityAddTraits(isActive ? .isSelected : [])
             }
         }
-        .padding(4)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(notchSize != nil ? .black : PanelSurface.cardFill(for: colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
-        )
     }
 
     private var navigationActiveFill: Color {

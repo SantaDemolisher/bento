@@ -82,9 +82,7 @@ struct TodayView: View {
     private var weatherGlance: some View {
         if let snapshot {
             HStack(spacing: 8) {
-                Image(systemName: WeatherSupport.symbolName(code: snapshot.current.weatherCode, isDay: snapshot.current.isDay))
-                    .symbolRenderingMode(.multicolor)
-                    .font(.system(size: 22))
+                WeatherGlyph(code: snapshot.current.weatherCode, isDay: snapshot.current.isDay, size: 22)
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(WeatherSupport.temperatureText(snapshot.current.temperature))
                         .font(.system(size: 20, weight: .semibold, design: .rounded))
@@ -155,8 +153,7 @@ struct TodayView: View {
             .padding(.bottom, 2)
             HStack(spacing: 0) {
                 if showWeekNumbers {
-                    Text("W").frame(width: 24)
-                        .foregroundStyle(.tertiary)
+                    Color.clear.frame(width: 24, height: 1)
                 }
                 ForEach(Array(ClockCalendarSupport.weekdaySymbols(calendar: calendar).enumerated()), id: \.offset) { _, symbol in
                     Text(symbol).frame(maxWidth: .infinity)
@@ -166,8 +163,8 @@ struct TodayView: View {
             .foregroundStyle(.secondary)
             ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
                 HStack(spacing: 0) {
-                    if showWeekNumbers, let first = week.first {
-                        Text("\(ClockCalendarSupport.weekNumber(of: first, iso: isoWeeks, calendar: calendar))")
+                    if showWeekNumbers, let middle = week.dropFirst(3).first ?? week.first {
+                        Text("\(ClockCalendarSupport.weekNumber(of: middle, iso: isoWeeks, calendar: calendar))")
                             .font(.system(size: 9.5, weight: .medium))
                             .monospacedDigit()
                             .foregroundStyle(.tertiary)
@@ -217,7 +214,7 @@ struct TodayView: View {
                     .foregroundStyle(isToday ? Color.white
                                      : !inMonth ? Color.secondary.opacity(0.45)
                                      : weekend ? Color.secondary : Color.primary)
-                    .frame(width: 24, height: 22)
+                    .frame(width: 23, height: 21)
                     .background(
                         Circle().fill(isToday ? Color.accentColor
                                       : isSelected ? Color.accentColor.opacity(0.18) : Color.clear)
@@ -227,7 +224,7 @@ struct TodayView: View {
                     .frame(width: 3.5, height: 3.5)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 28)
+            .frame(height: 26)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -246,7 +243,7 @@ struct TodayView: View {
             guard let interval = calendar.dateInterval(of: .day, for: selectedDay) else { return [] }
             return allEvents.filter { $0.start < interval.end && $0.end > interval.start }
         }
-        return Array(allEvents.filter { $0.end > now }.sorted { $0.start < $1.start }.prefix(context == .dropdown ? 6 : 5))
+        return Array(allEvents.filter { $0.end > now }.sorted { $0.start < $1.start }.prefix(4))
     }
 
     private var agendaCard: some View {
@@ -278,6 +275,7 @@ struct TodayView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         ForEach(Array(agendaEvents.enumerated()), id: \.element.id) { index, event in
                             if index > 0 { Divider().padding(.leading, 18).opacity(0.5) }
@@ -300,6 +298,7 @@ struct TodayView: View {
                 .controlSize(.small)
         }
         .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func eventRow(_ event: TodayEvent) -> some View {
@@ -307,7 +306,8 @@ struct TodayView: View {
             RoundedRectangle(cornerRadius: 1.5)
                 .fill(Color(nsColor: event.color))
                 .frame(width: 3)
-                .padding(.vertical, 2)
+                .frame(maxHeight: .infinity)
+                .padding(.vertical, 1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title)
                     .font(.system(size: 12, weight: .semibold))
@@ -343,8 +343,9 @@ struct TodayView: View {
                 .help("Join on \(meeting.service.title)")
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.vertical, 6)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { calendarService.openInCalendar(event) }
     }
@@ -432,35 +433,29 @@ struct TodayView: View {
     }
 
     private var worldClockCard: some View {
-        let columns = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
-        return LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+        let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: 5) {
             ForEach(worldClocks) { clock in
                 let zone = TimeZone(identifier: clock.identifier) ?? .current
-                HStack(spacing: 6) {
-                    Image(systemName: ClockCalendarSupport.isNight(in: zone, at: now) ? "moon.fill" : "sun.max.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(ClockCalendarSupport.isNight(in: zone, at: now) ? Color.indigo : Color.orange)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(clock.label)
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .lineLimit(1)
-                        Text(ClockCalendarSupport.offsetText(of: zone, relativeTo: .current, at: now))
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.tertiary)
-                    }
+                let night = ClockCalendarSupport.isNight(in: zone, at: now)
+                HStack(spacing: 5) {
+                    Image(systemName: night ? "moon.fill" : "sun.max.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(night ? Color.indigo : Color.orange)
+                        .frame(width: 11)
+                    Text(clock.label)
+                        .font(.system(size: 11, weight: .medium))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help("\(clock.identifier), \(ClockCalendarSupport.offsetText(of: zone, relativeTo: .current, at: now))")
                     Spacer(minLength: 2)
                     Text(zonedTime(now, zone))
-                        .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(PanelSurface.cardFill(for: colorScheme)))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.6))
             }
         }
+        .panelCard(interactive: false)
     }
 
     private func zonedTime(_ date: Date, _ zone: TimeZone) -> String {
@@ -488,10 +483,7 @@ struct TodayView: View {
                         Text(index == 0 ? "Now" : hour.time.formatted(.dateTime.hour()))
                             .font(.system(size: 9.5, weight: .medium))
                             .foregroundStyle(.secondary)
-                        Image(systemName: WeatherSupport.symbolName(code: hour.weatherCode, isDay: hour.isDay))
-                            .symbolRenderingMode(.multicolor)
-                            .font(.system(size: 13))
-                            .frame(height: 16)
+                        WeatherGlyph(code: hour.weatherCode, isDay: hour.isDay, size: 13)
                         Text(WeatherSupport.temperatureText(hour.temperature))
                             .font(.system(size: 11, weight: .semibold))
                             .monospacedDigit()
@@ -507,55 +499,27 @@ struct TodayView: View {
                 }
             }
             Divider().opacity(0.5)
-            VStack(spacing: 3) {
-                ForEach(Array(snapshot.days.prefix(context == .dropdown ? 5 : 4).enumerated()), id: \.offset) { index, day in
-                    dayForecastRow(day, isToday: index == 0, range: temperatureRange(snapshot))
+            HStack(spacing: 0) {
+                ForEach(Array(snapshot.days.prefix(5).enumerated()), id: \.offset) { index, day in
+                    VStack(spacing: 3) {
+                        Text(index == 0 ? "Today" : day.date.formatted(.dateTime.weekday(.abbreviated)))
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        WeatherGlyph(code: day.weatherCode, isDay: true, size: 13)
+                        HStack(spacing: 3) {
+                            Text(WeatherSupport.temperatureText(day.high))
+                                .fontWeight(.semibold)
+                            Text(WeatherSupport.temperatureText(day.low))
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.system(size: 10.5))
+                        .monospacedDigit()
+                    }
+                    .frame(maxWidth: .infinity)
                 }
             }
         }
         .panelCard(interactive: false)
-    }
-
-    private func temperatureRange(_ snapshot: WeatherSnapshot) -> ClosedRange<Double> {
-        let lows = snapshot.days.map(\.low)
-        let highs = snapshot.days.map(\.high)
-        let low = lows.min() ?? 0
-        let high = max(highs.max() ?? 1, low + 1)
-        return low...high
-    }
-
-    private func dayForecastRow(_ day: WeatherSnapshot.Day, isToday: Bool, range: ClosedRange<Double>) -> some View {
-        HStack(spacing: 8) {
-            Text(isToday ? "Today" : day.date.formatted(.dateTime.weekday(.abbreviated)))
-                .font(.system(size: 11, weight: .medium))
-                .frame(width: 42, alignment: .leading)
-            Image(systemName: WeatherSupport.symbolName(code: day.weatherCode, isDay: true))
-                .symbolRenderingMode(.multicolor)
-                .font(.system(size: 12))
-                .frame(width: 20)
-            Text(WeatherSupport.temperatureText(day.low))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .frame(width: 30, alignment: .trailing)
-            GeometryReader { proxy in
-                let span = range.upperBound - range.lowerBound
-                let start = (day.low - range.lowerBound) / span
-                let end = (day.high - range.lowerBound) / span
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.primary.opacity(0.08))
-                    Capsule()
-                        .fill(LinearGradient(colors: [.cyan, .yellow, .orange], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: max(6, proxy.size.width * (end - start)))
-                        .offset(x: proxy.size.width * start)
-                }
-            }
-            .frame(height: 4)
-            Text(WeatherSupport.temperatureText(day.high))
-                .font(.system(size: 11, weight: .semibold))
-                .monospacedDigit()
-                .frame(width: 30, alignment: .trailing)
-        }
     }
 
     // MARK: Footer
@@ -592,5 +556,32 @@ struct TodaySection: View {
         PanelSection(.today, title: "Today", collapsible: collapsible) {
             TodayView(width: 308, context: .panel)
         }
+    }
+}
+
+/// A weather symbol that reads in both appearances: Apple's multicolour
+/// clouds are white, which vanish on a light card, so light mode paints
+/// clouds grey with a yellow sun and cyan rain.
+struct WeatherGlyph: View {
+    let code: Int
+    let isDay: Bool
+    var size: CGFloat = 13
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let name = WeatherSupport.symbolName(code: code, isDay: isDay)
+        Group {
+            if colorScheme == .dark || name.hasPrefix("sun") {
+                Image(systemName: name).symbolRenderingMode(.multicolor)
+            } else if name.hasPrefix("cloud") {
+                Image(systemName: name)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(Color(white: 0.55), name.contains("moon") ? Color.indigo : Color.yellow, Color.cyan)
+            } else {
+                Image(systemName: name).foregroundStyle(Color.indigo)
+            }
+        }
+        .font(.system(size: size))
+        .frame(height: size + 3)
     }
 }

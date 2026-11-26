@@ -109,7 +109,8 @@ struct BentoBarView: View {
                 strip
             }
             if !model.accessibility {
-                Label("Allow Accessibility to open items directly; until then Bento opens their app.",
+                Label(model.searchMode ? "Allow Accessibility to open items directly; until then Bento opens their app."
+                                       : "Allow Accessibility to open items directly",
                       systemImage: "hand.raised")
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)

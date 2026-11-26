@@ -115,3 +115,14 @@ enum MenuBarRevealPolicy {
         pointerYFromTop >= 0 && pointerYFromTop <= barHeight + 1 && pointerX > appMenusEndX
     }
 }
+
+/// How the Bento panel's tab strip wraps (docs/PANEL.md): one row up to
+/// `maxPerRow` tabs, then rows split evenly so no icon gets narrower than a
+/// usable hit target.
+enum PanelTabStripSupport {
+    static func tabsPerRow(_ count: Int, maxPerRow: Int = 10) -> Int {
+        guard count > maxPerRow else { return max(count, 1) }
+        let rows = (count + maxPerRow - 1) / maxPerRow
+        return (count + rows - 1) / rows
+    }
+}
