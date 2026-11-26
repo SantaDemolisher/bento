@@ -8,6 +8,7 @@ import Foundation
 enum RefineTests {
     static func run(_ suite: TestSuite) {
         settingsRouting(suite)
+        dropdownReplacement(suite)
         wifiSignal(suite)
         overviewLines(suite)
         navigation(suite)
@@ -112,6 +113,42 @@ enum RefineTests {
         suite.expect(PanelNavigationSupport.rowCount(groups, columns: 4) == 5, "17 tabs take five rows")
     }
 
+    final class DropdownPresenter {
+        final class Popover {
+            var animates = true
+            var closeCount = 0
+            var onClose: (() -> Void)?
+            var delegate: AnyObject?
+            var contentViewController: AnyObject?
+
+            func close() {
+                closeCount += 1
+                onClose?()
+            }
+        }
+
+        static weak var activeDropdown: DropdownPresenter?
+        var popover: Popover?
+        func removeMonitors() {}
+    }
+
+    private static func dropdownReplacement(_ suite: TestSuite) {
+        let first = DropdownPresenter()
+        let second = DropdownPresenter()
+        let popover = DropdownPresenter.Popover()
+        popover.onClose = { [weak first] in first?.teardownDropdown() }
+        first.popover = popover
+        first.replaceActiveDropdown()
+        second.replaceActiveDropdown()
+        suite.expect(popover.closeCount == 1 && !popover.animates && first.popover == nil
+                     && DropdownPresenter.activeDropdown === second,
+                     "opening another surface first closes the previous popover")
+        first.teardownDropdown()
+        suite.expect(DropdownPresenter.activeDropdown === second,
+                     "late cleanup from the previous presenter leaves the new popover active")
+        second.teardownDropdown()
+    }
+
     private static func settingsRouting(_ suite: TestSuite) {
         let router = SettingsRouter()
         router.request(FeatureSettingsDestination(.monitor))
@@ -119,15 +156,14 @@ enum RefineTests {
         router.page = .setup
         suite.expect(router.page == .setup && router.requestID != before,
                      "a plain page assignment is a route the open window reacts to")
-        suite.expect(router.isSidebarEcho(of: FeatureSettingsDestination(.monitor)),
-                     "right after an outside route, the list re-reporting the old row is an echo")
-        suite.expect(!router.isSidebarEcho(of: FeatureSettingsDestination(.setup)),
-                     "the row of the page just routed to is never an echo")
-        suite.expect(!router.isSidebarEcho(of: FeatureSettingsDestination(.monitor), now: Date().addingTimeInterval(2)),
-                     "a click a moment later is a real pick")
-        router.requestFromSidebar(FeatureSettingsDestination(.general), sidebarFeature: nil)
-        suite.expect(router.page == .general && !router.isSidebarEcho(of: FeatureSettingsDestination(.monitor)),
-                     "after the sidebar routes, the next click is never mistaken for an echo")
+        let queued = router.requestFromSidebar(FeatureSettingsDestination(.monitor), sidebarFeature: nil, from: before)
+        suite.expect(queued == nil && router.page == .setup,
+                     "an outside route invalidates a sidebar pick queued under the previous route")
+        let immediate = router.requestFromSidebar(FeatureSettingsDestination(.monitor), sidebarFeature: nil,
+                                                  from: router.requestID)
+        suite.expect(immediate == router.requestID && router.page == .monitor,
+                     "a fresh click on the previous page routes immediately")
+        _ = router.requestFromSidebar(FeatureSettingsDestination(.general), sidebarFeature: nil, from: router.requestID)
         let unchanged = router.requestID
         router.page = .general
         suite.expect(router.requestID == unchanged, "assigning the current page does not re-route")

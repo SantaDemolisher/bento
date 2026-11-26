@@ -40,6 +40,27 @@ struct AgentLongContext: Equatable {
     let output: Double
 }
 
+/// Itemized charges at the rates that applied to the response.
+struct AgentCharges: Equatable {
+    var input = 0.0
+    var output = 0.0
+    var cacheWrite = 0.0
+    var cacheRead = 0.0
+    var webSearch = 0.0
+    var pricedResponses = 0
+
+    var total: Double { input + output + cacheWrite + cacheRead + webSearch }
+
+    mutating func add(_ charges: AgentCharges, sign: Int = 1) {
+        input += Double(sign) * charges.input
+        output += Double(sign) * charges.output
+        cacheWrite += Double(sign) * charges.cacheWrite
+        cacheRead += Double(sign) * charges.cacheRead
+        webSearch += Double(sign) * charges.webSearch
+        pricedResponses += sign * charges.pricedResponses
+    }
+}
+
 /// What one response bills, beyond its model.
 struct AgentBillable: Equatable {
     var tokens = AgentTokens()
@@ -289,22 +310,27 @@ enum AgentPricing {
     }
 
     static func cost(_ billable: AgentBillable, model: String, at date: Date? = nil) -> (cost: Double?, savings: Double) {
+        let priced = estimate(billable, model: model, at: date)
+        return (priced?.charges.total, priced?.savings ?? 0)
+    }
+
+    static func estimate(_ billable: AgentBillable, model: String, at date: Date?) -> (charges: AgentCharges, savings: Double)? {
         // Activity-only records establish a date, not unpriced token usage.
-        if billable.isAggregate && billable.tokens.total == 0 { return (0, 0) }
+        if billable.isAggregate && billable.tokens.total == 0 { return (AgentCharges(), 0) }
         let list = self.list
-        guard let price = price(for: model, in: list) else { return (nil, 0) }
+        guard let price = price(for: model, in: list) else { return nil }
         let tokens = billable.tokens
         let long = min(max(0, billable.longCacheWrite), tokens.cacheWrite)
         var multiplier: Double
         switch billable.serviceTier {
         case .standard: multiplier = 1
         case .fast:
-            guard let fast = price.fastMultiplier else { return (nil, 0) }
+            guard let fast = price.fastMultiplier else { return nil }
             multiplier = fast
         case .ultrafast:
-            guard billable.hasEventTimestamp, let date, let ultrafast = price.ultrafast else { return (nil, 0) }
+            guard billable.hasEventTimestamp, let date, let ultrafast = price.ultrafast else { return nil }
             multiplier = date < ultrafast.listStartsAt ? ultrafast.promotionalMultiplier : ultrafast.listMultiplier
-        case .unknown: return (nil, 0)
+        case .unknown: return nil
         }
         if billable.domestic { multiplier *= list.usOnlyMultiplier }
         var inputRate = multiplier
@@ -313,14 +339,16 @@ enum AgentPricing {
             inputRate *= long.input
             outputRate *= long.output
         }
-        let cost = (Double(tokens.input) * price.input * inputRate
-                    + Double(tokens.cacheWrite - long) * price.cacheWrite * inputRate
-                    + Double(long) * price.cacheWriteLong * inputRate
-                    + Double(tokens.cacheRead) * price.cacheRead * inputRate
-                    + Double(tokens.output) * price.output * outputRate) / 1_000_000
-            + Double(max(0, billable.webSearches)) * list.webSearch
+        let charges = AgentCharges(
+            input: Double(tokens.input) * price.input * inputRate / 1_000_000,
+            output: Double(tokens.output) * price.output * outputRate / 1_000_000,
+            cacheWrite: (Double(tokens.cacheWrite - long) * price.cacheWrite
+                         + Double(long) * price.cacheWriteLong) * inputRate / 1_000_000,
+            cacheRead: Double(tokens.cacheRead) * price.cacheRead * inputRate / 1_000_000,
+            webSearch: Double(max(0, billable.webSearches)) * list.webSearch,
+            pricedResponses: 1)
         let savings = Double(tokens.cacheRead) * max(0, price.input - price.cacheRead) * inputRate / 1_000_000
-        return (cost, savings)
+        return (charges, savings)
     }
 
     /// Readable model names: "claude-opus-5-5" reads "Opus 5.5" and

@@ -41,13 +41,16 @@ enum AgentUsageBreakdownReport {
             let usage = snapshot.usage(period)
             for provider in [AgentProvider.claude, .codex] {
                 let b = AgentUsageBreakdown.forProvider(provider, in: usage)
-                guard b.requests > 0 else { continue }
+                guard b.requests > 0 || b.toolCalls > 0 else { continue }
                 print("\n[\(period.rawValue)] \(provider.displayName)")
                 for part in b.parts {
                     let cost = part.cost.map { String(format: "$%.2f", locale: posix, $0) } ?? "—"
                     let name = part.kind.title.padding(toLength: 12, withPad: " ", startingAt: 0)
                     let count = String(repeating: " ", count: max(0, 15 - part.tokens.formatted().count)) + part.tokens.formatted()
                     print("  \(name)\(count)  \(cost)")
+                }
+                for (name, cost) in [("Web Search", b.webSearchCost), ("Other Charges", b.otherCost)] where cost > 0 {
+                    print("  \(name) \(String(format: "$%.2f", locale: posix, cost))")
                 }
                 print("  total tokens \(b.tokens.formatted()) · cache reads \(String(format: "%.1f", locale: posix, b.cacheReadShare * 100))%")
                 print("  reasoning \(b.reasoning.formatted()) · tool calls \(b.toolCalls.formatted()) · requests \(b.requests.formatted()) · cost \(String(format: "$%.2f", locale: posix, b.cost))")

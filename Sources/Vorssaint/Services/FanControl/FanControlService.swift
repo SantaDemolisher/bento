@@ -703,7 +703,7 @@ final class FanControlService: ObservableObject {
         guard accessState == .enabled, requestInFlight == nil else { return }
         let generation = beginRequest()
         send({ proxy, reply in proxy.status(withReply: reply) },
-             timeout: FanControlPolicy.requestTimeout) { response in
+             statusTimeoutGeneration: generation) { response in
             guard self.finishRequest(generation, response: response) else { return }
             let pendingResume = self.capabilityResumePending
             self.capabilityResumePending = nil
@@ -731,7 +731,7 @@ final class FanControlService: ObservableObject {
     }
 
     private func send(_ operation: @escaping (FanControlXPCProtocol, @escaping (Data) -> Void) -> Void,
-                      timeout: TimeInterval? = nil,
+                      statusTimeoutGeneration: Int? = nil,
                       completion: @escaping (FanControlResponse?) -> Void) {
         var finished = false
         let finish: (FanControlResponse?) -> Void = { response in
@@ -761,19 +761,22 @@ final class FanControlService: ObservableObject {
         // control) so the next poll dials a fresh one. Apply, restore and
         // heartbeats have no limit: they can take seconds by design, and a
         // dropped connection would end the user's cooling.
-        guard let timeout else { return }
+        guard let statusTimeoutGeneration else { return }
         let sentOn = connection
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + FanControlPolicy.requestTimeout) { [weak self] in
             guard !finished else { return }
             Self.log.error("Fan control helper did not reply in time")
-            if let self, let sentOn, self.connection === sentOn,
-               !self.hadActiveControl, !self.snapshot.isCooling {
-                self.connection = nil
-                self.helperAnswered = false
-                sentOn.invalidate()
-            }
+            self?.retireTimedOutStatusConnection(sentOn, generation: statusTimeoutGeneration)
             finish(nil)
         }
+    }
+
+    private func retireTimedOutStatusConnection(_ sentOn: NSXPCConnection?, generation: Int) {
+        guard let sentOn, connection === sentOn, generation == requestGeneration, requestInFlight == .read,
+              !hadActiveControl, !snapshot.isCooling else { return }
+        connection = nil
+        helperAnswered = false
+        sentOn.invalidate()
     }
 
     private func proxy(errorHandler: @escaping (NSXPCConnection) -> Void) -> FanControlXPCProtocol? {

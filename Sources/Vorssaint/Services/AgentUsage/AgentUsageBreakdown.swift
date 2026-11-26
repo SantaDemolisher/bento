@@ -37,6 +37,8 @@ struct AgentUsageBreakdown: Equatable {
     let requests: Int
     let cost: Double
     let partialCost: Bool
+    let webSearchCost: Double
+    let otherCost: Double
 
     var tokens: Int { parts.reduce(0) { $0 + $1.tokens } }
     func part(_ kind: Kind) -> Part { parts.first { $0.kind == kind } ?? Part(kind: kind, tokens: 0, cost: nil) }
@@ -46,43 +48,17 @@ struct AgentUsageBreakdown: Equatable {
         tokens > 0 ? Double(part(.cacheRead).tokens) / Double(tokens) : 0
     }
 
-    /// `models` are the period's model rows for the same scope as `totals`.
-    /// Each priced model's cost is split by what each kind of token costs at
-    /// its list rates, so the parts add up to the reported estimate even when
-    /// a tier or long-context premium applied.
-    init(totals: AgentTotals, models: [AgentShare], price: (String) -> AgentPrice? = { AgentPricing.price(for: $0) }) {
-        var costs: [Kind: Double] = [:]
-        var priced = false
-        for model in models {
-            guard let rates = price(model.model), model.totals.cost > 0 else { continue }
-            let t = model.totals.tokens
-            let weights: [Kind: Double] = [
-                .input: Double(t.input) * rates.input / 1_000_000,
-                .output: Double(t.output) * rates.output / 1_000_000,
-                .cacheWrite: Double(t.cacheWrite) * rates.cacheWrite / 1_000_000,
-                .cacheRead: Double(t.cacheRead) * rates.cacheRead / 1_000_000,
-            ]
-            let sum = weights.values.reduce(0, +)
-            guard sum > 0 else { continue }
-            priced = true
-            // Cache writes bill at a short- or long-lived rate the totals do
-            // not separate. At standard rates whatever the other kinds leave
-            // is the writes' own cost; otherwise every kind shares a premium.
-            let others = sum - (weights[.cacheWrite] ?? 0)
-            let residual = model.totals.cost - others
-            let writes = Double(t.cacheWrite) / 1_000_000
-            if residual >= writes * rates.cacheWrite * 0.999 - 1e-9,
-               residual <= writes * max(rates.cacheWrite, rates.cacheWriteLong) * 1.001 + 1e-9 {
-                for (kind, weight) in weights where kind != .cacheWrite { costs[kind, default: 0] += weight }
-                costs[.cacheWrite, default: 0] += max(0, residual)
-            } else {
-                let scale = model.totals.cost / sum
-                for (kind, weight) in weights { costs[kind, default: 0] += weight * scale }
-            }
-        }
+    init(totals: AgentTotals, charges: AgentCharges = AgentCharges()) {
         let t = totals.tokens
         let counts: [Kind: Int] = [.input: t.input, .output: t.output, .cacheWrite: t.cacheWrite, .cacheRead: t.cacheRead]
-        parts = Kind.allCases.map { Part(kind: $0, tokens: counts[$0] ?? 0, cost: priced ? costs[$0] ?? 0 : nil) }
+        let costs: [Kind: Double] = [.input: charges.input, .output: charges.output,
+                                     .cacheWrite: charges.cacheWrite, .cacheRead: charges.cacheRead]
+        parts = Kind.allCases.map { Part(kind: $0, tokens: counts[$0] ?? 0,
+                                         cost: charges.pricedResponses > 0 ? max(0, costs[$0] ?? 0) : nil) }
+        webSearchCost = max(0, charges.webSearch)
+        // Providers may report a total without an itemized bill.
+        let remainder = totals.cost - charges.total
+        otherCost = remainder > 1e-10 ? remainder : 0
         reasoning = t.reasoning
         toolCalls = t.toolCalls
         requests = totals.requests
@@ -92,7 +68,7 @@ struct AgentUsageBreakdown: Equatable {
 
     static func forProvider(_ provider: AgentProvider, in usage: AgentPeriodUsage) -> AgentUsageBreakdown {
         AgentUsageBreakdown(totals: usage.byProvider[provider] ?? AgentTotals(),
-                            models: usage.models.filter { $0.provider == provider })
+                            charges: usage.chargesByProvider[provider] ?? AgentCharges())
     }
 }
 

@@ -81,7 +81,7 @@ final class AgentUsageStore {
     func snapshot(plans: [AgentProvider: AgentPlan], providers: Set<AgentProvider>, now: Date,
                   calendar: Calendar = .current, cursorProjectsFound: Bool = false,
                   cursorActivity: [CursorTranscriptActivity] = [], cursorLastActivity: Date? = nil) -> AgentUsageSnapshot {
-        var result = summary.snapshot(records: records, limits: limits, live: live, plans: plans,
+        var result = summary.snapshot(records: records, billables: billables, limits: limits, live: live, plans: plans,
                                       providers: providers, now: now, calendar: calendar)
         if providers.contains(.cursor) {
             result.cursorProjectsFound = cursorProjectsFound
@@ -234,9 +234,16 @@ final class AgentUsageStore {
                     date = record.date
                 }
             }
-            let pricingChanged = record.provider == .codex && (tier != previous.serviceTier || date != old.date
-                || assumesStandardTier != previous.assumesStandardTier || hasEventTimestamp != previous.hasEventTimestamp)
-            if merged == old.tokens && !pricingChanged {
+            var combined = previous
+            combined.tokens = merged
+            combined.longCacheWrite = max(combined.longCacheWrite, billable.longCacheWrite)
+            combined.webSearches = max(combined.webSearches, billable.webSearches)
+            combined.serviceTier = tier
+            combined.assumesStandardTier = assumesStandardTier
+            combined.hasEventTimestamp = hasEventTimestamp
+            combined.domestic = combined.domestic || billable.domestic
+            combined.isAggregate = combined.isAggregate || billable.isAggregate
+            if merged == old.tokens && combined == previous && date == old.date {
                 if record.provider == .opencode {
                     let newCost: Double?
                     let isReported: Bool
@@ -251,7 +258,7 @@ final class AgentUsageStore {
                         isReported = false
                     }
                     if newCost != old.cost || isReported != old.reportedCost {
-                        summary.recordChanged(at: position, previous: old)
+                        summary.recordChanged(at: position, previous: old, billable: billables[position])
                         let extra = (newCost ?? 0) - (old.cost ?? 0)
                         records[position].cost = newCost
                         records[position].reportedCost = isReported
@@ -265,16 +272,7 @@ final class AgentUsageStore {
                 }
                 return
             }
-            if date == old.date { summary.recordChanged(at: position, previous: old) } else { summary.invalidate() }
-            var combined = previous
-            combined.tokens = merged
-            combined.longCacheWrite = max(combined.longCacheWrite, billable.longCacheWrite)
-            combined.webSearches = max(combined.webSearches, billable.webSearches)
-            combined.serviceTier = tier
-            combined.assumesStandardTier = assumesStandardTier
-            combined.hasEventTimestamp = hasEventTimestamp
-            combined.domestic = combined.domestic || billable.domestic
-            combined.isAggregate = combined.isAggregate || billable.isAggregate
+            if date == old.date { summary.recordChanged(at: position, previous: old, billable: billables[position]) } else { summary.invalidate() }
             let priced = AgentPricing.cost(combined, model: old.model, at: hasEventTimestamp ? date : nil)
             let newCost: Double?
             let isReported: Bool
@@ -376,7 +374,7 @@ final class AgentUsageStore {
         let old = records[position]
         let newBucket = old.date != reading.date || old.project != reading.project || old.model != reading.model
         guard newBucket || old.tokens != reading.tokens else { return false }
-        if newBucket { summary.invalidate() } else { summary.recordChanged(at: position, previous: old) }
+        if newBucket { summary.invalidate() } else { summary.recordChanged(at: position, previous: old, billable: billables[position]) }
         let billable = AgentBillable(tokens: reading.tokens)
         let priced = AgentPricing.cost(billable, model: reading.model, at: reading.date)
         var selected = reading

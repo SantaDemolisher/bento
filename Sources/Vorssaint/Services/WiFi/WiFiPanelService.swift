@@ -39,6 +39,18 @@ struct WiFiNearbyNetwork: Identifiable, Equatable {
     var remembered = false
 }
 
+enum WiFiRadioActivity {
+    case idle, scanning, scanTimedOut, changing
+
+    var isBusy: Bool { self != .idle }
+
+    mutating func timeOutScan() -> Bool {
+        guard self == .scanning else { return false }
+        self = .scanTimedOut
+        return true
+    }
+}
+
 final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDelegate {
     static let shared = WiFiPanelService()
 
@@ -46,8 +58,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published private(set) var link: WiFiLink?
     @Published private(set) var history: [WiFiLink.Signal] = []
     @Published private(set) var networks: [WiFiNearbyNetwork] = []
-    @Published private(set) var scanning = false
-    @Published private(set) var changing = false
+    @Published private var radioActivity: WiFiRadioActivity = .idle
     @Published private(set) var scanError: String?
     @Published private(set) var actionError: String?
 
@@ -64,6 +75,10 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
     private var scanSerial = 0
     private var viewers = 0
     private var timer: AnyCancellable?
+
+    var scanning: Bool { radioActivity == .scanning }
+    var changing: Bool { radioActivity == .changing }
+    var radioBusy: Bool { radioActivity.isBusy }
 
     var canSeeNames: Bool { Self.isAuthorized(authorization) }
 
@@ -147,8 +162,8 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
     }
 
     func scan() {
-        guard canSeeNames, link?.powered == true, !scanning, !changing else { return }
-        scanning = true
+        guard canSeeNames, link?.powered == true, !radioBusy else { return }
+        radioActivity = .scanning
         attemptedScan = true
         scanError = nil
         scanSerial &+= 1
@@ -177,7 +192,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
             }
             DispatchQueue.main.async {
                 guard serial == self.scanSerial else { return }
-                self.scanning = false
+                self.radioActivity = .idle
                 guard self.canSeeNames, self.link?.powered == true else { return }
                 switch result {
                 case .success(let rows):
@@ -190,11 +205,11 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
                 }
             }
         }
-        // A scan that never returns must not leave the card on "Looking for
-        // networks…". The late result still lands if it arrives.
+        // Stop the spinner on timeout. CoreWLAN still owns the radio queue
+        // until the scan returns, when its late result can update the card.
         DispatchQueue.main.asyncAfter(deadline: .now() + WiFiScanStatus.timeout) { [weak self] in
             guard let self, serial == self.scanSerial, self.scanning else { return }
-            self.scanning = false
+            _ = self.radioActivity.timeOutScan()
             if self.networks.isEmpty { self.scanError = WiFiScanStatus.timedOut }
         }
     }
@@ -262,13 +277,13 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
 
     private func perform(onError: ((Error) -> Bool)? = nil,
                          _ action: @escaping (CWInterface) throws -> Void) {
-        guard !changing, !scanning else { return }
-        changing = true
+        guard !radioBusy else { return }
+        radioActivity = .changing
         actionError = nil
         radioQueue.async {
             let result = Result { try action(Self.interface()) }
             DispatchQueue.main.async {
-                self.changing = false
+                self.radioActivity = .idle
                 if case .failure(let error) = result, onError?(error) != true {
                     self.actionError = error.localizedDescription
                 }

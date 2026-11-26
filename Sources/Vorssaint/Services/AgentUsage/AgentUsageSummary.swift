@@ -62,6 +62,7 @@ struct AgentShare: Equatable, Identifiable {
 struct AgentPeriodUsage: Equatable {
     var total = AgentTotals()
     var byProvider: [AgentProvider: AgentTotals] = [:]
+    var chargesByProvider: [AgentProvider: AgentCharges] = [:]
     var models: [AgentShare] = []
     var projects: [AgentShare] = []
 
@@ -210,7 +211,7 @@ enum AgentUsageSummary {
     static let blockHistory: TimeInterval = 24 * 3600
     static let burnWindow: TimeInterval = 30 * 60
 
-    static func snapshot(records: [AgentUsageRecord], limits: [AgentProvider: AgentLimits],
+    static func snapshot(records: [AgentUsageRecord], billables: [AgentBillable]? = nil, limits: [AgentProvider: AgentLimits],
                          live: [AgentLiveSession], plans: [AgentProvider: AgentPlan],
                          providers: Set<AgentProvider>, now: Date,
                          calendar: Calendar = .autoupdatingCurrent) -> AgentUsageSnapshot {
@@ -236,7 +237,7 @@ enum AgentUsageSummary {
         let recent = now.addingTimeInterval(-burnWindow)
         let lastDay = starts.count - 1
 
-        for record in records where providers.contains(record.provider) {
+        for (position, record) in records.enumerated() where providers.contains(record.provider) {
             snapshot.seen.insert(record.provider)
             snapshot.lastActivity[record.provider] = max(snapshot.lastActivity[record.provider] ?? .distantPast, record.date)
             if record.provider == .claude, record.date > now.addingTimeInterval(-blockHistory), record.date <= now {
@@ -261,7 +262,9 @@ enum AgentUsageSummary {
                 names[record.model] = name
             }
             let modelID = record.provider.rawValue + ":" + name
+            let charges = day > lastDay - AgentPeriod.month.days ? itemizedCharges(record, billable: billables?[position]) : nil
             for period in AgentPeriod.allCases where day > lastDay - period.days {
+                if let charges { periods[period, default: AgentPeriodUsage()].chargesByProvider[record.provider, default: AgentCharges()].add(charges) }
                 periods[period, default: AgentPeriodUsage()].total.add(record)
                 periods[period, default: AgentPeriodUsage()].byProvider[record.provider, default: AgentTotals()].add(record)
                 models[period, default: [:]][modelID, default: AgentShare(
@@ -299,6 +302,15 @@ enum AgentUsageSummary {
         snapshot.hours = hours
         snapshot.claudeBlock = currentBlock(claude, now: now)
         return snapshot
+    }
+
+    static func itemizedCharges(_ record: AgentUsageRecord, billable: AgentBillable?) -> AgentCharges? {
+        guard let cost = record.cost, !record.reportedCost else { return nil }
+        let billable = billable ?? AgentBillable(tokens: record.tokens, isAggregate: record.provider == .copilot)
+        let date = billable.hasEventTimestamp ? record.date : nil
+        guard let charges = AgentPricing.estimate(billable, model: record.model, at: date)?.charges,
+              charges.pricedResponses > 0, abs(cost - charges.total) <= 1e-10 else { return nil }
+        return charges
     }
 
     /// Whether a snapshot reads differently at `now` with nothing new read:
@@ -362,7 +374,10 @@ final class AgentUsageSummaryCache {
     private var starts: [Date] = []
     private var hourStarts: [Date] = []
     private var tomorrow = Date.distantPast
-    private struct Change { let previous: AgentUsageRecord? }
+    private struct Change {
+        let previous: AgentUsageRecord?
+        let billable: AgentBillable?
+    }
     private var changes: [Int: Change] = [:]
     private var recentPositions: Set<Int> = []
     private var lastTime = Date.distantPast
@@ -375,14 +390,14 @@ final class AgentUsageSummaryCache {
         recentPositions.removeAll(keepingCapacity: true)
     }
 
-    func recordChanged(at position: Int, previous: AgentUsageRecord?) {
+    func recordChanged(at position: Int, previous: AgentUsageRecord?, billable: AgentBillable? = nil) {
         guard history != nil, changes[position] == nil else { return }
         // Keep the value before the first change, including a response added
         // and streamed again before the next publication.
-        changes[position] = Change(previous: previous)
+        changes[position] = Change(previous: previous, billable: billable)
     }
 
-    func snapshot(records: [AgentUsageRecord], limits: [AgentProvider: AgentLimits],
+    func snapshot(records: [AgentUsageRecord], billables: [AgentBillable]? = nil, limits: [AgentProvider: AgentLimits],
                   live: [AgentLiveSession], plans: [AgentProvider: AgentPlan],
                   providers: Set<AgentProvider>, now: Date,
                   calendar: Calendar = .current) -> AgentUsageSnapshot {
@@ -403,12 +418,12 @@ final class AgentUsageSummaryCache {
             let today = calendar.startOfDay(for: now)
             tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today.addingTimeInterval(86_400)
             for position in records.indices {
-                accumulate(records[position], previous: nil)
+                accumulate(records[position], billable: billables?[position], change: nil)
                 if isRecent(records[position], now: now) { recentPositions.insert(position) }
             }
         } else {
             for position in changes.keys.sorted() {
-                accumulate(records[position], previous: changes[position]?.previous)
+                accumulate(records[position], billable: billables?[position], change: changes[position])
                 if isRecent(records[position], now: now) { recentPositions.insert(position) }
             }
         }
@@ -459,7 +474,7 @@ final class AgentUsageSummaryCache {
             : record.date >= now.addingTimeInterval(-AgentUsageSummary.burnWindow)
     }
 
-    private func accumulate(_ record: AgentUsageRecord, previous: AgentUsageRecord?) {
+    private func accumulate(_ record: AgentUsageRecord, billable: AgentBillable?, change: Change?) {
         guard providers.contains(record.provider) else { return }
         accumulatedRecords += 1
         history!.seen.insert(record.provider)
@@ -467,7 +482,7 @@ final class AgentUsageSummaryCache {
         guard record.date < tomorrow, let day = AgentUsageSummary.index(of: record.date, in: starts) else { return }
         var delta = AgentTotals()
         delta.add(record)
-        if let previous {
+        if let previous = change?.previous {
             delta.tokens += AgentTokens() - previous.tokens
             delta.cost -= previous.cost ?? 0
             delta.savings -= previous.savings
@@ -481,7 +496,16 @@ final class AgentUsageSummaryCache {
         let name = names[record.model] ?? AgentPricing.displayName(record.model)
         names[record.model] = name
         let modelID = record.provider.rawValue + ":" + name
+        let charges = day > starts.count - 1 - AgentPeriod.month.days ? AgentUsageSummary.itemizedCharges(record, billable: billable) : nil
+        let previousCharges = day > starts.count - 1 - AgentPeriod.month.days
+            ? change?.previous.flatMap { AgentUsageSummary.itemizedCharges($0, billable: change?.billable) } : nil
         for period in AgentPeriod.allCases where day > starts.count - 1 - period.days {
+            if charges != nil || previousCharges != nil {
+                var total = history!.periods[period]!.chargesByProvider[record.provider] ?? AgentCharges()
+                if let previousCharges { total.add(previousCharges, sign: -1) }
+                if let charges { total.add(charges) }
+                history!.periods[period]!.chargesByProvider[record.provider] = total.pricedResponses > 0 ? total : nil
+            }
             history!.periods[period]!.total += delta
             history!.periods[period]!.byProvider[record.provider, default: AgentTotals()] += delta
             models[period, default: [:]][modelID, default: AgentShare(

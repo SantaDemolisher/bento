@@ -191,7 +191,7 @@ enum FanControlResumeContract {
         var telemetryProbes = 0
         func refreshLocalTelemetry() { telemetryProbes += 1 }
         func send(_ operation: (StatusProxy, @escaping () -> Void) -> Void,
-                  timeout: TimeInterval? = nil,
+                  statusTimeoutGeneration: Int? = nil,
                   completion: @escaping (FanControlResponse?) -> Void) {
             operation(proxy) { completion(self.controller?.statusResponse() ?? self.statusResponse) }
         }
@@ -245,6 +245,20 @@ enum FanControlResumeContract {
             ProcessInfo.processInfo.thermalState = .nominal
         }
         var storedResume: String? { defaults.string(forKey: DefaultsKey.fanControlResumeConfiguration) }
+
+        reset()
+        let statusConnection = service.connection
+        let timedOutStatus = service.beginRequest()
+        let apply = service.beginRequest(.apply)
+        service.retireTimedOutStatusConnection(statusConnection, generation: timedOutStatus)
+        suite.expect(service.connection === statusConnection && service.requestInFlight == .apply,
+                     "a superseded status timeout keeps the connection carrying Apply")
+        _ = service.finishRequest(apply, response: nil)
+        let currentStatus = service.beginRequest()
+        service.retireTimedOutStatusConnection(statusConnection, generation: timedOutStatus)
+        suite.expect(service.connection === statusConnection, "a stale timeout cannot retire a newer status connection")
+        service.retireTimedOutStatusConnection(statusConnection, generation: currentStatus)
+        suite.expect(service.connection == nil, "the current idle status may retire its timed-out connection")
 
         reset(resume: false, recovery: true)
         Service.recoverIfNeeded()

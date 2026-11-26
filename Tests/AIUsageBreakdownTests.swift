@@ -12,6 +12,8 @@ enum AIUsageBreakdownTests {
         suite.expect(shipped != nil, "the shipped price list decodes")
         AgentPricing.install(shipped ?? .empty)
         defer { AgentPricing.install(previous) }
+        suite.expect(Set(AgentProvider.allCases.filter(\.reportsToolCalls)) == [.claude, .codex],
+                     "the Tool Calls metric is available only for readers that count calls")
         claudeFixture(suite)
         codexToolCalls(suite)
         costSplit(suite)
@@ -82,53 +84,106 @@ enum AIUsageBreakdownTests {
     }
 
     private static func codexToolCalls(_ suite: TestSuite) {
-        let now = ISO8601DateFormatter().date(from: "2026-11-26T18:00:00Z")!
-        let lines = [
-            #"{"timestamp":"2026-11-26T15:00:00.000Z","type":"session_meta","payload":{"id":"t1","cwd":"/Users/me/app"}}"#,
-            #"{"timestamp":"2026-11-26T15:00:00.100Z","type":"turn_context","payload":{"model":"gpt-6-sol","cwd":"/Users/me/app"}}"#,
-            #"{"timestamp":"2026-11-26T15:00:01.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{}","call_id":"c1"}}"#,
-            #"{"timestamp":"2026-11-26T15:00:01.100Z","type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","input":"","call_id":"c2"}}"#,
-            #"{"timestamp":"2026-11-26T15:00:01.200Z","type":"response_item","payload":{"type":"function_call_output","call_id":"c1","output":"type\":\"function_call"}}"#,
-            #"{"timestamp":"2026-11-26T15:00:02.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":1000,"cached_input_tokens":800,"output_tokens":50,"reasoning_output_tokens":20},"last_token_usage":{"input_tokens":1000,"cached_input_tokens":800,"output_tokens":50,"reasoning_output_tokens":20}}}}"#,
-            #"{"timestamp":"2026-11-26T15:00:03.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":2500,"cached_input_tokens":1800,"output_tokens":90,"reasoning_output_tokens":20},"last_token_usage":{"input_tokens":1500,"cached_input_tokens":1000,"output_tokens":40,"reasoning_output_tokens":0}}}}"#,
-        ]
+        let now = AgentTimestamp.parse("2026-11-26T18:00:00Z")!
+        func event(_ time: String, _ body: String) -> Data {
+            line(#"{"timestamp":"2026-11-26T15:00:\#(time)Z","type":\#(body)}"#)
+        }
+        let metadata = event("00.000", #""session_meta","payload":{"id":"t1","cwd":"/Users/me/app"}"#)
+        let context = event("00.100", #""turn_context","payload":{"model":"gpt-6-sol","cwd":"/Users/me/app"}"#)
+        let start = event("00.200", #""event_msg","payload":{"type":"task_started"}"#)
+        let firstCall = event("01.000", #""response_item","payload":{"type":"function_call","name":"shell","arguments":"{}","call_id":"c1"}"#)
+        let output = event("01.100", #""response_item","payload":{"type":"function_call_output","call_id":"c1","output":"private"}"#)
+        let totals = event("02.000", #""event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":1000,"cached_input_tokens":800,"output_tokens":50,"reasoning_output_tokens":20}}}"#)
+        let lastCall = event("03.000", #""response_item","payload":{"type":"custom_tool_call","name":"apply_patch","input":"","call_id":"c2"}"#)
+        let end = event("03.100", #""event_msg","payload":{"type":"task_complete"}"#)
+        let nextStart = event("04.000", #""event_msg","payload":{"type":"task_started"}"#)
+        let nextUsage = event("05.000", #""token_usage_record","payload":{"response_id":"next","usage":{"input_tokens":1500,"cached_input_tokens":1000,"output_tokens":40}}"#)
+
+        let store = AgentUsageStore()
         var state = AgentLogState()
-        var entries: [AgentLogEntry] = []
-        for text in lines { entries += AgentLogParser.parseCodex(line(text), state: &state, now: now) }
-        let calls = entries.compactMap { entry -> Int? in
-            if case .usage(_, let record, _) = entry { return record.tokens.toolCalls }
-            return nil
+        func apply(_ lines: [Data], file: String, state: inout AgentLogState) {
+            let entries = lines.flatMap { AgentLogParser.parseCodex($0, state: &state, now: now) }
+            store.apply(entries, file: file, provider: .codex, tracksTurns: true, modified: now, now: now)
         }
-        suite.expect(calls == [2, 0], "Codex calls go to the usage reading after them, outputs are not calls: \(calls)")
-        let reasoning = entries.compactMap { entry -> Int? in
-            if case .usage(_, let record, _) = entry { return record.tokens.reasoning }
-            return nil
-        }
-        suite.expect(reasoning == [20, 0], "Codex reasoning tokens are kept: \(reasoning)")
+        apply([metadata, context, start, firstCall, output, totals, firstCall, lastCall], file: "a", state: &state)
+        suite.expect(store.turns["a"]?.tokens.toolCalls == 2,
+                     "both calls belong to the original turn, even after its last token reading")
+        apply([end, nextStart, nextUsage], file: "a", state: &state)
+        suite.expect(store.turns["a"]?.tokens.toolCalls == 0, "a call never rolls into the next turn")
+        let search = event("06.000", #""response_item","payload":{"type":"web_search_call","id":"search1"}"#)
+        apply([search], file: "a", state: &state)
+        suite.expect(store.turns["a"]?.tokens.toolCalls == 1, "provider tools can identify a call by item ID")
+
+        var copied = AgentLogState()
+        let copiedUsage = event("02.000", #""token_usage_record","payload":{"response_id":"copy","usage":{"input_tokens":1000,"output_tokens":50}}"#)
+        apply([metadata, context, start, firstCall, copiedUsage, lastCall, end], file: "b", state: &copied)
+        let contents = AgentUsageArchive.Contents(providers: [.codex], store: store.saved, cursors: [])
+        let decoded = AgentUsageArchive.decode(AgentUsageArchive.encode(contents, build: "t"), build: "t")
+        suite.expect(decoded == contents, "the archive round-trips stable Codex call identities")
+        let loaded = AgentUsageStore(saved: decoded?.store ?? .init())
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let snapshot = loaded.snapshot(plans: [:], providers: [.codex], now: now, calendar: calendar)
+        let b = AgentUsageBreakdown.forProvider(.codex, in: snapshot.usage(.today))
+        suite.expect(b.toolCalls == 3 && b.requests == 3 && b.reasoning == 20,
+                     "copies with different usage keys deduplicate calls without adding requests or tokens")
+        suite.expect(store.saved.records.first { $0.key == "codex-tool:c2" }?.sources == ["a", "b"],
+                     "both logs refer to the same tool call in the saved store")
     }
 
     private static func costSplit(_ suite: TestSuite) {
-        let price = AgentPrice(input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25, cacheWriteLong: 10)
-        var totals = AgentTotals()
-        totals.tokens = AgentTokens(input: 1_000_000, cacheWrite: 0, cacheRead: 2_000_000, output: 1_000_000)
-        // A premium on the whole request scales every part alike.
-        totals.cost = (5 + 1 + 25) * 2
-        totals.requests = 1
-        let share = AgentShare(id: "claude:Opus", name: "Opus", provider: .claude, totals: totals, model: "m")
-        let b = AgentUsageBreakdown(totals: totals, models: [share], price: { _ in price })
-        suite.expectClose(b.part(.input).cost ?? -1, 10, "input share of a doubled cost")
-        suite.expectClose(b.part(.cacheRead).cost ?? -1, 2, "cache read share of a doubled cost")
-        suite.expectClose(b.part(.output).cost ?? -1, 50, "output share of a doubled cost")
-        // Long-lived cache writes bill above the short rate; the rest is exact.
-        var writes = AgentTotals()
-        writes.tokens = AgentTokens(input: 1_000_000, cacheWrite: 1_000_000, cacheRead: 1_000_000, output: 1_000_000)
-        writes.cost = 5 + 10 + 0.5 + 25
-        let mixed = AgentUsageBreakdown(totals: writes, models: [AgentShare(id: "x", name: "x", provider: .claude,
-                                                                            totals: writes, model: "m")], price: { _ in price })
-        suite.expectClose(mixed.part(.cacheWrite).cost ?? -1, 10, "long-lived writes priced from the remainder")
-        suite.expectClose(mixed.part(.output).cost ?? -1, 25, "output at its list rate")
-        let unpriced = AgentUsageBreakdown(totals: totals, models: [share], price: { _ in nil })
-        suite.expect(unpriced.parts.allSatisfy { $0.cost == nil }, "no estimate without a price")
+        let now = AgentTimestamp.parse("2026-11-26T18:00:00Z")!
+        let model = "claude-sonnet-4-5"
+        let usage = #"""
+        {"input_tokens":200000,"cache_creation_input_tokens":1000,"cache_read_input_tokens":20000,
+        "output_tokens":1000,"cache_creation":{"ephemeral_1h_input_tokens":500}}
+        """#
+        func entry(usage: String, state: inout AgentLogState) -> [AgentLogEntry] {
+            let json = """
+            {"type":"assistant","timestamp":"2026-11-26T15:00:00.000Z","sessionId":"s1","requestId":"req",
+            "message":{"id":"msg","model":"\(model)","role":"assistant","content":[],"usage":\(usage)}}
+            """
+            return AgentLogParser.parseClaude(line(json), state: &state, now: now)
+        }
+
+        let store = AgentUsageStore()
+        var state = AgentLogState()
+        func apply(_ entries: [AgentLogEntry]) {
+            store.apply(entries, file: "charges.jsonl", provider: .claude, tracksTurns: false, modified: now, now: now)
+        }
+        func breakdown() -> AgentUsageBreakdown {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+            let snapshot = store.snapshot(plans: [:], providers: [.claude], now: now, calendar: calendar)
+            return .forProvider(.claude, in: snapshot.usage(.today))
+        }
+        apply(entry(usage: usage, state: &state))
+        suite.expectClose(breakdown().webSearchCost, 0, "no web search fee before the final usage update")
+        let withSearch = usage.dropLast() + #","server_tool_use":{"web_search_requests":1}}"#
+        apply(entry(usage: String(withSearch), state: &state))
+
+        // This response uses the same model but has no price for its service tier.
+        let unpriced = AgentTokens(input: 300_000, output: 20_000)
+        apply([.usage(key: "unpriced", record: AgentUsageRecord(provider: .claude, date: now, model: model,
+                     project: "", session: "s1", tokens: unpriced, cost: nil, savings: 0),
+                     billable: AgentBillable(tokens: unpriced, serviceTier: .unknown))])
+        let other = AgentTokens(output: 100)
+        apply([.usage(key: "reported", record: AgentUsageRecord(provider: .claude, date: now, model: model,
+                     project: "", session: "s1", tokens: other, cost: 0.05, savings: 0, reportedCost: true),
+                     billable: AgentBillable(tokens: other))])
+        let b = breakdown()
+        suite.expect(b.part(.input).tokens == 500_000 && b.part(.output).tokens == 21_100 && b.partialCost,
+                     "unpriced responses keep their tokens and mark the total partial")
+        suite.expectClose(b.part(.input).cost ?? -1, 1.2, "long-context input uses its own rate")
+        suite.expectClose(b.part(.output).cost ?? -1, 0.0225, "long-context output uses its own rate")
+        suite.expectClose(b.part(.cacheRead).cost ?? -1, 0.012, "cache reads use the long-context input multiplier")
+        suite.expectClose(b.part(.cacheWrite).cost ?? -1, 0.00975, "short and long-lived writes use their respective rates")
+        suite.expectClose(b.webSearchCost, 0.01, "a web search reported later is charged separately")
+        suite.expectClose(b.otherCost, 0.05, "a reported lump-sum charge remains unitemized")
+        suite.expectClose(b.parts.compactMap(\.cost).reduce(0, +) + b.webSearchCost + b.otherCost, b.cost,
+                          "all categories add up to the total", tol: 1e-9)
+        store.reprice()
+        suite.expectClose(breakdown().webSearchCost, b.webSearchCost, "repricing preserves the itemized charges")
     }
 
     private static func archiveKeepsToolCalls(_ suite: TestSuite) {
@@ -141,7 +196,6 @@ enum AIUsageBreakdownTests {
         store.apply(entries, file: "c.jsonl", provider: .claude, tracksTurns: true, modified: now, now: now)
         let cursor = AgentLogCursor(path: "/tmp/c.jsonl", provider: .claude)
         cursor.state = state
-        state.codexPendingToolCalls = 0
         let contents = AgentUsageArchive.Contents(providers: [.claude], store: store.saved, cursors: [cursor.saved])
         let decoded = AgentUsageArchive.decode(AgentUsageArchive.encode(contents, build: "t"), build: "t")
         suite.expect(decoded?.store.records.first?.record.tokens.toolCalls == 1, "the archive keeps tool calls")

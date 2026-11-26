@@ -13,6 +13,15 @@ import VMStatisticsCompat
 
 enum NetworkFeatureTests {
     static func run(_ suite: TestSuite) {
+        var radio: WiFiRadioActivity = .scanning
+        suite.expect(radio.timeOutScan() && radio == .scanTimedOut && radio.isBusy,
+                     "a scan timeout stops the spinner while CoreWLAN still owns the radio")
+        radio = .changing
+        suite.expect(!radio.timeOutScan() && radio == .changing && radio.isBusy,
+                     "an old scan timeout cannot release a power or join operation")
+        radio = .idle
+        suite.expect(!radio.timeOutScan() && !radio.isBusy, "the completed radio operation releases the controls")
+
         // MARK: Network speed math
 
         let slow = NetworkCounters(received: 1000, sent: 500)

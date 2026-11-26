@@ -161,20 +161,13 @@ extension PinTests {
         defaults.set("kelvin", forKey: DefaultsKey.temperatureUnit)
         suite.expect(TemperatureUnit.current(defaults) == .localeDefault(), "an unknown unit falls back to the region")
 
-        // Heat protection: 25...50 °C stored, edited in whole °F.
-        let heat = 25...50
-        suite.expect(TemperatureUnit.fahrenheit.displayRange(heat) == 77...122
-                     && TemperatureUnit.celsius.displayRange(heat) == heat,
-                     "the heat limit's slider spans 77–122 °F")
-        suite.expect(TemperatureUnit.fahrenheit.storedCelsius(fromDisplay: 104, in: heat) == 40
-                     && TemperatureUnit.fahrenheit.storedCelsius(fromDisplay: 200, in: heat) == 50
-                     && TemperatureUnit.fahrenheit.storedCelsius(fromDisplay: 0, in: heat) == 25
-                     && TemperatureUnit.celsius.storedCelsius(fromDisplay: 41, in: heat) == 41,
-                     "a °F pick is stored as whole °C inside the limits")
-        suite.expect((77...122).allSatisfy { value in
-                         let stored = TemperatureUnit.fahrenheit.storedCelsius(fromDisplay: Double(value), in: heat)
-                         return abs(TemperatureUnit.fahrenheit.display(Double(stored)) - Double(value)) <= 1
-                     }, "every °F pick lands within a degree of what is stored")
+        // The slider advances by one stored degree Celsius per step.
+        let heatThresholds = (25...50).map { MetricFormat.temperature(Double($0), unit: .fahrenheit) }
+        suite.expect(heatThresholds.first == "77 °F" && heatThresholds.last == "122 °F",
+                     "the displayed endpoints match the stored heat thresholds")
+        suite.expect(Array(heatThresholds[2...4]) == ["81 °F", "82 °F", "84 °F"]
+                     && Set(heatThresholds).count == heatThresholds.count,
+                     "each stored threshold has a distinct display, including one step past 82 °F")
 
         // Weather cached in °C while the person wants °F (and back).
         let location = WeatherLocation(name: "Test", latitude: 40, longitude: -74)

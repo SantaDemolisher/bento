@@ -24,7 +24,7 @@ enum AgentUsageArchive {
 
     private static let fileName = "agent-usage.bin"
     private static let magic: [UInt8] = Array("VAUA".utf8)
-    private static let format = 9
+    private static let format = 10
 
     /// The parser and the store change between versions; what one build
     /// read is not taken for what another would have.
@@ -371,7 +371,6 @@ enum AgentUsageArchive {
             string(value.claudeToolMessage)
             count(value.claudeToolIDs.count)
             for id in value.claudeToolIDs { string(id) }
-            int(value.codexPendingToolCalls)
             if provider == .cursor {
                 int(value.cursorPromptCount)
                 optional(value.cursorPromptTimestamp) { $0.date($1) }
@@ -554,7 +553,6 @@ enum AgentUsageArchive {
             value.copilotFinalResponse = try bool()
             value.claudeToolMessage = try string()
             for _ in 0..<(try count()) { value.claudeToolIDs.append(try string()) }
-            value.codexPendingToolCalls = try amount()
             if provider == .cursor {
                 value.cursorPromptCount = try amount()
                 // Each prompt consumed at least one JSON line before this offset.
