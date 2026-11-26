@@ -351,7 +351,9 @@ enum SettingsDirectory {
                                                         .allowDisplaySleep,
                                                       s.keepAwakeOptions, s.keepAwakeAutoStart,
                                                       s.keepAwakeRightClickToggle, s.keepAwakeMouseJiggle]),
-                                        (.brightness, [brightness.pageTitle, brightness.enable]),
+                                        (.brightness, [brightness.pageTitle, brightness.enable,
+                                                       "resolution", "HiDPI", "DisplayLink", "display presets", "match built-in brightness"]),
+                                        (.homeRoutines, ["Home & Routines", "Hue", "lights", "Lights Out", "Night Switch"]),
                                         (.extraBrightness, [s.extraBrightnessName]),
                                         (.bluetoothSleep, [bluetooth.pageTitle]),
                                        ], terms: [
@@ -414,6 +416,7 @@ enum SettingsDirectory {
                                           FeatureStrings.mouseExceptions(language).listTitle,
                                           FeatureStrings.mouseButtons(language).enableLabel,
                                           FeatureStrings.mouseButtons(language).spacesEnableLabel]),
+                                        (.autoClicker, ["Auto Clicker", "repeat clicks", "click interval", "autoclicker"]),
                                         (.mouseClickDebounce,
                                          [FeatureStrings.mouseClickDebounce(language).title,
                                           FeatureStrings.mouseClickDebounce(language).windowLabel,
@@ -619,7 +622,8 @@ enum SettingsDirectory {
                                                  FeatureStrings.radialMenu(language).kindApp,
                                                  FeatureStrings.radialMenu(language).kindMedia,
                                                  FeatureStrings.radialMenu(language).kindSubmenu,
-                                                 FeatureStrings.radialMenu(language).mouseTriggerRequirement]),
+                                                 FeatureStrings.radialMenu(language).mouseTriggerRequirement,
+                                                 "trackpad swipe", "active app", "AppleScript", "action sequence"]),
             ]),
             (categories.app, [
                 SettingsDirectoryItem(page: .shortcuts, title: s.shortcutsPageTitle, icon: "command"),

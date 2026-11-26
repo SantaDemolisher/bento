@@ -81,6 +81,26 @@ struct RadialMenuProfile: Codable, Identifiable, Equatable {
     /// A four-finger tap on the trackpad opens this wheel. Settings keeps it
     /// on one profile at most; the first one wins otherwise.
     var trackpadTap = false
+    var applicationID: String?
+    var swipe: RadialTrackpadSwipe?
+    var runsFirstAction = false
+    var runsAllActions = false
+
+    enum TriggerBehavior: String, CaseIterable, Identifiable {
+        case openMenu = "Open Radial Menu"
+        case firstAction = "Run First Action"
+        case sequence = "Run Action Sequence"
+
+        var id: String { rawValue }
+    }
+
+    var triggerBehavior: TriggerBehavior {
+        get { runsAllActions ? .sequence : (runsFirstAction ? .firstAction : .openMenu) }
+        set {
+            runsAllActions = newValue == .sequence
+            runsFirstAction = newValue == .firstAction
+        }
+    }
 
     func displayName(_ text: RadialMenuFeatureStrings) -> String {
         name.isEmpty ? text.presetGeneral : name
@@ -96,13 +116,14 @@ struct RadialMenuProfile: Codable, Identifiable, Equatable {
         copy.shortcut = ""
         copy.mouseButton = RadialMenuMouseTrigger.off.rawValue
         copy.trackpadTap = false
+        copy.swipe = nil
         return copy
     }
 }
 
 extension RadialMenuProfile {
     private enum CodingKeys: String, CodingKey {
-        case id, name, color, shortcut, mouseButton, items, preset, trackpadTap
+        case id, name, color, shortcut, mouseButton, items, preset, trackpadTap, applicationID, swipe, runsFirstAction, runsAllActions
     }
 
     init(from decoder: Decoder) throws {
@@ -115,7 +136,11 @@ extension RadialMenuProfile {
                   items: try container.decodeIfPresent([FailableRadialMenuItem].self, forKey: .items)?
                       .compactMap(\.value) ?? [],
                   preset: try container.decodeIfPresent(String.self, forKey: .preset),
-                  trackpadTap: try container.decodeIfPresent(Bool.self, forKey: .trackpadTap) ?? false)
+                  trackpadTap: try container.decodeIfPresent(Bool.self, forKey: .trackpadTap) ?? false,
+                  applicationID: try container.decodeIfPresent(String.self, forKey: .applicationID),
+                  swipe: try? container.decodeIfPresent(RadialTrackpadSwipe.self, forKey: .swipe),
+                  runsFirstAction: try container.decodeIfPresent(Bool.self, forKey: .runsFirstAction) ?? false,
+                  runsAllActions: try container.decodeIfPresent(Bool.self, forKey: .runsAllActions) ?? false)
     }
 }
 
@@ -133,13 +158,17 @@ private struct FailableRadialMenuProfile: Decodable {
 private struct RadialMenuProfileTriggers: Decodable {
     let mouseButton: String?
     let trackpadTap: Bool
+    let applicationID: String?
+    let swipe: RadialTrackpadSwipe?
 
-    private enum CodingKeys: String, CodingKey { case mouseButton, trackpadTap }
+    private enum CodingKeys: String, CodingKey { case mouseButton, trackpadTap, applicationID, swipe }
 
     init(from decoder: Decoder) throws {
         let container = try? decoder.container(keyedBy: CodingKeys.self)
         mouseButton = (try? container?.decodeIfPresent(String.self, forKey: .mouseButton)) ?? nil
         trackpadTap = (try? container?.decodeIfPresent(Bool.self, forKey: .trackpadTap)) ?? false
+        applicationID = (try? container?.decodeIfPresent(String.self, forKey: .applicationID)) ?? nil
+        swipe = (try? container?.decodeIfPresent(RadialTrackpadSwipe.self, forKey: .swipe)) ?? nil
     }
 }
 
@@ -231,7 +260,7 @@ enum RadialMenuProfilePreset: String, CaseIterable, Identifiable {
 /// value. Submenus keep their actions in `children`.
 struct RadialMenuItem: Codable, Identifiable, Equatable {
     enum Kind: String, Codable, CaseIterable {
-        case app, file, url, shortcut, tool, quickToggle, windowLayout, media, submenu
+        case app, file, url, shortcut, tool, quickToggle, windowLayout, media, submenu, appleScript, delay
     }
 
     var id = UUID()
@@ -266,6 +295,8 @@ struct RadialMenuItem: Codable, Identifiable, Equatable {
         case .file: return "folder"
         case .url: return "link"
         case .shortcut: return "command"
+        case .appleScript: return "applescript"
+        case .delay: return "clock"
         case .tool: return tool?.symbolName ?? "wrench.and.screwdriver"
         case .quickToggle: return quickToggle?.symbolName ?? "togglepower"
         case .windowLayout: return windowLayoutAction?.symbolName ?? AppFeature.windowLayout.symbolName
@@ -480,7 +511,9 @@ extension RadialMenuSupport {
         guard defaults.bool(forKey: AppFeature.radialMenu.availabilityKey),
               defaults.bool(forKey: DefaultsKey.radialMenuEnabled) else { return false }
         return claimedMouseButtons(defaults.data(forKey: DefaultsKey.radialMenuProfiles),
-                                   defaults: defaults).contains(button)
+                                   defaults: defaults, activeApp: {
+                                       NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+                                   }).contains(button)
     }
 }
 
@@ -698,12 +731,25 @@ enum RadialMenuSupport {
         case .app, .file: return !item.payload.isEmpty
         case .url: return normalizedURL(item.payload) != nil
         case .shortcut: return GlobalShortcut(storageValue: item.payload) != nil
+        case .appleScript: return !item.payload.isEmpty && item.payload.utf8.count <= 32_768
+        case .delay: return delaySeconds(item.payload) != nil
         case .tool: return item.tool != nil
         case .quickToggle: return item.quickToggle != nil
         case .windowLayout: return item.windowLayoutAction != nil
         case .media: return item.mediaKey != nil
         case .submenu: return true
         }
+    }
+
+    static func delaySeconds(_ value: String) -> Double? {
+        guard let seconds = Double(value), (0.05...30).contains(seconds) else { return nil }
+        return seconds
+    }
+
+    static func normalizedApplicationID(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let identifier = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return identifier.isEmpty ? nil : String(identifier.prefix(255))
     }
 
     /// Drops what cannot run (unknown tools or media keys, unparseable
@@ -815,7 +861,7 @@ enum RadialMenuSupport {
     static func needsAccessibility(_ profiles: [RadialMenuProfile]) -> Bool {
         profiles.contains { profile in
             RadialMenuMouseTrigger.sanitized(profile.mouseButton) != .off
-                || profile.trackpadTap
+                || profile.trackpadTap || profile.swipe != nil
                 || needsAccessibility(profile.items)
         }
     }
@@ -826,7 +872,14 @@ enum RadialMenuSupport {
     static func hasTrigger(_ profile: RadialMenuProfile) -> Bool {
         GlobalShortcut(storageValue: profile.shortcut) != nil
             || RadialMenuMouseTrigger.sanitized(profile.mouseButton) != .off
-            || profile.trackpadTap
+            || profile.trackpadTap || profile.swipe != nil
+    }
+
+    static func matchingProfile(in candidates: [RadialMenuProfile], activeApp: String?) -> RadialMenuProfile? {
+        if let activeApp, let scoped = candidates.first(where: { $0.applicationID == activeApp }) {
+            return scoped
+        }
+        return candidates.first { $0.applicationID == nil }
     }
 
     /// Gives one wheel a mouse button. A button only ever opens the first
@@ -835,11 +888,12 @@ enum RadialMenuSupport {
     static func assigning(mouseButton raw: String, to profileID: UUID,
                           in profiles: [RadialMenuProfile]) -> [RadialMenuProfile] {
         let button = RadialMenuMouseTrigger.sanitized(raw).buttonNumber
+        let scope = profiles.first { $0.id == profileID }?.applicationID
         return profiles.map { profile in
             var profile = profile
             if profile.id == profileID {
                 profile.mouseButton = raw
-            } else if let button,
+            } else if let button, profile.applicationID == scope,
                       RadialMenuMouseTrigger.sanitized(profile.mouseButton).buttonNumber == button {
                 profile.mouseButton = RadialMenuMouseTrigger.off.rawValue
             }
@@ -855,9 +909,16 @@ enum RadialMenuSupport {
     /// every wheel. The legacy fallback is the same one it migrates from, so
     /// the two answers cannot drift apart for a user who has not saved a
     /// profile yet.
-    static func claimedMouseButtons(_ data: Data?, defaults: UserDefaults = .standard) -> [Int64] {
+    static func claimedMouseButtons(_ data: Data?, defaults: UserDefaults = .standard,
+                                    activeApp: (() -> String?)? = nil) -> [Int64] {
         if let data, let decoded = try? JSONDecoder().decode([RadialMenuProfileTriggers].self, from: data) {
-            return decoded.compactMap { RadialMenuMouseTrigger.sanitized($0.mouseButton).buttonNumber }
+            let scoped = activeApp != nil && decoded.contains { normalizedApplicationID($0.applicationID) != nil }
+            let current = scoped ? activeApp?() : nil
+            return decoded.compactMap { profile in
+                let application = normalizedApplicationID(profile.applicationID)
+                guard !scoped || application == nil || application == current else { return nil }
+                return RadialMenuMouseTrigger.sanitized(profile.mouseButton).buttonNumber
+            }
         }
         let legacy = RadialMenuMouseTrigger.sanitized(
             defaults.string(forKey: DefaultsKey.radialMenuMouseButton))
@@ -871,7 +932,7 @@ enum RadialMenuSupport {
     static func opensFromMouseOrTrackpad(_ data: Data?, defaults: UserDefaults = .standard) -> Bool {
         if let data, let decoded = try? JSONDecoder().decode([RadialMenuProfileTriggers].self, from: data) {
             return decoded.contains {
-                RadialMenuMouseTrigger.sanitized($0.mouseButton) != .off || $0.trackpadTap
+                RadialMenuMouseTrigger.sanitized($0.mouseButton) != .off || $0.trackpadTap || $0.swipe != nil
             }
         }
         return RadialMenuMouseTrigger.sanitized(
@@ -925,7 +986,9 @@ enum RadialMenuSupport {
     /// combination would leave one of them dead, so Settings refuses the second.
     static func profile(using shortcut: GlobalShortcut, in profiles: [RadialMenuProfile],
                         excluding profileID: UUID) -> RadialMenuProfile? {
-        profiles.first { $0.id != profileID && GlobalShortcut(storageValue: $0.shortcut) == shortcut }
+        let scope = profiles.first { $0.id == profileID }?.applicationID
+        return profiles.first { $0.id != profileID && $0.applicationID == scope
+            && GlobalShortcut(storageValue: $0.shortcut) == shortcut }
     }
 
     static func encodeProfiles(_ profiles: [RadialMenuProfile]) -> Data? {
@@ -934,12 +997,20 @@ enum RadialMenuSupport {
 
     static func sanitizedProfiles(_ profiles: [RadialMenuProfile]) -> [RadialMenuProfile] {
         var seenIDs = Set<UUID>()
-        var seenButtons = Set<Int64>()
+        var seenButtons: [String: Set<Int64>] = [:]
+        var seenSwipes: [String: Set<RadialTrackpadSwipe>] = [:]
+        var seenTaps = Set<String>()
         var result: [RadialMenuProfile] = []
         for var profile in profiles {
             guard seenIDs.insert(profile.id).inserted else { continue }
             profile.name = String(profile.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
             profile.items = sanitized(profile.items)
+            profile.applicationID = normalizedApplicationID(profile.applicationID)
+            let scope = profile.applicationID ?? ""
+            if profile.trackpadTap, !seenTaps.insert(scope).inserted { profile.trackpadTap = false }
+            if let swipe = profile.swipe, !seenSwipes[scope, default: []].insert(swipe).inserted {
+                profile.swipe = nil
+            }
             profile.shortcut = profile.shortcut.trimmingCharacters(in: .whitespacesAndNewlines)
             if !profile.shortcut.isEmpty && GlobalShortcut(storageValue: profile.shortcut) == nil {
                 profile.shortcut = ""
@@ -949,7 +1020,7 @@ enum RadialMenuSupport {
             // wheel saved with the same one (Duplicate used to keep it) reads
             // as off, which is what it always was.
             if let button = RadialMenuMouseTrigger.sanitized(profile.mouseButton).buttonNumber,
-               !seenButtons.insert(button).inserted {
+               !seenButtons[scope, default: []].insert(button).inserted {
                 profile.mouseButton = RadialMenuMouseTrigger.off.rawValue
             }
             result.append(profile)
@@ -1219,5 +1290,94 @@ enum RadialMenuFaviconFetcher {
             session = nil
             completion(result)
         }
+    }
+}
+
+enum RadialTrackpadSwipe: String, Codable, CaseIterable, Identifiable {
+    case threeLeft, threeRight, threeUp, threeDown
+    case left, right, up, down
+
+    var id: String { rawValue }
+    var fingers: Int { rawValue.hasPrefix("three") ? 3 : 4 }
+
+    var title: String {
+        let direction = fingers == 3 ? String(rawValue.dropFirst(5)).lowercased() : rawValue
+        return "\(fingers) fingers \(direction)"
+    }
+
+    init(fingers: Int, horizontal: Bool, positive: Bool) {
+        switch (fingers == 3, horizontal, positive) {
+        case (true, true, true): self = .threeRight
+        case (true, true, false): self = .threeLeft
+        case (true, false, true): self = .threeUp
+        case (true, false, false): self = .threeDown
+        case (false, true, true): self = .right
+        case (false, true, false): self = .left
+        case (false, false, true): self = .up
+        case (false, false, false): self = .down
+        }
+    }
+}
+
+/// Recognizes a deliberate swipe from Middle Click's trackpad contact stream.
+struct RadialSwipeRecognizer {
+    typealias Geometry = (center: (x: Float, y: Float), spread: Float)
+
+    var fingerCounts: Set<Int> = [4]
+    private var device: UInt?
+    private var fingers = 0
+    private var start: Geometry?
+    private var startTime: TimeInterval?
+    private var displacement: (x: Float, y: Float) = (0, 0)
+    private var lifting = false
+    private var canceled = false
+
+    init(fingerCounts: Set<Int> = [4]) { self.fingerCounts = fingerCounts }
+
+    mutating func consume(device: UInt, count: Int, geometry: Geometry?, at time: TimeInterval) -> RadialTrackpadSwipe? {
+        if let tracked = self.device, tracked != device { return nil }
+        if count == 0 {
+            defer { self = Self(fingerCounts: fingerCounts) }
+            guard !canceled, let startTime, time - startTime <= 0.8 else { return nil }
+            let (x, y) = displacement
+            if abs(x) >= 0.12, abs(x) >= abs(y) * 1.5 {
+                return RadialTrackpadSwipe(fingers: fingers, horizontal: true, positive: x > 0)
+            }
+            if abs(y) >= 0.12, abs(y) >= abs(x) * 1.5 {
+                return RadialTrackpadSwipe(fingers: fingers, horizontal: false, positive: y > 0)
+            }
+            return nil
+        }
+        if self.device == nil { self.device = device }
+        if count > (fingerCounts.max() ?? 0) { canceled = true }
+        guard !canceled else { return nil }
+        if count < fingers {
+            lifting = true
+            return nil
+        }
+        guard fingerCounts.contains(count), !lifting else { return nil }
+        guard let geometry else {
+            canceled = true
+            return nil
+        }
+        if let start, count == fingers {
+            if abs(start.spread - geometry.spread) > 0.07 { canceled = true }
+            displacement = (geometry.center.x - start.center.x, geometry.center.y - start.center.y)
+        } else {
+            if let startTime, time - startTime > 0.15
+                || abs(displacement.x) > 0.04 || abs(displacement.y) > 0.04 {
+                canceled = true
+                return nil
+            }
+            fingers = count
+            start = geometry
+            startTime = time
+            displacement = (0, 0)
+        }
+        return nil
+    }
+
+    mutating func pointerPressed() {
+        if device != nil { canceled = true }
     }
 }

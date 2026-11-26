@@ -104,6 +104,12 @@ struct BrightnessSection: View {
                         }
                         .buttonStyle(.link)
                     }
+                    DisplayBrightnessLinkToggle()
+                    Button("Resolution & Presets") {
+                        SettingsRouter.shared.request(AppFeature.brightness.settingsDestination)
+                        appDelegate()?.openSettingsWindow()
+                    }
+                    .buttonStyle(.link)
                     DisplayBrightnessShortcutControls()
                 }
                 .font(.system(size: 11.5, weight: .medium))

@@ -363,6 +363,8 @@ struct RadialMenuVisualCanvas: View {
         case .file: return text.kindFile
         case .url: return text.kindURL
         case .shortcut: return text.kindShortcut
+        case .appleScript: return "AppleScript"
+        case .delay: return "Delay"
         case .tool: return text.kindTool
         case .quickToggle: return FeatureStrings.quickToggles(L10n.shared.language).pageTitle
         case .windowLayout: return FeatureStrings.windowLayout(L10n.shared.language).title

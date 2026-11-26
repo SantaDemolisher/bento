@@ -4346,6 +4346,7 @@ enum MiddleClickTrackpadContract {
         var lastFrameUptime: TimeInterval = 0
         var fingerCountSince: TimeInterval = 0
         func releaseHeldMiddleButton() {}
+        var radialSwipe = RadialSwipeRecognizer()
         func resetTapCandidateLocked() {}
     }
 

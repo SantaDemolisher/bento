@@ -40,15 +40,24 @@ struct EnergySettings: View {
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleInterval) private var keepAwakeMouseJiggleInterval = 5
     @State private var brightnessOptionsExpanded = false
 
+    private var overviewHeader: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(pageTitle).font(.title2.bold())
+            Text(pageDescription)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(pageTitle).font(.title2.bold())
-                    Text(pageDescription)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                if focus != .homeRoutines {
+                    overviewHeader
+                }
+                if (focus == nil || focus == .homeRoutines), AppFeature.homeRoutines.isAvailable {
+                    HomeRoutineSettings().settingsSectionAnchor(.homeRoutines, cornerRadius: 16)
                 }
                 if (focus == nil || focus == .keepAwake), AppFeature.keepAwake.isAvailable {
                     keepAwakeCard
@@ -318,6 +327,9 @@ struct EnergySettings: View {
                     ForEach(brightness.displays) { display in
                         VStack(alignment: .leading, spacing: 6) {
                             displayRow(display)
+                            if display.isActive {
+                                DisplayExtrasControls(display: display).padding(.leading, 38)
+                            }
                             if display.isActive, let audio = display.audio {
                                 MonitorSpeakerVolumeRow(displayName: display.name, audio: audio,
                                                         strings: strings, compact: false)
@@ -334,6 +346,7 @@ struct EnergySettings: View {
                 }
                 DisclosureGroup(isExpanded: $brightnessOptionsExpanded) {
                     VStack(alignment: .leading, spacing: 13) {
+                        DisplayBrightnessLinkToggle()
                         SettingsRow(symbol: "cursorarrow.rays", title: strings.keysToggle,
                                     caption: strings.keysCaption) {
                             Toggle(strings.keysToggle, isOn: $brightnessKeysEnabled)

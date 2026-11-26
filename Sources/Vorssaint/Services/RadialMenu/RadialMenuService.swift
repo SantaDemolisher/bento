@@ -57,6 +57,9 @@ final class RadialMenuService: ObservableObject {
     @Published private(set) var visible = false
 
     private var hotkeys: [UUID: QuickToolHotkey] = [:]
+    private var scopedShortcutObserver: NSObjectProtocol?
+    private var consumedExtraButtons = Set<Int64>()
+    private var runningActions: [UUID: Task<Void, Never>] = [:]
     private var panel: NSPanel?
     private var wheelCenter: CGPoint = .zero
     private var openPointerLocation: CGPoint = .zero
@@ -84,7 +87,10 @@ final class RadialMenuService: ObservableObject {
         // held summoner released, so a wheel still up when the tap is handed
         // back would come back stuck in hold phase with no release coming.
         SessionActivity.shared.onChange { [weak self] active in
-            if !active { self?.endSession() }
+            if !active {
+                self?.endSession()
+                self?.cancelActions()
+            }
             self?.syncMouseTap()
         }
     }
@@ -114,15 +120,50 @@ final class RadialMenuService: ObservableObject {
 
         for hotkey in hotkeys.values { hotkey.unregister() }
         hotkeys.removeAll()
+        syncHotkeys(profiles: profiles)
+        syncScopedShortcutObserver(profiles: profiles)
+        syncMouseTap(profiles: profiles)
+        // First render of a hosting view costs real time; pay it now so the
+        // wheel appears the instant the shortcut fires.
+        ensurePanel().contentView?.layoutSubtreeIfNeeded()
+    }
+
+    private func syncScopedShortcutObserver(profiles: [RadialMenuProfile]) {
+        let workspace = NSWorkspace.shared.notificationCenter
+        guard profiles.contains(where: { $0.applicationID != nil && !$0.shortcut.isEmpty }) else {
+            if let scopedShortcutObserver { workspace.removeObserver(scopedShortcutObserver) }
+            scopedShortcutObserver = nil
+            return
+        }
+        if scopedShortcutObserver == nil {
+            scopedShortcutObserver = workspace.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                guard !ShortcutCapture.isCapturing else { return }
+                self?.syncHotkeys(profiles: RadialMenuSupport.decodeProfiles(
+                    UserDefaults.standard.data(forKey: DefaultsKey.radialMenuProfiles)))
+            }
+        }
+    }
+
+    private func syncHotkeys(profiles: [RadialMenuProfile]) {
+        let activeApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let pairs = profiles.compactMap { profile in
+            GlobalShortcut(storageValue: profile.shortcut).map { ($0, profile) }
+        }
+        let groups = Dictionary(grouping: pairs, by: { $0.0 })
+        let wanted = Set(groups.values.compactMap {
+            RadialMenuSupport.matchingProfile(in: $0.map { $0.1 }, activeApp: activeApp)?.id
+        })
+        for id in Array(hotkeys.keys) where !wanted.contains(id) {
+            hotkeys.removeValue(forKey: id)?.unregister()
+        }
 
         var anyFailed = false
-        for (index, profile) in profiles.enumerated() {
-            guard !profile.shortcut.isEmpty,
-                  let shortcut = GlobalShortcut(storageValue: profile.shortcut) else { continue }
-            let hotkey = QuickToolHotkey(id: 1700 + UInt32(index))
+        for (index, profile) in profiles.enumerated() where wanted.contains(profile.id) {
+            guard let shortcut = GlobalShortcut(storageValue: profile.shortcut) else { continue }
+            let hotkey = hotkeys[profile.id] ?? QuickToolHotkey(id: 1700 + UInt32(index))
             hotkey.onPress = { [weak self] in self?.hotkeyPressed(for: profile) }
-            // Wheels keep their combinations inside the profile list, so a
-            // claim is named by the profile it belongs to.
             let registered = hotkey.sync(
                 enabled: true, shortcut: shortcut,
                 storageKey: "\(DefaultsKey.radialMenuProfiles).\(profile.id.uuidString)")
@@ -130,14 +171,14 @@ final class RadialMenuService: ObservableObject {
             hotkeys[profile.id] = hotkey
         }
         registrationFailed = anyFailed
-
-        syncMouseTap(profiles: profiles)
-        // First render of a hosting view costs real time; pay it now so the
-        // wheel appears the instant the shortcut fires.
-        ensurePanel().contentView?.layoutSubtreeIfNeeded()
     }
 
     func suspend() {
+        if let scopedShortcutObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(scopedShortcutObserver)
+            self.scopedShortcutObserver = nil
+        }
+        cancelActions()
         for hotkey in hotkeys.values { hotkey.unregister() }
         hotkeys.removeAll()
         tearDownMouseTap()
@@ -222,6 +263,7 @@ final class RadialMenuService: ObservableObject {
         }
         mouseTap = nil
         mouseTapSource = nil
+        consumedExtraButtons.removeAll()
         if isWatchingMouseButton { isWatchingMouseButton = false }
     }
 
@@ -262,45 +304,27 @@ final class RadialMenuService: ObservableObject {
         }
         let defaults = UserDefaults.standard
         let button = Int64(pressed)
-        // Every press and release of every extra button lands here, so the
-        // cheap question comes first: the wheels themselves are decoded only
-        // once a press turns out to be a summoner, and only to open one.
-        guard RadialMenuSupport.claimedMouseButtons(
-            defaults.data(forKey: DefaultsKey.radialMenuProfiles),
-            defaults: defaults
-        ).contains(button) else {
-            return Unmanaged.passUnretained(event)
+        if type == .otherMouseUp {
+            guard consumedExtraButtons.remove(button) != nil else { return Unmanaged.passUnretained(event) }
+            if holdPhase, holdButton == button { endHoldPhase() }
+            return nil
         }
-
-        // The source lives on the main run loop, so this already runs on
-        // main; acting synchronously keeps a quick click ordered (the down
-        // opens the wheel before its own up arrives). The claimed button is
-        // the wheel's alone: both halves of every click are consumed, so the
-        // app under the pointer never sees half a gesture (the Settings
-        // caption promises exactly that).
-        if type == .otherMouseDown {
-            if !sessionActive {
-                let profiles = RadialMenuSupport.decodeProfiles(
-                    defaults.data(forKey: DefaultsKey.radialMenuProfiles),
-                    defaults: defaults
-                )
-                // The guard above already claimed the click, and the release
-                // will be swallowed to match it. A profile the full decode
-                // drops but the cheap read keeps (a corrupt blob) therefore
-                // opens no wheel and still costs the app under the pointer
-                // nothing: never one half of a click.
-                if let matchingProfile = profiles.first(where: {
-                    RadialMenuMouseTrigger.sanitized($0.mouseButton).buttonNumber == button
-                }) {
-                    beginSession(for: matchingProfile, hold: false, heldButton: button)
-                }
-            } else if !holdPhase {
-                endSession()
-            }
-            // A press during a held chord session means nothing and is
-            // swallowed with the rest.
-        } else if holdPhase, holdButton == button {
-            endHoldPhase()
+        guard AppFeature.radialMenu.isAvailable, defaults.bool(forKey: DefaultsKey.radialMenuEnabled)
+        else { return Unmanaged.passUnretained(event) }
+        let data = defaults.data(forKey: DefaultsKey.radialMenuProfiles)
+        let activeApp = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
+        guard RadialMenuSupport.claimedMouseButtons(data, defaults: defaults, activeApp: activeApp).contains(button)
+        else { return Unmanaged.passUnretained(event) }
+        let matches = RadialMenuSupport.decodeProfiles(data, defaults: defaults).filter {
+            RadialMenuMouseTrigger.sanitized($0.mouseButton).buttonNumber == button
+        }
+        guard let profile = RadialMenuSupport.matchingProfile(in: matches, activeApp: activeApp())
+        else { return Unmanaged.passUnretained(event) }
+        consumedExtraButtons.insert(button)
+        if !sessionActive {
+            openOrRun(profile, hold: false, heldButton: button)
+        } else if !holdPhase {
+            endSession()
         }
         return nil
     }
@@ -308,6 +332,9 @@ final class RadialMenuService: ObservableObject {
     // MARK: - Session
 
     private func hotkeyPressed(for profile: RadialMenuProfile) {
+        guard !ShortcutCapture.isCapturing,
+              profile.applicationID == nil
+                || profile.applicationID == NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { return }
         // Carbon hot keys never autorepeat, so a press during a session is
         // always the user asking to close, even with the modifiers still
         // held from the summoning chord.
@@ -318,24 +345,56 @@ final class RadialMenuService: ObservableObject {
             }
             endSession()
         }
-        beginSession(for: profile, hold: true)
+        openOrRun(profile, hold: true)
     }
 
-    /// A four-finger tap: opens the wheel that claims it as a sticky session,
-    /// or closes it, like a second press of its shortcut.
-    func toggleFromTrackpad() {
+    /// A four-finger tap or swipe uses the matching wheel for the active app.
+    func toggleFromTrackpad(swipe: RadialTrackpadSwipe? = nil) {
         let defaults = UserDefaults.standard
-        guard AppFeature.radialMenu.isAvailable,
-              defaults.bool(forKey: DefaultsKey.radialMenuEnabled),
-              let profile = RadialMenuSupport.decodeProfiles(
-                  defaults.data(forKey: DefaultsKey.radialMenuProfiles), defaults: defaults
-              ).first(where: \.trackpadTap) else { return }
+        guard AppFeature.radialMenu.isAvailable, defaults.bool(forKey: DefaultsKey.radialMenuEnabled)
+        else { return }
+        let profiles = RadialMenuSupport.decodeProfiles(
+            defaults.data(forKey: DefaultsKey.radialMenuProfiles), defaults: defaults)
+        let candidates = profiles.filter { profile in
+            if let swipe { return profile.swipe == swipe }
+            return profile.trackpadTap
+        }
+        guard let profile = RadialMenuSupport.matchingProfile(
+            in: candidates, activeApp: NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        ) else { return }
         if sessionActive {
             let sameWheel = activeProfile?.id == profile.id
             endSession()
             if sameWheel { return }
         }
-        beginSession(for: profile, hold: false)
+        openOrRun(profile, hold: false)
+    }
+
+    private func openOrRun(_ profile: RadialMenuProfile, hold: Bool, heldButton: Int64? = nil) {
+        switch profile.triggerBehavior {
+        case .openMenu:
+            beginSession(for: profile, hold: hold, heldButton: heldButton)
+        case .firstAction:
+            if let item = availableItems(profile.items).first(where: { $0.kind != .submenu }) {
+                runActions([item], profileID: profile.id)
+            } else {
+                NSSound.beep()
+            }
+        case .sequence:
+            let actions = availableItems(profile.items, includeDelays: true).filter { $0.kind != .submenu }
+            guard actions.contains(where: { $0.kind != .delay }) else { NSSound.beep(); return }
+            runActions(actions, profileID: profile.id)
+        }
+    }
+
+    func triggerProfile(_ id: UUID) {
+        let defaults = UserDefaults.standard
+        guard AppFeature.radialMenu.isAvailable, defaults.bool(forKey: DefaultsKey.radialMenuEnabled),
+              let profile = RadialMenuSupport.decodeProfiles(defaults.data(forKey: DefaultsKey.radialMenuProfiles),
+                                                            defaults: defaults).first(where: { $0.id == id })
+        else { return }
+        if sessionActive { endSession() }
+        openOrRun(profile, hold: false)
     }
 
     /// The Settings page's try-it button: a sticky session with the saved
@@ -475,9 +534,10 @@ final class RadialMenuService: ObservableObject {
 
     /// Wheels only show what can actually run today: tools whose feature was
     /// uninstalled in the hub disappear instead of leaving a dead slice.
-    private func availableItems(_ items: [RadialMenuItem]) -> [RadialMenuItem] {
+    private func availableItems(_ items: [RadialMenuItem], includeDelays: Bool = false) -> [RadialMenuItem] {
         items.compactMap { item in
             var item = item
+            if item.kind == .delay, !includeDelays { return nil }
             if let tool = item.tool, !tool.isRunnable() { return nil }
             if item.kind == .quickToggle,
                !(item.quickToggle?.feature ?? .quickToggles).isAvailable { return nil }
@@ -554,7 +614,7 @@ final class RadialMenuService: ObservableObject {
             return
         }
         endSession()
-        run(item)
+        runActions([item])
     }
 
     /// Esc or a click on the hub: leave the submenu, then the wheel.
@@ -722,13 +782,30 @@ final class RadialMenuService: ObservableObject {
 
     // MARK: - Actions
 
-    private func run(_ item: RadialMenuItem) {
+    private func runActions(_ items: [RadialMenuItem], profileID: UUID? = nil) {
+        let id = profileID ?? UUID()
+        guard runningActions[id] == nil else { return }
+        guard runningActions.count < 4 else { NSSound.beep(); return }
+        runningActions[id] = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.runningActions.removeValue(forKey: id) }
+            for item in items {
+                guard !Task.isCancelled else { return }
+                await self.run(item)
+            }
+        }
+    }
+
+    private func cancelActions() {
+        for action in runningActions.values { action.cancel() }
+    }
+
+    private func run(_ item: RadialMenuItem) async {
         switch item.kind {
         case .app:
             let url = URL(fileURLWithPath: (item.payload as NSString).expandingTildeInPath)
-            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-                if error != nil { DispatchQueue.main.async { NSSound.beep() } }
-            }
+            do { _ = try await NSWorkspace.shared.openApplication(at: url, configuration: .init()) }
+            catch { NSSound.beep() }
         case .file:
             let path = (item.payload as NSString).expandingTildeInPath
             guard FileManager.default.fileExists(atPath: path) else {
@@ -743,51 +820,76 @@ final class RadialMenuService: ObservableObject {
             }
         case .shortcut:
             if let shortcut = GlobalShortcut(storageValue: item.payload) {
-                postWhenModifiersReleased(attempt: 0) { Self.postShortcut(shortcut) }
+                if await waitForModifiersToRelease() { await postShortcut(shortcut) }
             }
+        case .appleScript:
+            await runAppleScript(item.payload)
+        case .delay:
+            if let seconds = RadialMenuSupport.delaySeconds(item.payload) { _ = await pause(seconds) }
         case .media:
             if let key = item.mediaKey {
                 if key == .nowPlaying {
                     RadialNowPlayingService.shared.presentDetails(at: wheelCenter)
                 } else {
-                    postWhenModifiersReleased(attempt: 0) { Self.postMediaKey(key) }
+                    if await waitForModifiersToRelease() { Self.postMediaKey(key) }
                 }
             }
         case .tool:
-            if let tool = item.tool { run(tool) }
+            if let tool = item.tool { await run(tool) }
         case .quickToggle:
-            if let action = item.quickToggle { run(action) }
+            if let action = item.quickToggle { await run(action) }
         case .windowLayout:
-            if let action = item.windowLayoutAction { run(action) }
+            if let action = item.windowLayoutAction { await run(action) }
         case .submenu:
             break
         }
     }
 
-    private func run(_ tool: RadialMenuTool) {
+    private func runAppleScript(_ source: String) async {
+        let cancellation = BoundedProcessCancellation()
+        let result = await withTaskCancellationHandler {
+            await Task.detached(priority: .utility) {
+                BoundedProcessRunner.run("/usr/bin/osascript", ["-e", source], timeout: 30, maxOutputBytes: 0,
+                                         cancellation: cancellation)
+            }.value
+        } onCancel: {
+            cancellation.cancel()
+        }
+        if !Task.isCancelled, result.status != 0 { NSSound.beep() }
+    }
+
+    private func pause(_ seconds: Double) async -> Bool {
+        do {
+            try await Task.sleep(for: .seconds(seconds))
+            return !Task.isCancelled
+        } catch {
+            return false
+        }
+    }
+
+    private func run(_ tool: RadialMenuTool) async {
         guard tool.isRunnable() else { return }
         // The same beat the quick panel gives screen-touching tools, so the
         // wheel is really gone before anything captures or presents.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            switch tool {
-            case .screenshot: ScreenshotService.shared.capture()
-            case .screenRecorder: ScreenRecorderService.shared.toggle()
-            case .colorPicker: ColorSamplerService.shared.pick()
-            case .screenOCR: ScreenTextService.shared.capture()
-            case .micMute: MicMuteService.shared.toggle()
-            case .clipboardHistory: ClipboardHistoryService.shared.showHistoryWindow()
-            case .quickLauncher: QuickLauncherService.shared.show()
-            case .cameraPreview: CameraPreviewService.shared.show()
-            case .scratchpad: ScratchpadService.shared.show()
-            case .shelf: ShelfService.shared.summon()
-            case .cleaner: Self.openSettings(at: .cleaner)
-            case .uninstaller: Self.openSettings(at: .uninstaller)
-            case .appUpdates:
-                AppUpdatesService.shared.check()
-                Self.openSettings(at: .appUpdates)
-            case .cleaningMode: CleaningModeManager.shared.activate()
-            case .keepAwake: KeepAwakeManager.shared.toggle()
-            }
+        guard await pause(0.15) else { return }
+        switch tool {
+        case .screenshot: ScreenshotService.shared.capture()
+        case .screenRecorder: ScreenRecorderService.shared.toggle()
+        case .colorPicker: ColorSamplerService.shared.pick()
+        case .screenOCR: ScreenTextService.shared.capture()
+        case .micMute: MicMuteService.shared.toggle()
+        case .clipboardHistory: ClipboardHistoryService.shared.showHistoryWindow()
+        case .quickLauncher: QuickLauncherService.shared.show()
+        case .cameraPreview: CameraPreviewService.shared.show()
+        case .scratchpad: ScratchpadService.shared.show()
+        case .shelf: ShelfService.shared.summon()
+        case .cleaner: Self.openSettings(at: .cleaner)
+        case .uninstaller: Self.openSettings(at: .uninstaller)
+        case .appUpdates:
+            AppUpdatesService.shared.check()
+            Self.openSettings(at: .appUpdates)
+        case .cleaningMode: CleaningModeManager.shared.activate()
+        case .keepAwake: KeepAwakeManager.shared.toggle()
         }
     }
 
@@ -796,31 +898,29 @@ final class RadialMenuService: ObservableObject {
         appDelegate()?.openSettingsWindow()
     }
 
-    private func run(_ action: RadialMenuQuickToggle) {
+    private func run(_ action: RadialMenuQuickToggle) async {
         guard action.feature.isAvailable else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            let toggles = QuickTogglesService.shared
-            switch action {
-            case .darkMode: toggles.toggleDarkMode()
-            case .emptyTrash: toggles.emptyTrash()
-            case .quitAllApps: toggles.showQuitApps()
-            case .ejectDisks: toggles.ejectAllDisks()
-            case .hiddenFiles: toggles.toggleHiddenFiles()
-            case .desktopIcons: toggles.toggleDesktopIcons()
-            case .lockScreen: toggles.lockScreen()
-            case .displayOff: toggles.turnDisplayOff()
-            case .screenSaver: toggles.startScreenSaver()
-            }
+        guard await pause(0.15) else { return }
+        let toggles = QuickTogglesService.shared
+        switch action {
+        case .darkMode: toggles.toggleDarkMode()
+        case .emptyTrash: toggles.emptyTrash()
+        case .quitAllApps: toggles.showQuitApps()
+        case .ejectDisks: toggles.ejectAllDisks()
+        case .hiddenFiles: toggles.toggleHiddenFiles()
+        case .desktopIcons: toggles.toggleDesktopIcons()
+        case .lockScreen: toggles.lockScreen()
+        case .displayOff: toggles.turnDisplayOff()
+        case .screenSaver: toggles.startScreenSaver()
         }
     }
 
-    private func run(_ action: WindowLayoutAction) {
+    private func run(_ action: WindowLayoutAction) async {
         guard AppFeature.windowLayout.isAvailable, ensureAccessibilityPermission() else { return }
         // Let the non-activating wheel disappear before resolving the window
         // that was active behind it, matching the delay used by visual tools.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            if case .failure = WindowLayoutService.shared.apply(action) { NSSound.beep() }
-        }
+        guard await pause(0.15) else { return }
+        if case .failure = WindowLayoutService.shared.apply(action) { NSSound.beep() }
     }
 
     // MARK: - Accessibility-gated actions (asked once and in context)
@@ -841,20 +941,18 @@ final class RadialMenuService: ObservableObject {
     /// Waits for the summoning chord to leave the keyboard before posting, or
     /// the synthetic key merges with the still-held modifiers (checked every
     /// 15 ms for up to ~1.5 s, with an extra beat once clean).
-    private func postWhenModifiersReleased(attempt: Int, then post: @escaping () -> Void) {
-        guard ensureAccessibilityPermission() else { return }
-        let held = CGEventSource.flagsState(.combinedSessionState)
-            .intersection([.maskCommand, .maskAlternate, .maskShift, .maskControl])
-        if held.isEmpty || attempt >= 100 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06, execute: post)
-            return
+    private func waitForModifiersToRelease() async -> Bool {
+        guard ensureAccessibilityPermission() else { return false }
+        for _ in 0..<100 {
+            let held = CGEventSource.flagsState(.combinedSessionState)
+                .intersection([.maskCommand, .maskAlternate, .maskShift, .maskControl])
+            if held.isEmpty { break }
+            guard await pause(0.015) else { return false }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) { [weak self] in
-            self?.postWhenModifiersReleased(attempt: attempt + 1, then: post)
-        }
+        return await pause(0.06)
     }
 
-    private static func postShortcut(_ shortcut: GlobalShortcut) {
+    private func postShortcut(_ shortcut: GlobalShortcut) async {
         guard let keyDown = CGEvent(keyboardEventSource: nil,
                                     virtualKey: CGKeyCode(shortcut.keyCode), keyDown: true),
               let keyUp = CGEvent(keyboardEventSource: nil,
@@ -865,9 +963,8 @@ final class RadialMenuService: ObservableObject {
         keyDown.flags = shortcut.syntheticEventFlags
         keyUp.flags = shortcut.syntheticEventFlags
         keyDown.post(tap: .cghidEventTap)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
-            keyUp.post(tap: .cghidEventTap)
-        }
+        _ = await pause(0.04)
+        keyUp.post(tap: .cghidEventTap)
     }
 
     /// Posts the aux-button pair the physical media keys produce, so whatever

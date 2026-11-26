@@ -542,6 +542,67 @@ enum CommandBarCatalog {
             }
         }
 
+        if AppFeature.brightness.isAvailable {
+            entries.append(CommandBarEntry(
+                id: "action.displays.modes", title: "Open Display Resolution & Presets",
+                subtitle: area(.brightness), keywords: "display resolution hidpi brightness displaylink",
+                icon: .symbol("display.2"),
+                run: { _ in openSettings(at: AppFeature.brightness.settingsDestination, targetFeature: .brightness) }))
+            let linked = UserDefaults.standard.bool(forKey: DefaultsKey.displayBrightnessLinked)
+            if linked || BrightnessService.shared.canLinkBrightness {
+                entries.append(CommandBarEntry(
+                    id: "action.displayBrightnessLink", title: linked ? "Unlink Display Brightness" : "Match Built-In Brightness",
+                    subtitle: area(.brightness), keywords: "sync external monitor luminance",
+                    icon: .symbol("link"), isActive: linked,
+                    run: { _ in BrightnessService.shared.setBrightnessLinked(!linked) }))
+            }
+        }
+
+        if AppFeature.homeRoutines.isAvailable {
+            entries.append(CommandBarEntry(
+                id: "action.home.settings", title: "Open Home & Routines",
+                subtitle: "Home & Routines", keywords: "Hue Lights Out Night Switch",
+                icon: .symbol("house.and.flag"),
+                run: { _ in openSettings(at: AppFeature.homeRoutines.settingsDestination, targetFeature: .homeRoutines) }))
+            let routines = HomeRoutine.decode(UserDefaults.standard.data(forKey: DefaultsKey.homeRoutines))
+            for routine in routines where !routine.steps.isEmpty {
+                entries.append(CommandBarEntry(
+                    id: "action.home.routine.\(routine.id.uuidString)", title: "Run \(routine.title)",
+                    subtitle: "Home & Routines", keywords: "Hue routine schedule",
+                    icon: .symbol("sparkles"), confirmationPrompt: "Run \(routine.title)?",
+                    run: { _ in Task { @MainActor in HomeRoutineService.shared.run(routine) } }))
+            }
+        }
+
+        if AppFeature.radialMenu.isAvailable, UserDefaults.standard.bool(forKey: DefaultsKey.radialMenuEnabled) {
+            let profiles = RadialMenuSupport.decodeProfiles(UserDefaults.standard.data(forKey: DefaultsKey.radialMenuProfiles))
+            for profile in profiles where profile.triggerBehavior != .openMenu && !profile.name.isEmpty {
+                entries.append(CommandBarEntry(
+                    id: "action.radialMenu.profile.\(profile.id.uuidString)", title: "Run \(profile.name)",
+                    subtitle: area(.radialMenu), keywords: "action sequence gesture macro", icon: .symbol("circle.dotted"),
+                    confirmationPrompt: "Run \(profile.name)?",
+                    run: { _ in RadialMenuService.shared.triggerProfile(profile.id) }))
+            }
+        }
+
+        if AppFeature.autoClicker.isAvailable {
+            entries.append(CommandBarEntry(
+                id: "action.autoClicker.start", title: "Start Auto Clicker",
+                subtitle: "Mouse & Trackpad", keywords: "autoclick repeat mouse",
+                icon: .symbol("play.circle"), confirmationPrompt: "Start Auto Clicker?",
+                run: { _ in Task { @MainActor in AutoClickerService.shared.start() } }))
+            entries.append(CommandBarEntry(
+                id: "action.autoClicker.settings", title: "Open Auto Clicker",
+                subtitle: "Mouse & Trackpad", keywords: "autoclick interval repeat",
+                icon: .symbol("cursorarrow.click.2"),
+                run: { _ in openSettings(at: AppFeature.autoClicker.settingsDestination, targetFeature: .autoClicker) }))
+            entries.append(CommandBarEntry(
+                id: "action.autoClicker.stop", title: "Stop Auto Clicker",
+                subtitle: "Mouse & Trackpad", keywords: "emergency stop escape",
+                icon: .symbol("stop.circle"),
+                run: { _ in Task { @MainActor in AutoClickerService.shared.stop() } }))
+        }
+
         if AppFeature.micMute.isAvailable {
             let micMute = MicMuteService.shared
             entries.append(CommandBarEntry(

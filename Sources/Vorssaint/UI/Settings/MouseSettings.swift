@@ -105,6 +105,9 @@ struct MouseSettings: View {
                 if AppFeature.mouseButtonShortcuts.isAvailable {
                     MouseButtonShortcutsSection()
                 }
+                if AppFeature.autoClicker.isAvailable {
+                    AutoClickerSettings().settingsSectionAnchor(.autoClicker, cornerRadius: 16)
+                }
                 if AppFeature.mouseClickDebounce.isAvailable {
                     clickDebounceCard
                         .settingsSectionAnchor(.mouseClickDebounce, cornerRadius: 16)

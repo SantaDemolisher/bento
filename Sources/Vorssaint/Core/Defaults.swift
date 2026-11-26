@@ -7,6 +7,17 @@ import Foundation
 
 /// Every UserDefaults key used by the app, in one place.
 enum DefaultsKey {
+    static let homeRoutines = "homeRoutines"
+    static let homeLightsOutImported = "homeLightsOutImported"
+    static let homeHueHost = "homeHueHost"
+    static let homeHueFingerprint = "homeHueFingerprint"
+    static let homeFireplaceScene = "homeFireplaceScene"
+    static let displayBrightnessLinked = "displayBrightnessLinked"
+    static let displayOverlayDimming = "displayOverlayDimming"
+    static let displayPresets = "displayPresets"
+    static let panelShowHome = "panelShowHome"
+    static let autoClickerConfiguration = "autoClickerConfiguration"
+    static let autoClickerHotkey = "autoClickerHotkey"
     static let language = "appLanguage"                   // AppLanguage.rawValue
     static let appearance = "appAppearance"               // AppAppearance.rawValue
     static let liquidGlassEnabled = "liquidGlassEnabled"  // Liquid Glass in windows and panels on macOS 26+
@@ -1630,6 +1641,7 @@ enum Defaults {
         DefaultsKey.panelControlNotch: true,
         DefaultsKey.radialMenuEnabled: false,
         DefaultsKey.radialMenuShortcut: GlobalShortcut.radialMenuDefault.storageValue,
+        DefaultsKey.autoClickerHotkey: GlobalShortcut.autoClickerDefault.storageValue,
         DefaultsKey.radialMenuAtPointer: true,
         DefaultsKey.radialMenuMouseButton: RadialMenuMouseTrigger.off.rawValue,
         DefaultsKey.radialMenuActivationMode: RadialMenuActivationMode.pressOrHold.rawValue,
@@ -1693,6 +1705,8 @@ enum Defaults {
         DefaultsKey.panelControlInputExpanded: false,
         DefaultsKey.panelControlFilesExpanded: false,
         DefaultsKey.panelShowKeepAwake: true,
+        DefaultsKey.panelShowHome: true,
+        DefaultsKey.displayBrightnessLinked: false,
         DefaultsKey.panelShowBrightness: true,
         DefaultsKey.panelShowUtilities: true,
         DefaultsKey.panelShowControls: true,

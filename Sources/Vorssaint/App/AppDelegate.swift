@@ -309,8 +309,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         UserDefaults.standard.removeObject(forKey: DefaultsKey.startupDidNotFinish)
     }
 
+    private var homeTerminationPending = false
+
+    private func deferTerminationForHome(_ sender: NSApplication) -> Bool {
+        MainActor.assumeIsolated {
+            if homeTerminationPending { return true }
+            guard let home = HomeRoutineService.existing, home.needsTerminationWork else { return false }
+            homeTerminationPending = true
+            if AppFeature.autoClicker.isAvailable { AutoClickerService.shared.stop() }
+            // Keep the normal run loop alive while the routine unwinds.
+            Task { @MainActor in
+                await home.shutDown()
+                self.homeTerminationPending = false
+                sender.terminate(nil)
+            }
+            return true
+        }
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if inputSourceRestorationPending { return .terminateLater }
+        if deferTerminationForHome(sender) { return .terminateCancel }
         guard CommandBarService.shared.hasBorrowedInputSource else { return .terminateNow }
         inputSourceRestorationPending = true
         // Terminate-later runs a modal loop, which may be nested inside a
@@ -331,6 +350,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         endStartupWatch()
         if AppFeature.brightness.isAvailable {
             BrightnessService.shared.restoreDisplaysBeforeTermination()
+        }
+        MainActor.assumeIsolated {
+            if AppFeature.autoClicker.isAvailable { AutoClickerService.shared.stop() }
         }
         ExtraBrightnessService.shared.stop()
         ProcessUsageService.shared.stopNetworkMonitoring(force: true)

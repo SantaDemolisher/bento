@@ -159,6 +159,10 @@ enum DisplayRestorationTests {
         var wakeRebuild: DispatchWorkItem?
         var ddcRetry: DispatchWorkItem?
         var displayPowerIsSuspended = false
+        let shade = Shade()
+        final class Shade {
+            func retain(_ ids: Set<UInt32>) {}
+        }
         var rebuildGeneration = 0
         var rebuildingTopology: BrightnessSupport.DisplayTopology?
         static let wakeSettleDelay: TimeInterval = 3

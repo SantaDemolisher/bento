@@ -111,6 +111,8 @@ enum ReleaseChangeAliases {
         case .brightness: return [.exact("Displays"), "display brightness", "brightness keys",
             "brightness shortcuts", "control displays", "display controls", "extra dimming", "closed-lid dimming",
             "brightness overlay", "brightness panel"]
+        case .homeRoutines: return ["home routines", "hue", "lights out", "night switch"]
+        case .autoClicker: return ["auto clicker", "autoclicker"]
         case .extraBrightness: return ["extra brightness", "xdr"]
         case .bluetoothSleep: return ["bluetooth on sleep", "bluetooth power", "bluetooth off during sleep"]
         case .quickLauncher: return ["quick panel", "quick launcher"]

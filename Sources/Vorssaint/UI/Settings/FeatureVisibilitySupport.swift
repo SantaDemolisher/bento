@@ -22,6 +22,8 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     case musicBlocking
     case keepAwake
     case brightness
+    case homeRoutines
+    case autoClicker
     case extraBrightness
     case bluetoothSleep
     case scrollDirection
@@ -67,9 +69,9 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
         case .panelConfiguration, .mixer, .audioPriority, .musicBlocking,
              .soundOutputSwitcher:
             return .general
-        case .keepAwake, .brightness, .extraBrightness, .bluetoothSleep: return .energy
+        case .keepAwake, .brightness, .extraBrightness, .bluetoothSleep, .homeRoutines: return .energy
         case .scrollDirection, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .scrollSpeed, .mouseAcceleration, .mouseNavigation, .mouseButtonShortcuts,
-             .middleClick, .mouseClickDebounce:
+             .middleClick, .mouseClickDebounce, .autoClicker:
             return .mouse
         case .switcher: return .switcher
         case .dock, .dockClick, .spacesOrder: return .dock
@@ -387,6 +389,10 @@ extension AppFeature {
             return FeatureSettingsDestination(.energy, sectionAnchor: .keepAwake)
         case .brightness:
             return FeatureSettingsDestination(.energy, sectionAnchor: .brightness)
+        case .homeRoutines:
+            return FeatureSettingsDestination(.energy, sectionAnchor: .homeRoutines)
+        case .autoClicker:
+            return FeatureSettingsDestination(.mouse, sectionAnchor: .autoClicker)
         case .extraBrightness:
             return FeatureSettingsDestination(.energy, sectionAnchor: .extraBrightness)
         case .bluetoothSleep:
@@ -456,10 +462,10 @@ enum FeatureVisibilitySupport {
     /// always shows (General, Shortcuts, About and friends).
     static func features(for page: SettingsPage) -> [AppFeature] {
         switch page {
-        case .energy: return [.keepAwake, .brightness, .extraBrightness, .bluetoothSleep]
+        case .energy: return [.keepAwake, .brightness, .extraBrightness, .bluetoothSleep, .homeRoutines]
         case .monitor: return monitorFeatures
         case .mouse: return [.scrollInverter, .scrollHorizontal, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .scrollSpeed, .mouseAcceleration, .mouseNavigation, .mouseButtonShortcuts,
-                             .middleClick, .mouseClickDebounce]
+                             .middleClick, .mouseClickDebounce, .autoClicker]
         case .switcher: return [.switcher]
         case .dock: return [.dockPreview, .dockClick, .spacesOrder]
         case .windowLayout: return [.windowLayout, .windowMaximizer]

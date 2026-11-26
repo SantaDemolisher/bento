@@ -79,6 +79,8 @@ final class MiddleClickService: ObservableObject {
     // starts when the chosen finger count lands, collects movement, and is
     // judged when every finger lifts.
     private var tapFingers = 0
+    private var radialSwipeEnabled = false
+    private var radialSwipe = RadialSwipeRecognizer()
     private var radialMenuTapFingers = 0
     /// The finger count the current candidate started with: the larger count
     /// takes over when both taps are on and a fourth finger lands.
@@ -107,21 +109,25 @@ final class MiddleClickService: ObservableObject {
             && defaults.bool(forKey: DefaultsKey.middleClickEnabled)
         let tap = enabled ? Defaults.sanitizedMiddleClickTapFingers(
             defaults.integer(forKey: DefaultsKey.middleClickTapFingers)) : 0
+        let menusEnabled = AppFeature.radialMenu.isAvailable && defaults.bool(forKey: DefaultsKey.radialMenuEnabled)
+        let profiles = menusEnabled
+            ? RadialMenuSupport.decodeProfiles(defaults.data(forKey: DefaultsKey.radialMenuProfiles), defaults: defaults)
+            : []
         let radialMenuTap = MiddleClickSupport.radialMenuTapFingers(
-            radialMenuWantsTap: AppFeature.radialMenu.isAvailable
-                && defaults.bool(forKey: DefaultsKey.radialMenuEnabled)
-                && RadialMenuSupport.decodeProfiles(defaults.data(forKey: DefaultsKey.radialMenuProfiles),
-                                                    defaults: defaults).contains(where: \.trackpadTap),
-            middleClickTapFingers: tap)
+            radialMenuWantsTap: profiles.contains(where: \.trackpadTap), middleClickTapFingers: tap)
+        let swipeFingerCounts = Set(profiles.compactMap { $0.swipe?.fingers })
+        let radialSwipeEnabled = !swipeFingerCounts.isEmpty
         tapStateLock.withLock { middleClickOn = enabled }
         stateLock.lock()
         tapFingers = tap
         radialMenuTapFingers = radialMenuTap
+        self.radialSwipeEnabled = radialSwipeEnabled
+        radialSwipe = RadialSwipeRecognizer(fingerCounts: swipeFingerCounts)
         resetTapCandidateLocked()
         stateLock.unlock()
         refreshDragGestureConflict()
         if SessionActivitySupport.tapShouldRun(
-            featureWanted: enabled || radialMenuTap > 0,
+            featureWanted: enabled || radialMenuTap > 0 || radialSwipeEnabled,
             accessibilityGranted: AXIsProcessTrusted(),
             sessionIsActive: SessionActivity.shared.isActive
         ) {
@@ -248,6 +254,7 @@ final class MiddleClickService: ObservableObject {
         fingerCount = 0
         lastFrameUptime = 0
         fingerCountSince = 0
+        radialSwipe = RadialSwipeRecognizer(fingerCounts: radialSwipe.fingerCounts)
         resetTapCandidateLocked()
         stateLock.unlock()
         isRunning = false
@@ -356,23 +363,29 @@ final class MiddleClickService: ObservableObject {
 
     // MARK: - Contact frames (multitouch callback thread)
 
-    fileprivate func contactFrame(fingerCount count: Int,
+    fileprivate func contactFrame(device: UInt, fingerCount count: Int,
                                   touches: UnsafeMutableRawPointer?) {
         let now = ProcessInfo.processInfo.systemUptime
         var firedFingers: Int?
+        var firedSwipe: RadialTrackpadSwipe?
         stateLock.lock()
         if count != fingerCount { fingerCountSince = now }
         fingerCount = count
         lastFrameUptime = now
-        if tapFingers > 0 || radialMenuTapFingers > 0 {
-            // Touch geometry is read only while a tap option is on: with them
-            // off (the default) the per-frame cost stays what it always was.
+        if tapFingers > 0 || radialMenuTapFingers > 0 || radialSwipeEnabled {
             let geometry = Multitouch.touchGeometry(touches: touches, count: count)
-            firedFingers = trackTapLocked(count: count, geometry: geometry, now: now)
+            if tapFingers > 0 || radialMenuTapFingers > 0 {
+                firedFingers = trackTapLocked(count: count, geometry: geometry, now: now)
+            }
+            if radialSwipeEnabled {
+                firedSwipe = radialSwipe.consume(device: device, count: count, geometry: geometry, at: now)
+            }
         }
         let radialMenuFingers = radialMenuTapFingers
         stateLock.unlock()
-        if let firedFingers {
+        if let firedSwipe {
+            DispatchQueue.main.async { RadialMenuService.shared.toggleFromTrackpad(swipe: firedSwipe) }
+        } else if let firedFingers {
             if firedFingers == radialMenuFingers {
                 DispatchQueue.main.async { RadialMenuService.shared.toggleFromTrackpad() }
             } else {
@@ -520,6 +533,7 @@ final class MiddleClickService: ObservableObject {
         case .leftMouseDown, .rightMouseDown:
             stateLock.lock()
             if tapStartUptime != nil { tapSawButton = true }
+            radialSwipe.pointerPressed()
             stateLock.unlock()
             tapStateLock.lock()
             guard middleClickOn else {
@@ -660,7 +674,7 @@ private func middleClickContactCallback(_ device: UnsafeMutableRawPointer?,
                                         _ count: Int32,
                                         _ timestamp: Double,
                                         _ frame: Int32) -> Int32 {
-    MiddleClickService.shared.contactFrame(fingerCount: Int(count), touches: touches)
+    MiddleClickService.shared.contactFrame(device: UInt(bitPattern: device), fingerCount: Int(count), touches: touches)
     return 0
 }
 

@@ -454,6 +454,10 @@ extension RadialMenuItem {
             return URL(string: normalized)?.host ?? payload
         case .shortcut:
             return GlobalShortcut(storageValue: payload)?.displayString ?? text.kindShortcut
+        case .appleScript:
+            return "AppleScript"
+        case .delay:
+            return "Delay"
         case .tool:
             guard let tool else { return text.kindTool }
             return tool.feature.hubTitle(L10n.shared.s, hub: FeatureStrings.hub(L10n.shared.language))

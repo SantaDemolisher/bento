@@ -603,6 +603,12 @@ if (( TEST )); then
         Sources/Vorssaint/Services/CleaningMode/CleaningMouseReleaseGate.swift
         Sources/Vorssaint/Services/Display/ExtraBrightnessSupport.swift
         Sources/Vorssaint/Services/Display/BrightnessSupport.swift
+        Sources/Vorssaint/Services/Display/DisplayModeSupport.swift
+        Sources/Vorssaint/Services/Home/HomeRoutine.swift
+        Sources/Vorssaint/Services/Home/HueBridge.swift
+        Sources/Vorssaint/Services/Home/HomeDockLight.swift
+        Sources/Vorssaint/Services/Home/HomeMouseLight.swift
+        Sources/Vorssaint/Services/AutoClicker/AutoClickerConfiguration.swift
         Sources/Vorssaint/Services/Display/MonitorVolumeKeySettings.swift
         Sources/Vorssaint/Services/Display/LidDimmingSupport.swift
         Sources/Vorssaint/Services/Cleaner/CleanerSupport.swift
