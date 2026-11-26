@@ -169,6 +169,8 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
 
     private var lastFailure: Date?
     private var inFlight: URLSessionDataTask?
+    /// Bumped per request, so a superseded answer never lands.
+    private var requestGeneration = 0
     private var locationManager: CLLocationManager?
     private var timer: Timer?
     private let session: URLSession = {
@@ -235,6 +237,8 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
             timer?.invalidate()
             timer = nil
             inFlight?.cancel()
+            inFlight = nil
+            requestGeneration += 1
             locationManager?.stopUpdatingLocation()
             locationManager = nil
         }
@@ -258,12 +262,20 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         let verdict = WeatherSupport.verdict(for: snapshot, location: location, fahrenheit: fahrenheit, now: now)
         guard force || verdict != .fresh else { return }
         guard force || WeatherSupport.mayRequest(lastFailure: lastFailure, now: now) else { return }
-        guard inFlight == nil, let url = WeatherSupport.forecastURL(for: location, fahrenheit: fahrenheit) else { return }
+        if let running = inFlight {
+            // A new city or unit forces a refresh; the old answer must not land.
+            guard force else { return }
+            inFlight = nil
+            running.cancel()
+        }
+        guard let url = WeatherSupport.forecastURL(for: location, fahrenheit: fahrenheit) else { return }
         status = .loading
         let fahrenheit = self.fahrenheit
+        requestGeneration += 1
+        let generation = requestGeneration
         let task = session.dataTask(with: url) { [weak self] data, response, error in
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.requestGeneration == generation else { return }
                 self.inFlight = nil
                 let ok = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
                 if let data, ok,

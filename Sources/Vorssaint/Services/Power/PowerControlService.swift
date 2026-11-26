@@ -350,6 +350,14 @@ final class PowerControlService: ObservableObject {
         }
     }
 
+    /// In-app uninstall: stop renewing the helper lease so the helper can be
+    /// unregistered. `sync()` takes control back if the removal fails.
+    func suspendForRemoval() {
+        timer?.invalidate()
+        timer = nil
+        stopControl()
+    }
+
     private func stopControl() {
         generation += 1
         helper.disconnect()

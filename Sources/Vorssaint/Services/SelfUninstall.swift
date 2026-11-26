@@ -195,7 +195,16 @@ enum SelfUninstall {
     }
 
     private static func detachFanControl() -> Bool {
-        FanControlService.restoreAndUnregisterForRemoval()
+        // Bento's own charging loop renews a helper lease every few seconds,
+        // and the helper refuses to be unregistered while one is held.
+        onMain { PowerControlService.shared.suspendForRemoval() }
+        let detached = FanControlService.restoreAndUnregisterForRemoval()
+        if !detached { DispatchQueue.main.async { PowerControlService.shared.sync() } }
+        return detached
+    }
+
+    private static func onMain(_ work: () -> Void) {
+        if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
     }
 
     private static func detachLoginItem() {

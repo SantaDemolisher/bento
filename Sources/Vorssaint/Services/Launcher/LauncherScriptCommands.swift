@@ -25,14 +25,6 @@ enum LauncherScriptRunner {
             let pipe = Pipe()
             process.standardOutput = pipe
             process.standardError = pipe
-            var output = Data()
-            let lock = NSLock()
-            pipe.fileHandleForReading.readabilityHandler = { handle in
-                let chunk = handle.availableData
-                lock.lock()
-                if output.count < 512 * 1024 { output.append(chunk) }
-                lock.unlock()
-            }
             do {
                 try process.run()
             } catch {
@@ -41,15 +33,29 @@ enum LauncherScriptRunner {
             }
             let killer = DispatchWorkItem { if process.isRunning { process.terminate() } }
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)
+            // One reader on this thread, so nothing is lost or reordered. After
+            // the script exits, keep reading until the pipe has been quiet for a
+            // moment: a background child may hold it open and EOF never comes.
+            let fd = pipe.fileHandleForReading.fileDescriptor
+            let giveUp = Date().addingTimeInterval(timeout + 1)
+            var output = Data()
+            var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+            while Date() < giveUp {
+                var poller = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+                let ready = poll(&poller, 1, 100)
+                if ready > 0 {
+                    let count = read(fd, &buffer, buffer.count)
+                    if count <= 0 { break }
+                    if output.count < 512 * 1024 { output.append(contentsOf: buffer[0..<count]) }
+                } else if ready == 0, !process.isRunning {
+                    break
+                } else if ready < 0, errno != EINTR {
+                    break
+                }
+            }
             process.waitUntilExit()
             killer.cancel()
-            // A background child can keep the pipe open after the script
-            // exits, so take what arrives in a moment instead of waiting for EOF.
-            Thread.sleep(forTimeInterval: 0.15)
-            pipe.fileHandleForReading.readabilityHandler = nil
-            lock.lock()
             let text = String(decoding: output, as: UTF8.self)
-            lock.unlock()
             DispatchQueue.main.async { completion(text, process.terminationStatus) }
         }
     }
@@ -63,7 +69,7 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
     private(set) var searchableEntries: [CommandBarEntry] = []
     private var commands: [LauncherScriptCommand] = []
     private var inlineOutput: [String: (text: String, at: Date)] = [:]
-    private var signature = ""
+    private var inlineRefreshTimer: Timer?
     private var scanning = false
 
     static func folders() -> [String] {
@@ -75,33 +81,45 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
 
     func launcherWillOpen() {
         let folders = Self.folders()
-        // Adding or removing a script changes its folder's modification date.
-        let signature = folders.map { folder in
-            let modified = (try? FileManager.default.attributesOfItem(atPath: folder)[.modificationDate] as? Date)
-                .map { String($0.timeIntervalSinceReferenceDate) } ?? ""
-            return folder + "@" + modified
-        }.joined(separator: "\n")
         guard !folders.isEmpty else {
             commands = []
             searchableEntries = []
             return
         }
-        if signature != self.signature || commands.isEmpty, !scanning {
-            self.signature = signature
-            scanning = true
-            DispatchQueue.global(qos: .utility).async { [weak self] in
-                let found = Self.scan(folders)
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    self.scanning = false
-                    self.commands = found
-                    self.rebuild()
-                    self.refreshInline()
-                }
+        // Rescan on every open, off the main thread: a script edited in place
+        // (a new needsConfirmation, a changed mode) must never run on stale
+        // metadata, and a slow volume must never stall the bar. The previous
+        // rows show until the scan lands; inline commands run only after it.
+        startInlineRefreshTimer()
+        guard !scanning else { return }
+        scanning = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let found = Self.scan(folders)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.scanning = false
+                self.commands = found
+                self.rebuild()
+                self.refreshInline()
             }
-        } else {
-            refreshInline()
         }
+    }
+
+    func launcherDidClose() {
+        inlineRefreshTimer?.invalidate()
+        inlineRefreshTimer = nil
+    }
+
+    /// Inline commands keep their own refresh interval while the bar stays open.
+    private func startInlineRefreshTimer() {
+        guard inlineRefreshTimer == nil else { return }
+        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
+            guard let self, !self.scanning else { return }
+            self.refreshInline()
+        }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        inlineRefreshTimer = timer
     }
 
     static func scan(_ folders: [String]) -> [LauncherScriptCommand] {
