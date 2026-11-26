@@ -1523,7 +1523,10 @@ final class CommandBarService: ObservableObject {
     private func clearIndex() {
         entriesByID = [:]
         normalizedByID = [:]
-        preparedByID = [:]
+        // Bento: launcher — prepared texts outlive the panel (each is checked
+        // against its row's folded text and pruned to the rows of the next
+        // index), except what was selected, which belongs to one moment.
+        preparedByID = preparedByID.filter { !$0.key.hasPrefix("selection.") }
         entriesByStableKey = [:]
         // Nothing folded outlives the panel.
         foldedSections = [:]

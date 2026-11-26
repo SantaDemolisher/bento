@@ -192,3 +192,21 @@ Offscreen renders of every launcher state (also while the screen is locked):
   match literally: no typo rescue across thousands of URLs, which is both
   faster and less noisy. History joins only from three letters.
 - Providers read on background queues and never block the keystroke path.
+
+### Measured (2026-11-26, Developer build at -O, M-series Mac under heavy load)
+
+Six other builds were running in parallel (load average 30-60), so these are
+pessimistic. 3,448 rows in the pool (apps, actions, Settings, history,
+bookmarks, recent documents).
+
+| What | Median | p95 | Max |
+| --- | --- | --- | --- |
+| Shortcut → panel ordered | 13.6 ms | 16.2 ms | 16.2 ms |
+| Shortcut → first frame (field on screen) | 16.0 ms | 19.2 ms | 19.2 ms |
+| Shortcut → Home rows drawn | 125 ms | 132 ms | 132 ms |
+| Keystroke → ranked (main thread) | 7.3 ms | 10.6 ms | 13.7 ms |
+| Keystroke → frame showing the results | 19.8 ms | 46 ms | 88 ms |
+
+Ranking alone, 8,000 rows, CPU time at -O: 3-11 ms per query (the
+pre-launcher scorer: 12-21 ms on the same pool).
+
