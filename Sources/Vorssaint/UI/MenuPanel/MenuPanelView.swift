@@ -495,10 +495,14 @@ struct MenuPanelView: View {
         .animation(.easeOut(duration: 0.15), value: isActive)
         .buttonStyle(.plain)
         .focused($focusedSection, equals: id)
-        .foregroundStyle(isActive ? (notchSize != nil ? Color.white : Color.accentColor) : Color.primary.opacity(0.78))
+        // Bento: final — the active tab wears its own area's colour.
+        .foregroundStyle(isActive
+                         ? (notchSize != nil ? Color.white
+                            : PanelVibrance.headerTint(id, colorScheme: colorScheme, island: false))
+                         : Color.primary.opacity(0.78))
         .background(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(isActive ? navigationActiveFill : Color.clear)
+                .fill(isActive ? navigationActiveFill(id) : Color.clear)
         )
         .help(id.title(l10n.s))
         .accessibilityLabel(id.title(l10n.s))
@@ -518,9 +522,9 @@ struct MenuPanelView: View {
                           extraPins: MenuBarPinSupport.pins(forSection: id.rawValue))
     }
 
-    private var navigationActiveFill: Color {
+    private func navigationActiveFill(_ id: PanelSectionID) -> Color {
         if notchSize != nil { return .black }
-        return colorScheme == .light ? Color.accentColor.opacity(0.13) : Color.accentColor.opacity(0.20)
+        return colorScheme == .light ? id.accent.opacity(0.15) : id.accent.opacity(0.22)
     }
 
     private func metricNavigationHeader(_ kind: MetricDetailKind) -> some View {
