@@ -133,6 +133,12 @@ struct CommandBarCandidate {
     /// leads ordinary textual matches.
     let priority: Int
     let boost: Int
+    /// Bento: launcher — deep sources (history, bookmarks, contacts) only
+    /// count literal matches: a typo-rescue across thousands of URLs is noise.
+    var requiresLiteralMatch = false
+    /// Bento: launcher — the row's text split once per opening, with its
+    /// character mask; nil means it is prepared on the spot.
+    var prepared: CommandBarPreparedText?
 
     init(index: Int,
          title: String,
@@ -156,6 +162,35 @@ struct CommandBarCandidate {
         self.normalizedKeywords = normalizedKeywords
         self.priority = priority
         self.boost = boost
+    }
+}
+
+/// Bento: launcher — a row's folded text, joined and split once. The
+/// ranking reads these on every keystroke; building them there was most of
+/// a keystroke's cost on a pool of thousands.
+final class CommandBarPreparedText {
+    let title: String
+    let keywords: String
+    let haystack: String
+    let words: [Substring]
+    let isASCII: Bool
+    let titleWords: Int
+    let mask: UInt64
+    /// The row's kind, worked out once instead of on every keystroke.
+    var source: CommandBarSource?
+
+    init(title: String, keywords: String) {
+        self.title = title
+        self.keywords = keywords
+        haystack = keywords.isEmpty ? title : title + " " + keywords
+        words = haystack.split(separator: " ")
+        isASCII = haystack.utf8.allSatisfy { $0 < 0x80 }
+        titleWords = title.isEmpty ? 0 : title.utf8.reduce(1) { $1 == 0x20 ? $0 + 1 : $0 }
+        mask = LauncherFuzzy.characterMask(haystack)
+    }
+
+    func matches(title: String, keywords: String) -> Bool {
+        self.title == title && self.keywords == keywords
     }
 }
 
@@ -301,7 +336,8 @@ enum CommandBarSearch {
         score(normalizedTitle: normalizedTitle,
               normalizedKeywords: normalizedKeywords,
               normalizedQuery: normalizedQuery,
-              tokens: QueryToken.tokens(of: normalizedQuery))
+              tokens: QueryToken.tokens(of: normalizedQuery),
+              literalOnly: false)
     }
 
     /// A query token, measured once per keystroke rather than once per row:
@@ -330,24 +366,31 @@ enum CommandBarSearch {
     private static func score(normalizedTitle: String,
                               normalizedKeywords: String,
                               normalizedQuery: String,
-                              tokens: [QueryToken]) -> Int? {
+                              tokens: [QueryToken],
+                              literalOnly: Bool,
+                              prepared: CommandBarPreparedText? = nil) -> Int? {
         guard !normalizedQuery.isEmpty else { return nil }
-        let haystack = normalizedKeywords.isEmpty
-            ? normalizedTitle
-            : normalizedTitle + " " + normalizedKeywords
-        let words = haystack.split(separator: " ")
+        // Bento: launcher — a prepared row skips the copy and the split, which
+        // were most of what a keystroke cost.
+        let text = prepared ?? CommandBarPreparedText(title: normalizedTitle, keywords: normalizedKeywords)
+        let haystack = text.haystack
+        let words = text.words
         // In ASCII one byte is one character, so the token passes below can
         // compare bytes and skip grapheme breaking. Most rows are ASCII and
         // most of them match nothing, which is exactly the row that runs
         // every pass.
-        let haystackIsASCII = haystack.utf8.allSatisfy { $0 < 0x80 }
+        let haystackIsASCII = text.isASCII
+        // Bento: launcher — initials and word starts are read on the title only.
+        let titleWords = text.titleWords
 
         var score = 0
         for token in tokens {
             guard let tokenScore = bestTokenScore(token, in: words, haystack: haystack,
-                                                  ascii: haystackIsASCII && token.isASCII) else {
+                                                  ascii: haystackIsASCII && token.isASCII,
+                                                  titleWords: titleWords, literalOnly: literalOnly) else {
                 return nil
             }
+            if literalOnly, tokenScore < 44 { return nil }
             score += tokenScore
         }
 
@@ -355,6 +398,9 @@ enum CommandBarSearch {
             score += 1200
         } else if normalizedTitle.hasPrefix(normalizedQuery) {
             score += 900
+        } else if LauncherFuzzy.isInitials(normalizedQuery, of: normalizedTitle) {
+            // Bento: launcher — initials of the whole title.
+            score += 850
         } else if normalizedTitle.contains(normalizedQuery) {
             score += 700
         } else if !normalizedKeywords.isEmpty, normalizedKeywords.contains(normalizedQuery) {
@@ -369,12 +415,25 @@ enum CommandBarSearch {
     static func rankedIndexes(candidates: [CommandBarCandidate], matching query: String) -> [Int] {
         let normalizedQuery = normalized(query)
         let tokens = QueryToken.tokens(of: normalizedQuery)
+        // Bento: launcher — a row missing a letter of a token cannot match it;
+        // a long token may lose one letter to a typo.
+        let tokenMasks = tokens.map { token in
+            (mask: LauncherFuzzy.characterMask(token.text),
+             allowance: token.isFuzzy && token.count >= 4 ? 1 : 0)
+        }
         let scored: [(index: Int, priority: Int, tier: Int, score: Int, position: Int)] = candidates.enumerated()
             .compactMap { position, candidate in
+                if let rowMask = candidate.prepared?.mask {
+                    for token in tokenMasks where (token.mask & ~rowMask).nonzeroBitCount > token.allowance {
+                        return nil
+                    }
+                }
                 guard let base = score(normalizedTitle: candidate.normalizedTitle,
                                        normalizedKeywords: candidate.normalizedKeywords,
                                        normalizedQuery: normalizedQuery,
-                                       tokens: tokens) else { return nil }
+                                       tokens: tokens,
+                                       literalOnly: candidate.requiresLiteralMatch,
+                                       prepared: candidate.prepared) else { return nil }
                 let tier = matchTier(title: candidate.normalizedTitle,
                                      keywords: candidate.normalizedKeywords,
                                      query: normalizedQuery)
@@ -442,13 +501,16 @@ enum CommandBarSearch {
     private static func matchTier(title: String, keywords: String, query: String) -> Int {
         if title == query { return 5 }
         if title.hasPrefix(query) { return 4 }
+        // Bento: launcher — the whole query is the title's initials ("gc").
+        if LauncherFuzzy.isInitials(query, of: title) { return 4 }
         if title.contains(query) { return 3 }
         if !keywords.isEmpty, keywords.contains(query) { return 2 }
         return 1
     }
 
     private static func bestTokenScore(_ token: QueryToken, in words: [Substring],
-                                       haystack: String, ascii: Bool) -> Int? {
+                                       haystack: String, ascii: Bool, titleWords: Int,
+                                       literalOnly: Bool = false) -> Int? {
         var best: Int?
         for word in words {
             if ascii {
@@ -462,9 +524,18 @@ enum CommandBarSearch {
         if best == nil, ascii ? asciiContains(haystack, token.utf8) : haystack.contains(token.text) {
             best = 44
         }
+        // Bento: launcher — initials and word starts. "vsc" is Visual Studio
+        // Code and "gchr" Google Chrome: the letters a hand types for a long
+        // name, each run starting a word in order. Initials from the first
+        // word read as deliberate as a prefix; looser runs sit just under it.
+        if best == nil, token.isFuzzy, token.count >= 2,
+           let chunks = LauncherFuzzy.wordStartChunks(token.text, in: words.prefix(titleWords)),
+           !literalOnly || chunks.isAcronymFromStart {
+            return chunks.isAcronymFromStart ? 100 : (chunks.isAcronym ? 70 : 60)
+        }
         // Fuzzy passes only rescue typing mistakes, so they need some length
         // to bite on; two letters matching half the catalog helps no one.
-        guard best == nil, token.isFuzzy, token.count >= 3 else { return best }
+        guard best == nil, token.isFuzzy, token.count >= 3, !literalOnly else { return best }
         // Each pass rules a word out by its length before reading it: in
         // ASCII the byte count is the character count, and it costs nothing.
         for word in words {
@@ -473,16 +544,21 @@ enum CommandBarSearch {
                 : isSubsequence(token.text, of: String(word))
             if matched { return 24 }
         }
+        // Bento: launcher — compared in place, without copying each word.
         for word in words {
             let matched = ascii
-                ? word.utf8.count == token.count && adjacentTransposition(token.utf8, Array(word.utf8))
+                ? word.utf8.count == token.count
+                    && (word.utf8.withContiguousStorageIfAvailable { adjacentTransposition(token.utf8, $0) }
+                        ?? adjacentTransposition(token.utf8, Array(word.utf8)))
                 : isAdjacentTransposition(token.text, String(word))
             if matched { return 16 }
         }
         guard token.count >= 4 else { return nil }
         for word in words {
             let matched = ascii
-                ? abs(word.utf8.count - token.count) <= 1 && oneEditApart(token.utf8, Array(word.utf8))
+                ? abs(word.utf8.count - token.count) <= 1
+                    && (word.utf8.withContiguousStorageIfAvailable { oneEditApart(token.utf8, $0) }
+                        ?? oneEditApart(token.utf8, Array(word.utf8)))
                 : withinOneEdit(token.text, String(word))
             if matched { return 16 }
         }
@@ -579,7 +655,8 @@ enum CommandBarSearch {
         adjacentTransposition(Array(first), Array(second))
     }
 
-    private static func adjacentTransposition<T: Equatable>(_ a: [T], _ b: [T]) -> Bool {
+    private static func adjacentTransposition<A: RandomAccessCollection, B: RandomAccessCollection>(_ a: A, _ b: B) -> Bool
+    where A.Element == B.Element, A.Element: Equatable, A.Index == Int, B.Index == Int {
         guard a.count == b.count else { return false }
         var firstMismatch: Int?
         var swapped = false
@@ -602,9 +679,10 @@ enum CommandBarSearch {
         oneEditApart(Array(first), Array(second))
     }
 
-    private static func oneEditApart<T: Equatable>(_ a: [T], _ b: [T]) -> Bool {
+    private static func oneEditApart<A: RandomAccessCollection, B: RandomAccessCollection>(_ a: A, _ b: B) -> Bool
+    where A.Element == B.Element, A.Element: Equatable, A.Index == Int, B.Index == Int {
         if abs(a.count - b.count) > 1 { return false }
-        if a == b { return true }
+        if a.elementsEqual(b) { return true }
         var i = 0, j = 0
         var edited = false
         while i < a.count, j < b.count {

@@ -320,6 +320,9 @@ struct CommandBarSettings: View {
                 Text(text.namedTitle)
             }
 
+            // Bento: launcher — AI, web search, script commands, browsers.
+            LauncherSettingsSections()
+
             Section {
                 if pinned.isEmpty {
                     Text(text.pinnedEmpty)
@@ -477,6 +480,10 @@ struct CommandBarSettings: View {
         case .links: return text.linksTitle
         case .files: return text.sourceFiles
         case .killProcess: return FeatureStrings.killProcess(l10n.language).pageTitle
+        // Bento: launcher
+        case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
+             .scriptCommands, .ai, .screenHistory:
+            return LauncherSources.title(source)
         }
     }
 

@@ -1101,6 +1101,14 @@ enum DefaultsKey {
     static let weatherUnit = "weatherUnit"                             // "auto" | "celsius" | "fahrenheit"
     static let weatherCache = "weatherCache"                           // Data: WeatherSnapshot JSON (machine state)
     static let panelShowToday = "panelShowToday"
+    // Bento: launcher
+    static let launcherAIProvider = "launcherAIProvider"         // LauncherAIProvider.rawValue
+    static let launcherOllamaModel = "launcherOllamaModel"       // "" = first installed model
+    static let launcherAnthropicModel = "launcherAnthropicModel" // claude-sonnet-5-5 by default
+    static let launcherScriptFolders = "launcherScriptFolders"   // newline list, tilde paths
+    static let launcherSearchEngine = "launcherSearchEngine"     // LauncherSearchEngine.rawValue
+    static let launcherRememberQuery = "launcherRememberQuery"   // reopen with the last search
+    static let launcherCurrencyRates = "launcherCurrencyRates"   // Data: cached ECB rates (machine-local cache)
 }
 
 /// Bump `currentFeatureSet` when first-run feature defaults need a quiet marker.
@@ -2191,6 +2199,13 @@ enum Defaults {
         DefaultsKey.weatherUsesCurrentLocation: false,
         DefaultsKey.weatherUnit: "auto",
         DefaultsKey.panelShowToday: true,
+        // Bento: launcher
+        DefaultsKey.launcherAIProvider: "ollama",
+        DefaultsKey.launcherOllamaModel: "",
+        DefaultsKey.launcherAnthropicModel: "claude-sonnet-5-5",
+        DefaultsKey.launcherScriptFolders: "",
+        DefaultsKey.launcherSearchEngine: "google",
+        DefaultsKey.launcherRememberQuery: false,
     ]
 
     static func register() {

@@ -54,6 +54,12 @@ if (( DEV )); then
     BUILD_VARIANT_FLAGS=(-D VORSSAINT_DEVELOPMENT)
     APP_OPTIMIZATION_FLAGS=(-Onone)
     BUILD_CONFIGURATION="debug"
+    # Bento: launcher — BENTO_DEV_OPTIMIZE=1 builds the Developer variant at
+    # -O, so latency can be measured as a release build would feel.
+    if [[ "${BENTO_DEV_OPTIMIZE:-}" == "1" ]]; then
+        APP_OPTIMIZATION_FLAGS=(-O)
+        BUILD_CONFIGURATION="debug, optimized"
+    fi
 else
     APP_NAME="Bento"
     EXECUTABLE="Bento"
@@ -646,6 +652,17 @@ if (( TEST )); then
         Sources/Vorssaint/Services/MenuBar/ClockCalendarSupport.swift
         Sources/Vorssaint/Services/MenuBar/QuickEventParser.swift
         Sources/Vorssaint/Services/MenuBar/WeatherSupport.swift
+        # Bento: launcher
+        Sources/Vorssaint/Core/LauncherStrings.swift
+        Sources/Vorssaint/Services/Launcher/LauncherFuzzy.swift
+        Sources/Vorssaint/Services/Launcher/LauncherMetrics.swift
+        Sources/Vorssaint/Services/Launcher/LauncherSupport.swift
+        Sources/Vorssaint/Services/Launcher/LauncherProvider.swift
+        Sources/Vorssaint/Services/Launcher/LauncherAnswerParsing.swift
+        Sources/Vorssaint/Services/Launcher/LauncherScriptCommandParser.swift
+        Sources/Vorssaint/Services/Launcher/LauncherAIWire.swift
+        Sources/Vorssaint/Services/Launcher/LauncherBrowserData.swift
+        Sources/Vorssaint/Services/Launcher/LauncherMarkdown.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )

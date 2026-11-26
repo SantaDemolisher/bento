@@ -42,6 +42,8 @@ struct CommandBarView: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var uninstaller = AppUninstaller.shared
     @ObservedObject private var homebrew = HomebrewManager.shared
+    // Bento: launcher
+    @ObservedObject private var navigator = LauncherNavigator.shared
     @Environment(\.colorScheme) private var colorScheme
     @FocusState private var searchFocused: Bool
 
@@ -180,6 +182,10 @@ struct CommandBarView: View {
             case .capturingShortcut(let entryID):
                 Divider()
                 shortcutCard(entryID: entryID)
+            // Bento: launcher
+            case .page:
+                Divider()
+                LauncherPageView()
             }
             // A footer under a bare field reads as a second row of chrome on
             // something meant to be one strip.
@@ -249,6 +255,19 @@ struct CommandBarView: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(Color.accentColor.opacity(0.14)))
+            }
+            // Bento: launcher — where the stack is: one chip per pushed page.
+            if case .page = service.mode {
+                ForEach(navigator.stack) { page in
+                    Text(page.title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(page.id == navigator.top?.id ? Color.accentColor : Color.secondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(page.id == navigator.top?.id
+                                                   ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.06)))
+                }
             }
             if case .argument(let entryID) = service.mode,
                let entry = service.entry(withID: entryID) {
@@ -421,6 +440,11 @@ struct CommandBarView: View {
             return String(format: text.argumentRangeFormat, range.lowerBound, range.upperBound)
         }
         if case .naming = service.mode { return text.aliasPlaceholder }
+        // Bento: launcher
+        if case .page = service.mode {
+            if case .form(let form)? = navigator.top?.content { return form.current?.placeholder ?? "" }
+            return navigator.top?.placeholder ?? ""
+        }
         return text.searchPlaceholder
     }
 
@@ -589,6 +613,12 @@ struct CommandBarView: View {
                             RoundedRectangle(cornerRadius: 5, style: .continuous)
                                 .fill(Color.accentColor.opacity(0.12))
                         )
+                } else if let accessory = entry.launcher?.accessory, entry.answerValue == nil {
+                    // Bento: launcher — which browser, how long ago.
+                    Text(accessory)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
                 } else if let value = entry.answerValue {
                     Text(value)
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
@@ -1187,7 +1217,47 @@ struct CommandBarView: View {
 
     // MARK: - Footer
 
+    /// Bento: launcher — on a page the footer names Esc, the actions and
+    /// what Return does there.
+    private var pageFooter: some View {
+        let launcher = FeatureStrings.launcher(l10n.language)
+        return HStack(spacing: 6) {
+            LauncherKeyCap("Esc")
+            Text(launcher.pageBack)
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+            Spacer()
+            if !navigator.pageActions.isEmpty {
+                Text(text.actionsHint)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                LauncherKeyCap("⌘K")
+            }
+            if let primary = navigator.primaryActionTitle {
+                Text(primary)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 6)
+                LauncherKeyCap("↵")
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    /// Bento: launcher — what Return does to the selected row, said in words.
+    private var primaryActionTitle: String? {
+        guard case .search = service.mode, let entry = service.selectedEntry else { return nil }
+        return LauncherPrimaryAction.title(for: entry)
+    }
+
     private var footer: some View {
+        Group {
+            if case .page = service.mode { pageFooter } else { searchFooter }
+        }
+    }
+
+    private var searchFooter: some View {
         HStack(spacing: 5) {
             Image(systemName: "keyboard")
                 .font(.system(size: 8.5))
@@ -1216,6 +1286,13 @@ struct CommandBarView: View {
                 Text(text.reuseHint)
                     .font(.system(size: 9))
                     .foregroundStyle(.tertiary)
+            }
+            if let primary = primaryActionTitle {
+                Text(primary)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .padding(.leading, 4)
             }
             Image(systemName: "return")
                 .font(.system(size: 8))
