@@ -69,6 +69,9 @@ struct SystemSnapshot {
     // Connected USB Devices
     var connectedDevices: [ConnectedUSBDevice] = []
 
+    // Bento: refine — Wi-Fi link for the menu bar glyph; nil when not pinned.
+    var wifi: WiFiSignalSupport.State?
+
     // History (oldest → newest) for the graphs
     var cpuHistory: [Double] = []          // 0...1
     var gpuHistory: [Double] = []          // 0...1
@@ -524,6 +527,7 @@ final class SystemMonitor: ObservableObject {
         var needFanSpeed = false
         var needFanSpeedMenuBar = false
         var needConnectedDevices = false
+        var needWiFi = false // Bento: refine
 
         var needSMC: Bool { needPower || needTemperature || needFanSpeed }
 
@@ -547,6 +551,7 @@ final class SystemMonitor: ObservableObject {
         var any: Bool {
             needCPU || needMemory || needNetwork || needDisk || needPower ||
                 needPeripheralBattery || needGPUUsage || needTemperature || needFanSpeed || needConnectedDevices
+                || needWiFi
         }
     }
 
@@ -629,6 +634,8 @@ final class SystemMonitor: ObservableObject {
             || (menuPanelNeeds.system && defaults.bool(forKey: DefaultsKey.monitorSysConnectedDevices))
             || menuPanelNeeds.connectedDevices
             || defaults.bool(forKey: DefaultsKey.menuBarConnectedDevices)
+        // Bento: refine — one CoreWLAN read per tick while the glyph is pinned.
+        plan.needWiFi = defaults.bool(forKey: DefaultsKey.menuBarWiFi)
 
         // The hub gates whole metric families: an unavailable metric never
         // samples, no matter what is pinned, shown or alerting.
@@ -664,6 +671,7 @@ final class SystemMonitor: ObservableObject {
             plan.needFanSpeedMenuBar = false
         }
         if !available(.connectedDevices) { plan.needConnectedDevices = false }
+        if !available(.wifiPanel) { plan.needWiFi = false } // Bento: refine
         return plan
     }
 
@@ -976,6 +984,7 @@ final class SystemMonitor: ObservableObject {
                 }
                 next.connectedDevices = self.lastConnectedDevices
             }
+            if plan.needWiFi { next.wifi = WiFiSignalReader.read() } // Bento: refine
 
             next.cpuHistory = plan.needCPU
                 ? self.cpuHistory.publishedValues(whileVisible: foregroundSampling) : []

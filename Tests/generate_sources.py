@@ -1995,6 +1995,7 @@ def main():
                     .replace("UserDefaults.standard", "ReviewDefaults.current!") for prefix in [
                         "    static func attributed(", "    private static func metricBlockAttachment(",
                         "    private static func metricBlockImage(", "    private static func batteryBlockAttachment(",
+                        "    private static func wifiAttachment(",
                         "    private static func batteryBlockImage(", "    private static func blockImageCost(",
                         "    private static func dynamicTextAttributes(", "    static func nsColor(for warning:",
                         "    static func nsColor(for pressure:", "    private static func temperatureCompact(",

@@ -160,6 +160,13 @@ struct MenuBarMetricsPreview: View {
                 .font(.system(size: 13.6, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 14.2, height: 14.2)
+        // Bento: refine
+        case let .wifiGlyph(state):
+            let symbol = WiFiSignalSupport.symbol(for: state)
+            Image(systemName: symbol.name, variableValue: symbol.value)
+                .font(.system(size: 13.2, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(height: 14.2)
         case let .metricBlock(label, value, minimumValue, style, pressure, warning):
             metricBlock(label: label,
                         value: value,

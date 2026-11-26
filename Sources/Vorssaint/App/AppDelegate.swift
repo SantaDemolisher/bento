@@ -179,6 +179,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         statusController.onMetricClick = { [weak self] metric, button in
             self?.captureStatusClick()
+            // Bento: refine — the Wi-Fi glyph opens the Wi-Fi tab, like Apple's item.
+            if metric == .wifi, PanelLayout.isVisibleInPanel(.wifi), let self {
+                MenuPanelFocus.shared.focus(.wifi)
+                if !self.popoverIsOpen { self.showPopover(anchor: button) }
+                return
+            }
             self?.showMetricPanel(for: metric, anchoredTo: button)
         }
         statusController.onClipboardPreviewClick = {

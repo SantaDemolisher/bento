@@ -6,6 +6,8 @@ import AppKit
 /// A live reading the user can pin next to the menu bar icon.
 enum MenuBarMetric: String, CaseIterable, Identifiable {
     case cpu, gpu, memory, cpuTemperature, gpuTemperature, batteryTemperature, network, diskUsage, diskActivity, battery, batteryTime, peripheralBattery, power, fanSpeed, connectedDevices
+    // Bento: refine
+    case wifi
 
     var id: String { rawValue }
 
@@ -26,6 +28,8 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
         case .power: return DefaultsKey.menuBarPower
         case .connectedDevices: return DefaultsKey.menuBarConnectedDevices
         case .fanSpeed: return DefaultsKey.menuBarFanSpeed
+        // Bento: refine
+        case .wifi: return DefaultsKey.menuBarWiFi
         }
     }
 
@@ -46,6 +50,8 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
         case .connectedDevices: return "cable.connector"
         case .power: return "powerplug.fill"
         case .fanSpeed: return "fanblades"
+        // Bento: refine
+        case .wifi: return "wifi"
         }
     }
 
@@ -66,6 +72,8 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
         case .connectedDevices: return FeatureStrings.connectedDevices(L10n.shared.language).title
         case .power: return strings.monitorShowPowerLabel
         case .fanSpeed: return FeatureStrings.fanControl(L10n.shared.language).menuBarTitle
+        // Bento: refine
+        case .wifi: return FeatureStrings.connectionPanels(L10n.shared.language).wifi
         }
     }
 
@@ -73,7 +81,7 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
         .cpu, .cpuTemperature,
         .gpu, .gpuTemperature,
         .memory,
-        .battery, .batteryTime, .batteryTemperature, .peripheralBattery,
+        .battery, .wifi, .batteryTime, .batteryTemperature, .peripheralBattery,
         .network, .diskUsage, .diskActivity, .connectedDevices, .power, .fanSpeed,
     ]
 
@@ -100,6 +108,8 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
         case .connectedDevices: return .connectedDevices
         case .battery, .batteryTime, .batteryTemperature, .peripheralBattery, .power: return .monitorPower
         case .fanSpeed: return .fanControl
+        // Bento: refine
+        case .wifi: return .wifiPanel
         }
     }
 
@@ -109,6 +119,9 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
             return PowerSampler.hasInternalBattery
         case .fanSpeed:
             return SystemMonitor.fanTelemetryAvailable
+        // Bento: refine
+        case .wifi:
+            return WiFiSignalReader.hasInterface
         default:
             return true
         }
@@ -204,6 +217,8 @@ enum MenuBarSegment {
     case diskActivityBlock(read: String, write: String, style: MenuBarBlockStyle)
     case batteryBlock(percent: Int, isCharging: Bool, externalConnected: Bool,
                       warning: BatteryWarning = .none, style: MenuBarBlockStyle)
+    // Bento: refine — Apple-style Wi-Fi arcs, filled by signal strength.
+    case wifiGlyph(WiFiSignalSupport.State)
     case dot(MemoryPressure)
     case separator
 }
@@ -588,6 +603,9 @@ enum MenuBarRenderer {
                                                 style: style,
                                                 pressure: nil)])
                 }
+            // Bento: refine
+            case .wifi:
+                if let state = snapshot.wifi { groups.append([.wifiGlyph(state)]) }
             case .fanSpeed:
                 if let value = FanControlPolicy.menuBarValue(for: snapshot.fanSpeeds) {
                     let minimumValue = Array(repeating: "20000", count: snapshot.fanSpeeds.count)
@@ -680,6 +698,9 @@ enum MenuBarRenderer {
         case (_, .fanSpeed):
             let count = max(1, SystemMonitor.fanTelemetryCount)
             return FanControlPolicy.menuBarWidthUnits(fanCount: count)
+        // Bento: refine
+        case (_, .wifi):
+            return 2       // one glyph
         }
     }
 
@@ -751,6 +772,8 @@ enum MenuBarRenderer {
                                                      externalConnected: externalConnected,
                                                      warning: warning,
                                                      style: style))
+            case let .wifiGlyph(state):
+                result.append(wifiAttachment(state))
             case let .dot(pressure):
                 result.append(NSAttributedString(string: "●", attributes: [.foregroundColor: nsColor(for: pressure)]))
             case .separator:
@@ -785,6 +808,28 @@ enum MenuBarRenderer {
         attachment.image = image
         let side: CGFloat = enlarged ? 14.2 : (stacked ? 9.2 : 11.4)
         attachment.bounds = NSRect(x: 0, y: enlarged ? -3.0 : (stacked ? -1.0 : -1.8), width: side, height: side)
+        return NSAttributedString(attachment: attachment)
+    }
+
+    /// Bento: refine — the Wi-Fi metric: the system's own arcs, the filled
+    /// part showing signal, a slashed or exclamation glyph when not joined.
+    private static func wifiAttachment(_ state: WiFiSignalSupport.State) -> NSAttributedString {
+        let symbol = WiFiSignalSupport.symbol(for: state)
+        let configuration = NSImage.SymbolConfiguration(pointSize: 13.2, weight: .semibold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [.labelColor]))
+        let base: NSImage?
+        if let value = symbol.value {
+            base = NSImage(systemSymbolName: symbol.name, variableValue: value, accessibilityDescription: "Wi-Fi")
+        } else {
+            base = NSImage(systemSymbolName: symbol.name, accessibilityDescription: "Wi-Fi")
+        }
+        guard let image = base?.withSymbolConfiguration(configuration) else { return NSAttributedString(string: "") }
+        image.isTemplate = false
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        let aspect = image.size.height > 0 ? image.size.width / image.size.height : 1.2
+        let height: CGFloat = 12.4
+        attachment.bounds = NSRect(x: 0, y: -2.2, width: (height * aspect).rounded(), height: height)
         return NSAttributedString(attachment: attachment)
     }
 

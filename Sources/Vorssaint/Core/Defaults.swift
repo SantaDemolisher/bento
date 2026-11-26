@@ -1112,6 +1112,10 @@ enum DefaultsKey {
     // Bento: polish
     /// The Set Up Bento checklist opened once by itself; never again after.
     static let setupChecklistOffered = "setupChecklistOffered"
+    // Bento: refine
+    static let panelShowOverview = "panelShowOverview"
+    /// Wi-Fi signal glyph pinned in Bento's status item.
+    static let menuBarWiFi = "menuBarWiFi"
 }
 
 /// Bump `currentFeatureSet` when first-run feature defaults need a quiet marker.
@@ -1320,9 +1324,13 @@ enum Defaults {
         "cpu", "cpuTemperature",
         "gpu", "gpuTemperature",
         "memory",
-        "battery", "batteryTime", "batteryTemperature", "peripheralBattery",
+        "battery", "wifi", "batteryTime", "batteryTemperature", "peripheralBattery",
         "network", "diskUsage", "diskActivity", "connectedDevices", "power", "fanSpeed",
     ]
+
+    /// Bento: refine — metrics added after people saved an order, and the
+    /// metric they join a saved order beside (instead of at the end).
+    static let menuBarMetricPlacement: [String: String] = ["wifi": "battery"]
     static let allowedMenuBarLabelStyles = ["compact", "classic"]
     static let allowedMenuBarMemoryStyles = ["dot", "percent", "both"]
     static let allowedMonitorMemoryMetrics = ["used", "app"]
@@ -2209,6 +2217,9 @@ enum Defaults {
         DefaultsKey.launcherScriptFolders: "",
         DefaultsKey.launcherSearchEngine: "google",
         DefaultsKey.launcherRememberQuery: false,
+        // Bento: refine
+        DefaultsKey.panelShowOverview: true,
+        DefaultsKey.menuBarWiFi: true,
     ]
 
     static func register() {
@@ -2819,7 +2830,11 @@ enum Defaults {
             }
         }
         for value in defaults where !seen.contains(value) {
-            result.append(value)
+            if let anchor = menuBarMetricPlacement[value], let index = result.firstIndex(of: anchor) {
+                result.insert(value, at: index + 1)
+            } else {
+                result.append(value)
+            }
         }
         return result
     }
