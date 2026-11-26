@@ -124,6 +124,10 @@ struct SettingsView: View {
         guard let selectedID else { return }
         sidebarPick = nil
         guard let item = sidebarItems.first(where: { $0.id == selectedID }) else { return }
+        // Bento: refine — while the list catches up with a route from the
+        // launcher or the panel it can report the row it showed before;
+        // routing that would send the window straight back.
+        guard !router.isSidebarEcho(of: item.destination) else { return }
         let feature: AppFeature?
         if case .feature(let selectedFeature) = selectedID {
             feature = selectedFeature
@@ -131,7 +135,7 @@ struct SettingsView: View {
             feature = nil
         }
         navigationFromSidebar = true
-        router.request(item.destination, sidebarFeature: feature)
+        router.requestFromSidebar(item.destination, sidebarFeature: feature)
     }
 
     var body: some View {

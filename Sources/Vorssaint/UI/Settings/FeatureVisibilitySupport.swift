@@ -203,8 +203,17 @@ final class SettingsRouter: ObservableObject {
                 history.append(HistoryEntry(destination: destination, sidebarFeature: nil))
                 historyIndex += 1
             }
+            // Bento: refine — a plain page assignment (launcher, panel,
+            // menu commands) is a route like `request`: an open window
+            // clears its search and reveals the page in the sidebar.
+            if !isRequesting { noteRoute() }
         }
     }
+    /// When the last route came from outside the sidebar (launcher, panel,
+    /// menu): the sidebar ignores selection echoes the list sends while it
+    /// catches up with such a route. `.distantPast` once the sidebar routes.
+    private(set) var lastExternalRouteAt = Date.distantPast
+    private var isRequesting = false
     @Published private(set) var destination = FeatureSettingsDestination(.general)
     @Published private(set) var sidebarFeature: AppFeature?
     @Published private(set) var requestID = UUID()
@@ -243,7 +252,9 @@ final class SettingsRouter: ObservableObject {
         notchCompanion = false
         let requestID = UUID()
         let samePage = page == destination.page
+        isRequesting = true
         page = destination.page
+        isRequesting = false
         self.destination = destination
         self.sidebarFeature = sidebarFeature?.settingsDestination == destination ? sidebarFeature : nil
         let entry = HistoryEntry(destination: destination, sidebarFeature: self.sidebarFeature)
@@ -265,6 +276,26 @@ final class SettingsRouter: ObservableObject {
             SettingsFeatureTargetRequest(id: requestID, feature: $0)
         }
         self.requestID = requestID
+        lastExternalRouteAt = Date()
+    }
+
+    private func noteRoute() {
+        requestID = UUID()
+        lastExternalRouteAt = Date()
+    }
+
+    /// Bento: refine — the sidebar routes its own picks through here, so a
+    /// later echo check knows the last route was the person's click.
+    func requestFromSidebar(_ destination: FeatureSettingsDestination, sidebarFeature: AppFeature?) {
+        request(destination, sidebarFeature: sidebarFeature)
+        lastExternalRouteAt = .distantPast
+    }
+
+    /// Whether a sidebar selection arriving now is the list echoing the row it
+    /// showed before an outside route, rather than a click: it names another
+    /// page than the one just routed to, within a moment of that route.
+    func isSidebarEcho(of destination: FeatureSettingsDestination, now: Date = Date()) -> Bool {
+        now.timeIntervalSince(lastExternalRouteAt) < 0.5 && destination.page != page
     }
 
     private static func anchorSelectsTool(on page: SettingsPage) -> Bool {
