@@ -1,0 +1,164 @@
+# The Bento launcher
+
+The launcher is the Command Bar (`Services/CommandBar/*`, `UI/CommandBar/*`)
+grown into a Raycast-class launcher. Its own additions live in
+`Services/Launcher/*` and `UI/Launcher/*`. This page is for anyone adding
+commands or sources to it.
+
+## Adding commands from another Bento feature
+
+Every Bento feature should be reachable from the launcher. There are two ways
+to put rows in it; both are supported and both end up in the same ranked list,
+the Actions category, pins, names (aliases) and per-row global shortcuts.
+
+### 1. Register a command builder (recommended)
+
+Call once at launch (for example from your service's `init` or your feature's
+`sync`):
+
+```swift
+LauncherCommands.register(id: "power") {
+    guard AppFeature.chargeLimit.isAvailable else { return [] }
+    let limit = ChargeLimitService.shared.limit
+    return [
+        CommandBarEntry(
+            id: "action.power.chargeLimit",          // stable, never reused
+            title: "Set Charge Limit",
+            subtitle: "Power",                       // where it lives
+            keywords: "battery aldente sailing",     // extra words it answers to
+            icon: .symbol("battery.75"),
+            isActive: limit < 100,                   // green dot
+            numericRange: 50...100,                  // "charge limit 80" passes 80
+            numericIsOptional: false,
+            run: { value in ChargeLimitService.shared.set(value ?? 80) }),
+    ]
+}
+```
+
+- The builder runs each time the bar opens, so titles and states are current.
+  Keep it fast and free of I/O.
+- Use an `action.<feature>.<verb>` id. Ids without a known source prefix are
+  Bento actions. Never reuse an id for a different command: pins, names,
+  shortcuts and learned ranking are stored by id.
+- `confirmationPrompt:` makes Return ask first; `trouble: .needsPermission` or
+  `.needsSetup(featureTitle:page:)` shows the orange hint and routes Return to
+  Settings.
+- `keepsBarOpen: true` for commands that push a page instead of closing.
+- Optionally set `entry.launcher = LauncherRowDetail(primaryActionTitle: "Start")`
+  to name what Return does in the footer, plus `url`, `filePath`,
+  `accessory` and `copyText` for ⌘K actions and the right-edge accessory.
+- `LauncherCommands.unregister(id:)` removes a builder.
+
+### 2. Append to `CommandBarCatalog` (original path)
+
+Existing Vorssaint features add rows inside `CommandBarCatalog.actionEntries`.
+That still works: append your block at the end of the list under a
+`// Bento: <ws>` comment. Prefer path 1 for new code, because it keeps the
+shared catalog file free of merge conflicts.
+
+## Adding a source (a provider)
+
+A provider supplies many rows from data it reads itself (bookmarks, contacts,
+script commands). Conform to `LauncherProvider` and register it in
+`LauncherBuiltins.registerAll()` (or from your feature at launch):
+
+```swift
+final class NotesProvider: LauncherProvider {
+    let source = CommandBarSource.notes                 // add a case + idPrefix
+    private(set) var searchableEntries: [CommandBarEntry] = []
+    var minimumQueryLength: Int { 2 }                   // optional
+
+    func launcherWillOpen() {                           // main thread
+        DispatchQueue.global(qos: .utility).async {
+            let rows = readNotes().map { note in
+                CommandBarEntry(id: "note.\(note.id)", title: note.title, subtitle: "Notes",
+                                icon: .symbol("note.text"), run: { _ in open(note) })
+            }
+            DispatchQueue.main.async {
+                self.searchableEntries = rows
+                LauncherRegistry.shared.providerDidChange()   // re-index, re-rank
+            }
+        }
+    }
+    func launcherDidClose() {}                          // optional
+}
+LauncherRegistry.shared.register(NotesProvider())
+```
+
+Rules that keep typing instant:
+
+- `searchableEntries` is read on the main thread on every keystroke. It must
+  come from memory. Do all reading in `launcherWillOpen()` off the main thread
+  and keep results between openings when they are durable.
+- Every row id must start with the source's `idPrefix`. The prefix decides the
+  Settings switch, the category chip, the per-kind cap in mixed results and the
+  ranking bias (`CommandBarPreferences.rankBias`).
+- A new `CommandBarSource` case also needs a title in `LauncherSources.title`,
+  a symbol, an id prefix, and decisions in `acceptsAlias`, `acceptsPin`,
+  `isHubOwned` and `rankBias`. Append cases at the end: raw values are stored.
+- Never prompt for a permission from `launcherWillOpen()`. Offer a row that
+  asks when run (see the tab and contacts providers).
+
+## Pages (navigation stack)
+
+A command can push a page with `LauncherNavigator.shared.push(_:)`; Esc pops.
+While a page is on top it owns the field and the keys.
+
+| Page | Model | Field | Return | ⌘K |
+| --- | --- | --- | --- | --- |
+| List | `LauncherListModel(rows:)` or `(primaryActionTitle:load:)` | filters / re-queries | runs the row | row actions |
+| Detail | `LauncherDetailModel(body:actions:)` | unused | first action | all actions |
+| Chat | `LauncherChatSession` | message | send (empty: paste answer) | paste, copy |
+| Form | `LauncherFormModel(fields:submit:)` | current field | next / submit | — |
+
+⌘↩ runs a page's second action, ⌘C copies when the field is empty.
+
+## What is built in
+
+- Root search over apps, Bento actions and switches, Settings pages, macOS
+  Settings panes, windows, menu commands of the front app, clipboard history,
+  snippets, saved links and scripts, files in chosen folders, emoji (`:`),
+  open browser tabs (Safari, Chrome, Arc, Edge, Vivaldi, Brave), bookmarks
+  (those plus Firefox and Zen), browser history (3+ letters), contacts,
+  calendar events (next 7 days), recent documents (Spotlight's last-used
+  dates), Raycast script commands, AI commands.
+- Ranking: exact > prefix > initials ("vsc", "gc") > substring > word-start
+  chunks ("gchr", "sysset") > in-word subsequence > one typo; then learned
+  choices per typed prefix (`CommandBarQueryHabits`), usage frecency, running
+  apps, source bias and pins. See `CommandBarSearch` and `LauncherFuzzy`.
+- Answers: maths, units, dates, colors (original), plus currency
+  (`100 usd to eur`, `€20`; ECB rates from frankfurter.app cached ≤ 12 h,
+  fetched only after a conversion is typed), time zones (`time in tokyo`,
+  `nyc time`) and definitions (`define serendipity`, macOS Dictionary).
+- Fallbacks under every typed list: Ask AI, web search (Google, DuckDuckGo,
+  Kagi, Bing, Perplexity), Search Screen History (screenpipe on
+  localhost:3030, offered only when it answers).
+- AI: Ask AI chat and quick commands (fix grammar, summarize, explain,
+  improve, shorten, translate) on the selection or the clipboard. Ollama on
+  127.0.0.1:11434 by default (model from `/api/tags`), or Anthropic's
+  Messages API with a key kept in the login Keychain
+  (`claude-sonnet-5-5`, `claude-opus-5-5`, `claude-haiku-5-5`). Nothing is
+  sent unless an AI command runs.
+- Raycast Script Commands: add folders in Settings › Command Bar › Launcher.
+  `@raycast.title`, `mode` (silent, compact, fullOutput, inline), `argument1…3`
+  (asked one at a time in a form), `packageName`, `icon`, `refreshTime`
+  (inline output refreshes while the bar is open), `needsConfirmation`,
+  `currentDirectoryPath`, `description`.
+- Built-in commands: Restart Finder, Restart Dock, My Schedule, timers
+  (5/10/25 min through the notch timer), plus everything the original catalog
+  had (lock, sleep, restart, shut down, log out, empty Trash, eject, dark
+  mode, hidden files, window layouts, kill process, uninstall…).
+
+## Measuring latency (Developer builds)
+
+`Tools/LauncherDev.swift` drives a Developer build over a distributed
+notification, so the launcher can be opened and typed into without its global
+shortcut (no Accessibility needed):
+
+```sh
+swift Tools/LauncherDev.swift launcher open "type:visual studio" wait:1 "metrics:/tmp/launcher.json"
+```
+
+`LauncherMetrics` records, in memory only: ranking time per keystroke,
+keystroke → committed frame, shortcut → panel ordered, and shortcut → first
+committed frame. `metrics:<path>` writes median, p95 and max as JSON.

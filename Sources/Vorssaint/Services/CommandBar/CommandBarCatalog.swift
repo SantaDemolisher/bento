@@ -80,6 +80,9 @@ struct CommandBarEntry: Identifiable {
     /// Selection must succeed before the bar replaces search with a review.
     let uninstallAppURL: URL?
     let run: (Int?) -> Void
+    /// Bento: launcher — what the row actions, the footer and the preview
+    /// know about a row beyond its title (a URL, a file, a primary verb).
+    var launcher: LauncherRowDetail?
 
     /// Whether this row can be shown where it lives. One rule, read by the
     /// combination and by the actions list alike.
@@ -99,7 +102,7 @@ struct CommandBarEntry: Identifiable {
     /// The same row with a different caption, for the browse list: under a
     /// heading that already says "Tools", every row repeating "Tools" is noise.
     func withSubtitle(_ subtitle: String) -> CommandBarEntry {
-        CommandBarEntry(id: id, stableKey: stableKey, title: title, englishTitle: englishTitle, subtitle: subtitle,
+        var copy = CommandBarEntry(id: id, stableKey: stableKey, title: title, englishTitle: englishTitle, subtitle: subtitle,
                         keywords: keywords, icon: icon, shortcut: shortcut,
                         menuShortcut: menuShortcut, isActive: isActive, trouble: trouble,
                         numericRange: numericRange, numericIsOptional: numericIsOptional,
@@ -108,6 +111,8 @@ struct CommandBarEntry: Identifiable {
                         matchTitle: matchTitle, keepsBarOpen: keepsBarOpen,
                         takesArgument: takesArgument, revealPath: revealPath,
                         uninstallAppURL: uninstallAppURL, run: run)
+        copy.launcher = launcher
+        return copy
     }
 
     /// System answers require a name, not a short prefix or a broad keyword.
@@ -210,6 +215,9 @@ enum CommandBarCatalog {
         entries.append(contentsOf: linkEntries(
             CommandBarLinks.decode(UserDefaults.standard.data(forKey: DefaultsKey.commandBarLinks)),
             bar: bar))
+        // Bento: launcher — commands other features registered through
+        // `LauncherCommands`, plus the launcher's own built-ins.
+        entries.append(contentsOf: LauncherCommands.entries())
         return entries
     }
 

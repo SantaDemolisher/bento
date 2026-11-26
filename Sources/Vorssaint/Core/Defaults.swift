@@ -1034,6 +1034,15 @@ enum DefaultsKey {
     /// Registered true: unavailable features vanish from every surface and
     /// hold no resources, without ever touching their own enable keys.
     static func featureAvailable(_ id: String) -> String { "featureAvailable.\(id)" }
+
+    // Bento: launcher
+    static let launcherAIProvider = "launcherAIProvider"         // LauncherAIProvider.rawValue
+    static let launcherOllamaModel = "launcherOllamaModel"       // "" = first installed model
+    static let launcherAnthropicModel = "launcherAnthropicModel" // claude-sonnet-5-5 by default
+    static let launcherScriptFolders = "launcherScriptFolders"   // newline list, tilde paths
+    static let launcherSearchEngine = "launcherSearchEngine"     // LauncherSearchEngine.rawValue
+    static let launcherRememberQuery = "launcherRememberQuery"   // reopen with the last search
+    static let launcherCurrencyRates = "launcherCurrencyRates"   // Data: cached ECB rates (machine-local cache)
 }
 
 /// Bump `currentFeatureSet` when first-run feature defaults need a quiet marker.
@@ -2070,6 +2079,13 @@ enum Defaults {
         DefaultsKey.windowLayoutShortcutBottomCenterSixth: WindowLayoutAction.clearedShortcutStorageValue,
         DefaultsKey.windowLayoutShortcutBottomRightSixth: WindowLayoutAction.clearedShortcutStorageValue,
         DefaultsKey.windowLayoutShortcutFullScreen: WindowLayoutAction.clearedShortcutStorageValue,
+        // Bento: launcher
+        DefaultsKey.launcherAIProvider: "ollama",
+        DefaultsKey.launcherOllamaModel: "",
+        DefaultsKey.launcherAnthropicModel: "claude-sonnet-5-5",
+        DefaultsKey.launcherScriptFolders: "",
+        DefaultsKey.launcherSearchEngine: "google",
+        DefaultsKey.launcherRememberQuery: false,
     ]
 
     static func register() {

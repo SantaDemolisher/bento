@@ -35,6 +35,9 @@ final class CommandBarService: ObservableObject {
         /// Waiting for the person to press the combination they want for one
         /// row. Every other key is theirs while this lasts.
         case capturingShortcut(entryID: String)
+        /// Bento: launcher — a pushed view (list, detail, chat or form) owns
+        /// the field and the keys; Esc pops it. See `LauncherNavigator`.
+        case page
 
         var isUninstallFlow: Bool {
             switch self {
@@ -69,6 +72,11 @@ final class CommandBarService: ObservableObject {
     @Published var query = "" {
         didSet {
             guard query != oldValue else { return }
+            // Bento: launcher — a pushed page reads the field itself.
+            if case .page = mode {
+                LauncherNavigator.shared.queryChanged(query)
+                return
+            }
             stopClipboardSearch()
             uninstallWarning = nil
             uninstallFinderRequestID = nil
@@ -182,6 +190,9 @@ final class CommandBarService: ObservableObject {
     private var windowsLoading = false
     private var windowsLoadedAt: Date?
     private var menuEntries: [CommandBarEntry] = [] { didSet { foldedSections[.menus] = nil } }
+    /// Bento: launcher — every registered provider's rows (tabs, bookmarks,
+    /// history, contacts, events, recent documents, script commands).
+    private var providerEntries: [CommandBarEntry] = [] { didSet { foldedSections[.providers] = nil } }
     private var emojiEntries: [CommandBarEntry] = [] {
         didSet {
             foldedSections[.emoji] = nil
@@ -265,6 +276,10 @@ final class CommandBarService: ObservableObject {
         hotkey.onPress = { [weak self] in self?.toggle() }
         scriptRunner.onResult = { [weak self] in self?.refreshResults() }
         fileSearch.onResult = { [weak self] in self?.refreshResults() }
+        // Bento: launcher
+        LauncherBuiltins.registerAll()
+        LauncherRegistry.shared.onChange = { [weak self] in self?.providersDidChange() }
+        LauncherDevHook.installIfDeveloperBuild()
     }
 
     // MARK: - Lifecycle
@@ -333,6 +348,7 @@ final class CommandBarService: ObservableObject {
 
     private func show(promptingFor stableKey: String?) {
         guard AppFeature.commandBar.isAvailable else { return }
+        let openStarted = LauncherMetrics.now()
         let panel = ensurePanel()
         // The window that shows the bar takes the keyboard before anything is
         // prepared, so keys typed right after the shortcut wait in this app
@@ -349,6 +365,11 @@ final class CommandBarService: ObservableObject {
         refreshResults()
         adoptASCIIInputSource()
         present(panel, reopening: reopening)
+        // Bento: launcher — open latency, to the panel and to its first frame.
+        if !reopening {
+            LauncherMetrics.shared.recordOpen(ordered: LauncherMetrics.now(), start: openStarted)
+            LauncherMetrics.afterNextCommit { LauncherMetrics.shared.recordOpenFrame(since: openStarted) }
+        }
         // Ordering the prepared panel is the keystroke path. Home is filled on
         // the next main-loop turn, when a close or newer opening can supersede it.
         DispatchQueue.main.async { [weak self] in
@@ -421,6 +442,8 @@ final class CommandBarService: ObservableObject {
         loadSelection(for: id)
         loadKillProcessEntries(for: id)
         loadUninstallSelectionEntries(for: id)
+        // Bento: launcher
+        LauncherRegistry.shared.launcherWillOpen()
     }
 
     /// Decides where the bar shows and gives that window the keyboard,
@@ -552,6 +575,9 @@ final class CommandBarService: ObservableObject {
 
     func hide() {
         stopClipboardSearch()
+        // Bento: launcher
+        LauncherNavigator.shared.reset()
+        LauncherRegistry.shared.launcherDidClose()
         micMuteChanges = nil
         // Cleared first, so the island closing under the bar does not close it again.
         let presented = presentation
@@ -964,6 +990,9 @@ final class CommandBarService: ObservableObject {
     private static let chipOrder: [CommandBarSource] = [
         .actions, .apps, .clipboard, .windows, .menus, .settingsPages, .macSettings,
         .snippets, .emoji, .folders, .links,
+        // Bento: launcher
+        .browserTabs, .bookmarks, .history, .recentDocuments, .contacts, .calendar,
+        .scriptCommands, .ai,
     ]
 
     /// Walks the chips with the arrow keys. Only while the field is empty:
@@ -1059,6 +1088,10 @@ final class CommandBarService: ObservableObject {
             return AppFeature.killProcess.isAvailable
         case .quitApps, .uninstallApps, .answers, .calculator, .selection, .files:
             return false
+        // Bento: launcher
+        case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
+             .scriptCommands, .ai, .screenHistory:
+            return LauncherRegistry.shared.provider(for: source)?.hasContent ?? false
         }
     }
 
@@ -1089,6 +1122,11 @@ final class CommandBarService: ObservableObject {
         case .killProcess: rows = killProcessEntries
         case .quitApps, .answers, .calculator, .selection, .files:
             rows = []
+        // Bento: launcher
+        case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
+             .scriptCommands, .ai, .screenHistory:
+            rows = Array((LauncherRegistry.shared.provider(for: source)?.searchableEntries ?? [])
+                .prefix(max(limit, 200)))
         }
         return rows.filter { !hidden.contains($0.stableKey) }
     }
@@ -1124,6 +1162,10 @@ final class CommandBarService: ObservableObject {
         case .files: return bar.sourceFiles
         case .links: return bar.linksTitle
         case .killProcess: return FeatureStrings.killProcess(L10n.shared.language).pageTitle
+        // Bento: launcher
+        case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
+             .scriptCommands, .ai, .screenHistory:
+            return LauncherSources.title(source)
         }
     }
 
@@ -1391,6 +1433,8 @@ final class CommandBarService: ObservableObject {
     /// the Mac holds first, what is borrowed after.
     private enum PoolSection: CaseIterable {
         case selection, killProcess, uninstallSelection, catalog, apps, uninstallApps, macSettings, windows, quit, menus, emoji
+        // Bento: launcher
+        case providers
     }
 
     private func entries(in section: PoolSection) -> [CommandBarEntry] {
@@ -1406,6 +1450,7 @@ final class CommandBarService: ObservableObject {
         case .quit: return quitEntries
         case .menus: return menuEntries
         case .emoji: return emojiEntries
+        case .providers: return providerEntries
         }
     }
 
@@ -1493,6 +1538,7 @@ final class CommandBarService: ObservableObject {
 
     private func refreshResults() {
         guard !isTearingDown else { return }
+        let rankingStarted = LauncherMetrics.now()
         if searchedClipboardHistory != nil,
            !isEnabled(.clipboard) || mode != .search || (activeCategory != nil && activeCategory != .clipboard) {
             stopClipboardSearch()
@@ -1560,12 +1606,17 @@ final class CommandBarService: ObservableObject {
                 // are keyed by position, and dropping a row under them would
                 // shift every heading below it.
                 rows = CommandBarService.uniqued(searchRows(for: trimmed))
+                let fallbackHeading = fallbackStart.flatMap { start -> [Int: String]? in
+                    guard start > 0, start < rows.count else { return nil }
+                    return [start: String(format: FeatureStrings.launcher(L10n.shared.language)
+                                            .fallbackHeadingFormat, CommandBarText.preview(trimmed, limit: 28))]
+                } ?? [:]
                 // A typed query is one ranked list, so it carries no headings
                 // of its own. Inside a category it carries exactly one, because
                 // a filtered search that looks unfiltered turns "nothing here"
                 // into a lie about the whole bar.
                 sectionTitles = activeCategory.map { [0: categoryHeading($0, count: rows.count)] }
-                    ?? [:]
+                    ?? fallbackHeading
                 isShowingSuggestions = false
             }
             // Typing always lands on the best match; a background load never
@@ -1577,6 +1628,10 @@ final class CommandBarService: ObservableObject {
             // list showed the flame on top and Return opened the browser.
             let queryChanged = trimmed != lastRankedQuery
             lastRankedQuery = trimmed
+            // Bento: launcher — what one keystroke costs on the main thread.
+            if queryChanged, !trimmed.isEmpty {
+                LauncherMetrics.shared.recordRanking(since: rankingStarted, poolSize: lastPoolSize)
+            }
             if queryChanged {
                 selectedIndex = 0
             } else if let keepID = selectedID,
@@ -1591,7 +1646,7 @@ final class CommandBarService: ObservableObject {
                                                       hasCategory: activeCategory != nil,
                                                       isPeeking: isPeekingHome))
         case .argument, .confirm, .uninstallReview, .uninstallHomebrewConfirm, .actions, .naming,
-             .capturingShortcut:
+             .capturingShortcut, .page:
             setCompactHome(false)
         }
         let awaiting = fileSearch.isAwaiting || scriptRunner.isAwaiting
@@ -1643,7 +1698,8 @@ final class CommandBarService: ObservableObject {
             rows.append(contentsOf: selectionEntries)
         }
 
-        let offerable = (catalog + appEntries + macSettingsEntries + windowEntries).filter {
+        // Bento: launcher — provider rows can be pinned and suggested too.
+        let offerable = (catalog + appEntries + macSettingsEntries + windowEntries + providerEntries).filter {
             !hidden.contains($0.stableKey) && allowed($0)
         }
         // On the empty bar there is no ranking to respect, so what the person
@@ -1725,6 +1781,10 @@ final class CommandBarService: ObservableObject {
         case .actions, .apps, .menus, .windows, .quitApps, .uninstallApps, .settingsPages,
              .macSettings, .clipboard, .emoji, .calculator, .selection, .files, .killProcess:
             return entry.subtitle.isEmpty ? bar.everythingTitle : entry.subtitle
+        // Bento: launcher
+        case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
+             .scriptCommands, .ai, .screenHistory:
+            return LauncherSources.title(CommandBarPreferences.source(ofRowID: entry.id))
         }
     }
 
@@ -1737,6 +1797,9 @@ final class CommandBarService: ObservableObject {
         ("app.", 5), ("window.", 4), ("quit.", 3), ("menu.", 5), ("emoji.", 6),
         ("settings.", 4), ("macsettings.", 4), ("clipboard.", 4), ("snippet.", 4),
         ("file.", 4),
+        // Bento: launcher
+        ("tab.", 4), ("bookmark.", 3), ("history.", 3), ("contact.", 3), ("event.", 3),
+        ("recent.", 3), ("rscript.", 4), ("ai.", 3), ("recall.", 2),
         // Every switch answers to the same verb, so searching that verb would
         // otherwise fill the list with twenty rows that all read alike.
         ("toggle.", 5),
@@ -1795,6 +1858,7 @@ final class CommandBarService: ObservableObject {
     }
 
     private func searchRows(for trimmed: String) -> [CommandBarEntry] {
+        fallbackStart = nil
         let bar = FeatureStrings.commandBar(L10n.shared.language)
         // Inside a category, typing filters that category and nothing else:
         // no answer row, no caps per kind, just the ranking over one list.
@@ -1965,6 +2029,11 @@ final class CommandBarService: ObservableObject {
         }
         pool.append(contentsOf: clipboard)
         pool.append(contentsOf: fileRows)
+        // Bento: launcher — tabs, bookmarks, history, contacts, events,
+        // recent documents and script commands, all from memory.
+        pool.append(contentsOf: LauncherRegistry.shared.searchEntries(
+            queryLength: effectiveQuery.count, isEnabled: { [unowned self] in self.isEnabled($0) }))
+        lastPoolSize = pool.count
 
         // The kind of each surviving row, worked out once: the ranking below
         // needs the same answer and working it out twice would double a walk
@@ -2041,6 +2110,10 @@ final class CommandBarService: ObservableObject {
         var counts: [String: Int] = [:]
         var result: [CommandBarEntry] = []
         if let answer, colorPreview == nil { result.append(answer) }
+        // Bento: launcher — currency, time zones and definitions answer like a sum.
+        if isEnabled(.calculator), answer == nil {
+            result.append(contentsOf: LauncherAnswers.entries(for: trimmed))
+        }
         if let openURL { result.append(openURL) }
         if let scriptAnswer { result.append(scriptAnswer) }
         for index in ranked {
@@ -2061,7 +2134,31 @@ final class CommandBarService: ObservableObject {
                 rowTitles: result.map(\.title), query: trimmed))
             if result.count > 12 { result.removeLast() }
         }
+        // Bento: launcher — what to do with the words when nothing else
+        // answered them well: ask AI, search the web, search screen history.
+        let fallbacks = LauncherFallbacks.entries(for: trimmed, isEnabled: { [unowned self] in self.isEnabled($0) })
+        if !fallbacks.isEmpty {
+            fallbackStart = result.count
+            result.append(contentsOf: fallbacks)
+        } else {
+            fallbackStart = nil
+        }
         return result
+    }
+
+    /// Bento: launcher — where the fallback rows begin in a typed list, for
+    /// the heading above them.
+    private var fallbackStart: Int?
+    /// Bento: launcher — rows the last ranking pass considered.
+    private var lastPoolSize = 0
+
+    /// Bento: launcher — a provider's rows landed: index them and re-rank
+    /// without moving the selection.
+    private func providersDidChange() {
+        providerEntries = LauncherRegistry.shared.allEntries
+        guard isVisible else { return }
+        indexEntries()
+        refreshResults()
     }
 
     // MARK: - Selection
@@ -2220,6 +2317,8 @@ final class CommandBarService: ObservableObject {
             }
         }
         actions.append(contentsOf: skinToneActions(for: entry))
+        // Bento: launcher — copy a URL, open a tab in another browser, Quick Look…
+        actions.append(contentsOf: LauncherRowActions.actions(for: entry))
         if CommandBarPreferences.acceptsPin(rowID: entry.id) {
             actions.append(RowAction(id: "pin",
                                      title: isPinned(entry) ? bar.actionUnpin : bar.actionPin,
@@ -2700,6 +2799,9 @@ final class CommandBarService: ObservableObject {
 
     func runSelected() {
         switch mode {
+        case .page:
+            LauncherNavigator.shared.activate()
+            return
         case .actions:
             runSelectedAction()
             return
@@ -2804,6 +2906,8 @@ final class CommandBarService: ObservableObject {
     /// plain search it closes the bar.
     func stepBack() {
         switch mode {
+        case .page:
+            LauncherNavigator.shared.pop()
         case .actions:
             leaveActions()
         case .naming(let entryID):
@@ -2920,6 +3024,40 @@ final class CommandBarService: ObservableObject {
         NotchService.shared.reactMascot(.celebrate, after: 0.3)
         entry.run(value)
     }
+
+    // MARK: - Bento: launcher pages
+
+    /// A page was pushed: the field and the keys are its own now.
+    func enterPageMode() {
+        if case .actions = mode { leaveActions() }
+        mode = .page
+        aliasWarning = nil
+    }
+
+    /// The last page popped: the search comes back exactly as it was.
+    func leavePageMode(restoring savedQuery: String) {
+        mode = .search
+        lastRankedQuery = nil
+        query = savedQuery
+        refreshResults()
+    }
+
+    /// Return on a page's row. Rows that keep the bar open (a pushed page
+    /// leading to another) run in place; everything else runs as it would from
+    /// the search, after the bar goes.
+    func runFromPage(_ entry: CommandBarEntry) {
+        if entry.keepsBarOpen {
+            entry.run(nil)
+            return
+        }
+        if entry.countsUsage, entriesByID[entry.id] != nil { recordUsage(of: entry) }
+        farewell = .happy
+        hide()
+        entry.run(nil)
+    }
+
+    /// Text the person selected when the bar opened, for AI commands.
+    var selectedTextForCommands: String { selectedText }
 
     // MARK: - Clipboard paste
 
@@ -3531,6 +3669,15 @@ final class CommandBarService: ObservableObject {
             // make the field unusable in five of the languages the app
             // speaks, so composition always wins.
             if self.fieldIsComposing(in: panel) { return event }
+
+            // Bento: launcher — a pushed page owns the keys it understands.
+            if case .page = self.mode {
+                if LauncherNavigator.shared.handleKey(event) { return nil }
+                if event.modifierFlags.contains(.command),
+                   let key = event.charactersIgnoringModifiers?.lowercased(),
+                   ["q", "w", "m", "h"].contains(key) { return nil }
+                return event
+            }
 
             // Listening for a combination: every key belongs to the person,
             // except the two that mean "never mind" and "take it off". The

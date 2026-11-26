@@ -33,6 +33,16 @@ enum CommandBarSource: String, CaseIterable, Identifiable {
     /// is the one source that has to go and look.
     case files
     case killProcess
+    // Bento: launcher
+    case browserTabs
+    case bookmarks
+    case history
+    case contacts
+    case calendar
+    case recentDocuments
+    case scriptCommands
+    case ai
+    case screenHistory
 
     var id: String { rawValue }
 
@@ -60,6 +70,16 @@ enum CommandBarSource: String, CaseIterable, Identifiable {
         case .links: return "bookmark"
         case .files: return "doc.text.magnifyingglass"
         case .killProcess: return "xmark.octagon"
+        // Bento: launcher
+        case .browserTabs: return "square.on.square"
+        case .bookmarks: return "book"
+        case .history: return "clock.arrow.circlepath"
+        case .contacts: return "person.crop.circle"
+        case .calendar: return "calendar"
+        case .recentDocuments: return "doc.badge.clock"
+        case .scriptCommands: return "chevron.left.forwardslash.chevron.right"
+        case .ai: return "sparkles"
+        case .screenHistory: return "rectangle.dashed.and.paperclip"
         }
     }
 
@@ -84,6 +104,16 @@ enum CommandBarSource: String, CaseIterable, Identifiable {
         case .links: return "link."
         case .files: return "file."
         case .killProcess: return "kill."
+        // Bento: launcher
+        case .browserTabs: return "tab."
+        case .bookmarks: return "bookmark."
+        case .history: return "history."
+        case .contacts: return "contact."
+        case .calendar: return "event."
+        case .recentDocuments: return "recent."
+        case .scriptCommands: return "rscript."
+        case .ai: return "ai."
+        case .screenHistory: return "recall."
         }
     }
 }
@@ -189,6 +219,12 @@ enum CommandBarPreferences {
         case .actions, .windows, .quitApps, .uninstallApps, .macSettings, .snippets,
              .clipboard, .emoji, .folders, .answers, .calculator, .selection, .links, .killProcess:
             return 0
+        // Bento: launcher — an open tab is as good as an app; what was saved
+        // or visited once is a step behind what the Mac holds.
+        case .browserTabs, .scriptCommands, .ai: return 0
+        case .bookmarks, .contacts, .calendar: return -20
+        case .recentDocuments: return -40
+        case .history, .screenHistory: return -70
         }
     }
 
@@ -220,6 +256,9 @@ enum CommandBarPreferences {
         case .actions, .apps, .quitApps, .settingsPages, .macSettings, .snippets, .emoji,
              .folders, .answers, .calculator, .links:
             return true
+        // Bento: launcher — a tab, an event or a screen capture is a moment.
+        case .browserTabs, .calendar, .screenHistory: return false
+        case .bookmarks, .history, .contacts, .recentDocuments, .scriptCommands, .ai: return true
         }
     }
 
@@ -299,6 +338,9 @@ enum CommandBarPreferences {
         case .actions, .apps, .windows, .settingsPages, .macSettings, .snippets, .folders,
              .links, .answers, .calculator:
             return true
+        // Bento: launcher
+        case .browserTabs, .calendar, .screenHistory: return false
+        case .bookmarks, .history, .contacts, .recentDocuments, .scriptCommands, .ai: return true
         }
     }
 
@@ -356,6 +398,10 @@ enum CommandBarPreferences {
         case .actions, .settingsPages, .snippets: return true
         case .apps, .uninstallApps, .menus, .windows, .quitApps, .macSettings, .clipboard, .emoji,
              .folders, .answers, .calculator, .selection, .links, .files, .killProcess:
+            return false
+        // Bento: launcher
+        case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
+             .scriptCommands, .ai, .screenHistory:
             return false
         }
     }

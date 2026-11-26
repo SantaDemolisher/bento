@@ -355,6 +355,9 @@ enum CommandBarSearch {
             score += 1200
         } else if normalizedTitle.hasPrefix(normalizedQuery) {
             score += 900
+        } else if LauncherFuzzy.isInitials(normalizedQuery, of: normalizedTitle) {
+            // Bento: launcher — initials of the whole title.
+            score += 850
         } else if normalizedTitle.contains(normalizedQuery) {
             score += 700
         } else if !normalizedKeywords.isEmpty, normalizedKeywords.contains(normalizedQuery) {
@@ -442,6 +445,8 @@ enum CommandBarSearch {
     private static func matchTier(title: String, keywords: String, query: String) -> Int {
         if title == query { return 5 }
         if title.hasPrefix(query) { return 4 }
+        // Bento: launcher — the whole query is the title's initials ("gc").
+        if LauncherFuzzy.isInitials(query, of: title) { return 4 }
         if title.contains(query) { return 3 }
         if !keywords.isEmpty, keywords.contains(query) { return 2 }
         return 1
@@ -461,6 +466,14 @@ enum CommandBarSearch {
         }
         if best == nil, ascii ? asciiContains(haystack, token.utf8) : haystack.contains(token.text) {
             best = 44
+        }
+        // Bento: launcher — initials and word starts. "vsc" is Visual Studio
+        // Code and "gchr" Google Chrome: the letters a hand types for a long
+        // name, each run starting a word in order. Initials from the first
+        // word read as deliberate as a prefix; looser runs sit just under it.
+        if best == nil, token.isFuzzy, token.count >= 2,
+           let chunks = LauncherFuzzy.wordStartChunks(token.text, in: words) {
+            return chunks.isAcronymFromStart ? 100 : (chunks.isAcronym ? 70 : 60)
         }
         // Fuzzy passes only rescue typing mistakes, so they need some length
         // to bite on; two letters matching half the catalog helps no one.

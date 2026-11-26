@@ -477,6 +477,10 @@ struct CommandBarSettings: View {
         case .links: return text.linksTitle
         case .files: return text.sourceFiles
         case .killProcess: return FeatureStrings.killProcess(l10n.language).pageTitle
+        // Bento: launcher
+        case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
+             .scriptCommands, .ai, .screenHistory:
+            return LauncherSources.title(source)
         }
     }
 
