@@ -19,6 +19,24 @@ enum DefaultsKey {
     static let autoClickerConfiguration = "autoClickerConfiguration"
     static let autoClickerHotkey = "autoClickerHotkey"
     static let autoClickerShortcutEnabled = "autoClickerShortcutEnabled"
+    static let agentUsagePin = "agentUsage.pin"
+    static let agentUsageCheckStatus = "agentUsage.checkStatus"
+    static let panelShowAgentUsage = "panel.showAgentUsage"
+    static let fileToolsWatchAirDrop = "fileTools.watchAirDrop"
+    static let fileToolsOptimizeClipboard = "fileTools.optimizeClipboard"
+    static let fileToolsOptimizeScreenshots = "fileTools.optimizeScreenshots"
+    static let selectionActionsEnabled = "selectionActions.enabled"
+    static let selectionActionsHidden = "selectionActions.hiddenActions"
+    static let selectionActionsExcludedApps = "selectionActions.excludedApps"
+    static let selectionTranslationLanguage = "selectionActions.translationLanguage"
+    static let browserRoutingRules = "browserRouting.rules"
+    static let browserRoutingFallback = "browserRouting.fallback"
+    static let browserRoutingModifier = "browserRouting.modifier"
+    static let browserRoutingCleanLinks = "browserRouting.cleanLinks"
+    static let screenOCRTableMode = "screenOCR.tableMode"
+    static let panelShowFileTools = "panel.showFileTools"
+    static let panelShowRecall = "panel.showRecall"
+
     static let language = "appLanguage"                   // AppLanguage.rawValue
     static let appearance = "appAppearance"               // AppAppearance.rawValue
     static let liquidGlassEnabled = "liquidGlassEnabled"  // Liquid Glass in windows and panels on macOS 26+
@@ -1284,6 +1302,24 @@ enum Defaults {
     static let allowedMonitorAlertCooldowns = [2, 5, 15, 30, 60]
 
     static let registeredDefaults: [String: Any] = [
+        DefaultsKey.agentUsagePin: "off",
+        DefaultsKey.agentUsageCheckStatus: true,
+        DefaultsKey.panelShowAgentUsage: true,
+        DefaultsKey.fileToolsWatchAirDrop: false,
+        DefaultsKey.fileToolsOptimizeClipboard: false,
+        DefaultsKey.fileToolsOptimizeScreenshots: false,
+        DefaultsKey.selectionActionsEnabled: false,
+        DefaultsKey.selectionActionsHidden: "",
+        DefaultsKey.selectionActionsExcludedApps: "",
+        DefaultsKey.selectionTranslationLanguage: "en",
+        DefaultsKey.browserRoutingRules: "",
+        DefaultsKey.browserRoutingFallback: "",
+        DefaultsKey.browserRoutingModifier: "option",
+        DefaultsKey.browserRoutingCleanLinks: true,
+        DefaultsKey.screenOCRTableMode: false,
+        DefaultsKey.panelShowFileTools: true,
+        DefaultsKey.panelShowRecall: true,
+
         DefaultsKey.appearance: AppAppearance.fallback.rawValue,
         DefaultsKey.liquidGlassEnabled: false,
         DefaultsKey.notchLiquidGlassEnabled: false,

@@ -80,6 +80,7 @@ final class AgentUsageService: ObservableObject {
     private var online = true
     /// The AI page is on the island, which asks Claude Code more often.
     private var pageVisible = false
+    private var dashboardVisible = false
 
     // Confined to `queue`.
     private var readerSession = -1
@@ -123,7 +124,7 @@ final class AgentUsageService: ObservableObject {
 
     func syncWithPreferences() {
         CodexProfileLimitsService.shared.synchronize()
-        guard NotchAgentSupport.isEnabled() else { stop(); return }
+        guard NotchAgentSupport.monitorsUsage() else { stop(); return }
         let wanted = NotchAgentSupport.providers()
         let profile = ClaudeAccountProfile.selected()
         let showingPage = pageVisible
@@ -170,6 +171,15 @@ final class AgentUsageService: ObservableObject {
         }
     }
 
+    func pauseForNotch() {
+        if NotchAgentSupport.monitorsFromMenu() {
+            pageDidDisappear()
+            CodexProfileLimitsService.shared.pageDidDisappear()
+        } else {
+            pause()
+        }
+    }
+
     /// Reads what the agents wrote meanwhile, from where each log stopped.
     private func resume() {
         paused = false
@@ -190,7 +200,7 @@ final class AgentUsageService: ObservableObject {
         // A first read still going stops at its next chunk, so the wait
         // below is short.
         if running { cancellation.cancel() }
-        settleArchive(keeping: keeps && NotchAgentSupport.isEnabled())
+        settleArchive(keeping: keeps && NotchAgentSupport.monitorsUsage())
         guard running else { return }
         running = false
         cancelClaudeLimits()
@@ -266,6 +276,11 @@ final class AgentUsageService: ObservableObject {
 
     func pageDidDisappear() {
         pageVisible = false
+    }
+
+    func dashboardVisibilityChanged(_ visible: Bool) {
+        dashboardVisible = visible
+        if visible { pageDidAppear(preview: true) }
     }
 
     /// A deliberate retry after choosing or signing in to an account.
@@ -927,9 +942,10 @@ final class AgentUsageService: ObservableObject {
     /// nor while nothing shows or alerts on the limits. Main thread.
     private func claudeLimitsDue(at now: Date, pageShows: Bool) -> Bool {
         guard running, !paused, online, providers.contains(.claude), claudeAccountRequest == nil,
-              NotchAgentSupport.limitsInUse(pageShown: pageVisible || pageShows) else { return false }
+              (dashboardVisible || (NotchAgentSupport.isEnabled()
+                  && NotchAgentSupport.limitsInUse(pageShown: pageVisible || pageShows))) else { return false }
         return now.timeIntervalSince(claudeAccountAttempted) >= AgentClaudeServer.interval(
-            after: claudeAccountFailure, repeated: claudeAccountUnreachable, pageVisible: pageVisible)
+            after: claudeAccountFailure, repeated: claudeAccountUnreachable, pageVisible: pageVisible || dashboardVisible)
     }
 
     /// Main thread.

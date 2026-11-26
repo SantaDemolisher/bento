@@ -24,6 +24,20 @@ struct AgentCodexResetSummary: Equatable {
     var nextExpiry: Date? { resets.lazy.compactMap(\.expiresAt).min() }
 }
 
+struct AgentCodexCredits: Equatable {
+    let balance: String?
+    let unlimited: Bool
+    let hasCredits: Bool
+}
+
+struct AgentCodexAccountOverview: Equatable {
+    let limits: AgentLimits?
+    let plan: String?
+    let credits: AgentCodexCredits?
+    let resets: AgentCodexResetSummary?
+    let checkedAt: Date
+}
+
 /// Codex's own server, started for one short conversation at a time, answers
 /// for the account. It signs in with Codex's credentials, which Vorssaint
 /// never reads, and hears only the questions asked here.
@@ -100,16 +114,38 @@ enum AgentCodexServer {
     /// The account's resets and limits. An account without a plan has no
     /// resets, so its limits are not asked for either.
     static func check(_ executable: URL, environment: [String: String]) -> Result<AgentCodexResetSummary, Failure> {
+        checkAccount(executable, environment: environment).flatMap { reading in
+            reading.resets.map(Result.success) ?? .failure(.outdated)
+        }
+    }
+
+    static func checkAccount(_ executable: URL, environment: [String: String]) -> Result<AgentCodexAccountOverview, Failure> {
         guard let conversation = AgentCodexConversation(executable, environment: environment,
                                                         timeout: checkTimeout) else { return .failure(.unreachable) }
         defer { conversation.end() }
         return conversation.start()
-            .flatMap { _ in conversation.ask("account/read") }
-            .flatMap { account -> Result<Void, Failure> in
+            .flatMap { _ in conversation.ask("account/read", ["refreshToken": false]) }
+            .flatMap { account -> Result<AgentCodexAccountOverview, Failure> in
                 if let failure = signInFailure(account) { return .failure(failure) }
-                return .success(())
+                return conversation.ask("account/rateLimits/read").map { result in
+                    accountOverview(account, result: result, now: Date())
+                }
             }
-            .flatMap { _ in conversation.summary() }
+    }
+
+    static func accountOverview(_ account: [String: Any], result: [String: Any], now: Date) -> AgentCodexAccountOverview {
+        let main = mainBucket(result)
+        let accountPlan = (account["account"] as? [String: Any])?["planType"] as? String
+        let planType = accountPlan ?? main?["planType"] as? String
+        let plan = planType.flatMap { AgentPlans.codex(planType: $0)?.name }
+        let credits = (main?["credits"] as? [String: Any]).map { value in
+            let balance = value["balance"] as? String ?? (value["balance"] as? NSNumber)?.stringValue
+            return AgentCodexCredits(balance: balance, unlimited: value["unlimited"] as? Bool ?? false,
+                                     hasCredits: value["hasCredits"] as? Bool ?? false)
+        }
+        let resets = summary(result, now: now)
+        return AgentCodexAccountOverview(limits: resets?.limits ?? limits(result, observed: now), plan: plan,
+                                         credits: credits, resets: resets, checkedAt: now)
     }
 
     /// Uses one reset, the one `credit` names or else the account's next,
@@ -158,17 +194,21 @@ enum AgentCodexServer {
 
     /// The main allowance's windows, as a log names them.
     static func limits(_ result: [String: Any], observed: Date) -> AgentLimits? {
-        var snapshot = (result["rateLimitsByLimitId"] as? [String: Any])?["codex"] as? [String: Any]
-        if snapshot == nil, let single = result["rateLimits"] as? [String: Any],
-           AgentLogParser.isMainBucket(["limit_id": single["limitId"] as? String ?? ""]) {
-            snapshot = single
-        }
-        guard let snapshot,
+        guard let snapshot = mainBucket(result),
               let windows = AgentLogParser.codexWindows(snapshot, observed: observed,
                                                         keys: ("usedPercent", "windowDurationMins", "resetsAt",
                                                                "individualLimit", "remainingPercent")),
               !windows.isEmpty else { return nil }
         return AgentLimits(provider: .codex, windows: windows, observedAt: observed, source: .account)
+    }
+
+    private static func mainBucket(_ result: [String: Any]) -> [String: Any]? {
+        if let bucket = (result["rateLimitsByLimitId"] as? [String: Any])?["codex"] as? [String: Any] {
+            return bucket
+        }
+        guard let bucket = result["rateLimits"] as? [String: Any],
+              AgentLogParser.isMainBucket(["limit_id": bucket["limitId"] as? String ?? ""]) else { return nil }
+        return bucket
     }
 
     static func outcome(_ result: [String: Any]) -> Outcome? {

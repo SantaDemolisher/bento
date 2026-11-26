@@ -577,7 +577,7 @@ private enum UtilityPanelItem: String, PanelOrderItem, Identifiable {
     // are migrated once without disturbing the rest of the user's layout.
     case screenshot, quickLauncher, appUpdates, cleaner, homebrew, media, clipboard, windowLayout,
          uninstaller, cleanURL, cleaning, screenOCR, colorPicker, cameraPreview, scratchpad,
-         commandBar, screenRecorder, portManager
+         commandBar, screenRecorder, portManager, fileTools, recall, agentUsage
 
     var id: String { rawValue }
 
@@ -603,11 +603,17 @@ private enum UtilityPanelItem: String, PanelOrderItem, Identifiable {
         case .scratchpad: return .scratchpad
         case .commandBar: return .commandBar
         case .portManager: return .portManager
+        case .fileTools: return .fileTools
+        case .recall: return .recall
+        case .agentUsage: return .agentUsage
         }
     }
 }
 
 struct UtilitiesSection: View {
+    @AppStorage(DefaultsKey.panelShowFileTools) private var showFileTools = true
+    @AppStorage(DefaultsKey.panelShowRecall) private var showRecall = true
+    @AppStorage(DefaultsKey.panelShowAgentUsage) private var showAgentUsage = true
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var features = FeatureRuntime.shared
@@ -803,6 +809,9 @@ struct UtilitiesSection: View {
         case .screenshot: return showScreenshot
         case .screenRecorder: return showScreenRecorder
         case .portManager: return showPortManager
+        case .fileTools: return showFileTools
+        case .recall: return showRecall
+        case .agentUsage: return showAgentUsage
         }
     }
 
@@ -1038,6 +1047,30 @@ struct UtilitiesSection: View {
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                                         CommandBarService.shared.show()
                                     }
+                                })
+        case .agentUsage:
+            UtilityActionButton(title: "AI Usage", caption: "Account quotas and local usage",
+                                systemImage: AppFeature.agentUsage.symbolName,
+                                isEditing: editing, showsDragHandle: true, visibility: $showAgentUsage,
+                                action: {
+                                    appDelegate()?.closePopover()
+                                    AgentUsageDashboard.shared.show()
+                                })
+        case .fileTools:
+            UtilityActionButton(title: "File Tools", caption: "Convert and archive files",
+                                systemImage: AppFeature.fileTools.symbolName,
+                                isEditing: editing, showsDragHandle: true, visibility: $showFileTools,
+                                action: {
+                                    appDelegate()?.closePopover()
+                                    FileToolsWindow.shared.show()
+                                })
+        case .recall:
+            UtilityActionButton(title: "Recall", caption: "Search your screen history",
+                                systemImage: AppFeature.recall.symbolName,
+                                isEditing: editing, showsDragHandle: true, visibility: $showRecall,
+                                action: {
+                                    appDelegate()?.closePopover()
+                                    RecallWindow.shared.show()
                                 })
         case .portManager:
             UtilityActionButton(title: FeatureStrings.portManager(l10n.language).title,

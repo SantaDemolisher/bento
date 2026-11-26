@@ -78,6 +78,14 @@ enum NotchAgentSupport {
         NotchSupport.isEnabled(in: defaults) && sectionShows(in: defaults)
     }
 
+    static func monitorsFromMenu(in defaults: UserDefaults = .standard) -> Bool {
+        AppFeature.agentUsage.isAvailable(in: defaults)
+    }
+
+    static func monitorsUsage(in defaults: UserDefaults = .standard) -> Bool {
+        monitorsFromMenu(in: defaults) || isEnabled(in: defaults)
+    }
+
     /// The AI section is installed, switched on and shown, whether or not the
     /// island itself is.
     static func sectionShows(in defaults: UserDefaults = .standard) -> Bool {

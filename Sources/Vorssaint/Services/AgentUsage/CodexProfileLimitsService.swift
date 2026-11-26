@@ -55,7 +55,12 @@ final class CodexProfileLimitsService: ObservableObject {
     /// Checks waiting their turn. Those the person asked for still run after
     /// the page closes; the page's own wait for it to show again.
     private var waiting: [(id: String, asked: Bool)] = []
-    private var visible = false
+    private var notchVisible = false
+    private var dashboardVisible = false
+    private var dashboardSettingsVisible = false
+    private var visible: Bool {
+        (notchVisible && showsNotchAccounts) || (dashboardVisible && supportsDashboardAccounts)
+    }
     /// A Terminal window's PATH, asked of the login shell only when the
     /// person checks again for a Codex that was not found, as on the Resets
     /// card: that runs their shell's startup files.
@@ -68,9 +73,17 @@ final class CodexProfileLimitsService: ObservableObject {
         self.loginShellPath = loginShellPath
     }
 
-    /// Only while an account card can show: a hidden Limits card asks nothing.
+    /// Either surface can ask for quota readings while it offers its account cards.
     var isEnabled: Bool {
+        showsNotchAccounts || (supportsDashboardAccounts && (dashboardVisible || dashboardSettingsVisible))
+    }
+
+    private var showsNotchAccounts: Bool {
         NotchAgentSupport.isEnabled(in: defaults) && NotchAgentSupport.showsCodexAccounts(in: defaults)
+    }
+
+    private var supportsDashboardAccounts: Bool {
+        NotchAgentSupport.monitorsFromMenu(in: defaults) && NotchAgentSupport.providers(in: defaults).contains(.codex)
     }
 
     /// Follows the saved homes and whether Codex is on. Asks only what is
@@ -101,15 +114,32 @@ final class CodexProfileLimitsService: ObservableObject {
 
     /// A Settings preview shows what is known without asking.
     func pageDidAppear(preview: Bool = false) {
-        if !preview { visible = true }
+        if !preview { notchVisible = true }
         synchronize()
     }
 
     /// A check under way finishes and keeps its time, so looking at the page
     /// again does not start it over.
     func pageDidDisappear() {
-        visible = false
+        notchVisible = false
+        reconcileVisibility()
+    }
+
+    func dashboardVisibilityChanged(_ visible: Bool) {
+        guard dashboardVisible != visible else { return }
+        dashboardVisible = visible
+        if visible { synchronize() }
+        else { reconcileVisibility() }
+    }
+
+    func dashboardSettingsVisibilityChanged(_ visible: Bool) {
+        dashboardSettingsVisible = visible
+        if visible { synchronize() }
+    }
+
+    private func reconcileVisibility() {
         syncTimer()
+        guard !visible else { return }
         let dropped = Set(waiting.filter { !$0.asked }.map(\.id))
         guard !dropped.isEmpty else { return }
         waiting.removeAll { !$0.asked }
@@ -118,7 +148,7 @@ final class CodexProfileLimitsService: ObservableObject {
 
     /// The island is away, the section stops or Codex is off: nothing runs.
     func pause() {
-        visible = false
+        notchVisible = false
         cancelChecks()
         syncTimer()
     }

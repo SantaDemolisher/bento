@@ -20,7 +20,7 @@ enum AppFeature: String, CaseIterable {
          mouseClickDebounce, keyboardDebounce, textSnippets, superKey, quitWindowProtection, autoClicker
     // Clipboard and files
     case clipboardHistory, pastePlain, finderCutPaste, finderRename, shelf, urlCleaner,
-         diskImageInstaller
+         diskImageInstaller, fileTools, selectionActions, browserRouting
     // Sound
     case mixer, soundOutputSwitcher, audioPriority, micMute, musicBlock
     // Energy and display
@@ -28,7 +28,7 @@ enum AppFeature: String, CaseIterable {
     // Tools
     case quickLauncher, quickToggles, quitApps, colorPicker, screenOCR, cleaningMode, mediaTools,
          cleaner, uninstaller, homebrew, appUpdates, screenshot, cameraPreview, radialMenu, scratchpad,
-         commandBar, screenRecorder, wallpaper, killProcess, portManager, focus
+         commandBar, screenRecorder, wallpaper, killProcess, portManager, focus, recall, agentUsage
     // Dynamic Island, then its extensions
     case notch, notchCalendar, notchNotifications, notchGestures, notchTimer, notchAccessories, notchLyrics,
          notchQueue, notchLiveEqualizer, notchDownloads, notchAgents, notchWatch, notchMascot
@@ -84,7 +84,7 @@ extension AppFeature {
         // Watch asks when an area is chosen and checks on every reading. The
         // companion uses no permission at all.
         case .screenOCR, .cleaningMode, .screenshot, .commandBar, .screenRecorder, .wallpaper, .notchWatch, .autoClicker,
-             .notchMascot, .focus:
+             .notchMascot, .focus, .fileTools, .browserRouting, .recall, .agentUsage:
             return false
         default:
             return true
@@ -108,7 +108,7 @@ extension AppFeature {
              .keyboardDebounce, .textSnippets, .superKey, .quitWindowProtection, .mouseClickDebounce, .autoClicker:
             return .mouseKeyboard
         case .clipboardHistory, .pastePlain, .finderCutPaste, .finderRename, .shelf, .urlCleaner,
-             .diskImageInstaller:
+             .diskImageInstaller, .fileTools, .selectionActions, .browserRouting:
             return .clipboardFiles
         case .mixer, .soundOutputSwitcher, .audioPriority, .micMute, .musicBlock:
             return .sound
@@ -116,7 +116,7 @@ extension AppFeature {
             return .energyDisplay
         case .quickLauncher, .quickToggles, .quitApps, .colorPicker, .screenOCR, .cleaningMode, .mediaTools,
              .cleaner, .uninstaller, .homebrew, .appUpdates, .screenshot, .cameraPreview, .radialMenu,
-             .scratchpad, .commandBar, .screenRecorder, .wallpaper, .killProcess, .portManager, .focus:
+             .scratchpad, .commandBar, .screenRecorder, .wallpaper, .killProcess, .portManager, .focus, .recall, .agentUsage:
             return .tools
         case .notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories,
              .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads, .notchAgents, .notchWatch,
@@ -160,6 +160,11 @@ extension AppFeature {
         case .pastePlain: return "doc.plaintext"
         case .finderCutPaste: return "scissors"
         case .finderRename: return "pencil"
+        case .fileTools: return "doc.badge.gearshape"
+        case .selectionActions: return "text.cursor"
+        case .browserRouting: return "safari"
+        case .recall: return "clock.arrow.circlepath"
+        case .agentUsage: return "gauge.with.dots.needle.50percent"
         case .shelf: return "tray.full"
         case .urlCleaner: return "link"
         case .diskImageInstaller: return "externaldrive.badge.plus"
@@ -289,6 +294,7 @@ extension AppFeature {
         case .finderRename: return [DefaultsKey.finderRenameEnabled]
         case .shelf: return [DefaultsKey.shelfEnabled]
         case .urlCleaner: return [DefaultsKey.urlCleanerEnabled]
+        case .selectionActions: return [DefaultsKey.selectionActionsEnabled]
         case .soundOutputSwitcher: return [DefaultsKey.soundOutputSwitcherEnabled]
         case .audioPriority: return [DefaultsKey.audioPriorityOutputEnabled,
                                      DefaultsKey.audioPriorityInputEnabled]
@@ -301,7 +307,7 @@ extension AppFeature {
              .cleaner, .uninstaller, .homebrew, .appUpdates, .screenshot, .cameraPreview, .scratchpad,
              .commandBar, .screenRecorder, .wallpaper, .killProcess, .portManager, .focus,
              .monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork, .monitorDisk, .monitorPower,
-             .connectedDevices, .fanControl:
+             .connectedDevices, .fanControl, .fileTools, .browserRouting, .recall, .agentUsage:
             return []
         }
     }
@@ -309,13 +315,13 @@ extension AppFeature {
     /// Turn on the feature's main behavior at install time. Features with
     /// several independent controls start with one useful behavior, except
     /// audio priority, whose output and input controls work together. The
-    /// live equalizer stays off: it asks for system audio recording on the
-    /// first song, so only the user's own switch turns it on.
+    /// live equalizer and selection toolbar stay off until their own switches
+    /// are turned on, because they need contextual permission grants.
     private var initialEnableKeys: [String] {
         switch self {
         case .windowLayout: return [DefaultsKey.windowLayoutShortcutsEnabled]
         case .audioPriority: return enabledKeys
-        case .notchLiveEqualizer: return []
+        case .notchLiveEqualizer, .selectionActions: return []
         default: return enabledKeys.first.map { [$0] } ?? []
         }
     }
@@ -376,6 +382,8 @@ extension AppFeature {
         case .quickToggles: return [.automationFinder]
         case .switcher: return [.accessibility, .screenRecording]
         case .dockPreview: return [.accessibility, .screenRecording]
+        case .fileTools: return [.filesAndFolders]
+        case .selectionActions: return [.accessibility]
         case .screenOCR: return [.screenRecording]
         case .screenshot: return [.screenRecording]
         // The sound of the Mac is read through an audio grant of its own.
@@ -397,7 +405,7 @@ extension AppFeature {
              .soundOutputSwitcher, .audioPriority,
              .extraBrightness, .bluetoothSleep, .quickLauncher, .colorPicker, .micMute, .mediaTools,
              .scratchpad, .wallpaper, .monitorGPU, .monitorNetwork, .connectedDevices, .fanControl, .killProcess,
-             .portManager, .wifiPanel, .bluetoothPanel,
+             .portManager, .wifiPanel, .bluetoothPanel, .browserRouting, .recall, .agentUsage,
              // Each app gets the ordinary quit request it would from its own menu.
              .quitApps:
             return []
@@ -411,7 +419,7 @@ extension AppFeature {
         switch self {
         case .keepAwake, .brightness, .radialMenu, .quickToggles, .cleaner,
              .uninstaller, .homebrew, .appUpdates, .mixer, .cameraPreview,
-             .micMute, .musicBlock, .notchWatch, .autoClicker:
+             .micMute, .musicBlock, .notchWatch, .autoClicker, .selectionActions:
             return []
         default:
             return permissions.filter { $0 == .accessibility || $0 == .screenRecording }
@@ -499,7 +507,7 @@ extension AppFeature {
             return true
         case .focusFollowsMouse, .scrollHorizontal, .scrollZoom, .linearScroll, .scrollSpeed, .diskImageInstaller, .audioPriority,
              .wifiPanel, .bluetoothPanel, .wallpaper, .killProcess, .portManager, .fanControl, .notchMascot, .spacesOrder, .quitApps,
-             .homeRoutines, .autoClicker, .focus:
+             .homeRoutines, .autoClicker, .focus, .fileTools, .selectionActions, .browserRouting, .recall, .agentUsage:
             return false
         }
     }
@@ -583,6 +591,8 @@ extension AppFeature {
                 return AppUpdatesSupport.CheckFrequency
                     .sanitized(stringFor(DefaultsKey.appUpdatesCheckFrequency)) != .off
                     && boolFor(DefaultsKey.appUpdatesNotify)
+            case (.fileTools, .filesAndFolders):
+                return boolFor(DefaultsKey.fileToolsWatchAirDrop) || boolFor(DefaultsKey.fileToolsOptimizeClipboard)
             case (.cleaner, .filesAndFolders):
                 return boolFor(DefaultsKey.whatsAppDownloadsEnabled)
             case (.cleaner, .notifications):

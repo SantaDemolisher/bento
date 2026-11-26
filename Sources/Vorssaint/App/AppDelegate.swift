@@ -69,7 +69,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     // MARK: - Lifecycle
 
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let files = urls.filter(\.isFileURL)
+        if !files.isEmpty, AppFeature.fileTools.isAvailable {
+            let tab: FileToolsWindow.Tab = files.count == 1 && FileArchive.supports(files[0]) ? .archives : .converter
+            FileToolsWindow.shared.show(tab: tab, inputs: files)
+        }
+        let links = urls.filter { BrowserRules.webURL($0.absoluteString) != nil }
+        if !links.isEmpty {
+            let sender = ReopenRequestSupport.currentSender()?.bundleIdentifier
+            let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+            let source = sender ?? front
+            BrowserRoutingService.shared.handle(links, source: source == Bundle.main.bundleIdentifier ? nil : source)
+        }
+    }
+
+    @objc func convertFilesInBento(_ pasteboard: NSPasteboard, userData: String?,
+                                 error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        openFilesFromService(pasteboard, tab: .converter, error: error)
+    }
+
+    @objc func openArchivesInBento(_ pasteboard: NSPasteboard, userData: String?,
+                                  error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        openFilesFromService(pasteboard, tab: .archives, error: error)
+    }
+
+    private func openFilesFromService(_ pasteboard: NSPasteboard, tab: FileToolsWindow.Tab,
+                                      error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        guard AppFeature.fileTools.isAvailable else {
+            error.pointee = "Install File Tools in Bento’s Features settings."
+            return
+        }
+        var urls = pasteboard.readObjects(forClasses: [NSURL.self],
+                                         options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        if urls.isEmpty, let paths = pasteboard.propertyList(forType: .init("NSFilenamesPboardType")) as? [String] {
+            urls = paths.map { URL(fileURLWithPath: $0) }
+        }
+        guard !urls.isEmpty else {
+            error.pointee = "Select one or more files in Finder."
+            return
+        }
+        FileToolsWindow.shared.show(tab: tab, inputs: urls)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.servicesProvider = self
         NSApp.setActivationPolicy(.accessory)
         // Before any window exists, so nothing is ever built with the wrong
         // appearance and then repainted.
@@ -195,7 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                     .scrollInverter, .scrollHorizontal, .scrollZoom, .scrollSpeed, .focusFollowsMouse, .smoothScroll, .linearScroll, .mouseNavigation, .switcher,
                     .dockPreview, .finderCutPaste, .finderRename, .autoQuit, .dockClick,
                     .middleClick, .windowMaximizer, .keyboardDebounce, .windowLayout,
-                    .textSnippets, .brightness, .radialMenu, .mouseButtonShortcuts,
+                    .textSnippets, .brightness, .radialMenu, .mouseButtonShortcuts, .selectionActions,
                     .mouseClickDebounce, .superKey, .quitWindowProtection, .mixer, .musicBlock, .notch,
                 ])
             }
@@ -346,6 +390,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         isTerminating = true
         CommandBarService.shared.restoreBorrowedInputSource()
         if AppFeature.notch.isAvailable { NotchService.shared.stop(restoreCapture: false) }
+        if AppFeature.agentUsage.isAvailable { AgentUsageService.shared.stop() }
         // Quitting properly means the start worked, whenever it happened.
         endStartupWatch()
         if AppFeature.brightness.isAvailable {

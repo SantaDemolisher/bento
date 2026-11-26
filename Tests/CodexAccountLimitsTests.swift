@@ -452,12 +452,21 @@ enum CodexAccountLimitsTests {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         suite.expect(!service.isEnabled && probe.calls.count == beforeOpen + 1 && service.timer == nil,
                      "with the Limits card hidden no account is checked, even when asked")
+        service.dashboardVisibilityChanged(true)
+        service.refresh(force: true)
+        settled()
+        let standaloneRead = probe.calls.count
+        suite.expect(service.isEnabled && standaloneRead == beforeOpen + 2 && service.timer != nil,
+                     "the standalone window can check an account with the island's Limits card hidden")
+        service.dashboardVisibilityChanged(false)
+        suite.expect(!service.isEnabled && service.timer == nil,
+                     "closing the standalone window restores the island's quota visibility")
         defaults.set(hidden, forKey: DefaultsKey.notchAgentsHiddenCards)
 
         defaults.set(false, forKey: DefaultsKey.notchAgentsCodex)
         service.synchronize(); service.pageDidAppear(); service.refresh(force: true)
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        suite.expect(probe.calls.count == beforeOpen + 1 && service.timer == nil && service.states.allSatisfy { !$0.checking },
+        suite.expect(probe.calls.count == standaloneRead && service.timer == nil && service.states.allSatisfy { !$0.checking },
                      "with Codex turned off no account is checked, even when asked")
     }
 }

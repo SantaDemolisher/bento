@@ -66,11 +66,8 @@ final class ScreenTextService: ObservableObject {
         let pasteboardChangeCount = NSPasteboard.general.changeCount
         let removeLineBreaks = UserDefaults.standard.bool(forKey: DefaultsKey.screenOCRRemoveLineBreaks)
         let fallbackLanguages = MediaSupport.recognitionLanguages(for: L10n.shared.language.rawValue)
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let outcome = ScreenTextService.outcome(for: ScreenTextService.recognitionImage(image),
-                                                    detectQRCodes: detectQRCodes,
-                                                    removeLineBreaks: removeLineBreaks,
-                                                    fallbackLanguages: fallbackLanguages)
+        let tableMode = UserDefaults.standard.bool(forKey: DefaultsKey.screenOCRTableMode)
+        let finish: (Outcome) -> Void = { [weak self] outcome in
             DispatchQueue.main.async { [weak self] in
                 // A later copy belongs to the user, even if this recognition
                 // is still the latest OCR request. Never replace it with a
@@ -90,6 +87,32 @@ final class ScreenTextService: ObservableObject {
                 case .empty:
                     QuickToolHUD.show(icon: "text.viewfinder", message: strings.ocrNoText)
                 }
+            }
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let image = ScreenTextService.recognitionImage(image)
+            if tableMode {
+                ScreenTextService.tableOutcome(for: image, detectQRCodes: detectQRCodes,
+                                               fallbackLanguages: fallbackLanguages, then: finish)
+            } else {
+                finish(ScreenTextService.outcome(for: image, detectQRCodes: detectQRCodes,
+                                                removeLineBreaks: removeLineBreaks,
+                                                fallbackLanguages: fallbackLanguages))
+            }
+        }
+    }
+
+    private static func tableOutcome(for image: CGImage, detectQRCodes: Bool,
+                                     fallbackLanguages: [String], then finish: @escaping (Outcome) -> Void) {
+        if detectQRCodes, let reading = BarcodeDetector.read(image) {
+            finish(.qr(reading))
+            return
+        }
+        Task.detached(priority: .userInitiated) {
+            if let text = await OCRTableRecognizer.recognize(image, preferredLanguages: fallbackLanguages), !text.isEmpty {
+                finish(.text(text))
+            } else {
+                finish(.empty)
             }
         }
     }

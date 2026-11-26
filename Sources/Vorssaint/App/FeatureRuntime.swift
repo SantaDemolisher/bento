@@ -293,6 +293,21 @@ final class FeatureRuntime: ObservableObject {
             NotchFileToolsService.shared.syncWithPreferences()
         },
         .urlCleaner: { URLCleanerService.shared.syncWithPreferences() },
+        .fileTools: {
+            FileAutomation.shared.syncWithPreferences()
+            if !AppFeature.fileTools.isAvailable { FileToolsWindow.shared.disable() }
+        },
+        .selectionActions: { SelectionActionsService.shared.syncWithPreferences() },
+        .browserRouting: {
+            if !AppFeature.browserRouting.isAvailable { BrowserRoutingService.shared.dismissPicker() }
+        },
+        .recall: {
+            if !AppFeature.recall.isAvailable { RecallWindow.shared.close() }
+        },
+        .agentUsage: {
+            AgentUsageService.shared.syncWithPreferences()
+            AgentUsageDashboard.shared.syncWithPreferences()
+        },
         .diskImageInstaller: { DiskImageInstallerService.shared.syncWithPreferences() },
         .mixer: {
             PreciseVolumeRollerService.shared.syncWithPreferences()
@@ -378,7 +393,7 @@ final class FeatureRuntime: ObservableObject {
         },
         .notchAgents: {
             if AppFeature.notch.isAvailable { NotchService.shared.syncWithPreferences() }
-            else { AgentUsageService.shared.stop() }
+            else { AgentUsageService.shared.syncWithPreferences() }
         },
         .notchWatch: {
             if AppFeature.notch.isAvailable { NotchService.shared.syncWithPreferences() }

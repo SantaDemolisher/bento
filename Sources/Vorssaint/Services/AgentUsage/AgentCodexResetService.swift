@@ -18,6 +18,7 @@ final class AgentCodexResetService: ObservableObject {
     }
 
     @Published private(set) var summary: AgentCodexResetSummary?
+    @Published private(set) var overview: AgentCodexAccountOverview?
     @Published private(set) var failure: AgentCodexServer.Failure?
     @Published private(set) var checking = false
     @Published private(set) var redeeming = false
@@ -50,7 +51,11 @@ final class AgentCodexResetService: ObservableObject {
     func refreshIfStale(now: Date = Date()) {
         // Only the person can sign Codex in or update it, so those wait as long as a reading.
         let settled = failure == nil || failure == .needsSignIn || failure == .outdated
-        guard now.timeIntervalSince(attempted) >= (settled ? Self.freshness : Self.retryAfter) else { return }
+        let renewed = overview?.limits?.windows.contains { window in
+            window.resetsAt.map { $0 > attempted && $0 <= now } ?? false
+        } ?? false
+        let interval = settled && !renewed ? Self.freshness : Self.retryAfter
+        guard now.timeIntervalSince(attempted) >= interval else { return }
         refresh()
     }
 
@@ -62,10 +67,10 @@ final class AgentCodexResetService: ObservableObject {
         let known = shellPath
         queue.async { [weak self] in
             let path = searchingShell && known == nil ? AgentCodexServer.loginShellPath() : known
-            let result: Result<AgentCodexResetSummary, AgentCodexServer.Failure>
+            let result: Result<AgentCodexAccountOverview, AgentCodexServer.Failure>
             if let executable = Self.executable(apps: apps, searchPath: path) {
-                result = AgentCodexServer.check(executable, environment: AgentCodexServer.environment(for: executable,
-                                                                                                     searchPath: path))
+                let environment = AgentCodexServer.environment(for: executable, searchPath: path)
+                result = AgentCodexServer.checkAccount(executable, environment: environment)
             } else {
                 result = .failure(.missing)
             }
@@ -74,8 +79,17 @@ final class AgentCodexResetService: ObservableObject {
                 self.shellPath = path
                 self.checking = false
                 switch result {
-                case .success(let summary): self.accept(summary)
-                case .failure(let failure): self.fail(failure)
+                case .success(let overview):
+                    self.overview = overview
+                    if let summary = overview.resets {
+                        self.accept(summary)
+                    } else {
+                        if let limits = overview.limits { AgentUsageService.shared.noteLimits(limits) }
+                        self.fail(.outdated)
+                    }
+                case .failure(let failure):
+                    if failure != .unreachable && failure != .refused { self.overview = nil }
+                    self.fail(failure)
                 }
             }
         }
@@ -127,6 +141,11 @@ final class AgentCodexResetService: ObservableObject {
         self.summary = summary
         failure = nil
         attempted = summary.checkedAt
+        if let previous = overview {
+            overview = AgentCodexAccountOverview(limits: summary.limits ?? previous.limits,
+                                                  plan: previous.plan, credits: previous.credits,
+                                                  resets: summary, checkedAt: summary.checkedAt)
+        }
         if let limits = summary.limits { AgentUsageService.shared.noteLimits(limits) }
     }
 

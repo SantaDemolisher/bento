@@ -80,6 +80,10 @@ enum ScreenTextCompletionTests {
             requests.append((image, detectQRCodes, removeLineBreaks, fallbackLanguages))
             return outcomes[image] ?? .text("capture \(image)")
         }
+        static func tableOutcome(for image: Int, detectQRCodes: Bool, fallbackLanguages: [String],
+                                 then finish: (ScreenTextService.Outcome) -> Void) {
+            finish(.text("A\\tB\\nC\\tD"))
+        }
         static func copyToPasteboard(_ value: String) { NSPasteboard.general.write(value) }
     }
 
@@ -202,6 +206,13 @@ enum ScreenTextCompletionTests {
                 }
             }
         }
+
+        reset()
+        UserDefaults.values[DefaultsKey.screenOCRTableMode] = true
+        let table = ScreenTextService()
+        table.copyText(from: 3)
+        finish()
+        suite.expect(NSPasteboard.general.value == "A\\tB\\nC\\tD", "table OCR copies tab-separated cells with line breaks")
 
         reset()
         State.outcomes[1] = .empty

@@ -170,6 +170,7 @@ struct NotchAgentsSettingsControls: View {
         .onChange(of: [cardOrder, hiddenCards, String(claude), String(codex), String(opencode), String(copilot),
                        String(cursor), String(liveActivity), readout, limitDisplay, limitFocus]) { _, _ in
             NotchService.shared.syncWithPreferences()
+            if AppFeature.agentUsage.isAvailable { AgentUsageDashboard.shared.syncWithPreferences() }
         }
     }
 
