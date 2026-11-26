@@ -8,6 +8,56 @@
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>Bento</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Bento Web Links</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>http</string>
+				<string>https</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Files for Bento</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.data</string>
+				<string>public.folder</string>
+				<string>public.html</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict><key>default</key><string>Convert Files in Bento</string></dict>
+			<key>NSMessage</key><string>convertFilesInBento</string>
+			<key>NSPortName</key><string>Bento</string>
+			<key>NSSendTypes</key>
+			<array><string>public.file-url</string><string>NSFilenamesPboardType</string></array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict><key>default</key><string>Open Bento Archives</string></dict>
+			<key>NSMessage</key><string>openArchivesInBento</string>
+			<key>NSPortName</key><string>Bento</string>
+			<key>NSSendTypes</key>
+			<array><string>public.file-url</string><string>NSFilenamesPboardType</string></array>
+		</dict>
+	</array>
 	<key>CFBundleExecutable</key>
 	<string>Bento</string>
 	<key>CFBundleIconFile</key>
@@ -67,7 +117,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Bento shows your camera only in the preview window you open, so you can check how you look before a call. Nothing is recorded or leaves your Mac.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>Bento checks local metadata in Downloads to review, organize or trash only confirmed WhatsApp files you choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
+	<string>Bento checks local metadata in Downloads to review, organize or trash only confirmed WhatsApp files you choose. The Cleaner also looks for forgotten screenshots when you save screenshots here. File Tools can create converted copies of AirDrop media in Downloads.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>Bento organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
 	<key>NSDocumentsFolderUsageDescription</key>

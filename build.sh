@@ -266,6 +266,10 @@ if (( TEST )); then
     TEST_OBJECT_DIR="build/objects/tests"
     mkdir -p "$TEST_OBJECT_DIR"
     TEST_SOURCES=(
+        Sources/Vorssaint/Services/FileTools/BrowserRules.swift
+        Sources/Vorssaint/Services/FileTools/FileArchive.swift
+        Sources/Vorssaint/Services/FileTools/FileToolProcess.swift
+        Sources/Vorssaint/Services/FileTools/OCRTableLayout.swift
         Sources/Vorssaint/Services/Media/MediaSupport.swift
         Sources/Vorssaint/Core/QuitProtectionSupport.swift
         Sources/Vorssaint/Core/QuitProtectionStrings.swift

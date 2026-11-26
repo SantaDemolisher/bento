@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import Foundation
+
+enum FileToolsTests {
+    static func run(_ suite: TestSuite) {
+        archives(suite)
+        browserRules(suite)
+        ocrTable(suite)
+    }
+
+    private static func archives(_ suite: TestSuite) {
+        // Real ZIPs with one regular file, then a second entry attempting to
+        // escape the extraction folder.
+        let regular = "UEsDBBQAAAAIAAkEel11g/EGEAAAAA4AAAAQAAAAbmVzdGVkL2hlbGxvLnR4dMtIzcnJV0gsSs7ILEvlAgBQSwECFAMUAAAACAAJBHpddYPxBhAAAAAOAAAAEAAAAAAAAAAAAAAAgAEAAAAAbmVzdGVkL2hlbGxvLnR4dFBLBQYAAAAAAQABAD4AAAA+AAAAAAA="
+        let traversal = "UEsDBBQAAAAIAAkEel11g/EGEAAAAA4AAAAQAAAAbmVzdGVkL2hlbGxvLnR4dMtIzcnJV0gsSs7ILEvlAgBQSwMEFAAAAAgACQR6XW4Dz/IIAAAABgAAABUAAAAuLi8uLi8uLi9zZW50aW5lbC50eHQrzStOTEsFAFBLAQIUAxQAAAAIAAkEel11g/EGEAAAAA4AAAAQAAAAAAAAAAAAAACAAQAAAABuZXN0ZWQvaGVsbG8udHh0UEsBAhQDFAAAAAgACQR6XW4Dz/IIAAAABgAAABUAAAAAAAAAAAAAAIABPgAAAC4uLy4uLy4uL3NlbnRpbmVsLnR4dFBLBQYAAAAAAgACAIEAAAB5AAAAAAA="
+        let absolute = "UEsDBBQAAAAIAAkEel11g/EGEAAAAA4AAAAQAAAAbmVzdGVkL2hlbGxvLnR4dMtIzcnJV0gsSs7ILEvlAgBQSwMEFAAAAAgACQR6XW4Dz/IIAAAABgAAABYAAAAvYWJzb2x1dGUvc2VudGluZWwudHh0K80rTkxLBQBQSwECFAMUAAAACAAJBHpddYPxBhAAAAAOAAAAEAAAAAAAAAAAAAAAgAEAAAAAbmVzdGVkL2hlbGxvLnR4dFBLAQIUAxQAAAAIAAkEel1uA8/yCAAAAAYAAAAWAAAAAAAAAAAAAACAAT4AAAAvYWJzb2x1dGUvc2VudGluZWwudHh0UEsFBgAAAAACAAIAggAAAHoAAAAAAA=="
+        let link = "H4sIAAAAAAAC/+3OOw5AQAAE0D2KE/hluY+EQgiJz/1tlNQKyXvNTDczj8sUPlYmbYx3Js9896qMdROyOs+L9Tz2sR++O3fuR7el+QAAAAAAAAAAAAD/cQFrinWuACgAAA=="
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("bento-archives-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+            let input = root.appendingPathComponent("example.zip")
+            try Data(base64Encoded: regular)!.write(to: input)
+            let preview = try FileArchive.preview(input)
+            suite.expect(preview.map(\.path) == ["nested/hello.txt"], "ZIP preview preserves the normalized path")
+            let destination = try FileArchive.extract(input, to: root)
+            let output = try String(contentsOf: destination.appendingPathComponent("nested/hello.txt"), encoding: .utf8)
+            suite.expect(output == "hello archive\n", "ZIP extracts the original bytes")
+            let duplicate = try FileArchive.extract(input, to: root)
+            suite.expect(duplicate.lastPathComponent == "example 2", "repeated extraction cannot overwrite the first output")
+
+            let outside = root.appendingPathComponent("sentinel.txt")
+            try Data("safe".utf8).write(to: outside)
+            for (name, fixture) in [("traversal.zip", traversal), ("absolute.zip", absolute), ("link.tar.gz", link)] {
+                let path = root.appendingPathComponent(name)
+                try Data(base64Encoded: fixture)!.write(to: path)
+                do {
+                    _ = try FileArchive.preview(path)
+                    suite.expect(false, "preview must reject \(name)")
+                } catch {
+                    suite.expect(true, "preview rejects \(name)")
+                }
+                do {
+                    _ = try FileArchive.extract(path, to: root)
+                    suite.expect(false, "extraction must reject \(name)")
+                } catch {
+                    suite.expect(true, "extraction rejects \(name)")
+                }
+            }
+            let safe = try String(contentsOf: outside, encoding: .utf8)
+            let contents = try FileManager.default.contentsOfDirectory(atPath: root.path)
+            suite.expect(safe == "safe", "an unsafe archive leaves files outside its staging folder intact")
+            suite.expect(!contents.contains { $0.hasPrefix(".bento-") || ["traversal", "absolute", "link"].contains($0) },
+                         "a failed extraction rolls back every staged entry")
+        } catch {
+            suite.expect(false, "archive fixture setup failed: \(error)")
+        }
+        for path in ["../escape", "/tmp/escape", "C:/escape", "inside\\..\\escape", "inside/../../escape", "a\nb"] {
+            suite.expect((try? FileArchive.pathComponents(path)) == nil, "reject unsafe path \(path.debugDescription)")
+        }
+        suite.expect((try? FileArchive.pathComponents("./folder/./file.txt")) == ["folder", "file.txt"],
+                     "normalize conventional dot path segments")
+    }
+
+    private static func browserRules(_ suite: TestSuite) {
+        let source = BrowserRule(domain: "example.org", source: "com.apple.mail", browser: "arc")
+        let subdomains = BrowserRule(domain: "*.example.org", browser: "zen")
+        let disabled = BrowserRule(domain: "example.org", browser: "safari", enabled: false)
+        let rules = [disabled, source, subdomains]
+        let host = URL(string: "https://EXAMPLE.ORG/path")!
+        let subdomain = URL(string: "https://docs.example.org")!
+        let other = URL(string: "https://notexample.org")!
+        let installed: Set<String> = ["safari", "zen", "arc"]
+        suite.expect(BrowserRules.destination(for: host, source: "com.apple.Mail", rules: rules, fallback: "safari",
+                                              installed: installed) == "arc", "domain and source rules are case-insensitive")
+        suite.expect(BrowserRules.destination(for: host, source: nil, rules: rules, fallback: "safari",
+                                              installed: installed) == "safari", "wildcard excludes the apex")
+        suite.expect(BrowserRules.destination(for: subdomain, source: "com.apple.mail", rules: rules, fallback: "safari",
+                                              installed: ["zen", "safari"]) == "zen", "uninstalled browser rule falls through")
+        suite.expect(BrowserRules.destination(for: other, source: "com.apple.mail", rules: rules, fallback: "",
+                                              installed: installed) == nil, "a lookalike domain does not match")
+        suite.expect(BrowserRules.decode(BrowserRules.encode(rules)) == rules, "routing rule order round-trips")
+        suite.expect(BrowserRules.webURL("file:///tmp/example") == nil && BrowserRules.webURL("https://") == nil,
+                     "routing accepts only web links with a host")
+    }
+
+    private static func ocrTable(_ suite: TestSuite) {
+        func cell(_ text: String, x: CGFloat, y: CGFloat) -> OCRTableLayout.Cell {
+            .init(text: text, bounds: CGRect(x: x, y: y, width: 0.1, height: 0.06))
+        }
+        let cells = [cell("Dana", x: 0.1, y: 0.3), cell("Name", x: 0.1, y: 0.5),
+                     cell("Amount", x: 0.4, y: 0.49), cell("Note", x: 0.7, y: 0.51),
+                     cell("A \"quote\"\nand a line", x: 0.7, y: 0.3)]
+        let tsv = OCRTableLayout.tsv(OCRTableLayout.inferredRows(cells))
+        suite.expect(tsv == "Name\tAmount\tNote\nDana\t\t\"A \"\"quote\"\"\nand a line\"",
+                     "OCR TSV keeps row order, empty cells and quoted multiline contents")
+    }
+}

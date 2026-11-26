@@ -11,22 +11,28 @@ struct ScreenshotImageFile {
     let format: MediaImageFormat
 
     static func encode(_ export: ScreenshotRenderer.Export,
-                       preferredFormat: MediaImageFormat) -> ScreenshotImageFile? {
+                       preferredFormat: MediaImageFormat, optimize: Bool = false) -> ScreenshotImageFile? {
+        let format: MediaImageFormat = optimize && preferredFormat == .png ? .jpeg : preferredFormat
         let supported = CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []
-        if [.jpeg, .heic].contains(preferredFormat),
-           supported.contains(preferredFormat.contentType.identifier),
+        if [.jpeg, .heic].contains(format),
+           supported.contains(format.contentType.identifier),
            !hasTransparency(export.image) {
             let data = NSMutableData()
             if let destination = CGImageDestinationCreateWithData(
-                data, preferredFormat.contentType.identifier as CFString, 1, nil) {
+                data, format.contentType.identifier as CFString, 1, nil) {
                 let properties = [
-                    kCGImageDestinationLossyCompressionQuality: 1.0,
+                    kCGImageDestinationLossyCompressionQuality: optimize ? 0.85 : 1.0,
                     kCGImagePropertyDPIWidth: Double(export.scale) * 72,
                     kCGImagePropertyDPIHeight: Double(export.scale) * 72
                 ] as CFDictionary
                 CGImageDestinationAddImage(destination, export.image, properties)
                 if CGImageDestinationFinalize(destination) {
-                    return ScreenshotImageFile(data: data as Data, format: preferredFormat)
+                    if optimize, preferredFormat == .png,
+                       let png = ScreenshotRenderer.pngData(from: export.image, scale: export.scale),
+                       png.count <= data.length {
+                        return ScreenshotImageFile(data: png, format: .png)
+                    }
+                    return ScreenshotImageFile(data: data as Data, format: format)
                 }
             }
         }
@@ -34,7 +40,7 @@ struct ScreenshotImageFile {
         return ScreenshotImageFile(data: data, format: .png)
     }
 
-    private static func hasTransparency(_ image: CGImage) -> Bool {
+    static func hasTransparency(_ image: CGImage) -> Bool {
         switch image.alphaInfo {
         case .none, .noneSkipFirst, .noneSkipLast: return false
         default: break

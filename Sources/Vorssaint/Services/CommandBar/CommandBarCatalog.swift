@@ -352,6 +352,52 @@ enum CommandBarCatalog {
             Permissions.shared.accessibility ? nil : .needsPermission
         }
 
+        if AppFeature.fileTools.isAvailable {
+            entries.append(CommandBarEntry(id: "action.convertFiles", title: "Convert Files",
+                                           subtitle: "File Tools", keywords: "transcode document image video audio",
+                                           icon: .symbol(AppFeature.fileTools.symbolName)) { _ in
+                afterBeat { FileToolsWindow.shared.show() }
+            })
+            entries.append(CommandBarEntry(id: "action.archives", title: "Open Archives",
+                                           subtitle: "File Tools", keywords: "zip unzip compress extract tar rar 7z",
+                                           icon: .symbol("archivebox")) { _ in
+                afterBeat { FileToolsWindow.shared.show(tab: .archives) }
+            })
+        }
+        if AppFeature.selectionActions.isAvailable {
+            entries.append(CommandBarEntry(id: "action.selectionActions", title: "Show Selection Actions",
+                                           subtitle: "Selected Text", keywords: "popclip translate define word count",
+                                           icon: .symbol(AppFeature.selectionActions.symbolName)) { _ in
+                let text = CommandBarService.shared.selectionWhenRun
+                afterBeat { SelectionActionsService.shared.show(text) }
+            })
+            entries.append(CommandBarEntry(id: "action.selectionRewrite", title: "Rewrite Selected Text",
+                                           subtitle: "Local AI", keywords: "ollama improve fix grammar rewrite",
+                                           icon: .symbol("sparkles")) { _ in
+                let text = CommandBarService.shared.selectionWhenRun
+                afterBeat { SelectionActionsService.shared.rewrite(text) }
+            })
+        }
+        if AppFeature.browserRouting.isAvailable {
+            entries.append(CommandBarEntry(id: "action.chooseBrowser", title: "Open Link in Browser",
+                                           subtitle: "Browser Routing", keywords: "pick choose browser clipboard link",
+                                           icon: .symbol(AppFeature.browserRouting.symbolName)) { _ in
+                afterBeat { BrowserRoutingService.shared.pickClipboardLink() }
+            })
+        }
+        if AppFeature.recall.isAvailable {
+            entries.append(CommandBarEntry(id: "action.recallSearch", title: "Search Screen History",
+                                           subtitle: "Recall", keywords: "recall recorded OCR screenpipe",
+                                           icon: .symbol("magnifyingglass")) { _ in
+                afterBeat { RecallWindow.shared.show() }
+            })
+            entries.append(CommandBarEntry(id: "action.recallTimeline", title: "Open Recall Timeline",
+                                           subtitle: "Recall", keywords: "history snapshots screenshots screenpipe",
+                                           icon: .symbol(AppFeature.recall.symbolName)) { _ in
+                afterBeat { RecallWindow.shared.show(tab: .timeline) }
+            })
+        }
+
         // Screen tools first: the beat lets the bar leave before capture.
         if AppFeature.screenshot.isAvailable {
             let screenshot = FeatureStrings.screenshot(language)

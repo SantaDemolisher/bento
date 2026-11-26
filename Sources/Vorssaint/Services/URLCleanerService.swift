@@ -251,7 +251,7 @@ final class URLCleanerService: ObservableObject {
         return PollResult(changeCount: rewrittenChangeCount, cleaned: cleaned)
     }
 
-    private static var rules: URLCleaning.Rules {
+    static var rules: URLCleaning.Rules {
         let defaults = UserDefaults.standard
         return URLCleaning.rules(
             globalNames: defaults.string(forKey: DefaultsKey.urlCleanerCustomParameters),

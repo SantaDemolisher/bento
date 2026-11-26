@@ -1209,6 +1209,10 @@ extension AppFeature {
         case .uninstaller: return s.uninstallerName
         case .killProcess: return FeatureStrings.killProcess(language).pageTitle
         case .portManager: return FeatureStrings.portManager(language).title
+        case .fileTools: return "File Tools"
+        case .selectionActions: return "Selection Actions"
+        case .browserRouting: return "Browser Routing"
+        case .recall: return "Recall"
         case .homebrew: return s.homebrewName
         case .appUpdates: return FeatureStrings.appUpdates(language).pageTitle
         case .monitorCPU: return s.monitorShowCPU
@@ -1302,6 +1306,10 @@ extension AppFeature {
         case .uninstaller: return hub.descUninstaller
         case .killProcess: return FeatureStrings.killProcess(L10n.shared.language).hubDescription
         case .portManager: return FeatureStrings.portManager(L10n.shared.language).hubDescription
+        case .fileTools: return "Convert files, preview and extract archives, and optimize media."
+        case .selectionActions: return "Show a toolbar for text you select in other apps."
+        case .browserRouting: return "Choose a browser based on a link’s domain and source app."
+        case .recall: return "Search local screen history and revisit recorded moments."
         case .homebrew: return hub.descHomebrew
         case .appUpdates: return FeatureStrings.appUpdates(L10n.shared.language).hubDescription
         case .monitorCPU: return hub.descMonitorCPU

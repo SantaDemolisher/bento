@@ -42,6 +42,11 @@ enum BentoFileConverter {
         try await execute(["airdrop", url.path, "--since", String(since.timeIntervalSince1970)])
     }
 
+    static func optimizeVideo(_ input: URL, to output: URL) async throws {
+        struct Output: Decodable { let output: String }
+        let _: Output = try await execute(["optimize-video", input.path, "--destination", output.path])
+    }
+
     private struct EngineError: Decodable { let error: String }
 
     private static func execute<T: Decodable>(_ arguments: [String]) async throws -> T {

@@ -624,6 +624,18 @@ final class ShelfTileView: NSView, NSDraggingSource {
             menu.addItem(edit)
         }
 
+        if AppFeature.fileTools.isAvailable {
+            for (title, action, symbol) in [
+                ("Convert Files…", #selector(convertShelfFiles(_:)), AppFeature.fileTools.symbolName),
+                ("Open in Archives…", #selector(archiveShelfFiles(_:)), "archivebox"),
+            ] {
+                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+                item.target = self
+                item.representedObject = urls
+                item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+                menu.addItem(item)
+            }
+        }
         menu.addItem(sharePresenter.shareMenuItem(for: urls, title: strings.shelfActionShare))
         menu.addItem(.separator())
 
@@ -633,6 +645,16 @@ final class ShelfTileView: NSView, NSDraggingSource {
         reveal.target = self
         menu.addItem(reveal)
         return menu
+    }
+
+    @objc private func convertShelfFiles(_ sender: NSMenuItem) {
+        guard let urls = sender.representedObject as? [URL] else { return }
+        FileToolsWindow.shared.show(inputs: urls)
+    }
+
+    @objc private func archiveShelfFiles(_ sender: NSMenuItem) {
+        guard let urls = sender.representedObject as? [URL] else { return }
+        FileToolsWindow.shared.show(tab: .archives, inputs: urls)
     }
 
     override func mouseDown(with event: NSEvent) {

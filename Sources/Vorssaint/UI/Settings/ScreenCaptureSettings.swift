@@ -175,11 +175,12 @@ private struct ToolShortcutRows: View {
     }
 }
 
-private struct ScreenTextCaptureSettings: View {
+struct ScreenTextCaptureSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.screenOCRRemoveLineBreaks) private var removesLineBreaks = false
     @AppStorage(DefaultsKey.screenOCRDetectQRCodes) private var detectsQRCodes = true
+    @AppStorage(DefaultsKey.screenOCRTableMode) private var tableMode = false
 
     var body: some View {
         Section {
@@ -192,11 +193,16 @@ private struct ScreenTextCaptureSettings: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Toggle(l10n.s.ocrRemoveLineBreaksToggle, isOn: $removesLineBreaks)
+                .disabled(tableMode)
             Text(l10n.s.ocrRemoveLineBreaksCaption)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Toggle(l10n.s.ocrQRToggle, isOn: $detectsQRCodes)
             Text(l10n.s.ocrQRCaption)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Toggle("Copy Tables as Tab-Separated Text", isOn: $tableMode)
+            Text("Select just the table. Paste the result into a spreadsheet or text editor.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if !permissions.screenRecording {

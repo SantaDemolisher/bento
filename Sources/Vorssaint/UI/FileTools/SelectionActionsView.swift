@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import CoreServices
+import NaturalLanguage
+import SwiftUI
+import Translation
+
+struct SelectionToolbar: View {
+    let text: String
+    let onAction: (SelectionAction) -> Void
+
+    private var actions: [SelectionAction] {
+        SelectionAction.allCases.filter {
+            switch $0 {
+            case .openLink: return BrowserRules.webURL(text) != nil
+            case .define: return text.count <= 80
+            case .translate, .rewrite: return text.count <= 12_000
+            default: return true
+            }
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(actions) { action in
+                Button(action.title, systemImage: action.symbol) { onAction(action) }
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 15, weight: .medium))
+                    .frame(width: 34, height: 30)
+                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .help(action.title)
+                    .accessibilityLabel(action.title)
+            }
+        }
+        .padding(6)
+        .fixedSize()
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 13))
+        .overlay {
+            RoundedRectangle(cornerRadius: 13).strokeBorder(.primary.opacity(0.12))
+                .allowsHitTesting(false)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Selection Actions")
+    }
+}
+
+final class SelectionResultController {
+    static let shared = SelectionResultController()
+    private let window = BentoUtilityWindow()
+
+    func show(_ action: SelectionAction, text: String) {
+        window.close()
+        window.show(action.title, size: CGSize(width: 575, height: 400)) {
+            SelectionResultView(action: action, text: text)
+        }
+    }
+
+    func close() { window.close() }
+}
+
+struct SelectionResultView: View {
+    let action: SelectionAction
+    let text: String
+    var snapshot = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            Label(action.title, systemImage: action.symbol).font(.title2.weight(.semibold))
+            Divider()
+            switch action {
+            case .count:
+                count
+            case .define:
+                dictionary
+            case .translate:
+                if #available(macOS 15.0, *) {
+                    TranslationResultView(text: text, snapshot: snapshot)
+                } else {
+                    Text("Translation requires macOS 15 or later.")
+                    Spacer()
+                }
+            case .rewrite:
+                RewriteResultView(text: text, snapshot: snapshot)
+            default:
+                EmptyView()
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var count: some View {
+        let tokenizer = NLTokenizer(unit: .word)
+        tokenizer.string = text
+        let words = tokenizer.tokens(for: text.startIndex..<text.endIndex).count
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 22) {
+                countLabel(words, "Words")
+                countLabel(text.count, "Characters")
+                countLabel(text.components(separatedBy: .newlines).count, "Lines")
+            }
+            TextEditor(text: .constant(text)).font(.body)
+        }
+    }
+
+    private func countLabel(_ value: Int, _ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value.formatted()).font(.title.monospacedDigit())
+            Text(title).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var dictionary: some View {
+        let range = CFRange(location: 0, length: text.utf16.count)
+        let definition = DCSCopyTextDefinition(nil, text as CFString, range)?.takeRetainedValue() as String?
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(text).font(.headline)
+                Text(definition ?? "No definition was found in your local dictionaries.")
+                    .textSelection(.enabled)
+                    .foregroundStyle(definition == nil ? .secondary : .primary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+private struct RewriteResultView: View {
+    let text: String
+    let snapshot: Bool
+
+    @State private var models: [String] = []
+    @State private var model = ""
+    @State private var style = LocalRewrite.Style.clarity
+    @State private var result = ""
+    @State private var error: String?
+    @State private var busy = false
+    @State private var job: Task<Void, Never>?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Picker("Model", selection: $model) {
+                    if models.isEmpty { Text("No Models").tag("") }
+                    ForEach(models, id: \.self) { Text($0).tag($0) }
+                }
+                Picker("Style", selection: $style) {
+                    ForEach(LocalRewrite.Style.allCases) { Text($0.rawValue).tag($0) }
+                }
+            }
+            .disabled(busy)
+            Text(result.isEmpty ? "Original Selection" : "Rewrite").font(.caption).foregroundStyle(.secondary)
+            ScrollView {
+                Text(result.isEmpty ? text : result)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+            }
+            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 7))
+            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+            HStack {
+                Label("Ollama on this Mac", systemImage: "lock").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if busy {
+                    ProgressView().controlSize(.small)
+                    Button("Stop") { job?.cancel() }
+                } else {
+                    if models.isEmpty { Button("Reload Models", action: loadModels) }
+                    if !result.isEmpty { Button("Copy") { SelectionActionsService.copy(result) } }
+                    Button("Rewrite", action: rewrite)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.isEmpty || text.count > 12_000)
+                }
+            }
+        }
+        .onAppear {
+            if snapshot {
+                models = ["gemma4:12b"]
+                model = "gemma4:12b"
+                result = "The release checklist is ready for final review."
+            } else {
+                loadModels()
+            }
+        }
+        .onDisappear { job?.cancel() }
+    }
+
+    private func loadModels() {
+        start {
+            models = try await LocalRewrite.models()
+            model = models.contains(model) ? model : (models.first { $0 == "gemma4:12b" } ?? models.first ?? "")
+            if models.isEmpty { error = "No Ollama models are installed on this Mac." }
+        }
+    }
+
+    private func rewrite() {
+        start { result = try await LocalRewrite.rewrite(text, style: style, model: model) }
+    }
+
+    private func start(_ action: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        job = Task { @MainActor in
+            defer { busy = false; job = nil }
+            do {
+                try await action()
+            } catch {
+                if !Task.isCancelled { self.error = error.localizedDescription }
+            }
+        }
+    }
+}
+
+@available(macOS 15.0, *)
+private struct TranslationResultView: View {
+    let text: String
+    let snapshot: Bool
+    @AppStorage(DefaultsKey.selectionTranslationLanguage) private var target = "en"
+    @State private var configuration: TranslationSession.Configuration?
+    @State private var translation = ""
+    @State private var error: String?
+    @State private var busy = false
+
+    static let languages = [("en", "English"), ("es", "Spanish"), ("fr", "French"), ("de", "German"),
+                            ("it", "Italian"), ("pt", "Portuguese"), ("ja", "Japanese"), ("ko", "Korean"),
+                            ("zh-Hans", "Chinese (Simplified)"), ("hi", "Hindi")]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ScrollView {
+                Text(translation.isEmpty ? text : translation)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+            }
+            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 7))
+            if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+            HStack {
+                Picker("Translate To", selection: $target) {
+                    ForEach(Self.languages, id: \.0) { code, name in Text(name).tag(code) }
+                }
+                .fixedSize()
+                .disabled(busy)
+                Spacer()
+                if !translation.isEmpty { Button("Copy") { SelectionActionsService.copy(translation) } }
+                if busy { ProgressView().controlSize(.small) }
+                Button("Translate") {
+                    busy = true
+                    error = nil
+                    let language = Locale.Language(identifier: target)
+                    if configuration?.target == language {
+                        configuration?.invalidate()
+                    } else {
+                        configuration = .init(target: language)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(busy)
+            }
+        }
+        .onAppear { if snapshot { translation = "The release checklist is ready for review." } }
+        .translationTask(configuration) { session in
+            do {
+                let translated = try await session.translate(text)
+                await MainActor.run { translation = translated.targetText; busy = false }
+            } catch {
+                await MainActor.run {
+                    self.error = error.localizedDescription
+                    busy = false
+                }
+            }
+        }
+    }
+}
+
+struct SelectionActionsSettings: View {
+    @ObservedObject private var permissions = Permissions.shared
+    @AppStorage(DefaultsKey.selectionActionsEnabled) private var enabled = false
+
+    var body: some View {
+        Form {
+            Section("Selection Toolbar") {
+                Toggle("Show actions after selecting text", isOn: $enabled)
+                    .onChange(of: enabled) { _, _ in
+                        if enabled && !permissions.accessibility { permissions.requestAccessibility() }
+                        SelectionActionsService.shared.syncWithPreferences()
+                    }
+                Text("Select text with a drag, double-click, or Shift-arrow. Bento reads the selection through Accessibility.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if enabled && !permissions.accessibility {
+                    Button("Allow Accessibility…", action: permissions.requestAccessibility)
+                }
+            }
+            Section("Actions") {
+                Label("Copy, Search, Open Link, Define, and Word Count", systemImage: "text.cursor")
+                Label("Translate with Apple Translation on macOS 15 or later", systemImage: "translate")
+                Label("Rewrite with a locally installed Ollama model", systemImage: "sparkles")
+            }
+        }
+        .formStyle(.grouped)
+    }
+}

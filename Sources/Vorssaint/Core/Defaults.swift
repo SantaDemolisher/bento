@@ -7,6 +7,19 @@ import Foundation
 
 /// Every UserDefaults key used by the app, in one place.
 enum DefaultsKey {
+    static let fileToolsWatchAirDrop = "fileTools.watchAirDrop"
+    static let fileToolsOptimizeClipboard = "fileTools.optimizeClipboard"
+    static let fileToolsOptimizeScreenshots = "fileTools.optimizeScreenshots"
+    static let selectionActionsEnabled = "selectionActions.enabled"
+    static let selectionTranslationLanguage = "selectionActions.translationLanguage"
+    static let browserRoutingRules = "browserRouting.rules"
+    static let browserRoutingFallback = "browserRouting.fallback"
+    static let browserRoutingModifier = "browserRouting.modifier"
+    static let browserRoutingCleanLinks = "browserRouting.cleanLinks"
+    static let screenOCRTableMode = "screenOCR.tableMode"
+    static let panelShowFileTools = "panel.showFileTools"
+    static let panelShowRecall = "panel.showRecall"
+
     static let language = "appLanguage"                   // AppLanguage.rawValue
     static let appearance = "appAppearance"               // AppAppearance.rawValue
     static let liquidGlassEnabled = "liquidGlassEnabled"  // Liquid Glass in windows and panels on macOS 26+
@@ -1258,6 +1271,19 @@ enum Defaults {
     static let allowedMonitorAlertCooldowns = [2, 5, 15, 30, 60]
 
     static let registeredDefaults: [String: Any] = [
+        DefaultsKey.fileToolsWatchAirDrop: false,
+        DefaultsKey.fileToolsOptimizeClipboard: false,
+        DefaultsKey.fileToolsOptimizeScreenshots: false,
+        DefaultsKey.selectionActionsEnabled: false,
+        DefaultsKey.selectionTranslationLanguage: "en",
+        DefaultsKey.browserRoutingRules: "",
+        DefaultsKey.browserRoutingFallback: "",
+        DefaultsKey.browserRoutingModifier: "option",
+        DefaultsKey.browserRoutingCleanLinks: true,
+        DefaultsKey.screenOCRTableMode: false,
+        DefaultsKey.panelShowFileTools: true,
+        DefaultsKey.panelShowRecall: true,
+
         DefaultsKey.appearance: AppAppearance.fallback.rawValue,
         DefaultsKey.liquidGlassEnabled: false,
         DefaultsKey.notchLiquidGlassEnabled: false,

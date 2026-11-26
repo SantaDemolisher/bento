@@ -98,6 +98,12 @@ extension AppFeature {
             return .keyboard
         // The switcher's tap also takes clicks and scrolls, and the Super key
         // stamps its modifiers on mouse presses from a second tap.
+        case .selectionActions:
+            return UserDefaults.standard.bool(forKey: DefaultsKey.selectionActionsEnabled) ? .inputs : .idle
+        case .fileTools:
+            let defaults = UserDefaults.standard
+            return defaults.bool(forKey: DefaultsKey.fileToolsWatchAirDrop)
+                || defaults.bool(forKey: DefaultsKey.fileToolsOptimizeClipboard) ? .periodic : .idle
         case .switcher, .superKey, .textSnippets, .autoQuit:
             return .inputs
         case .windowLayout:
@@ -153,7 +159,7 @@ extension AppFeature {
              .bluetoothSleep, .keepAwake, .quickLauncher, .quickToggles, .quitApps, .colorPicker,
              .screenOCR, .cleaningMode, .mediaTools, .cleaner, .uninstaller, .homebrew, .screenshot,
              .cameraPreview, .scratchpad, .commandBar, .screenRecorder, .wallpaper, .fanControl,
-             .diskImageInstaller, .killProcess, .portManager:
+             .diskImageInstaller, .killProcess, .portManager, .browserRouting, .recall:
             return .idle
         case .appUpdates:
             // The list is on demand; only a background schedule keeps a timer.

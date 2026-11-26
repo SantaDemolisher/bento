@@ -426,7 +426,7 @@ def airdrop_scan(folder, since):
     return {'status': f'Converted {copied} AirDrop items.' if copied else 'Watching Downloads for AirDrop media.'}
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('operation',choices=['inspect','convert','airdrop']);parser.add_argument('path');parser.add_argument('--target');parser.add_argument('--quality',default='best');parser.add_argument('--destination');parser.add_argument('--since',type=float,default=0)
+    parser=argparse.ArgumentParser();parser.add_argument('operation',choices=['inspect','convert','airdrop','optimize-video']);parser.add_argument('path');parser.add_argument('--target');parser.add_argument('--quality',default='best');parser.add_argument('--destination');parser.add_argument('--since',type=float,default=0)
     args=parser.parse_args();p=Path(args.path).absolute()
     try:
         if args.operation == 'airdrop':
@@ -441,6 +441,17 @@ def main():
                 result = {'status': 'Another Bento instance is scanning Downloads.'}
             finally:
                 os.close(lock)
+        elif args.operation == 'optimize-video':
+            if not FFMPEG or not FFPROBE:
+                raise RuntimeError('FFmpeg is required for video optimization.')
+            if p.is_symlink() or not p.is_file() or category(p) != 'Video':
+                raise ValueError('Choose an original video file.')
+            before = air_signature(p)
+            output = Path(args.destination)
+            media(p, 'mp4', 'video', 'smaller', output)
+            if air_signature(p) != before:
+                raise RuntimeError('The source changed while optimizing.')
+            result = {'output': str(output)}
         elif args.operation == 'inspect':
             result = inspect(p)
         else:

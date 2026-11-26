@@ -9,6 +9,7 @@ import Foundation
 enum SettingsPage: Hashable {
     case general, features, energy, monitor
     case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot
+    case fileTools, selectionActions, browserRouting, recall
     case shortcuts, advanced, about, releaseNotes, support
 }
 
@@ -409,6 +410,10 @@ extension AppFeature {
         case .uninstaller: return FeatureSettingsDestination(.uninstaller)
         case .killProcess: return FeatureSettingsDestination(.killProcess)
         case .portManager: return FeatureSettingsDestination(.portManager)
+        case .fileTools: return FeatureSettingsDestination(.fileTools)
+        case .selectionActions: return FeatureSettingsDestination(.selectionActions)
+        case .browserRouting: return FeatureSettingsDestination(.browserRouting)
+        case .recall: return FeatureSettingsDestination(.recall)
         case .homebrew: return FeatureSettingsDestination(.homebrew)
         case .appUpdates: return FeatureSettingsDestination(.appUpdates)
         case .screenshot:
@@ -478,6 +483,10 @@ enum FeatureVisibilitySupport {
         case .uninstaller: return [.uninstaller]
         case .killProcess: return [.killProcess]
         case .portManager: return [.portManager]
+        case .fileTools: return [.fileTools]
+        case .selectionActions: return [.selectionActions]
+        case .browserRouting: return [.browserRouting]
+        case .recall: return [.recall]
         case .keyDebounce: return [.keyboardDebounce]
         case .superKey: return [.superKey]
         case .textSnippets: return [.textSnippets]
