@@ -611,6 +611,12 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Uninstall/UninstallerSupport.swift
         Sources/Vorssaint/Services/ManagedDownloads/WhatsAppDownloadSupport.swift
         Sources/Vorssaint/Core/SecureInputSupport.swift
+        # Bento: menubar
+        Sources/Vorssaint/Services/MenuBar/MenuBarLayoutSupport.swift
+        Sources/Vorssaint/Services/MenuBar/MenuBarRevealPolicy.swift
+        Sources/Vorssaint/Services/MenuBar/ClockCalendarSupport.swift
+        Sources/Vorssaint/Services/MenuBar/QuickEventParser.swift
+        Sources/Vorssaint/Services/MenuBar/WeatherSupport.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )
