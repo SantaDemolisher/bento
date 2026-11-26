@@ -780,7 +780,10 @@ struct CommandBarView: View {
         ZStack(alignment: .topTrailing) {
             // An app or file icon already has its own shape and padding, so a
             // plate behind it reads as a second frame; only glyphs get one.
-            if entry.usesPlateIcon {
+            if case .symbol(let name) = entry.icon { // Bento: final — a tinted chip per kind of action
+                PanelIconChip(symbol: name, tint: PanelPalette.tint(forSymbol: name), size: 30,
+                              filled: entry.isActive)
+            } else if entry.usesPlateIcon {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(entry.isActive ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.06))
                     .frame(width: 30, height: 30)
