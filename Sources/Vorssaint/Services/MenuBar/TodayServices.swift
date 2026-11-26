@@ -222,7 +222,8 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     /// The reading to show, if it is still usable.
     var usableSnapshot: WeatherSnapshot? {
         guard let snapshot, Date().timeIntervalSince(snapshot.fetchedAt) < WeatherSupport.usableFor else { return nil }
-        return snapshot
+        // Bento: pin — always in the chosen unit, even before the refetch.
+        return WeatherSupport.converted(snapshot, fahrenheit: fahrenheit)
     }
 
     /// Keeps a 30-minute refresh going while weather is shown somewhere.

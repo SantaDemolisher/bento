@@ -644,17 +644,9 @@ struct UsageBar: View {
     let fraction: Double
     var tint: Color? = nil
 
+    // Bento: pin — a gradient fill that springs to each new reading.
     var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.primary.opacity(0.08))
-                Capsule()
-                    .fill(tint ?? barColor)
-                    .frame(width: max(3, proxy.size.width * min(1, fraction)))
-            }
-        }
-        .frame(height: 5)
+        PanelLevelBar(fraction: fraction, colors: [tint ?? barColor])
     }
 
     private var barColor: Color {

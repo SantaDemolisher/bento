@@ -122,6 +122,14 @@ All edits to shared files go at the **end** of each list or switch, under a
 - Optional clock item (opens the Today dropdown on its own).
 - The hidden-section chevron and separators of the menu bar manager.
 
+**Drag to pin** (ws/pin): any Overview row or tab chip with a menu bar readout
+can be dragged onto the menu bar of any display to pin it; right-click pins or
+unpins, a small pin marks what is pinned, and the Overview ends with a
+"Pinned" row whose chips unpin. Pins write the same preferences Settings ›
+Monitor, the clock and AI Usage already use. The mapping (Overview row id or
+tab raw value → readout) lives in `MenuBarPinSupport`; a new tab with a
+readout adds its metrics to `pins(forSection:)`.
+
 Other workstreams do **not** add status items. If something needs a live
 readout in the bar (a focus timer, charge %), expose it as a pinned readout
 through the existing metric item path or the Dynamic Island, and say so in your

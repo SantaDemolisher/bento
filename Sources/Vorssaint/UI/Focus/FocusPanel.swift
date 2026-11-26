@@ -103,6 +103,16 @@ struct FocusSessionControls: View {
                     clock(session)
                 }
             }
+            // Bento: pin — how far through this phase, filling as it runs.
+            if session.duration > 0, !session.countsUp, !session.completed {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    PanelLevelBar(fraction: 1 - session.reading(at: timer.now) / session.duration,
+                                  colors: session.phase == .focus ? PanelVibrance.focusColors
+                                      : [Color.teal.opacity(0.8), .mint],
+                                  height: 5)
+                }
+                .frame(height: 5)
+            }
             HStack {
                 if session.canStartNext {
                     Button(session.nextPhase == .focus ? "Start Focus" : "Start Break") { service.nextPhase() }

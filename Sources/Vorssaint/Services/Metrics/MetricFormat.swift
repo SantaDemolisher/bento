@@ -437,23 +437,13 @@ enum MetricFormat {
     /// Temperature, stored internally as Celsius and formatted in the user's
     /// preferred display unit.
     static func temperature(_ celsius: Double, unit: TemperatureUnit) -> String {
-        switch unit {
-        case .celsius:
-            return String(format: "%.0f °C", locale: Self.locale, celsius)
-        case .fahrenheit:
-            return String(format: "%.0f °F", locale: Self.locale, celsius * 9 / 5 + 32)
-        }
+        String(format: "%.0f ", locale: Self.locale, unit.display(celsius)) + temperatureUnitSuffix(unit)
     }
 
     /// Compact temperature for tight surfaces like the menu bar. The settings
     /// page still makes the active unit explicit.
     static func temperatureCompact(_ celsius: Double, unit: TemperatureUnit) -> String {
-        switch unit {
-        case .celsius:
-            return String(format: "%.0f°", locale: Self.locale, celsius)
-        case .fahrenheit:
-            return String(format: "%.0f°", locale: Self.locale, celsius * 9 / 5 + 32)
-        }
+        String(format: "%.0f°", locale: Self.locale, unit.display(celsius))
     }
 
     static func temperatureUnitSuffix(_ unit: TemperatureUnit) -> String {
@@ -537,6 +527,33 @@ enum TemperatureUnit: String {
     // way their region writes them (°F in the US).
     static func localeDefault(_ locale: Locale = .current) -> TemperatureUnit {
         locale.measurementSystem == .us ? .fahrenheit : .celsius
+    }
+
+    /// Bento: pin — the unit the person chose in Settings › Monitor.
+    static func current(_ defaults: UserDefaults = .standard) -> TemperatureUnit {
+        TemperatureUnit(rawValue: defaults.string(forKey: DefaultsKey.temperatureUnit) ?? "") ?? .localeDefault()
+    }
+
+    /// Bento: pin — a Celsius reading (how Bento stores every temperature)
+    /// in this unit.
+    func display(_ celsius: Double) -> Double {
+        self == .celsius ? celsius : celsius * 9 / 5 + 32
+    }
+
+    /// A value picked in this unit, back in Celsius.
+    func celsius(fromDisplay value: Double) -> Double {
+        self == .celsius ? value : (value - 32) * 5 / 9
+    }
+
+    /// A stored whole-°C range as the whole degrees of this unit inside it,
+    /// so a control edited in °F never offers a value outside the limits.
+    func displayRange(_ celsius: ClosedRange<Int>) -> ClosedRange<Int> {
+        Int(display(Double(celsius.lowerBound)).rounded(.up))...Int(display(Double(celsius.upperBound)).rounded(.down))
+    }
+
+    /// The whole °C to store for `value` picked in this unit, kept in `range`.
+    func storedCelsius(fromDisplay value: Double, in range: ClosedRange<Int>) -> Int {
+        min(max(Int(celsius(fromDisplay: value).rounded()), range.lowerBound), range.upperBound)
     }
 }
 

@@ -279,6 +279,33 @@ enum WeatherSupport {
     }
 
     /// "12°" — no unit letter; the unit is chosen once in Settings.
+    /// Bento: pin — a cached reading in the unit wanted now. A forecast
+    /// fetched before the unit changed (or while offline) is converted
+    /// instead of showing Celsius numbers as Fahrenheit, or the reverse.
+    static func converted(_ snapshot: WeatherSnapshot, fahrenheit: Bool) -> WeatherSnapshot {
+        guard snapshot.usesFahrenheit != fahrenheit else { return snapshot }
+        let temperature: (Double) -> Double = fahrenheit ? { $0 * 9 / 5 + 32 } : { ($0 - 32) * 5 / 9 }
+        let kmhPerMph = 1.609344
+        var result = snapshot
+        result.current.temperature = temperature(snapshot.current.temperature)
+        result.current.apparentTemperature = temperature(snapshot.current.apparentTemperature)
+        result.current.windSpeed = fahrenheit ? snapshot.current.windSpeed / kmhPerMph
+            : snapshot.current.windSpeed * kmhPerMph
+        result.hours = snapshot.hours.map { hour in
+            var hour = hour
+            hour.temperature = temperature(hour.temperature)
+            return hour
+        }
+        result.days = snapshot.days.map { day in
+            var day = day
+            day.high = temperature(day.high)
+            day.low = temperature(day.low)
+            return day
+        }
+        result.usesFahrenheit = fahrenheit
+        return result
+    }
+
     static func temperatureText(_ value: Double) -> String {
         let rounded = Int(value.rounded())
         return "\(rounded == 0 ? 0 : rounded)°"

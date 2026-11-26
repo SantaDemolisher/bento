@@ -1552,7 +1552,7 @@ private struct LiquidGlassMixerSlider: View {
                     .frame(height: trackHeight)
 
                 Capsule()
-                    .fill(tint)
+                    .fill(PanelVibrance.fill([tint])) // Bento: pin
                     .frame(width: max(trackHeight, width * amount), height: trackHeight)
                     .shadow(color: tint.opacity(0.18), radius: 3)
 

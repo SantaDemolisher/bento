@@ -172,13 +172,24 @@ struct ChargeControlCard: View {
                 Text("Charge limit")
                 Spacer()
                 Text("\(limit)%").monospacedDigit().fontWeight(.semibold)
+                    .foregroundStyle(PanelVibrance.fill(PanelVibrance.batteryColors(percent: 100, charging: false)))
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: limit)
             }
             .font(.system(size: 11, weight: .medium))
+            // Bento: pin — the charge now against the limit it stops at.
+            if let percent = status.percent {
+                PanelLevelBar(fraction: Double(percent) / 100,
+                              colors: PanelVibrance.batteryColors(percent: percent, charging: false),
+                              height: 4, marker: Double(limit) / 100)
+                    .padding(.vertical, 2)
+            }
             Slider(value: Binding(get: { Double(limit) }, set: { limit = Int($0) }), in: 20...100, step: 1) {
                 Text("Charge limit")
             }
             .labelsHidden()
             .controlSize(.small)
+            .tint(PanelSectionID.power.accent)
             .disabled(status.calibration != nil)
 
             if status.hasOverride || status.calibration != nil {
