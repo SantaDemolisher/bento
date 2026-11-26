@@ -1098,7 +1098,8 @@ struct UtilitiesSection: View {
                                 isEditing: editing, showsDragHandle: true, visibility: $showAgentUsage,
                                 action: {
                                     appDelegate()?.closePopover()
-                                    AgentUsageDashboard.shared.show()
+                                    // Bento: aiusage — after the panel closes, so its dropdown can take the item.
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { AgentUsageDashboard.shared.show() }
                                 })
         case .fileTools:
             UtilityActionButton(title: "File Tools", caption: "Convert and archive files",
@@ -1106,7 +1107,8 @@ struct UtilitiesSection: View {
                                 isEditing: editing, showsDragHandle: true, visibility: $showFileTools,
                                 action: {
                                     appDelegate()?.closePopover()
-                                    FileToolsWindow.shared.show()
+                                    // Bento: aiusage — after the panel closes, so its dropdown can take the item.
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { FileToolsWindow.shared.show() }
                                 })
         case .recall:
             UtilityActionButton(title: "Recall", caption: "Search your screen history",
@@ -1114,7 +1116,8 @@ struct UtilitiesSection: View {
                                 isEditing: editing, showsDragHandle: true, visibility: $showRecall,
                                 action: {
                                     appDelegate()?.closePopover()
-                                    RecallWindow.shared.show()
+                                    // Bento: aiusage — after the panel closes, so its dropdown can take the item.
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { RecallWindow.shared.show() }
                                 })
         case .portManager:
             UtilityActionButton(title: FeatureStrings.portManager(l10n.language).title,

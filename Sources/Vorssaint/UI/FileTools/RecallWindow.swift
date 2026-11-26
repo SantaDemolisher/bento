@@ -43,7 +43,11 @@ final class RecallWindow: ObservableObject {
     @Published private(set) var error: String?
     @Published private(set) var playing = false
 
-    private let window = BentoUtilityWindow()
+    // Bento: aiusage — a dropdown from the menu bar, or a window.
+    private let window = BentoSurfacePresenter(id: "recall", title: "Recall", styleKey: DefaultsKey.recallOpenAs,
+                                               dropdownSize: CGSize(width: 780, height: 540),
+                                               windowSize: CGSize(width: 920, height: 620),
+                                               minimumSize: CGSize(width: 720, height: 450))
     private var job: Task<Void, Never>?
     private var playback: Task<Void, Never>?
     private var generation = 0
@@ -55,8 +59,7 @@ final class RecallWindow: ObservableObject {
     func show(tab: Tab = .search) {
         guard AppFeature.recall.isAvailable else { return }
         open(tab)
-        window.show("Recall", size: CGSize(width: 920, height: 620), minimumSize: CGSize(width: 720, height: 450),
-                    onClose: { [weak self] in self?.stop() }) { RecallView(model: self) }
+        window.show(onClose: { [weak self] in self?.stop() }) { RecallView(model: self) }
     }
 
     func close() {
