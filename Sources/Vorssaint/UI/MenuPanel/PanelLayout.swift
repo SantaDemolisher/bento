@@ -12,6 +12,8 @@ protocol PanelOrderItem: RawRepresentable, CaseIterable, Hashable where RawValue
 enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
     case keepAwake, brightness, mixer, system, network, disk, power, fanControl, utilities, controls,
          toggles, wallpaper
+    // Bento: menubar
+    case today
 
     var id: String { rawValue }
 
@@ -30,6 +32,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .controls: return s.quickControlsSection
         case .toggles: return FeatureStrings.quickToggles(L10n.shared.language).pageTitle
         case .wallpaper: return FeatureStrings.wallpaper(L10n.shared.language).pageTitle
+        // Bento: menubar
+        case .today: return FeatureStrings.menuBar(L10n.shared.language).todayTitle
         }
     }
 
@@ -47,6 +51,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .controls: return "switch.2"
         case .toggles: return "togglepower"
         case .wallpaper: return "photo.on.rectangle"
+        // Bento: menubar
+        case .today: return "calendar"
         }
     }
 
@@ -67,6 +73,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .controls: return DefaultsKey.panelShowControls
         case .toggles: return DefaultsKey.panelShowToggles
         case .wallpaper: return DefaultsKey.panelShowWallpaper
+        // Bento: menubar
+        case .today: return DefaultsKey.panelShowToday
         }
     }
 
@@ -98,6 +106,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
                                 .middleClick, .textSnippets, .superKey, .radialMenu, .mouseClickDebounce, .notch]
         case .toggles: return [.quickToggles, .micMute, .quitApps]
         case .wallpaper: return [.wallpaper]
+        // Bento: menubar
+        case .today: return [.menuBarClock]
         }
     }
 

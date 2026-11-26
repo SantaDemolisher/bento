@@ -10,6 +10,8 @@ enum SettingsPage: Hashable {
     case general, features, energy, monitor
     case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot
     case shortcuts, advanced, about, releaseNotes, support
+    // Bento: menubar
+    case menuBar
 }
 
 /// Stable, non-localized identities for destinations inside shared Settings
@@ -440,6 +442,9 @@ extension AppFeature {
             return FeatureSettingsDestination(.monitor)
         case .fanControl:
             return FeatureSettingsDestination(.monitor, sectionAnchor: .fanControl)
+        // Bento: menubar
+        case .menuBarManager, .menuBarClock:
+            return FeatureSettingsDestination(.menuBar)
         }
     }
 }
@@ -488,6 +493,8 @@ enum FeatureVisibilitySupport {
         case .commandBar: return [.commandBar]
         case .general, .features, .shortcuts, .advanced, .about, .releaseNotes, .support:
             return []
+        // Bento: menubar
+        case .menuBar: return [.menuBarManager, .menuBarClock]
         }
     }
 

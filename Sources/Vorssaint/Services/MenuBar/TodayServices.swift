@@ -1,0 +1,351 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bento contributors
+
+import AppKit
+import Combine
+import CoreLocation
+import EventKit
+
+/// One event as the Today view shows it. Display values only.
+struct TodayEvent: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let start: Date
+    let end: Date
+    let allDay: Bool
+    let location: String
+    let calendarTitle: String
+    let color: NSColor
+    let meeting: ClockCalendarSupport.MeetingLink?
+    let calendarItemIdentifier: String
+}
+
+/// Calendar events for the Today view and the clock dropdown. Reads only
+/// while a surface is open and the person allowed Calendar access; never
+/// asks on its own.
+final class TodayCalendarService: ObservableObject {
+    static let shared = TodayCalendarService()
+
+    enum Access: Equatable { case notDetermined, granted, denied }
+
+    @Published private(set) var access: Access = .notDetermined
+    @Published private(set) var events: [TodayEvent] = []
+    @Published private(set) var loadedRange: DateInterval?
+
+    private let store = EKEventStore()
+    private var changeObserver: NSObjectProtocol?
+    private var lastRequest: DateInterval?
+
+    private init() {
+        refreshAccess()
+    }
+
+    func refreshAccess() {
+        switch EKEventStore.authorizationStatus(for: .event) {
+        case .fullAccess: access = .granted
+        case .notDetermined: access = .notDetermined
+        default: access = .denied
+        }
+    }
+
+    func requestAccess() {
+        store.requestFullAccessToEvents { [weak self] _, _ in
+            DispatchQueue.main.async {
+                self?.refreshAccess()
+                if let range = self?.lastRequest { self?.load(range) }
+            }
+        }
+    }
+
+    /// Loads events for the visible month plus the next week.
+    func load(month: Date, calendar: Calendar = .current) {
+        let grid = ClockCalendarSupport.monthGrid(for: month, calendar: calendar)
+        guard let first = grid.first, let last = grid.last else { return }
+        let now = Date()
+        let start = min(first, calendar.startOfDay(for: now))
+        let end = max(calendar.date(byAdding: .day, value: 1, to: last) ?? last,
+                      calendar.date(byAdding: .day, value: 8, to: now) ?? now)
+        load(DateInterval(start: start, end: end))
+    }
+
+    private func load(_ range: DateInterval) {
+        lastRequest = range
+        refreshAccess()
+        guard access == .granted else {
+            events = []
+            return
+        }
+        observeChanges()
+        let store = self.store
+        DispatchQueue.global(qos: .userInitiated).async {
+            let predicate = store.predicateForEvents(withStart: range.start, end: range.end, calendars: nil)
+            let events = store.events(matching: predicate).compactMap { event -> TodayEvent? in
+                guard event.status != .canceled,
+                      event.attendees?.contains(where: { $0.isCurrentUser && $0.participantStatus == .declined }) != true,
+                      let start = event.startDate, let end = event.endDate else { return nil }
+                let color = event.calendar.cgColor.flatMap { NSColor(cgColor: $0) } ?? .systemBlue
+                return TodayEvent(id: (event.eventIdentifier ?? UUID().uuidString) + "@\(start.timeIntervalSinceReferenceDate)",
+                                  title: event.title?.isEmpty == false ? event.title! : "Untitled",
+                                  start: start, end: end, allDay: event.isAllDay,
+                                  location: event.location ?? "", calendarTitle: event.calendar.title,
+                                  color: color,
+                                  meeting: ClockCalendarSupport.meetingLink(url: event.url?.absoluteString,
+                                                                            location: event.location, notes: event.notes),
+                                  calendarItemIdentifier: event.calendarItemIdentifier)
+            }
+            .sorted { $0.allDay != $1.allDay ? $0.allDay : $0.start < $1.start }
+            DispatchQueue.main.async {
+                self.events = events
+                self.loadedRange = range
+            }
+        }
+    }
+
+    private func observeChanges() {
+        guard changeObserver == nil else { return }
+        changeObserver = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store,
+                                                                queue: .main) { [weak self] _ in
+            guard let self, let range = self.lastRequest else { return }
+            self.load(range)
+        }
+    }
+
+    func events(on day: Date, calendar: Calendar = .current) -> [TodayEvent] {
+        guard let interval = calendar.dateInterval(of: .day, for: day) else { return [] }
+        return events.filter { $0.start < interval.end && $0.end > interval.start }
+    }
+
+    /// The rest of today and the next days, up to `limit`.
+    func upcoming(now: Date = Date(), limit: Int = 6) -> [TodayEvent] {
+        Array(events.filter { $0.end > now }.sorted { $0.start < $1.start }.prefix(limit))
+    }
+
+    /// Saves a quick event to the default calendar. Returns an error text.
+    func create(_ draft: QuickEventDraft) -> String? {
+        guard access == .granted else { return "Allow Calendar access first." }
+        guard let calendar = store.defaultCalendarForNewEvents else { return "No default calendar is set." }
+        let event = EKEvent(eventStore: store)
+        event.title = draft.title
+        event.startDate = draft.start
+        event.endDate = draft.end
+        event.isAllDay = draft.allDay
+        event.location = draft.location
+        event.calendar = calendar
+        do {
+            try store.save(event, span: .thisEvent, commit: true)
+            if let range = lastRequest { load(range) }
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    func openInCalendar(_ event: TodayEvent?) {
+        if let event {
+            let interval = event.start.timeIntervalSinceReferenceDate
+            if let url = URL(string: "ical://ekevent/\(event.calendarItemIdentifier)?method=show&options=more"),
+               NSWorkspace.shared.open(url) { return }
+            if let url = URL(string: "calshow:\(interval)") { NSWorkspace.shared.open(url); return }
+        }
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") {
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+}
+
+/// Weather from Open-Meteo, cached in preferences so a launch, a wake or a
+/// dropdown never waits on the network. Fetches only while the feature is
+/// on and something shows the weather; at most once per 30 minutes.
+final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegate {
+    static let shared = WeatherService()
+
+    enum Status: Equatable {
+        case idle, loading, needsLocation, locationDenied, failed(String)
+    }
+
+    @Published private(set) var snapshot: WeatherSnapshot?
+    @Published private(set) var status: Status = .idle
+    @Published private(set) var searchResults: [WeatherLocation] = []
+
+    private var lastFailure: Date?
+    private var inFlight: URLSessionDataTask?
+    private var locationManager: CLLocationManager?
+    private var timer: Timer?
+    private let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 15
+        configuration.httpAdditionalHeaders = ["User-Agent": "Bento"]
+        return URLSession(configuration: configuration)
+    }()
+
+    private override init() {
+        super.init()
+        if let data = UserDefaults.standard.data(forKey: DefaultsKey.weatherCache),
+           let cached = try? JSONDecoder().decode(WeatherSnapshot.self, from: data) {
+            snapshot = cached
+        }
+    }
+
+    var isWanted: Bool {
+        AppFeature.menuBarClock.isAvailable
+            && (UserDefaults.standard.bool(forKey: DefaultsKey.todayShowsWeather)
+                || (UserDefaults.standard.bool(forKey: DefaultsKey.menuBarClockEnabled)
+                    && UserDefaults.standard.bool(forKey: DefaultsKey.menuBarClockShowsWeather)))
+    }
+
+    var fahrenheit: Bool {
+        switch UserDefaults.standard.string(forKey: DefaultsKey.weatherUnit) {
+        case "fahrenheit": return true
+        case "celsius": return false
+        default: return WeatherSupport.prefersFahrenheit()
+        }
+    }
+
+    var savedLocation: WeatherLocation? {
+        guard let data = UserDefaults.standard.data(forKey: DefaultsKey.weatherLocation) else { return nil }
+        return try? JSONDecoder().decode(WeatherLocation.self, from: data)
+    }
+
+    func setLocation(_ location: WeatherLocation) {
+        if let data = try? JSONEncoder().encode(location) {
+            UserDefaults.standard.set(data, forKey: DefaultsKey.weatherLocation)
+        }
+        UserDefaults.standard.set(false, forKey: DefaultsKey.weatherUsesCurrentLocation)
+        searchResults = []
+        refresh(force: true)
+    }
+
+    /// The reading to show, if it is still usable.
+    var usableSnapshot: WeatherSnapshot? {
+        guard let snapshot, Date().timeIntervalSince(snapshot.fetchedAt) < WeatherSupport.usableFor else { return nil }
+        return snapshot
+    }
+
+    /// Keeps a 30-minute refresh going while weather is shown somewhere.
+    func syncWithPreferences() {
+        if isWanted {
+            refresh()
+            if timer == nil {
+                let timer = Timer(timeInterval: WeatherSupport.freshFor, repeats: true) { [weak self] _ in self?.refresh() }
+                timer.tolerance = 120
+                RunLoop.main.add(timer, forMode: .common)
+                self.timer = timer
+            }
+        } else {
+            timer?.invalidate()
+            timer = nil
+            inFlight?.cancel()
+            locationManager?.stopUpdatingLocation()
+            locationManager = nil
+        }
+    }
+
+    func refresh(force: Bool = false) {
+        guard isWanted else { return }
+        if UserDefaults.standard.bool(forKey: DefaultsKey.weatherUsesCurrentLocation) {
+            requestCurrentLocation()
+            return
+        }
+        guard let location = savedLocation else {
+            status = .needsLocation
+            return
+        }
+        fetch(location, force: force)
+    }
+
+    private func fetch(_ location: WeatherLocation, force: Bool) {
+        let now = Date()
+        let verdict = WeatherSupport.verdict(for: snapshot, location: location, fahrenheit: fahrenheit, now: now)
+        guard force || verdict != .fresh else { return }
+        guard force || WeatherSupport.mayRequest(lastFailure: lastFailure, now: now) else { return }
+        guard inFlight == nil, let url = WeatherSupport.forecastURL(for: location, fahrenheit: fahrenheit) else { return }
+        status = .loading
+        let fahrenheit = self.fahrenheit
+        let task = session.dataTask(with: url) { [weak self] data, response, error in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.inFlight = nil
+                let ok = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
+                if let data, ok,
+                   let snapshot = WeatherSupport.decodeForecast(data, location: location, fahrenheit: fahrenheit, now: Date()) {
+                    self.snapshot = snapshot
+                    self.status = .idle
+                    self.lastFailure = nil
+                    if let encoded = try? JSONEncoder().encode(snapshot) {
+                        UserDefaults.standard.set(encoded, forKey: DefaultsKey.weatherCache)
+                    }
+                } else {
+                    self.lastFailure = Date()
+                    self.status = .failed(error?.localizedDescription ?? "Open-Meteo did not answer.")
+                }
+            }
+        }
+        inFlight = task
+        task.resume()
+    }
+
+    func search(_ query: String) {
+        guard let url = WeatherSupport.geocodingURL(for: query) else {
+            searchResults = []
+            return
+        }
+        session.dataTask(with: url) { [weak self] data, _, _ in
+            let results = data.map(WeatherSupport.decodeGeocoding) ?? []
+            DispatchQueue.main.async { self?.searchResults = results }
+        }.resume()
+    }
+
+    // MARK: Current location (optional; asks for Location access)
+
+    func useCurrentLocation() {
+        UserDefaults.standard.set(true, forKey: DefaultsKey.weatherUsesCurrentLocation)
+        requestCurrentLocation()
+    }
+
+    private func requestCurrentLocation() {
+        let manager = locationManager ?? CLLocationManager()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyKilometer
+        locationManager = manager
+        switch manager.authorizationStatus {
+        case .notDetermined:
+            manager.requestWhenInUseAuthorization()
+        case .denied, .restricted:
+            status = .locationDenied
+        default:
+            manager.requestLocation()
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        switch manager.authorizationStatus {
+        case .authorized, .authorizedAlways:
+            manager.requestLocation()
+        case .denied, .restricted:
+            status = .locationDenied
+        default:
+            break
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last else { return }
+        let name = savedLocation?.name ?? "Current Location"
+        let place = WeatherLocation(name: name, latitude: location.coordinate.latitude,
+                                    longitude: location.coordinate.longitude, timeZone: nil)
+        CLGeocoder().reverseGeocodeLocation(location) { [weak self] placemarks, _ in
+            DispatchQueue.main.async {
+                var place = place
+                if let city = placemarks?.first?.locality { place.name = city }
+                if let data = try? JSONEncoder().encode(place) {
+                    UserDefaults.standard.set(data, forKey: DefaultsKey.weatherLocation)
+                }
+                self?.fetch(place, force: false)
+            }
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        if let location = savedLocation { fetch(location, force: false) } else { status = .needsLocation }
+    }
+}

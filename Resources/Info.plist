@@ -63,7 +63,11 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Bento records your microphone only when you turn it on for a screen recording. The audio stays on your Mac unless you choose to create a temporary link.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Show your upcoming appointments in the notch. Calendar events stay on this Mac.</string>
+	<string>Show your upcoming appointments in the notch and the Today panel, and add the events you type there. Calendar events stay on this Mac.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Bento uses your approximate location only for the weather forecast, rounded to about a kilometre before it is sent to Open-Meteo.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Bento uses your approximate location only for the weather forecast, rounded to about a kilometre before it is sent to Open-Meteo.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Bento shows your camera only in the preview window you open, so you can check how you look before a call. Nothing is recorded or leaves your Mac.</string>
 	<key>NSDownloadsFolderUsageDescription</key>

@@ -387,6 +387,11 @@ enum SettingsDirectory {
                                         .init([barStyle.customize, barStyle.normalColor, barStyle.mediumColor, barStyle.highColor,
                                                barStyle.mediumFrom, barStyle.highFrom], when: state.bars),
                                        ]),
+                // Bento: menubar
+                SettingsDirectoryItem(page: .menuBar, title: FeatureStrings.menuBar(language).pageTitle,
+                                      icon: "menubar.rectangle",
+                                      keywords: ["hide icons", "hidden items", "notch", "chevron", "clock",
+                                                 "calendar", "weather", "world clock", "time zone", "today"]),
             ]),
             (categories.windowsControls, [
                 SettingsDirectoryItem(page: .mouse, title: s.tabMouse, icon: "computermouse",

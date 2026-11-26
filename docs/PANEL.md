@@ -72,7 +72,7 @@ All edits to shared files go at the **end** of each list or switch, under a
    - `isSectionVisible`: if your visibility key is not covered there, add an
      `@AppStorage` for it and read it in that tuple so the strip refreshes.
 4. `Sources/Vorssaint/UI/Settings/PanelLayoutEditor.swift`: one arm in the
-   `panelDescription` switch.
+   `PanelSectionID.description(_:)` switch (one line describing the tab).
 5. Your view lives in your own file under `UI/MenuPanel/` (or your own folder).
    Wrap it in `PanelSection(.<id>, title:, collapsible:)` like the existing
    sections, use `panelCard()`, `PanelToggleRow`, `PanelRowGroup` and the

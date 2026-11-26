@@ -35,6 +35,8 @@ enum AppFeature: String, CaseIterable {
     // System monitor, one entry per metric family (temperatures live with
     // their parent metric: CPU temp with CPU, battery temp with power).
     case monitorCPU, monitorGPU, monitorMemory, monitorNetwork, monitorDisk, monitorPower, connectedDevices, fanControl
+    // Bento: menubar
+    case menuBarManager, menuBarClock
 }
 
 /// Hub sections, in display order.
@@ -124,6 +126,9 @@ extension AppFeature {
         case .monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork, .monitorDisk, .monitorPower,
              .connectedDevices, .fanControl:
             return .monitor
+        // Bento: menubar
+        case .menuBarManager, .menuBarClock:
+            return .tools
         }
     }
 
@@ -212,6 +217,9 @@ extension AppFeature {
         case .monitorPower: return "bolt.fill"
         case .connectedDevices: return "cable.connector"
         case .fanControl: return "fanblades.fill"
+        // Bento: menubar
+        case .menuBarManager: return "menubar.rectangle"
+        case .menuBarClock: return "calendar.badge.clock"
         }
     }
 
@@ -297,6 +305,9 @@ extension AppFeature {
              .monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork, .monitorDisk, .monitorPower,
              .connectedDevices, .fanControl:
             return []
+        // Bento: menubar
+        case .menuBarManager: return [DefaultsKey.menuBarManagerEnabled]
+        case .menuBarClock: return []
         }
     }
 
@@ -394,6 +405,10 @@ extension AppFeature {
              // Each app gets the ordinary quit request it would from its own menu.
              .quitApps:
             return []
+        // Bento: menubar — Accessibility only to open and move other apps'
+        // items; hiding works without it. Calendar for the Today agenda.
+        case .menuBarManager: return [.accessibility]
+        case .menuBarClock: return [.calendar]
         }
     }
 
@@ -493,6 +508,10 @@ extension AppFeature {
         case .focusFollowsMouse, .scrollHorizontal, .scrollZoom, .linearScroll, .scrollSpeed, .diskImageInstaller, .audioPriority,
              .wallpaper, .killProcess, .portManager, .fanControl, .notchMascot, .spacesOrder, .quitApps:
             return false
+        // Bento: menubar — installed, but each switch (hiding, the clock
+        // item) starts off; the Today tab costs nothing until opened.
+        case .menuBarManager, .menuBarClock:
+            return true
         }
     }
 

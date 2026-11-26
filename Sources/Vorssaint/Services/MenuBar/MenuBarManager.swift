@@ -1,0 +1,439 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bento contributors
+
+import AppKit
+import Combine
+
+/// Hides menu bar items behind a chevron, Ice/Bartender style, without any
+/// permission: two divider status items that grow to 10 000 pt push every item
+/// to their left off the bar. Items are arranged by Command-dragging them
+/// across the dividers (macOS's own gesture), or from Settings.
+///
+///   [always hidden] ┊ [hidden] │ [visible …] ‹ [Bento]
+///
+/// Off, it creates no status items, installs no monitors and runs no timers.
+final class MenuBarManager: NSObject, ObservableObject {
+    static let shared = MenuBarManager()
+
+    @Published private(set) var state: MenuBarRevealState = .collapsed
+    @Published private(set) var isRunning = false
+    @Published private(set) var items: [MenuBarItemInfo] = []
+
+    private var chevron: NSStatusItem?
+    private var hiddenDivider: NSStatusItem?
+    private var alwaysHiddenDivider: NSStatusItem?
+    private var monitors: [Any] = []
+    private var rehideTimer: Timer?
+    private var revealedAt: Date?
+    private var pointerLeftBarAt: Date?
+    private var hoverStartedAt: Date?
+    private var defaultsObserver: AnyCancellable?
+    private let hotkey = QuickToolHotkey(id: 801)
+    private lazy var bentoBar = BentoBarController()
+
+    private override init() {
+        super.init()
+    }
+
+    private var defaults: UserDefaults { .standard }
+
+    var isEnabled: Bool {
+        AppFeature.menuBarManager.isAvailable && defaults.bool(forKey: DefaultsKey.menuBarManagerEnabled)
+    }
+
+    // MARK: Lifecycle
+
+    func syncWithPreferences() {
+        if isEnabled { start() } else { stop() }
+        if defaultsObserver == nil {
+            defaultsObserver = NotificationCenter.default
+                .publisher(for: UserDefaults.didChangeNotification)
+                .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
+                .sink { [weak self] _ in self?.applyPreferences() }
+        }
+    }
+
+    private func applyPreferences() {
+        if isEnabled != isRunning {
+            syncWithPreferences()
+            return
+        }
+        guard isRunning else { return }
+        installMonitors()
+        syncHotkey()
+        applyState(animated: false)
+    }
+
+    private func start() {
+        guard !isRunning else { return }
+        seedPositionsIfNeeded()
+        // Created left to right of the eventual order so a first launch
+        // lands them next to each other.
+        alwaysHiddenDivider = makeItem(name: MenuBarInventory.alwaysHiddenDividerName)
+        hiddenDivider = makeItem(name: MenuBarInventory.hiddenDividerName)
+        chevron = makeItem(name: MenuBarInventory.chevronName)
+        if let button = chevron?.button {
+            button.target = self
+            button.action = #selector(chevronClicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            button.setAccessibilityLabel("Show hidden menu bar items")
+        }
+        for divider in [hiddenDivider, alwaysHiddenDivider] {
+            divider?.button?.target = self
+            divider?.button?.action = #selector(dividerClicked(_:))
+            divider?.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        }
+        isRunning = true
+        state = .collapsed
+        applyState(animated: false)
+        installMonitors()
+        syncHotkey()
+        refreshItems()
+    }
+
+    func stop() {
+        guard isRunning else { return }
+        removeMonitors()
+        hotkey.unregister()
+        rehideTimer?.invalidate()
+        rehideTimer = nil
+        bentoBar.close()
+        for item in [chevron, hiddenDivider, alwaysHiddenDivider].compactMap({ $0 }) {
+            NSStatusBar.system.removeStatusItem(item)
+        }
+        chevron = nil
+        hiddenDivider = nil
+        alwaysHiddenDivider = nil
+        isRunning = false
+        state = .collapsed
+    }
+
+    private func makeItem(name: String) -> NSStatusItem {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.autosaveName = name
+        // Dividers may be Command-dragged around like any item, never off.
+        item.behavior = []
+        item.isVisible = true
+        return item
+    }
+
+    /// First run: place the three items right next to Bento's own icon, in
+    /// order, instead of wherever macOS puts a newcomer. Written only to
+    /// Bento's own domain, and only when nothing was remembered.
+    private func seedPositionsIfNeeded() {
+        let prefix = MenuBarLayoutSupport.legacyPositionPrefix
+        let names = [MenuBarInventory.chevronName, MenuBarInventory.hiddenDividerName,
+                     MenuBarInventory.alwaysHiddenDividerName]
+        guard names.allSatisfy({ defaults.object(forKey: prefix + $0) == nil }) else { return }
+        let mainKey = StatusItemPlacementSupport.preferredPositionKey(for: StatusItemPlacementSupport.mainAutosaveName(in: defaults))
+        let agentMain = MenuBarInventory.rawEntries().first {
+            $0.owner == MenuBarInventory.ownBundleID && $0.itemName == StatusItemPlacementSupport.mainAutosaveName(in: defaults)
+        }?.position
+        let base = agentMain ?? (defaults.object(forKey: mainKey) as? Double) ?? 0
+        for (offset, name) in names.enumerated() {
+            defaults.set(base + Double(offset + 1), forKey: prefix + name)
+        }
+    }
+
+    // MARK: State
+
+    func handle(_ event: MenuBarRevealEvent) {
+        guard isRunning else { return }
+        let next = MenuBarRevealPolicy.next(state, on: event)
+        guard next != state else {
+            if next.showsHidden { revealedAt = Date() }
+            return
+        }
+        state = next
+        revealedAt = next.showsHidden ? Date() : nil
+        pointerLeftBarAt = nil
+        applyState(animated: true)
+    }
+
+    func toggle() { handle(.hotkey) }
+
+    private func applyState(animated: Bool) {
+        let lengths = MenuBarRevealPolicy.dividerLengths(for: state)
+        let showDividers = defaults.bool(forKey: DefaultsKey.menuBarShowDividers)
+        let useBar = state.showsHidden && usesBentoBar()
+        // With the Bento Bar standing in, the bar itself stays folded.
+        hiddenDivider?.length = useBar ? MenuBarRevealPolicy.collapsedDividerLength : lengths.hidden
+        alwaysHiddenDivider?.length = useBar ? MenuBarRevealPolicy.collapsedDividerLength : lengths.alwaysHidden
+        hiddenDivider?.button?.image = (lengths.hidden < 100 && !useBar && showDividers) ? Self.dividerImage(dashed: false) : nil
+        alwaysHiddenDivider?.button?.image = (lengths.alwaysHidden < 100 && !useBar && showDividers) ? Self.dividerImage(dashed: true) : nil
+        chevron?.button?.image = Self.chevronImage(revealed: state.showsHidden)
+        chevron?.button?.toolTip = state.showsHidden ? "Hide menu bar items" : "Show hidden menu bar items (⌥-click: all)"
+        if useBar {
+            refreshItems()
+            bentoBar.show(items: items.filter { $0.section != .visible || $0.underNotch },
+                          showAll: state == .revealedAll, anchor: chevron?.button)
+        } else {
+            bentoBar.close()
+        }
+        scheduleRehideTimer()
+    }
+
+    private func usesBentoBar() -> Bool {
+        let raw = defaults.string(forKey: DefaultsKey.menuBarNotchStrategy) ?? ""
+        let strategy = MenuBarNotchStrategy(rawValue: raw) ?? .automatic
+        let screen = chevron?.button?.window?.screen ?? NSScreen.main
+        let notch = screen.map { $0.safeAreaInsets.top > 0 } ?? false
+        let free = Double(screen?.auxiliaryTopRightArea?.width ?? 0)
+        let hiddenWidth = items.filter { $0.section == .hidden || (state == .revealedAll && $0.section == .alwaysHidden) }
+            .count * Int(MenuBarLayoutSupport.typicalItemWidth)
+        let visibleWidth = (items.filter { $0.section == .visible }.map(\.position).max() ?? 0)
+            + MenuBarLayoutSupport.typicalItemWidth
+        return MenuBarRevealPolicy.usesBentoBar(strategy: strategy, screenHasNotch: notch,
+                                                hiddenWidth: Double(hiddenWidth),
+                                                freeWidthRightOfNotch: max(0, free - visibleWidth))
+    }
+
+    private func scheduleRehideTimer() {
+        rehideTimer?.invalidate()
+        rehideTimer = nil
+        guard state.showsHidden else { return }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.rehideTick() }
+        timer.tolerance = 0.3
+        RunLoop.main.add(timer, forMode: .common)
+        rehideTimer = timer
+    }
+
+    private func rehideTick() {
+        let seconds = MenuBarRevealPolicy.sanitizedRehideDelay(defaults.integer(forKey: DefaultsKey.menuBarAutoRehideSeconds))
+        let inBar = pointerIsInStatusBand()
+        if !inBar, pointerLeftBarAt == nil { pointerLeftBarAt = Date() }
+        if inBar { pointerLeftBarAt = nil }
+        if MenuBarRevealPolicy.shouldRehide(state: state, revealedAt: revealedAt, now: Date(),
+                                            autoRehideAfter: seconds == 0 ? nil : TimeInterval(seconds),
+                                            pointerInBar: inBar || bentoBar.containsPointer,
+                                            menuOpen: Self.aMenuIsOpen(),
+                                            pointerLeftBarAt: pointerLeftBarAt) {
+            handle(.rehide)
+        }
+    }
+
+    // MARK: Clicks
+
+    @objc private func chevronClicked(_ sender: NSStatusBarButton) {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            showMenu(from: sender)
+            return
+        }
+        handle(event?.modifierFlags.contains(.option) == true ? .chevronOptionClick : .chevronClick)
+    }
+
+    @objc private func dividerClicked(_ sender: NSStatusBarButton) {
+        showMenu(from: sender)
+    }
+
+    private func showMenu(from button: NSStatusBarButton) {
+        let menu = NSMenu()
+        menu.addItem(withTitle: state.showsHidden ? "Hide Items" : "Show Hidden Items",
+                     action: #selector(menuToggle), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Show All Items", action: #selector(menuShowAll), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Search Menu Bar…", action: #selector(menuSearch), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        let hint = NSMenuItem(title: "⌘-drag icons left of │ to hide them", action: nil, keyEquivalent: "")
+        hint.isEnabled = false
+        menu.addItem(hint)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Menu Bar Settings…", action: #selector(menuSettings), keyEquivalent: "").target = self
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+    }
+
+    @objc private func menuToggle() { handle(.chevronClick) }
+    @objc private func menuShowAll() { handle(.chevronOptionClick) }
+    @objc private func menuSearch() { showSearch() }
+    @objc private func menuSettings() {
+        SettingsRouter.shared.page = .menuBar
+        appDelegate()?.openSettingsWindow()
+    }
+
+    /// The search: everything, in the Bento Bar, with the field focused.
+    func showSearch() {
+        guard isRunning else { return }
+        refreshItems()
+        bentoBar.show(items: items, showAll: true, anchor: chevron?.button, focusSearch: true)
+        if state == .collapsed {
+            state = .revealedAll
+            revealedAt = Date()
+            scheduleRehideTimer()
+            chevron?.button?.image = Self.chevronImage(revealed: true)
+        }
+    }
+
+    /// Opens an item: presses it through Accessibility, else reveals the bar
+    /// so it can be clicked, and for an item under the notch opens its app.
+    func activate(_ item: MenuBarItemInfo) {
+        if state == .collapsed || (item.section == .alwaysHidden && state != .revealedAll) {
+            handle(item.section == .alwaysHidden ? .search : .chevronClick)
+        }
+        bentoBar.close()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            if MenuBarInventory.press(item) { return }
+            if item.underNotch || self.usesBentoBar(), let pid = item.pid,
+               let app = NSRunningApplication(processIdentifier: pid) {
+                if let url = app.bundleURL {
+                    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                } else {
+                    app.activate()
+                }
+            }
+        }
+    }
+
+    /// Moves an item to a section by Command-dragging it (Accessibility).
+    /// Returns false when that is not possible right now.
+    @discardableResult
+    func move(_ item: MenuBarItemInfo, to section: MenuBarLayoutSupport.Section) -> Bool {
+        guard MenuBarInventory.accessibilityTrusted, isRunning else { return false }
+        handle(.search)
+        let target: NSStatusItem? = section == .visible ? chevron : (section == .hidden ? hiddenDivider : alwaysHiddenDivider)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard let frame = target?.button?.window?.frame, let screen = target?.button?.window?.screen ?? NSScreen.main else { return }
+            // Left of the divider (hidden sections) or just left of the chevron.
+            let x = frame.minX - 6 - (NSScreen.screens.first?.frame.minX ?? 0) + screen.frame.minX
+            MenuBarInventory.commandDrag(item, toX: x)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.refreshItems() }
+        }
+        return true
+    }
+
+    func refreshItems() {
+        items = MenuBarInventory.items()
+    }
+
+    // MARK: Hotkey
+
+    private func syncHotkey() {
+        let raw = defaults.string(forKey: DefaultsKey.menuBarRevealShortcut) ?? ""
+        guard isRunning, defaults.bool(forKey: DefaultsKey.menuBarRevealShortcutEnabled),
+              let shortcut = GlobalShortcut(storageValue: raw) else {
+            hotkey.unregister()
+            return
+        }
+        hotkey.onPress = { [weak self] in self?.handle(.hotkey) }
+        hotkey.sync(enabled: true, shortcut: shortcut, storageKey: DefaultsKey.menuBarRevealShortcut)
+    }
+
+    // MARK: Pointer and scroll
+
+    private func installMonitors() {
+        removeMonitors()
+        guard isRunning else { return }
+        let hover = defaults.bool(forKey: DefaultsKey.menuBarRevealOnHover)
+        let scroll = defaults.bool(forKey: DefaultsKey.menuBarRevealOnScroll)
+        let click = defaults.bool(forKey: DefaultsKey.menuBarRevealOnEmptyClick)
+        var mask: NSEvent.EventTypeMask = []
+        if hover { mask.insert(.mouseMoved) }
+        if scroll { mask.insert(.scrollWheel) }
+        if click { mask.insert(.leftMouseDown) }
+        guard !mask.isEmpty else { return }
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
+            self?.handleGlobal(event)
+        }) {
+            monitors.append(monitor)
+        }
+    }
+
+    private func removeMonitors() {
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors.removeAll()
+    }
+
+    private func handleGlobal(_ event: NSEvent) {
+        switch event.type {
+        case .mouseMoved:
+            guard state == .collapsed else { hoverStartedAt = nil; return }
+            if pointerIsInStatusBand() {
+                let started = hoverStartedAt ?? Date()
+                hoverStartedAt = started
+                if Date().timeIntervalSince(started) > 0.35 {
+                    hoverStartedAt = nil
+                    handle(.hover)
+                }
+            } else {
+                hoverStartedAt = nil
+            }
+        case .scrollWheel:
+            guard pointerIsInStatusBand(), abs(event.scrollingDeltaY) > 1.5 else { return }
+            handle(event.scrollingDeltaY * (event.isDirectionInvertedFromDevice ? -1 : 1) < 0 ? .scrollReveal : .scrollHide)
+        case .leftMouseDown:
+            guard pointerIsInStatusBand(), Self.clickLandsOnEmptyBar(NSEvent.mouseLocation) else { return }
+            handle(.emptyBarClick)
+        default:
+            break
+        }
+    }
+
+    /// Pointer on the status side of the bar of the screen it is on: right of
+    /// the notch on a notched screen, else right of the app menus' usual span.
+    private func pointerIsInStatusBand() -> Bool {
+        let location = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(location) }) else { return false }
+        let barHeight = screen.frame.maxY - screen.visibleFrame.maxY
+        let appMenusEnd: CGFloat
+        if let right = screen.auxiliaryTopRightArea, screen.safeAreaInsets.top > 0 {
+            appMenusEnd = right.minX
+        } else {
+            appMenusEnd = screen.frame.minX + screen.frame.width * 0.45
+        }
+        return MenuBarRevealPolicy.pointerIsInStatusBand(pointerX: Double(location.x),
+                                                         pointerYFromTop: Double(screen.frame.maxY - location.y),
+                                                         barHeight: Double(max(barHeight, 24)),
+                                                         appMenusEndX: Double(appMenusEnd))
+    }
+
+    /// Whether a click hit bare menu bar, not an item. Needs Accessibility to
+    /// tell; without it, clicks never reveal (an item's own click must not).
+    private static func clickLandsOnEmptyBar(_ cocoaPoint: NSPoint) -> Bool {
+        guard MenuBarInventory.accessibilityTrusted,
+              let top = NSScreen.screens.first?.frame.maxY else { return false }
+        let point = CGPoint(x: cocoaPoint.x, y: top - cocoaPoint.y)
+        var element: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &element) == .success,
+              let element else { return false }
+        var role: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+        return (role as? String) == (kAXMenuBarRole as String)
+    }
+
+    /// A menu from the bar is open: its window sits at the pop-up menu level.
+    /// Window owners and levels are readable without any permission.
+    static func aMenuIsOpen() -> Bool {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
+            return false
+        }
+        let menuLevel = Int(CGWindowLevelForKey(.popUpMenuWindow))
+        return list.contains { ($0[kCGWindowLayer as String] as? Int) == menuLevel }
+    }
+
+    // MARK: Images
+
+    static func chevronImage(revealed: Bool) -> NSImage? {
+        let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
+        let image = NSImage(systemSymbolName: revealed ? "chevron.compact.right" : "chevron.compact.left",
+                            accessibilityDescription: revealed ? "Hide menu bar items" : "Show hidden menu bar items")?
+            .withSymbolConfiguration(config)
+        image?.isTemplate = true
+        return image
+    }
+
+    static func dividerImage(dashed: Bool) -> NSImage {
+        let image = NSImage(size: NSSize(width: 6, height: 16), flipped: false) { rect in
+            NSColor.black.withAlphaComponent(0.55).setFill()
+            if dashed {
+                for y in stride(from: 1, to: rect.height - 1, by: 3.5) {
+                    NSBezierPath(roundedRect: NSRect(x: 2.25, y: y, width: 1.5, height: 2), xRadius: 0.75, yRadius: 0.75).fill()
+                }
+            } else {
+                NSBezierPath(roundedRect: NSRect(x: 2.25, y: 1, width: 1.5, height: rect.height - 2),
+                             xRadius: 0.75, yRadius: 0.75).fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+}
