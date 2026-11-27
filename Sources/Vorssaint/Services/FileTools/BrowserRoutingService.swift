@@ -82,6 +82,15 @@ final class BrowserRoutingService: ObservableObject {
     }
 
     @MainActor static func requestDefault() async throws {
+        let defaults = UserDefaults.standard
+        let previous = URL(string: "https://example.com")
+            .flatMap(NSWorkspace.shared.urlForApplication(toOpen:))
+            .flatMap { Bundle(url: $0)?.bundleIdentifier }
+        if let keep = BrowserRules.fallbackToKeep(
+            existing: defaults.string(forKey: DefaultsKey.browserRoutingFallback) ?? "",
+            previousDefault: previous, bento: Bundle.main.bundleIdentifier) {
+            defaults.set(keep, forKey: DefaultsKey.browserRoutingFallback)
+        }
         for scheme in ["https", "http"] where !isDefault(for: scheme) {
             try await NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: scheme)
         }

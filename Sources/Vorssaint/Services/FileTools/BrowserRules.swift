@@ -59,4 +59,14 @@ enum BrowserRules {
         rules.first { installed.contains($0.browser) && $0.matches(url, source: source) }?.browser
             ?? (installed.contains(fallback) ? fallback : nil)
     }
+
+    /// Bento: the browser to remember as the fallback when Bento becomes the
+    /// default. Afterwards "the app macOS opens links with" is Bento itself,
+    /// so an unset fallback would quietly move every link to Safari. A
+    /// fallback the user already chose is kept.
+    static func fallbackToKeep(existing: String, previousDefault: String?, bento: String?) -> String? {
+        guard existing.isEmpty, let previousDefault, !previousDefault.isEmpty,
+              previousDefault != bento else { return nil }
+        return previousDefault
+    }
 }

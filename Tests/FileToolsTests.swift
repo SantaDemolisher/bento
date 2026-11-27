@@ -104,6 +104,13 @@ enum FileToolsTests {
         suite.expect(BrowserRules.decode(BrowserRules.encode(rules)) == rules, "routing rule order round-trips")
         suite.expect(BrowserRules.webURL("file:///tmp/example") == nil && BrowserRules.webURL("https://") == nil,
                      "routing accepts only web links with a host")
+        suite.expect(BrowserRules.fallbackToKeep(existing: "", previousDefault: "zen", bento: "bento") == "zen",
+                     "becoming the default keeps the previous browser as the fallback")
+        suite.expect(BrowserRules.fallbackToKeep(existing: "arc", previousDefault: "zen", bento: "bento") == nil,
+                     "a fallback the user chose is kept")
+        suite.expect(BrowserRules.fallbackToKeep(existing: "", previousDefault: "bento", bento: "bento") == nil
+                        && BrowserRules.fallbackToKeep(existing: "", previousDefault: nil, bento: "bento") == nil,
+                     "Bento itself or no default is never the fallback")
     }
 
     private static func recallSearch(_ suite: TestSuite) {
