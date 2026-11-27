@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
+import Darwin
 import Combine
 import Foundation
 import IOKit.ps
@@ -176,7 +177,14 @@ final class PowerControlService: ObservableObject {
         stopControl()
         FanControlService.reserveHelperForPowerUpdate { [weak self] reservation in
             guard let self else { reservation?.invalidate(); return }
-            guard let reservation else { self.failure = .busy; return }
+            guard let reservation else {
+                // Bento: a registration whose daemon cannot start at all
+                // (launchd keeps failing to spawn it, e.g. a stale record
+                // after a reinstall) holds no lease or lock to protect, and
+                // would otherwise leave "Update…" stuck forever. Re-register.
+                if Self.helperProcessIsRunning() { self.failure = .busy } else { self.reregisterStalledHelper() }
+                return
+            }
             PowerHelperClient.service.unregister { error in
                 DispatchQueue.main.async {
                     reservation.invalidate()
@@ -185,6 +193,32 @@ final class PowerControlService: ObservableObject {
                 }
             }
         }
+    }
+
+    private func reregisterStalledHelper() {
+        PowerHelperClient.service.unregister { error in
+            DispatchQueue.main.async {
+                guard error == nil else { self.failure = .writeFailed; return }
+                self.registerHelper()
+            }
+        }
+    }
+
+    /// Whether any process runs the helper's executable. Unprivileged
+    /// `proc_pidpath` also sees root daemons, so no subprocess is needed.
+    static func helperProcessIsRunning() -> Bool {
+        let capacity = Int(proc_listallpids(nil, 0)) + 128
+        guard capacity > 128 else { return false }
+        var pids = [pid_t](repeating: 0, count: capacity)
+        let count = proc_listallpids(&pids, Int32(capacity * MemoryLayout<pid_t>.stride))
+        var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        for pid in pids.prefix(Int(max(0, count))) where pid > 0 {
+            guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { continue }
+            if (String(cString: path) as NSString).lastPathComponent == FanControlIdentifiers.helperID {
+                return true
+            }
+        }
+        return false
     }
 
     /// Reads the shared helper's registration state on its own, for Set Up:

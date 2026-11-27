@@ -351,7 +351,7 @@ struct SetupChecklistSettings: View {
     // MARK: Header
 
     private var header: some View {
-        let progress = checklistProgress
+        let progress = overallProgress
         let fraction = progress.fraction
         let complete = progress.isComplete
         return HStack(spacing: 16) {
@@ -441,6 +441,13 @@ struct SetupChecklistSettings: View {
 
     private var checklistProgress: SetupChecklistSupport.Progress {
         .init(visibleSteps.map(\.isDone))
+    }
+
+    /// Bento: the header counts every step that can be checked ("9 of 11
+    /// ready"), so the number means the same on every visit instead of
+    /// "0 of 2" when only two steps were left when the page opened.
+    private var overallProgress: SetupChecklistSupport.Progress {
+        .init(allSteps.filter { $0.isDone || Self.isOpen($0) }.map(\.isDone))
     }
 
     private var allStepsDone: Bool { checklistProgress.isComplete }
