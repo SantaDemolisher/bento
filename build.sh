@@ -648,6 +648,7 @@ if (( TEST )); then
         Sources/FanControlHelper/PowerHardware.swift
         Sources/FanControlHelper/MacOSChargeLimit.swift
         Sources/Vorssaint/Services/Power/PowerSchedule.swift
+        Sources/Vorssaint/Services/Power/ChargingPreferences.swift
         Sources/Vorssaint/Services/SystemMonitor/SMCClient.swift
         Sources/Vorssaint/Services/Power/BatteryTelemetry.swift
         Sources/Vorssaint/Services/Power/ExternalSMCController.swift

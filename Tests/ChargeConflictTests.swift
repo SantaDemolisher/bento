@@ -78,6 +78,19 @@ enum ChargeConflictTests {
         hold.applied(normal, at: t0)
         suite.assertFalse(hold.keeps(now: t0.addingTimeInterval(60)), "the first awake request ends the hold")
 
+        // Heat protection's old 35 °C default tripped on a battery resting on
+        // the charger; it moves to 40 once, and a later 35 is kept.
+        func prefs(_ json: String) -> ChargingPreferences { ChargingPreferences.decode(Data(json.utf8)) }
+        suite.assertEqual(ChargingPreferences().maximumTemperature, 40)
+        suite.assertEqual(prefs(#"{"limit":89,"maximumTemperature":35}"#.replacingOccurrences(of: "}", with: #","sailing":false,"sailingBand":5,"automaticDischarge":false,"heatProtection":true,"ledMode":"system","keepAwakeUntilLimit":false,"pauseWhileSleeping":false,"batteryMode":"system","adapterMode":"system","catchUp":false}"#)).maximumTemperature, 40,
+                          "the untouched old default moves to 40")
+        var chosen = ChargingPreferences()
+        chosen.maximumTemperature = 35
+        chosen.heatDefaultUpdated = true
+        let kept = (try? JSONEncoder().encode(chosen)).map { ChargingPreferences.decode($0) }
+        suite.assertEqual(kept?.maximumTemperature, 35, "a 35 picked after the update is kept")
+        suite.assertEqual(kept?.limit, 80, "other preferences survive the round trip")
+
         // Charging tasks the Mac slept through still run.
         suite.assertTrue(ScheduleCatchUp.isChargingTask(.topUp))
         suite.assertTrue(ScheduleCatchUp.isChargingTask(.calibrate))
