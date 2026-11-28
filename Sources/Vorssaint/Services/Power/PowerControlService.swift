@@ -435,6 +435,7 @@ final class PowerControlService: ObservableObject {
 
     private func stopControl() {
         generation += 1
+        lastRequest = nil
         helper.disconnect()
         writing = false
         state = .exit
@@ -444,7 +445,7 @@ final class PowerControlService: ObservableObject {
 
     @objc private func willSleep() {
         sleeping = true
-        guard canUseAdapterActions, let percent, !writing else { return }
+        guard canUseAdapterActions, let percent, !writing, !suspendedForRemoval else { return }
         // Bento: hand the helper what to hold while asleep instead of letting
         // control lapse. A discharge stops (nobody can watch it), a top-up,
         // pause or calibration keeps going, and "pause while asleep" only
@@ -484,7 +485,7 @@ final class PowerControlService: ObservableObject {
             clearOverrides()
             pausedAt = max(20, percent)
         case .discharge:
-            guard capabilities.canDischarge, percent > preferences.limit else { return false }
+            guard capabilities.canDischarge, percent > effectiveLimit else { return false }
             clearOverrides()
             discharge = true
         case .calibrate:
@@ -563,6 +564,10 @@ final class PowerControlService: ObservableObject {
 
     private func syncPowerMode() {
         guard !writingMode, let source = currentPowerModeScope, let physical = physicalPowerModeScope else { return }
+        // During Bento's own discharge macOS's battery profile is the live
+        // one, but the Mac is really plugged in: leave Low Power Mode alone
+        // rather than write the adapter choice into the battery profile.
+        if physical != source { return }
         if let scheduledPowerMode {
             self.scheduledPowerMode = nil
             _ = setLowPowerMode(scheduledPowerMode)

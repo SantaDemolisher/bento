@@ -37,6 +37,7 @@ final class PowerControlLease {
     }
 
     func apply(_ request: PowerControlRequest, session: UUID) -> PowerControlReply {
+        let request = sleepHold.adjusted(request)
         if let conflict = ExternalSMCController.active(in: .charging) {
             if owner == session { _ = restore() }
             return PowerControlReply(failure: .conflict, conflict: conflict)
@@ -101,7 +102,7 @@ final class PowerControlLease {
                            read: device.read, write: device.write, persist: persist, willOverwrite: recordMismatch)
             transaction = next
             heartbeat = now
-            sleepHold.applied(holdThroughSleep: request.holdThroughSleep == true)
+            sleepHold.applied(request, at: Date())
             lastFailure = nil
             return PowerControlReply(capabilities: capabilities)
         } catch {
@@ -115,8 +116,8 @@ final class PowerControlLease {
     /// The system is about to sleep: keep the limit, but reconnect the
     /// adapter, since nobody can supervise a discharge while asleep.
     func systemWillSleep() {
+        sleepHold.willSleep(at: Date())
         guard !isIdle, owner != nil else { return }
-        sleepHold.willSleep()
         let device = hardware ?? PowerHardware()
         guard let cut = device.dischargeSetting, transaction.entries.contains(where: { $0.setting == cut }) else { return }
         var next = transaction
@@ -126,7 +127,7 @@ final class PowerControlLease {
     }
 
     func systemDidPowerOn() {
-        sleepHold.didPowerOn(now: ProcessInfo.processInfo.systemUptime)
+        sleepHold.didPowerOn()
     }
 
     func release(session: UUID? = nil) -> Bool {
@@ -139,7 +140,7 @@ final class PowerControlLease {
         if owner == nil {
             _ = restore()
         } else if (ProcessInfo.processInfo.systemUptime - heartbeat > 20
-                    && !sleepHold.keeps(now: ProcessInfo.processInfo.systemUptime))
+                    && !sleepHold.keeps(now: Date()))
                     || ExternalSMCController.active(in: .charging) != nil
                     || hardware?.sample()?.adapterPresent != true {
             _ = restore()

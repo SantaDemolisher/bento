@@ -56,21 +56,27 @@ enum ChargeConflictTests {
         let legacy = encoded.flatMap { try? JSONDecoder().decode(PowerControlRequest.self, from: $0) }
         suite.assertEqual(legacy?.holdThroughSleep, nil, "requests without the new field still decode")
 
-        // The helper keeps the limit while Bento is asleep, and lets go if
-        // Bento never comes back after a wake.
+        // The helper keeps the limit while Bento is asleep, through dark
+        // wakes, and lets a hung Bento go after half a day.
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        let normal = PowerControlRequest(ceiling: 80, inhibitCharging: true, discharge: false, keepAwake: false, led: nil)
         var hold = PowerSleepHold()
-        suite.assertFalse(hold.keeps(now: 0))
-        hold.willSleep()
-        suite.assertTrue(hold.keeps(now: 10_000), "asleep: missing heartbeats are expected")
-        hold.didPowerOn(now: 100)
-        suite.assertTrue(hold.keeps(now: 150), "a dark wake is a short grace period")
-        suite.assertFalse(hold.keeps(now: 100 + PowerSleepHold.grace + 1), "a Bento gone after waking is gone")
-        hold.willSleep()
-        suite.assertTrue(hold.keeps(now: 500), "the next sleep holds again")
-        hold.applied(holdThroughSleep: false)
-        suite.assertFalse(hold.keeps(now: 600), "an awake request ends the hold")
-        hold.applied(holdThroughSleep: true)
-        suite.assertTrue(hold.keeps(now: 700), "Bento's own sleep notice starts a hold")
+        suite.assertFalse(hold.keeps(now: t0))
+        hold.willSleep(at: t0)
+        suite.assertTrue(hold.keeps(now: t0.addingTimeInterval(3600)), "asleep: missing heartbeats are expected")
+        hold.didPowerOn()
+        suite.assertTrue(hold.keeps(now: t0.addingTimeInterval(4 * 3600)), "a dark wake keeps holding")
+        suite.assertFalse(hold.keeps(now: t0.addingTimeInterval(PowerSleepHold.cap + 1)), "a hung Bento is let go")
+        // A request sent just before the lid closed arrives while asleep.
+        hold.willSleep(at: t0)
+        let late = hold.adjusted(draining)
+        suite.assertEqual(late.discharge, false, "a late request cannot restart a discharge while asleep")
+        hold.applied(late, at: t0)
+        suite.assertTrue(hold.keeps(now: t0.addingTimeInterval(60)), "a late request does not end the hold")
+        hold.didPowerOn()
+        suite.assertEqual(hold.adjusted(normal), normal, "awake requests pass through")
+        hold.applied(normal, at: t0)
+        suite.assertFalse(hold.keeps(now: t0.addingTimeInterval(60)), "the first awake request ends the hold")
 
         // Charging tasks the Mac slept through still run.
         suite.assertTrue(ScheduleCatchUp.isChargingTask(.topUp))

@@ -72,31 +72,49 @@ struct PowerControlTransaction: Codable {
     }
 }
 
-/// Bento: whether stopped heartbeats mean Bento is gone or only asleep. Set
-/// when the system or Bento announces sleep; a full wake brings Bento's next
-/// request, which clears it. Each power-on (dark wakes included) leaves a
-/// grace period, after which a Bento that never came back counts as gone.
+/// Bento: whether stopped heartbeats mean Bento is gone or only asleep.
+/// Set when the system or Bento announces sleep and kept through dark wakes
+/// (Bento only speaks again after a full wake, and a Bento that quits or
+/// crashes releases the lease through its closed connection). Bento's next
+/// awake request clears it; a hung Bento lets go after half a day.
 struct PowerSleepHold: Equatable {
-    static let grace: TimeInterval = 90
-    private(set) var holding = false
-    private(set) var poweredOnAt: TimeInterval?
+    static let cap: TimeInterval = 12 * 3600
+    private(set) var since: Date?
+    /// Between the system's will-sleep and has-powered-on messages. A request
+    /// that arrives then was sent before the lid closed and must not end the
+    /// hold or restart a discharge.
+    private(set) var systemAsleep = false
 
-    mutating func willSleep() {
-        holding = true
-        poweredOnAt = nil
+    var holding: Bool { since != nil }
+
+    mutating func willSleep(at now: Date) {
+        systemAsleep = true
+        if since == nil { since = now }
     }
 
-    mutating func didPowerOn(now: TimeInterval) {
-        if holding { poweredOnAt = now }
+    mutating func didPowerOn() {
+        systemAsleep = false
     }
 
-    mutating func applied(holdThroughSleep: Bool) {
-        holding = holdThroughSleep
-        poweredOnAt = nil
+    /// The request as the helper should apply it right now.
+    func adjusted(_ request: PowerControlRequest) -> PowerControlRequest {
+        guard systemAsleep else { return request }
+        var request = request
+        request.discharge = false
+        request.holdThroughSleep = true
+        return request
     }
 
-    func keeps(now: TimeInterval) -> Bool {
-        guard holding else { return false }
-        return poweredOnAt.map { now - $0 < Self.grace } ?? true
+    mutating func applied(_ request: PowerControlRequest, at now: Date) {
+        if request.holdThroughSleep == true {
+            if since == nil { since = now }
+        } else {
+            since = nil
+        }
+    }
+
+    func keeps(now: Date) -> Bool {
+        guard let since else { return false }
+        return now.timeIntervalSince(since) < Self.cap
     }
 }
