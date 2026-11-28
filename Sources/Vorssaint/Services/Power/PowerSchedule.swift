@@ -11,6 +11,9 @@ enum ScheduledActionKind: Int, Codable, CaseIterable, Identifiable {
     case calibrate = 4
     case enableLowPowerMode = 5
     case disableLowPowerMode = 6
+    /// Bento: ends a pause, top-up or discharge. Without it a scheduled
+    /// pause held the battery where it was until someone unplugged.
+    case resumeChargeLimit = 7
     var id: Int { rawValue }
     var label: String {
         switch self {
@@ -21,6 +24,7 @@ enum ScheduledActionKind: Int, Codable, CaseIterable, Identifiable {
         case .calibrate: return "Run calibration"
         case .enableLowPowerMode: return "Enable Low Power Mode"
         case .disableLowPowerMode: return "Disable Low Power Mode"
+        case .resumeChargeLimit: return "Resume charge limit"
         }
     }
 }
@@ -77,4 +81,14 @@ struct ScheduleLogEntry: Codable, Identifiable {
     var date: Date
     var taskName: String
     var outcome: String
+}
+
+/// Bento: scheduled charging tasks the Mac slept through still run when it
+/// wakes, within half a day.
+enum ScheduleCatchUp {
+    static let chargingWindow: TimeInterval = 12 * 3600
+
+    static func isChargingTask(_ action: ScheduledActionKind) -> Bool {
+        [.topUp, .calibrate, .setChargeLimit, .resumeChargeLimit].contains(action)
+    }
 }

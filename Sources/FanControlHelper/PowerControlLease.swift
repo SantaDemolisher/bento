@@ -18,6 +18,10 @@ final class PowerControlLease {
     private var heartbeat = 0.0
     private var mismatches: [TimeInterval] = []
     private var lastFailure: PowerControlFailure?
+    /// Bento: while the Mac sleeps Bento cannot send heartbeats. Without this
+    /// the watchdog restored the original settings during dark wakes and the
+    /// Mac charged past the limit overnight.
+    private var sleepHold = PowerSleepHold()
 
     var isIdle: Bool { lockFile < 0 }
 
@@ -97,6 +101,7 @@ final class PowerControlLease {
                            read: device.read, write: device.write, persist: persist, willOverwrite: recordMismatch)
             transaction = next
             heartbeat = now
+            sleepHold.applied(holdThroughSleep: request.holdThroughSleep == true)
             lastFailure = nil
             return PowerControlReply(capabilities: capabilities)
         } catch {
@@ -105,6 +110,23 @@ final class PowerControlLease {
             lastFailure = restore() ? failure : .restoreFailed
             return PowerControlReply(capabilities: capabilities, failure: lastFailure)
         }
+    }
+
+    /// The system is about to sleep: keep the limit, but reconnect the
+    /// adapter, since nobody can supervise a discharge while asleep.
+    func systemWillSleep() {
+        guard !isIdle, owner != nil else { return }
+        sleepHold.willSleep()
+        let device = hardware ?? PowerHardware()
+        guard let cut = device.dischargeSetting, transaction.entries.contains(where: { $0.setting == cut }) else { return }
+        var next = transaction
+        _ = next.restore(only: cut, read: device.read, write: device.write)
+        transaction = next
+        try? persist(next)
+    }
+
+    func systemDidPowerOn() {
+        sleepHold.didPowerOn(now: ProcessInfo.processInfo.systemUptime)
     }
 
     func release(session: UUID? = nil) -> Bool {
@@ -116,7 +138,8 @@ final class PowerControlLease {
         guard !isIdle else { return }
         if owner == nil {
             _ = restore()
-        } else if ProcessInfo.processInfo.systemUptime - heartbeat > 20
+        } else if (ProcessInfo.processInfo.systemUptime - heartbeat > 20
+                    && !sleepHold.keeps(now: ProcessInfo.processInfo.systemUptime))
                     || ExternalSMCController.active(in: .charging) != nil
                     || hardware?.sample()?.adapterPresent != true {
             _ = restore()
@@ -159,6 +182,7 @@ final class PowerControlLease {
     private func restore() -> Bool {
         guard !isIdle else { return true }
         owner = nil
+        sleepHold = PowerSleepHold()
         let device = hardware ?? PowerHardware()
         try? device.keepAwake(false)
         let recovered = transaction.restore(read: device.read, write: device.write)

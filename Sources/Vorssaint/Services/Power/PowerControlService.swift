@@ -57,6 +57,8 @@ final class PowerControlService: ObservableObject {
     private var discharge = false
     private var sailing = false
     private var heatPaused = false
+    /// Bento: the last request the helper accepted, re-sent as the Mac sleeps.
+    private var lastRequest: PowerControlRequest?
 
     private init() {
         enabled = defaults.bool(forKey: DefaultsKey.powerChargingEnabled)
@@ -297,15 +299,21 @@ final class PowerControlService: ObservableObject {
         apply(request)
     }
 
+    /// Bento: the limit the hardware can actually hold. macOS's own limiter
+    /// (the native backend) only accepts 80–100%.
+    var effectiveLimit: Int {
+        ChargeLimitRange.clamp(preferences.limit, backend: capabilities.backend)
+    }
+
     private func normalRequest(percent: Int, battery: BatteryTelemetry) -> PowerControlRequest {
         let policyPercent = topUp && battery.isFull && percent >= 95 ? 100 : percent
         let result = ChargePolicy.decide(PolicyInput(
             percent: policyPercent, temperature: battery.temperature, externalConnected: battery.adapterPresent,
-            limit: preferences.limit, automaticDischarge: preferences.automaticDischarge,
+            limit: effectiveLimit, automaticDischarge: preferences.automaticDischarge,
             sailingEnabled: preferences.sailing && capabilities.backend != .intel, sailingLevel: preferences.sailingBand,
             heatProtectionEnabled: preferences.heatProtection, maxTemperature: preferences.maximumTemperature,
             topUpActive: topUp, pausedAtPercent: pausedAt,
-            manualDischargeTarget: discharge ? preferences.limit : nil,
+            manualDischargeTarget: discharge ? effectiveLimit : nil,
             sailingActive: sailing && preferences.sailing, heatPaused: heatPaused,
             canDischarge: capabilities.canDischarge))
         sailing = result.sailingActive
@@ -319,16 +327,31 @@ final class PowerControlService: ObservableObject {
         return PowerControlRequest(
             ceiling: max(20, result.ceiling), inhibitCharging: result.inhibitCharging,
             discharge: result.discharge, keepAwake: result.discharge
-                || (preferences.keepAwakeUntilLimit && result.state == .charging),
+                || (preferences.keepAwakeUntilLimit && (result.state == .charging || result.state == .topUp)),
             led: led(for: result.state))
     }
 
     private func calibrationRequest(percent: Int, full: Bool) -> PowerControlRequest? {
         guard var calibration else { return nil }
         let target = capabilities.backend == .native ? 20 : 10
+        // Bento: heat protection still applies while calibrating. A hot battery
+        // pauses the charge and hold phases, and a timed hold waits it out.
+        heatPaused = CalibrationHeat.paused(phase: calibration.phase, temperature: battery?.temperature,
+                                            enabled: preferences.heatProtection,
+                                            maximum: preferences.maximumTemperature, wasPaused: heatPaused)
+        if heatPaused {
+            if let deadline = calibration.phaseDeadline {
+                calibration.phaseDeadline = max(deadline, Date().addingTimeInterval(5 * 60))
+                setCalibration(calibration)
+            }
+            state = .heatProtect
+            return PowerControlRequest(ceiling: max(20, min(percent, 100)), inhibitCharging: true,
+                                       discharge: false, keepAwake: true, led: led(for: .heatProtect),
+                                       minimumCharge: target)
+        }
         let result = CalibrationMachine.step(CalibrationInput(
             phase: calibration.phase, percent: percent,
-            dischargeTo: target, restoreLimit: preferences.limit,
+            dischargeTo: target, restoreLimit: effectiveLimit,
             deadlinePassed: calibration.phaseDeadline.map { $0 <= Date() } ?? false,
             canDischarge: capabilities.canDischarge, fullyCharged: full))
         if result.completed || result.aborted {
@@ -381,6 +404,7 @@ final class PowerControlService: ObservableObject {
             }
             if let conflict = response.conflict { self.updateConflict(conflict) }
             self.failure = response.failure
+            self.lastRequest = response.failure == nil ? request : nil
             if response.failure != nil {
                 self.stopControl()
                 // Do not restart a control loop the firmware repeatedly overrides.
@@ -420,13 +444,16 @@ final class PowerControlService: ObservableObject {
 
     @objc private func willSleep() {
         sleeping = true
-        guard canUseAdapterActions, calibration == nil else { return }
-        if preferences.pauseWhileSleeping, let percent, !writing {
-            apply(PowerControlRequest(ceiling: max(20, min(preferences.limit, percent)), inhibitCharging: true,
-                                      discharge: false, keepAwake: false, led: led(for: .pause)))
-        } else if state == .discharging {
-            stopControl()
-        }
+        guard canUseAdapterActions, let percent, !writing else { return }
+        // Bento: hand the helper what to hold while asleep instead of letting
+        // control lapse. A discharge stops (nobody can watch it), a top-up,
+        // pause or calibration keeps going, and "pause while asleep" only
+        // applies when nothing else was asked for.
+        let pauseForSleep = preferences.pauseWhileSleeping && calibration == nil && !hasOverride
+        guard let request = SleepHoldRequest.make(
+            last: lastRequest, pauseForSleep: pauseForSleep,
+            pauseCeiling: max(20, min(effectiveLimit, percent)), pauseLED: led(for: .pause)) else { return }
+        apply(request)
     }
 
     @objc private func didWake() {
@@ -439,12 +466,21 @@ final class PowerControlService: ObservableObject {
         if action == .enableLowPowerMode || action == .disableLowPowerMode {
             return setLowPowerMode(action == .enableLowPowerMode)
         }
+        if action == .resumeChargeLimit {
+            guard canControl, calibration == nil else { return false }
+            clearOverrides()
+            refresh()
+            return true
+        }
         guard canUseAdapterActions, calibration == nil, let percent else { return false }
         switch action {
         case .topUp:
             clearOverrides()
             topUp = true
         case .pauseCharging:
+            // macOS's own limiter cannot hold below 80%, so a pause there
+            // would quietly keep charging to 80.
+            guard ChargeLimitRange.range(for: capabilities.backend).contains(percent) else { return false }
             clearOverrides()
             pausedAt = max(20, percent)
         case .discharge:
@@ -455,7 +491,7 @@ final class PowerControlService: ObservableObject {
             guard capabilities.canDischarge else { return false }
             clearOverrides()
             setCalibration(Calibration())
-        case .setChargeLimit, .enableLowPowerMode, .disableLowPowerMode:
+        case .setChargeLimit, .enableLowPowerMode, .disableLowPowerMode, .resumeChargeLimit:
             return false
         }
         updateOverrideState()
@@ -500,8 +536,9 @@ final class PowerControlService: ObservableObject {
     @discardableResult
     func setLowPowerMode(_ value: Bool) -> Bool {
         updateAccess()
-        guard canRun, access == .ready, !writingMode, let source = currentPowerModeScope else { return false }
-        manualModeSource = source
+        guard canRun, access == .ready, !writingMode, let source = currentPowerModeScope,
+              let physical = physicalPowerModeScope else { return false }
+        manualModeSource = physical
         sendLowPowerMode(value, scope: source)
         return true
     }
@@ -516,16 +553,24 @@ final class PowerControlService: ObservableObject {
         return battery.map { $0.adapterPresent ? .adapter : .battery }
     }
 
+    /// Bento: during Bento's own discharge macOS reports battery power, but
+    /// the adapter is still connected; settings follow the physical source.
+    private var physicalPowerModeScope: PowerModeScope? {
+        guard let source = currentPowerModeScope else { return nil }
+        return KeepAwakeCoordination.isBentoDischargeOnAdapter(
+            state: state, adapterPresent: battery?.adapterPresent == true) ? .adapter : source
+    }
+
     private func syncPowerMode() {
-        guard !writingMode, let source = currentPowerModeScope else { return }
+        guard !writingMode, let source = currentPowerModeScope, let physical = physicalPowerModeScope else { return }
         if let scheduledPowerMode {
             self.scheduledPowerMode = nil
             _ = setLowPowerMode(scheduledPowerMode)
             return
         }
-        if manualModeSource == source { return }
+        if manualModeSource == physical { return }
         manualModeSource = nil
-        let preference = source == .adapter ? preferences.adapterMode : preferences.batteryMode
+        let preference = physical == .adapter ? preferences.adapterMode : preferences.batteryMode
         guard let wanted = preference.enabled else { lastScheduledPowerMode = nil; return }
         if let lastScheduledPowerMode,
            lastScheduledPowerMode.0 == source, lastScheduledPowerMode.1 == wanted { return }
@@ -574,7 +619,11 @@ final class PowerControlService: ObservableObject {
             var next = task
             let age = now.timeIntervalSince(task.fireDate)
             let crossed = previous.map { task.fireDate > $0 } ?? true
-            let withinWindow = crossed && (age <= 900 || preferences.catchUp)
+            // Bento: charging tasks still matter after the Mac slept through
+            // them (a lid closed at 05:00 cannot run "Top up"), so they catch
+            // up for half a day even with catch-up off.
+            let withinWindow = crossed && (age <= 900 || preferences.catchUp
+                || (ScheduleCatchUp.isChargingTask(task.action) && age <= ScheduleCatchUp.chargingWindow))
             let outcome: String
             if !withinWindow {
                 outcome = "Missed"

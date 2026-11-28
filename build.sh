@@ -646,6 +646,8 @@ if (( TEST )); then
         Sources/Vorssaint/Core/SecureInputSupport.swift
         Sources/FanControlHelper/PowerControlTransaction.swift
         Sources/FanControlHelper/PowerHardware.swift
+        Sources/FanControlHelper/MacOSChargeLimit.swift
+        Sources/Vorssaint/Services/Power/PowerSchedule.swift
         Sources/Vorssaint/Services/SystemMonitor/SMCClient.swift
         Sources/Vorssaint/Services/Power/BatteryTelemetry.swift
         Sources/Vorssaint/Services/Power/ExternalSMCController.swift
@@ -739,6 +741,7 @@ swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${BUILD_VARIAN
     Sources/Vorssaint/Services/Power/ExternalSMCController.swift \
     Sources/Vorssaint/Services/Power/PowerControlIPC.swift \
     Sources/Vorssaint/Services/Power/BatteryTelemetry.swift \
+    Sources/FanControlHelper/MacOSChargeLimit.swift \
     Sources/FanControlHelper/PowerHardware.swift \
     Sources/FanControlHelper/PowerControlTransaction.swift \
     Sources/FanControlHelper/PowerControlLease.swift \

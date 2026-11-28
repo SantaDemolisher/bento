@@ -71,3 +71,32 @@ struct PowerControlTransaction: Codable {
         return pending.isEmpty
     }
 }
+
+/// Bento: whether stopped heartbeats mean Bento is gone or only asleep. Set
+/// when the system or Bento announces sleep; a full wake brings Bento's next
+/// request, which clears it. Each power-on (dark wakes included) leaves a
+/// grace period, after which a Bento that never came back counts as gone.
+struct PowerSleepHold: Equatable {
+    static let grace: TimeInterval = 90
+    private(set) var holding = false
+    private(set) var poweredOnAt: TimeInterval?
+
+    mutating func willSleep() {
+        holding = true
+        poweredOnAt = nil
+    }
+
+    mutating func didPowerOn(now: TimeInterval) {
+        if holding { poweredOnAt = now }
+    }
+
+    mutating func applied(holdThroughSleep: Bool) {
+        holding = holdThroughSleep
+        poweredOnAt = nil
+    }
+
+    func keeps(now: TimeInterval) -> Bool {
+        guard holding else { return false }
+        return poweredOnAt.map { now - $0 < Self.grace } ?? true
+    }
+}

@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bento contributors
+
+import Foundation
+
+/// Bento: charging features must not undo each other — calibration vs the
+/// limit and heat protection, sleep vs top-up and discharge, schedules vs
+/// sleep, and the macOS limiter's 80–100% range.
+enum ChargeConflictTests {
+    static func run(_ suite: TestSuite) {
+        // macOS's own limiter only holds 80–100%.
+        suite.assertEqual(ChargeLimitRange.range(for: .native), 80...100)
+        suite.assertEqual(ChargeLimitRange.range(for: .smc), 20...100)
+        suite.assertEqual(ChargeLimitRange.clamp(60, backend: .native), 80, "native lifts a low limit to 80")
+        suite.assertEqual(ChargeLimitRange.clamp(89, backend: .native), 89, "native keeps any 80–100 value")
+        suite.assertEqual(ChargeLimitRange.clamp(60, backend: .smc), 60)
+        suite.assertEqual(PowerHardware.macOSLimit(for: 100), 100, "calibration's 100% reaches macOS")
+        suite.assertEqual(PowerHardware.macOSLimit(for: 47), 80, "a pause below 80 holds at macOS's floor")
+        suite.assertEqual(PowerHardware.macOSLimit(for: 89), 89)
+
+        // Calibration asks for 100%, whatever the limit is.
+        let charging = CalibrationMachine.step(CalibrationInput(phase: .chargingToFull, percent: 90, restoreLimit: 90))
+        suite.assertEqual(charging.ceiling, 100, "calibration ceiling is not capped by a 90% limit")
+        suite.assertFalse(charging.inhibitCharging)
+
+        // Heat protection pauses calibration's charge and hold phases only.
+        suite.assertTrue(CalibrationHeat.paused(phase: .chargingToFull, temperature: 36, enabled: true,
+                                                maximum: 35, wasPaused: false))
+        suite.assertFalse(CalibrationHeat.paused(phase: .dischargingToLow, temperature: 40, enabled: true,
+                                                 maximum: 35, wasPaused: false), "draining cools, so it continues")
+        suite.assertFalse(CalibrationHeat.paused(phase: .holdingAtFull, temperature: 40, enabled: false,
+                                                 maximum: 35, wasPaused: false), "off means off")
+        suite.assertTrue(CalibrationHeat.paused(phase: .holdingAtFull, temperature: 34, enabled: true,
+                                                maximum: 35, wasPaused: true), "stays paused inside the hysteresis")
+        suite.assertFalse(CalibrationHeat.paused(phase: .holdingAtFull, temperature: 32.5, enabled: true,
+                                                 maximum: 35, wasPaused: true), "resumes once cooled")
+        suite.assertTrue(CalibrationHeat.paused(phase: .rechargingToFull, temperature: nil, enabled: true,
+                                                maximum: 35, wasPaused: true), "no reading keeps a pause")
+
+        // Sleep: a discharge becomes a hold, a top-up keeps charging, and
+        // "pause while asleep" never replaces an explicit request.
+        let draining = PowerControlRequest(ceiling: 80, inhibitCharging: true, discharge: true, keepAwake: true, led: nil)
+        let held = SleepHoldRequest.make(last: draining, pauseForSleep: false, pauseCeiling: 85, pauseLED: nil)
+        suite.assertEqual(held?.discharge, false, "no unsupervised discharge while asleep")
+        suite.assertEqual(held?.inhibitCharging, true, "the hold keeps charging off")
+        suite.assertEqual(held?.holdThroughSleep, true)
+        let toppingUp = PowerControlRequest(ceiling: 100, inhibitCharging: false, discharge: false, keepAwake: false, led: nil)
+        let topUpSleep = SleepHoldRequest.make(last: toppingUp, pauseForSleep: false, pauseCeiling: 60, pauseLED: nil)
+        suite.assertEqual(topUpSleep?.ceiling, 100, "a top-up continues through sleep")
+        suite.assertEqual(topUpSleep?.inhibitCharging, false)
+        let pause = SleepHoldRequest.make(last: toppingUp, pauseForSleep: true, pauseCeiling: 60, pauseLED: nil)
+        suite.assertEqual(pause?.ceiling, 60, "with nothing else asked for, pause-while-asleep applies")
+        suite.assertTrue(SleepHoldRequest.make(last: nil, pauseForSleep: false, pauseCeiling: 60, pauseLED: nil) == nil)
+        let encoded = try? JSONEncoder().encode(PowerControlRequest(ceiling: 80, inhibitCharging: true, discharge: false,
+                                                                    keepAwake: false, led: nil))
+        let legacy = encoded.flatMap { try? JSONDecoder().decode(PowerControlRequest.self, from: $0) }
+        suite.assertEqual(legacy?.holdThroughSleep, nil, "requests without the new field still decode")
+
+        // The helper keeps the limit while Bento is asleep, and lets go if
+        // Bento never comes back after a wake.
+        var hold = PowerSleepHold()
+        suite.assertFalse(hold.keeps(now: 0))
+        hold.willSleep()
+        suite.assertTrue(hold.keeps(now: 10_000), "asleep: missing heartbeats are expected")
+        hold.didPowerOn(now: 100)
+        suite.assertTrue(hold.keeps(now: 150), "a dark wake is a short grace period")
+        suite.assertFalse(hold.keeps(now: 100 + PowerSleepHold.grace + 1), "a Bento gone after waking is gone")
+        hold.willSleep()
+        suite.assertTrue(hold.keeps(now: 500), "the next sleep holds again")
+        hold.applied(holdThroughSleep: false)
+        suite.assertFalse(hold.keeps(now: 600), "an awake request ends the hold")
+        hold.applied(holdThroughSleep: true)
+        suite.assertTrue(hold.keeps(now: 700), "Bento's own sleep notice starts a hold")
+
+        // Charging tasks the Mac slept through still run.
+        suite.assertTrue(ScheduleCatchUp.isChargingTask(.topUp))
+        suite.assertTrue(ScheduleCatchUp.isChargingTask(.calibrate))
+        suite.assertTrue(ScheduleCatchUp.isChargingTask(.resumeChargeLimit))
+        suite.assertFalse(ScheduleCatchUp.isChargingTask(.enableLowPowerMode))
+        suite.assertEqual(ScheduledActionKind(rawValue: 7), .resumeChargeLimit, "stored actions keep their numbers")
+        suite.assertEqual(ScheduledActionKind(rawValue: 2), .pauseCharging)
+    }
+}

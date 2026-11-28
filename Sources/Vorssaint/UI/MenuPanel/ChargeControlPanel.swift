@@ -12,7 +12,7 @@ struct ChargeControlPanel: View {
     var body: some View {
         ChargeControlCard(
             status: ChargeControlStatus(service),
-            limit: Binding(get: { service.preferences.limit }, set: { value in service.update { $0.limit = value } }),
+            limit: Binding(get: { service.effectiveLimit }, set: { value in service.update { $0.limit = value } }),
             openSetup: { showSetup = true },
             setLowPower: { service.setLowPowerMode($0) },
             run: { action in
@@ -184,7 +184,9 @@ struct ChargeControlCard: View {
                               height: 4, marker: Double(limit) / 100)
                     .padding(.vertical, 2)
             }
-            Slider(value: Binding(get: { Double(limit) }, set: { limit = Int($0) }), in: 20...100, step: 1) {
+            let limitRange = ChargeLimitRange.range(for: status.backend)
+            Slider(value: Binding(get: { Double(limit) }, set: { limit = Int($0) }),
+                   in: Double(limitRange.lowerBound)...Double(limitRange.upperBound), step: 1) {
                 Text("Charge limit")
             }
             .labelsHidden()

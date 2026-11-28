@@ -10,6 +10,9 @@ enum PowerHardwareSetting: String, Codable, CaseIterable {
     case adapterCut = "CH0I", alternateAdapterCut = "CHIE"
     case intelLimit = "BCLM", magSafeLED = "ACLC"
     case nativeSystem, nativeRoot
+    /// Bento: macOS's own charge limit, through `MacOSChargeLimit`. The two
+    /// preference targets above stay so an older journal can still restore.
+    case macOSLimit = "MCL"
 
     var nativeUser: CFString? {
         switch self {
@@ -36,7 +39,7 @@ final class PowerHardware {
         let smc = SMCClient()
         self.smc = smc
         keys = Dictionary(uniqueKeysWithValues: PowerHardwareSetting.allCases.compactMap { setting in
-            guard setting.nativeUser == nil, let key = smc?.key(named: setting.rawValue),
+            guard setting.nativeUser == nil, setting != .macOSLimit, let key = smc?.key(named: setting.rawValue),
                   key.dataSize == 1 else { return nil }
             return (setting, key)
         })
@@ -55,6 +58,7 @@ final class PowerHardware {
     func sample() -> BatteryTelemetry? { BatteryTelemetry.read(smc: smc) }
 
     func read(_ setting: PowerHardwareSetting) throws -> PowerHardwareValue {
+        if setting == .macOSLimit { return try MacOSChargeLimit.read().map { .integer($0) } ?? .absent }
         if let user = setting.nativeUser {
             guard CFPreferencesSynchronize(Self.domain, user, kCFPreferencesAnyHost) else {
                 throw PowerControlFailure.writeFailed
@@ -71,6 +75,13 @@ final class PowerHardware {
     }
 
     func write(_ value: PowerHardwareValue, to setting: PowerHardwareSetting) throws {
+        if setting == .macOSLimit {
+            switch value {
+            case .absent: try MacOSChargeLimit.write(nil)
+            case let .integer(limit): try MacOSChargeLimit.write(limit)
+            }
+            return
+        }
         if let user = setting.nativeUser {
             let number: NSNumber?
             switch value {
@@ -103,8 +114,7 @@ final class PowerHardware {
                 settings.append((key, .integer(request.inhibitCharging ? 2 : 0)))
             }
         case .native:
-            settings.append((.nativeRoot, .integer(request.ceiling)))
-            settings.append((.nativeSystem, .integer(request.ceiling)))
+            settings.append((.macOSLimit, .integer(Self.macOSLimit(for: request.ceiling))))
         case .intel:
             settings.append((.intelLimit, .integer(request.ceiling)))
         }
@@ -115,6 +125,11 @@ final class PowerHardware {
             settings.append((.magSafeLED, .integer(Int(led.rawValue))))
         }
         return settings
+    }
+
+    /// macOS takes 80–100%; a lower ceiling holds at its floor.
+    static func macOSLimit(for ceiling: Int) -> Int {
+        min(MacOSChargeLimit.range.upperBound, max(MacOSChargeLimit.range.lowerBound, ceiling))
     }
 
     func keepAwake(_ enabled: Bool) throws {

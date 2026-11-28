@@ -258,3 +258,53 @@ enum ScheduleMath {
         return nil
     }
 }
+
+/// Bento: the charge limits each backend can hold. macOS's own limiter (the
+/// native backend) accepts 80–100%; the SMC and Intel paths go down to 20%.
+enum ChargeLimitRange {
+    static func range(for backend: ChargeBackend?) -> ClosedRange<Int> {
+        backend == .native ? 80...100 : 20...100
+    }
+
+    static func clamp(_ limit: Int, backend: ChargeBackend?) -> Int {
+        let range = range(for: backend)
+        return min(range.upperBound, max(range.lowerBound, limit))
+    }
+}
+
+/// Bento: heat protection during calibration. The charge and hold phases
+/// pause while the battery is at or above the user's threshold and resume
+/// once it is the usual hysteresis below; draining and resting are left
+/// alone, since they cool the battery.
+enum CalibrationHeat {
+    static func paused(phase: CalibrationPhase, temperature: Double?, enabled: Bool,
+                       maximum: Int, wasPaused: Bool) -> Bool {
+        let heating: Set<CalibrationPhase> = [.chargingToFull, .holdingAtFull, .rechargingToFull]
+        guard enabled, heating.contains(phase) else { return false }
+        guard let temperature else { return wasPaused }
+        let threshold = Double(maximum)
+        return wasPaused ? temperature > threshold - ChargePolicy.heatHysteresis : temperature >= threshold
+    }
+}
+
+/// Bento: what the helper should hold while the Mac sleeps. A discharge
+/// cannot be supervised asleep, so it becomes a hold at the current level;
+/// everything else (a top-up, a pause, calibration) carries on. "Pause while
+/// asleep" only replaces the request when nothing else was asked for.
+enum SleepHoldRequest {
+    static func make(last: PowerControlRequest?, pauseForSleep: Bool, pauseCeiling: Int,
+                     pauseLED: MagSafeLED?) -> PowerControlRequest? {
+        var request: PowerControlRequest
+        if pauseForSleep {
+            request = PowerControlRequest(ceiling: pauseCeiling, inhibitCharging: true, discharge: false,
+                                          keepAwake: false, led: pauseLED)
+        } else if let last {
+            request = last
+            request.discharge = false
+        } else {
+            return nil
+        }
+        request.holdThroughSleep = true
+        return request
+    }
+}

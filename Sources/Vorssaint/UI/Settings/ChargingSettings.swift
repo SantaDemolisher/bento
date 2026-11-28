@@ -60,9 +60,17 @@ struct ChargingPolicySettings: View {
                     }
                 }
                 Divider()
-                limitControl(label: "Charge limit", value: $preferences.limit, range: 20...100, unit: "%")
+                limitControl(label: "Charge limit",
+                             value: Binding(get: { ChargeLimitRange.clamp(preferences.limit, backend: status.backend) },
+                                            set: { preferences.limit = $0 }),
+                             range: ChargeLimitRange.range(for: status.backend), unit: "%")
                     .disabled(status.calibration != nil)
-                if preferences.limit < 50 {
+                if status.backend == .native {
+                    Label("On this Mac, Bento sets macOS's own charge limit, which goes from 80% to 100%.",
+                          systemImage: "info.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if preferences.limit < 50 {
                     Label("A low limit leaves less reserve when you unplug.", systemImage: "info.circle")
                         .font(.caption)
                         .foregroundStyle(.secondary)

@@ -13,6 +13,9 @@ struct PowerControlRequest: Codable, Equatable {
     var led: MagSafeLED?
     // Only the full calibration cycle can request a discharge below 20%.
     var minimumCharge: Int = 20
+    /// Bento: sent as the Mac goes to sleep. The helper keeps these settings
+    /// instead of restoring when heartbeats stop, until Bento is awake again.
+    var holdThroughSleep: Bool?
 
     var isValid: Bool {
         (20...100).contains(ceiling) && [10, 20].contains(minimumCharge)
