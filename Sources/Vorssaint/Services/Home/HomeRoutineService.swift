@@ -429,10 +429,12 @@ final class HomeRoutineService: ObservableObject {
             guard !step.argument.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw HomeStepError("Enter the name of a Shortcuts shortcut that sets your Focus.")
             }
+            // Before it runs, so a Focus session ending meanwhile leaves this Focus alone.
+            FocusService.focusSetElsewhere()
             try await Self.runProcess("/usr/bin/shortcuts", arguments: ["run", step.argument])
         case .keepAwake:
             guard AppFeature.keepAwake.isAvailable else { throw HomeStepError("Install Keep Awake in Features.") }
-            KeepAwakeManager.shared.activate(minutes: min(max(step.count, 0), 720))
+            KeepAwakeManager.shared.activateForRoutine(minutes: min(max(step.count, 0), 720))
         case .endKeepAwake:
             guard AppFeature.keepAwake.isAvailable else { throw HomeStepError("Install Keep Awake in Features.") }
             KeepAwakeManager.shared.deactivate(reason: .manual)

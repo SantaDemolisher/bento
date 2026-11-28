@@ -677,6 +677,9 @@ if (( TEST )); then
         Sources/Vorssaint/Services/AgentUsage/AgentUsageBreakdown.swift
         # Bento: pin
         Sources/Vorssaint/Services/MenuBar/MenuBarPinSupport.swift
+        # Bento: focus-fix
+        Sources/Vorssaint/Services/Focus/FocusDNDOwnership.swift
+        Sources/Vorssaint/Services/KeepAwakeCoordination.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )

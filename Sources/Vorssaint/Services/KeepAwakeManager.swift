@@ -83,6 +83,7 @@ final class KeepAwakeManager: ObservableObject {
     private var screenParametersObserver: NSObjectProtocol?
     private var screenLockObservers: [NSObjectProtocol] = []
     private var powerSourceRunLoopSource: CFRunLoopSource?
+    private var chargeStateObserver: AnyCancellable?
     private var runningAppsObservation: NSKeyValueObservation?
     private var automationEvaluationWorkItem: DispatchWorkItem?
     private var powerDisconnectGrace = KeepAwakePowerDisconnectGrace()
@@ -245,6 +246,33 @@ final class KeepAwakeManager: ObservableObject {
         // Every entry point records the pick, so each switch restarts the same session.
         UserDefaults.standard.set(minutes, forKey: DefaultsKey.defaultDuration)
         UserDefaults.standard.set(false, forKey: DefaultsKey.keepAwakeSwitchUsesUntil)
+    }
+
+    /// A Home routine's Keep Awake step (`minutes <= 0` until stopped). Unlike
+    /// `activate(minutes:)` it leaves the saved duration and the switch's last
+    /// pick alone, keeps the step's exact length, and never cuts short a
+    /// session already running longer, whoever started it.
+    func activateForRoutine(minutes: Int) {
+        switch KeepAwakeCoordination.routineAction(minutes: min(max(minutes, 0), 720), now: Date(),
+                                                   isActive: isActive, currentEnd: endDate) {
+        case .keep:
+            return
+        case .start(let end):
+            automationSuppressedUntilConditionsClear = false
+            let preset = end == nil ? 0 : (Defaults.allowedDurations.contains(minutes) ? minutes : nil)
+            activate(end: end, trigger: .manual, minutes: preset)
+        case .extend(let end):
+            if let end {
+                endDate = end
+                scheduleEnd(at: end)
+            } else {
+                endTimer?.invalidate()
+                endTimer = nil
+                endDate = nil
+            }
+            sessionMinutes = end == nil ? 0 : nil
+            if sessionTrigger == .manual { saveManualSession() }
+        }
     }
 
     func activate(until date: Date) {
@@ -523,10 +551,21 @@ final class KeepAwakeManager: ObservableObject {
             if let powerSourceRunLoopSource {
                 CFRunLoopAddSource(CFRunLoopGetMain(), powerSourceRunLoopSource, .commonModes)
             }
+            observeChargeState(true)
         } else if let powerSourceRunLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), powerSourceRunLoopSource, .commonModes)
             self.powerSourceRunLoopSource = nil
+            observeChargeState(false)
         }
+    }
+
+    /// Unplugging during Bento's own discharge changes no reported power
+    /// source; the charge control noticing the adapter is gone does.
+    private func observeChargeState(_ enabled: Bool) {
+        guard enabled else { chargeStateObserver = nil; return }
+        chargeStateObserver = PowerControlService.shared.$state.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.scheduleAutomationEvaluation(after: 0.1) }
     }
 
     private func setRunningAppsMonitoringEnabled(_ enabled: Bool) {
@@ -691,7 +730,9 @@ final class KeepAwakeManager: ObservableObject {
     private func currentMatchingAutomationConditions(enabled: Set<KeepAwakeAutomationCondition>)
         -> Set<KeepAwakeAutomationCondition> {
         let powerEnabled = enabled.contains(.power)
-        let connectedToPower = powerEnabled && SystemInfo.batterySnapshot()?.isOnExternalPower == true
+        let connectedToPower = powerEnabled && KeepAwakeCoordination.onExternalPower(
+            reported: SystemInfo.batterySnapshot()?.isOnExternalPower == true,
+            bentoDischargeOnAdapter: Self.bentoDischargeOnAdapter())
 
         let externalDisplayEnabled = enabled.contains(.externalDisplay)
         let externalDisplayConnected: Bool
@@ -743,7 +784,9 @@ final class KeepAwakeManager: ObservableObject {
         )
         guard limit > 0,
               let battery = SystemInfo.batterySnapshot(),
-              battery.isOnBattery else { return true }
+              KeepAwakeCoordination.onBattery(reported: battery.isOnBattery,
+                                              bentoDischargeOnAdapter: Self.bentoDischargeOnAdapter())
+        else { return true }
         return battery.percent > limit
     }
 
@@ -1250,9 +1293,20 @@ final class KeepAwakeManager: ObservableObject {
         let limit = Defaults.sanitizedBatteryLimit(UserDefaults.standard.integer(forKey: DefaultsKey.batteryLimit))
         guard limit > 0,
               let battery = SystemInfo.batterySnapshot(),
-              battery.isOnBattery,
+              KeepAwakeCoordination.onBattery(reported: battery.isOnBattery,
+                                              bentoDischargeOnAdapter: Self.bentoDischargeOnAdapter()),
               battery.percent <= limit else { return nil }
         return battery.percent
+    }
+
+    /// Bento's charge limit or calibration draining the battery with the
+    /// adapter connected makes macOS report Battery Power. For Keep Awake's
+    /// own rules (Power automation, battery protection) that is not
+    /// unplugging. Lid sleep still follows what macOS reports: macOS decides it.
+    private static func bentoDischargeOnAdapter() -> Bool {
+        let power = PowerControlService.shared
+        return KeepAwakeCoordination.isBentoDischargeOnAdapter(
+            state: power.state, adapterPresent: power.battery?.adapterPresent == true)
     }
 
     // MARK: - Optional pointer activity

@@ -284,6 +284,8 @@ struct MetricsTests {
             ("ai-usage", { AIUsageBreakdownTests.run(suite) }),
             // Bento: pin
             ("pin", { PinTests.run(suite) }),
+            // Bento: focus-fix
+            ("cross-feature", { CrossFeatureConflictTests.run(suite) }),
         ]
         var selected = Set<String>()
         var listOnly = false
