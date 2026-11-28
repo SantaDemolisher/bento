@@ -286,6 +286,8 @@ struct MetricsTests {
             ("pin", { PinTests.run(suite) }),
             // Bento: shortcuts
             ("shortcut-claims", { ShortcutClaimsTests.run(suite) }),
+            // Bento: focus-fix
+            ("cross-feature", { CrossFeatureConflictTests.run(suite) }),
         ]
         var selected = Set<String>()
         var listOnly = false

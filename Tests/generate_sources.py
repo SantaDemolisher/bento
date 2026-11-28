@@ -2826,6 +2826,8 @@ def main():
         "    func syncWithFeatures(",
         "    func activate(minutes:",
         "    func activate(until date:",
+        # Bento: focus-fix
+        "    func activateForRoutine(",
         "    func startLastPick(",
         "    func activateOnLaunchIfNeeded(",
         "    private func saveManualSession(",
@@ -2904,6 +2906,10 @@ def main():
           + keep_awake_matches
           + "func currentEnabledAutomationConditions() -> Set<KeepAwakeAutomationCondition> { enabledConditions }\n"
           + "func automationRequiresAllConditions() -> Bool { requireAll }\n"
+          # Bento: focus-fix — Bento's own discharge with the adapter connected.
+          + "static var bentoDischarge = false\n"
+          + "static func bentoDischargeOnAdapter() -> Bool { bentoDischarge }\n"
+          + "func observeChargeState(_ enabled: Bool) {}\n"
           + "var onSessionEnded: ((EndReason) -> Void)?\n"
           + "var lidDimmingNotificationPort: IONotificationPortRef?\nvar lidDimmingNotification: io_object_t = 0\n"
           + "var lidClosedForDimming: Bool?\nvar savedDisplayBrightness: Double?\n"

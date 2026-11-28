@@ -60,7 +60,8 @@ final class FocusService: ObservableObject {
     private var capture: Capture?
     private var runningFocus = false
     private var appliesSessionRules = false
-    private var offShortcut: String?
+    private var dnd = FocusDNDOwnership()
+    private var focusSessionLive = false
 
     private struct Pass: Hashable {
         let rule: UUID
@@ -205,7 +206,8 @@ final class FocusService: ObservableObject {
             timer.cancel()
             recordCapture(completed: false)
         }
-        finishDND()
+        runDNDEnd(dnd.sessionEnded())
+        focusSessionLive = false
         agenda.sync(enabled: false)
         dismissInterruption()
         dismissEyeBreak()
@@ -264,7 +266,13 @@ final class FocusService: ObservableObject {
         let appliesRules = nowRunning && !session.isFocusLocked
         if nowRunning != runningFocus {
             runningFocus = nowRunning
-            if nowRunning { beginDND() } else { finishDND() }
+            if nowRunning { beginDND() } else { runDNDEnd(dnd.release()) }
+        }
+        // Running, paused or between Pomodoro phases: still the same session.
+        let live = session.isFocusOwned && session.hasSession && (!session.completed || session.canStartNext)
+        if live != focusSessionLive {
+            focusSessionLive = live
+            if !live { runDNDEnd(dnd.sessionEnded()) }
         }
         if appliesRules != appliesSessionRules {
             appliesSessionRules = appliesRules
@@ -272,16 +280,21 @@ final class FocusService: ObservableObject {
         }
     }
 
-    private func beginDND() {
-        guard !configuration.flipDNDOn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        offShortcut = configuration.flipDNDOff
-        shortcuts.run(configuration.flipDNDOn) { [weak self] in self?.message = "The Focus start shortcut didn’t complete." }
+    /// A Home routine's Focus step set the Focus: no session may switch it
+    /// off (or on again over it) on the routine's behalf.
+    static func focusSetElsewhere() {
+        guard AppFeature.focus.isAvailable else { return }
+        shared.dnd.noteFocusSetElsewhere(at: Date(), sessionLive: shared.focusSessionLive)
     }
 
-    private func finishDND() {
-        guard let offShortcut else { return }
-        self.offShortcut = nil
-        shortcuts.run(offShortcut) { [weak self] in self?.message = "The Focus end shortcut didn’t complete." }
+    private func beginDND() {
+        guard let start = dnd.begin(start: configuration.flipDNDOn, end: configuration.flipDNDOff, now: Date()) else { return }
+        shortcuts.run(start) { [weak self] in self?.message = "The Focus start shortcut didn’t complete." }
+    }
+
+    private func runDNDEnd(_ shortcut: String?) {
+        guard let shortcut else { return }
+        shortcuts.run(shortcut) { [weak self] in self?.message = "The Focus end shortcut didn’t complete." }
     }
 
     private func checkpointCapture() {
