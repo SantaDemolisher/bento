@@ -245,10 +245,7 @@ final class WindowLayoutService: ObservableObject {
     }
 
     func directionalShortcutConflictTitle(_ shortcut: GlobalShortcut) -> String? {
-        if let role = GlobalShortcutRole.conflict(for: shortcut, excluding: nil) {
-            return role.title(L10n.shared.s)
-        }
-        return shortcutConflictTitle(shortcut, excluding: nil, includingDirectional: false)
+        GlobalShortcutRole.claimant(for: shortcut, excluding: .windowLayout(.directional))?.title
     }
 
     @discardableResult

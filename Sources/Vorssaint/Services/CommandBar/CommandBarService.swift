@@ -892,14 +892,8 @@ final class CommandBarService: ObservableObject {
         case .full: return String(format: text.rowShortcutsLimitFormat, CommandBarRowShortcuts.limit)
         case nil: break
         }
-        if let role = GlobalShortcutRole.conflict(for: shortcut, excluding: nil) {
-            return String(format: strings.shortcutConflictFormat, role.title(strings))
-        }
-        if AppFeature.windowLayout.isAvailable,
-           let title = WindowLayoutService.shared.shortcutConflictTitle(shortcut) {
-            return String(format: strings.shortcutConflictFormat, title)
-        }
-        return nil
+        return GlobalShortcutRole.claimConflictMessage(for: shortcut,
+                                                       excluding: .commandBarRow(entry.stableKey))
     }
 
     /// One Carbon key per binding, and not one more. Ids start well past the

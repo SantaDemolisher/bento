@@ -428,10 +428,15 @@ private struct CentralWindowLayoutShortcutRow: View {
                         .help(l10n.s.shortcutClear)
                         .accessibilityLabel(l10n.s.shortcutClear)
                         Button(l10n.s.shortcutReset) {
-                            rawValue = action.defaultShortcut?.storageValue
-                                ?? WindowLayoutAction.clearedShortcutStorageValue
-                            errorText = nil
                             pendingTakeOver = nil
+                            // A default can belong to something else by now, so
+                            // it passes the same checks as a new capture.
+                            if let defaultShortcut = action.defaultShortcut {
+                                save(defaultShortcut)
+                                return
+                            }
+                            rawValue = WindowLayoutAction.clearedShortcutStorageValue
+                            errorText = nil
                             SystemShortcutTakeover.setTakeOver(action.shortcutKey, false)
                             WindowLayoutService.shared.syncWithPreferences()
                         }
@@ -453,6 +458,10 @@ private struct CentralWindowLayoutShortcutRow: View {
                 Text(ShortcutRecordingCaption.text(l10n.s, canClear: true))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            } else if let liveClash, pendingTakeOver == nil {
+                Text(liveClash)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
             }
             if let pendingTakeOver {
                 SystemShortcutTakeOverOffer(
@@ -482,6 +491,14 @@ private struct CentralWindowLayoutShortcutRow: View {
         shortcutsEnabled && shortcut != nil
     }
 
+    /// Another live shortcut on this action's live combination, typically
+    /// after the window shortcuts switch turned this one on.
+    private var liveClash: String? {
+        guard shortcutsEnabled, let shortcut else { return nil }
+        return GlobalShortcutRole.claimConflictMessage(for: shortcut, excluding: .windowLayout(.action(action)),
+                                                       includeInactive: false)
+    }
+
     private var superKeyAlternative: String? {
         guard showsSuperKeyAlternative, let shortcut else { return nil }
         return shortcut.superKeyAlternative(
@@ -498,15 +515,9 @@ private struct CentralWindowLayoutShortcutRow: View {
     }
 
     private func save(_ shortcut: GlobalShortcut) {
-        if let conflict = GlobalShortcutRole.conflict(for: shortcut,
-                                                      excluding: nil,
-                                                      includeInactive: true) {
-            errorText = String(format: l10n.s.shortcutConflictFormat, conflict.title(l10n.s))
-            return
-        }
-        if let conflict = WindowLayoutService.shared.shortcutConflictTitle(shortcut,
-                                                                           excluding: action) {
-            errorText = String(format: l10n.s.shortcutConflictFormat, conflict)
+        if let conflict = GlobalShortcutRole.claimConflictMessage(
+            for: shortcut, excluding: .windowLayout(.action(action))) {
+            errorText = conflict
             return
         }
         // The offer is the last word on a combination: every other check has

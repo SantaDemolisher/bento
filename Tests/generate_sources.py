@@ -64,12 +64,16 @@ def main():
     row_actions = "".join(declaration(shortcut_row, prefix).replace("private func", "func", 1)
                           for prefix in ["    private func clear()", "    private func reset()",
                                          "    private func save(_ shortcut:"])
-    if row_actions.count("excluding: role,") != 1 or row_actions.count("includeInactive: includeInactiveConflicts)") != 1:
+    if (row_actions.count("excluding: .role(role),") != 1
+            or row_actions.count("includeInactive: includeInactiveConflicts)") != 1
+            or row_actions.count("conflict.title)") != 1):
         raise ValueError("Expected one injectable role-conflict lookup in the shortcut row")
     row_actions = row_actions.replace(
-        "excluding: role,",
-        "excluding: role, isOn: { UserDefaults.standard.bool(forKey: $0) }, "
+        "excluding: .role(role),",
+        "excluding: .role(role), isOn: { UserDefaults.standard.bool(forKey: $0) }, "
         "isAvailable: { $0.isAvailable(in: UserDefaults.standard) },")
+    # Device and row names come from app services the suite does not build.
+    row_actions = row_actions.replace("conflict.title)", "conflict.title(l10n.s))")
     row_actions = row_actions.replace(
         "includeInactive: includeInactiveConflicts)",
         "includeInactive: includeInactiveConflicts, "

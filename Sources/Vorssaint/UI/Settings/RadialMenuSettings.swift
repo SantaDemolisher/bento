@@ -535,17 +535,7 @@ struct RadialMenuSettings: View {
         if let other = RadialMenuSupport.profile(using: shortcut, in: profiles, excluding: profileID) {
             return other.displayName(text)
         }
-        if let role = GlobalShortcutRole.conflict(for: shortcut, excluding: .radialMenu) {
-            return role.title(l10n.s)
-        }
-        if let title = WindowLayoutService.shared.shortcutConflictTitle(shortcut) {
-            return title
-        }
-        guard AppFeature.commandBar.isAvailable,
-              let row = CommandBarRowShortcuts.key(for: shortcut, in: CommandBarService.shared.rowShortcuts)
-        else { return nil }
-        return CommandBarService.shared.entryTitle(forStableKey: row)
-            ?? FeatureStrings.commandBar(l10n.language).namedTitle
+        return GlobalShortcutRole.claimant(for: shortcut, excluding: .role(.radialMenu))?.title
     }
 
     private func requestAccessibilityIfNeeded(_ on: Bool) {

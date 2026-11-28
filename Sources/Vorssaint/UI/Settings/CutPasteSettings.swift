@@ -160,12 +160,8 @@ struct CutPasteSettings: View {
     }
 
     private func saveRenameShortcut(_ shortcut: GlobalShortcut) {
-        if let conflict = GlobalShortcutRole.conflict(for: shortcut, excluding: .finderRename) {
-            renameError = String(format: l10n.s.shortcutConflictFormat, conflict.title(l10n.s))
-            return
-        }
-        if let conflict = WindowLayoutService.shared.shortcutConflictTitle(shortcut) {
-            renameError = String(format: l10n.s.shortcutConflictFormat, conflict)
+        if let conflict = GlobalShortcutRole.claimConflictMessage(for: shortcut, excluding: .role(.finderRename)) {
+            renameError = conflict
             return
         }
         // The offer is the last word on a combination: every other check has

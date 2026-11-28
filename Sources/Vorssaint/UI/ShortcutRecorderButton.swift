@@ -3,6 +3,7 @@
 
 import AppKit
 import Carbon.HIToolbox
+import Combine
 import SwiftUI
 
 struct ShortcutRecorderButton: NSViewRepresentable {
@@ -324,6 +325,9 @@ struct ShortcutPreferenceRow: View {
     @State private var errorText: String?
     @State private var isRecording = false
     @State private var pendingTakeOver: GlobalShortcut?
+    /// Another live shortcut on this row's own live combination, typically
+    /// after a toggle switched one of them on. Reported, never silent.
+    @State private var liveClash: String?
 
     init(role: GlobalShortcutRole,
          isEnabled: Bool = true,
@@ -334,7 +338,7 @@ struct ShortcutPreferenceRow: View {
          statusIsActive: Bool = false,
          showsSuperKeyAlternative: Bool = false,
          superKeyModifiers: GlobalShortcutModifiers = .validMask,
-         includeInactiveConflicts: Bool = false,
+         includeInactiveConflicts: Bool = true,
          reservesClearButtonSpace: Bool = false,
          additionalConflict: @escaping (GlobalShortcut) -> String? = { _ in nil },
          onChange: @escaping () -> Void) {
@@ -423,6 +427,10 @@ struct ShortcutPreferenceRow: View {
                 Text(ShortcutRecordingCaption.text(l10n.s, canClear: role.supportsClearing))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            } else if let liveClash, pendingTakeOver == nil {
+                Text(liveClash)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
             }
             if let pendingTakeOver {
                 SystemShortcutTakeOverOffer(shortcut: pendingTakeOver,
@@ -438,7 +446,21 @@ struct ShortcutPreferenceRow: View {
                                             })
             }
         }
-        .onChange(of: l10n.language) { _, _ in errorText = nil }
+        .onChange(of: l10n.language) { _, _ in
+            errorText = nil
+            refreshLiveClash()
+        }
+        .onAppear(perform: refreshLiveClash)
+        // Feature toggles live on many pages and in the menu panel, so the
+        // row watches the preferences they write instead of each toggle
+        // remembering to ask.
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .debounce(for: .milliseconds(150), scheduler: RunLoop.main)) { _ in refreshLiveClash() }
+    }
+
+    private func refreshLiveClash() {
+        let message = role.liveClash().map { String(format: l10n.s.shortcutConflictFormat, $0.title) }
+        if liveClash != message { liveClash = message }
     }
 
     private var shortcut: GlobalShortcut {
@@ -473,10 +495,12 @@ struct ShortcutPreferenceRow: View {
     }
 
     private func save(_ shortcut: GlobalShortcut) {
-        if let conflict = GlobalShortcutRole.conflict(for: shortcut,
-                                                      excluding: role,
+        // One registry for every Bento shortcut: the other roles, Bluetooth
+        // devices, Command Bar rows and window layout.
+        if let conflict = GlobalShortcutRole.claimant(for: shortcut,
+                                                      excluding: .role(role),
                                                       includeInactive: includeInactiveConflicts) {
-            errorText = String(format: l10n.s.shortcutConflictFormat, conflict.title(l10n.s))
+            errorText = String(format: l10n.s.shortcutConflictFormat, conflict.title)
             return
         }
         if let conflict = additionalConflict(shortcut) {

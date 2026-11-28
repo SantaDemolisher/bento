@@ -190,25 +190,7 @@ struct BluetoothSection: View {
     }
 
     func shortcutEditor(_ device: BluetoothPanelDevice) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(device.name).font(.headline)
-            Text("Toggle the connection from any app.").font(.caption).foregroundStyle(.secondary)
-            ShortcutRecorderButton(shortcut: shortcuts.shortcuts[device.id] ?? .soundOutputSwitcherDefault,
-                                   isEnabled: true, waitingTitle: "Press shortcut…",
-                                   emptyTitle: shortcuts.shortcuts[device.id] == nil ? "Record Shortcut" : nil,
-                                   clearAction: { shortcuts.set(nil, for: device.id) },
-                                   recordingChanged: { shortcuts.setRecording($0, for: device.id) },
-                                   invalidAction: { NSSound.beep() },
-                                   captureAction: { shortcuts.set($0, for: device.id) })
-                .frame(width: 125)
-            if shortcuts.conflicts.contains(device.id) {
-                Text("This shortcut is already in use. Choose another combination.")
-                    .font(.caption).foregroundStyle(.orange)
-            }
-        }
-        .padding(14)
-        .frame(width: 230, alignment: .leading)
-        .onDisappear { shortcuts.setRecording(false, for: device.id) }
+        BluetoothShortcutEditor(device: device)
     }
 
     private var optionsCard: some View {
@@ -227,6 +209,78 @@ struct BluetoothSection: View {
 
     private func open(_ pane: String) {
         if let url = URL(string: "x-apple.systempreferences:" + pane) { NSWorkspace.shared.open(url) }
+    }
+}
+
+/// One device's global shortcut. A combination is saved only when nothing
+/// else in Bento holds it and macOS does not answer it, the same rule every
+/// other shortcut field follows.
+private struct BluetoothShortcutEditor: View {
+    @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var shortcuts = BluetoothDeviceShortcuts.shared
+    let device: BluetoothPanelDevice
+    @State private var errorText: String?
+    @State private var liveClash: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(device.name).font(.headline)
+            Text("Toggle the connection from any app.").font(.caption).foregroundStyle(.secondary)
+            ShortcutRecorderButton(shortcut: shortcuts.shortcuts[device.id] ?? .soundOutputSwitcherDefault,
+                                   isEnabled: true, waitingTitle: "Press shortcut…",
+                                   emptyTitle: shortcuts.shortcuts[device.id] == nil ? "Record Shortcut" : nil,
+                                   clearAction: {
+                                       errorText = nil
+                                       shortcuts.set(nil, for: device.id)
+                                       refreshLiveClash()
+                                   },
+                                   notCapturedAction: { errorText = l10n.s.shortcutNotCaptured },
+                                   recordingChanged: { recording in
+                                       if recording { errorText = nil }
+                                       shortcuts.setRecording(recording, for: device.id)
+                                   },
+                                   invalidAction: { errorText = l10n.s.shortcutInvalid },
+                                   captureAction: save)
+                .frame(width: 125)
+            if let errorText {
+                Text(errorText).font(.caption).foregroundStyle(.orange)
+            } else if let liveClash {
+                Text(liveClash).font(.caption).foregroundStyle(.orange)
+            } else if shortcuts.conflicts.contains(device.id) {
+                Text("This shortcut is already in use. Choose another combination.")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+        }
+        .padding(14)
+        .frame(width: 230, alignment: .leading)
+        .onAppear(perform: refreshLiveClash)
+        .onDisappear { shortcuts.setRecording(false, for: device.id) }
+    }
+
+    private func save(_ shortcut: GlobalShortcut) {
+        if let conflict = GlobalShortcutRole.claimConflictMessage(for: shortcut,
+                                                                  excluding: .bluetoothDevice(device.id)) {
+            errorText = conflict
+            return
+        }
+        // Device shortcuts register no take-over claim, so a combination
+        // macOS answers is refused rather than offered.
+        if SystemShortcutTakeover.conflictsWithMacOS(shortcut) {
+            errorText = String(format: l10n.s.shortcutConflictFormat, "macOS")
+            return
+        }
+        errorText = nil
+        shortcuts.set(shortcut, for: device.id)
+        refreshLiveClash()
+    }
+
+    /// A combination saved before this check existed, or one that another
+    /// feature's toggle has since switched on, is reported here.
+    private func refreshLiveClash() {
+        liveClash = shortcuts.shortcuts[device.id].flatMap {
+            GlobalShortcutRole.claimConflictMessage(for: $0, excluding: .bluetoothDevice(device.id),
+                                                    includeInactive: false)
+        }
     }
 }
 

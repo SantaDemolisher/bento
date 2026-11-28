@@ -677,6 +677,8 @@ if (( TEST )); then
         Sources/Vorssaint/Services/AgentUsage/AgentUsageBreakdown.swift
         # Bento: pin
         Sources/Vorssaint/Services/MenuBar/MenuBarPinSupport.swift
+        # Bento: shortcuts
+        Sources/Vorssaint/Core/GlobalShortcutClaims.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )
