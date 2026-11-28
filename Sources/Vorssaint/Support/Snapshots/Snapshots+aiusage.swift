@@ -9,6 +9,9 @@ import SwiftUI
 extension SnapshotCatalog {
     @MainActor static var aiusage: [Entry] {
         [
+            Entry("aiusage-dropdown-all", width: 392, height: 900) {
+                AnyView(AIUsageSnapshotFixtures.dashboard(.claude, style: .dropdown, overview: true))
+            },
             Entry("aiusage-dropdown-claude", width: 392, height: 900) {
                 AnyView(AIUsageSnapshotFixtures.dashboard(.claude, style: .dropdown))
             },
@@ -120,7 +123,8 @@ enum AIUsageSnapshotFixtures {
         return snapshot
     }
 
-    static func dashboard(_ provider: AgentProvider, style: BentoSurfaceStyle, period: AgentPeriod = .today) -> some View {
+    static func dashboard(_ provider: AgentProvider, style: BentoSurfaceStyle, period: AgentPeriod = .today,
+                          overview: Bool = false) -> some View {
         UserDefaults.standard.set(period.rawValue, forKey: DefaultsKey.notchAgentsPeriod)
         if let list = AgentPriceSource.bundled() { AgentPricing.install(list) }
         let context = BentoSurfaceContext(style: style, popOut: style == .dropdown ? {} : nil,
@@ -134,7 +138,13 @@ enum AIUsageSnapshotFixtures {
             status: [provider: AgentProviderStatus(summary: "All Systems Operational", severity: .none, checkedAt: now)],
             account: account, profiles: [], provider: .constant(provider), profileID: .constant(""),
             display: .remaining, updating: false, failure: nil,
-            accountLabel: provider == .claude ? "me@example.com" : nil, refresh: {})
+            accountLabel: provider == .claude ? "me@example.com" : nil, refresh: {},
+            overview: .constant(overview),
+            codexOverview: AgentCodexAccountOverview(limits: nil, plan: "Pro",
+                                                     credits: AgentCodexCredits(balance: "$12.40", unlimited: false,
+                                                                                hasCredits: true),
+                                                     resets: nil, checkedAt: now),
+            overviewDetails: [.claude: AgentOverviewDetail(accountLabel: "me@example.com"), .codex: AgentOverviewDetail()])
             .environment(\.bentoSurface, context)
             .frame(maxHeight: .infinity, alignment: .top)
             .panelGlassSurface()

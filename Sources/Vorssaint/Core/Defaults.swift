@@ -21,6 +21,7 @@ enum DefaultsKey {
     static let autoClickerShortcutEnabled = "autoClickerShortcutEnabled"
     static let agentUsagePin = "agentUsage.pin"
     static let agentUsageCheckStatus = "agentUsage.checkStatus"
+    static let agentUsageOverview = "agentUsage.overview"
     static let panelShowAgentUsage = "panel.showAgentUsage"
     static let fileToolsWatchAirDrop = "fileTools.watchAirDrop"
     static let fileToolsOptimizeClipboard = "fileTools.optimizeClipboard"
@@ -1351,6 +1352,7 @@ enum Defaults {
     static let registeredDefaults: [String: Any] = [
         DefaultsKey.agentUsagePin: "off",
         DefaultsKey.agentUsageCheckStatus: true,
+        DefaultsKey.agentUsageOverview: true,
         DefaultsKey.panelShowAgentUsage: true,
         DefaultsKey.fileToolsWatchAirDrop: false,
         DefaultsKey.fileToolsOptimizeClipboard: false,

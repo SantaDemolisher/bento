@@ -32,6 +32,11 @@ final class AgentUsageDashboard: ObservableObject {
     @Published private(set) var providers: [AgentProvider] = []
     /// Kept here, not in the view, so popping the dropdown out keeps it.
     @Published var provider: AgentProvider = .claude
+    /// Bento: the "All" tab, every provider's quotas on one page. Opens there
+    /// by default; picking a provider chip shows that provider's detail.
+    @Published var overview = UserDefaults.standard.bool(forKey: DefaultsKey.agentUsageOverview) {
+        didSet { UserDefaults.standard.set(overview, forKey: DefaultsKey.agentUsageOverview) }
+    }
     @Published var profileID = ""
     // Bento: aiusage — a dropdown under its menu bar item, or a window.
     private lazy var surface: BentoSurfacePresenter = {

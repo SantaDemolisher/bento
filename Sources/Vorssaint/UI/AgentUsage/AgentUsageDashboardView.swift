@@ -17,11 +17,24 @@ struct LiveAgentUsageDashboard: View {
                                 account: model.provider == .codex ? codex.overview : nil,
                                 profiles: profiles.states, provider: $model.provider, profileID: $model.profileID,
                                 display: NotchAgentLimitDisplay(rawValue: display) ?? .remaining,
-                                updating: updating, failure: failure,
+                                updating: updating(model.provider, profile: currentProfile),
+                                failure: failure(model.provider, profile: currentProfile),
                                 accountLabel: model.provider == .claude ? usage.claudeAccountIdentity?.email : nil,
-                                refresh: { model.refresh(model.provider, profileID: currentProfile?.id) },
+                                refresh: {
+                                    if model.overview && model.providers.count > 1 {
+                                        for item in model.providers { model.refresh(item, profileID: nil) }
+                                    } else {
+                                        model.refresh(model.provider, profileID: currentProfile?.id)
+                                    }
+                                },
                                 requestReset: codex.failure == nil && codex.summary.map { $0.available > 0 } == true
-                                    && !codex.redeeming ? { confirmingReset = true } : nil)
+                                    && !codex.redeeming ? { confirmingReset = true } : nil,
+                                overview: $model.overview, codexOverview: codex.overview,
+                                overviewDetails: Dictionary(uniqueKeysWithValues: model.providers.map { item in
+                                    (item, AgentOverviewDetail(
+                                        updating: updating(item, profile: nil), failure: failure(item, profile: nil),
+                                        accountLabel: item == .claude ? usage.claudeAccountIdentity?.email : nil))
+                                }))
             .onAppear(perform: model.selectAvailableProvider)
             .onChange(of: model.providers) { _, _ in model.selectAvailableProvider() }
             .onChange(of: profiles.states.map(\.id)) { _, ids in
@@ -39,16 +52,16 @@ struct LiveAgentUsageDashboard: View {
         profiles.states.first { $0.id == model.profileID }
     }
 
-    private var updating: Bool {
-        switch model.provider {
+    private func updating(_ provider: AgentProvider, profile currentProfile: CodexProfileLimitsState?) -> Bool {
+        switch provider {
         case .codex: return currentProfile?.checking ?? (codex.checking || codex.redeeming)
         case .claude: return usage.claudeAccountChecking
         case .opencode, .copilot, .cursor: return false
         }
     }
 
-    private var failure: String? {
-        if model.provider == .codex, let currentProfile {
+    private func failure(_ provider: AgentProvider, profile currentProfile: CodexProfileLimitsState?) -> String? {
+        if provider == .codex, let currentProfile {
             switch currentProfile.failure {
             case .needsSignIn: return "Sign in to this Codex account to read its quotas."
             case .missingCLI: return "Bento couldn’t find the Codex app or CLI."
@@ -58,7 +71,7 @@ struct LiveAgentUsageDashboard: View {
             default: return nil
             }
         }
-        if model.provider == .codex {
+        if provider == .codex {
             switch codex.failure {
             case .needsSignIn: return "Sign in to Codex to refresh account usage."
             case .missing: return "Bento couldn’t find the Codex app or CLI."
@@ -67,7 +80,7 @@ struct LiveAgentUsageDashboard: View {
             default: return nil
             }
         }
-        if model.provider == .claude {
+        if provider == .claude {
             switch usage.claudeAccountFailure {
             case .needsSignIn: return "Sign in to Claude Code to refresh account usage."
             case .missing: return "Bento couldn’t find the Claude Code CLI."
@@ -98,12 +111,17 @@ struct AgentUsageDashboardView: View {
     var accountLabel: String?
     let refresh: () -> Void
     var requestReset: (() -> Void)?
+    /// Bento: the "All" tab and what it needs for every provider at once.
+    var overview: Binding<Bool> = .constant(false)
+    var codexOverview: AgentCodexAccountOverview?
+    var overviewDetails: [AgentProvider: AgentOverviewDetail] = [:]
 
     @AppStorage(DefaultsKey.notchAgentsPeriod) private var period = AgentPeriod.today.rawValue
     @State private var contentHeight: CGFloat = 520
 
     private var dropdown: Bool { surface.style == .dropdown }
     private var tint: AgentProviderTint { AgentProviderTint(provider) }
+    private var showsOverview: Bool { overview.wrappedValue && providers.count > 1 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -119,8 +137,12 @@ struct AgentUsageDashboardView: View {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {
-                            providerCard(at: context.date)
-                            usageCard
+                            if showsOverview {
+                                ForEach(providers) { item in overviewCard(item, at: context.date) }
+                            } else {
+                                providerCard(at: context.date)
+                                usageCard
+                            }
                         }
                         .padding(.horizontal, 12)
                         .padding(.bottom, 12)
@@ -138,6 +160,7 @@ struct AgentUsageDashboardView: View {
         }
         .frame(minWidth: dropdown ? nil : 420)
         .animation(.snappy(duration: 0.28), value: provider)
+        .animation(.snappy(duration: 0.28), value: showsOverview)
     }
 
     private var maximumDropdownHeight: CGFloat {
@@ -150,6 +173,7 @@ struct AgentUsageDashboardView: View {
         HStack(spacing: 8) {
             if providers.count > 1 {
                 HStack(spacing: 4) {
+                    overviewChip
                     ForEach(providers) { item in providerChip(item) }
                 }
                 .padding(3)
@@ -161,27 +185,60 @@ struct AgentUsageDashboardView: View {
             Button(action: refresh) {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 13, weight: .semibold))
-                    .rotationEffect(.degrees(updating ? 360 : 0))
-                    .animation(updating ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default, value: updating)
+                    .rotationEffect(.degrees(isRefreshing ? 360 : 0))
+                    .animation(isRefreshing ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default,
+                               value: isRefreshing)
                     .frame(width: 26, height: 24)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .disabled(updating || providers.isEmpty)
+            .disabled(isRefreshing || providers.isEmpty)
             .help("Refresh")
             .accessibilityLabel("Refresh")
             BentoPopOutButton()
         }
     }
 
+    private var isRefreshing: Bool {
+        showsOverview ? overviewDetails.values.contains(where: \.updating) : updating
+    }
+
+    private var overviewChip: some View {
+        let selected = showsOverview
+        return Button { overview.wrappedValue = true } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "square.grid.2x2.fill").font(.system(size: 11, weight: .semibold))
+                Text("All").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .foregroundStyle(selected ? Color.white : Color.primary)
+            .background {
+                if selected {
+                    Capsule().fill(LinearGradient(colors: providers.prefix(2).map { AgentProviderTint($0).primary },
+                                                  startPoint: .leading, endPoint: .trailing))
+                        .shadow(color: Color.black.opacity(0.2), radius: 4, y: 1)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("Every provider at once")
+        .accessibilityLabel("All providers")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     private func providerChip(_ item: AgentProvider) -> some View {
-        let selected = item == provider
+        let selected = item == provider && !showsOverview
         let chipTint = AgentProviderTint(item)
-        return Button { provider = item } label: {
+        return Button {
+            provider = item
+            overview.wrappedValue = false
+        } label: {
             HStack(spacing: 5) {
                 AgentProviderGlyph(provider: item, size: 13)
                     .foregroundStyle(selected ? Color.white : chipTint.primary)
-                if selected || providers.count <= 3 {
+                if selected || providers.count <= 2 {
                     Text(item.displayName).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 }
             }
@@ -212,13 +269,13 @@ struct AgentUsageDashboardView: View {
         let limit = if let profile = selectedProfile {
             profile.currentLimits(at: now)
         } else {
-            [snapshot.limits[provider], account?.limits].compactMap { $0 }.max { $0.observedAt < $1.observedAt }
+            limits(for: provider)
         }
         return VStack(alignment: .leading, spacing: 12) {
             identity(limit: limit, now: now)
             if let limit, !limit.windows.isEmpty {
                 VStack(spacing: 12) {
-                    ForEach(limit.windows) { window in allowance(window, now: now) }
+                    ForEach(limit.windows) { window in allowance(window, now: now, tint: tint) }
                 }
             } else {
                 Text(updating ? "Checking account usage…" : "No account quotas for \(provider.displayName).")
@@ -271,7 +328,105 @@ struct AgentUsageDashboardView: View {
     }
 
     private var planName: String? {
-        selectedProfile == nil ? account?.plan ?? snapshot.plans[provider]?.name : selectedProfile?.plan
+        selectedProfile == nil ? plan(for: provider) : selectedProfile?.plan
+    }
+
+    private func codexAccount(for item: AgentProvider) -> AgentCodexAccountOverview? {
+        item == .codex ? account ?? codexOverview : nil
+    }
+
+    private func limits(for item: AgentProvider) -> AgentLimits? {
+        [snapshot.limits[item], codexAccount(for: item)?.limits].compactMap { $0 }.max { $0.observedAt < $1.observedAt }
+    }
+
+    private func plan(for item: AgentProvider) -> String? {
+        codexAccount(for: item)?.plan ?? snapshot.plans[item]?.name
+    }
+
+    private func updatedText(_ limit: AgentLimits?, now: Date) -> String? {
+        guard let limit else { return nil }
+        let age = now.timeIntervalSince(limit.observedAt)
+        return age < 60 ? "Updated just now" : "Updated \(AgentFormat.duration(age, locale: .current, units: 1)) ago"
+    }
+
+    // MARK: All tab
+
+    /// One provider on the All tab: who it is, every quota bar, and what
+    /// today cost locally. Tapping the header opens that provider's tab.
+    private func overviewCard(_ item: AgentProvider, at now: Date) -> some View {
+        let itemTint = AgentProviderTint(item)
+        let detail = overviewDetails[item]
+        let limit = limits(for: item)
+        let today = AgentUsageBreakdown.forProvider(item, in: snapshot.usage(.today))
+        let subtitle = [detail?.accountLabel, updatedText(limit, now: now)].compactMap { $0 }.joined(separator: " · ")
+        return VStack(alignment: .leading, spacing: 11) {
+            Button {
+                provider = item
+                overview.wrappedValue = false
+            } label: {
+                HStack(alignment: .center, spacing: 9) {
+                    AgentProviderGlyph(provider: item, size: 15)
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(itemTint.gradient))
+                        .shadow(color: itemTint.primary.opacity(0.35), radius: 4, y: 1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 6) {
+                            Text(item.displayName).font(.system(size: 14, weight: .semibold))
+                            if let plan = plan(for: item) {
+                                Text(plan)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .foregroundStyle(itemTint.primary)
+                                    .background(Capsule().fill(itemTint.primary.opacity(0.14)))
+                            }
+                        }
+                        Text(subtitle.isEmpty ? "Local usage" : subtitle)
+                            .font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                    Spacer(minLength: 4)
+                    if let status = status[item] {
+                        Circle()
+                            .fill(status.severity == .none ? PanelMetricColor.green(for: colorScheme)
+                                                           : PanelMetricColor.orange(for: colorScheme))
+                            .frame(width: 7, height: 7)
+                            .help(status.summary)
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Open \(item.displayName)")
+            if let limit, !limit.windows.isEmpty {
+                VStack(spacing: 10) {
+                    ForEach(limit.windows) { window in allowance(window, now: now, tint: itemTint) }
+                }
+            } else {
+                Text(detail?.updating == true ? "Checking account usage…" : "No account quotas for \(item.displayName).")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            if let failure = detail?.failure {
+                Label(failure, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(PanelMetricColor.orange(for: colorScheme))
+            }
+            if today.requests > 0 || today.cost > 0 {
+                HStack(spacing: 6) {
+                    Text("Today").foregroundStyle(.secondary)
+                    Text(AgentFormat.cost(today.cost, partial: today.partialCost))
+                        .fontWeight(.semibold).foregroundStyle(itemTint.gradient)
+                    Text("·").foregroundStyle(.tertiary)
+                    Text("\(AgentFormat.tokens(today.tokens)) tokens").foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .font(.system(size: 11).monospacedDigit())
+            }
+        }
+        .padding(12)
+        .background(cardBackground(glow: true, tint: itemTint))
     }
 
     private func subtitle(limit: AgentLimits?, now: Date) -> String {
@@ -299,7 +454,7 @@ struct AgentUsageDashboardView: View {
         }
     }
 
-    private func allowance(_ window: AgentLimitWindow, now: Date) -> some View {
+    private func allowance(_ window: AgentLimitWindow, now: Date, tint: AgentProviderTint) -> some View {
         let used = window.usedFraction
         let resets = window.resetsAt ?? window.estimatedResetsAt
         let due = window.resetsAt.map { $0 <= now } == true
@@ -314,7 +469,7 @@ struct AgentUsageDashboardView: View {
             } ?? "Allowance"
         }
         let label = window.scope.map { "\(title) · \($0)" } ?? title
-        let barTint = quotaGradient(used: used)
+        let barTint = quotaGradient(used: used, tint: tint)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(label).font(.system(size: 12, weight: .semibold))
@@ -350,7 +505,7 @@ struct AgentUsageDashboardView: View {
 
     /// The provider's own colours while there is room, warming to orange and
     /// red as the allowance runs out.
-    private func quotaGradient(used: Double) -> LinearGradient {
+    private func quotaGradient(used: Double, tint: AgentProviderTint) -> LinearGradient {
         if used >= 0.95 {
             return LinearGradient(colors: [PanelMetricColor.orange(for: colorScheme), PanelMetricColor.red(for: colorScheme)],
                                   startPoint: .leading, endPoint: .trailing)
@@ -504,8 +659,9 @@ struct AgentUsageDashboardView: View {
         }
     }
 
-    private func cardBackground(glow: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
+    private func cardBackground(glow: Bool, tint: AgentProviderTint? = nil) -> some View {
+        let tint = tint ?? self.tint
+        return RoundedRectangle(cornerRadius: 12, style: .continuous)
             .fill(PanelSurface.cardFill(for: colorScheme))
             .overlay {
                 if glow {
@@ -517,6 +673,13 @@ struct AgentUsageDashboardView: View {
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7))
     }
+}
+
+/// Per-provider state the All tab shows next to each card.
+struct AgentOverviewDetail: Equatable {
+    var updating = false
+    var failure: String?
+    var accountLabel: String?
 }
 
 private struct AgentUsageHeightKey: PreferenceKey {
