@@ -44,7 +44,13 @@ struct HomeRoutineSettings: View {
                 Menu {
                     Button("New Routine") { editor = HomeRoutine(title: "New routine", steps: []) }
                     Divider()
-                    Button("Lights Out Template") { editor = HomeRoutine.template(.lightsOut) }
+                    Button("Lights Out Template") {
+                        // Bento: automation — only the device steps this Mac can run.
+                        Task {
+                            let presence = await service.refreshDevices(maxAge: .seconds(30))
+                            editor = HomeRoutine.lightsOut(for: presence, huePaired: service.hueHost != nil)
+                        }
+                    }
                     Button("Night Switch Template") { editor = HomeRoutine.template(.nightSwitch) }
                 } label: {
                     Label("Add Routine", systemImage: "plus")
@@ -550,9 +556,25 @@ struct HueRoomControls: View {
 
 struct HomeRoutineEditor: View {
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var service = HomeRoutineService.shared
     @State var routine: HomeRoutine
     let snapshot: HueSnapshot?
+    /// Offscreen snapshots: fixed accessories and Shortcuts; nothing is probed.
+    var previewDevices: HomeDevicePresence?
+    var previewShortcuts: [String]?
     let save: (HomeRoutine) -> Void
+
+    init(routine: HomeRoutine, snapshot: HueSnapshot?, previewDevices: HomeDevicePresence? = nil,
+         previewShortcuts: [String]? = nil, save: @escaping (HomeRoutine) -> Void) {
+        _routine = State(initialValue: routine)
+        self.snapshot = snapshot
+        self.previewDevices = previewDevices
+        self.previewShortcuts = previewShortcuts
+        self.save = save
+    }
+
+    private var devices: HomeDevicePresence { previewDevices ?? service.devices }
+    private var shortcutNames: [String] { previewShortcuts ?? service.shortcutNames }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -596,15 +618,23 @@ struct HomeRoutineEditor: View {
                         actionRow(index)
                     }
                     Menu {
-                        ForEach(HomeRoutine.Action.allCases) { action in
-                            Button(action.title) {
-                                routine.steps.append(.init(action: action, argument: action == .mouseColor ? "#000000" : ""))
+                        let offered = HomeRoutine.Action.offered(with: devices)
+                        ForEach(offered.filter { !Self.automation.contains($0) }) { action in
+                            Button(action.title) { routine.steps.append(.new(action)) }
+                        }
+                        Section("Your own automation") {
+                            ForEach(Self.automation) { action in
+                                Button(action.title) { routine.steps.append(.new(action)) }
                             }
                         }
                     } label: {
                         Label("Add Action", systemImage: "plus")
                     }
                     .fixedSize()
+                    // Bento: automation — look again for accessories as the menu is reached.
+                    .onHover { inside in
+                        if inside, previewDevices == nil { Task { await service.refreshDevices(maxAge: .seconds(5)) } }
+                    }
                 }
             }
             .defaultScrollAnchor(.top)
@@ -624,6 +654,11 @@ struct HomeRoutineEditor: View {
         }
         .padding(22)
         .frame(width: 590, height: 460)
+        .task {
+            guard previewDevices == nil else { return }
+            service.refreshShortcuts()
+            await service.refreshDevices()
+        }
         .onChange(of: routine.scheduling) { _, schedule in
             if schedule == .manual { routine.scheduled = false }
             if schedule == .once, routine.date <= Date() {
@@ -672,6 +707,12 @@ struct HomeRoutineEditor: View {
                     .help("Remove action").accessibilityLabel("Remove action")
             }
             .buttonStyle(.borderless)
+            if step.wrappedValue.action.isMissingDevice(in: devices) {
+                Label("This device isn't connected. The step stays in the routine and works again once it's back.",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
             switch step.wrappedValue.action {
             case .fireplace:
                 Stepper("Turn room off after \(step.count.wrappedValue) min", value: step.count, in: 1...1439)
@@ -712,12 +753,110 @@ struct HomeRoutineEditor: View {
                         step.argument.wrappedValue = url.path
                     }
                 }
+            case .keyboardLightsOff:
+                caption("Dims the Mac's keyboard backlight, and an EPOMAKER Galaxy70 when one is connected.")
+            // Bento: automation
+            case .shortcut:
+                HStack {
+                    TextField("Shortcut name", text: step.argument).textFieldStyle(.roundedBorder)
+                    Menu("Choose") {
+                        if shortcutNames.isEmpty {
+                            Text("No shortcuts found")
+                        }
+                        ForEach(shortcutNames, id: \.self) { name in
+                            Button(name) { step.argument.wrappedValue = name }
+                        }
+                    }
+                    .fixedSize()
+                }
+                caption("Runs any shortcut from the Shortcuts app for up to a minute. Use one to control Apple Home (HomeKit) scenes and accessories.")
+            case .webhook:
+                webhookFields(step)
+            case .script:
+                TextField("Shell command", text: step.argument, axis: .vertical)
+                    .lineLimit(1...4)
+                    .font(.callout.monospaced())
+                    .textFieldStyle(.roundedBorder)
+                caption("Runs with zsh for up to 30 seconds. A non-zero exit fails the step with its first error line.")
+            case .openURL:
+                TextField("https://…, home://, shortcuts://…", text: step.argument).textFieldStyle(.roundedBorder)
+                if let problem = problem({ _ = try HomeLink.url(from: step.argument.wrappedValue) },
+                                         when: step.argument.wrappedValue) {
+                    problemLabel(problem)
+                }
+                caption("Opens a web page or an app link, such as home:// for the Home app or homeassistant:// for Home Assistant.")
+            case .wait:
+                HStack(spacing: 8) {
+                    TextField("Seconds", value: Binding(get: { HomeWait.seconds(step.count.wrappedValue) },
+                                                        set: { step.count.wrappedValue = HomeWait.seconds($0) }),
+                              format: .number)
+                        .textFieldStyle(.roundedBorder)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 64)
+                    Stepper(step.count.wrappedValue == 1 ? "second" : "seconds", value: step.count, in: HomeWait.range)
+                }
+                caption("Pauses before the next action. Canceling the routine ends the wait.")
             default:
                 EmptyView()
             }
         }
         .padding(10)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    // Bento: automation
+    static let automation: [HomeRoutine.Action] = [.shortcut, .webhook, .script, .openURL, .wait]
+
+    @ViewBuilder
+    private func webhookFields(_ step: Binding<HomeRoutine.Step>) -> some View {
+        let method = Binding(get: { step.wrappedValue.method ?? HomeWebhook.Method.post.rawValue },
+                             set: { step.wrappedValue.method = $0 })
+        HStack {
+            Picker("Method", selection: method) {
+                ForEach(HomeWebhook.Method.allCases) { Text($0.rawValue).tag($0.rawValue) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            TextField("https://homeassistant.local:8123/api/webhook/…", text: step.argument)
+                .textFieldStyle(.roundedBorder)
+        }
+        if method.wrappedValue == HomeWebhook.Method.post.rawValue {
+            TextField("Content type (optional), e.g. application/json", text: Binding(
+                get: { step.wrappedValue.contentType ?? "" }, set: { step.wrappedValue.contentType = $0 }))
+                .textFieldStyle(.roundedBorder)
+            TextField("Request body (optional), sent as-is", text: Binding(
+                get: { step.wrappedValue.body ?? "" }, set: { step.wrappedValue.body = $0 }), axis: .vertical)
+                .lineLimit(1...5)
+                .font(.callout.monospaced())
+                .textFieldStyle(.roundedBorder)
+        }
+        if let problem = problem({
+            _ = try HomeWebhook.request(url: step.wrappedValue.argument, method: step.wrappedValue.method,
+                                        body: step.wrappedValue.body, contentType: step.wrappedValue.contentType)
+        }, when: step.wrappedValue.argument) {
+            problemLabel(problem)
+        }
+        caption("For Home Assistant, IFTTT, Node-RED and the like. Bento sends it only when the routine runs; a reply outside 200–299 fails the step.")
+    }
+
+    /// The validation message for a field the user has started filling in.
+    private func problem(_ validate: () throws -> Void, when text: String) -> String? {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        do { try validate(); return nil } catch { return error.localizedDescription }
+    }
+
+    private func problemLabel(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.circle")
+            .font(.caption)
+            .foregroundStyle(.orange)
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func resourcePicker(_ title: String, selection: Binding<String>, resources: [HueResource]) -> some View {

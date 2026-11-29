@@ -57,6 +57,25 @@ over a new subsystem. Keep each PR focused on one independently useful change.
 Sensor changes should include a dump from `./build/Vorssaint --sensors` and the
 Mac model. Selection logic lives in `TemperatureSensorSelector` and `SystemMonitor`.
 
+### Adding a Home routine step
+
+1. Append a case to `HomeRoutine.Action` in
+   `Sources/Vorssaint/Services/Home/HomeRoutine.swift`, after the existing ones,
+   and give it a `title`. Never rename or reorder existing cases: their raw values
+   are stored in saved routines. A step that drives one specific accessory returns
+   it from `device`, so the editor offers it only when that accessory is connected
+   (`HomeDevicePresence`, filled in by `HomeRoutineService.refreshDevices`).
+2. Extra settings go in `HomeRoutine.Step` as optional properties, so routines
+   saved earlier still decode; set editor defaults in `Step.new(_:)`.
+3. Run the step in `HomeRoutineService.perform(_:)`. Keep it cancellable and
+   bounded in time (`runBounded` for child processes) and throw an error with a
+   short message on failure. Pure logic such as request building belongs in
+   `Services/Home/HomeAutomation.swift`, which the tests compile.
+4. Add its fields and a one-line caption in `HomeRoutineEditor.actionRow` in
+   `Sources/Vorssaint/UI/Settings/HomeRoutineSettings.swift`, a snapshot entry in
+   `Support/Snapshots/Snapshots+home.swift`, and tests in
+   `Tests/HomeWorkstreamTests.swift`.
+
 ## Validation
 
 Documentation-only changes need a diff and link check. For code changes, run the

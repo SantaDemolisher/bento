@@ -119,7 +119,12 @@
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Show your upcoming appointments in the notch and the Today panel, and add the events you type there. Calendar events stay on this Mac.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Bento connects to your Philips Hue bridge to read and control your lights.</string>
+	<string>Bento connects to your Philips Hue bridge to read and control your lights, calls the local webhooks you add to Home routines, and checks your local router and DNS server when you run Wi-Fi connection diagnostics.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Bento shows your camera only in the preview window you open, so you can check how you look before a call. Nothing is recorded or leaves your Mac.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
@@ -128,8 +133,6 @@
 	<string>Bento organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>Bento organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Bento checks your local router and DNS server when you run Wi-Fi connection diagnostics.</string>
 	<key>NSNetworkVolumesUsageDescription</key>
 	<string>Bento organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
 	<key>NSRemovableVolumesUsageDescription</key>

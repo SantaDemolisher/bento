@@ -12,7 +12,38 @@ extension SnapshotCatalog {
                 AnyView(HomeRoutineSettings().padding(22).frame(maxHeight: .infinity, alignment: .top))
             },
             Entry("home-routine-editor", width: 590, height: 460) {
-                AnyView(HomeRoutineEditor(routine: HomeRoutine.lightsOut, snapshot: nil) { _ in })
+                AnyView(HomeRoutineEditor(routine: HomeRoutine.lightsOut, snapshot: nil,
+                                          previewDevices: HomeDevicePresence(checked: true, galaxyKeyboard: true,
+                                                                             mouse: true, dockLight: true)) { _ in })
+            },
+            // Bento: automation — a routine whose mouse and dock aren't connected.
+            Entry("home-routine-missing-device", width: 590, height: 460) {
+                AnyView(HomeRoutineEditor(routine: HomeRoutine.lightsOut, snapshot: nil,
+                                          previewDevices: HomeDevicePresence(checked: true,
+                                                                             macKeyboardBacklight: true)) { _ in })
+            },
+            Entry("home-routine-automation", width: 590, height: 460) {
+                var shortcut = HomeRoutine.Step.new(.shortcut)
+                shortcut.argument = "Goodnight Scene"
+                var webhook = HomeRoutine.Step.new(.webhook)
+                webhook.argument = "https://homeassistant.local:8123/api/webhook/lights-out"
+                webhook.body = #"{"room": "office"}"#
+                return AnyView(HomeRoutineEditor(routine: HomeRoutine(title: "Goodnight", steps: [shortcut, webhook]),
+                                                 snapshot: nil, previewDevices: HomeDevicePresence(checked: true),
+                                                 previewShortcuts: ["Goodnight Scene", "Office Lights On"]) { _ in })
+            },
+            Entry("home-routine-automation-more", width: 590, height: 460) {
+                var script = HomeRoutine.Step.new(.script)
+                script.argument = "curl -fsS http://nas.local/sleep"
+                var link = HomeRoutine.Step.new(.openURL)
+                link.argument = "home://"
+                var badHook = HomeRoutine.Step.new(.webhook)
+                badHook.method = HomeWebhook.Method.get.rawValue
+                badHook.argument = "ftp://example.com/hook"
+                let steps = [HomeRoutine.Step.new(.wait), badHook, script, link]
+                return AnyView(HomeRoutineEditor(routine: HomeRoutine(title: "Goodnight", steps: steps),
+                                                 snapshot: nil, previewDevices: HomeDevicePresence(checked: true),
+                                                 previewShortcuts: []) { _ in })
             },
             Entry("home-night-switch", width: 590, height: 460) {
                 AnyView(HomeRoutineEditor(routine: HomeRoutine.template(.nightSwitch), snapshot: nil) { _ in })

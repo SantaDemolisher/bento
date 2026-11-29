@@ -39,6 +39,30 @@ final class HomeMouseLight: @unchecked Sendable {
     private var frames = HomeMouseLight.packets()
     private var retryAt: TimeInterval = 0
 
+    /// Bento: automation — whether the mouse is attached, by its USB vendor
+    /// and product. Reads the I/O Registry only; opens nothing.
+    static func isConnected() -> Bool {
+        for className in [kIOHIDDeviceKey, "IOUSBHostDevice"] {
+            guard let matching = IOServiceMatching(className) as NSMutableDictionary? else { continue }
+            if className == kIOHIDDeviceKey {
+                matching[kIOHIDVendorIDKey] = vendor
+                matching[kIOHIDProductIDKey] = product
+            } else {
+                matching["idVendor"] = vendor
+                matching["idProduct"] = product
+            }
+            var iterator: io_iterator_t = 0
+            guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else { continue }
+            defer { IOObjectRelease(iterator) }
+            let service = IOIteratorNext(iterator)
+            if service != 0 {
+                IOObjectRelease(service)
+                return true
+            }
+        }
+        return false
+    }
+
     func start(color: HomeMouseColor = .black) async -> Bool {
         await withCheckedContinuation { continuation in
             queue.async { [self] in

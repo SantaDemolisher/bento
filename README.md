@@ -169,6 +169,26 @@ Reorder or hide panel sections, choose a compact layout, and export settings to 
 - **Extra brightness.** Use a MacBook Pro XDR display's HDR headroom to go beyond its normal maximum brightness.
 - **Bluetooth on sleep.** Disconnect Bluetooth during sleep and restore it on wake only if Vorssaint turned it off.
 
+## Adding your own home automation
+
+Home routines (the Home & Routines settings) run steps in order, by hand or on a schedule. Steps for one particular accessory, such as mouse or dock lighting, appear only when that accessory is connected. These steps work with any setup:
+
+- **Run a Shortcut** runs a shortcut from the Shortcuts app by name, for up to a minute. This is how a routine reaches Apple Home (HomeKit) scenes and accessories.
+- **Call a webhook** sends a GET or POST to an http or https address, with an optional body sent as-is and an optional content type. Any reply outside 200–299 fails the step. Bento sends it only when the routine runs.
+- **Run a script** runs a shell command with `zsh -c` for up to 30 seconds. A non-zero exit fails the step with the first line the command wrote to standard error.
+- **Open a URL or app link** opens any link, such as `https://…`, `home://` or `homeassistant://`.
+- **Wait** pauses for a number of seconds before the next step. Canceling the routine ends the wait.
+
+Home Assistant: add an automation with a Webhook trigger (ID `bento-lights-out`), then add a **Call a webhook** step:
+
+```text
+POST  http://homeassistant.local:8123/api/webhook/bento-lights-out
+Content type: application/json
+Body: {"room": "office"}
+```
+
+HomeKit: in the Shortcuts app, make a shortcut named `Goodnight` whose only action is the Home app's **Control** action set to your Goodnight scene (or to accessories). Then add a **Run a Shortcut** step and choose `Goodnight` from its list.
+
 ## Install
 
 With [Homebrew](https://brew.sh):

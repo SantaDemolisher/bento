@@ -7,6 +7,7 @@ enum HomeWorkstreamTests {
     static func run(_ suite: TestSuite) {
         hue(suite)
         routines(suite)
+        automation(suite)
         clicker(suite)
         displays(suite)
         radial(suite)
@@ -195,6 +196,126 @@ enum HomeWorkstreamTests {
                      "dock routine recognizes a powered empty port")
         suite.expect(!HomeDockLight.isEmptyAndPowered(2, in: "Port 2: 0000 off"),
                      "dock routine leaves a previously disabled port alone")
+    }
+
+    // Bento: automation — device-gated steps, old routines and the new step types.
+    private static func automation(_ suite: TestSuite) {
+        let old = Data(#"""
+        [{"id":"6A0E3C3B-2D1F-4B7E-9C55-0F4B1E3A7C11","title":"Lights Out","scheduling":"daily","scheduled":true,
+          "date":786000000,"hour":23,"minute":15,
+          "steps":[{"id":"0B9F7A5E-8E2C-4D41-A1F6-3B7D9C2E5A01","action":"fireplace","argument":"","count":45},
+                   {"id":"1C8E6B4D-7F3A-4E52-B2A7-4C8EAD3F6B02","action":"mouseColor","argument":"#FF0000","count":30},
+                   {"id":"2D7F5C3E-6A4B-4F63-C3B8-5D9FBE4A7C03","action":"focus","argument":"Sleep","count":30}]}]
+        """#.utf8)
+        let decoded = HomeRoutine.decode(old)
+        suite.expect(decoded.count == 1 && decoded.first?.steps.map(\.action) == [.fireplace, .mouseColor, .focus]
+                     && decoded.first?.steps.first?.count == 45 && decoded.first?.steps[1].argument == "#FF0000"
+                     && decoded.first?.steps.allSatisfy({ $0.method == nil && $0.body == nil && $0.contentType == nil }) == true
+                     && decoded.first?.minute == 15 && decoded.first?.scheduled == true,
+                     "a routine saved before the automation steps still decodes intact")
+        let rawValues = ["fireplace", "hueScene", "roomOff", "keyboardLightsOff", "mouseLightOff", "dockLightOff",
+                         "restoreLighting", "focus", "keepAwake", "endKeepAwake", "wallpaper", "quitApp",
+                         "sleepDisplays", "nightSwitch", "mouseColor"]
+        suite.expect(Array(HomeRoutine.Action.allCases.prefix(rawValues.count)).map(\.rawValue) == rawValues,
+                     "existing step raw values and their order are kept")
+        var hook = HomeRoutine.Step.new(.webhook)
+        hook.argument = "https://example.com/hook"
+        hook.body = "{}"
+        let routine = HomeRoutine(title: "Round trip", steps: [hook, .new(.wait)])
+        let encoded = try? JSONEncoder().encode([routine])
+        suite.expect(HomeRoutine.decode(encoded).first?.steps == routine.steps,
+                     "webhook fields and new actions survive saving")
+
+        let none = HomeDevicePresence(checked: true)
+        let offered = HomeRoutine.Action.offered(with: none)
+        suite.expect(!offered.contains(.mouseLightOff) && !offered.contains(.mouseColor) && !offered.contains(.dockLightOff)
+                     && offered.contains(.keyboardLightsOff) && offered.contains(.webhook) && offered.contains(.wait),
+                     "without the accessories, their steps aren't offered; keyboard and automation steps are")
+        let all = HomeDevicePresence(checked: true, galaxyKeyboard: true, mouse: true, dockLight: true)
+        suite.expect(HomeRoutine.Action.offered(with: all) == HomeRoutine.Action.allCases,
+                     "with every accessory present, every step is offered")
+        suite.expect(HomeRoutine.Action.mouseColor.isMissingDevice(in: none)
+                     && !HomeRoutine.Action.mouseColor.isMissingDevice(in: HomeDevicePresence())
+                     && !HomeRoutine.Action.keyboardLightsOff.isMissingDevice(in: none),
+                     "a step is flagged missing only after a check that didn't find its device")
+
+        let bare = HomeRoutine.lightsOut(for: none, huePaired: false)
+        suite.expect(bare.steps.map(\.action) == [.sleepDisplays] && bare.title == "Lights Out",
+                     "Lights Out on a Mac with no accessories or Hue only sleeps the displays")
+        let laptop = HomeRoutine.lightsOut(for: HomeDevicePresence(checked: true, macKeyboardBacklight: true),
+                                           huePaired: true)
+        suite.expect(laptop.steps.map(\.action) == [.fireplace, .keyboardLightsOff, .sleepDisplays],
+                     "Lights Out keeps the fireplace when Hue is paired and the keyboard step for a backlit Mac")
+        let full = HomeRoutine.lightsOut(for: all, huePaired: true)
+        suite.expect(full.steps.map(\.action) == HomeRoutine.lightsOut.steps.map(\.action) && full.id != HomeRoutine.lightsOut.id,
+                     "with everything present Lights Out matches the original template")
+
+        let post = try? HomeWebhook.request(url: " https://ha.local:8123/api/webhook/abc ", method: "POST",
+                                            body: #"{"a":1}"#, contentType: "application/json")
+        suite.expect(post?.httpMethod == "POST" && post?.url?.absoluteString == "https://ha.local:8123/api/webhook/abc"
+                     && post?.httpBody == Data(#"{"a":1}"#.utf8)
+                     && post?.value(forHTTPHeaderField: "Content-Type") == "application/json"
+                     && post?.timeoutInterval == HomeWebhook.timeout,
+                     "a POST webhook sends its body as-is with its content type")
+        let get = try? HomeWebhook.request(url: "http://maker.example/trigger", method: "GET", body: "ignored",
+                                           contentType: "text/plain")
+        suite.expect(get?.httpMethod == "GET" && get?.httpBody == nil && get?.value(forHTTPHeaderField: "Content-Type") == nil,
+                     "a GET webhook sends no body")
+        suite.expect((try? HomeWebhook.request(url: "https://x.example", method: nil, body: nil, contentType: nil))?.httpMethod
+                     == "POST", "a webhook without a method posts")
+        for bad in ["", "ftp://x.example/hook", "file:///etc/hosts", "javascript:alert(1)", "homeassistant.local/hook", "https://"] {
+            suite.expect((try? HomeWebhook.request(url: bad, method: "POST", body: nil, contentType: nil)) == nil,
+                         "webhook rejects \(bad.isEmpty ? "an empty address" : bad)")
+        }
+        suite.expect((try? HomeWebhook.request(url: "https://x.example", method: "POST", body: nil,
+                                               contentType: "text/plain\r\nX-Evil: 1")) == nil,
+                     "a content type can't add header lines")
+        suite.expect(HomeWebhook.failure(status: 200) == nil && HomeWebhook.failure(status: 204) == nil
+                     && HomeWebhook.failure(status: 404) == "The webhook answered HTTP 404."
+                     && HomeWebhook.failure(status: 301) != nil, "only a 2xx webhook reply succeeds")
+
+        suite.expect(HomeScript.arguments(for: "echo hi").first == "-c" && HomeScript.arguments(for: "echo hi").last == "echo hi",
+                     "a script runs through zsh -c with the command passed untouched")
+        suite.expect(HomeScript.failure(status: 0, timedOut: false, output: Data("warning\n".utf8)) == nil
+                     && HomeScript.failure(status: 1, timedOut: false, output: Data("\n  boom: no such file \nmore\n".utf8))
+                         == "boom: no such file"
+                     && HomeScript.failure(status: 3, timedOut: false, output: Data()) == "The script exited with status 3."
+                     && HomeScript.failure(status: -1, timedOut: true, output: Data())?.contains("30 seconds") == true,
+                     "a failing script reports its first error line")
+        let path = HomeScript.environment(from: ["PATH": "/usr/bin:/bin:/usr/local/bin"])["PATH"]
+        suite.expect(path == "/opt/homebrew/bin:/usr/bin:/bin:/usr/local/bin",
+                     "scripts find Homebrew commands without duplicating PATH entries")
+        suite.expect(HomeShortcuts.names(fromList: Data("Office Lights\n\nAlpha \nOffice Lights\n".utf8)) == ["Alpha", "Office Lights"],
+                     "the Shortcuts list is trimmed, de-duplicated and sorted")
+        suite.expect((try? HomeLink.url(from: "home://"))?.scheme == "home"
+                     && (try? HomeLink.url(from: "shortcuts://run-shortcut?name=Night"))?.scheme == "shortcuts"
+                     && (try? HomeLink.url(from: "example.com")) == nil && (try? HomeLink.url(from: " ")) == nil,
+                     "links need a scheme, any scheme")
+        suite.expect(HomeWait.seconds(0) == 1 && HomeWait.seconds(90) == 90 && HomeWait.seconds(99_999) == 3_600,
+                     "waits are clamped to one second through an hour")
+
+        let listing = """
+        Current status for hub 2-1.3 [05e3:0608 USB2.0 Hub, USB 2.00, 4 ports, ppps]
+          Port 1: 0103 power enable connect [06c4:c411 Bizlink D6000 Controller 206B39824D41]
+          Port 2: 0100 power
+        Current status for hub 2-1.2 [05e3:0610 GenesysLogic USB2.1 Hub, USB 2.10, 4 ports, ppps]
+          Port 1: 0100 power
+        Current status for hub 2-2.2 [05e3:0620 GenesysLogic USB3.1 Hub, USB 3.10, 4 ports, ppps]
+          Port 1: 02a0 power 5gbps Rx.Detect
+        """
+        suite.expect(HomeDockLight.hubIdentities(in: listing)["2-1.3"] == "05e3:0608",
+                     "uhubctl hub headers parse to location and identity")
+        suite.expect(HomeDockLight.matchingCandidates(in: listing) == HomeDockLight.candidates,
+                     "the owner's dock matches both light bar hubs")
+        let someoneElse = listing.replacingOccurrences(of: "06c4:c411 Bizlink D6000 Controller", with: "046d:c52b Logitech")
+        suite.expect(HomeDockLight.matchingCandidates(in: someoneElse).isEmpty,
+                     "the same hub chips at the same locations without the dock are left alone")
+        let swapped = listing.replacingOccurrences(of: "hub 2-2.2 [05e3:0620", with: "hub 2-2.2 [2109:0817")
+        suite.expect(HomeDockLight.matchingCandidates(in: swapped).map(\.hub.location) == ["2-1.3"],
+                     "a hub whose USB 3 companion differs is never switched")
+        suite.expect(HomeDockLight.toolPath(isExecutable: { $0 == "/usr/local/bin/uhubctl" }) == "/usr/local/bin/uhubctl"
+                     && HomeDockLight.toolPath(isExecutable: { _ in false }) == nil,
+                     "uhubctl is found under either Homebrew prefix")
     }
 
     private static func clicker(_ suite: TestSuite) {

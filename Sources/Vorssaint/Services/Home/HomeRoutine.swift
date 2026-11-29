@@ -6,6 +6,8 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
     enum Action: String, Codable, CaseIterable, Identifiable {
         case fireplace, hueScene, roomOff, keyboardLightsOff, mouseLightOff, dockLightOff
         case restoreLighting, focus, keepAwake, endKeepAwake, wallpaper, quitApp, sleepDisplays, nightSwitch, mouseColor
+        // Bento: automation — steps anyone can point at their own home setup.
+        case shortcut, webhook, script, openURL, wait
 
         var id: String { rawValue }
         var title: String {
@@ -25,7 +27,34 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
             case .quitApp: return "Quit app"
             case .sleepDisplays: return "Sleep displays"
             case .nightSwitch: return "Night Switch until displays wake"
+            case .shortcut: return "Run a Shortcut"
+            case .webhook: return "Call a webhook"
+            case .script: return "Run a script"
+            case .openURL: return "Open a URL or app link"
+            case .wait: return "Wait"
             }
+        }
+
+        /// The one specific accessory a step drives, if any. Such a step is
+        /// offered only while that accessory is connected. Turning keyboard
+        /// lighting off also dims the Mac's own backlight, so it is always offered.
+        var device: HomeDevice? {
+            switch self {
+            case .mouseLightOff, .mouseColor: return .mouse
+            case .dockLightOff: return .dockLight
+            default: return nil
+            }
+        }
+
+        /// A step whose accessory was checked and found missing.
+        func isMissingDevice(in presence: HomeDevicePresence) -> Bool {
+            guard presence.checked, let device else { return false }
+            return !presence.contains(device)
+        }
+
+        /// What the editor's Add Action menu offers.
+        static func offered(with presence: HomeDevicePresence) -> [Action] {
+            allCases.filter { action in action.device.map { presence.contains($0) } ?? true }
         }
     }
 
@@ -34,6 +63,24 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
         var action: Action
         var argument = ""
         var count = 30
+        // Bento: automation — optional so routines saved before these existed still decode.
+        /// Webhook HTTP method, "GET" or "POST"; nil means POST.
+        var method: String?
+        /// Webhook POST body, sent as-is.
+        var body: String?
+        /// Webhook POST Content-Type header.
+        var contentType: String?
+
+        /// A new step with the defaults the editor starts it from.
+        static func new(_ action: Action) -> Step {
+            switch action {
+            case .mouseColor: return Step(action: action, argument: "#000000")
+            case .webhook: return Step(action: action, method: HomeWebhook.Method.post.rawValue,
+                                       contentType: "application/json")
+            case .wait: return Step(action: action, count: 5)
+            default: return Step(action: action)
+            }
+        }
     }
 
     enum Repeat: String, Codable, CaseIterable, Identifiable {
@@ -63,6 +110,18 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
         Step(action: .fireplace), Step(action: .keyboardLightsOff), Step(action: .dockLightOff),
         Step(action: .mouseLightOff), Step(action: .sleepDisplays)
     ])
+    /// Lights Out for this Mac: only the device steps whose devices are here.
+    /// The fireplace scene needs a paired Hue bridge; nothing replaces it otherwise.
+    static func lightsOut(for presence: HomeDevicePresence, huePaired: Bool) -> HomeRoutine {
+        var steps: [Step] = []
+        if huePaired { steps.append(Step(action: .fireplace)) }
+        if presence.galaxyKeyboard || presence.macKeyboardBacklight { steps.append(Step(action: .keyboardLightsOff)) }
+        if presence.dockLight { steps.append(Step(action: .dockLightOff)) }
+        if presence.mouse { steps.append(Step(action: .mouseLightOff)) }
+        steps.append(Step(action: .sleepDisplays))
+        return template(HomeRoutine(title: lightsOut.title, steps: steps))
+    }
+
     static let nightSwitch = HomeRoutine(title: "Night Switch", steps: [Step(action: .nightSwitch)],
                                          scheduling: .once)
 
@@ -118,6 +177,29 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
             if routine.title.isEmpty { routine.title = "Untitled routine" }
             routine.steps = Array(routine.steps.prefix(50))
             return routine
+        }
+    }
+}
+
+// Bento: automation
+enum HomeDevice: String, Sendable {
+    case galaxyKeyboard, mouse, dockLight
+}
+
+/// Which of the supported accessories were found the last time Bento looked.
+struct HomeDevicePresence: Equatable, Sendable {
+    /// False until the first check finishes, so nothing reads as missing yet.
+    var checked = false
+    var galaxyKeyboard = false
+    var mouse = false
+    var dockLight = false
+    var macKeyboardBacklight = false
+
+    func contains(_ device: HomeDevice) -> Bool {
+        switch device {
+        case .galaxyKeyboard: return galaxyKeyboard
+        case .mouse: return mouse
+        case .dockLight: return dockLight
         }
     }
 }

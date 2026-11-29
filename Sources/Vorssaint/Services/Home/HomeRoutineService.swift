@@ -29,6 +29,14 @@ final class HomeRoutineService: ObservableObject {
     @Published var hueRepairRequested = false
     @Published private(set) var connecting = false
     @Published private(set) var lightingHeld = false
+    // Bento: automation
+    /// The supported accessories found by the last check; see `refreshDevices`.
+    @Published private(set) var devices = HomeDevicePresence()
+    /// The user's Shortcuts, for the Run a Shortcut picker.
+    @Published private(set) var shortcutNames: [String] = []
+    private var devicesCheckedAt: ContinuousClock.Instant?
+    private var deviceCheck: Task<HomeDevicePresence, Never>?
+    private var shortcutsLoad: Task<Void, Never>?
 
     private var bridge: HueBridge?
     private var shuttingDown = false
@@ -376,6 +384,44 @@ final class HomeRoutineService: ObservableObject {
         return bridge
     }
 
+    // Bento: automation
+    /// Looks for the supported accessories off the main thread. A check
+    /// already running is shared; a result newer than `maxAge` is reused.
+    @discardableResult
+    func refreshDevices(maxAge: Duration = .zero) async -> HomeDevicePresence {
+        if let devicesCheckedAt, ContinuousClock.now - devicesCheckedAt < maxAge { return devices }
+        if let deviceCheck { return await deviceCheck.value }
+        let backlight = BrightnessService.keyboardLightIsSupported
+        let check = Task.detached(priority: .utility) {
+            HomeDevicePresence(checked: true,
+                               galaxyKeyboard: HomeGalaxyKeyboard.isConnected(),
+                               mouse: HomeMouseLight.isConnected(),
+                               dockLight: HomeDockLight.isConnected(),
+                               macKeyboardBacklight: backlight)
+        }
+        deviceCheck = check
+        let found = await check.value
+        deviceCheck = nil
+        devicesCheckedAt = .now
+        if devices != found { devices = found }
+        return found
+    }
+
+    /// Lists the user's Shortcuts for the editor's picker.
+    func refreshShortcuts() {
+        guard shortcutsLoad == nil else { return }
+        shortcutsLoad = Task { [weak self] in
+            let result = await Task.detached(priority: .utility) {
+                BoundedProcessRunner.run("/usr/bin/shortcuts", ["list"], timeout: 10, maxOutputBytes: 262_144)
+            }.value
+            guard let self else { return }
+            self.shortcutsLoad = nil
+            guard result.status == 0, !result.timedOut else { return }
+            let names = HomeShortcuts.names(fromList: result.output)
+            if names != self.shortcutNames { self.shortcutNames = names }
+        }
+    }
+
     private func perform(_ step: HomeRoutine.Step) async throws {
         switch step.action {
         case .fireplace:
@@ -459,6 +505,53 @@ final class HomeRoutineService: ObservableObject {
             try await Self.runProcess("/usr/bin/pmset", arguments: ["displaysleepnow"])
         case .nightSwitch:
             try await runNightSwitch()
+        case .shortcut:
+            let name = step.argument.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { throw HomeStepError("Choose a shortcut to run.") }
+            let result = try await Self.runBounded("/usr/bin/shortcuts", arguments: ["run", name],
+                                                   timeout: HomeShortcuts.timeout, maxOutputBytes: 4_096)
+            if result.timedOut {
+                throw HomeStepError("The shortcut didn't finish within \(Int(HomeShortcuts.timeout)) seconds.")
+            }
+            guard result.status == 0 else {
+                throw HomeStepError(HomeScript.firstLine(of: result.output) ?? "The shortcut didn't complete.")
+            }
+        case .webhook:
+            let request = try HomeWebhook.request(url: step.argument, method: step.method, body: step.body,
+                                                  contentType: step.contentType)
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.timeoutIntervalForRequest = HomeWebhook.timeout
+            configuration.timeoutIntervalForResource = HomeWebhook.timeout
+            let session = URLSession(configuration: configuration)
+            defer { session.finishTasksAndInvalidate() }
+            let response: URLResponse
+            do {
+                (_, response) = try await session.data(for: request)
+            } catch let error as URLError where error.code == .cancelled {
+                throw CancellationError()
+            } catch let error as URLError {
+                throw HomeStepError(error.code == .timedOut ? "The webhook didn't answer in time."
+                                    : error.localizedDescription)
+            }
+            guard let http = response as? HTTPURLResponse else {
+                throw HomeStepError("The webhook didn't send an HTTP reply.")
+            }
+            if let failure = HomeWebhook.failure(status: http.statusCode) { throw HomeStepError(failure) }
+        case .script:
+            let command = step.argument.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !command.isEmpty else { throw HomeStepError("Enter a command to run.") }
+            let result = try await Self.runBounded(HomeScript.shell, arguments: HomeScript.arguments(for: command),
+                                                   timeout: HomeScript.timeout, maxOutputBytes: 4_096,
+                                                   environment: HomeScript.environment(from: ProcessInfo.processInfo.environment))
+            if let failure = HomeScript.failure(status: result.status, timedOut: result.timedOut,
+                                                output: result.output) {
+                throw HomeStepError(failure)
+            }
+        case .openURL:
+            let url = try HomeLink.url(from: step.argument)
+            guard NSWorkspace.shared.open(url) else { throw HomeStepError("No app could open this link.") }
+        case .wait:
+            try await Task.sleep(for: .seconds(HomeWait.seconds(step.count)))
         }
     }
 
@@ -608,17 +701,25 @@ final class HomeRoutineService: ObservableObject {
     }
 
     private static func runProcess(_ executable: String, arguments: [String]) async throws {
+        let result = try await runBounded(executable, arguments: arguments, timeout: 20, maxOutputBytes: 0)
+        guard result.status == 0, !result.timedOut else { throw HomeStepError("The system command didn't complete.") }
+    }
+
+    /// Runs a child that a canceled routine stops; throws only on cancellation.
+    private static func runBounded(_ executable: String, arguments: [String], timeout: TimeInterval,
+                                   maxOutputBytes: Int,
+                                   environment: [String: String]? = nil) async throws -> BoundedProcessRunner.Result {
         let cancellation = BoundedProcessCancellation()
         let result = await withTaskCancellationHandler {
             await Task.detached(priority: .utility) {
-                BoundedProcessRunner.run(executable, arguments, timeout: 20, maxOutputBytes: 0,
-                                         cancellation: cancellation)
+                BoundedProcessRunner.run(executable, arguments, timeout: timeout, maxOutputBytes: maxOutputBytes,
+                                         environment: environment, cancellation: cancellation)
             }.value
         } onCancel: {
             cancellation.cancel()
         }
         try Task.checkCancellation()
-        guard result.status == 0, !result.timedOut else { throw HomeStepError("The system command didn't complete.") }
+        return result
     }
 }
 

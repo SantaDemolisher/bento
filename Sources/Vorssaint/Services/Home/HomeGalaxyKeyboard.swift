@@ -26,15 +26,23 @@ enum HomeGalaxyKeyboard {
         init(_ command: UInt8) { self.command = command }
     }
 
-    private static func transact(_ command: [UInt8], timeout: TimeInterval = 0.3, attempts: Int = 3) -> [UInt8]? {
+    /// Bento: automation — whether the keyboard's raw-HID interface is
+    /// attached, by the same match the commands use. Opens nothing.
+    static func isConnected() -> Bool { matchingDevice() != nil }
+
+    private static func matchingDevice() -> IOHIDDevice? {
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         IOHIDManagerSetDeviceMatching(manager, [kIOHIDPrimaryUsagePageKey: 0xFF60, kIOHIDPrimaryUsageKey: 0x61] as CFDictionary)
         let devices = (IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice>) ?? []
-        guard let device = devices.first(where: { d in
+        return devices.first(where: { d in
             let product = IOHIDDeviceGetProperty(d, kIOHIDProductKey as CFString) as? String ?? ""
             let inSize = IOHIDDeviceGetProperty(d, kIOHIDMaxInputReportSizeKey as CFString) as? Int ?? 0
             return inSize == 32 && product.localizedCaseInsensitiveContains("galaxy")
-        }) else { return nil }
+        })
+    }
+
+    private static func transact(_ command: [UInt8], timeout: TimeInterval = 0.3, attempts: Int = 3) -> [UInt8]? {
+        guard let device = matchingDevice() else { return nil }
         guard IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else {
             return nil
         }
