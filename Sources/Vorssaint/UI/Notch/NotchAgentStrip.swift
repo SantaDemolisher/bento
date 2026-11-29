@@ -33,8 +33,7 @@ struct NotchAgentStrip: View {
         let geometry = displayGeometry ?? service.compactActivityGeometry
         let working = working(live)
         let tint = working.first?.tint ?? .white
-        let budget = geometry.compactActivityContentHeight - NotchLayout.compactEdgeGap * 2
-        let iconSize = min(working.count > 1 ? 11.0 : 14.0, max(8, budget - 4))
+        let iconSize = NotchTimerSupport.stripAgentMarkSize(height: geometry.compactActivityContentHeight, working: working.count)
         let textSize = NotchAgentSupport.stripTextSize(height: geometry.compactActivityContentHeight)
         let iconInset = !geometry.compactActivityUsesFooter
             ? geometry.compactActivityEdgeInset(boxHeight: iconSize + 4, radius: (iconSize + 4) / 2) : 0
@@ -44,7 +43,8 @@ struct NotchAgentStrip: View {
             Button { service.openActivity(.agents) } label: {
                 HStack(spacing: 1) {
                     if geometry.compactActivityWingWidth >= 28 {
-                        ForEach(working) { NotchAgentGlyph(provider: $0, size: iconSize) }
+                        NotchAgentGlyphRow(providers: working, height: geometry.compactActivityContentHeight,
+                                          availableWidth: geometry.compactActivityWingWidth - iconInset)
                     }
                 }
                 .padding(.leading, iconInset)
@@ -97,6 +97,32 @@ struct NotchAgentStrip: View {
         return NotchAgentSupport.stripReading(snapshot, readout: NotchAgentReadout(rawValue: readout) ?? .elapsed,
                                               display: NotchAgentLimitDisplay(rawValue: display) ?? .remaining,
                                               focus: NotchAgentLimitFocus(rawValue: focus) ?? .mostUsed, now: now)
+    }
+}
+
+struct NotchAgentGlyphRow: View {
+    let providers: [AgentProvider]
+    let height: CGFloat
+    let availableWidth: CGFloat
+
+    var body: some View {
+        let side = NotchTimerSupport.stripAgentMarkSize(height: height, working: providers.count, availableWidth: availableWidth)
+        if side < 8, providers.count > 1, let first = providers.first {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 2) {
+                    NotchAgentGlyph(provider: first, size: 11)
+                    Text("+\(providers.count - 1)")
+                }
+                Text("×\(providers.count)")
+            }
+            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.white)
+            .frame(width: max(0, availableWidth), alignment: .leading)
+        } else {
+            HStack(spacing: 1) {
+                ForEach(providers) { NotchAgentGlyph(provider: $0, size: side) }
+            }
+        }
     }
 }
 

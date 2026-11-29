@@ -40,6 +40,13 @@ enum SystemMonitorPlanTests {
         defaults.set(true, forKey: AppFeature.fanControl.availabilityKey)
         let monitor = Monitor()
 
+        defaults.set(true, forKey: AppFeature.wifiPanel.availabilityKey)
+        defaults.set(true, forKey: DefaultsKey.menuBarWiFi)
+        let wifiOnly = monitor.currentPlan(defaults: defaults)
+        suite.expect(Monitor.neededKinds(of: wifiOnly).map(\.rawValue) == ["wifi"],
+                     "Wi-Fi alone schedules a publishable sample every base tick")
+        defaults.set(false, forKey: DefaultsKey.menuBarWiFi)
+
         suite.expect(!monitor.currentPlan(defaults: defaults).needConnectedDevices,
                      "connected devices are not read while no surface shows them")
         monitor.menuPanelNeeds = SystemMonitorPanelNeeds(system: true)

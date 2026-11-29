@@ -67,6 +67,10 @@ enum PinTests {
         let domain = "com.sachinmitra.bento.tests.pin.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
+        suite.expect(MenuBarPinSupport.visibleAIUsage(.both, enabled: ["codex", "cursor"]) == .codex
+                     && MenuBarPinSupport.visibleAIUsage(.claude, enabled: ["codex"]) == nil
+                     && MenuBarPinSupport.visibleAIUsage(.both, enabled: []) == nil,
+                     "pinning offers only providers that can produce a menu bar item")
         let keys = ["battery": DefaultsKey.menuBarBattery, "wifi": DefaultsKey.menuBarWiFi,
                     "cpuTemperature": DefaultsKey.menuBarCPUTemperature]
         let store = MenuBarPinSupport.Store(defaults: defaults, metricKey: { keys[$0] })

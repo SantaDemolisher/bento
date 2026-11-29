@@ -35,6 +35,7 @@ final class TodayCalendarService: ObservableObject {
     private let store = EKEventStore()
     private var changeObserver: NSObjectProtocol?
     private var lastRequest: DateInterval?
+    private var loadGeneration = 0
 
     private init() {
         refreshAccess()
@@ -70,9 +71,12 @@ final class TodayCalendarService: ObservableObject {
 
     private func load(_ range: DateInterval) {
         lastRequest = range
+        loadGeneration += 1
+        let generation = loadGeneration
         refreshAccess()
         guard access == .granted else {
             events = []
+            loadedRange = nil
             return
         }
         observeChanges()
@@ -95,6 +99,7 @@ final class TodayCalendarService: ObservableObject {
             }
             .sorted { $0.allDay != $1.allDay ? $0.allDay : $0.start < $1.start }
             DispatchQueue.main.async {
+                guard self.loadGeneration == generation else { return }
                 self.events = events
                 self.loadedRange = range
             }
@@ -169,6 +174,8 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
 
     private var lastFailure: Date?
     private var inFlight: URLSessionDataTask?
+    private var searchGeneration = 0
+    private var searchTask: URLSessionDataTask?
     /// Bumped per request, so a superseded answer never lands.
     private var requestGeneration = 0
     /// A forced refresh waiting for the current location to arrive.
@@ -215,13 +222,14 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
             UserDefaults.standard.set(data, forKey: DefaultsKey.weatherLocation)
         }
         UserDefaults.standard.set(false, forKey: DefaultsKey.weatherUsesCurrentLocation)
-        searchResults = []
+        search("")
         refresh(force: true)
     }
 
     /// The reading to show, if it is still usable.
     var usableSnapshot: WeatherSnapshot? {
-        guard let snapshot, Date().timeIntervalSince(snapshot.fetchedAt) < WeatherSupport.usableFor else { return nil }
+        guard let snapshot, WeatherSupport.verdict(for: snapshot, location: savedLocation ?? snapshot.location,
+                                                   fahrenheit: snapshot.usesFahrenheit, now: Date()) != .missing else { return nil }
         // Bento: pin — always in the chosen unit, even before the refetch.
         return WeatherSupport.converted(snapshot, fahrenheit: fahrenheit)
     }
@@ -241,6 +249,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
             timer = nil
             inFlight?.cancel()
             inFlight = nil
+            forceNextFetch = false
             requestGeneration += 1
             locationManager?.stopUpdatingLocation()
             locationManager = nil
@@ -257,13 +266,14 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
             return
         }
         guard let location = savedLocation else {
-            guessLocationFromTimeZone()
+            guessLocationFromTimeZone(force: force)
             return
         }
         fetch(location, force: force)
     }
 
     private func fetch(_ location: WeatherLocation, force: Bool) {
+        guard isWanted else { return }
         let now = Date()
         let verdict = WeatherSupport.verdict(for: snapshot, location: location, fahrenheit: fahrenheit, now: now)
         guard force || verdict != .fresh else { return }
@@ -302,53 +312,69 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         task.resume()
     }
 
-    private var guessedFromTimeZone = false
-
     /// Until a city is chosen, the time zone's city stands in (New York for
-    /// America/New_York), so weather works with zero setup. Asked once.
-    private func guessLocationFromTimeZone() {
-        guard !guessedFromTimeZone else {
-            status = .needsLocation
-            return
-        }
-        guessedFromTimeZone = true
+    /// America/New_York), so weather works with zero setup.
+    private func guessLocationFromTimeZone(force: Bool) {
+        guard inFlight == nil, force || WeatherSupport.mayRequest(lastFailure: lastFailure, now: Date()) else { return }
         let city = ClockCalendarSupport.cityName(TimeZone.current.identifier)
         guard let url = WeatherSupport.geocodingURL(for: city) else {
             status = .needsLocation
             return
         }
         status = .loading
-        session.dataTask(with: url) { [weak self] data, _, _ in
+        requestGeneration += 1
+        let generation = requestGeneration
+        let task = session.dataTask(with: url) { [weak self] data, _, _ in
             let first = data.map(WeatherSupport.decodeGeocoding)?.first
             DispatchQueue.main.async {
-                guard let self else { return }
-                guard let first, self.savedLocation == nil else {
+                guard let self, self.requestGeneration == generation else { return }
+                self.inFlight = nil
+                guard self.isWanted, self.savedLocation == nil,
+                      !UserDefaults.standard.bool(forKey: DefaultsKey.weatherUsesCurrentLocation) else { return }
+                guard let first else {
+                    self.lastFailure = Date()
                     self.status = .needsLocation
                     return
                 }
                 if let encoded = try? JSONEncoder().encode(first) {
                     UserDefaults.standard.set(encoded, forKey: DefaultsKey.weatherLocation)
                 }
+                self.lastFailure = nil
                 self.fetch(first, force: false)
             }
-        }.resume()
+        }
+        inFlight = task
+        task.resume()
     }
 
     func search(_ query: String) {
+        searchGeneration += 1
+        let generation = searchGeneration
+        searchTask?.cancel()
+        searchTask = nil
         guard let url = WeatherSupport.geocodingURL(for: query) else {
             searchResults = []
             return
         }
-        session.dataTask(with: url) { [weak self] data, _, _ in
+        searchTask = session.dataTask(with: url) { [weak self] data, _, _ in
             let results = data.map(WeatherSupport.decodeGeocoding) ?? []
-            DispatchQueue.main.async { self?.searchResults = results }
-        }.resume()
+            DispatchQueue.main.async {
+                guard let self, self.searchGeneration == generation else { return }
+                self.searchTask = nil
+                self.searchResults = results
+            }
+        }
+        searchTask?.resume()
     }
 
     // MARK: Current location (optional; asks for Location access)
 
     func useCurrentLocation() {
         UserDefaults.standard.set(true, forKey: DefaultsKey.weatherUsesCurrentLocation)
+        requestGeneration += 1
+        inFlight?.cancel()
+        inFlight = nil
+        forceNextFetch = true
         requestCurrentLocation()
     }
 
@@ -386,13 +412,13 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         CLGeocoder().reverseGeocodeLocation(location) { [weak self] placemarks, _ in
             DispatchQueue.main.async {
                 // The person may have picked a city since this lookup started.
-                guard UserDefaults.standard.bool(forKey: DefaultsKey.weatherUsesCurrentLocation) else { return }
+                guard let self, self.locationManager === manager,
+                      UserDefaults.standard.bool(forKey: DefaultsKey.weatherUsesCurrentLocation) else { return }
                 var place = place
                 if let city = placemarks?.first?.locality { place.name = city }
                 if let data = try? JSONEncoder().encode(place) {
                     UserDefaults.standard.set(data, forKey: DefaultsKey.weatherLocation)
                 }
-                guard let self else { return }
                 let force = self.forceNextFetch
                 self.forceNextFetch = false
                 self.fetch(place, force: force)

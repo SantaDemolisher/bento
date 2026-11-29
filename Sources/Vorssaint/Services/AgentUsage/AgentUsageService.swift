@@ -126,6 +126,7 @@ final class AgentUsageService: ObservableObject {
         CodexProfileLimitsService.shared.synchronize()
         guard NotchAgentSupport.monitorsUsage() else { stop(); return }
         let wanted = NotchAgentSupport.providers()
+        guard !wanted.isEmpty else { stop(keepingProgress: false); return }
         let profile = ClaudeAccountProfile.selected()
         let showingPage = pageVisible
         // An agent turned off is no longer read at all, and one turned on is

@@ -94,8 +94,8 @@ final class AgentUsageDashboard: ObservableObject {
         }
         CodexProfileLimitsService.shared.dashboardVisibilityChanged(windowVisible && providers.contains(.codex))
         syncMenuItem(with: pinned)
-        if !windowVisible { stopStatusChecks() }
-        if windowVisible || !pinned.isEmpty {
+        if !windowVisible || providers.isEmpty { stopStatusChecks() }
+        if (windowVisible && !providers.isEmpty) || !pinned.isEmpty {
             refreshIfStale()
             if timer == nil {
                 let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
@@ -210,10 +210,11 @@ final class AgentUsageDashboard: ObservableObject {
         let readouts = providers.map { provider -> (provider: AgentProvider, label: String, tooltip: String) in
             let account = provider == .codex ? codex?.limits : nil
             let newest = [snapshot.limits[provider], account].compactMap { $0 }.max { $0.observedAt < $1.observedAt }
-            let limit = NotchAgentSupport.focusedLimit(newest, focus: NotchAgentSupport.limitFocus(), now: now)
+            let limit = NotchAgentSupport.focusedLimit(newest?.unexpired(at: now), focus: NotchAgentSupport.limitFocus(), now: now)
             let value = limit.map { AgentFormat.percent(display == .remaining ? $0.remainingFraction : $0.usedFraction) } ?? "—"
             let suffix = display == .remaining ? "remaining" : "used"
-            return (provider, value, "\(provider.displayName) \(value) \(suffix)")
+            let tooltip = limit == nil ? "\(provider.displayName) quota unavailable" : "\(provider.displayName) \(value) \(suffix)"
+            return (provider, value, tooltip)
         }
         // Bento: aiusage — each reading behind its provider's mark, so two
         // percentages are never ambiguous.

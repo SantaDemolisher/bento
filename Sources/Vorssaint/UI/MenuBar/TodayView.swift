@@ -40,6 +40,10 @@ struct TodayView: View {
     private var snapshot: WeatherSnapshot? { weatherOverride ?? weather.usableSnapshot }
 
     var body: some View {
+        TimelineView(.everyMinute) { _ in content }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
             monthCard
@@ -50,14 +54,15 @@ struct TodayView: View {
         }
         .frame(width: width, alignment: .leading)
         .onAppear {
+            let target = now
             if nowOverride == nil {
-                month = now
-                calendarService.load(month: month)
+                if calendar.isDate(month, equalTo: target, toGranularity: .month) { calendarService.load(month: target) }
                 weather.refresh()
             }
+            month = target
         }
-        .onChange(of: month) { _, value in
-            if nowOverride == nil { calendarService.load(month: value) }
+        .onChange(of: month) { old, value in
+            if nowOverride == nil, !calendar.isDate(old, equalTo: value, toGranularity: .month) { calendarService.load(month: value) }
         }
     }
 
@@ -87,7 +92,7 @@ struct TodayView: View {
                     Text(WeatherSupport.temperatureText(snapshot.current.temperature))
                         .font(.system(size: 20, weight: .semibold, design: .rounded))
                         .monospacedDigit()
-                    if let today = snapshot.days.first {
+                    if let today = snapshot.today(at: now) {
                         Text("\(WeatherSupport.temperatureText(today.high)) / \(WeatherSupport.temperatureText(today.low))")
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(.secondary)
@@ -123,16 +128,8 @@ struct TodayView: View {
     private var monthCard: some View {
         let days = ClockCalendarSupport.monthGrid(for: month, calendar: calendar)
         let weeks = stride(from: 0, to: days.count, by: 7).map { Array(days[$0..<min($0 + 7, days.count)]) }
-        let eventDays = Set(allEvents.flatMap { event -> [Date] in
-            let start = calendar.startOfDay(for: event.start)
-            let last = calendar.startOfDay(for: event.end.addingTimeInterval(event.allDay ? -1 : -0.5))
-            var result: [Date] = []
-            var day = start
-            while day <= last && result.count < 42 {
-                result.append(day)
-                day = calendar.date(byAdding: .day, value: 1, to: day) ?? last.addingTimeInterval(1)
-            }
-            return result
+        let eventDays = Set(allEvents.flatMap {
+            ClockCalendarSupport.eventDays(from: $0.start, to: $0.end, in: days, calendar: calendar)
         })
         return VStack(spacing: 4) {
             HStack(spacing: 4) {
@@ -484,16 +481,16 @@ struct TodayView: View {
                     .foregroundStyle(.secondary)
             }
             HStack(spacing: 0) {
-                ForEach(Array(WeatherSupport.upcomingHours(snapshot, now: now, count: 6).enumerated()), id: \.offset) { index, hour in
+                ForEach(WeatherSupport.upcomingHours(snapshot, now: now, count: 6), id: \.time) { hour in
                     VStack(spacing: 3) {
-                        Text(index == 0 ? "Now" : hour.time.formatted(.dateTime.hour()))
+                        Text(hour.time <= now ? "Now" : hour.time.formatted(Date.FormatStyle(timeZone: snapshot.calendar.timeZone).hour()))
                             .font(.system(size: 9.5, weight: .medium))
                             .foregroundStyle(.secondary)
                         WeatherGlyph(code: hour.weatherCode, isDay: hour.isDay, size: 13)
                         Text(WeatherSupport.temperatureText(hour.temperature))
                             .font(.system(size: 11, weight: .semibold))
                             .monospacedDigit()
-                        if let rain = hour.precipitationProbability, rain >= 20 {
+                        if let rain = hour.precipitationProbability, (20...100).contains(rain) {
                             Text("\(Int(rain))%")
                                 .font(.system(size: 8.5, weight: .semibold))
                                 .foregroundStyle(.cyan)
@@ -506,9 +503,11 @@ struct TodayView: View {
             }
             Divider().opacity(0.5)
             HStack(spacing: 0) {
-                ForEach(Array(snapshot.days.prefix(5).enumerated()), id: \.offset) { index, day in
+                let start = snapshot.calendar.startOfDay(for: now)
+                ForEach(snapshot.days.filter { $0.date >= start }.prefix(5), id: \.date) { day in
                     VStack(spacing: 3) {
-                        Text(index == 0 ? "Today" : day.date.formatted(.dateTime.weekday(.abbreviated)))
+                        Text(snapshot.calendar.isDate(day.date, inSameDayAs: now) ? "Today"
+                             : day.date.formatted(Date.FormatStyle(timeZone: snapshot.calendar.timeZone).weekday(.abbreviated)))
                             .font(.system(size: 9.5, weight: .medium))
                             .foregroundStyle(.secondary)
                         WeatherGlyph(code: day.weatherCode, isDay: true, size: 13)
@@ -613,7 +612,7 @@ struct NotchWeatherGlance: View {
                 Text(WeatherSupport.temperatureText(snapshot.current.temperature))
                     .font(.system(size: 13, weight: .semibold))
                     .monospacedDigit()
-                if let today = snapshot.days.first {
+                if let today = snapshot.today(at: Date()) {
                     Text("\(WeatherSupport.temperatureText(today.high))/\(WeatherSupport.temperatureText(today.low))")
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.55))

@@ -12,6 +12,7 @@ final class MenuBarPins: ObservableObject {
 
     /// Ids (`MenuBarPin.id`) of what is pinned and showing right now.
     @Published private(set) var pinnedIDs: Set<String> = []
+    @Published private var enabledAIProviders = Set(NotchAgentSupport.providers().map(\.rawValue))
     private var observer: NSObjectProtocol?
 
     let store = MenuBarPinSupport.Store(defaults: .standard,
@@ -27,6 +28,8 @@ final class MenuBarPins: ObservableObject {
     }
 
     private func reload() {
+        let enabled = Set(NotchAgentSupport.providers().map(\.rawValue))
+        if enabledAIProviders != enabled { enabledAIProviders = enabled }
         let next = Set(pinned.map(\.id))
         if next != pinnedIDs { pinnedIDs = next }
     }
@@ -37,13 +40,19 @@ final class MenuBarPins: ObservableObject {
         case .metric(let raw):
             guard let metric = MenuBarMetric(rawValue: raw) else { return false }
             return metric.feature.isAvailable && metric.isAvailableOnCurrentHardware
-        case .aiUsage: return AppFeature.agentUsage.isAvailable
+        case .aiUsage(let provider): return aiUsagePin(provider) != nil
         case .clock: return AppFeature.menuBarClock.isAvailable
         }
     }
 
+    private func aiUsagePin(_ requested: MenuBarPinSupport.AIUsage) -> MenuBarPin? {
+        guard AppFeature.agentUsage.isAvailable else { return nil }
+        return MenuBarPinSupport.visibleAIUsage(requested, enabled: enabledAIProviders).map(MenuBarPin.aiUsage)
+    }
+
     func isPinned(_ pin: MenuBarPin) -> Bool {
-        isOffered(pin) && store.isPinned(pin)
+        if case .aiUsage(let request) = pin { return aiUsagePin(request).map(store.isPinned) ?? false }
+        return isOffered(pin) && store.isPinned(pin)
     }
 
     /// Everything pinned and showing, in menu bar order: metrics as the
@@ -51,14 +60,18 @@ final class MenuBarPins: ObservableObject {
     var pinned: [MenuBarPin] {
         var result = MenuBarMetric.order(in: .standard).map { MenuBarPin.metric($0.rawValue) }.filter(isPinned)
         if isPinned(.clock) { result.append(.clock) }
-        if let ai = store.aiUsage, isOffered(.aiUsage(ai)) { result.append(.aiUsage(ai)) }
+        if let ai = store.aiUsage, let pin = aiUsagePin(ai) { result.append(pin) }
         return result
     }
 
     @discardableResult
     func set(_ pin: MenuBarPin, pinned: Bool) -> Bool {
-        guard isOffered(pin), store.set(pin, pinned: pinned) else { return false }
-        if case .aiUsage = pin { AgentUsageDashboard.shared.syncWithPreferences() }
+        if case .aiUsage(let request) = pin {
+            guard let available = aiUsagePin(request), store.set(available, pinned: pinned) else { return false }
+            AgentUsageDashboard.shared.syncWithPreferences()
+        } else {
+            guard isOffered(pin), store.set(pin, pinned: pinned) else { return false }
+        }
         reload()
         return true
     }
@@ -100,7 +113,7 @@ final class MenuBarPins: ObservableObject {
         let unit = TemperatureUnit.current()
         switch pin {
         case .clock:
-            return Date().formatted(date: .omitted, time: .shortened)
+            return ClockStatusController.shared.text()
         case .aiUsage:
             return nil
         case .metric(let raw):
@@ -111,7 +124,7 @@ final class MenuBarPins: ObservableObject {
             case .cpu: return snapshot.cpuUsage.map(MetricFormat.percent)
             case .gpu: return snapshot.gpuUsage.map(MetricFormat.percent)
             case .memory:
-                guard let used = snapshot.memoryUsed, let total = snapshot.memoryTotal, total > 0 else { return nil }
+                guard let used = MonitorMemoryMetric.current.value(in: snapshot), let total = snapshot.memoryTotal, total > 0 else { return nil }
                 return MetricFormat.percent(Double(used) / Double(total))
             case .cpuTemperature: return snapshot.cpuTemperature.map { MetricFormat.temperature($0, unit: unit) }
             case .gpuTemperature: return snapshot.gpuTemperature.map { MetricFormat.temperature($0, unit: unit) }

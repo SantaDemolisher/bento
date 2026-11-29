@@ -130,6 +130,8 @@ struct AgentLimitWindow: Equatable, Identifiable {
 
     var usedFraction: Double { min(1, max(0, usedPercent / 100)) }
     var remainingFraction: Double { 1 - usedFraction }
+
+    func hasRenewed(at now: Date) -> Bool { resetsAt.map { $0 <= now } ?? false }
 }
 
 struct AgentLimits: Equatable {
@@ -146,6 +148,12 @@ struct AgentLimits: Equatable {
     var windows: [AgentLimitWindow]
     let observedAt: Date
     let source: Source
+
+    func unexpired(at now: Date) -> Self? {
+        var reading = self
+        reading.windows.removeAll { $0.hasRenewed(at: now) }
+        return reading.windows.isEmpty ? nil : reading
+    }
 }
 
 /// The subscription an account is on, when the agent's local files say.

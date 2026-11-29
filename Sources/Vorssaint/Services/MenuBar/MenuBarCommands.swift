@@ -27,7 +27,7 @@ enum MenuBarCommands {
                     subtitle: area,
                     keywords: "menu bar always hidden icons",
                     icon: .symbol("menubar.dock.rectangle"),
-                    run: { _ in later { manager.handle(.chevronOptionClick) } }))
+                    run: { _ in later { manager.handle(.search) } }))
             }
             // Bento: refine — search works without the dividers too (macOS 27+).
             if manager.isRunning || !MenuBarHidingSupport.isSupported() {

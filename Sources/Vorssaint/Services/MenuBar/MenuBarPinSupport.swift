@@ -110,6 +110,10 @@ enum MenuBarPinSupport {
         }
     }
 
+    static func visibleAIUsage(_ pin: AIUsage, enabled: Set<String>) -> AIUsage? {
+        AIUsage(rawValue: value(for: pin.providers.intersection(enabled)))
+    }
+
     // MARK: Persistence
 
     /// Reads and writes pins through the existing preferences. `metricKey`

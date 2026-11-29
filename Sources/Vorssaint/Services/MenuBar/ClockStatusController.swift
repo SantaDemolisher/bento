@@ -9,7 +9,7 @@ import SwiftUI
 /// format, an optional weather glyph, and a dropdown with the month, the
 /// agenda, world clocks and the forecast. Off, it owns no status item and no
 /// timer.
-final class ClockStatusController: NSObject, ObservableObject {
+final class ClockStatusController: NSObject, ObservableObject, NSPopoverDelegate {
     static let shared = ClockStatusController()
 
     private var item: NSStatusItem?
@@ -18,6 +18,7 @@ final class ClockStatusController: NSObject, ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var observing = false
     private var lastPattern = ""
+    private var scheduledShowsSeconds = false
     private let formatter = DateFormatter()
 
     private override init() {
@@ -53,7 +54,14 @@ final class ClockStatusController: NSObject, ObservableObject {
             .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self else { return }
-                if self.isEnabled != (self.item != nil) { self.syncWithPreferences() } else { self.render() }
+                if self.isEnabled != (self.item != nil) {
+                    self.syncWithPreferences()
+                } else {
+                    self.render()
+                    if self.item != nil, self.scheduledShowsSeconds != ClockCalendarSupport.showsSeconds(self.lastPattern) {
+                        self.scheduleTick()
+                    }
+                }
             }
             .store(in: &cancellables)
         WeatherService.shared.$snapshot
@@ -66,6 +74,7 @@ final class ClockStatusController: NSObject, ObservableObject {
             center.publisher(for: name)
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in
+                    self?.lastPattern = ""
                     self?.render()
                     self?.scheduleTick()
                     WeatherService.shared.refresh()
@@ -92,7 +101,8 @@ final class ClockStatusController: NSObject, ObservableObject {
     func text(for date: Date = Date()) -> String {
         let pattern = ClockCalendarSupport.sanitizedPattern(defaults.string(forKey: DefaultsKey.menuBarClockFormat))
         if pattern != lastPattern {
-            formatter.locale = .current
+            formatter.locale = .autoupdatingCurrent
+            formatter.timeZone = .autoupdatingCurrent
             formatter.dateFormat = pattern
             lastPattern = pattern
         }
@@ -122,12 +132,13 @@ final class ClockStatusController: NSObject, ObservableObject {
         timer?.invalidate()
         guard item != nil else { return }
         let pattern = ClockCalendarSupport.sanitizedPattern(defaults.string(forKey: DefaultsKey.menuBarClockFormat))
-        let next = ClockCalendarSupport.nextTick(after: Date(), showsSeconds: ClockCalendarSupport.showsSeconds(pattern))
+        scheduledShowsSeconds = ClockCalendarSupport.showsSeconds(pattern)
+        let next = ClockCalendarSupport.nextTick(after: Date(), showsSeconds: scheduledShowsSeconds)
         let timer = Timer(fire: next, interval: 0, repeats: false) { [weak self] _ in
             self?.render()
             self?.scheduleTick()
         }
-        timer.tolerance = ClockCalendarSupport.showsSeconds(pattern) ? 0.05 : 0.3
+        timer.tolerance = scheduledShowsSeconds ? 0.05 : 0.3
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -150,23 +161,43 @@ final class ClockStatusController: NSObject, ObservableObject {
             return
         }
         guard let anchor = button ?? item?.button else { return }
-        let popover = self.popover ?? makePopover()
+        let screenHeight = BentoSurfacePresenter.presentationScreen(for: anchor)?.visibleFrame.height ?? 900
+        let popover = makePopover(maximumHeight: max(1, screenHeight - 36))
         self.popover = popover
         NSApp.activate(ignoringOtherApps: true)
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         WeatherService.shared.refresh()
     }
 
-    private func makePopover() -> NSPopover {
+    func popoverDidClose(_ notification: Notification) {
+        guard let closed = notification.object as? NSPopover, closed === popover else { return }
+        closed.contentViewController = nil
+        popover = nil
+    }
+
+    private func makePopover(maximumHeight: CGFloat) -> NSPopover {
         let popover = NSPopover()
         popover.behavior = .transient
         popover.animates = true
-        let host = NSHostingController(rootView: TodayView(width: 320, context: .dropdown)
-            .padding(12)
-            .frame(width: 344))
+        popover.delegate = self
+        let host = NSHostingController(rootView: ClockDropdownContent(maximumHeight: maximumHeight))
         host.sizingOptions = [.preferredContentSize]
         popover.contentViewController = host
         return popover
+    }
+
+    private struct ClockDropdownContent: View {
+        let maximumHeight: CGFloat
+        @State private var height: CGFloat?
+
+        var body: some View {
+            ScrollView {
+                TodayView(width: 320, context: .dropdown)
+                    .padding(12)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            }
+            .frame(width: 344, height: min(height ?? maximumHeight, maximumHeight))
+        }
     }
 
     @objc private func openCalendar() { TodayCalendarService.shared.openInCalendar(nil) }

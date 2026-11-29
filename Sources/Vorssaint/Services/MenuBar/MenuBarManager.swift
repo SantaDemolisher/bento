@@ -78,7 +78,6 @@ final class MenuBarManager: NSObject, ObservableObject {
             button.target = self
             button.action = #selector(chevronClicked(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            button.setAccessibilityLabel("Show hidden menu bar items")
         }
         for divider in [hiddenDivider, alwaysHiddenDivider] {
             divider?.button?.target = self
@@ -96,6 +95,7 @@ final class MenuBarManager: NSObject, ObservableObject {
     func stop() {
         guard isRunning else { return }
         removeMonitors()
+        inlineOverride = false
         hotkey.unregister()
         rehideTimer?.invalidate()
         rehideTimer = nil
@@ -182,8 +182,7 @@ final class MenuBarManager: NSObject, ObservableObject {
         alwaysHiddenDivider?.length = useBar ? MenuBarRevealPolicy.collapsedDividerLength : lengths.alwaysHidden
         hiddenDivider?.button?.image = (lengths.hidden < 100 && !useBar && showDividers) ? Self.dividerImage(dashed: false) : nil
         alwaysHiddenDivider?.button?.image = (lengths.alwaysHidden < 100 && !useBar && showDividers) ? Self.dividerImage(dashed: true) : nil
-        chevron?.button?.image = Self.chevronImage(revealed: state.showsHidden)
-        chevron?.button?.toolTip = state.showsHidden ? "Hide menu bar items" : "Show hidden menu bar items (⌥-click: all)"
+        updateChevron()
         if useBar {
             refreshItems()
             bentoBar.show(items: items.filter { $0.section != .visible || $0.underNotch },
@@ -192,6 +191,13 @@ final class MenuBarManager: NSObject, ObservableObject {
             bentoBar.close()
         }
         scheduleRehideTimer()
+    }
+
+    private func updateChevron() {
+        let label = state.showsHidden ? "Hide menu bar items" : "Show hidden menu bar items"
+        chevron?.button?.image = Self.chevronImage(revealed: state.showsHidden)
+        chevron?.button?.setAccessibilityLabel(label)
+        chevron?.button?.toolTip = state.showsHidden ? label : label + " (⌥-click: all)"
     }
 
     /// Set while an item opened from the Bento Bar needs to be really in the
@@ -221,7 +227,8 @@ final class MenuBarManager: NSObject, ObservableObject {
     private func scheduleRehideTimer() {
         rehideTimer?.invalidate()
         rehideTimer = nil
-        guard state.showsHidden else { return }
+        guard state.showsHidden,
+              MenuBarRevealPolicy.sanitizedRehideDelay(defaults.integer(forKey: DefaultsKey.menuBarAutoRehideSeconds)) > 0 else { return }
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.rehideTick() }
         timer.tolerance = 0.3
         RunLoop.main.add(timer, forMode: .common)
@@ -230,12 +237,12 @@ final class MenuBarManager: NSObject, ObservableObject {
 
     private func rehideTick() {
         let seconds = MenuBarRevealPolicy.sanitizedRehideDelay(defaults.integer(forKey: DefaultsKey.menuBarAutoRehideSeconds))
-        let inBar = pointerIsInStatusBand()
+        let inBar = pointerIsInStatusBand() || bentoBar.containsPointer
         if !inBar, pointerLeftBarAt == nil { pointerLeftBarAt = Date() }
         if inBar { pointerLeftBarAt = nil }
         if MenuBarRevealPolicy.shouldRehide(state: state, revealedAt: revealedAt, now: Date(),
                                             autoRehideAfter: seconds == 0 ? nil : TimeInterval(seconds),
-                                            pointerInBar: inBar || bentoBar.containsPointer,
+                                            pointerInBar: inBar,
                                             menuOpen: Self.aMenuIsOpen(),
                                             pointerLeftBarAt: pointerLeftBarAt) {
             handle(.rehide)
@@ -282,7 +289,7 @@ final class MenuBarManager: NSObject, ObservableObject {
     }
 
     @objc private func menuToggle() { handle(.chevronClick) }
-    @objc private func menuShowAll() { handle(.chevronOptionClick) }
+    @objc private func menuShowAll() { handle(.search) }
     @objc private func menuSearch() { showSearch() }
     @objc private func menuSettings() {
         SettingsRouter.shared.page = .menuBar
@@ -299,13 +306,14 @@ final class MenuBarManager: NSObject, ObservableObject {
             state = .revealedAll
             revealedAt = Date()
             scheduleRehideTimer()
-            chevron?.button?.image = Self.chevronImage(revealed: true)
+            pointerLeftBarAt = nil
+            updateChevron()
         }
     }
 
     /// Opens an item: presses it through Accessibility, else reveals the bar
     /// so it can be clicked, and for an item under the notch opens its app.
-    func activate(_ item: MenuBarItemInfo) {
+    func activate(_ item: MenuBarItemInfo, openOwnerOnFailure: Bool = false) {
         let viaBar = usesBentoBar() || item.underNotch
         if isRunning, item.section != .visible || viaBar {
             // Unfold in place so the item has a real spot to open its menu at.
@@ -317,7 +325,7 @@ final class MenuBarManager: NSObject, ObservableObject {
         bentoBar.close()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             if MenuBarInventory.press(item) { return }
-            if viaBar, let pid = item.pid,
+            if viaBar || openOwnerOnFailure, let pid = item.pid,
                let app = NSRunningApplication(processIdentifier: pid) {
                 if let url = app.bundleURL {
                     NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
@@ -419,6 +427,7 @@ final class MenuBarManager: NSObject, ObservableObject {
     }
 
     private func removeMonitors() {
+        hoverStartedAt = nil
         monitors.forEach(NSEvent.removeMonitor)
         monitors.removeAll()
     }
@@ -427,15 +436,14 @@ final class MenuBarManager: NSObject, ObservableObject {
         switch event.type {
         case .mouseMoved:
             guard state == .collapsed else { hoverStartedAt = nil; return }
-            if pointerIsInStatusBand() {
-                let started = hoverStartedAt ?? Date()
-                hoverStartedAt = started
-                if Date().timeIntervalSince(started) > 0.35 {
-                    hoverStartedAt = nil
-                    handle(.hover)
-                }
-            } else {
-                hoverStartedAt = nil
+            guard pointerIsInStatusBand() else { hoverStartedAt = nil; return }
+            guard hoverStartedAt == nil else { return }
+            let started = Date()
+            hoverStartedAt = started
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                guard let self, self.hoverStartedAt == started else { return }
+                self.hoverStartedAt = nil
+                if self.state == .collapsed, self.pointerIsInStatusBand() { self.handle(.hover) }
             }
         case .scrollWheel:
             guard pointerIsInStatusBand(), abs(event.scrollingDeltaY) > 1.5 else { return }

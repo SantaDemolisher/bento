@@ -753,6 +753,7 @@ final class SystemMonitor: ObservableObject {
         if plan.needCPU { kinds.append(.cpu) }
         if plan.needMemory { kinds.append(.memory) }
         if plan.needNetwork { kinds.append(.network) }
+        if plan.needWiFi { kinds.append(.wifi) }
         if plan.needDisk { kinds.append(.disk) }
         if plan.needPower { kinds.append(plan.powerKind) }
         if plan.needPeripheralBattery { kinds.append(.peripheralBattery) }
@@ -1045,7 +1046,7 @@ final class SystemMonitor: ObservableObject {
                 // same mode): the values are identical to the ones on screen.
                 let planChanged = plan != self.lastPublishedPlan
                     || foregroundSampling != self.lastPublishedForeground
-                if sampledAnything || planChanged {
+                if sampledAnything || planChanged || next.wifi != self.snapshot.wifi {
                     self.snapshot = next
                     self.lastPublishedPlan = plan
                     self.lastPublishedForeground = foregroundSampling

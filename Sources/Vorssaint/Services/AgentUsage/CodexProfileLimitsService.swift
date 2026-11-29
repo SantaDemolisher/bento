@@ -18,9 +18,7 @@ struct CodexProfileLimitsState: Equatable, Identifiable {
 
     /// An expired window is unknown, not a freshly replenished allowance.
     func currentLimits(at now: Date) -> AgentLimits? {
-        guard var limits else { return nil }
-        limits.windows.removeAll { $0.resetsAt.map { $0 <= now } ?? false }
-        return limits.windows.isEmpty ? nil : limits
+        limits?.unexpired(at: now)
     }
 
     func isDue(at now: Date) -> Bool {
