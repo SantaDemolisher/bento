@@ -45,6 +45,7 @@ final class AgentUsageDashboard: ObservableObject {
                                             windowSize: CGSize(width: 560, height: 760),
                                             minimumSize: CGSize(width: 420, height: 480))
         surface.providesOwnHeader = true
+        surface.settingsDestination = AppFeature.agentUsage.settingsDestination // Bento: settingslinks
         return surface
     }()
     private var windowVisible = false

@@ -209,7 +209,8 @@ final class ClockStatusController: NSObject, ObservableObject, NSPopoverDelegate
     }
 
     @objc private func openSettings() {
-        SettingsRouter.shared.page = .menuBar
+        // Bento: settingslinks — "Clock Settings…" lands on the clock section.
+        SettingsRouter.shared.request(FeatureSettingsDestination(.menuBar, sectionAnchor: .menuBarClock))
         appDelegate()?.openSettingsWindow()
     }
 }

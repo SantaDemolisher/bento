@@ -437,6 +437,15 @@ final class StatusItemController {
         return others.first { $0.button === button } ?? statusItem
     }
 
+    /// Bento: settingslinks — the Settings a right-click on `button` opens:
+    /// a separate metric item's feature, the clipboard preview's, or nil for
+    /// Bento's own icon.
+    func settingsDestination(for button: NSStatusBarButton?) -> FeatureSettingsDestination? {
+        guard let button, button !== statusItem.button else { return nil }
+        if button === clipboardPreviewStatusItem?.button { return AppFeature.clipboardHistory.settingsDestination }
+        return focusMetric(from: button)?.feature.settingsDestination
+    }
+
     /// Updates the countdown title and tooltip from the current session state.
     func refresh() {
         guard !isRefreshing else {

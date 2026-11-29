@@ -38,6 +38,7 @@ final class FileToolsWindow: ObservableObject {
                                             dropdownSize: CGSize(width: 660, height: 500),
                                             windowSize: CGSize(width: 730, height: 530))
         surface.acceptsFileDrops = true
+        surface.settingsDestination = AppFeature.fileTools.settingsDestination // Bento: settingslinks
         return surface
     }()
     private var job: Task<Void, Never>?

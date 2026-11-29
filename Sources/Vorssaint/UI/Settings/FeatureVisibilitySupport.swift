@@ -71,6 +71,11 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     case charging
     case monitorAlerts
     case windowMaximizer
+    // Bento: settingslinks — the Menu Bar page's clock, Today and weather
+    // sections, so the clock and Today surfaces land on their own section.
+    case menuBarClock
+    case menuBarToday
+    case menuBarWeather
 
     var page: SettingsPage {
         switch self {
@@ -93,6 +98,8 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
         case .keyboardBrightnessShortcuts: return .shortcuts
         case .fanControl, .charging, .monitorAlerts: return .monitor
         case .windowMaximizer: return .windowLayout
+        // Bento: settingslinks
+        case .menuBarClock, .menuBarToday, .menuBarWeather: return .menuBar
         }
     }
 }

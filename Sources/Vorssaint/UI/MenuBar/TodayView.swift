@@ -103,7 +103,8 @@ struct TodayView: View {
             .help("\(WeatherSupport.description(code: snapshot.current.weatherCode)) in \(snapshot.location.name), feels like \(WeatherSupport.temperatureText(snapshot.current.apparentTemperature))")
         } else {
             Button {
-                SettingsRouter.shared.page = .menuBar
+                // Bento: settingslinks — straight to the weather section.
+                SettingsRouter.shared.request(FeatureSettingsDestination(.menuBar, sectionAnchor: .menuBarWeather))
                 appDelegate()?.openSettingsWindow()
             } label: {
                 Label(weatherPlaceholder, systemImage: "cloud.sun")
@@ -539,7 +540,8 @@ struct TodayView: View {
             Spacer()
             if context == .dropdown {
                 Button {
-                    SettingsRouter.shared.page = .menuBar
+                    // Bento: settingslinks — Today's own section of Menu Bar.
+                    SettingsRouter.shared.request(PanelSectionID.today.settingsDestination)
                     appDelegate()?.openSettingsWindow()
                 } label: {
                     Label("Settings", systemImage: "gearshape")

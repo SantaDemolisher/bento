@@ -900,7 +900,7 @@ final class RadialMenuService: ObservableObject {
     }
 
     private static func openSettings(at page: SettingsPage) {
-        SettingsRouter.shared.page = page
+        SettingsRouter.shared.request(FeatureSettingsDestination(page))
         appDelegate()?.openSettingsWindow()
     }
 

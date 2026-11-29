@@ -16,8 +16,8 @@ struct CommandBarEntry: Identifiable {
     /// Setup, permission or status information the action needs to show.
     enum Trouble {
         /// The feature is installed but its switch is off; Return opens the
-        /// Settings page where it lives.
-        case needsSetup(featureTitle: String, page: SettingsPage)
+        /// Settings page (and section) where it lives.
+        case needsSetup(featureTitle: String, destination: FeatureSettingsDestination)
         /// A system permission is missing; Return runs anyway, which is what
         /// triggers the system prompt.
         case needsPermission
@@ -509,7 +509,7 @@ enum CommandBarCatalog {
                 icon: .symbol("doc.on.clipboard"),
                 shortcut: keepsHistory ? roleShortcut(.clipboard) : nil,
                 trouble: canUseHistory ? nil
-                    : .needsSetup(featureTitle: clipboard.title, page: .clipboard),
+                    : .needsSetup(featureTitle: clipboard.title, destination: AppFeature.clipboardHistory.settingsDestination),
                 run: { _ in afterBeat(0.1) { ClipboardHistoryService.shared.showHistoryWindow() } }))
             // Counted when the bar lists it: a copy made before confirming is kept.
             let recentIDs = ClipboardHistoryService.shared.recentEntriesSnapshot
@@ -524,7 +524,7 @@ enum CommandBarCatalog {
                            ClipboardFeatureStrings.enUS.clearRecentKeywords].joined(separator: " "),
                 icon: .symbol("trash"),
                 trouble: canUseHistory ? nil
-                    : .needsSetup(featureTitle: clipboard.title, page: .clipboard),
+                    : .needsSetup(featureTitle: clipboard.title, destination: AppFeature.clipboardHistory.settingsDestination),
                 confirmationPrompt: String(format: clipboard.clearRecentConfirmFormat, recentIDs.count),
                 run: { _ in ClipboardHistoryService.shared.clearRecent(recentIDs) }))
         }
@@ -564,7 +564,7 @@ enum CommandBarCatalog {
                 subtitle: area(.shelf, under: s.shelfName),
                 icon: .symbol("tray.full"),
                 shortcut: enabled ? roleShortcut(.shelf) : nil,
-                trouble: enabled ? nil : .needsSetup(featureTitle: s.shelfName, page: .shelf),
+                trouble: enabled ? nil : .needsSetup(featureTitle: s.shelfName, destination: AppFeature.shelf.settingsDestination),
                 run: { _ in afterBeat { ShelfService.shared.summon() } }))
         }
         if AppFeature.pastePlain.isAvailable {
@@ -708,7 +708,7 @@ enum CommandBarCatalog {
                 icon: .symbol("sun.max"),
                 trouble: enabled ? nil
                     : .needsSetup(featureTitle: FeatureStrings.brightness(language).pageTitle,
-                                  page: .energy),
+                                  destination: AppFeature.brightness.settingsDestination),
                 numericRange: enabled ? 0...100 : nil,
                 run: { value in
                     guard let value else { return }

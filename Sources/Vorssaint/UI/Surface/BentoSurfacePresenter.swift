@@ -31,6 +31,8 @@ struct BentoSurfaceContext {
     var popOut: (() -> Void)?
     var dockBack: (() -> Void)?
     var close: (() -> Void)?
+    /// Bento: settingslinks — opens this surface's own Settings page.
+    var openSettings: (() -> Void)?
 }
 
 private struct BentoSurfaceContextKey: EnvironmentKey {
@@ -63,6 +65,8 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
     var acceptsFileDrops = false
     /// Surfaces with a header of their own place the pop-out button there.
     var providesOwnHeader = false
+    /// Bento: settingslinks — the Settings page the surface's gear opens.
+    var settingsDestination: FeatureSettingsDestination?
 
     private var content: (() -> AnyView)?
     private var onClose: (() -> Void)?
@@ -166,7 +170,8 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
         let screen = Self.presentationScreen(for: button)
         let context = BentoSurfaceContext(style: .dropdown, visibleScreenHeight: screen?.visibleFrame.height,
                                           popOut: { [weak self] in self?.popOut() },
-                                          dockBack: nil, close: { [weak self] in self?.close() })
+                                          dockBack: nil, close: { [weak self] in self?.close() },
+                                          openSettings: settingsAction(closing: true))
         let host = NSHostingController(rootView: BentoDropdownChrome(title: title, showsHeader: !providesOwnHeader,
                                                                      size: dropdownSize, content: content())
             .environment(\.bentoSurface, context))
@@ -254,7 +259,8 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
         window.contentMinSize = minimumSize
         let context = BentoSurfaceContext(style: .window, popOut: nil,
                                           dockBack: { [weak self] in self?.dockBack() },
-                                          close: { [weak self] in self?.close() })
+                                          close: { [weak self] in self?.close() },
+                                          openSettings: settingsAction(closing: false))
         window.contentViewController = NSHostingController(rootView: content().environment(\.bentoSurface, context))
         window.delegate = self
         window.setContentSize(windowSize)
@@ -263,13 +269,29 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
         window.setFrameAutosaveName("BentoSurface.\(id)")
         let dock = NSTitlebarAccessoryViewController()
         dock.layoutAttribute = .trailing
-        let button = NSHostingView(rootView: BentoDockBackButton { [weak self] in self?.dockBack() })
-        button.frame = NSRect(x: 0, y: 0, width: 34, height: 28)
+        // Bento: settingslinks — a surface without its own header keeps its
+        // gear in the title bar, beside the dock-back button.
+        let settings = providesOwnHeader ? nil : context.openSettings
+        let button = NSHostingView(rootView: HStack(spacing: 0) {
+            if let settings { BentoSurfaceSettingsButton(action: settings) }
+            BentoDockBackButton { [weak self] in self?.dockBack() }
+        })
+        button.frame = NSRect(x: 0, y: 0, width: settings == nil ? 34 : 60, height: 28)
         dock.view = button
         window.addTitlebarAccessoryViewController(dock)
         self.window = window
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// A dropdown steps aside for the Settings window; a window stays open.
+    private func settingsAction(closing: Bool) -> (() -> Void)? {
+        guard let destination = settingsDestination else { return nil }
+        return { [weak self] in
+            if closing { self?.close() }
+            SettingsRouter.shared.request(destination)
+            appDelegate()?.openSettingsWindow()
+        }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -310,6 +332,7 @@ private struct BentoDropdownChrome: View {
                 HStack(spacing: 8) {
                     Text(title).font(.headline)
                     Spacer()
+                    BentoSurfaceSettingsButton()
                     BentoPopOutButton()
                 }
                 .padding(.horizontal, 14)
@@ -339,6 +362,27 @@ struct BentoPopOutButton: View {
             .buttonStyle(.borderless)
             .help("Open in a Window")
             .accessibilityLabel("Open in a Window")
+        }
+    }
+}
+
+/// Bento: settingslinks — opens the surface's own Settings page. Without an
+/// explicit action it uses the surface's, and draws nothing if it has none.
+struct BentoSurfaceSettingsButton: View {
+    var action: (() -> Void)?
+    @Environment(\.bentoSurface) private var surface
+
+    var body: some View {
+        if let open = action ?? surface.openSettings {
+            Button(action: open) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 26, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help("Settings")
+            .accessibilityLabel("Settings")
         }
     }
 }

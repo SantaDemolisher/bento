@@ -577,10 +577,13 @@ struct MenuPanelView: View {
             footerButton(l10n.s.panelSettings,
                          systemImage: "gearshape",
                          horizontalPadding: 7) {
-                // The hosted utility's own page, or the general one from the
-                // panel's lists: the router is sticky, so it is set every time.
-                SettingsRouter.shared.page = PanelInteractionState.shared.hostedSettingsPage ?? .general
-                appDelegate()?.openSettingsWindow()
+                // Bento: settingslinks — what is on screen, not General.
+                openSettings(footerSettingsDestination)
+            }
+            .help("Open Settings for \(settingsTitle ?? "this tool")")
+            .contextMenu {
+                Button("\(settingsTitle ?? "Tool") Settings…") { openSettings(footerSettingsDestination) }
+                Button("General Settings…") { openSettings(FeatureSettingsDestination(.general)) }
             }
 
             footerButton(l10n.s.panelQuit,
@@ -592,6 +595,26 @@ struct MenuPanelView: View {
         .frame(maxWidth: .infinity)
         .frame(height: 30)
         .padding(.top, 4)
+    }
+
+    // Bento: settingslinks — the hosted utility's own page, else the shown
+    // tab's (or metric's) settings. A fresh request every time, so a window
+    // already on that page still lands on the tab's section.
+    private var footerSettingsDestination: FeatureSettingsDestination {
+        PanelSectionID.settingsDestination(showing: selectedMetric?.panelSection ?? activeSection,
+                                           hosting: PanelInteractionState.shared.hostedSettingsPage,
+                                           isAvailable: { $0.isAvailable })
+    }
+
+    private func openSettings(_ destination: FeatureSettingsDestination) {
+        SettingsRouter.shared.request(destination)
+        appDelegate()?.openSettingsWindow()
+    }
+
+    /// The tab the footer's Settings button opens, or nil for a hosted tool.
+    private var settingsTitle: String? {
+        guard PanelInteractionState.shared.hostedSettingsPage == nil else { return nil }
+        return (selectedMetric?.panelSection ?? activeSection).navigationTitle
     }
 
     private func footerButton(_ title: String, systemImage: String,
@@ -835,17 +858,19 @@ struct UtilitiesSection: View {
     /// showing, derived from the same state as `isHostingUtility` so every
     /// hosted tool is covered by the one list. Mirrored by the `onChange`
     /// beside it, and cleared only where this section leaves the screen.
-    private var hostedSettingsPage: SettingsPage? {
-        if showUninstaller { return .uninstaller }
-        if showCleanerPanel { return .cleaner }
-        if showURLCleaner { return .urlCleaner }
-        if showHomebrewPanel { return .homebrew }
-        if showMediaPanel { return .media }
-        if showClipboardPanel { return .clipboard }
-        if showRecentCapturesPanel { return .screenshot }
-        if showWindowLayoutPanel { return .windowLayout }
-        if showAppUpdatesPanel { return .appUpdates }
-        if showPortManagerPanel { return .portManager }
+    private var hostedSettingsPage: FeatureSettingsDestination? {
+        // Bento: settingslinks — each tool's own destination, so a page that
+        // holds several tools (Clipboard, Screen Capture) opens on this one.
+        if showUninstaller { return AppFeature.uninstaller.settingsDestination }
+        if showCleanerPanel { return AppFeature.cleaner.settingsDestination }
+        if showURLCleaner { return AppFeature.urlCleaner.settingsDestination }
+        if showHomebrewPanel { return AppFeature.homebrew.settingsDestination }
+        if showMediaPanel { return AppFeature.mediaTools.settingsDestination }
+        if showClipboardPanel { return AppFeature.clipboardHistory.settingsDestination }
+        if showRecentCapturesPanel { return AppFeature.screenshot.settingsDestination }
+        if showWindowLayoutPanel { return AppFeature.windowLayout.settingsDestination }
+        if showAppUpdatesPanel { return AppFeature.appUpdates.settingsDestination }
+        if showPortManagerPanel { return AppFeature.portManager.settingsDestination }
         return nil
     }
 
@@ -1896,7 +1921,7 @@ struct QuickControlsSection: View {
                            permissionAction: accessibilityPermissionAction(textSnippetsEnabled),
                            accessoryTitle: textSnippetsEnabled ? snippetStrings.manageButton : nil,
                            accessoryAction: {
-                               SettingsRouter.shared.page = .textSnippets
+                               SettingsRouter.shared.request(AppFeature.textSnippets.settingsDestination)
                                appDelegate()?.openSettingsWindow()
                            })
                 .onChange(of: textSnippetsEnabled) { _, enabled in
@@ -1914,7 +1939,7 @@ struct QuickControlsSection: View {
                            visibility: $showNotch,
                            accessoryTitle: l10n.s.menuSettings,
                            accessoryAction: {
-                               SettingsRouter.shared.page = .notch
+                               SettingsRouter.shared.request(AppFeature.notch.settingsDestination)
                                appDelegate()?.openSettingsWindow()
                            })
                 .onChange(of: notchEnabled) { _, _ in
@@ -1943,7 +1968,7 @@ struct QuickControlsSection: View {
                                : nil,
                            accessoryTitle: radialMenuEnabled ? radialStrings.manageButton : nil,
                            accessoryAction: {
-                               SettingsRouter.shared.page = .radialMenu
+                               SettingsRouter.shared.request(AppFeature.radialMenu.settingsDestination)
                                appDelegate()?.openSettingsWindow()
                            })
                 .onChange(of: radialMenuEnabled) { _, enabled in
@@ -1972,7 +1997,8 @@ struct QuickControlsSection: View {
                            permissionAction: accessibilityPermissionAction(buttonsEngaged),
                            accessoryTitle: buttonsEngaged ? buttonStrings.manageButton : nil,
                            accessoryAction: {
-                               SettingsRouter.shared.page = .mouse
+                               // Bento: settingslinks — the button shortcuts card, not the page top.
+                               SettingsRouter.shared.request(AppFeature.mouseButtonShortcuts.settingsDestination)
                                appDelegate()?.openSettingsWindow()
                            })
                 .onChange(of: mouseButtonShortcutsEnabled) { _, enabled in
@@ -2011,7 +2037,7 @@ struct QuickControlsSection: View {
                                ? (permissions.accessibility ? mappingLabel : superKeyStrings.manageButton)
                                : nil,
                            accessoryAction: {
-                               SettingsRouter.shared.page = .superKey
+                               SettingsRouter.shared.request(AppFeature.superKey.settingsDestination)
                                appDelegate()?.openSettingsWindow()
                            })
                 .onChange(of: superKeyEnabled) { _, enabled in

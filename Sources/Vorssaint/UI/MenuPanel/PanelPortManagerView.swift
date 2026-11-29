@@ -52,7 +52,7 @@ struct PanelPortManagerView: View {
                 .font(.system(size: 12, weight: .semibold))
             Spacer()
             Button {
-                SettingsRouter.shared.page = .portManager
+                SettingsRouter.shared.request(AppFeature.portManager.settingsDestination)
                 appDelegate()?.openSettingsWindow()
             } label: {
                 Image(systemName: "gearshape")

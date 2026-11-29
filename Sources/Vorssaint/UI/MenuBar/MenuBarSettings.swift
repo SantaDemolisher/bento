@@ -50,9 +50,10 @@ struct MenuBarSettings: View {
                 appleItemsSection
             }
             if AppFeature.menuBarClock.isAvailable {
-                clockSection
-                todaySection
-                weatherSection
+                // Bento: settingslinks — landing targets for the clock and Today.
+                clockSection.settingsFormSectionAnchor(.menuBarClock)
+                todaySection.settingsFormSectionAnchor(.menuBarToday)
+                weatherSection.settingsFormSectionAnchor(.menuBarWeather)
             }
         }
         .formStyle(.grouped)
