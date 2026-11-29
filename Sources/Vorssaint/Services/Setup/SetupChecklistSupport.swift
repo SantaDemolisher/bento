@@ -59,6 +59,16 @@ enum SetupChecklistSupport {
         }
     }
 
+    static func defaultBrowserButton(isDefault: Bool, routingAvailable: Bool) -> String? {
+        guard routingAvailable else { return "Set Up…" }
+        return isDefault ? nil : "Make Default…"
+    }
+
+    static func browserButtonTitle(isRunning: Bool, status: Status) -> String? {
+        guard isRunning else { return "Open Browser…" }
+        return buttonTitle(for: action(for: status, canAsk: status == .notAsked))
+    }
+
     /// Keep completed steps from this visit and show new work immediately,
     /// always in the order provided by the checklist.
     static func visibleSteps<Step: Identifiable>(_ steps: [Step], remembered: Set<Step.ID>,

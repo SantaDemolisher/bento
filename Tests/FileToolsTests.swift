@@ -95,6 +95,9 @@ enum FileToolsTests {
                                               installed: ["zen", "safari"]) == "zen", "uninstalled browser rule falls through")
         suite.expect(BrowserRules.destination(for: other, source: "com.apple.mail", rules: rules, fallback: "",
                                               installed: installed) == nil, "a lookalike domain does not match")
+        suite.expect(BrowserRules.destination(for: host, source: "com.apple.Mail", rules: rules,
+                                              fallback: "zen", installed: installed, routingEnabled: false) == "zen",
+                     "turning off routing bypasses match rules and forwards to the saved browser")
         let fullyQualifiedDomain = URL(string: "https://docs.example.org./")!
         suite.expect(subdomains.matches(fullyQualifiedDomain, source: nil),
                      "a fully qualified host with a terminal dot matches the same rule")
@@ -114,6 +117,17 @@ enum FileToolsTests {
     }
 
     private static func recallSearch(_ suite: TestSuite) {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [RecorderResponse.self]
+        let recorder = RecallClient(configuration: config, readToken: { "fixture-token" })
+        let finished = DispatchSemaphore(value: 0)
+        Task {
+            let response = try? await recorder.launcherSearch("C++ & Swift")
+            suite.expect(response == Data("found".utf8),
+                         "launcher searches preserve literal plus signs and retry a local authentication challenge")
+            finished.signal()
+        }
+        suite.expect(finished.wait(timeout: .now() + 5) == .success, "the local recorder fixture answered")
         let start = Date(timeIntervalSince1970: 86400)
         let end = start.addingTimeInterval(3600)
         let filters = RecallClient.SearchFilters(query: "  C++ & Swift  ", start: start, end: end, app: "   ")
@@ -130,6 +144,25 @@ enum FileToolsTests {
                         && values["end_time"] == end.ISO8601Format()
                         && values["offset"] == String(RecallClient.pageSize),
                      "paging reuses the same search and time bounds")
+    }
+
+    private final class RecorderResponse: URLProtocol, @unchecked Sendable {
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+        override func startLoading() {
+            guard let url = request.url else { return }
+            let authenticated = request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-token"
+            let matches = url.host == "127.0.0.1" && url.path == "/search"
+                && url.absoluteString.contains("q=C%2B%2B%20%26%20Swift")
+            let status = !authenticated ? 401 : matches ? 200 : 400
+            let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: status == 200 ? Data("found".utf8) : Data())
+            client?.urlProtocolDidFinishLoading(self)
+        }
+
+        override func stopLoading() {}
     }
 
     private static func ocrTable(_ suite: TestSuite) {

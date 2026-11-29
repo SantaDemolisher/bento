@@ -211,14 +211,21 @@ def archive(p,target,out):
                 name=safe_name(e.filename if zin else e.name)
                 isdir=e.is_dir() if zin else e.isdir()
                 if (zin and (e.external_attr>>16)&0o170000==0o120000) or (tin and not (e.isfile() or e.isdir())): raise ValueError('Archive contains a link or special file; conversion stopped to preserve its meaning.')
+                mode = (e.external_attr >> 16) if zin else e.mode
+                file_mode = 0o644 | (mode & 0o111)
                 src=zin.open(e) if zin and not isdir else tin.extractfile(e) if tin and not isdir else None
                 try:
                     if target=='zip':
                         if isdir: dest.writestr(name.rstrip('/')+'/',b'')
                         else:
-                            with dest.open(name,'w',force_zip64=True) as stream: shutil.copyfileobj(src,stream,1024*1024)
+                            info = zipfile.ZipInfo(name)
+                            info.create_system = 3  # Unix file mode in external_attr
+                            info.external_attr = (0o100000 | file_mode) << 16
+                            info.compress_type = zipfile.ZIP_DEFLATED
+                            with dest.open(info, 'w', force_zip64=True) as stream:
+                                shutil.copyfileobj(src, stream, 1024*1024)
                     else:
-                        item=tarfile.TarInfo(name);item.type=tarfile.DIRTYPE if isdir else tarfile.REGTYPE;item.size=0 if isdir else (e.file_size if zin else e.size);item.mode=0o755 if isdir else 0o644
+                        item=tarfile.TarInfo(name);item.type=tarfile.DIRTYPE if isdir else tarfile.REGTYPE;item.size=0 if isdir else (e.file_size if zin else e.size);item.mode=0o755 if isdir else file_mode
                         dest.addfile(item,src)
                 finally:
                     if src:src.close()
@@ -258,26 +265,22 @@ def write_data(data,target,out):
 
 def publish(files,p,directory,target):
     base=p.name[:-len(ext(p))-1] if ext(p) else p.name
-    if len(files)==1 and files[0].is_file():
-        src=files[0];suffix=src.suffix
-        if target in ('tar.gz','tar.xz'):suffix='.'+target
-        index=0
-        while True:
-            tag=' (converted)' if index==0 else ' (converted %d)'%(index+1)
-            dest=directory/(base+tag+suffix)
-            try:os.link(src,dest);return dest
-            except FileExistsError:index+=1
     rename_exclusive = ctypes.CDLL(None, use_errno=True).renamex_np
     rename_exclusive.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
     with tempfile.TemporaryDirectory(prefix='.file-converter-result-', dir=directory) as temporary:
-        assembled = Path(temporary) / 'result'
-        assembled.mkdir()
-        for src in files:
-            src.rename(assembled / src.name)
+        if len(files) == 1 and files[0].is_file():
+            assembled = files[0]
+            suffix = '.' + target if target in ('tar.gz','tar.xz') else assembled.suffix
+        else:
+            assembled = Path(temporary) / 'result'
+            assembled.mkdir()
+            for src in files:
+                src.rename(assembled / src.name)
+            suffix = ''
         index = 0
         while True:
             tag = '' if index == 0 else ' %d' % (index + 1)
-            dest = directory / (base + ' (converted' + tag + ')')
+            dest = directory / (base + ' (converted' + tag + ')' + suffix)
             if rename_exclusive(os.fsencode(assembled), os.fsencode(dest), 4) == 0:
                 return dest
             if ctypes.get_errno() != errno.EEXIST:

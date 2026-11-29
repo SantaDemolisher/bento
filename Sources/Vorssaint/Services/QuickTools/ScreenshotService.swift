@@ -226,6 +226,7 @@ final class ScreenshotService: ObservableObject {
     }
 
     func captureFullScreen() {
+        guard AppFeature.screenshot.isAvailable else { return }
         let chooser = ScreenCaptureService.shared
         guard !finishScrollingCaptureIfActive(), !chooser.cancelCountdownIfActive(),
               directCaptureTask == nil,

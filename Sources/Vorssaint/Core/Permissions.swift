@@ -21,6 +21,7 @@ final class Permissions: ObservableObject {
     /// reaching protected locations. There is no API prompt for it; the user
     /// grants it in System Settings.
     @Published private(set) var fullDiskAccess = false
+    @Published private(set) var checkedFullDiskAccess = false
     /// Refreshed inside refresh() only (launch and activation); notifications
     /// have no cheap poll and the portal calls refresh() when it appears.
     @Published private(set) var notifications: NotificationPermissionState = .unknown
@@ -145,6 +146,7 @@ final class Permissions: ObservableObject {
             let granted = Self.probeFullDiskAccess()
             DispatchQueue.main.async {
                 if self.fullDiskAccess != granted { self.fullDiskAccess = granted }
+                if !self.checkedFullDiskAccess { self.checkedFullDiskAccess = true }
             }
         }
     }

@@ -38,6 +38,7 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
     private let location = CLLocationManager()
     private var bluetoothAsker: CBCentralManager?
     private var timer: Timer?
+    private var checkingBrowsers = false
 
     /// Browsers Bento reads tabs and pages from through Apple Events.
     static let scriptableBrowsers: [String] = [
@@ -69,7 +70,7 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
             Item(id: "accessibility", title: "Accessibility",
                  detail: "Window snapping, the launcher's menu search, mouse buttons, text selection actions.",
                  symbol: "accessibility", tint: .blue,
-                 status: permissions.accessibility ? .granted : .notAsked, canAsk: true),
+                 status: AXIsProcessTrusted() ? .granted : .notAsked, canAsk: true),
             Item(id: "inputMonitoring", title: "Input Monitoring",
                  detail: "Global shortcuts that watch keys, the auto clicker and mouse hold routines.",
                  symbol: "keyboard", tint: .purple,
@@ -77,7 +78,7 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
             Item(id: "screenRecording", title: "Screen Recording",
                  detail: "Screenshots, screen text capture (OCR), window previews and the recorder.",
                  symbol: "rectangle.dashed.badge.record", tint: .red,
-                 status: permissions.screenRecording ? .granted : .notAsked, canAsk: true),
+                 status: CGPreflightScreenCaptureAccess() ? .granted : .notAsked, canAsk: true),
         ]
         let locationStatus: SetupChecklistSupport.Status
         switch location.authorizationStatus {
@@ -129,7 +130,8 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
             Item(id: "fullDiskAccess", title: "Full Disk Access",
                  detail: "Browser history and bookmarks in the launcher, the cleaner and the uninstaller.",
                  symbol: "externaldrive.fill", tint: PanelPalette.slate,
-                 status: permissions.fullDiskAccess ? .granted : .notAsked, canAsk: false),
+                 status: permissions.fullDiskAccess ? .granted : (permissions.checkedFullDiskAccess ? .notAsked : .unknowable("Checking…")),
+                 canAsk: false),
         ]
         let micStatus: SetupChecklistSupport.Status
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -161,6 +163,8 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
         }
         // Asking about Apple Events can wait on the browser, so it runs off
         // the main thread, and never with a prompt.
+        guard !checkingBrowsers else { return }
+        checkingBrowsers = true
         let ids = browsers.map { ($0.id, $0.isRunning) }
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let results = ids.map { id, isRunning in
@@ -168,9 +172,10 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
             }
             DispatchQueue.main.async {
                 guard let self else { return }
-                for (id, status) in results {
+                self.checkingBrowsers = false
+                for ((id, status), (_, wasRunning)) in zip(results, ids) {
                     if let index = self.browsers.firstIndex(where: { $0.id == id }),
-                       self.browsers[index].status != status {
+                       self.browsers[index].isRunning == wasRunning, self.browsers[index].status != status {
                         self.browsers[index].status = status
                     }
                 }
@@ -232,7 +237,15 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
     }
 
     func perform(_ browser: Browser) {
-        guard browser.isRunning, browser.status == .notAsked else {
+        if !browser.isRunning {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.id) {
+                NSWorkspace.shared.openApplication(at: url, configuration: .init()) { [weak self] _, _ in
+                    DispatchQueue.main.async { self?.refresh() }
+                }
+            }
+            return
+        }
+        guard browser.status == .notAsked else {
             Permissions.shared.openAutomationSettings()
             return
         }
@@ -273,6 +286,7 @@ struct SetupStep: Identifiable, Equatable {
 struct SetupChecklistSettings: View {
     @StateObject private var model = SetupChecklistModel()
     @ObservedObject private var power = PowerControlService.shared
+    @ObservedObject private var settingsWindow = SettingsWindowVisibility.shared
     @State private var isDefaultBrowser = BrowserRoutingService.isDefault
     @State private var defaultBrowserFailed = false
     /// The steps that were open when the page appeared (and any that open
@@ -332,8 +346,10 @@ struct SetupChecklistSettings: View {
             }
         }
         .formStyle(.grouped)
+        .onChange(of: settingsWindow.isVisible, initial: true) { _, visible in
+            if visible { model.start() } else { model.stop() }
+        }
         .onAppear {
-            model.start()
             power.refreshHelperStatus()
             power.refresh()
             collectSteps()
@@ -341,6 +357,7 @@ struct SetupChecklistSettings: View {
         .onDisappear { model.stop() }
         .onChange(of: allSteps) { _, _ in collectSteps() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard settingsWindow.isVisible else { return }
             model.refresh()
             power.refreshHelperStatus()
             power.refresh()
@@ -419,14 +436,13 @@ struct SetupChecklistSettings: View {
             steps.append(SetupStep(id: "browser." + browser.id, title: browser.name,
                                    detail: "Reading its tabs and the current page for the launcher and Focus.",
                                    symbol: "safari.fill", tint: .blue, status: browser.status,
-                                   button: browser.status == .granted ? nil
-                                       : (browser.status == .notAsked ? "Allow…" : "Open Settings…")))
+                                   button: SetupChecklistSupport.browserButtonTitle(isRunning: true, status: browser.status)))
         }
         steps.append(SetupStep(id: "defaultBrowser", title: "Open links with Bento",
                                detail: "Each link goes to the right browser by your rules.",
                                symbol: "link", tint: .teal,
-                               status: isDefaultBrowser ? .granted : .notAsked,
-                               button: isDefaultBrowser ? nil : "Make Default…"))
+                               status: defaultBrowserButton == nil ? .granted : .notAsked,
+                               button: defaultBrowserButton))
         return steps
     }
 
@@ -609,14 +625,14 @@ struct SetupChecklistSettings: View {
     }
 
     private func browserRow(_ browser: SetupChecklistModel.Browser) -> some View {
-        let canAsk = browser.isRunning && browser.status == .notAsked
+        let actionTitle = SetupChecklistSupport.browserButtonTitle(isRunning: browser.isRunning, status: browser.status)
         return checklistRow(symbol: "safari.fill", tint: .blue, title: browser.name,
                             caption: "Reading tabs and the current page.") {
             HStack(spacing: 10) {
                 StatusPill(status: browser.status)
-                if browser.status != .granted {
+                if let actionTitle {
                     Button { model.perform(browser) } label: {
-                        Text(canAsk ? "Allow…" : "Open Settings…").frame(minWidth: 92)
+                        Text(actionTitle).frame(minWidth: 92)
                     }
                     .controlSize(.small)
                 } else {
@@ -651,9 +667,13 @@ struct SetupChecklistSettings: View {
         }
     }
 
+    private var defaultBrowserButton: String? {
+        SetupChecklistSupport.defaultBrowserButton(isDefault: isDefaultBrowser, routingAvailable: AppFeature.browserRouting.isAvailable)
+    }
+
     private func makeDefaultBrowser() {
         guard AppFeature.browserRouting.isAvailable else {
-            SettingsRouter.shared.request(FeatureSettingsDestination(.browserRouting))
+            AppFeature.browserRouting.showInFeatures()
             return
         }
         Task { @MainActor in
@@ -673,10 +693,10 @@ struct SetupChecklistSettings: View {
                         ? "macOS didn't change the default browser. Try again or pick Bento in System Settings › Desktop & Dock."
                         : "Routes each link to the right browser by your rules, with a picker on ⌥-click.") {
             HStack(spacing: 10) {
-                StatusPill(status: isDefaultBrowser ? .granted : .notAsked)
-                if !isDefaultBrowser {
+                StatusPill(status: defaultBrowserButton == nil ? .granted : .notAsked)
+                if let defaultBrowserButton {
                     Button(action: makeDefaultBrowser) {
-                        Text(AppFeature.browserRouting.isAvailable ? "Make Default…" : "Set Up…").frame(minWidth: 92)
+                        Text(defaultBrowserButton).frame(minWidth: 92)
                     }
                     .controlSize(.small)
                 } else {

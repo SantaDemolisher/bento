@@ -230,6 +230,14 @@ enum MenuBarWorkstreamTests {
                      "a refused permission can only be changed in System Settings")
         suite.expect(S.action(for: .unknowable("Asked on first use"), canAsk: false) == .openSettings,
                      "unreadable permissions still offer their pane")
+        suite.expect(S.defaultBrowserButton(isDefault: true, routingAvailable: false) == "Set Up…"
+                     && S.defaultBrowserButton(isDefault: false, routingAvailable: true) == "Make Default…"
+                     && S.defaultBrowserButton(isDefault: true, routingAvailable: true) == nil,
+                     "being the system default only completes link setup while routing is installed")
+        suite.expect(S.browserButtonTitle(isRunning: false, status: .unknowable("Open it to check")) == "Open Browser…"
+                     && S.browserButtonTitle(isRunning: true, status: .notAsked) == "Allow…"
+                     && S.browserButtonTitle(isRunning: true, status: .granted) == nil,
+                     "browser setup opens a stopped target before asking it for automation access")
         struct Step: Identifiable {
             let id: String
             let status: S.Status

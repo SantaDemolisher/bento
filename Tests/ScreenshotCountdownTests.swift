@@ -5,6 +5,11 @@ import Foundation
 
 /// Run both capture entry points with an isolated preference suite and clock.
 enum ScreenshotCountdownTests {
+    struct AppFeature {
+        var isAvailable = true
+        static var screenshot = Self()
+        static let screenRecorder = Self()
+    }
     class ChooserState {
         var countdown: DispatchWorkItem?
         var countdownTools: [ScreenCaptureTool]?
@@ -80,5 +85,10 @@ enum ScreenshotCountdownTests {
         suite.expect(chooser.selections == [.scrolling] && screenshot.captures == 1
                      && chooser.countdown == nil && Clock.main.pending.isEmpty,
                      "each completed countdown runs exactly the requested capture and releases the next one")
+        AppFeature.screenshot.isAvailable = false
+        defer { AppFeature.screenshot.isAvailable = true }
+        screenshot.captureFullScreen()
+        suite.expect(chooser.countdown == nil && Clock.main.pending.isEmpty && screenshot.captures == 1,
+                     "a queued fullscreen shortcut cannot start another capture after feature removal")
     }
 }

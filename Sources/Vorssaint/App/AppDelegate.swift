@@ -71,9 +71,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     func application(_ application: NSApplication, open urls: [URL]) {
         let files = urls.filter(\.isFileURL)
-        if !files.isEmpty, AppFeature.fileTools.isAvailable {
-            let tab: FileToolsWindow.Tab = files.count == 1 && FileArchive.supports(files[0]) ? .archives : .converter
-            FileToolsWindow.shared.show(tab: tab, inputs: files)
+        if !files.isEmpty {
+            if AppFeature.fileTools.isAvailable {
+                let tab: FileToolsWindow.Tab = files.count == 1 && FileArchive.supports(files[0]) ? .archives : .converter
+                FileToolsWindow.shared.show(tab: tab, inputs: files)
+            } else {
+                QuickToolHUD.show(icon: "folder", message: "Install File Tools in Bento’s Features settings to open these files.")
+            }
         }
         let links = urls.filter { BrowserRules.webURL($0.absoluteString) != nil }
         if !links.isEmpty {
@@ -2757,6 +2761,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             notes: UpdateService.shared.availableNotes,
             onUpdate: { [weak self] in
                 self?.updatePreviewWindow?.close()
+                guard UpdateService.shared.state == .available(version: version) else {
+                    self?.showUpdatePreview()
+                    return
+                }
                 UpdateService.shared.downloadAndInstall()
             },
             onCancel: { [weak self] in

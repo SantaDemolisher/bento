@@ -676,6 +676,9 @@ struct UpdatesView: View {
             Toggle(l10n.s.releaseNotesOnUpdateToggle, isOn: $showWhatsNewAfter)
 
             statusRow
+            if let error = updates.installError {
+                label(error, system: "exclamationmark.triangle.fill", tint: .orange)
+            }
 
             HStack {
                 Button(l10n.s.checkNowButton) {

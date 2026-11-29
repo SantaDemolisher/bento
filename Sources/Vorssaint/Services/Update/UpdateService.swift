@@ -27,6 +27,8 @@ final class UpdateService: ObservableObject {
     /// preview. Set alongside `.available`; cleared otherwise.
     @Published private(set) var availableNotes: String?
 
+    @Published private(set) var installError: String?
+
     private let repository = AppInfo.updateRepository
     private var downloadURL: URL?
     /// Size the release advertises for the asset, used to bound the download.
@@ -54,6 +56,14 @@ final class UpdateService: ObservableObject {
         }
         set {
             UserDefaults.standard.set(newValue, forKey: DefaultsKey.includeBetaUpdates)
+            switch state {
+            case .checking, .installing, .downloading: break
+            default:
+                state = .idle
+                availableNotes = nil
+                lastChecked = nil
+                if autoCheckEnabled { check(manual: false) }
+            }
         }
     }
 
@@ -63,9 +73,6 @@ final class UpdateService: ObservableObject {
     func startAutomaticChecks() {
         consumeInstallResult()
         guard AppInfo.checksForUpdates else { state = .upToDate; return }
-        if AppInfo.isBeta && UserDefaults.standard.object(forKey: DefaultsKey.includeBetaUpdates) == nil {
-            UserDefaults.standard.set(true, forKey: DefaultsKey.includeBetaUpdates)
-        }
         // The local dev build never auto-updates, but can simulate the
         // "update available" UI via the `simulateUpdate` default, for testing.
         if AppInfo.isDeveloperBuild {
@@ -101,6 +108,7 @@ final class UpdateService: ObservableObject {
     // MARK: - Check
 
     func check(manual: Bool) {
+        guard manual || autoCheckEnabled else { return }
         if AppInfo.isDeveloperBuild || !AppInfo.checksForUpdates {
             // No real update target; reflect the simulation default so the
             // notification UI can be exercised locally.
@@ -119,7 +127,8 @@ final class UpdateService: ObservableObject {
         if case .installing = state { return }
         state = .checking
 
-        let endpoint = includeBetaUpdates
+        let includeBetas = includeBetaUpdates
+        let endpoint = includeBetas
             ? "https://api.github.com/repos/\(repository)/releases?per_page=10"
             : "https://api.github.com/repos/\(repository)/releases/latest"
 
@@ -128,33 +137,38 @@ final class UpdateService: ObservableObject {
         request.setValue("Bento/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
         request.cachePolicy = .reloadIgnoringLocalCacheData
 
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             guard let self else { return }
             DispatchQueue.main.async {
-                self.lastChecked = Date()
-                guard let data, error == nil else {
-                    self.availableNotes = nil
-                    self.state = .failed(error?.localizedDescription ?? "-")
+                guard self.includeBetaUpdates == includeBetas else {
+                    self.state = .idle
+                    self.check(manual: manual)
                     return
                 }
-
-                let releases: [GitHubRelease]
-                if self.includeBetaUpdates {
-                    releases = (try? JSONDecoder().decode([GitHubRelease].self, from: data)) ?? []
-                } else if let single = try? JSONDecoder().decode(GitHubRelease.self, from: data) {
-                    releases = [single]
-                } else {
-                    releases = []
+                self.lastChecked = Date()
+                self.availableNotes = nil
+                self.downloadURL = nil
+                self.downloadExpectedBytes = nil
+                guard let data, error == nil else {
+                    self.state = .failed(error?.localizedDescription ?? "GitHub returned no release data.")
+                    return
                 }
-
-                guard !releases.isEmpty else {
-                    self.availableNotes = nil
-                    self.state = .failed(error?.localizedDescription ?? "-")
+                if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                    self.state = .failed("GitHub returned HTTP \(http.statusCode).")
+                    return
+                }
+                let releases: [GitHubRelease]
+                do {
+                    let decoder = JSONDecoder()
+                    releases = includeBetas ? try decoder.decode([GitHubRelease].self, from: data)
+                        : [try decoder.decode(GitHubRelease.self, from: data)]
+                } catch {
+                    self.state = .failed("GitHub returned unreadable release information.")
                     return
                 }
 
                 let candidates = releases.map { rel -> UpdateServiceSupport.ReleaseCandidate in
-                    let asset = rel.assets.first { $0.name.hasSuffix(".dmg") }
+                    let asset = rel.assets.first { $0.name.lowercased().hasSuffix(".dmg") }
                     return UpdateServiceSupport.ReleaseCandidate(
                         tagName: rel.tagName,
                         isPrerelease: rel.prerelease ?? false,
@@ -168,9 +182,9 @@ final class UpdateService: ObservableObject {
                 if let chosen = UpdateServiceSupport.selectUpdate(
                     from: candidates,
                     currentVersion: AppInfo.version,
-                    includeBetas: self.includeBetaUpdates
+                    includeBetas: includeBetas
                 ) {
-                    let versionClean = chosen.tagName.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
+                    let versionClean = UpdateServiceSupport.bundleVersion(forTag: chosen.tagName)
                     self.downloadURL = chosen.dmgURL
                     self.downloadExpectedBytes = chosen.dmgExpectedBytes
                     self.availableNotes = ReleaseNotes.inAppUpdateNotes(from: chosen.body)
@@ -182,8 +196,11 @@ final class UpdateService: ObservableObject {
                         Notifier.post(title: s.updateNotifyTitle,
                                       body: "\(s.updateAvailablePrefix) \(versionClean)")
                     }
+                } else if let release = UpdateServiceSupport.selectUpdate(
+                    from: candidates, currentVersion: AppInfo.version, includeBetas: includeBetas, requireDiskImage: false
+                ) {
+                    self.state = .failed("Release \(release.tagName) has no DMG to install.")
                 } else {
-                    self.availableNotes = nil
                     self.state = .upToDate
                 }
             }
@@ -208,7 +225,7 @@ final class UpdateService: ObservableObject {
 
     func downloadAndInstall() {
         if AppInfo.isDeveloperBuild { return }  // never replace the local dev build over itself
-        guard let downloadURL else { return }
+        guard case let .available(offered) = state, let downloadURL else { return }
         // Pre-flight BEFORE spending the download: a translocated app or one
         // running from a read-only volume (the mounted DMG) can never be
         // replaced in place, so say so now instead of after the download.
@@ -225,8 +242,7 @@ final class UpdateService: ObservableObject {
         // Remember the offer so a failed download restores it (the user can retry)
         // instead of dropping to a dead .failed state that hides the update and
         // blocks checkIfStale for 15 min.
-        let offered: String?
-        if case let .available(version) = state { offered = version } else { offered = nil }
+        installError = nil
         state = .downloading(progress: nil)
 
         let expectedBytes = downloadExpectedBytes
@@ -254,8 +270,7 @@ final class UpdateService: ObservableObject {
                     }
                     guard let tempURL, error == nil else {
                         DispatchQueue.main.async {
-                            self.state = offered.map { State.available(version: $0) }
-                                ?? .failed(error?.localizedDescription ?? "-")
+                            self.reportDownloadFailure(error?.localizedDescription ?? "The download was interrupted.", offered: offered)
                         }
                         return
                     }
@@ -271,21 +286,19 @@ final class UpdateService: ObservableObject {
                                                                   expectedBytes: expectedBytes) else {
                         try? FileManager.default.removeItem(at: tempURL)
                         DispatchQueue.main.async {
-                            self.state = offered.map { State.available(version: $0) }
-                                ?? .failed("HTTP \(status)")
+                            let reason = status == 200 ? "The downloaded DMG is incomplete." : "GitHub returned HTTP \(status)."
+                            self.reportDownloadFailure(reason, offered: offered)
                         }
                         return
                     }
                     // Move out of the session's scratch space before handing off.
                     let dmgURL = FileManager.default.temporaryDirectory
-                        .appendingPathComponent("Bento-update.dmg")
-                    try? FileManager.default.removeItem(at: dmgURL)
+                        .appendingPathComponent("Bento-update-\(UUID().uuidString).dmg")
                     do {
                         try FileManager.default.moveItem(at: tempURL, to: dmgURL)
                     } catch {
                         DispatchQueue.main.async {
-                            self.state = offered.map { State.available(version: $0) }
-                                ?? .failed(error.localizedDescription)
+                            self.reportDownloadFailure(error.localizedDescription, offered: offered)
                         }
                         return
                     }
@@ -295,16 +308,21 @@ final class UpdateService: ObservableObject {
                     }
                 })
         } catch {
-            DispatchQueue.main.async {
-                self.state = offered.map { State.available(version: $0) }
-                    ?? .failed(error.localizedDescription)
-            }
+            reportDownloadFailure(error.localizedDescription, offered: offered)
             return
         }
-        let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForResource = 15 * 60
+        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
         downloadSession = session
         let task = session.dataTask(with: downloadURL)
         task.resume()
+    }
+
+    private func reportDownloadFailure(_ reason: String, offered: String) {
+        installError = reason
+        state = .available(version: offered)
+        QuickToolHUD.show(icon: "exclamationmark.triangle", message: reason)
     }
 
     /// Hands the swap to a detached shell script: it waits for this process to
@@ -322,8 +340,12 @@ final class UpdateService: ObservableObject {
             abortInstall(dmgPath: dmgPath, offered: offered)
             return
         }
-        try? fm.createDirectory(at: resultURL.deletingLastPathComponent(),
-                                withIntermediateDirectories: true)
+        do {
+            try fm.createDirectory(at: resultURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        } catch {
+            failInstall(dmgPath: dmgPath, message: error.localizedDescription)
+            return
+        }
         try? fm.removeItem(at: resultURL)
         try? fm.removeItem(at: resultURL.appendingPathExtension("progress"))
 
@@ -451,7 +473,6 @@ final class UpdateService: ObservableObject {
         guard let url = Self.installResultURL else { return }
         // A leftover progress file means an installer died mid-run (or is
         // still running right now); it is never a finished verdict.
-        try? FileManager.default.removeItem(at: url.appendingPathExtension("progress"))
         guard let marker = try? String(contentsOf: url, encoding: .utf8) else { return }
         try? FileManager.default.removeItem(at: url)
         guard let code = UpdateInstallerSupport.installFailureCode(fromMarker: marker) else {
@@ -466,8 +487,9 @@ final class UpdateService: ObservableObject {
         // looking silently dropped.
         UserDefaults.standard.set(code, forKey: DefaultsKey.updateLastInstallFailure)
         let s = L10n.shared.s
-        Notifier.post(title: s.updateNotifyTitle,
-                      body: "\(s.updateInstallFailedBody) (\(code))")
+        let message = "\(s.updateInstallFailedBody) (\(code))"
+        installError = message
+        Notifier.post(title: s.updateNotifyTitle, body: message)
         if !AppInfo.isDeveloperBuild {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
                 self?.check(manual: false)

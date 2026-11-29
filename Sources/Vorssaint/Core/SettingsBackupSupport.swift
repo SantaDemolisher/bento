@@ -281,13 +281,18 @@ enum SettingsBackupSupport {
     /// Validates an incoming file and returns only the keys this build knows
     /// and exports — unknown, renamed or never-exported keys are dropped, so
     /// a tampered or future file can never write outside the allowed set.
-    static func sanitizedSettings(from payload: [String: Any]) -> [String: Any]? {
+    static func sanitizedSettings(from payload: [String: Any],
+                                  rejectingInvalid: Bool = false) -> [String: Any]? {
         guard let version = formatVersion(from: payload),
               version >= 1, version <= formatVersion,
               let settings = payload[settingsKey] as? [String: Any]
         else { return nil }
         let allowed = exportKeys()
-        let filtered = settings.filter { allowed.contains($0.key) && valueLooksRight($0.key, $0.value) }
+        let known = settings.filter { allowed.contains($0.key) }
+        let filtered = validatedSettings(known.filter { valueLooksRight($0.key, $0.value) })
+        // A full restore clears absent keys. A damaged value cannot be treated
+        // as an intentional omission, especially for collections like snippets.
+        guard !rejectingInvalid || filtered.count == known.count else { return nil }
         return portableNotchDisplay(portableThumbnailPauseLists(portableWindowLayoutIgnoredApps(
             portableMouseExceptions(portableMediaSettings(filtered)))))
     }
@@ -368,9 +373,9 @@ enum SettingsBackupSupport {
 
     /// These keys have no registered type for the ordinary backup validator
     /// to inspect. A damaged declaration must leave the local choice intact.
-    static func configOverrides(from settings: [String: Any]) -> [String: Any] {
+    private static func validatedSettings(_ settings: [String: Any]) -> [String: Any] {
         let availability = AppFeature.availabilityDefaults
-        var values = settings.filter { key, value in
+        return settings.filter { key, value in
             if availability[key] != nil { return isBoolean(value) }
             switch key {
             case DefaultsKey.autoQuitEnabled, DefaultsKey.shelfEnabled, DefaultsKey.finderCutPasteEnabled,
@@ -391,6 +396,10 @@ enum SettingsBackupSupport {
             default: return true
             }
         }
+    }
+
+    static func configOverrides(from settings: [String: Any]) -> [String: Any] {
+        var values = validatedSettings(settings)
         if values[DefaultsKey.appVolumes] == nil {
             values.removeValue(forKey: DefaultsKey.appVolumesArePositions)
         }
@@ -427,11 +436,8 @@ enum SettingsBackupSupport {
     }
 
     static func formatVersion(from payload: [String: Any]) -> Int? {
-        if let intValue = payload[formatVersionKey] as? Int {
+        if let value = payload[formatVersionKey], isInteger(value), let intValue = value as? Int {
             return intValue
-        }
-        if let number = payload[formatVersionKey] as? NSNumber {
-            return number.intValue
         }
         if let string = payload[formatVersionKey] as? String,
            let intValue = Int(string.trimmingCharacters(in: .whitespacesAndNewlines)) {

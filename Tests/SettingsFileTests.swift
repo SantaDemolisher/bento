@@ -43,9 +43,31 @@ enum SettingsFileTests {
                          "an explicit export bootstraps its parent folder and snapshot")
             let permissions = try manager.attributesOfItem(atPath: target.path)[.posixPermissions] as? NSNumber
             suite.expect(permissions?.intValue == 0o600, "a new backup containing snippets is owner-only")
+            let registered = SettingsBackupSupport.payload(appVersion: "1.0.0") { key in
+                Defaults.registeredDefaults[key] ?? AppFeature.availabilityDefaults[key]
+            }
+            let complete = root.appendingPathComponent("defaults.plist")
+            try PropertyListSerialization.data(fromPropertyList: registered, format: .xml, options: 0).write(to: complete)
+            suite.expect(Backup.readSettings(at: complete) != nil, "a complete fresh-install backup remains restorable")
+            let invalidURL = root.appendingPathComponent("invalid.plist")
+            for values in [[:], ["unrecognized": 1], [DefaultsKey.appearance: 123]] as [[String: Any]] {
+                try plist(values).write(to: invalidURL)
+                suite.expect(Backup.readSettings(at: invalidURL) == nil,
+                             "a backup with no usable preferences cannot replace local settings")
+            }
+            try plist([DefaultsKey.appearance: "dark", DefaultsKey.textSnippets: Data("broken".utf8)]).write(to: invalidURL)
+            suite.expect(Backup.readSettings(at: invalidURL) == nil
+                         && Backup.readSettings(at: invalidURL, replacingMissing: false)?[DefaultsKey.appearance] as? String == "dark",
+                         "damaged snippets block a replacement but a declarative file can apply its valid keys")
+            for version in [true as Any, 1.5 as Any] {
+                try plist([DefaultsKey.appearance: "dark"], version: version).write(to: invalidURL)
+                suite.expect(Backup.readSettings(at: invalidURL) == nil,
+                             "a Boolean or fractional backup version cannot authorize a restore")
+            }
             try exercisePrivateReplacements(in: root, defaults: defaults, suite: suite)
             try manager.createSymbolicLink(at: link, withDestinationURL: target)
             defaults.set("dark", forKey: DefaultsKey.appearance)
+            defaults.set(MediaImageWatermarkKind.logo.rawValue, forKey: DefaultsKey.mediaImageWatermarkKind)
             suite.expect(Backup.write(to: link, from: defaults)
                          && Backup.readSettings(at: target)?[DefaultsKey.appearance] as? String == "dark",
                          "explicit export through a writable link updates the dotfiles target")
@@ -55,6 +77,8 @@ enum SettingsFileTests {
                 defaults.removeObject(forKey: DefaultsKey.textSnippets)
                 defaults.set(5, forKey: delayKey)
                 Backup.apply(settings: exported, in: defaults)
+                suite.expect(defaults.string(forKey: DefaultsKey.mediaImageWatermarkKind) == MediaImageWatermarkKind.logo.rawValue,
+                             "restoring this Mac’s own portable backup keeps its selected logo watermark")
                 suite.expect(defaults.integer(forKey: delayKey) == 20,
                              "restoring a backup replaces the local Keep Awake power disconnect delay")
                 let restored = TextSnippetSupport.decode(defaults.data(forKey: DefaultsKey.textSnippets))

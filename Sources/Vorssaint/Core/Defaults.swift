@@ -2248,9 +2248,9 @@ enum Defaults {
         migrateSwitcherPreviewSize(in: defaults)
         migrateSwitcherPreviewExcludedApps(in: defaults)
         migrateNotchWatchAvailability(in: defaults)
+        activateBetaChannelIfRunningBeta(in: defaults)
         defaults.register(defaults: registeredDefaults)
         defaults.register(defaults: AppFeature.availabilityDefaults)
-        activateBetaChannelIfRunningBeta(in: defaults)
         installCompanionForBetaCommandBar(in: defaults)
         migrateLegacyMenuBarTemperatureMetric(in: defaults)
         migrateLegacySwitcherWindowShortcut(in: defaults)
@@ -2456,10 +2456,9 @@ enum Defaults {
             let v = version.lowercased()
             return v.contains("-beta") || v.contains("-rc") || v.contains("-alpha")
         }()
-        guard isPre else { return }
-        let markerKey = "betaChannelActivatedFor.\(version)"
-        guard !defaults.bool(forKey: markerKey) else { return }
-        defaults.set(true, forKey: markerKey)
+        // Called before registering the stable default. An existing choice,
+        // including opting out on an earlier beta, belongs to the user.
+        guard isPre, defaults.object(forKey: DefaultsKey.includeBetaUpdates) == nil else { return }
         defaults.set(true, forKey: DefaultsKey.includeBetaUpdates)
     }
 

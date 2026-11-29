@@ -620,7 +620,7 @@ def main():
           + "extension ScratchpadSaveContract {\nfinal class Service: Fixture {\n"
           + "".join(declaration("Sources/Vorssaint/Services/QuickTools/ScratchpadService.swift", prefix)
                     .replace("private func", "func", 1) for prefix in [
-                        "    func commitEdits(", "    private func flushSave(", "    private func save(",
+                        "    func prepareForSettingsRestore(", "    func commitEdits(", "    private func flushSave(", "    private func save(",
                         "    func createPad("])
           + "}\n}\n")
     write("WallpaperPicker.swift", "import AppKit\nimport Foundation\nimport UniformTypeIdentifiers\n"
@@ -1800,6 +1800,10 @@ def main():
           + "}\n"
           + declaration(update_view, "struct NotchUpdateControl:")
           + "}\n")
+    write("UpdateFeedCheck.swift", "import Foundation\nextension UpdateCheckContract {\n"
+          + declaration(update, "private struct GitHubRelease:").replace("private struct", "struct", 1)
+          + "final class Service: Fixture {\n" + declaration(update, "    func check(manual:")
+          + "}\n}\n")
     write("UpdateAdminInstall.swift", "import Foundation\n\nextension UpdateAdminInstallContract {\n"
           + "final class Service: Fixture {\n"
           + declaration(update, "    private func launchAdminInstaller(").replace("private ", "", 1)

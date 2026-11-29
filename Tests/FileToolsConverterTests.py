@@ -16,6 +16,34 @@ converter = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(converter)
 
 
+class ConversionTests(unittest.TestCase):
+    def test_single_file_publish_without_hard_links(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "settings.json"
+            source.write_text('{"key": 1}')
+            existing = root / "settings (converted).plist"
+            existing.write_bytes(b"kept")
+            with patch.object(converter.os, "link", side_effect=OSError("hard links unavailable")):
+                result = converter.convert(source, "data_plist", "best", root)
+            self.assertEqual(Path(result["output"]).name, "settings (converted 2).plist")
+            self.assertEqual(existing.read_bytes(), b"kept")
+
+    def test_archive_conversion_preserves_executable_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            script = root / "run.sh"
+            script.write_text("exit 0")
+            script.chmod(0o755)
+            source = root / "scripts.tar"
+            with converter.tarfile.open(source, "w") as archive:
+                archive.add(script, arcname=script.name)
+            zipped = Path(converter.convert(source, "archive_zip", "best", root)["output"])
+            restored = Path(converter.convert(zipped, "archive_tar", "best", root)["output"])
+            with converter.tarfile.open(restored) as archive:
+                self.assertTrue(archive.getmember(script.name).mode & 0o100)
+
+
 class AirDropRuleTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
