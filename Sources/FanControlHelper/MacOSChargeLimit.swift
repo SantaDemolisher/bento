@@ -47,14 +47,15 @@ enum MacOSChargeLimit {
         var error: Unmanaged<NSError>?
         let enabled = call(client, "isMCLCurrentlyEnabled:", as: ReadWord.self) { $0(client, $1, &error) }
         guard error == nil else { throw PowerControlFailure.telemetry }
+        guard enabled != 0 else { return nil }
         let value = Int(call(client, "getMCLLimitWithError:", as: ReadByte.self) { $0(client, $1, &error) })
         guard error == nil else { throw PowerControlFailure.telemetry }
-        guard enabled != 0 else { return nil }
         guard range.contains(value) else { throw PowerControlFailure.telemetry }
         return value
     }
 
     private static func succeeded(_ client: AnyObject, _ name: String) -> Bool {
+        guard responds(client, name) else { return false }
         var error: Unmanaged<NSError>?
         let ok = call(client, name, as: Toggle.self) { $0(client, $1, &error) }
         return ok && error == nil

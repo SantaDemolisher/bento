@@ -45,6 +45,18 @@ enum PowerControlTransactionTests {
         suite.expect(transaction.restore(read: read, write: write), "the helper releases its charging lease")
         suite.expect(attempts == [.adapterCut, .inhibitB], "adapter input is restored before charging")
 
+        suite.expect(apply([(.adapterCut, .integer(1))]), "start another discharge")
+        failedTarget = .adapterCut
+        let failedRelease: Void? = try? transaction.release(.adapterCut, read: read, write: write, persist: persist)
+        suite.expect(failedRelease == nil && transaction.entries.count == 1, "a failed sleep reconnect stays recoverable")
+        failedTarget = nil
+        try? transaction.release(.adapterCut, read: read, write: write, persist: persist)
+        hardware[.adapterCut] = .integer(1)
+        try? transaction.release(.adapterCut, read: read, write: write, persist: persist)
+        suite.expect(transaction.entries.isEmpty && hardware[.adapterCut] == .integer(1),
+                     "ending discharge releases ownership so later holds leave a new external cut alone")
+        hardware[.adapterCut] = .integer(0)
+
         failedTarget = .adapterCut
         suite.expect(!apply([(.inhibitB, .integer(2)), (.adapterCut, .integer(1))]), "partial writes fail closed")
         let recovered = journal.flatMap { try? JSONDecoder().decode(PowerControlTransaction.self, from: $0) }

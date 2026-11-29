@@ -677,6 +677,23 @@ def main():
           + "".join(declaration(surface, prefix).replace("private func", "func", 1) for prefix in [
               "    private func replaceActiveDropdown(", "    private func teardownDropdown("])
           + "}\n")
+    power_service = "Sources/Vorssaint/Services/Power/PowerControlService.swift"
+    write("ChargeService.swift", "import Foundation\nextension ChargeServiceTests {\nfinal class Service: Fixture {\n"
+          + "".join(declaration(power_service, method).replace("@objc private func", "func", 1)
+                    .replace("private func", "func", 1) for method in [
+                        "    private func apply(_ request:", "    private func replaceHelper()", "    private func stopControl()",
+                        "    @objc private func willSleep()", "    @objc private func didWake()",
+                        "    private func normalRequest(", "    private func clearOverrides()",
+                        "    private func updateOverrideState()", "    private func syncPowerMode()",
+                        "    private func sendLowPowerMode(", "    func update(_ change:"])
+          + "}\n}\n")
+    lease = "Sources/FanControlHelper/PowerControlLease.swift"
+    write("ChargeLease.swift", "import Foundation\nimport os\nextension ChargeLeaseTests {\nfinal class Lease: Fixture {\n"
+          + "".join(declaration(lease, method).replace("private func", "func", 1)
+                    .replace("ExternalSMCController.active(in: .charging)", "conflict") for method in [
+                        "    func apply(", "    func release(", "    func watchdog()", "    func systemWillSleep()",
+                        "    func systemDidPowerOn()", "    private func reconnectForSleep(", "    private func restore()"])
+          + "}\n}\n")
     fan_control = "Sources/Vorssaint/Services/FanControl/FanControlService.swift"
     fan_panel = "Sources/Vorssaint/UI/MenuPanel"
     write("FanControlCard.swift", (ROOT / fan_panel / "FanControlCurveEditor.swift").read_text()
@@ -713,12 +730,12 @@ def main():
                         "    func returnToSystem(", "    func forgetResume(", "    private func dismissStop(",
                         "    func resumePreferenceDidChange(",
                         "    private static var resumableConfiguration:", "    private func resume(",
-                        "    private static var helperAwaitsRegistration:",
+                        "    static var helperAwaitsRegistration:",
                         "    private func rememberForResume(", "    private func stopIdleWorkIfPossible(",
                         "    @objc private func workspaceDidWake(", "    @objc private func workspaceWillSleep(",
                         "    private func beginResume(", "    private func cancelResumeRetry(",
                         "    private func resumeDidFail(", "    private func scheduleResumeRetry(",
-                        "    private func retryResume(", "    private func applyStatus(", "    private func apply(_ response:",
+                        "    private func retryResume(", "    private func applyProbeSnapshot(", "    private func applyStatus(", "    private func apply(_ response:",
                         "    private var interruptedStop:", "    private var hadActiveControl:",
                         "    private func restoreAutomatic(supersedingCurrentRequest:",
                         "    private func disconnectForRecovery(",

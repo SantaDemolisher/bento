@@ -183,6 +183,13 @@ enum FanControlHardwareContract {
         let noBatteryReading = FanControlTemperatureSample(readings: sample.readings, gpuPoweredDown: false)
         suite.expect(FanControlPolicy.curveLevels(curves: [shared, battery], sample: noBatteryReading) == nil,
                      "a missing named sensor does not fall back to a different reading")
+        let justBattery = FanControlTemperatureSample(readings: [], gpuPoweredDown: false, sensors: sample.sensors)
+        var named = battery
+        named.fanIndex = 0
+        suite.expect(FanControlPolicy.curveLevels(curves: [named], sample: justBattery, fanCount: 1)?.individual == [0: 0],
+                     "a fan following a named sensor needs no unused default SoC reading")
+        suite.expect(FanControlPolicy.curveLevels(curves: [named], sample: justBattery, fanCount: 2) == nil,
+                     "a second unassigned fan still needs its default SoC reading")
         let startedIndividually = levels.flatMap {
             try? asymmetric.startCooling(level: $0.shared, individual: $0.individual)
         }

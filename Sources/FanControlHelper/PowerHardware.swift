@@ -101,13 +101,8 @@ final class PowerHardware {
         try smc.writeBytes([byte], to: key)
     }
 
-    func values(for request: PowerControlRequest, backend: ChargeBackend,
-                ownsAdapterCut: Bool) -> [(PowerHardwareSetting, PowerHardwareValue)] {
+    func values(for request: PowerControlRequest, backend: ChargeBackend) -> [(PowerHardwareSetting, PowerHardwareValue)] {
         var settings: [(PowerHardwareSetting, PowerHardwareValue)] = []
-        // Restore adapter input first when ending a discharge.
-        if !request.discharge, ownsAdapterCut, let cut = dischargeSetting, backend != .intel {
-            settings.append((cut, .integer(0)))
-        }
         switch backend {
         case .smc:
             for key in [PowerHardwareSetting.inhibitB, .inhibitC] where keys[key] != nil {

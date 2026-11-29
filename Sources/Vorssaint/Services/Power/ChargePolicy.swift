@@ -37,6 +37,7 @@ struct PolicyInput: Sendable {
     var percent: Int
     var temperature: Double?
     var externalConnected: Bool
+    var fullyCharged = false
 
     // User configuration
     var limit: Int
@@ -65,7 +66,7 @@ struct PolicyInput: Sendable {
                 heatProtectionEnabled: Bool = false, maxTemperature: Int = 35,
                 topUpActive: Bool = false, pausedAtPercent: Int? = nil,
                 manualDischargeTarget: Int? = nil, sailingActive: Bool = false,
-                heatPaused: Bool = false, canDischarge: Bool = true) {
+                heatPaused: Bool = false, canDischarge: Bool = true, fullyCharged: Bool = false) {
         self.percent = percent
         self.temperature = temperature
         self.externalConnected = externalConnected
@@ -82,6 +83,7 @@ struct PolicyInput: Sendable {
         self.sailingActive = sailingActive
         self.heatPaused = heatPaused
         self.canDischarge = canDischarge
+        self.fullyCharged = fullyCharged
     }
 }
 
@@ -154,8 +156,9 @@ enum ChargePolicy {
         }
 
         // 3. Top-up runs to its target, then reports completion.
+        let full = input.percent >= 100 || (input.fullyCharged && input.percent >= 95)
         if input.topUpActive {
-            if input.percent < input.topUpTarget {
+            if input.percent < input.topUpTarget && !full {
                 return PolicyDecision(
                     inhibitCharging: false, discharge: false,
                     ceiling: input.topUpTarget, state: .topUp,
@@ -189,24 +192,26 @@ enum ChargePolicy {
         if input.limit >= 100 {
             return PolicyDecision(
                 inhibitCharging: false, discharge: false, ceiling: 100,
-                state: input.percent >= 100 ? .pause : .charging,
+                state: full ? .pause : .charging,
                 sailingActive: false, heatPaused: false,
                 heatProtectionEnded: heatEnded)
         }
 
         // 6. Normal limit policy.
+        let resumeAt = max(input.limit - input.sailingLevel, sailingHardFloor)
+        let canSail = input.sailingEnabled && resumeAt < input.limit
         if input.percent > input.limit {
             let shouldDrain = input.automaticDischarge && input.externalConnected && input.canDischarge
             return PolicyDecision(
                 inhibitCharging: true, discharge: shouldDrain,
                 ceiling: input.limit,
                 state: shouldDrain ? .discharging : .pause,
-                sailingActive: false, heatPaused: false,
+                sailingActive: canSail, heatPaused: false,
                 heatProtectionEnded: heatEnded)
         }
 
         if input.percent == input.limit {
-            sailing = input.sailingEnabled && input.sailingLevel > 0
+            sailing = canSail
             return PolicyDecision(
                 inhibitCharging: true, discharge: false, ceiling: input.limit,
                 state: .pause, sailingActive: sailing, heatPaused: false,
@@ -214,8 +219,7 @@ enum ChargePolicy {
         }
 
         // Below the limit: keep charging off while sailing down to the floor.
-        let resumeAt = max(input.limit - input.sailingLevel, sailingHardFloor)
-        if sailing && input.percent > resumeAt && input.percent >= sailingHardFloor {
+        if canSail && sailing && input.percent > resumeAt {
             return PolicyDecision(
                 inhibitCharging: true, discharge: false, ceiling: resumeAt,
                 state: .sailing, sailingActive: true, heatPaused: false,
@@ -233,29 +237,34 @@ enum ChargePolicy {
 enum ScheduleMath {
     static func nextFireDate(after date: Date, rule: Int, reference: Date,
                                     calendar: Calendar = .current) -> Date? {
-        var candidate = date
-        for _ in 0..<2000 {
-            let next: Date?
-            switch rule {
-            case 0: return nil                                   // once
-            case 1: next = calendar.date(byAdding: .day, value: 1, to: candidate)
-            case 2:                                              // weekdays
-                var step = calendar.date(byAdding: .day, value: 1, to: candidate)
-                while let s = step, calendar.isDateInWeekend(s) {
-                    step = calendar.date(byAdding: .day, value: 1, to: s)
-                }
-                next = step
-            case 3: next = calendar.date(byAdding: .weekOfYear, value: 1, to: candidate)
-            case 4: next = calendar.date(byAdding: .weekOfYear, value: 2, to: candidate)
-            case 5: next = calendar.date(byAdding: .month, value: 1, to: candidate)
-            case 6: next = calendar.date(byAdding: .year, value: 1, to: candidate)
-            default: return nil
-            }
-            guard let n = next else { return nil }
-            candidate = n
-            if candidate > reference { return candidate }
+        occurrences(from: date, rule: rule, through: reference, calendar: calendar).next
+    }
+
+    /// Resolve the latest due occurrence and the following one together. A task
+    /// stored several repeats ago can still have fallen due just before wake.
+    static func occurrences(from date: Date, rule: Int, through reference: Date,
+                            calendar: Calendar = .current) -> (latest: Date, next: Date?) {
+        let unit: Calendar.Component
+        let stride: Int
+        switch rule {
+        case 1, 2: (unit, stride) = (.day, 1)
+        case 3, 4: (unit, stride) = (.day, rule == 3 ? 7 : 14)
+        case 5: (unit, stride) = (.month, 1)
+        case 6: (unit, stride) = (.year, 1)
+        default: return (date, nil)
         }
-        return nil
+
+        // Advance from each occurrence, just as an awake Mac would. A short
+        // month or DST change can shift all the occurrences that follow it.
+        var cursor = date
+        var latest = date
+        while let candidate = calendar.date(byAdding: unit, value: stride, to: cursor), candidate > cursor {
+            cursor = candidate
+            if rule == 2 && calendar.isDateInWeekend(candidate) { continue }
+            if candidate > reference { return (latest, candidate) }
+            latest = candidate
+        }
+        return (latest, nil)
     }
 }
 
@@ -264,6 +273,11 @@ enum ScheduleMath {
 enum ChargeLimitRange {
     static func range(for backend: ChargeBackend?) -> ClosedRange<Int> {
         backend == .native ? 80...100 : 20...100
+    }
+
+    static func sailingBand(_ requested: Int, limit: Int, backend: ChargeBackend?) -> Int {
+        guard backend != .intel else { return 0 }
+        return max(0, min(requested, limit - range(for: backend).lowerBound))
     }
 
     static func clamp(_ limit: Int, backend: ChargeBackend?) -> Int {
@@ -277,6 +291,16 @@ enum ChargeLimitRange {
 /// once it is the usual hysteresis below; draining and resting are left
 /// alone, since they cool the battery.
 enum CalibrationHeat {
+    static func updateHold(deadline: inout Date?, remaining: inout TimeInterval?, paused: Bool, now: Date) {
+        if paused, let end = deadline {
+            remaining = max(0, end.timeIntervalSince(now))
+            deadline = nil
+        } else if !paused, let interval = remaining {
+            deadline = now.addingTimeInterval(interval)
+            remaining = nil
+        }
+    }
+
     static func paused(phase: CalibrationPhase, temperature: Double?, enabled: Bool,
                        maximum: Int, wasPaused: Bool) -> Bool {
         let heating: Set<CalibrationPhase> = [.chargingToFull, .holdingAtFull, .rechargingToFull]
@@ -304,6 +328,7 @@ enum SleepHoldRequest {
         } else {
             return nil
         }
+        request.keepAwake = false
         request.holdThroughSleep = true
         return request
     }

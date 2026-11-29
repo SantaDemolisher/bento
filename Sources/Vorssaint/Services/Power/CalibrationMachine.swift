@@ -36,6 +36,7 @@ struct CalibrationInput: Sendable {
     /// True once the current phase's timer has elapsed.
     var deadlinePassed: Bool
     var canDischarge: Bool
+    var canHoldAtLow: Bool
     /// The battery reports itself full and has stopped taking current. Raw
     /// state of charge routinely tops out at 99, so waiting for a literal 100
     /// would leave the cycle stuck at "charging to 100%" forever.
@@ -44,7 +45,7 @@ struct CalibrationInput: Sendable {
     init(phase: CalibrationPhase, percent: Int, externalConnected: Bool = true,
                 dischargeTo: Int = 10, restoreLimit: Int = 80,
                 deadlinePassed: Bool = false, canDischarge: Bool = true,
-                fullyCharged: Bool = false) {
+                fullyCharged: Bool = false, canHoldAtLow: Bool = true) {
         self.phase = phase
         self.percent = percent
         self.externalConnected = externalConnected
@@ -53,6 +54,7 @@ struct CalibrationInput: Sendable {
         self.deadlinePassed = deadlinePassed
         self.canDischarge = canDischarge
         self.fullyCharged = fullyCharged
+        self.canHoldAtLow = canHoldAtLow
     }
 
     /// What "topped up" means in practice.
@@ -110,6 +112,10 @@ enum CalibrationMachine {
 
         case .dischargingToLow:
             if input.percent <= input.dischargeTo {
+                if !input.canHoldAtLow {
+                    return CalibrationDecision(nextPhase: .rechargingToFull, inhibitCharging: false,
+                                               discharge: false, ceiling: 100)
+                }
                 return CalibrationDecision(
                     nextPhase: .waitingAtLow, inhibitCharging: true, discharge: false,
                     ceiling: input.dischargeTo, startsRestTimer: true)
@@ -119,7 +125,7 @@ enum CalibrationMachine {
                 discharge: input.canDischarge, ceiling: input.dischargeTo)
 
         case .waitingAtLow:
-            if input.deadlinePassed {
+            if !input.canHoldAtLow || input.deadlinePassed {
                 return CalibrationDecision(
                     nextPhase: .rechargingToFull, inhibitCharging: false, discharge: false,
                     ceiling: 100)

@@ -37,12 +37,28 @@ enum ChargeConflictTests {
         suite.assertTrue(CalibrationHeat.paused(phase: .rechargingToFull, temperature: nil, enabled: true,
                                                 maximum: 35, wasPaused: true), "no reading keeps a pause")
 
+        let atLow = CalibrationInput(phase: .dischargingToLow, percent: 20, dischargeTo: 20, canHoldAtLow: false)
+        suite.assertEqual(CalibrationMachine.step(atLow).nextPhase, .rechargingToFull,
+                          "the native limiter starts recharging at 20%; it cannot rest there")
+        var storedRest = atLow
+        storedRest.phase = .waitingAtLow
+        suite.assertEqual(CalibrationMachine.step(storedRest).ceiling, 100, "resume a legacy native rest")
+        let hotStart = Date(timeIntervalSince1970: 10_000)
+        var deadline: Date? = hotStart.addingTimeInterval(3000)
+        var remaining: TimeInterval?
+        CalibrationHeat.updateHold(deadline: &deadline, remaining: &remaining, paused: true, now: hotStart)
+        let cooled = hotStart.addingTimeInterval(3600)
+        CalibrationHeat.updateHold(deadline: &deadline, remaining: &remaining, paused: true, now: cooled)
+        CalibrationHeat.updateHold(deadline: &deadline, remaining: &remaining, paused: false, now: cooled)
+        suite.assertEqual(deadline, cooled.addingTimeInterval(3000), "hot time does not count toward the full hold")
+
         // Sleep: a discharge becomes a hold, a top-up keeps charging, and
         // "pause while asleep" never replaces an explicit request.
         let draining = PowerControlRequest(ceiling: 80, inhibitCharging: true, discharge: true, keepAwake: true, led: nil)
         let held = SleepHoldRequest.make(last: draining, pauseForSleep: false, pauseCeiling: 85, pauseLED: nil)
         suite.assertEqual(held?.discharge, false, "no unsupervised discharge while asleep")
         suite.assertEqual(held?.inhibitCharging, true, "the hold keeps charging off")
+        suite.assertEqual(held?.keepAwake, false, "sleep handoff releases the maintenance assertion")
         suite.assertEqual(held?.holdThroughSleep, true)
         let toppingUp = PowerControlRequest(ceiling: 100, inhibitCharging: false, discharge: false, keepAwake: false, led: nil)
         let topUpSleep = SleepHoldRequest.make(last: toppingUp, pauseForSleep: false, pauseCeiling: 60, pauseLED: nil)
@@ -71,6 +87,7 @@ enum ChargeConflictTests {
         hold.willSleep(at: t0)
         let late = hold.adjusted(draining)
         suite.assertEqual(late.discharge, false, "a late request cannot restart a discharge while asleep")
+        suite.assertFalse(late.keepAwake, "a queued discharge cannot recreate an idle-sleep assertion")
         hold.applied(late, at: t0)
         suite.assertTrue(hold.keeps(now: t0.addingTimeInterval(60)), "a late request does not end the hold")
         hold.didPowerOn()
@@ -84,9 +101,8 @@ enum ChargeConflictTests {
         suite.assertEqual(ChargingPreferences().maximumTemperature, 40)
         suite.assertEqual(prefs(#"{"limit":89,"maximumTemperature":35}"#.replacingOccurrences(of: "}", with: #","sailing":false,"sailingBand":5,"automaticDischarge":false,"heatProtection":true,"ledMode":"system","keepAwakeUntilLimit":false,"pauseWhileSleeping":false,"batteryMode":"system","adapterMode":"system","catchUp":false}"#)).maximumTemperature, 40,
                           "the untouched old default moves to 40")
-        var chosen = ChargingPreferences()
+        var chosen = ChargingPreferences.decode(nil)
         chosen.maximumTemperature = 35
-        chosen.heatDefaultUpdated = true
         let kept = (try? JSONEncoder().encode(chosen)).map { ChargingPreferences.decode($0) }
         suite.assertEqual(kept?.maximumTemperature, 35, "a 35 picked after the update is kept")
         suite.assertEqual(kept?.limit, 80, "other preferences survive the round trip")
@@ -95,6 +111,28 @@ enum ChargeConflictTests {
         // discharge: AC-W is si8, -1 unplugged and >0 with an adapter.
         suite.assertEqual(SMCValueCodec.decode([255], type: "si8 "), -1, "unplugged reads -1")
         suite.assertEqual(SMCValueCodec.decode([3], type: "si8 "), 3, "a cut adapter still reads its wattage index")
+
+        let full = ChargePolicy.decide(PolicyInput(percent: 99, limit: 100, fullyCharged: true))
+        suite.assertEqual(full.state, .pause, "the full battery no longer needs keep-awake at a 100% limit")
+        let hotTopUp = ChargePolicy.decide(PolicyInput(percent: 96, temperature: 45, limit: 100,
+                                                       heatProtectionEnabled: true, topUpActive: true, fullyCharged: true))
+        suite.assertEqual(hotTopUp.ceiling, 96, "reported full does not raise the native heat-protection ceiling")
+        let above = ChargePolicy.decide(PolicyInput(percent: 81, limit: 80, sailingEnabled: true))
+        let below = ChargePolicy.decide(PolicyInput(percent: 79, limit: 80, sailingEnabled: true,
+                                                   sailingActive: above.sailingActive))
+        suite.assertEqual(below.state, .sailing, "a sample can cross the limit between five-second ticks")
+
+        let hot = BatteryTelemetry(properties: ["VirtualTemperature": 0, "Temperature": 4200], smc: nil)
+        suite.assertEqual(hot.temperature, 42, "an invalid virtual reading must not hide a valid hot battery")
+
+        suite.assertFalse(BatteryTelemetry.adapterPresent(wattage: -1, properties: ["ExternalConnected": true]),
+                          "a stale registry flag cannot keep a physically unplugged adapter attached")
+        suite.assertTrue(BatteryTelemetry.adapterPresent(wattage: 3, properties: ["ExternalConnected": false]))
+        suite.assertEqual(ChargeLimitRange.sailingBand(10, limit: 85, backend: .native), 5)
+        suite.assertEqual(ChargeLimitRange.sailingBand(5, limit: 80, backend: .native), 0)
+        hold.willSleep(at: t0)
+        hold.released()
+        suite.assertFalse(hold.adjusted(draining).discharge, "releasing a lease does not wake the Mac")
 
         // Charging tasks the Mac slept through still run.
         suite.assertTrue(ScheduleCatchUp.isChargingTask(.topUp))

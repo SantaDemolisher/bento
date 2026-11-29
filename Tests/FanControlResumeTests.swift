@@ -34,6 +34,7 @@ enum FanControlResumeContract {
         var onInvalidate: (() -> Void)?
         weak var client: Fixture?
         var tolerance: TimeInterval = 0
+        var modes: Set<Foundation.RunLoop.Mode> = []
         private var tick: ((Invalidating) -> Void)?
         static func scheduledTimer(withTimeInterval: TimeInterval, repeats: Bool,
                                    block: @escaping (Invalidating) -> Void) -> Invalidating {
@@ -49,6 +50,12 @@ enum FanControlResumeContract {
         }
         func remoteObjectProxyWithErrorHandler(_ handler: @escaping (Error) -> Void) -> Any? {
             client.map(ExitProxy.init)
+        }
+    }
+    enum RunLoop {
+        static let main = Loop()
+        struct Loop {
+            func add(_ timer: Invalidating, forMode: Foundation.RunLoop.Mode) { timer.modes.insert(forMode) }
         }
     }
     typealias Timer = Invalidating
@@ -247,6 +254,26 @@ enum FanControlResumeContract {
         var storedResume: String? { defaults.string(forKey: DefaultsKey.fanControlResumeConfiguration) }
 
         reset()
+        service.panelDidAppear()
+        suite.expect(service.timer?.modes.contains(.common) == true, "menu tracking must not starve cooling heartbeats")
+        reset()
+        service.panelIsVisible = true
+        var otherSession = FanControlSnapshot.empty
+        otherSession.isCooling = true
+        service.statusResponse = .failure(.alreadyControlled, snapshot: otherSession)
+        service.applyStatus(.failure(.alreadyControlled, snapshot: otherSession))
+        service.poll()
+        service.poll()
+        suite.expect(service.proxy.heartbeats == 0 && service.proxy.statusReads == 1 && service.error == .alreadyControlled,
+                     "a panel observing someone else's fan session reads status without sending owner heartbeats")
+        service.panelDidDisappear()
+        suite.expect(service.connection == nil, "closing an observing panel releases its connection")
+        reset()
+        var localProbe = FanControlSnapshot.empty
+        localProbe.supportsIndividualCurves = true
+        service.applyProbeSnapshot(localProbe, error: nil)
+        suite.expect(service.snapshot.supportsIndividualCurves == nil,
+                     "an unprivileged sensor probe cannot certify a helper's per-fan protocol")
         let statusConnection = service.connection
         let timedOutStatus = service.beginRequest()
         let apply = service.beginRequest(.apply)
@@ -927,7 +954,7 @@ enum FanControlResumeContract {
                 window.contentView = host
             }
             host.layoutSubtreeIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            Foundation.RunLoop.main.run(until: Date().addingTimeInterval(0.05))
             return host
         }
         func button(labeled label: String, in node: AnyObject) -> AnyObject? {
@@ -975,7 +1002,7 @@ enum FanControlResumeContract {
                 }
                 suite.expect(apply.isAccessibilityEnabled?() == enabled, "\(label) reports the wrong availability \(context)")
                 _ = apply.accessibilityPerformPress?()
-                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                Foundation.RunLoop.main.run(until: Date().addingTimeInterval(0.05))
                 suite.expect(applications == (enabled ? [configuration] : []), "\(label) dispatched \(applications) \(context)")
             }
             service.applyStatus(active)
@@ -1154,7 +1181,7 @@ enum FanControlResumeContract {
         service.statusResponse = .success(manuallyControlled)
         let previousWrites = service.proxy.writes
         let pressed = button(labeled: strings.applyManual, in: renderCard())?.accessibilityPerformPress?() ?? false
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        Foundation.RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         suite.expect(pressed && service.proxy.writes == previousWrites + [manual] && service.interruptedStop == nil
                         && defaults.string(forKey: DefaultsKey.fanControlResumeConfiguration) == nil,
                      "an explicit manual Apply starts a fresh session without granting consent before a verified release")
@@ -1373,7 +1400,7 @@ enum FanControlResumeContract {
 
     private static func deliverRegistrationCallbacks() {
         // SMAppService's completion returns to the service through the main queue.
-        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        Foundation.RunLoop.main.run(until: Date().addingTimeInterval(0.01))
     }
 
     private static func checkSwapWithOwner(_ suite: TestSuite, legacy: Bool) {

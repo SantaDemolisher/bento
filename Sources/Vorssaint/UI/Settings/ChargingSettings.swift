@@ -28,7 +28,7 @@ struct ChargingSettings: View {
             ChargeHelperSetup(access: service.access, authorize: service.authorize)
         }
         .sheet(item: $editingTask) { task in
-            ChargeScheduleEditor(task: task, save: service.upsert)
+            ChargeScheduleEditor(task: task, backend: service.capabilities.backend, save: service.upsert)
         }
     }
 }
@@ -77,10 +77,18 @@ struct ChargingPolicySettings: View {
                 }
                 Toggle("Discharge to the limit when connected above it", isOn: $preferences.automaticDischarge)
                     .disabled(!status.canDischarge)
+                let limit = ChargeLimitRange.clamp(preferences.limit, backend: status.backend)
+                let band = ChargeLimitRange.sailingBand(30, limit: limit, backend: status.backend)
                 Toggle("Sailing mode", isOn: $preferences.sailing)
-                    .disabled(status.backend == .intel)
-                if preferences.sailing {
-                    limitControl(label: "Resume after dropping by", value: $preferences.sailingBand, range: 1...30, unit: "%")
+                    .disabled(band == 0 || limit == 100)
+                if preferences.sailing, band > 0, limit < 100 {
+                    if band == 1 {
+                        Text("Resume after dropping by 1%").font(.callout)
+                    } else {
+                        limitControl(label: "Resume after dropping by",
+                                     value: Binding(get: { min(band, preferences.sailingBand) }, set: { preferences.sailingBand = $0 }),
+                                     range: 1...band, unit: "%")
+                    }
                 }
                 Toggle("Pause charging when the battery gets hot", isOn: $preferences.heatProtection)
                 if preferences.heatProtection {
@@ -242,6 +250,7 @@ struct ChargeScheduleSettings: View {
 
 struct ChargeScheduleEditor: View {
     @State var task: ScheduledTask
+    var backend: ChargeBackend?
     let save: (ScheduledTask) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -263,7 +272,9 @@ struct ChargeScheduleEditor: View {
                 if task.action == .setChargeLimit {
                     GridRow {
                         Text("Limit")
-                        Stepper("\(task.limitValue)%", value: $task.limitValue, in: 20...100)
+                        let limit = Binding(get: { ChargeLimitRange.clamp(task.limitValue, backend: backend) },
+                                            set: { task.limitValue = $0 })
+                        Stepper("\(limit.wrappedValue)%", value: limit, in: ChargeLimitRange.range(for: backend))
                     }
                 }
                 GridRow {
@@ -284,6 +295,9 @@ struct ChargeScheduleEditor: View {
                 Button("Save") {
                     var edited = task
                     edited.name = edited.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if edited.action == .setChargeLimit {
+                        edited.limitValue = ChargeLimitRange.clamp(edited.limitValue, backend: backend)
+                    }
                     save(edited)
                     dismiss()
                 }

@@ -55,6 +55,7 @@ struct ChargeControlStatus {
     var hasOverride = false
     var calibration: PowerControlService.Calibration?
     var lowPowerMode = false
+    var lowPowerModeFailed = false
 
     init() {}
 
@@ -73,6 +74,7 @@ struct ChargeControlStatus {
         hasOverride = service.hasOverride
         calibration = service.calibration
         lowPowerMode = service.lowPowerMode
+        lowPowerModeFailed = service.lowPowerModeFailed
     }
 
     var canSetLowPowerMode: Bool { access == .ready && verifiedHelper }
@@ -97,7 +99,13 @@ struct ChargeControlStatus {
         if !verifiedHelper { return "Connecting to the Bento helper…" }
         if !enabled { return "macOS is managing charging." }
         if !adapter { return "Connect a power adapter to apply your limit." }
-        if let calibration { return calibration.phase.label }
+        if state == .heatProtect {
+            if backend == .native, let percent, percent < 80 {
+                return "Heat protection set the macOS limit to 80%. Charging can continue below it."
+            }
+            return state.label
+        }
+        if let calibration, state == .calibration { return calibration.phase.label }
         return state == .exit ? "Waiting for the charge controller" : state.label
     }
 }
@@ -163,6 +171,9 @@ struct ChargeControlCard: View {
             }
             .disabled(!status.canSetLowPowerMode)
             .help("Change the mode for the current power source")
+            if status.lowPowerModeFailed {
+                Text("Bento couldn’t change Low Power Mode.").font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -219,7 +230,8 @@ struct ChargeControlCard: View {
         Button { run(kind) } label: {
             Label(title, systemImage: icon)
         }
-        .disabled(!status.canAct)
+        .disabled(!status.canAct || (kind == .pauseCharging
+            && !ChargeLimitRange.range(for: status.backend).contains(status.percent ?? -1)))
     }
 }
 

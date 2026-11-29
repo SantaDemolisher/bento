@@ -92,6 +92,7 @@ private final class FanControlController {
     private var unregisterSession: UUID?
     private var isCooling = false
     private var isRecovering = false
+    private var needsMarkerRemovalOnly = false
     private var endsAt: Date?
     private var endsAtUptime: TimeInterval?
     private var lastHeartbeatUptime = ProcessInfo.processInfo.systemUptime
@@ -136,9 +137,12 @@ private final class FanControlController {
         }
     }
 
-    func status(reply: @escaping (Data) -> Void) {
+    func status(reply: @escaping (Data) -> Void, session: UUID? = nil) {
         queue.async {
             var response = self.statusResponse()
+            if let session, self.isCooling, self.owner != session {
+                response = .failure(.alreadyControlled, snapshot: response.snapshot)
+            }
             response.supportsUnregisterPreparation = true
             reply(FanControlIPC.encode(response))
         }
@@ -388,18 +392,21 @@ private final class FanControlController {
             return FanControlLevels(shared: configuration.manualLevel)
         case .curve:
             let sample = hardware.readTemperatures(sensorKeys: Set(configuration.curves.compactMap(\.sensorKey)))
-            return FanControlPolicy.curveLevels(curves: configuration.curves, sample: sample, previous: previous)
+            let count = configuration.curves.contains { $0.fanIndex != nil } ? try? hardware.fanCount() : nil
+            return FanControlPolicy.curveLevels(curves: configuration.curves, sample: sample,
+                                               previous: previous, fanCount: count)
         }
     }
 
     private func finishFailedStart(mayHaveChangedHardware: Bool) {
-        if mayHaveChangedHardware, hardware?.restoreAutomatic() != true {
+        let released = !mayHaveChangedHardware || hardware?.restoreAutomatic() == true
+        if !released || !ownership.removeMarker() {
+            needsMarkerRemovalOnly = released
             lastStopReason = .recovery
             isRecovering = true
             startWatchdog()
             return
         }
-        _ = ownership.removeMarker()
         ownership.release()
         hardware = nil
         isRecovering = false
@@ -418,9 +425,12 @@ private final class FanControlController {
         // Retrying the restore must preserve the reason the session ended.
         if !isRecovering { lastStopReason = reason }
         if hardware == nil { hardware = FanControlHardware() }
-        let yielded = externalFanControllerActive()
-        let released = yielded ? hardware?.handoffToExternalController() : hardware?.restoreAutomatic()
-        let restored = released == true && ownership.removeMarker()
+        let released = needsMarkerRemovalOnly || (externalFanControllerActive()
+            ? hardware?.handoffToExternalController() : hardware?.restoreAutomatic()) == true
+        let restored = released && ownership.removeMarker()
+        // Another controller can take the fans once handoff succeeds.
+        // Retrying an unlink must never repeat that hardware handoff.
+        needsMarkerRemovalOnly = released && !restored
         isRecovering = !restored
         isCooling = false
         owner = nil
@@ -645,7 +655,7 @@ private final class FanControlSession: NSObject, FanControlXPCProtocol {
     }
 
     func status(withReply reply: @escaping (Data) -> Void) {
-        controller.status(reply: reply)
+        controller.status(reply: reply, session: id)
     }
 
     func startMaximumCooling(withReply reply: @escaping (Data) -> Void) {
