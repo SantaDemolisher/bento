@@ -63,7 +63,7 @@ enum UpdateInstallerSupport {
         }
         while kill -0 "$PID" 2>/dev/null; do sleep 0.3; done
         note fail-dmg-verify
-        DMG_VERIFY_REQ='anchor apple generic and certificate leaf[subject.OU] = "3D485NHW29"'
+        DMG_VERIFY_REQ='anchor apple generic and certificate leaf[subject.OU] = "\(AppInfo.updateSigningTeam)"'
         if ! /usr/bin/codesign -v --strict -R="$DMG_VERIFY_REQ" "$DMG" 2>/dev/null; then
             /bin/rm -f "$DMG"
             finalize
@@ -111,16 +111,13 @@ enum UpdateInstallerSupport {
                 note fail-version
                 BUNDLE_VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$STAGE/Contents/Info.plist" 2>/dev/null)"
                 if [ "$BUNDLE_VERSION" = "$EXPECTED_VERSION" ]; then
-                    # When the user disabled Gatekeeper, spctl cannot assess anything
-                    # and rejects even a healthy bundle; the codesign identity check
-                    # below stays as the gate in that case.
-                    GATEKEEPER_OK=0
-                    if /usr/sbin/spctl --status 2>/dev/null | /usr/bin/grep -q disabled; then
-                        GATEKEEPER_OK=1
-                    elif /usr/sbin/spctl -a -t exec "$STAGE" >/dev/null 2>&1; then
-                        GATEKEEPER_OK=1
-                    fi
-                    VERIFY_REQ='identifier "com.sachinmitra.bento" and anchor apple generic and certificate leaf[subject.OU] = "3D485NHW29"'
+                    # Bento: releases carry an Apple Development signature, which
+                    # Gatekeeper's spctl assessment never accepts (it only passes
+                    # notarized Developer ID apps). The gate is the codesign check
+                    # below: the bundle must be Bento, signed through Apple by the
+                    # one team that publishes it.
+                    GATEKEEPER_OK=1
+                    VERIFY_REQ='identifier "com.sachinmitra.bento" and anchor apple generic and certificate leaf[subject.OU] = "\(AppInfo.updateSigningTeam)"'
                     note fail-verify
                     if /usr/bin/codesign -v --deep --strict -R="$VERIFY_REQ" "$STAGE" 2>/dev/null \
                         && [ "$GATEKEEPER_OK" = 1 ]; then

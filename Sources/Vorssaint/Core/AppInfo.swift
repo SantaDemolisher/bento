@@ -7,11 +7,17 @@ import Foundation
 enum AppInfo {
     static let name = "Bento"
     static let copyright = "Bento · based on Vorssaint (GPL-3.0-or-later)"
-    /// Bento is a personal fork with no release feed: never fetch or install
-    /// upstream Vorssaint releases over it.
+    /// Vorssaint's release tours, What's New, media and donation invitations
+    /// stay off: they describe upstream releases, not Bento's.
     static let hasUpdateFeed = false
+    /// Bento: Bento checks and installs its own releases, published on
+    /// GitHub by `Tools/release.sh`. Never upstream Vorssaint's.
+    static let checksForUpdates = true
+    static let updateRepository = "SantaDemolisher/bento"
+    /// The Apple team whose signature an update must carry to be installed.
+    static let updateSigningTeam = "QGS5WC3XA6"
     static let websiteURL = URL(string: "https://vorssaint.com")!
-    static let repositoryURL = URL(string: "https://github.com/vorssaint/vorssaint-utils")!
+    static let repositoryURL = URL(string: "https://github.com/SantaDemolisher/bento")!
     static let coffeeURL = URL(string: "https://buymeacoffee.com/vorssaint")!
     static let discordURL = URL(string: "https://discord.gg/M6BwWH4BJp")!
     static let socialURL = URL(string: "https://x.com/vorssaint")!

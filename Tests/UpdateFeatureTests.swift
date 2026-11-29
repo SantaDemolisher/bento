@@ -972,8 +972,8 @@ enum UpdateFeatureTests {
             suite.expect(installerScript.contains(step),
                    "installer script reports the \(step) step")
         }
-        suite.expect(installerScript.contains("spctl --status"),
-               "installer script skips Gatekeeper assessment when the user disabled it")
+        suite.expect(installerScript.contains("certificate leaf[subject.OU] = \"\(AppInfo.updateSigningTeam)\""),
+               "installer script only installs bundles signed by Bento's publishing team")
         let dmgVerification = installerScript.range(of: "DMG_VERIFY_REQ")
         let dmgMount = installerScript.range(of: "/usr/bin/hdiutil attach")
         suite.expect(dmgVerification != nil && dmgMount != nil

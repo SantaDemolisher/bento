@@ -770,7 +770,7 @@ struct AboutSettings: View {
                     Button("Show Again…") { appDelegate()?.showOnboarding() }
                 }
             }
-            if AppInfo.hasUpdateFeed {
+            if AppInfo.checksForUpdates {
                 UpdatesView()
             }
         }

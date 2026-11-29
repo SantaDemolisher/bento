@@ -29,6 +29,16 @@ must be better than Raycast itself.
   demanding designer would. When the screen is unlocked, `screencapture -l <id>` with
   ids from `swift Tools/WindowIDs.swift "Bento (Dev <ws>)"` also works.
 
+## Shipping updates
+
+- The public repo is github.com/SantaDemolisher/bento (`origin`, branch `main`).
+  Installed copies check its GitHub Releases and install updates signed by team
+  QGS5WC3XA6. To ship: commit on `main`, then `Tools/release.sh` (patch bump; or
+  `minor`, `major`, an exact version, plus optional notes). It tests, builds,
+  signs a DMG, tags, pushes and publishes the release.
+- Never publish personal data: no emails, keys, IP addresses or account names in
+  code, docs or commit metadata (commits use the GitHub no-reply address).
+
 ## Hard rules
 
 - Never pass `--install`, never write to /Applications, never run `sudo`, never
