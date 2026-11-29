@@ -64,12 +64,21 @@ actor RecallClient {
     private var token: String?
     private let session: URLSession
 
-    init() {
-        let config = URLSessionConfiguration.ephemeral
+    private let readToken: () async throws -> String
+
+    init(configuration config: URLSessionConfiguration = .ephemeral,
+         readToken: @escaping () async throws -> String = RecallClient.readLocalToken) {
+        self.readToken = readToken
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 35
         session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
+    }
+
+    func launcherSearch(_ term: String) async throws -> Data {
+        try await request("/search", query: [URLQueryItem(name: "q", value: term),
+                                            URLQueryItem(name: "limit", value: "30"),
+                                            URLQueryItem(name: "content_type", value: "all")])
     }
 
     func search(_ filters: SearchFilters, offset: Int) async throws -> SearchPage {
@@ -167,7 +176,7 @@ actor RecallClient {
             }
             if (200..<300).contains(status) { return data }
             if attempt == 0, [401, 403].contains(status) {
-                token = try await Self.readLocalToken()
+                token = try await readToken()
                 continue
             }
             if status == 404, path.hasPrefix("/frames/") {

@@ -18,7 +18,9 @@ enum LauncherRecall {
         var request = URLRequest(url: base.appendingPathComponent("health"))
         request.timeoutInterval = 0.5
         URLSession.shared.dataTask(with: request) { _, response, _ in
-            let ok = (response as? HTTPURLResponse).map { (200..<500).contains($0.statusCode) } ?? false
+            let ok = (response as? HTTPURLResponse).map {
+                (200..<300).contains($0.statusCode) || [401, 403].contains($0.statusCode)
+            } ?? false
             DispatchQueue.main.async { isLikelyAvailable = ok }
         }.resume()
     }
@@ -46,17 +48,10 @@ enum LauncherRecall {
     }
 
     static func search(_ query: String, completion: @escaping ([Hit]?) -> Void) {
-        var components = URLComponents(url: base.appendingPathComponent("search"), resolvingAgainstBaseURL: false)
-        components?.queryItems = [URLQueryItem(name: "q", value: query),
-                                  URLQueryItem(name: "limit", value: "30"),
-                                  URLQueryItem(name: "content_type", value: "all")]
-        guard let url = components?.url else { return completion(nil) }
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 6
-        URLSession.shared.dataTask(with: request) { data, response, _ in
-            guard let data, (response as? HTTPURLResponse)?.statusCode == 200 else { return completion(nil) }
-            completion(parse(data))
-        }.resume()
+        Task {
+            let data = try? await RecallClient.shared.launcherSearch(query)
+            completion(data.map(parse))
+        }
     }
 
     static func openSearch(_ query: String) {

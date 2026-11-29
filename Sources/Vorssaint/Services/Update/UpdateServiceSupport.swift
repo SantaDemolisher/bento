@@ -23,7 +23,7 @@ enum UpdateServiceSupport {
         case string(String)
 
         init(_ raw: String) {
-            if let num = Int(raw) {
+            if raw.allSatisfy(\.isNumber), let num = Int(raw) {
                 self = .numeric(num)
             } else {
                 self = .string(raw)
@@ -42,7 +42,7 @@ enum UpdateServiceSupport {
             case let (.numeric(l), .numeric(r)):
                 return l < r
             case let (.string(l), .string(r)):
-                return l.localizedStandardCompare(r) == .orderedAscending
+                return l.utf8.lexicographicallyPrecedes(r.utf8)
             case (.numeric, .string):
                 // Numeric identifiers have lower precedence than non-numeric identifiers.
                 return true
@@ -53,6 +53,12 @@ enum UpdateServiceSupport {
     }
 
     // MARK: - Semantic Version
+
+    static func bundleVersion(forTag raw: String) -> String {
+        var tag = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if tag.first == "v" || tag.first == "V" { tag.removeFirst() }
+        return tag
+    }
 
     struct SemanticVersion: Comparable, Equatable, CustomStringConvertible {
         let major: Int
@@ -69,30 +75,24 @@ enum UpdateServiceSupport {
         }
 
         init?(raw: String) {
-            let cleaned = raw.trimmingCharacters(in: CharacterSet(charactersIn: "vV \t\r\n"))
-            guard !cleaned.isEmpty else { return nil }
-
-            // Separate build metadata if present (+build123)
-            let withoutBuild = cleaned.components(separatedBy: "+").first ?? cleaned
-
-            let parts = withoutBuild.components(separatedBy: "-")
-            let corePart = parts[0]
-            let coreNumbers = corePart.components(separatedBy: ".").compactMap { Int($0) }
-            guard !coreNumbers.isEmpty else { return nil }
-
-            self.major = coreNumbers.indices.contains(0) ? coreNumbers[0] : 0
-            self.minor = coreNumbers.indices.contains(1) ? coreNumbers[1] : 0
-            self.patch = coreNumbers.indices.contains(2) ? coreNumbers[2] : 0
-
-            if parts.count > 1 {
-                let prereleasePart = parts.dropFirst().joined(separator: "-")
-                self.prerelease = prereleasePart
-                    .components(separatedBy: ".")
-                    .filter { !$0.isEmpty }
-                    .map { PrereleaseIdentifier($0) }
-            } else {
-                self.prerelease = []
-            }
+            let tag = UpdateServiceSupport.bundleVersion(forTag: raw)
+            // Also accept historical one- and two-component versions. Every
+            // supplied field must be intact before it is used for ordering.
+            let pattern = #"^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){0,2}(-[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)?(\+[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)?$"#
+            guard tag.range(of: pattern, options: .regularExpression) != nil else { return nil }
+            let version = tag.prefix { $0 != "+" }
+            let parts = version.split(separator: "-", maxSplits: 1)
+            let core = parts[0].split(separator: ".")
+            let numbers = core.compactMap { Int($0) }
+            guard numbers.count == core.count else { return nil }
+            major = numbers[0]
+            minor = numbers.count > 1 ? numbers[1] : 0
+            patch = numbers.count > 2 ? numbers[2] : 0
+            let identifiers = parts.count > 1 ? parts[1].split(separator: ".") : []
+            guard identifiers.allSatisfy({ id in
+                !id.allSatisfy(\.isNumber) || (Int(id) != nil && (id == "0" || id.first != "0"))
+            }) else { return nil }
+            prerelease = identifiers.map { PrereleaseIdentifier(String($0)) }
         }
 
         init(major: Int, minor: Int, patch: Int, prerelease: [PrereleaseIdentifier] = []) {
@@ -148,10 +148,11 @@ enum UpdateServiceSupport {
     /// Selects the best update candidate from a list of releases based on channel preferences.
     static func selectUpdate(from candidates: [ReleaseCandidate],
                              currentVersion: String,
-                             includeBetas: Bool) -> ReleaseCandidate? {
+                             includeBetas: Bool,
+                             requireDiskImage: Bool = true) -> ReleaseCandidate? {
         let eligible = candidates.filter { candidate in
             guard !candidate.isDraft else { return false }
-            guard candidate.dmgURL != nil else { return false }
+            guard !requireDiskImage || candidate.dmgURL != nil else { return false }
 
             let parsed = SemanticVersion(raw: candidate.tagName)
             let isBeta = candidate.isPrerelease || (parsed?.isPrerelease ?? false)

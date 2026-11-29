@@ -55,8 +55,9 @@ enum BrowserRules {
     }
 
     static func destination(for url: URL, source: String?, rules: [BrowserRule],
-                            fallback: String, installed: Set<String>) -> String? {
-        rules.first { installed.contains($0.browser) && $0.matches(url, source: source) }?.browser
+                            fallback: String, installed: Set<String>, routingEnabled: Bool = true) -> String? {
+        let activeRules = routingEnabled ? rules : []
+        return activeRules.first { installed.contains($0.browser) && $0.matches(url, source: source) }?.browser
             ?? (installed.contains(fallback) ? fallback : nil)
     }
 

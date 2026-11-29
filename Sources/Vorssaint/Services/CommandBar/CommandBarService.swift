@@ -485,7 +485,7 @@ final class CommandBarService: ObservableObject {
         loadUninstallSelectionEntries(for: id)
         // Bento: launcher
         LauncherRegistry.shared.launcherWillOpen()
-        LauncherRecall.refreshAvailability()
+        if isEnabled(.screenHistory) { LauncherRecall.refreshAvailability() }
     }
 
     /// Decides where the bar shows and gives that window the keyboard,

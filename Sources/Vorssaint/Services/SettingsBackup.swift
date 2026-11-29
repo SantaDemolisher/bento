@@ -99,7 +99,7 @@ enum SettingsBackup {
     }
 
     /// Reads and validates a backup; nil when the file is not one of ours.
-    static func readSettings(at url: URL) -> [String: Any]? {
+    static func readSettings(at url: URL, replacingMissing: Bool = true) -> [String: Any]? {
         let accessing = url.startAccessingSecurityScopedResource()
         defer {
             if accessing {
@@ -122,12 +122,14 @@ enum SettingsBackup {
                                                                         options: [],
                                                                         format: nil) as? [String: Any]
         else { return nil }
-        return SettingsBackupSupport.sanitizedSettings(from: payload)
+        guard let settings = SettingsBackupSupport.sanitizedSettings(from: payload, rejectingInvalid: replacingMissing),
+              !settings.isEmpty else { return nil }
+        return settings
     }
 
     /// Applies the file's values and relaunches.
     static func applyAndRelaunch(settings: [String: Any]) {
-        ScratchpadService.shared.prepareForSettingsRestore()
+        guard ScratchpadService.shared.prepareForSettingsRestore() else { return }
         apply(settings: settings)
         FeatureRuntime.shared.relaunchApp()
     }
@@ -136,6 +138,10 @@ enum SettingsBackup {
     /// changes the keys it supplies.
     static func apply(settings: [String: Any], replacingMissing: Bool = true,
                       in defaults: Foundation.UserDefaults = UserDefaults.standard) {
+        let logoKeys = [DefaultsKey.mediaImageWatermarkKind, DefaultsKey.mediaImageWatermarkText,
+                        DefaultsKey.mediaImageProfiles]
+        let localLogos = logoKeys.reduce(into: [String: Any]()) { $0[$1] = defaults.object(forKey: $1) }
+        let settings = SettingsBackupSupport.keepingLocalMediaLogos(settings, local: localLogos)
         let localRecorderPresets = defaults.data(forKey: DefaultsKey.recorderEditorPresets)
         let localWatermark = defaults.string(forKey: DefaultsKey.screenshotWatermarkStyle)
         let localWatermarkPresets = defaults.string(forKey: DefaultsKey.screenshotWatermarkPresets)
@@ -255,7 +261,7 @@ enum SettingsBackup {
                                         running: (String) -> Bool = anotherInstanceIsRunning) -> Set<String> {
         guard let bundleID, SettingsBackupSupport.appliesConfigFile(arguments: arguments),
               FileManager.default.fileExists(atPath: url.path), !running(bundleID),
-              let imported = readSettings(at: url) else { return [] }
+              let imported = readSettings(at: url, replacingMissing: false) else { return [] }
         let settings = SettingsBackupSupport.configOverrides(from: imported)
         guard !settings.isEmpty else { return [] }
         let availability = AppFeature.availabilityDefaults
@@ -280,9 +286,8 @@ enum SettingsBackup {
             changed[DefaultsKey.appVolumesArePositions] = settings[DefaultsKey.appVolumesArePositions]
         }
         if !changed.isEmpty {
-            let incoming = SettingsBackupSupport.keepingLocalMediaLogos(changed, local: local)
-            apply(settings: incoming, replacingMissing: false, in: defaults)
-            if incoming[DefaultsKey.appVolumes] != nil {
+            apply(settings: changed, replacingMissing: false, in: defaults)
+            if changed[DefaultsKey.appVolumes] != nil {
                 Defaults.migrateAppVolumesToPositions(in: defaults)
             }
         }

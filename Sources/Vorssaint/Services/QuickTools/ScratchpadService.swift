@@ -259,14 +259,12 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
         if hasLoaded { flushSave() } else { loadApplyingRetention() }
     }
 
-    /// Import intentionally replaces settings. Drop the in-memory document so
-    /// the termination flush cannot overwrite the restored backup on the way out.
-    func prepareForSettingsRestore() {
-        pendingSave?.cancel()
-        pendingSave = nil
-        hasLoaded = false
-        document = nil
-        store = ScratchpadStore(directoryURL: PrivateFileStore.containerURL, defaults: .standard)
+    /// Notes live outside settings backups. Save any pending edit before the
+    /// import relaunches the app, keeping the document open if the write fails.
+    func prepareForSettingsRestore() -> Bool {
+        guard hasLoaded else { return true }
+        commitEdits()
+        return !saveFailed
     }
 
     // MARK: - Actions

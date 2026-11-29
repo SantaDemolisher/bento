@@ -157,7 +157,11 @@ final class BrowserRoutingService: ObservableObject {
     private func showPicker(_ urls: [URL], browsers: [Browser], source: String?) {
         guard let url = urls.first, !browsers.isEmpty else { open(urls, using: nil); return }
         let preferred = destination(for: url, source: source, browsers: browsers, enabled: true)?.id
-        request = Request(urls: urls, browsers: browsers, preferred: preferred)
+        // Launch Services may deliver a second selection as a separate event
+        // while the picker is open. Keep both selections for the Open button.
+        let pending = request
+        request = Request(urls: (pending?.urls ?? []) + urls, browsers: browsers,
+                          preferred: pending?.preferred ?? preferred)
         picker.show("Open in Browser", size: CGSize(width: 468, height: 410),
                     onClose: { [weak self] in self?.request = nil }) {
             ObservedBrowserPicker(service: self)
@@ -166,10 +170,10 @@ final class BrowserRoutingService: ObservableObject {
 
     private func destination(for url: URL, source: String?, browsers: [Browser], enabled: Bool) -> Browser? {
         let defaults = UserDefaults.standard
-        let rules = enabled ? BrowserRules.decode(defaults.string(forKey: DefaultsKey.browserRoutingRules) ?? "") : []
-        let fallback = enabled ? defaults.string(forKey: DefaultsKey.browserRoutingFallback) ?? "" : ""
+        let rules = BrowserRules.decode(defaults.string(forKey: DefaultsKey.browserRoutingRules) ?? "")
+        let fallback = defaults.string(forKey: DefaultsKey.browserRoutingFallback) ?? ""
         if let id = BrowserRules.destination(for: url, source: source, rules: rules, fallback: fallback,
-                                             installed: Set(browsers.map(\.id))) {
+                                             installed: Set(browsers.map(\.id)), routingEnabled: enabled) {
             return browsers.first { $0.id == id }
         }
         if let current = NSWorkspace.shared.urlForApplication(toOpen: url),

@@ -132,6 +132,7 @@ final class ClipboardHistoryService: ObservableObject {
         } else {
             stop()
             unregisterHotkey()
+            if !AppFeature.clipboardHistory.isAvailable { hideHistoryWindow() }
         }
     }
 
@@ -1324,6 +1325,7 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     func toggleHistoryWindow() {
+        guard AppFeature.clipboardHistory.isAvailable else { return }
         if NotchSupport.routesClipboardWindow(), NotchService.shared.showClipboard(toggle: true) { return }
         if panel?.isVisible == true {
             hideHistoryWindow()
@@ -1333,6 +1335,7 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     func showHistoryWindow(preferNotch: Bool = true) {
+        guard AppFeature.clipboardHistory.isAvailable else { return }
         if preferNotch, NotchSupport.routesClipboardWindow(), NotchService.shared.showClipboard() { return }
         let panel = ensurePanel()
         rememberPasteTarget()

@@ -56,8 +56,10 @@ enum UpdateInstallerSupport {
         }
         cleanup_script() { case "$SCRIPT" in /*) /bin/rm -f "$SCRIPT";; esac; }
         relaunch() {
-            if [ -n "$ASUSER" ] && [ "$(/usr/bin/id -u)" = "0" ]; then
-                /bin/launchctl asuser "$ASUSER" /usr/bin/open "$1" && return
+            if running_as_root; then
+                [ -n "$ASUSER" ] || return 1
+                /bin/launchctl asuser "$ASUSER" /usr/bin/sudo -n -u "#$ASUSER" /usr/bin/open "$1"
+                return
             fi
             /usr/bin/open "$1"
         }
@@ -84,6 +86,7 @@ enum UpdateInstallerSupport {
         fi
         SRC="$(/usr/bin/find "$MNT" -maxdepth 1 -name '*.app' -print -quit)"
         LAUNCH="$APP"
+        INSTALLED=0
         if [ -z "$SRC" ]; then
             note fail-no-app-in-dmg
         else
@@ -93,6 +96,12 @@ enum UpdateInstallerSupport {
             DIR="$(/usr/bin/dirname "$APP")"
             NAME="$(/usr/bin/basename "$SRC")"
             DEST="$DIR/$NAME"
+            # A renamed copy can sit beside a separate Bento.app, or differ
+            # only in case on APFS. Update the running copy in either case.
+            if [ "$DEST" != "$APP" ] && { [ -e "$DEST" ] || [ -L "$DEST" ]; }; then
+                DEST="$APP"
+                NAME="$(/usr/bin/basename "$APP")"
+            fi
             # Stage the full copy FIRST; the old app is only removed after the
             # copy completed, so a failure mid-copy never leaves the user with no
             # app at all. The staging name is hidden: Spotlight recognizes the
@@ -133,16 +142,13 @@ enum UpdateInstallerSupport {
                         if { [ ! -d "$DEST" ] || /bin/mv "$DEST" "$BACKUP"; } \
                             && /bin/mv "$STAGE" "$DEST"; then
                             LAUNCH="$DEST"
+                            INSTALLED=1
                             note ok
                             # Installed as root: hand the bundle to the user, or
                             # the next user-path update cannot replace it.
                             if [ "$(/usr/bin/id -u)" = "0" ] && [ -n "$ASUSER" ]; then
                                 /usr/sbin/chown -R "$ASUSER" "$DEST" 2>/dev/null
                             fi
-                            /bin/rm -rf "$BACKUP"
-                            # If the bundle was renamed, remove the old-named one.
-                            # This happens only after the new bundle is in place.
-                            [ "$DEST" != "$APP" ] && /bin/rm -rf "$APP"
                         else
                             [ -d "$BACKUP" ] && [ ! -d "$DEST" ] && /bin/mv "$BACKUP" "$DEST"
                         fi
@@ -157,7 +163,26 @@ enum UpdateInstallerSupport {
         /bin/rmdir "$MNT" 2>/dev/null
         /bin/rm -f "$DMG"
         finalize
-        relaunch "$LAUNCH"
+        if relaunch "$LAUNCH"; then
+            if [ "$INSTALLED" = 1 ]; then
+                /bin/rm -rf "$BACKUP"
+                [ "$DEST" != "$APP" ] && /bin/rm -rf "$APP"
+            fi
+        elif [ "$INSTALLED" = 1 ]; then
+            note fail-relaunch
+            if [ "$DEST" != "$APP" ]; then
+                # The old-named app is still in place.
+                /bin/rm -rf "$DEST"
+            elif [ -d "$BACKUP" ] && /bin/mv "$DEST" "$STAGE"; then
+                if /bin/mv "$BACKUP" "$DEST"; then
+                    /bin/rm -rf "$STAGE"
+                else
+                    /bin/mv "$STAGE" "$DEST"
+                fi
+            fi
+            finalize
+            relaunch "$APP"
+        fi
         cleanup_script
         """
     }

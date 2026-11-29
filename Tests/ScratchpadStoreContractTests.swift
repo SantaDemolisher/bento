@@ -432,5 +432,11 @@ enum ScratchpadSaveContract {
         suite.expect(!service.saveFailed && service.applied == 1, "a successful write clears the warning")
         service.commitEdits()
         suite.expect(HUD.messages.count == 1, "a successful write on close shows no HUD")
+        let restoring = Service()
+        suite.expect(!restoring.prepareForSettingsRestore() && restoring.document != nil && restoring.store.writes == 1,
+                     "a settings import waits when the last scratchpad edit could not be saved")
+        restoring.store.succeeds = true
+        suite.expect(restoring.prepareForSettingsRestore() && restoring.store.writes == 2,
+                     "retrying the import saves the still-open notes before relaunch")
     }
 }

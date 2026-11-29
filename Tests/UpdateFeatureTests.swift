@@ -966,6 +966,8 @@ enum UpdateFeatureTests {
         suite.expect(!UpdateInstallerSupport.runsFromImmutableLocation(appPath: "/Volumes/ExternalSSD/Bento.app",
                                                                  volumeIsReadOnly: { _ in false }),
                "apps on a writable external volume stay updatable in place")
+        UpdateCheckContract.run(suite)
+        UpdateInstallerRollbackTests.run(suite)
         let installerScript = UpdateInstallerSupport.installerScript()
         for step in ["fail-dmg-verify", "fail-tempdir", "fail-mount", "fail-no-app-in-dmg",
                      "fail-copy", "fail-version", "fail-verify", "fail-swap", "note ok"] {
@@ -1113,6 +1115,14 @@ enum UpdateFeatureTests {
         suite.expect(vBuild?.major == 3 && vBuild?.minor == 3 && vBuild?.patch == 4 && vBuild!.isPrerelease,
                "parses version with build metadata")
 
+        for malformed in ["v9.typo.1", "9..1", "9.0.0-", "9.0.0-beta..2", "9.0.0.1", "9.0.0v"] {
+            suite.expect(UpdateServiceSupport.SemanticVersion(raw: malformed) == nil,
+                         "a malformed release tag cannot become an install offer: \(malformed)")
+        }
+        suite.expect(UpdateServiceSupport.isNewer("1.0.0-beta2", than: "1.0.0-beta10"),
+                     "alphanumeric prerelease identifiers use SemVer ASCII ordering")
+        suite.expect(UpdateServiceSupport.isNewer("1.0.0--1", than: "1.0.0-0"),
+                     "a hyphen in a prerelease identifier makes it alphanumeric")
         // SemVer 2.0.0 ordering rules
         suite.expect(UpdateServiceSupport.isNewer("3.3.4", than: "3.3.3"),
                "newer major/minor/patch stable is newer")
@@ -1157,6 +1167,12 @@ enum UpdateFeatureTests {
             UpdateServiceSupport.ReleaseCandidate(tagName: "v3.3.5-beta.1", isPrerelease: true, isDraft: true, dmgURL: dummyBetaDMG, dmgExpectedBytes: 1000, body: "Draft notes")
         ]
 
+        let missingDMG = UpdateServiceSupport.ReleaseCandidate(tagName: "v3.4.1", isPrerelease: false, isDraft: false,
+                                                               dmgURL: nil, dmgExpectedBytes: nil, body: nil)
+        suite.expect(UpdateServiceSupport.selectUpdate(from: [missingDMG], currentVersion: "3.4.0", includeBetas: false) == nil
+                     && UpdateServiceSupport.selectUpdate(from: [missingDMG], currentVersion: "3.4.0", includeBetas: false,
+                                                          requireDiskImage: false)?.tagName == "v3.4.1",
+                     "a newer release without a DMG is distinguishable from an up-to-date installation")
         let selectedStable = UpdateServiceSupport.selectUpdate(from: candidateList, currentVersion: "3.3.2", includeBetas: false)
         suite.expect(selectedStable?.tagName == "v3.3.3", "stable channel only picks stable releases")
 
@@ -1187,6 +1203,10 @@ enum UpdateFeatureTests {
         Defaults.activateBetaChannelIfRunningBeta(in: testDefaults, version: "3.3.3-beta.1")
         suite.expect(testDefaults.bool(forKey: DefaultsKey.includeBetaUpdates) == false,
                "manual opt-out on a beta build is preserved across launches")
+
+        Defaults.activateBetaChannelIfRunningBeta(in: testDefaults, version: "3.3.3-beta.2")
+        suite.expect(!testDefaults.bool(forKey: DefaultsKey.includeBetaUpdates),
+                     "a beta opt-out survives a different installed beta")
 
         // Stable version does not activate beta channel
         let stableDefaults = UserDefaults(suiteName: "com.sachinmitra.bento.tests.stableActivation")!
