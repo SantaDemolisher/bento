@@ -20,6 +20,10 @@ struct LiveSystemShortcut: Equatable {
         self.requiresFunctionKey = requiresFunctionKey
     }
 
+    func matches(_ combination: GlobalShortcut) -> Bool {
+        shortcut == combination && (!requiresFunctionKey || combination.syntheticEventFlags.contains(.maskSecondaryFn))
+    }
+
     init(id: Int32, keyCode: Int64, flags: CGEventFlags, enabled: Bool) {
         self.init(id: id, shortcut: GlobalShortcut(keyCode: keyCode,
                                                    modifiers: GlobalShortcutModifiers(cgFlags: flags)),

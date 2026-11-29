@@ -32,19 +32,23 @@ enum SystemShortcutTakeoverSupport {
     /// nothing left to restore it.
     static func apply(_ transition: SystemShortcutTransition, owned: Set<Int32>,
                       setEnabled: (Int32, Bool) -> Bool,
-                      persist: (Set<Int32>) -> Void) -> Set<Int32> {
+                      persist: (Set<Int32>) -> Bool) -> Set<Int32> {
         var next = owned
         for id in transition.suppress {
             let newlyOwned = next.insert(id).inserted
-            if newlyOwned { persist(next) }
+            if newlyOwned, !persist(next) {
+                next.remove(id)
+                _ = persist(next)
+                continue
+            }
             if !setEnabled(id, false), newlyOwned {
                 next.remove(id)
-                persist(next)
+                _ = persist(next)
             }
         }
         for id in transition.restore where setEnabled(id, true) {
             next.remove(id)
-            persist(next)
+            _ = persist(next)
         }
         return next
     }
@@ -52,7 +56,7 @@ enum SystemShortcutTakeoverSupport {
     /// Live ids whose combination equals `shortcut` exactly. `enabled` is
     /// ignored on purpose: `apply` decides what to touch from the live state.
     static func ids(matching shortcut: GlobalShortcut, in entries: [LiveSystemShortcut]) -> Set<Int32> {
-        Set(entries.filter { $0.shortcut == shortcut }.map(\.id))
+        Set(entries.filter { $0.matches(shortcut) }.map(\.id))
     }
 
     /// What every source wants, together.

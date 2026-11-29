@@ -157,17 +157,22 @@ final class LauncherCalendarProvider: LauncherProvider {
 
     func launcherWillOpen() {
         guard Self.hasAccess else {
+            lastRead = nil
             searchableEntries = []
             return
         }
         if let lastRead, Date().timeIntervalSince(lastRead) < 60 { return }
-        lastRead = Date()
+        let started = Date()
+        lastRead = started
         DispatchQueue.global(qos: .utility).async { [weak self] in
             guard let self else { return }
             let events = LauncherSchedule.events(store: self.store, days: 7)
             let rows = events.map(LauncherSchedule.row(for:))
             DispatchQueue.main.async {
-                self.searchableEntries = rows
+                guard self.lastRead == started else { return }
+                let authorized = Self.hasAccess
+                if !authorized { self.lastRead = nil }
+                self.searchableEntries = authorized ? rows : []
                 LauncherRegistry.shared.providerDidChange()
             }
         }
@@ -250,10 +255,9 @@ enum LauncherSchedule {
             LauncherNavigator.shared.push(.detail(text.mySchedule, icon: .symbol("calendar"), model: model))
             return
         }
-        let model = LauncherListModel(primaryActionTitle: text.primaryOpen) { _, done in
-            let store = EKEventStore()
-            let rows = events(store: store, days: 2).map(row(for:))
-            done(rows)
+        let model = LauncherListModel(rows: [], primaryActionTitle: text.primaryOpen)
+        model.loadRows {
+            events(store: EKEventStore(), days: 2).map(row(for:))
         }
         model.emptyMessage = text.myScheduleEmpty
         LauncherNavigator.shared.push(.list(text.mySchedule, icon: .symbol("calendar.day.timeline.left"),
@@ -267,8 +271,8 @@ enum LauncherMeetingLinks {
                         "whereby.com", "webex.com", "around.co", "meet.jit.si", "facetime.apple.com"]
 
     static func isMeeting(_ url: String) -> Bool {
-        let lower = url.lowercased()
-        return hosts.contains { lower.contains($0) }
+        guard let host = URL(string: url)?.host?.lowercased() else { return false }
+        return hosts.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
     static func first(in text: String) -> URL? {

@@ -278,12 +278,18 @@ struct CommandBarView: View {
                     .padding(.vertical, 3)
                     .background(Capsule().fill(Color.accentColor.opacity(0.14)))
             }
-            TextField(fieldPlaceholder, text: $service.query)
-                .textFieldStyle(.plain)
-                .font(.system(size: 16))
-                .focused($searchFocused)
-                .disableAutocorrection(true)
-                .accessibilityLabel(text.pageTitle)
+            Group {
+                if case .page = service.mode, case .form(let model)? = navigator.top?.content {
+                    LauncherFormField(model: model, query: $service.query, focused: $searchFocused)
+                } else {
+                    TextField(fieldPlaceholder, text: $service.query)
+                        .focused($searchFocused)
+                }
+            }
+            .textFieldStyle(.plain)
+            .font(.system(size: 16))
+            .disableAutocorrection(true)
+            .accessibilityLabel(text.pageTitle)
             if service.isCompactHome { compactHints }
             if !service.query.isEmpty {
                 Button {

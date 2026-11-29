@@ -7,6 +7,7 @@ import Foundation
 /// metadata, AI wire formats, browser data and latency bookkeeping.
 enum LauncherTests {
     static func run(_ suite: TestSuite) {
+        LauncherSessionTests.run(suite)
         fuzzy(suite)
         ranking(suite)
         rankingLatency(suite)
@@ -20,6 +21,27 @@ enum LauncherTests {
         markdown(suite)
         searchEngines(suite)
         sources(suite)
+        let extreme = CommandBarUse(count: .max, lastUsed: 0)
+        suite.expect(CommandBarUsage.recording(["app": extreme], id: "app", now: 1)["app"]?.count == 999,
+                     "recording an imported maximum usage count saturates")
+        var cache = CommandBarQueryHabits.PreparationCache()
+        let query = CommandBarQueryHabits.prepare("a", key: Data(repeating: 0, count: 32), cache: &cache) { _, _ in "key" }
+        let updated = CommandBarQueryHabits.recording(["key": ["app": extreme]], preparedQuery: query,
+                                                     resultID: "app", now: 1)
+        suite.expect(updated["key"]?["app"]?.count == 999, "an imported query habit also saturates")
+        let space = GlobalShortcut(keyCode: 49, modifiers: [.command])
+        let spotlight = LiveSystemShortcut(id: 64, shortcut: space, enabled: true)
+        let globe = LiveSystemShortcut(id: 99, shortcut: space, enabled: true, requiresFunctionKey: true)
+        suite.expect(!CommandBarRowShortcuts.isUsable(GlobalShortcut(keyCode: 12, modifiers: [.shift]))
+                     && CommandBarRowShortcuts.isUsable(GlobalShortcut(keyCode: 120, modifiers: [])),
+                     "row capture accepts exactly combinations that survive storage, including plain F2")
+        let fnTab = LiveSystemShortcut(id: SwitcherNativeSymbolicHotKey.commandTab.rawValue,
+                                       shortcut: .switcherDefault, enabled: true, requiresFunctionKey: true)
+        suite.expect(SwitcherSupport.nativeHotkeyIDs(takeOverSystemShortcuts: true, secureInputEnabled: false,
+                     appsShortcut: .switcherDefault, windowShortcut: .switcherWindowDefault, liveEntries: [fnTab]).isEmpty,
+                     "switcher takeover leaves a Globe-modified native Tab binding alone")
+        suite.expect(SystemShortcutTakeoverSupport.ids(matching: space, in: [spotlight, globe]) == [64],
+                     "taking over Command-Space leaves Globe-Command-Space alone")
     }
 
     // MARK: - Matching
@@ -32,6 +54,9 @@ enum LauncherTests {
         let vsc = LauncherFuzzy.wordStartChunks("vsc", in: words("visual studio code"))
         suite.expect(vsc == LauncherFuzzy.Chunks(isAcronym: true, isAcronymFromStart: true),
                      "vsc is the initials of Visual Studio Code: \(String(describing: vsc))")
+        suite.expect(LauncherFuzzy.isInitials("بت", of: "بارد تفاح")
+                     && LauncherFuzzy.wordStartChunks("بت", in: words("بارد تفاح"))?.isAcronymFromStart == true,
+                     "Arabic initials match whole letters across words")
         let gchr = LauncherFuzzy.wordStartChunks("gchr", in: words("google chrome"))
         suite.expect(gchr != nil && gchr?.isAcronym == false, "gchr spells g|chr across word starts")
         suite.expect(LauncherFuzzy.wordStartChunks("sysset", in: words("system settings")) != nil,
@@ -56,6 +81,10 @@ enum LauncherTests {
     }
 
     static func ranking(_ suite: TestSuite) {
+        suite.expect(ranked(["📚", "مرحبا بالعالم"], "📚") == ["📚"]
+                     && ranked(["📚", "مرحبا بالعالم"], "").isEmpty
+                     && ranked(["📚", "مرحبا بالعالم"], String(repeating: "س", count: 16_384)).isEmpty,
+                     "emoji, empty and long RTL input have well-defined results")
         suite.expect(ranked(["Calculator", "Visual Studio Code", "Voice Memos"], "vsc").first == "Visual Studio Code",
                      "vsc finds Visual Studio Code first")
         suite.expect(ranked(["Messages", "System Settings"], "ss").first == "System Settings",
@@ -157,6 +186,11 @@ enum LauncherTests {
             ("1.5k jpy to usd", Q(amount: 1500, from: "JPY", to: "USD")),
             ("1,250.50 CHF = USD", Q(amount: 1250.5, from: "CHF", to: "USD")),
             ("100usd to inr", Q(amount: 100, from: "USD", to: "INR")),
+            ("C$50 to USD", Q(amount: 50, from: "CAD", to: "USD")),
+            ("25r$ in eur", Q(amount: 25, from: "BRL", to: "EUR")),
+            ("a$20", Q(amount: 20, from: "AUD", to: nil)),
+            ("US$2", Q(amount: 2, from: "USD", to: nil)),
+            ("1e308k eur", nil),
             ("100 m to ft", nil),
             ("to eur", nil),
             ("usd", nil),
@@ -167,6 +201,8 @@ enum LauncherTests {
             suite.expect(LauncherAnswerParsing.currency(text) == expected,
                          "currency(\(text)) = \(String(describing: LauncherAnswerParsing.currency(text)))")
         }
+        suite.expect(LauncherAnswerParsing.convert(1e308, from: "EUR", to: "JPY", eurRates: ["JPY": 160]) == nil,
+                     "a conversion never returns infinity")
         let rates = ["USD": 1.25, "GBP": 0.8]
         suite.expectClose(LauncherAnswerParsing.convert(100, from: "USD", to: "EUR", eurRates: rates) ?? -1, 80,
                           "USD to EUR goes through the euro")
@@ -190,6 +226,10 @@ enum LauncherTests {
         suite.expect(LauncherAnswerParsing.placeName("tokyo", zone: TimeZone(identifier: "Asia/Tokyo")!) == "Tokyo",
                      "the city name comes from the zone")
         let utc = TimeZone(identifier: "UTC")!
+        let quarterHour = TimeZone(secondsFromGMT: 5 * 3600 + 45 * 60)!
+        suite.expect(LauncherAnswerParsing.offsetDescription(quarterHour, from: utc, at: Date()).contains("5.75")
+                     || LauncherAnswerParsing.offsetDescription(quarterHour, from: utc, at: Date()).contains("5,75"),
+                     "Nepal's offset retains its quarter hour")
         let plusNine = TimeZone(secondsFromGMT: 9 * 3600)!
         suite.expect(LauncherAnswerParsing.offsetDescription(plusNine, from: utc, at: Date()) == "9 h ahead",
                      "offsets read in hours")
@@ -310,6 +350,25 @@ enum LauncherTests {
         ])
         suite.expect(merged.count == 1 && merged[0].title == "New" && merged[0].visits == 5,
                      "one row per page across browsers, newest title, visits added")
+        let videoA = "https://www.example.com/Watch?v=AbC"
+        suite.expect(LauncherBrowserData.normalizedURL(videoA) != LauncherBrowserData.normalizedURL(videoA.lowercased())
+                     && LauncherBrowserData.normalizedURL(videoA) != LauncherBrowserData.normalizedURL(videoA + "/"),
+                     "case-sensitive paths, query values and trailing query slashes identify different pages")
+        suite.expect(LauncherBrowserData.normalizedURL("https://example.com/Folder/?id=1") == "example.com/Folder/?id=1",
+                     "a slash before the query survives normalization and keeps existing bookmark identities")
+        let originals = [videoA, videoA.lowercased(), "https://www.example.com/Unique", videoA + "/"].map {
+            LauncherWebPage(title: $0, url: $0, browser: "Chrome", bundleID: "c", visits: 1, lastVisit: 0)
+        }
+        let identities = LauncherBrowserData.identityKeys(for: LauncherBrowserData.merged(originals)) { _ in false }
+        let storedLegacy = Set(["example.com/unique", "example.com/watch?v=abc"])
+        let withLegacy = LauncherBrowserData.identityKeys(for: originals, isStored: storedLegacy.contains)
+        let beforeVariant = LauncherBrowserData.identityKeys(for: [originals[0]]) { _ in false }
+        suite.expect(beforeVariant.first == identities.first
+                     && LauncherBrowserData.identityKeys(for: [originals[0]]) { $0 == beforeVariant.first }.first == identities.first,
+                     "adding or removing a case variant preserves newly assigned exact bookmark keys")
+        suite.expect(identities.count == originals.count && Set(identities).count == originals.count
+                     && withLegacy[2] == "example.com/unique" && !withLegacy.contains("example.com/watch?v=abc"),
+                     "unique legacy bookmarks retain their pins and ambiguous keys never run another page")
         suite.expect(LauncherBrowserData.normalizedURL("HTTPS://www.Example.com/x/#y") == "example.com/x",
                      "URL normalization")
         suite.expect(LauncherBrowserData.keywords(for: "https://github.com/vorssaint/utils").contains("github"),
@@ -321,6 +380,14 @@ enum LauncherTests {
                                                  browser: chrome)
         suite.expect(tabs.count == 2 && tabs[1].title == "https://b.com" && tabs[1].index == 2,
                      "tab lines parse, an untitled tab shows its URL")
+        for browser in LauncherBrowser.all where browser.scriptableTabs {
+            let tab = LauncherTab(title: "selected", url: "https://example.com/AbC", browser: browser.name,
+                                  bundleID: browser.bundleID, window: 1, index: 2)
+            let script = LauncherBrowserData.switchScript(tab)
+            suite.expect(script.contains(AppleScriptRunner.literal(tab.url)) && script.contains("considering case")
+                         && script.contains("repeat with w in windows") && script.contains("error \"Tab closed\""),
+                         "\(browser.name) verifies the selected page and searches for moved tabs before falling back")
+        }
         let now = 1_000_000.0
         let recent = LauncherWebPage(title: "", url: "", browser: "", bundleID: "", visits: 3, lastVisit: now - 3600)
         let old = LauncherWebPage(title: "", url: "", browser: "", bundleID: "", visits: 3,

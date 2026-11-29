@@ -59,7 +59,7 @@ final class LauncherListModel: ObservableObject {
     /// What Return does on a row, said in the footer.
     var primaryActionTitle: String
     private var allRows: [CommandBarEntry]
-    private let loader: ((String, @escaping ([CommandBarEntry]) -> Void) -> Void)?
+    private let loader: ((String, @escaping ([CommandBarEntry], String?) -> Void) -> Void)?
     private var query = ""
     private var generation = 0
 
@@ -74,10 +74,22 @@ final class LauncherListModel: ObservableObject {
     /// Rows produced for the typed text by `load`, which calls back once
     /// (from any thread). Typing again supersedes a pending load.
     init(primaryActionTitle: String,
-         load: @escaping (String, @escaping ([CommandBarEntry]) -> Void) -> Void) {
+         load: @escaping (String, @escaping ([CommandBarEntry], String?) -> Void) -> Void) {
         allRows = []
         loader = load
         self.primaryActionTitle = primaryActionTitle
+    }
+
+    /// A fixed list that takes time to read. Subsequent typing filters the snapshot.
+    func loadRows(_ read: @escaping () -> [CommandBarEntry]) {
+        isLoading = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let found = read()
+            DispatchQueue.main.async {
+                self?.replaceRows(found)
+                self?.isLoading = false
+            }
+        }
     }
 
     func start() {
@@ -105,10 +117,13 @@ final class LauncherListModel: ObservableObject {
         generation &+= 1
         let current = generation
         isLoading = true
-        loader(query) { [weak self] found in
+        rows = []
+        selectedIndex = 0
+        loader(query) { [weak self] found, message in
             DispatchQueue.main.async {
                 guard let self, self.generation == current else { return }
                 self.isLoading = false
+                self.emptyMessage = message
                 self.rows = found
                 self.selectedIndex = 0
             }
@@ -226,7 +241,7 @@ final class LauncherNavigator: ObservableObject {
     @Published private(set) var stack: [LauncherPage] = []
     @Published var actionsOpen = false
     @Published var actionIndex = 0
-    private var savedQuery = ""
+    private(set) var savedQuery = ""
     private var pageQueries: [UUID: String] = [:]
 
     var top: LauncherPage? { stack.last }
@@ -266,6 +281,10 @@ final class LauncherNavigator: ObservableObject {
             service.query = previous
             return
         }
+        removeTopPage()
+    }
+
+    private func removeTopPage() {
         guard let popped = stack.popLast() else { return }
         if case .chat(let session) = popped.content { session.stop() }
         pageQueries[popped.id] = nil
@@ -282,6 +301,7 @@ final class LauncherNavigator: ObservableObject {
             if case .chat(let session) = page.content { session.stop() }
         }
         stack = []
+        savedQuery = ""
         pageQueries = [:]
         actionsOpen = false
     }
@@ -356,7 +376,8 @@ final class LauncherNavigator: ObservableObject {
         case .form(let model):
             switch model.advance() {
             case .next(let text): service.query = text
-            case .done: pop()
+            case .done:
+                if self.top === top { removeTopPage() }
             case .refused: NSSound.beep()
             }
         }

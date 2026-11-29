@@ -124,8 +124,10 @@ struct LauncherListPageView: View {
                         LazyVStack(spacing: 1) {
                             ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, entry in
                                 Button {
-                                    model.selectedIndex = index
-                                    LauncherNavigator.shared.activate()
+                                    guard let current = model.rows.firstIndex(where: { $0.id == entry.id }),
+                                          model.rows[current].title == entry.title else { return }
+                                    model.selectedIndex = current
+                                    CommandBarService.shared.runFromPage(entry)
                                 } label: {
                                     LauncherRowView(entry: entry, isSelected: index == model.selectedIndex)
                                 }
@@ -337,6 +339,24 @@ struct LauncherChatPageView: View {
 
 // MARK: - Form
 
+struct LauncherFormField: View {
+    @ObservedObject var model: LauncherFormModel
+    @Binding var query: String
+    @FocusState.Binding var focused: Bool
+
+    var body: some View {
+        Group {
+            if model.current?.isSecure == true {
+                SecureField(model.current?.placeholder ?? "", text: $query)
+            } else {
+                TextField(model.current?.placeholder ?? "", text: $query)
+            }
+        }
+        .focused($focused)
+        .onChange(of: model.index) { _, _ in focused = true }
+    }
+}
+
 struct LauncherFormPageView: View {
     @ObservedObject var model: LauncherFormModel
 
@@ -345,7 +365,7 @@ struct LauncherFormPageView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 ForEach(Array(model.fields.enumerated()), id: \.offset) { index, field in
-                    Text(index < model.index ? (model.values[index].isEmpty ? "—" : model.values[index])
+                    Text(index < model.index && !field.isSecure ? (model.values[index].isEmpty ? "—" : model.values[index])
                          : field.placeholder)
                         .font(.system(size: 11, weight: index == model.index ? .semibold : .regular))
                         .foregroundStyle(index == model.index ? Color.accentColor : Color.secondary)

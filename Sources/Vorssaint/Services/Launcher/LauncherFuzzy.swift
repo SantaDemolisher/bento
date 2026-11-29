@@ -43,7 +43,13 @@ enum LauncherFuzzy {
         guard wanted == nil else { return nil }
         let needle = Array(token.utf8)
         guard needle.count >= 2 else { return nil }
-        let limited = words.prefix(wordLimit).map { Array($0.utf8) }
+        if needle.contains(where: { $0 >= 0x80 }) {
+            return chunks(Array(token), in: words.prefix(wordLimit).map { Array($0) })
+        }
+        return chunks(needle, in: words.prefix(wordLimit).map { Array($0.utf8) })
+    }
+
+    private static func chunks<Element: Equatable>(_ needle: [Element], in limited: [[Element]]) -> Chunks? {
 
         var best: (chunks: Int, singleLetters: Bool, fromStart: Bool)?
         var path: [(word: Int, length: Int)] = []
@@ -107,6 +113,10 @@ enum LauncherFuzzy {
     static func isInitials(_ query: String, of title: String) -> Bool {
         let letters = query.utf8.filter { $0 != 0x20 }
         guard letters.count >= 2 else { return false }
+        if letters.contains(where: { $0 >= 0x80 }) {
+            let initials = title.split(separator: " ").compactMap(\.first)
+            return initials.count >= 2 && query.filter { $0 != " " }.elementsEqual(initials)
+        }
         var index = 0
         var atWordStart = true
         var words = 0

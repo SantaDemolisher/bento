@@ -226,6 +226,7 @@ final class LauncherChatSession: ObservableObject {
     /// shows this short label in its place.
     private var displayOverride: [Int: String] = [:]
     private var stream: LauncherAIStream?
+    private var generation = 0
 
     init(system: String? = nil) {
         self.system = system
@@ -241,7 +242,9 @@ final class LauncherChatSession: ObservableObject {
 
     func send(_ text: String, displayAs label: String? = nil) {
         stop()
+        let current = generation
         errorMessage = nil
+        modelName = nil
         if let label { displayOverride[messages.count] = label }
         messages.append(LauncherAIMessage(role: .user, text: text))
         messages.append(LauncherAIMessage(role: .assistant, text: ""))
@@ -250,13 +253,16 @@ final class LauncherChatSession: ObservableObject {
         let history = Array(messages.dropLast())
         stream = LauncherAIClient.shared.stream(
             system: system, messages: history,
-            onModel: { [weak self] model in self?.modelName = model },
+            onModel: { [weak self] model in
+                guard let self, self.generation == current else { return }
+                self.modelName = model
+            },
             onText: { [weak self] piece in
-                guard let self, self.messages.indices.contains(answerIndex) else { return }
+                guard let self, self.generation == current else { return }
                 self.messages[answerIndex].text += piece
             },
             onFinish: { [weak self] error in
-                guard let self else { return }
+                guard let self, self.generation == current else { return }
                 self.streaming = false
                 if let error, error != .cancelled || self.messages[answerIndex].text.isEmpty {
                     self.errorMessage = error.message(FeatureStrings.launcher(L10n.shared.language))
@@ -276,13 +282,18 @@ final class LauncherChatSession: ObservableObject {
     #endif
 
     func stop() {
+        generation &+= 1
         stream?.cancel()
         stream = nil
-        if streaming { streaming = false }
+        guard streaming else { return }
+        streaming = false
+        if messages.last?.role == .assistant, messages.last?.text.isEmpty == true {
+            messages.removeLast()
+        }
     }
 
     var actions: [CommandBarService.RowAction] {
-        guard let answer = lastAnswer, !answer.isEmpty else { return [] }
+        guard !streaming, let answer = lastAnswer, !answer.isEmpty else { return [] }
         let text = FeatureStrings.launcher(L10n.shared.language)
         return [
             CommandBarService.RowAction(id: "paste", title: text.actionPaste,

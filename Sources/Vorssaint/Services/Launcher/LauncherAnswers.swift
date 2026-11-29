@@ -40,13 +40,13 @@ enum LauncherAnswers {
         rates.refreshIfStale()
         return targets.compactMap { target in
             let pair = "\(query.from) → \(target)"
-            guard let eurRates = rates.eurRates,
-                  let value = LauncherAnswerParsing.convert(query.amount, from: query.from, to: target,
-                                                            eurRates: eurRates) else {
+            guard let eurRates = rates.eurRates else {
                 return CommandBarEntry(id: "math.currency.\(target)", title: pair,
                                        subtitle: text.pageLoading, icon: .symbol("dollarsign.arrow.circlepath"),
                                        countsUsage: false, run: { _ in })
             }
+            guard let value = LauncherAnswerParsing.convert(query.amount, from: query.from, to: target,
+                                                            eurRates: eurRates) else { return nil }
             let formatted = format(value, code: target)
             let source = format(query.amount, code: query.from)
             var row = CommandBarEntry(

@@ -260,7 +260,7 @@ final class RecorderButton: NSButton {
         // Fn on a letter cannot be represented by the saved shortcut. Do not
         // silently record N when the user pressed Fn-N. Function/navigation
         // keys carry this flag intrinsically and remain recordable.
-        if !requiresModifier, flags.contains(.maskSecondaryFn),
+        if flags.contains(.maskSecondaryFn),
            !captured.syntheticEventFlags.contains(.maskSecondaryFn) {
             invalidAction?()
             return

@@ -87,3 +87,4 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
 
 If a suite fails, check whether it also fails on the base commit before treating
 it as yours (`git stash -u && ./build.sh --test-suite=NAME; git stash pop`).
+Rerun timing-sensitive suites once in isolation on the working branch before comparing them with the base commit.

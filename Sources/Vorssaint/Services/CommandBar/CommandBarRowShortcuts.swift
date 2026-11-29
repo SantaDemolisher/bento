@@ -158,6 +158,6 @@ enum CommandBarRowShortcuts {
     /// Whether a combination is worth registering at all. A bare letter would
     /// take that letter away from every app on the Mac.
     static func isUsable(_ shortcut: GlobalShortcut) -> Bool {
-        !shortcut.modifiers.isEmpty
+        shortcut.isValid
     }
 }

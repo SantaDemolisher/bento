@@ -82,6 +82,7 @@ enum BoundedProcessRunner {
         let status: Int32
         let output: Data
         let timedOut: Bool
+        var launchError: String? = nil
     }
 
     static func run(_ path: String,
@@ -89,10 +90,12 @@ enum BoundedProcessRunner {
                     timeout: TimeInterval,
                     maxOutputBytes: Int,
                     environment: [String: String]? = nil,
+                    currentDirectory: URL? = nil,
                     cancellation: BoundedProcessCancellation? = nil) -> Result {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
+        process.currentDirectoryURL = currentDirectory
         process.environment = environment
         let pipe = Pipe()
         process.standardOutput = pipe
@@ -186,7 +189,7 @@ enum BoundedProcessRunner {
         } catch {
             reader.readabilityHandler = nil
             try? reader.close()
-            return Result(status: -1, output: Data(), timedOut: false)
+            return Result(status: -1, output: Data(), timedOut: false, launchError: error.localizedDescription)
         }
 
         var didFinish = finished.wait(timeout: .now() + max(0, timeout)) == .success

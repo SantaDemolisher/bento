@@ -6674,12 +6674,12 @@ enum SwitcherModelFeatureTests {
         }
         let cleanLaunchOwnership = SystemShortcutTakeoverSupport.apply(
             SystemShortcutTakeoverSupport.recoveryTransition(from: [], keeping: [1, 2, 27, 220]),
-            owned: [], setEnabled: recordRecoveryWrite, persist: { _ in })
+            owned: [], setEnabled: recordRecoveryWrite, persist: { _ in true })
         suite.expect(cleanLaunchOwnership.isEmpty && recoveryWrites.isEmpty,
                "clean launch leaves system shortcuts working until the replacement tap is live")
         let recoveredOwnership = SystemShortcutTakeoverSupport.apply(
             SystemShortcutTakeoverSupport.recoveryTransition(from: legacyMarker, keeping: [1, 27, 220]),
-            owned: legacyMarker, setEnabled: recordRecoveryWrite, persist: { _ in })
+            owned: legacyMarker, setEnabled: recordRecoveryWrite, persist: { _ in true })
         suite.expect(recoveredOwnership == [27, 220] && recoveryWrites == [28],
                "crash recovery gives back stale keys without toggling retained keys or taking new ones")
         // The switcher is not the only source by the time recovery runs: a
@@ -6696,7 +6696,7 @@ enum SwitcherModelFeatureTests {
                 earlyClaimWrites.append(id)
                 return true
             },
-            persist: { _ in })
+            persist: { _ in true })
         suite.expect(earlyClaimOwnership == [1, 30] && earlyClaimWrites == [28],
                "launch keeps a claim made before recovery ran alongside the switcher's ids")
         // Say the WindowServer refused 28: `apply` leaves it in the marker, so
@@ -6724,7 +6724,12 @@ enum SwitcherModelFeatureTests {
             if on { fakeEnabled.insert(id) } else { fakeEnabled.remove(id) }
             return true
         }
-        let record: (Set<Int32>) -> Void = { markers.append($0) }
+        let record: (Set<Int32>) -> Bool = { markers.append($0); return true }
+        let withoutMarker = SystemShortcutTakeoverSupport.apply(
+            SystemShortcutTransition(suppress: [1], restore: []), owned: [],
+            setEnabled: fakeSetEnabled, persist: { _ in false })
+        suite.expect(withoutMarker.isEmpty && fakeEnabled == [1, 27],
+                     "a failed write-ahead marker leaves the system shortcut enabled")
         refused = [27]
         let afterRefusedDisable = SystemShortcutTakeoverSupport.apply(
             SystemShortcutTransition(suppress: [1, 27], restore: []), owned: [],

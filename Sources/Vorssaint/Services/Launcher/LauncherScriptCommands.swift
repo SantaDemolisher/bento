@@ -8,55 +8,26 @@ enum LauncherScriptRunner {
     static func run(_ command: LauncherScriptCommand, arguments: [String], timeout: TimeInterval,
                     completion: @escaping (_ output: String, _ status: Int32) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
-            let process = Process()
+            guard LauncherScriptCommandsProvider.isCurrent(command) else {
+                DispatchQueue.main.async {
+                    completion(FeatureStrings.launcher(L10n.shared.language).scriptChanged, -1)
+                }
+                return
+            }
             let fileManager = FileManager.default
             let launch = fileManager.isExecutableFile(atPath: command.path)
                 ? (command.path, [String]())
                 : LauncherScriptCommandParser.launch(for: command.path)
-            process.executableURL = URL(fileURLWithPath: launch.0)
-            process.arguments = launch.1 + arguments
             let directory = command.currentDirectory.map { ($0 as NSString).expandingTildeInPath }
                 ?? (command.path as NSString).deletingLastPathComponent
-            process.currentDirectoryURL = URL(fileURLWithPath: directory)
             var environment = ProcessInfo.processInfo.environment
             environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
                 + (environment["PATH"].map { ":" + $0 } ?? "")
-            process.environment = environment
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            process.standardError = pipe
-            do {
-                try process.run()
-            } catch {
-                DispatchQueue.main.async { completion(error.localizedDescription, -1) }
-                return
-            }
-            let killer = DispatchWorkItem { if process.isRunning { process.terminate() } }
-            DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)
-            // One reader on this thread, so nothing is lost or reordered. After
-            // the script exits, keep reading until the pipe has been quiet for a
-            // moment: a background child may hold it open and EOF never comes.
-            let fd = pipe.fileHandleForReading.fileDescriptor
-            let giveUp = Date().addingTimeInterval(timeout + 1)
-            var output = Data()
-            var buffer = [UInt8](repeating: 0, count: 64 * 1024)
-            while Date() < giveUp {
-                var poller = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-                let ready = poll(&poller, 1, 100)
-                if ready > 0 {
-                    let count = read(fd, &buffer, buffer.count)
-                    if count <= 0 { break }
-                    if output.count < 512 * 1024 { output.append(contentsOf: buffer[0..<count]) }
-                } else if ready == 0, !process.isRunning {
-                    break
-                } else if ready < 0, errno != EINTR {
-                    break
-                }
-            }
-            process.waitUntilExit()
-            killer.cancel()
-            let text = String(decoding: output, as: UTF8.self)
-            DispatchQueue.main.async { completion(text, process.terminationStatus) }
+            let result = BoundedProcessRunner.run(launch.0, launch.1 + arguments, timeout: timeout,
+                                                  maxOutputBytes: 512 * 1024, environment: environment,
+                                                  currentDirectory: URL(fileURLWithPath: directory))
+            let text = result.launchError ?? String(decoding: result.output, as: UTF8.self)
+            DispatchQueue.main.async { completion(text, result.status) }
         }
     }
 }
@@ -72,6 +43,7 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
     private var inlineRefreshTimer: Timer?
     private var isOpen = false
     private var scanning = false
+    private var generation = 0
 
     static func folders() -> [String] {
         (UserDefaults.standard.string(forKey: DefaultsKey.launcherScriptFolders) ?? "")
@@ -82,25 +54,26 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
 
     func launcherWillOpen() {
         let folders = Self.folders()
-        guard !folders.isEmpty else {
-            commands = []
-            searchableEntries = []
-            return
-        }
+        generation &+= 1
+        let current = generation
+        commands = []
+        searchableEntries = []
+        isOpen = !folders.isEmpty
+        guard isOpen else { launcherDidClose(); return }
         // Rescan on every open, off the main thread: a script edited in place
         // (a new needsConfirmation, a changed mode) must never run on stale
         // metadata, and a slow volume must never stall the bar. The previous
-        // rows show until the scan lands; inline commands run only after it.
-        isOpen = true
+        // metadata is not actionable until the new scan lands.
         startInlineRefreshTimer()
-        guard !scanning else { return }
         scanning = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let found = Self.scan(folders)
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.generation == current else { return }
                 self.scanning = false
                 self.commands = found
+                let inlinePaths = Set(found.filter { $0.mode == .inline }.map(\.path))
+                self.inlineOutput = self.inlineOutput.filter { inlinePaths.contains($0.key) }
                 self.rebuild()
                 if self.isOpen { self.refreshInline() }
             }
@@ -108,6 +81,7 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
     }
 
     func launcherDidClose() {
+        generation &+= 1
         isOpen = false
         inlineRefreshTimer?.invalidate()
         inlineRefreshTimer = nil
@@ -127,26 +101,40 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
 
     static func scan(_ folders: [String]) -> [LauncherScriptCommand] {
         let manager = FileManager.default
+        var seen = Set<String>()
         var found: [LauncherScriptCommand] = []
         for folder in folders {
             guard let names = try? manager.contentsOfDirectory(atPath: folder) else { continue }
             for name in names.sorted() where !name.hasPrefix(".") {
                 let path = (folder as NSString).appendingPathComponent(name)
-                var isDirectory: ObjCBool = false
-                guard manager.fileExists(atPath: path, isDirectory: &isDirectory), !isDirectory.boolValue,
-                      let attributes = try? manager.attributesOfItem(atPath: path),
-                      ((attributes[.size] as? NSNumber)?.intValue ?? 0) < 512 * 1024,
-                      let contents = try? String(contentsOfFile: path, encoding: .utf8),
-                      let command = LauncherScriptCommandParser.parse(contents, path: path) else { continue }
+                guard seen.insert(path).inserted, let command = read(at: path) else { continue }
                 found.append(command)
             }
         }
         return found
     }
 
+    private static func read(at path: String) -> LauncherScriptCommand? {
+        let manager = FileManager.default
+        var isDirectory: ObjCBool = false
+        guard manager.fileExists(atPath: path, isDirectory: &isDirectory), !isDirectory.boolValue,
+              let attributes = try? manager.attributesOfItem(atPath: path),
+              let size = attributes[.size] as? NSNumber, size.intValue < 512 * 1024,
+              let contents = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+        return LauncherScriptCommandParser.parse(contents, path: path)
+    }
+
+    // A row, form or confirmation can outlive a folder or metadata edit.
+    static func isCurrent(_ command: LauncherScriptCommand) -> Bool {
+        let folder = URL(fileURLWithPath: command.path).deletingLastPathComponent().standardizedFileURL
+        return folders().contains { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL == folder }
+            && read(at: command.path) == command
+    }
+
     private func refreshInline() {
         guard isOpen else { return }
         let now = Date()
+        let current = generation
         for command in commands where command.mode == .inline && command.arguments.isEmpty
             && !command.needsConfirmation {
             let interval = command.refreshSeconds ?? 60
@@ -156,13 +144,12 @@ final class LauncherScriptCommandsProvider: LauncherProvider {
             // made while the bar is open (needsConfirmation, a changed mode)
             // must win over what the last scan saw.
             DispatchQueue.global(qos: .utility).async { [weak self] in
-                guard let contents = try? String(contentsOfFile: command.path, encoding: .utf8),
-                      let fresh = LauncherScriptCommandParser.parse(contents, path: command.path),
+                guard let fresh = Self.read(at: command.path),
                       fresh.mode == .inline, fresh.arguments.isEmpty, !fresh.needsConfirmation else { return }
                 DispatchQueue.main.async {
-                    guard let self, self.isOpen else { return }
+                    guard let self, self.isOpen, self.generation == current else { return }
                     LauncherScriptRunner.run(fresh, arguments: [], timeout: 10) { [weak self] output, _ in
-                        guard let self else { return }
+                        guard let self, self.generation == current else { return }
                         self.inlineOutput[command.path] = (LauncherScriptCommandParser.lastLine(output), Date())
                         self.rebuild()
                     }

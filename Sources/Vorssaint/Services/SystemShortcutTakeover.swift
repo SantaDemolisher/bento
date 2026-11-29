@@ -136,8 +136,9 @@ enum SystemShortcutTakeover {
     static func recoverIfNeeded(keeping desired: Set<Int32>) {
         lock.lock()
         defer { lock.unlock() }
-        persist(suppressed)
-        UserDefaults.standard.removeObject(forKey: DefaultsKey.switcherNativeHotkeysSuppressed)
+        if persist(suppressed) {
+            UserDefaults.standard.removeObject(forKey: DefaultsKey.switcherNativeHotkeysSuppressed)
+        }
         guard let setEnabled = SymbolicHotKeys.setEnabled else { return }
         // A feature that claimed before recovery ran (keep-awake registers
         // first) is a source too; keeping only the switcher's ids would give
@@ -181,11 +182,12 @@ enum SystemShortcutTakeover {
         }
     }
 
-    private static func persist(_ ids: Set<Int32>) {
+    private static func persist(_ ids: Set<Int32>) -> Bool {
         if ids.isEmpty {
             UserDefaults.standard.removeObject(forKey: DefaultsKey.systemShortcutsSuppressed)
         } else {
             UserDefaults.standard.set(ids.map(Int.init).sorted(), forKey: DefaultsKey.systemShortcutsSuppressed)
         }
+        return UserDefaults.standard.synchronize()
     }
 }

@@ -258,12 +258,43 @@ enum LauncherBrowserData {
 
     /// "https://www.example.com/path?x#y" → "example.com/path?x".
     static func normalizedURL(_ url: String) -> String {
-        var text = url.lowercased()
-        for prefix in ["https://", "http://"] where text.hasPrefix(prefix) { text.removeFirst(prefix.count) }
-        if text.hasPrefix("www.") { text.removeFirst(4) }
-        if let hash = text.firstIndex(of: "#") { text = String(text[..<hash]) }
-        while text.hasSuffix("/") { text.removeLast() }
-        return text
+        var text = url[...]
+        for prefix in ["https://", "http://"] where text.prefix(prefix.count).lowercased() == prefix {
+            text = text.dropFirst(prefix.count)
+            break
+        }
+        // Only the authority's host is case-insensitive. Paths and query values
+        // can name different pages, including video and document identifiers.
+        let authorityEnd = text.firstIndex(where: { "/?#".contains($0) }) ?? text.endIndex
+        let authority = text[..<authorityEnd]
+        let hostStart = authority.lastIndex(of: "@").map { authority.index(after: $0) } ?? authority.startIndex
+        var host = authority[hostStart...].lowercased()
+        if host.hasPrefix("www.") { host.removeFirst(4) }
+        var resource = text[authorityEnd...].prefix { $0 != "#" }
+        if !resource.contains("?") {
+            while resource.last == "/" { resource = resource.dropLast() }
+        }
+        return String(authority[..<hostStart]) + host + resource
+    }
+
+    /// Preserve existing pins and shortcuts wherever their old, case-folded URL
+    /// still identifies a single page. An ambiguous old key cannot safely run either.
+    static func identityKeys(for pages: [LauncherWebPage], isStored: (String) -> Bool) -> [String] {
+        let normalized = pages.map { normalizedURL($0.url) }
+        let legacy = normalized.map { key -> String in
+            var folded = key.lowercased()
+            while folded.last == "/" { folded.removeLast() }
+            return folded
+        }
+        var seen = Set<String>()
+        var ambiguous = Set<String>()
+        for key in legacy where !seen.insert(key).inserted { ambiguous.insert(key) }
+        return zip(normalized, legacy).map { exact, old in
+            let key = "\u{0}" + exact
+            // New choices always use the exact key, even before a case variant exists.
+            if !ambiguous.contains(old), isStored(old), !isStored(key) { return old }
+            return key
+        }
     }
 
     /// A page without a title of its own reads as its site and path, never
@@ -338,28 +369,39 @@ enum LauncherBrowserData {
     }
 
     static func switchScript(_ tab: LauncherTab) -> String {
-        if tab.bundleID == "com.apple.Safari" {
-            return """
-            tell application id "com.apple.Safari"
-                set current tab of window \(tab.window) to tab \(tab.index) of window \(tab.window)
-                set index of window \(tab.window) to 1
-                activate
-            end tell
-            """
+        let select: String
+        switch tab.bundleID {
+        case "com.apple.Safari": select = "set current tab of w to tab n of w"
+        case "company.thebrowser.Browser": select = "tell tab n of w to select"
+        default: select = "set active tab index of w to n"
         }
-        if tab.bundleID == "company.thebrowser.Browser" {
-            return """
-            tell application id "company.thebrowser.Browser"
-                tell tab \(tab.index) of window \(tab.window) to select
-                activate
-            end tell
-            """
-        }
+        let raiseWindow = tab.bundleID == "company.thebrowser.Browser" ? "" : "set index of w to 1"
         return """
         tell application id "\(tab.bundleID)"
-            set active tab index of window \(tab.window) to \(tab.index)
-            set index of window \(tab.window) to 1
-            activate
+            set wantedURL to \(AppleScriptRunner.literal(tab.url))
+            considering case
+                try
+                    set w to window \(tab.window)
+                    set n to \(tab.index)
+                    if (URL of tab n of w as text) is wantedURL then
+                        \(select)
+                        \(raiseWindow)
+                        activate
+                        return
+                    end if
+                end try
+                repeat with w in windows
+                    repeat with n from 1 to count of tabs of w
+                        if (URL of tab n of w as text) is wantedURL then
+                            \(select)
+                            \(raiseWindow)
+                            activate
+                            return
+                        end if
+                    end repeat
+                end repeat
+            end considering
+            error "Tab closed"
         end tell
         """
     }

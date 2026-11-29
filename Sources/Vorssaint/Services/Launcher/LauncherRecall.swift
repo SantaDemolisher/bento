@@ -63,11 +63,10 @@ enum LauncherRecall {
         let text = FeatureStrings.launcher(L10n.shared.language)
         let model = LauncherListModel(primaryActionTitle: text.primaryCopy) { typed, done in
             let term = typed.trimmingCharacters(in: .whitespaces)
-            guard !term.isEmpty else { return done([]) }
+            guard !term.isEmpty else { return done([], nil) }
             search(term) { hits in
                 guard let hits else {
-                    DispatchQueue.main.async { LauncherNavigator.shared.top.map(markUnavailable) }
-                    return done([])
+                    return done([], text.screenHistoryUnavailable)
                 }
                 done(hits.enumerated().map { index, hit in
                     let line = hit.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? hit.text
@@ -80,18 +79,12 @@ enum LauncherRecall {
                         run: { _ in LauncherActions.copyText(hit.text) })
                     row.launcher = LauncherRowDetail(primaryActionTitle: text.primaryCopy, copyText: hit.text)
                     return row
-                })
+                }, nil)
             }
         }
         let page = LauncherPage.list(text.searchScreenHistory, icon: .symbol("rectangle.dashed.and.paperclip"),
                                      model: model)
         LauncherNavigator.shared.push(page, query: query)
-    }
-
-    private static func markUnavailable(_ page: LauncherPage) {
-        if case .list(let model) = page.content {
-            model.emptyMessage = FeatureStrings.launcher(L10n.shared.language).screenHistoryUnavailable
-        }
     }
 
     /// "2026-11-26T09:41:03.123Z" → "Nov 26, 09:41" in the person's locale.
