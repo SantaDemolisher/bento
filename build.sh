@@ -688,6 +688,9 @@ if (( TEST )); then
         Sources/Vorssaint/Services/KeepAwakeCoordination.swift
         # Bento: bugs/home
         Sources/Vorssaint/Services/Home/HomeGalaxyKeyboard.swift
+        # Bento: onboarding
+        Sources/Vorssaint/Core/OnboardingStartingPoints.swift
+        Sources/Vorssaint/Core/OnboardingStrings.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )

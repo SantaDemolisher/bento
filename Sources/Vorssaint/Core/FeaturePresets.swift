@@ -12,8 +12,9 @@ enum FeaturePreset: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// A clean install starts from the small Essential set before any feature
-    /// binding runs. Updates keep every existing availability choice, and an
+    /// A clean install starts from the walkthrough's preselected starting
+    /// points (launcher and menu bar essentials) before any feature binding
+    /// runs. Updates keep every existing availability choice, and an
     /// interrupted setup keeps the selection already applied on its purpose
     /// step.
     static func prepareFirstRunAvailability(in defaults: UserDefaults = .standard,
@@ -21,7 +22,8 @@ enum FeaturePreset: String, CaseIterable, Identifiable {
         guard !defaults.bool(forKey: DefaultsKey.hasOnboarded),
               defaults.integer(forKey: DefaultsKey.onboardingStep) == 0
         else { return }
-        let selected = FeaturePreset.essential.features
+        // Bento: onboarding
+        let selected = OnboardingStartingPoint.defaultFeatures
         for feature in AppFeature.allCases where !configuredKeys.contains(feature.availabilityKey) {
             defaults.set(selected.contains(feature), forKey: feature.availabilityKey)
         }
