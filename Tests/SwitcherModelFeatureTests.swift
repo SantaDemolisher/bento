@@ -2519,11 +2519,15 @@ enum SwitcherModelFeatureTests {
         // decision above is made consciously, never by omission.
         let releasePlist = NSDictionary(contentsOfFile: "Resources/Info.plist")
         let plistVersion = (releasePlist?["CFBundleShortVersionString"] as? String) ?? ""
-        suite.expect(plistVersion == "3.4.5",
-               "bumping the app version requires re-deciding the support prompt pin above")
+        // Bento: releases come from Tools/release.sh, which bumps both values;
+        // Vorssaint's support prompt never shows in Bento (AppInfo.hasUpdateFeed).
+        suite.expect(plistVersion.split(separator: ".").count == 3
+                     && plistVersion.split(separator: ".").allSatisfy { Int($0) != nil },
+               "the app version is a plain major.minor.patch release")
         let plistBuild = (releasePlist?["CFBundleVersion"] as? String) ?? ""
-        suite.expect(plistBuild == "107",
-               "every app version needs its own incremented bundle build")
+        suite.expect((Int(plistBuild) ?? 0) >= 107,
+               "the bundle build only moves forward")
+        suite.expect(!AppInfo.hasUpdateFeed, "Vorssaint's support prompt stays off in Bento")
         suite.expect(UpdateHighlightsInfo.releaseVersion == "3.4.0",
                "the stable release has its own tour marker without changing the installed version")
         for version in ["3.4.0-beta.1", "3.4.0-beta.2", "3.4.0-beta.2.1", "3.4.0-beta.3", "3.4.0-beta.4", "3.4.0-beta.5", "3.4.0-beta.6", "3.4.0-beta.7", "3.4.0-beta.10"] {
