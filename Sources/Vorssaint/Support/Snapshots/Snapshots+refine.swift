@@ -43,7 +43,7 @@ enum RefineSnapshotFixtures {
             PanelOverviewRow(id: "battery", section: .power, symbol: "battery.75percent", tint: .green,
                              label: "Battery", value: "82% · 3:05 left"),
             PanelOverviewRow(id: "wifi", section: .wifi, symbol: "wifi", tint: .blue, label: "Wi-Fi",
-                             value: "Mitra-5G · Strong", symbolValue: 1),
+                             value: "Home-5G · Strong", symbolValue: 1),
             PanelOverviewRow(id: "bluetooth", section: .bluetooth, symbol: "wave.3.right", tint: .indigo,
                              label: "Bluetooth", value: "AirPods Pro 80% · MX Master 3S 55%"),
             PanelOverviewRow(id: "sound", section: .mixer, symbol: "headphones", tint: .pink, label: "Sound",

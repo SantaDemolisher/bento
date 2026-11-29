@@ -51,7 +51,7 @@ LauncherCommands.register(id: "power") {
 
 ### 2. Append to `CommandBarCatalog` (original path)
 
-Existing Vorssaint features add rows inside `CommandBarCatalog.actionEntries`.
+Existing Bento features add rows inside `CommandBarCatalog.actionEntries`.
 That still works: append your block at the end of the list under a
 `// Bento: <ws>` comment. Prefer path 1 for new code, because it keeps the
 shared catalog file free of merge conflicts.

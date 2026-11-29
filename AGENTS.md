@@ -1,12 +1,9 @@
 # Bento: agent guide
 
-Bento is Sachin's personal all-in-one Mac menu bar app: a fork of Vorssaint
-(GPL-3.0-or-later) that absorbs every menu bar / background utility on this Mac
-into one app with one menu bar icon. Quality bar: if the typical utility is a
-7/10, every Bento feature is a 9.5. The launcher (Raycast-class, `CommandBar`)
-must be better than Raycast itself.
-
-`PLAN.md` lists the workstreams. Do only the workstream you were given.
+Bento is an all-in-one Mac menu bar app: a fork of Vorssaint
+(GPL-3.0-or-later) that puts the small utilities people keep in their menu bar
+into one app behind one icon. The bar for every feature is "better than the
+standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
 
 ## Build, run, test
 
@@ -41,13 +38,12 @@ must be better than Raycast itself.
 
 ## Hard rules
 
-- Never pass `--install`, never write to /Applications, never run `sudo`, never
-  touch ~/Library/LaunchAgents or system settings, never quit or kill any app or
-  process except your own `Bento (Dev <ws>)` build. Other agents run in parallel.
-- The owner is asleep: permission prompts (Accessibility, Screen Recording,
-  Location, Bluetooth, admin password for the privileged helper) cannot be
-  granted tonight. Build the feature fully anyway: clear permission UI, graceful
-  degradation, and logic covered by unit tests. Never block waiting on a grant.
+- Agents: don't pass `--install`, write to /Applications, run `sudo`, touch
+  ~/Library/LaunchAgents or system settings, or quit/kill any app except your own
+  `Bento (Dev <ws>)` build, unless the owner asks. Their copy of Bento may be running.
+- Permission prompts can't be answered by an agent. Build features so they work
+  fully once granted: clear permission UI, graceful degradation, and logic covered
+  by unit tests. Never block waiting on a grant.
 - Keep code identifiers (`Vorssaint` module, `VORSSAINT_*` flags, type names). Only
   user-visible text says Bento.
 - New files start with:

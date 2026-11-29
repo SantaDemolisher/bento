@@ -427,7 +427,7 @@ extension WiFiPanelService {
                 WiFiNearbyNetwork(id: "office", name: "Office Wi-Fi", rssi: -76, security: .system),
             ]
             let names = ["Linksys-2G", "NETGEAR47", "xfinitywifi", "Verizon_8KQ", "TP-Link_5G", "Pixel Hotspot",
-                         "DIRECT-HP Printer", "Cafe Luna", "ATT9xH2", "Mitra-5G-Ext", "Ring Setup", "Fios-ZK3",
+                         "DIRECT-HP Printer", "Cafe Luna", "ATT9xH2", "Home-5G-Ext", "Ring Setup", "Fios-ZK3",
                          "Spectrum-77", "HOME-4C1A", "Optimum WiFi", "Neighbor 5G", "eero", "Library Guest",
                          "Tesla Model Y", "iPhone (2)", "Starbucks WiFi", "Google Nest", "Roku-5F"]
             service.networks += names.prefix(extraNetworks).enumerated().map { index, name in

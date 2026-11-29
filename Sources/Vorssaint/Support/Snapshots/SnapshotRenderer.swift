@@ -105,7 +105,14 @@ enum SnapshotRenderer {
         RunLoop.main.run(until: Date().addingTimeInterval(0.25))
         host.layoutSubtreeIfNeeded()
 
-        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return false }
+        // Bento: BENTO_SNAPSHOT_SCALE=2 renders Retina images (README screenshots).
+        let scale = Double(ProcessInfo.processInfo.environment["BENTO_SNAPSHOT_SCALE"] ?? "") ?? 1
+        let retina = scale > 1 ? NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(host.bounds.width * scale),
+            pixelsHigh: Int(host.bounds.height * scale), bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) : nil
+        retina?.size = host.bounds.size
+        guard let bitmap = retina ?? host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return false }
         appearance.performAsCurrentDrawingAppearance {
             host.cacheDisplay(in: host.bounds, to: bitmap)
         }

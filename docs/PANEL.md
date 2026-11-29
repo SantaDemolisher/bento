@@ -62,7 +62,7 @@ All edits to shared files go at the **end** of each list or switch, under a
 `// Bento: <ws>` comment, one arm per line, so parallel branches merge with
 "keep both".
 
-1. `Sources/Vorssaint/UI/MenuPanel/PanelLayout.swift`
+1. `Sources/Bento/UI/MenuPanel/PanelLayout.swift`
    - `PanelSectionID`: add `case <id>` on its own line under `// Bento: <ws>`,
      using the raw value from the table above.
    - Add an arm to `title(_:)`, `symbolName`, `visibilityKey`, `featureGate`.
@@ -71,15 +71,15 @@ All edits to shared files go at the **end** of each list or switch, under a
      place on fresh installs **and** into existing saved orders, after its
      nearest canonical predecessor. Unknown raw strings are ignored, so the
      list can name tabs whose branch has not merged yet.
-2. `Sources/Vorssaint/Core/Defaults.swift`: a `panelShow<Name>` key (default
+2. `Sources/Bento/Core/Defaults.swift`: a `panelShow<Name>` key (default
    `true`) next to the other `panelShow*` keys, under `// Bento: <ws>`.
-3. `Sources/Vorssaint/UI/MenuPanel/MenuPanelView.swift`
+3. `Sources/Bento/UI/MenuPanel/MenuPanelView.swift`
    - `section(for:)`: one arm rendering your view, e.g.
      `case .wifi: WiFiSection(collapsible: collapsible)`.
    - `estimatedNavigableContentHeight`: one arm (first-frame height guess).
    - `isSectionVisible`: if your visibility key is not covered there, add an
      `@AppStorage` for it and read it in that tuple so the strip refreshes.
-4. `Sources/Vorssaint/UI/Settings/PanelLayoutEditor.swift`: one arm in the
+4. `Sources/Bento/UI/Settings/PanelLayoutEditor.swift`: one arm in the
    `PanelSectionID.description(_:)` switch (one line describing the tab).
 5. Your view lives in your own file under `UI/MenuPanel/` (or your own folder).
    Wrap it in `PanelSection(.<id>, title:, collapsible:)` like the existing

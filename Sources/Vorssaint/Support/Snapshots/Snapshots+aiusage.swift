@@ -33,8 +33,10 @@ extension SnapshotCatalog {
 
 @MainActor
 enum AIUsageSnapshotFixtures {
+    /// The current minute, so quota bars read as live rather than "waiting
+    /// for refresh" whenever the fixtures are rendered.
     static var now: Date {
-        Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 26, hour: 11, minute: 41)) ?? Date()
+        Date(timeIntervalSinceReferenceDate: (Date().timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
     }
 
     static func totals(input: Int, output: Int, write: Int, read: Int, reasoning: Int = 0, tools: Int, requests: Int,

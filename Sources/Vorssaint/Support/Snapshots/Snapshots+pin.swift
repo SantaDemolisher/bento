@@ -79,7 +79,7 @@ enum PinSnapshotFixtures {
     static let pins: [MenuBarPin] = [.metric("cpuTemperature"), .metric("battery"), .metric("wifi"), .clock,
                                      .aiUsage(.claude)]
     static let battery = MenuBarPinPreview(symbol: "battery.75percent", tint: .green, title: "Battery", value: "82%")
-    static let wifi = MenuBarPinPreview(symbol: "wifi", tint: .blue, title: "Wi-Fi", value: "Mitra-5G · Strong")
+    static let wifi = MenuBarPinPreview(symbol: "wifi", tint: .blue, title: "Wi-Fi", value: "Home-5G · Strong")
     static let temperature = MenuBarPinPreview(symbol: "thermometer.medium", tint: .cyan, title: "CPU Temperature",
                                                value: "118 °F")
 }
