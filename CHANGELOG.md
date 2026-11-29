@@ -6,6 +6,35 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-11-29
+
+### Summary
+The first Bento release. It sets up updates from this repository, adds a first-launch walkthrough, and fixes a long list of bugs found in a full review of the app.
+
+### Added
+- A first-launch walkthrough that asks what you want Bento for and turns on only that. Recall and anything that relies on large downloads are opt-in.
+- Bento checks this repository for new releases and installs them after checking they're signed by the same developer.
+- AI Usage opens on an All tab with Claude and Codex side by side.
+- Home routines can run a Shortcut (Apple Home), call a webhook (Home Assistant, IFTTT), run a script, open a link and wait between steps. Steps for a particular keyboard, mouse or dock appear only when it's connected.
+- A "Resume charge limit" schedule action.
+
+### Changed
+- On Macs that use macOS's own charge limit, Bento sets that limit directly (80–100%).
+- Every Settings button, gear and context menu opens that feature's own settings page.
+- Heat protection now defaults to 40 °C, since a battery resting on the charger often sits above 35 °C.
+
+### Fixed
+- Discharging no longer stops and starts every few seconds.
+- The charge limit holds through sleep, and unplugging mid-task no longer restarts a discharge or calibration.
+- Calibration can reach 100% with any charge limit, respects heat protection, and no longer waits at a level macOS won't hold.
+- Fan control keeps running while a menu is open, and custom curves survive a missing sensor.
+- The launcher no longer runs a result from a previous search, keeps ⌘Space with Spotlight's shortcut correctly, and handles more currencies and time zones.
+- Two shortcuts can no longer end up on the same keys.
+- AI usage no longer shows an expired limit as available; clocks, agenda and weather stay current; °F/°C is respected everywhere.
+- Home routines no longer run twice when clocks change, and cancelling one restores what it changed.
+- Focus no longer leaves sites blocked after an edited hosts file or a missed schedule boundary, and no longer switches off a Do Not Disturb it didn't turn on.
+- Restoring settings validates the backup first, and updates can't leave you without an app.
+
 ## [3.4.5] - 2026-11-25
 
 ### Summary
