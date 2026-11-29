@@ -8,20 +8,6 @@
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>Bento</string>
-	<key>CFBundleURLTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleURLName</key>
-			<string>Bento Web Links</string>
-			<key>CFBundleTypeRole</key>
-			<string>Viewer</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>http</string>
-				<string>https</string>
-			</array>
-		</dict>
-	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -37,25 +23,6 @@
 				<string>public.folder</string>
 				<string>public.html</string>
 			</array>
-		</dict>
-	</array>
-	<key>NSServices</key>
-	<array>
-		<dict>
-			<key>NSMenuItem</key>
-			<dict><key>default</key><string>Convert Files in Bento</string></dict>
-			<key>NSMessage</key><string>convertFilesInBento</string>
-			<key>NSPortName</key><string>Bento</string>
-			<key>NSSendTypes</key>
-			<array><string>public.file-url</string><string>NSFilenamesPboardType</string></array>
-		</dict>
-		<dict>
-			<key>NSMenuItem</key>
-			<dict><key>default</key><string>Open Bento Archives</string></dict>
-			<key>NSMessage</key><string>openArchivesInBento</string>
-			<key>NSPortName</key><string>Bento</string>
-			<key>NSSendTypes</key>
-			<array><string>public.file-url</string><string>NSFilenamesPboardType</string></array>
 		</dict>
 	</array>
 	<key>CFBundleExecutable</key>
@@ -91,59 +58,108 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>3.4.5</string>
+	<string>3.5.0</string>
 	<key>CFBundleSupportedPlatforms</key>
 	<array>
 		<string>MacOSX</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>Bento Web Links</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>http</string>
+				<string>https</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
-	<string>107</string>
+	<string>108</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Bento uses Automation to move files, send items to the Trash, open requested commands and control playback in your media apps.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Bento uses each app's audio to adjust its volume in the mixer, to move Dynamic Island's music bars and to include the Mac's sound in the screen recordings you start. Nothing leaves your Mac.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Bento uses Bluetooth to show paired devices and battery levels, and to connect or disconnect devices when you ask.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Show your upcoming appointments in the notch and the Today panel, and add the events you type there. Calendar events stay on this Mac.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Bento shows your camera only in the preview window you open, so you can check how you look before a call. Nothing is recorded or leaves your Mac.</string>
+	<key>NSCameraUseContinuityCameraDeviceType</key>
+	<true/>
+	<key>NSContactsUsageDescription</key>
+	<string>Find people by name in the Bento launcher and copy their email or phone number. Contacts stay on this Mac.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Bento organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Bento organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Bento checks local metadata in Downloads to review, organize or trash only confirmed WhatsApp files you choose. The Cleaner also looks for forgotten screenshots when you save screenshots here. File Tools can create converted copies of AirDrop media in Downloads.</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 Bento</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Bento connects to your Philips Hue bridge to read and control your lights, calls the local webhooks you add to Home routines, and checks your local router and DNS server when you run Wi-Fi connection diagnostics.</string>
 	<key>NSLocationUsageDescription</key>
 	<string>Bento uses Location access to show the current Wi-Fi network name and nearby networks, and, if you allow it, an approximate location rounded to about a kilometre for the weather forecast from Open-Meteo. Bento does not track or store your location.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Bento uses Location access to show the current Wi-Fi network name and nearby networks, and, if you allow it, an approximate location rounded to about a kilometre for the weather forecast from Open-Meteo. Bento does not track or store your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Bento uses the microphone when you measure input level or include your voice in a screen recording. The input meter does not store audio.</string>
-	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Show your upcoming appointments in the notch and the Today panel, and add the events you type there. Calendar events stay on this Mac.</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Bento connects to your Philips Hue bridge to read and control your lights, calls the local webhooks you add to Home routines, and checks your local router and DNS server when you run Wi-Fi connection diagnostics.</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
-	<key>NSCameraUsageDescription</key>
-	<string>Bento shows your camera only in the preview window you open, so you can check how you look before a call. Nothing is recorded or leaves your Mac.</string>
-	<key>NSDownloadsFolderUsageDescription</key>
-	<string>Bento checks local metadata in Downloads to review, organize or trash only confirmed WhatsApp files you choose. The Cleaner also looks for forgotten screenshots when you save screenshots here. File Tools can create converted copies of AirDrop media in Downloads.</string>
-	<key>NSDesktopFolderUsageDescription</key>
-	<string>Bento organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
-	<key>NSDocumentsFolderUsageDescription</key>
-	<string>Bento organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
 	<key>NSNetworkVolumesUsageDescription</key>
 	<string>Bento organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
-	<key>NSRemovableVolumesUsageDescription</key>
-	<string>Bento organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
-	<key>NSContactsUsageDescription</key>
-	<string>Find people by name in the Bento launcher and copy their email or phone number. Contacts stay on this Mac.</string>
-	<key>NSCameraUseContinuityCameraDeviceType</key>
-	<true/>
-	<key>NSHumanReadableCopyright</key>
-	<string>© 2026 Bento</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Bento organizes confirmed WhatsApp downloads in a destination folder you explicitly choose. The Cleaner also looks for forgotten screenshots when you save screenshots here.</string>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Convert Files in Bento</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>convertFilesInBento</string>
+			<key>NSPortName</key>
+			<string>Bento</string>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.file-url</string>
+				<string>NSFilenamesPboardType</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Open Bento Archives</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>openArchivesInBento</string>
+			<key>NSPortName</key>
+			<string>Bento</string>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.file-url</string>
+				<string>NSFilenamesPboardType</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>
