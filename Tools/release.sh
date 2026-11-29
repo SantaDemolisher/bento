@@ -44,13 +44,19 @@ restore_plist() { git checkout -- "$PLIST" 2>/dev/null || true; }
 trap restore_plist ERR
 
 echo "▸ Testing…"
-./build.sh --test >/dev/null
+LOG="$(mktemp)"
+if ! ./build.sh --test >"$LOG" 2>&1; then
+    grep -A12 "TESTS FAILED" "$LOG" || tail -30 "$LOG"
+    echo "✗ Tests failed (full log: $LOG). A known timing flake can pass on a second run."
+    restore_plist
+    exit 1
+fi
 echo "▸ Building…"
 ./build.sh >/dev/null
 APP="build/stage/Bento.app"
 codesign -v --deep --strict \
     -R='identifier "com.sachinmitra.bento" and anchor apple generic and certificate leaf[subject.OU] = "QGS5WC3XA6"' \
-    "$APP" || { echo "✗ The build isn't signed by the Bento team; installed copies would refuse it."; exit 1; }
+    "$APP" || { echo "✗ The build isn't signed by the Bento team; installed copies would refuse it."; restore_plist; exit 1; }
 
 IDENTITY="$(security find-identity -v -p codesigning | grep 'Apple Development' | head -1 | awk '{print $2}')"
 DIST="build/release"
