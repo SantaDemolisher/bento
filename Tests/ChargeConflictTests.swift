@@ -91,6 +91,11 @@ enum ChargeConflictTests {
         suite.assertEqual(kept?.maximumTemperature, 35, "a 35 picked after the update is kept")
         suite.assertEqual(kept?.limit, 80, "other preferences survive the round trip")
 
+        // The adapter must stay "present" while Bento cuts its input to
+        // discharge: AC-W is si8, -1 unplugged and >0 with an adapter.
+        suite.assertEqual(SMCValueCodec.decode([255], type: "si8 "), -1, "unplugged reads -1")
+        suite.assertEqual(SMCValueCodec.decode([3], type: "si8 "), 3, "a cut adapter still reads its wattage index")
+
         // Charging tasks the Mac slept through still run.
         suite.assertTrue(ScheduleCatchUp.isChargingTask(.topUp))
         suite.assertTrue(ScheduleCatchUp.isChargingTask(.calibrate))

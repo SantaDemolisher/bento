@@ -586,6 +586,12 @@ enum SMCValueCodec {
             return Double(Int16(bitPattern: raw)) / 256.0
         case "ui8 " where bytes.count == 1:
             return Double(bytes[0])
+        // Bento: AC-W (adapter wattage index) is si8: -1 unplugged, >0 with an
+        // adapter even while Bento cuts its input to discharge. Undecoded, the
+        // battery's "ExternalConnected" (false while cut) was all that was left,
+        // so every discharge looked like an unplug and stopped within seconds.
+        case "si8 " where bytes.count == 1:
+            return Double(Int8(bitPattern: bytes[0]))
         case "ui16" where bytes.count == 2:
             return Double(UInt16(bytes[0]) << 8 | UInt16(bytes[1]))
         case "ui32" where bytes.count == 4:
