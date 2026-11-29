@@ -329,10 +329,10 @@ enum AgentLogParser {
         var windows: [AgentLimitWindow] = []
         for slot in ["primary", "secondary"] {
             guard let window = limits[slot] as? [String: Any],
-                  let used = (window[keys.used] as? NSNumber)?.doubleValue, used.isFinite else { continue }
-            let minutes = (window[keys.minutes] as? NSNumber)?.intValue
+                  let used = numericValue(window[keys.used]) else { continue }
+            let minutes = numericValue(window[keys.minutes]).flatMap(Int.init(exactly:)).flatMap { $0 > 0 ? $0 : nil }
             var resets = seconds(window[keys.resets])
-            if resets == nil, let delay = (window["resets_in_seconds"] as? NSNumber)?.doubleValue, delay.isFinite {
+            if resets == nil, let delay = numericValue(window["resets_in_seconds"]) {
                 resets = observed.addingTimeInterval(max(0, delay))
             }
             windows.append(AgentLimitWindow(id: "codex.\(minutes.map(String.init) ?? slot)",
@@ -340,7 +340,7 @@ enum AgentLogParser {
                                             usedPercent: min(100, max(0, used)), resetsAt: resets))
         }
         if windows.isEmpty, let individual = limits[keys.individual] as? [String: Any],
-           let remaining = (individual[keys.remaining] as? NSNumber)?.doubleValue, remaining.isFinite {
+           let remaining = numericValue(individual[keys.remaining]) {
             windows.append(AgentLimitWindow(id: "codex.individual", kind: .other, minutes: nil, scope: nil,
                                             usedPercent: min(100, max(0, 100 - remaining)),
                                             resetsAt: seconds(individual[keys.resets])))
@@ -374,19 +374,21 @@ enum AgentLogParser {
         String(decoding: text.utf8, as: UTF8.self)
     }
 
+    private static func numericValue(_ value: Any?) -> Double? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number.doubleValue.isFinite else { return nil }
+        return number.doubleValue
+    }
+
     static func int(_ value: Any?) -> Int {
-        guard let number = value as? NSNumber else { return 0 }
-        let double = number.doubleValue
-        guard double.isFinite, double > 0 else { return 0 }
+        guard let double = numericValue(value), double > 0 else { return 0 }
         // A damaged line must not overflow the sums it joins.
         return Int(min(double, 1e12))
     }
 
     /// Unix seconds, or milliseconds from agents that write those.
     static func seconds(_ value: Any?) -> Date? {
-        guard let number = value as? NSNumber else { return nil }
-        let raw = number.doubleValue
-        guard raw.isFinite, raw > 0 else { return nil }
+        guard let raw = numericValue(value), raw > 0 else { return nil }
         return Date(timeIntervalSince1970: raw > 100_000_000_000 ? raw / 1000 : raw)
     }
 

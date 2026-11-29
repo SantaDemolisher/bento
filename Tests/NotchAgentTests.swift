@@ -2675,6 +2675,11 @@ enum NotchAgentTests {
                         && NotchAgentSupport.restingLimit(resting, focus: .mostUsed, now: now)
                             .map { $0.provider == .claude && $0.window.usedPercent == 95 } == true,
                      "the resting island falls back to the most used window only when no account reports the chosen one")
+        for width: CGFloat in [38, 74] {
+            let side = NotchTimerSupport.stripAgentMarkSize(height: 28, working: 5, availableWidth: width)
+            suite.expect(5 * (side * 1.45 + 1) + 4 <= width + 0.001,
+                         "five glyphs and their gaps fit the agent wing with \(width) points available")
+        }
         let expiredAt = now.addingTimeInterval(86_401)
         suite.expect(NotchAgentSupport.stripReading(limited, readout: .limit, display: .remaining, now: expiredAt)
                         == AgentFormat.percent(1),

@@ -358,7 +358,11 @@ enum NotchTimerSupport {
     static func stripTextSize(height: CGFloat) -> CGFloat { min(16, height - 6) }
     /// The mark takes the strip's height less an even gap above and below.
     static func stripIconSize(height: CGFloat) -> CGFloat { min(20, height - NotchLayout.compactEdgeGap * 2) }
-    static func stripAgentMarkSize(height: CGFloat, working: Int) -> CGFloat {
-        min(working > 1 ? 11 : 14, max(8, height - NotchLayout.compactEdgeGap * 2 - 4))
+    static func stripAgentMarkSize(height: CGFloat, working: Int, availableWidth: CGFloat = .infinity) -> CGFloat {
+        let ideal = min(working > 1 ? 11 : 14, max(8, height - NotchLayout.compactEdgeGap * 2 - 4))
+        let count = CGFloat(max(1, working))
+        // Each glyph occupies 1.45 times its size plus one point, with one point between glyphs.
+        let fitting = ((availableWidth - (count - 1)) / count - 1) / 1.45
+        return min(ideal, max(0, fitting))
     }
 }

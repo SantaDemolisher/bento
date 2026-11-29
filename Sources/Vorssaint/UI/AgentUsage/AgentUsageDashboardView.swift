@@ -164,7 +164,7 @@ struct AgentUsageDashboardView: View {
     }
 
     private var maximumDropdownHeight: CGFloat {
-        ((NSScreen.main?.visibleFrame.height ?? 900) - 120).clamped(to: 360...860)
+        min(860, max(1, (surface.visibleScreenHeight ?? NSScreen.main?.visibleFrame.height ?? 900) - 120))
     }
 
     // MARK: Header
@@ -456,8 +456,8 @@ struct AgentUsageDashboardView: View {
 
     private func allowance(_ window: AgentLimitWindow, now: Date, tint: AgentProviderTint) -> some View {
         let used = window.usedFraction
-        let resets = window.resetsAt ?? window.estimatedResetsAt
-        let due = window.resetsAt.map { $0 <= now } == true
+        let resets = AgentLimitSupport.displayedReset(window, now: now)
+        let due = window.hasRenewed(at: now)
         let fraction = display == .remaining ? 1 - used : used
         let title: String
         switch window.kind {
@@ -487,15 +487,17 @@ struct AgentUsageDashboardView: View {
             AgentGradientBar(fraction: due ? 0 : fraction, gradient: barTint)
                 .accessibilityElement()
                 .accessibilityLabel(label)
-                .accessibilityValue("\(AgentFormat.percent(fraction)) \(display == .remaining ? "remaining" : "used")")
+                .accessibilityValue(due ? "Waiting for refresh" : "\(AgentFormat.percent(fraction)) \(display == .remaining ? "remaining" : "used")")
             HStack {
-                if let resets, resets > now {
-                    Label("\(window.resetsAt == nil ? "Resets in about" : "Resets in") \(AgentFormat.duration(resets.timeIntervalSince(now), locale: .current, units: 2))",
+                if let resets {
+                    Label("\(window.estimatedResetsAt != nil ? "Resets in about" : "Resets in") \(AgentFormat.duration(resets.timeIntervalSince(now), locale: .current, units: 2))",
                           systemImage: "clock.arrow.circlepath")
                         .help(resets.formatted())
                 }
                 Spacer()
-                Text("\(AgentFormat.percent(display == .remaining ? used : 1 - used)) \(display == .remaining ? "used" : "left")")
+                if !due {
+                    Text("\(AgentFormat.percent(display == .remaining ? used : 1 - used)) \(display == .remaining ? "used" : "left")")
+                }
             }
             .font(.caption2).foregroundStyle(.secondary)
             .labelStyle(.titleAndIcon)

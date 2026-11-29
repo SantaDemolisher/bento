@@ -27,6 +27,7 @@ enum BentoSurfaceStyle: String, CaseIterable, Identifiable {
 /// What a surface's own views can do with how they are shown.
 struct BentoSurfaceContext {
     var style: BentoSurfaceStyle = .window
+    var visibleScreenHeight: CGFloat?
     var popOut: (() -> Void)?
     var dockBack: (() -> Void)?
     var close: (() -> Void)?
@@ -101,6 +102,8 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
             return
         }
         let button = anchor ?? appDelegate()?.mainStatusButton
+        self.anchor = button
+        self.onClose = onClose
         let wanted = style ?? BentoSurfaceStyle.preferred(key: styleKey)
         switch BentoSurfaceStyle.resolved(wanted, anchorVisible: Self.isOnScreen(button)) {
         case .dropdown: presentDropdown(from: button!)
@@ -136,12 +139,17 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
 
     func dockBack() {
         guard let window else { return }
-        let button = anchor ?? appDelegate()?.mainStatusButton
-        guard Self.isOnScreen(button), let button else { return }
+        guard let button = dockingButton else { return }
         moving = true
         window.close()
         moving = false
         presentDropdown(from: button)
+    }
+
+    private var dockingButton: NSStatusBarButton? {
+        if Self.isOnScreen(anchor) { return anchor }
+        let main = appDelegate()?.mainStatusButton
+        return Self.isOnScreen(main) ? main : nil
     }
 
     // MARK: Dropdown
@@ -155,7 +163,9 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
         popover.animates = true
         popover.hasFullSizeContent = PanelSurface.popoverHostsFullSizeContent
         popover.delegate = self
-        let context = BentoSurfaceContext(style: .dropdown, popOut: { [weak self] in self?.popOut() },
+        let screen = Self.presentationScreen(for: button)
+        let context = BentoSurfaceContext(style: .dropdown, visibleScreenHeight: screen?.visibleFrame.height,
+                                          popOut: { [weak self] in self?.popOut() },
                                           dockBack: nil, close: { [weak self] in self?.close() })
         let host = NSHostingController(rootView: BentoDropdownChrome(title: title, showsHeader: !providesOwnHeader,
                                                                      size: dropdownSize, content: content())
@@ -270,9 +280,18 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
         if !moving { onClose?() }
     }
 
+    static func presentationScreen(for button: NSStatusBarButton) -> NSScreen? {
+        if let event = NSApp.currentEvent, event.window === button.window,
+           [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp].contains(event.type),
+           let clicked = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) {
+            return clicked
+        }
+        return button.window?.screen ?? NSScreen.withMenuBar
+    }
+
     private static func isOnScreen(_ button: NSStatusBarButton?) -> Bool {
         guard let window = button?.window, window.isVisible, window.screen != nil else { return false }
-        return window.frame.width > 0
+        return StatusItemAnchorSupport.isTrustworthyStatusFrame(window.frame)
     }
 }
 

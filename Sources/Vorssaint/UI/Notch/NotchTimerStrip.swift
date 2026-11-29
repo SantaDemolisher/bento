@@ -123,9 +123,8 @@ struct NotchCompanionMark: View {
             downloadIndicator
         case .agents:
             let working = Self.working
-            HStack(spacing: 1) {
-                ForEach(working) { NotchAgentGlyph(provider: $0, size: Self.agentMarkSize(working.count, geometry)) }
-            }
+            NotchAgentGlyphRow(providers: working, height: geometry.compactActivityContentHeight,
+                              availableWidth: geometry.compactActivityWingWidth - Self.inset(.agents, geometry: geometry))
         case .calendar:
             if let countdown = calendar.countdown {
                 TimelineView(.periodic(from: .now, by: 1)) { context in

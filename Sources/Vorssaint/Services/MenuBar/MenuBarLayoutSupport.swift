@@ -19,6 +19,21 @@ import Foundation
 ///   per-app on/off switch, stored by Control Center in its (TCC-protected)
 ///   group container; see `MenuBarAllowanceSupport`.
 enum MenuBarLayoutSupport {
+    static func bentoBarFrame(size: CGSize, visibleFrame: CGRect, anchor: CGRect?,
+                              screen: CGRect, pointer: CGPoint) -> CGRect {
+        let width = min(size.width, max(1, visibleFrame.width - 16))
+        let right: CGFloat
+        if let anchor, screen.contains(CGPoint(x: anchor.midX, y: anchor.midY)) {
+            right = anchor.maxX
+        } else if pointer.y >= visibleFrame.maxY && screen.contains(pointer) {
+            right = pointer.x
+        } else {
+            right = visibleFrame.maxX - 12
+        }
+        let x = min(max(right - width, visibleFrame.minX + 8), visibleFrame.maxX - width - 8)
+        return CGRect(x: x, y: visibleFrame.maxY - size.height - 6, width: width, height: size.height)
+    }
+
     static let agentDomain = "com.apple.MenuBarAgent"
     static let agentPositionsKey = "TrailingItemPreferredPositions"
     static let legacyPositionPrefix = "NSStatusItem Preferred Position "

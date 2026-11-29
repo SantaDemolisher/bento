@@ -132,6 +132,16 @@ enum RefineTests {
         static weak var activeDropdown: DropdownPresenter?
         var popover: Popover?
         func removeMonitors() {}
+
+        final class NSStatusBarButton { var visible = true }
+        var anchor: NSStatusBarButton?
+        var mainStatusButton: NSStatusBarButton?
+        var window: Popover?
+        var moving = false
+        var docked: NSStatusBarButton?
+        static func isOnScreen(_ button: NSStatusBarButton?) -> Bool { button?.visible == true }
+        func appDelegate() -> DropdownPresenter? { self }
+        func presentDropdown(from button: NSStatusBarButton) { docked = button }
     }
 
     private static func dropdownReplacement(_ suite: TestSuite) {
@@ -149,6 +159,20 @@ enum RefineTests {
         suite.expect(DropdownPresenter.activeDropdown === second,
                      "late cleanup from the previous presenter leaves the new popover active")
         second.teardownDropdown()
+
+        let pinned = DropdownPresenter.NSStatusBarButton(), main = DropdownPresenter.NSStatusBarButton()
+        let window = DropdownPresenter.Popover()
+        second.anchor = pinned
+        second.mainStatusButton = main
+        second.window = window
+        second.dockBack()
+        suite.expect(second.docked === pinned, "dock-back prefers the opening status item")
+        pinned.visible = false
+        second.dockBack()
+        suite.expect(second.docked === main, "removing the pinned item docks back to Bento's visible button")
+        main.visible = false
+        second.dockBack()
+        suite.expect(window.closeCount == 2, "without a visible button the window stays open")
     }
 
     private static func settingsRouting(_ suite: TestSuite) {

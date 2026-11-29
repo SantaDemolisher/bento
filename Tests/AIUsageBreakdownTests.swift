@@ -14,6 +14,21 @@ enum AIUsageBreakdownTests {
         defer { AgentPricing.install(previous) }
         suite.expect(Set(AgentProvider.allCases.filter(\.reportsToolCalls)) == [.claude, .codex],
                      "the Tool Calls metric is available only for readers that count calls")
+        let malformed = AgentLogParser.codexWindows(["primary": ["used_percent": true],
+                                                     "individual_limit": ["remaining_percent": false]], observed: Date())
+        suite.expect(malformed?.isEmpty != false, "boolean fields in a Codex reply do not report invented percentages")
+        let now = Date()
+        let renewed = AgentLimitWindow(id: "session", kind: .session, minutes: 300, scope: nil, usedPercent: 95, resetsAt: now)
+        let weekly = AgentLimitWindow(id: "week", kind: .weekly, minutes: 10080, scope: nil, usedPercent: 30,
+                                      resetsAt: now.addingTimeInterval(600))
+        let limits = AgentLimits(provider: .codex, windows: [renewed, weekly], observedAt: now, source: .account)
+        suite.expect(limits.unexpired(at: now)?.windows == [weekly] && limits.unexpired(at: weekly.resetsAt!) == nil,
+                     "the pinned quota falls back to the valid week, then becomes unknown until a new reading")
+        var estimated = weekly
+        estimated.estimatedResetsAt = now.addingTimeInterval(100)
+        suite.expect(AgentLimitSupport.displayedReset(estimated, now: now) == estimated.estimatedResetsAt
+                     && !estimated.hasRenewed(at: now.addingTimeInterval(101)),
+                     "the Claude countdown uses its estimate while the later bound controls expiration")
         claudeFixture(suite)
         codexToolCalls(suite)
         costSplit(suite)

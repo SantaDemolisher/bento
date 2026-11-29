@@ -672,10 +672,21 @@ def main():
           + "}\n}\n")
     write("WiFiRadioActivity.swift",
           declaration("Sources/Vorssaint/Services/WiFi/WiFiPanelService.swift", "enum WiFiRadioActivity {"))
+    manager = "Sources/Vorssaint/Services/MenuBar/MenuBarManager.swift"
+    write("MenuBarRevealTimers.swift", "import AppKit\nextension MenuBarWorkstreamTests.Manager {\n"
+          + "".join(declaration(manager, prefix).replace("private func", "func", 1) for prefix in [
+              "    private func handleGlobal(", "    private func scheduleRehideTimer(", "    private func rehideTick("])
+          + "}\n")
+    today = "Sources/Vorssaint/Services/MenuBar/TodayServices.swift"
+    write("MenuBarWeatherRequests.swift", "import Foundation\nextension MenuBarWeatherRequestTests.Weather {\n"
+          + declaration(today, "    func search(_ query:")
+          + declaration(today, "    private func guessLocationFromTimeZone(").replace("private func", "func", 1)
+          + "}\n")
     surface = "Sources/Vorssaint/UI/Surface/BentoSurfacePresenter.swift"
     write("SurfaceDropdown.swift", "extension RefineTests.DropdownPresenter {\n"
           + "".join(declaration(surface, prefix).replace("private func", "func", 1) for prefix in [
-              "    private func replaceActiveDropdown(", "    private func teardownDropdown("])
+              "    private func replaceActiveDropdown(", "    private func teardownDropdown(", "    func dockBack("])
+          + declaration(surface, "    private var dockingButton:")
           + "}\n")
     power_service = "Sources/Vorssaint/Services/Power/PowerControlService.swift"
     write("ChargeService.swift", "import Foundation\nextension ChargeServiceTests {\nfinal class Service: Fixture {\n"
@@ -908,6 +919,7 @@ def main():
           + declaration(monitor, "struct SystemMonitorPanelNeeds")
           + "final class Monitor: Fixture {\n"
           + declaration(monitor, "    private struct SamplingPlan").replace("private struct", "struct", 1)
+          + declaration(monitor, "    private static func neededKinds(").replace("private static", "static", 1)
           + declaration(monitor, "    private func currentPlan(").replace("private func", "func", 1)
           + "}\n"
           # What the panel and its details ask the monitor for, as shipped.

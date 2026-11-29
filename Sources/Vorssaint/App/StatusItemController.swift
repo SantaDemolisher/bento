@@ -966,9 +966,10 @@ enum BlackHoleGlyph {
     /// Sized by the symbol's ink rather than its bounding box: SF Symbols pad
     /// their box by different amounts, so fitting the box leaves each style a
     /// different, smaller size than asked for.
-    private static func fixedSizeSymbol(named name: String, drop: CGFloat = 0) -> NSImage? {
+    private static func fixedSizeSymbol(named name: String, drop: CGFloat = 0,
+                                        weight: NSFont.Weight = .semibold) -> NSImage? {
         guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 15, weight: .semibold)),
+            .withSymbolConfiguration(.init(pointSize: 15, weight: weight)),
               symbol.size.width > 0,
               symbol.size.height > 0,
               let ink = inkBounds(of: symbol),
@@ -1094,19 +1095,19 @@ enum BlackHoleGlyph {
     /// Keeps a recognizable presence if the bundled asset is ever missing
     /// (e.g. running the bare binary from build/).
     private static func fallback(active: Bool) -> NSImage? {
-        if let symbol = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: AppInfo.name)?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: active ? .bold : .regular)) {
-            symbol.isTemplate = true
+        if let symbol = fixedSizeSymbol(named: "circle.fill", weight: active ? .bold : .regular) {
+            symbol.accessibilityDescription = AppInfo.name
             return symbol
         }
         // Guaranteed last resort: draw a filled circle so the button always has a
         // visible, clickable image and can never become a zero-width, invisible item.
-        let drawn = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
+        let drawn = NSImage(size: pointSize, flipped: false) { rect in
             NSColor.black.setFill()
-            NSBezierPath(ovalIn: rect.insetBy(dx: 2, dy: 2)).fill()
+            NSBezierPath(ovalIn: NSRect(x: rect.midX - 5, y: rect.midY - 5, width: 10, height: 10)).fill()
             return true
         }
         drawn.isTemplate = true
+        drawn.accessibilityDescription = AppInfo.name
         return drawn
     }
 }

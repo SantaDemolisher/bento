@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bento contributors
 
+import AppKit
 import Foundation
 
 /// ws/menubar: menu bar layout parsing, the reveal state machine, notch
@@ -10,14 +11,26 @@ enum MenuBarWorkstreamTests {
         setupChecklist(suite)
         layout(suite)
         reveal(suite)
+        revealTimers(suite)
         clock(suite)
         quickEvents(suite)
         weather(suite)
+        MenuBarWeatherRequestTests.run(suite)
     }
 
     // MARK: Layout
 
     static func layout(_ suite: TestSuite) {
+        let upper = CGRect(x: 80, y: 900, width: 1024, height: 768)
+        let usable = CGRect(x: 128, y: 900, width: 976, height: 744)
+        let frame = MenuBarLayoutSupport.bentoBarFrame(size: CGSize(width: 340, height: 280), visibleFrame: usable,
+            anchor: CGRect(x: 650, y: 870, width: 20, height: 24), screen: upper, pointer: CGPoint(x: 700, y: 1658))
+        suite.expect(frame.maxX == 700 && frame.maxY == usable.maxY - 6,
+                     "a stale anchor on another display leaves the Bento Bar under the invoking pointer")
+        let wide = MenuBarLayoutSupport.bentoBarFrame(size: CGSize(width: 1600, height: 40), visibleFrame: usable,
+            anchor: nil, screen: upper, pointer: .zero)
+        suite.expect(usable.contains(wide) && wide.minX == usable.minX + 8,
+                     "a long strip fits inside the usable width of a display with a side Dock")
         let parsed = MenuBarLayoutSupport.parseKey("status:com.foo.app::Item-0")
         suite.expect(parsed?.owner == "com.foo.app" && parsed?.itemName == "Item-0" && parsed?.isModule == false,
                      "status keys split into owner and item")
@@ -155,6 +168,56 @@ enum MenuBarWorkstreamTests {
                      "below the bar is not the band")
     }
 
+    final class Manager {
+        enum DispatchQueue { static let main = MenuPanelRecoveryTests.Queue() }
+        struct Bar { var containsPointer = false }
+        var bentoBar = Bar()
+        let defaults: UserDefaults
+        var state = MenuBarRevealState.collapsed
+        var hoverStartedAt: Date?
+        var pointerLeftBarAt: Date?
+        var revealedAt: Date? = .distantPast
+        var rehideTimer: Timer?
+        var pointerInBar = true
+
+        init(_ defaults: UserDefaults) { self.defaults = defaults }
+        func handle(_ event: MenuBarRevealEvent) { state = MenuBarRevealPolicy.next(state, on: event) }
+        func pointerIsInStatusBand() -> Bool { pointerInBar }
+        static func clickLandsOnEmptyBar(_ point: NSPoint) -> Bool { true }
+        static func aMenuIsOpen() -> Bool { false }
+    }
+
+    static func revealTimers(_ suite: TestSuite) {
+        let domain = "com.sachinmitra.bento.tests.reveal.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let manager = Manager(defaults)
+        let move = NSEvent.mouseEvent(with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0,
+                                     windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)!
+        manager.handleGlobal(move)
+        Manager.DispatchQueue.main.drainDelayed()
+        suite.expect(manager.state == .revealed, "a pointer resting still after a single move reveals the bar")
+        manager.state = .collapsed
+        manager.handleGlobal(move)
+        manager.pointerInBar = false
+        manager.handleGlobal(move)
+        Manager.DispatchQueue.main.drainDelayed()
+        suite.expect(manager.state == .collapsed, "leaving before the hover delay cancels the reveal")
+
+        manager.state = .revealed
+        defaults.set(0, forKey: DefaultsKey.menuBarAutoRehideSeconds)
+        manager.scheduleRehideTimer()
+        suite.expect(manager.rehideTimer == nil, "Never starts no one-second window-list poll")
+        defaults.set(3, forKey: DefaultsKey.menuBarAutoRehideSeconds)
+        manager.bentoBar.containsPointer = true
+        manager.pointerLeftBarAt = .distantPast
+        manager.rehideTick()
+        manager.bentoBar.containsPointer = false
+        manager.rehideTick()
+        suite.expect(manager.state == .revealed && manager.pointerLeftBarAt != nil,
+                     "leaving the floating strip starts a fresh delay before folding")
+    }
+
     // MARK: Set Up Bento (ws/polish)
 
     static func setupChecklist(_ suite: TestSuite) {
@@ -240,8 +303,20 @@ enum MenuBarWorkstreamTests {
         suite.expect(C.weekdaySymbols(calendar: calendar).first == "M", "symbols follow the first weekday")
         suite.expect(C.weekNumber(of: date, iso: true, calendar: calendar) == 48, "26 Nov 2026 is ISO week 48")
         let newYear = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!
+        let january = C.monthGrid(for: newYear, calendar: calendar)
+        let earlier = calendar.date(byAdding: .day, value: -90, to: newYear)!
+        suite.expect(C.eventDays(from: earlier, to: newYear, in: january, calendar: calendar) == january.filter { $0 < newYear },
+                     "a long-running event marks the visible grid up to its exclusive midnight end")
+        suite.expect(C.eventDays(from: earlier, to: newYear.addingTimeInterval(0.25), in: january, calendar: calendar).last == newYear,
+                     "even a fractional second of the final day belongs to the event")
         suite.expect(C.weekNumber(of: newYear, iso: true, calendar: calendar) == 53, "1 Jan 2027 is in ISO week 53 of 2026")
 
+        suite.expect(C.showsSeconds("HH:mm A") && C.showsSeconds("HH:mm.SSS") && !C.showsSeconds("HH:mm 'A'"),
+                     "custom milliseconds-in-day and fractional-second patterns tick every second")
+        suite.expect(C.decodeWorldClocks("UTC=GMT\nUTC=GMT\n=Asia/Tokyo").map(\.label) == ["UTC", "Tokyo"],
+                     "duplicate world clocks collapse and an empty label uses the city name")
+        suite.expect(C.decodeWorldClocks("=\nlabel=\n=\nUTC").map(\.identifier) == ["UTC"],
+                     "empty or malformed entries cannot crash the clock dropdown")
         let clocks = C.decodeWorldClocks("Tokyo=Asia/Tokyo\nEurope/London\nBad=Not/AZone\n")
         suite.expect(clocks.map(\.label) == ["Tokyo", "London"], "world clocks decode and skip bad zones")
         suite.expect(C.decodeWorldClocks(C.encodeWorldClocks(clocks)) == clocks, "world clocks round-trip")
@@ -383,6 +458,22 @@ enum MenuBarWorkstreamTests {
                          "a seven-hour-old reading is gone")
             suite.expect(WeatherSupport.verdict(for: snapshot, location: location, fahrenheit: true, now: now) == .missing,
                          "a unit change refetches")
+            if let hour = snapshot.hours.first {
+                let nearEnd = hour.time.addingTimeInterval(3599)
+                suite.expect(WeatherSupport.upcomingHours(snapshot, now: nearEnd).first == hour,
+                             "minute 59 still shows the current hour")
+                suite.expect(WeatherSupport.upcomingHours(snapshot, now: hour.time.addingTimeInterval(3600)).first != hour,
+                             "at the hour boundary the old hour disappears even with a gap in the forecast")
+            }
+            var remote = snapshot
+            remote.location.timeZone = "Asia/Tokyo"
+            let midnight = ISO8601DateFormatter().date(from: "2026-11-27T15:00:00Z")!
+            remote.days[0].date = midnight.addingTimeInterval(-86400)
+            remote.days[1].date = midnight
+            suite.expect(remote.today(at: midnight.addingTimeInterval(60)) == remote.days[1]
+                         && remote.calendar.component(.hour, from: midnight) == 0,
+                         "cached highs and lows switch days at midnight in the forecast city")
+            suite.expect(WeatherSupport.temperatureText(1e100) == "—", "an out-of-range forecast temperature is unavailable")
             var moved = location
             moved.latitude += 1
             suite.expect(WeatherSupport.verdict(for: snapshot, location: moved, fahrenheit: false, now: now) == .missing,

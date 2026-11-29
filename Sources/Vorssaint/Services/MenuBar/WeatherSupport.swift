@@ -48,6 +48,16 @@ struct WeatherSnapshot: Codable, Equatable {
     var hours: [Hour]
     var days: [Day]
     var usesFahrenheit: Bool
+
+    var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = location.timeZone.flatMap(TimeZone.init(identifier:)) ?? .current
+        return calendar
+    }
+
+    func today(at now: Date) -> Day? {
+        days.first { calendar.isDate($0.date, inSameDayAs: now) }
+    }
 }
 
 enum WeatherSupport {
@@ -224,8 +234,8 @@ enum WeatherSupport {
 
     /// The next 12 hours from now, for the hourly strip.
     static func upcomingHours(_ snapshot: WeatherSnapshot, now: Date, count: Int = 12) -> [WeatherSnapshot.Hour] {
-        let start = now.addingTimeInterval(-30 * 60)
-        return Array(snapshot.hours.filter { $0.time >= start }.prefix(count))
+        let cutoff = now.addingTimeInterval(-3600)
+        return Array(snapshot.hours.lazy.filter { $0.time > cutoff }.prefix(max(0, count)))
     }
 
     // MARK: Presentation
@@ -307,8 +317,8 @@ enum WeatherSupport {
     }
 
     static func temperatureText(_ value: Double) -> String {
-        let rounded = Int(value.rounded())
-        return "\(rounded == 0 ? 0 : rounded)°"
+        guard let rounded = Int(exactly: value.rounded()) else { return "—" }
+        return "\(rounded)°"
     }
 }
 

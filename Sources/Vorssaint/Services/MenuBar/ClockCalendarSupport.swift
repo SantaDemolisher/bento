@@ -64,7 +64,7 @@ enum ClockCalendarSupport {
     /// Whether the pattern shows seconds, so the clock ticks every second
     /// instead of on the minute.
     static func showsSeconds(_ pattern: String) -> Bool {
-        unquoted(pattern).contains("s")
+        unquoted(pattern).contains { "sSA".contains($0) }
     }
 
     /// The pattern with quoted literals removed.
@@ -97,6 +97,13 @@ enum ClockCalendarSupport {
         return (0..<42).compactMap { calendar.date(byAdding: .day, value: $0, to: gridStart) }
     }
 
+    /// The grid contains day starts. An event ending exactly at midnight leaves that day free.
+    static func eventDays(from start: Date, to end: Date, in grid: [Date], calendar: Calendar) -> [Date] {
+        guard end >= start else { return [] }
+        let first = calendar.startOfDay(for: start)
+        return grid.filter { $0 >= first && ($0 < end || $0 == first) }
+    }
+
     /// Week number of a row start: ISO 8601 when asked, else the locale's rule.
     static func weekNumber(of date: Date, iso: Bool, calendar: Calendar = .current) -> Int {
         if iso {
@@ -127,14 +134,16 @@ enum ClockCalendarSupport {
 
     /// Stored as `Label=Area/City` lines.
     static func decodeWorldClocks(_ raw: String?) -> [WorldClock] {
-        (raw ?? "").split(whereSeparator: \.isNewline).compactMap { line in
-            let parts = line.split(separator: "=", maxSplits: 1).map {
+        var seen = Set<String>()
+        return (raw ?? "").split(whereSeparator: \.isNewline).compactMap { line in
+            let parts = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map {
                 $0.trimmingCharacters(in: .whitespaces)
             }
             let identifier = parts.count == 2 ? parts[1] : parts[0]
-            guard TimeZone(identifier: identifier) != nil else { return nil }
+            guard !identifier.isEmpty, TimeZone(identifier: identifier) != nil else { return nil }
             let label = parts.count == 2 && !parts[0].isEmpty ? parts[0] : cityName(identifier)
-            return WorldClock(label: label, identifier: identifier)
+            let clock = WorldClock(label: label, identifier: identifier)
+            return seen.insert(clock.id).inserted ? clock : nil
         }
     }
 

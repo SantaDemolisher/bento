@@ -364,6 +364,7 @@ struct MenuBarSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Toggle("Show the weather next to the time", isOn: $clockShowsWeather)
+                    .onChange(of: clockShowsWeather) { _, _ in weather.syncWithPreferences() }
                 Text("To avoid two clocks, set Apple's clock to analog or hide it in System Settings › Control Center › Clock Options.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -490,7 +491,7 @@ struct MenuBarSettings: View {
             TextField("Type a city", text: $cityQuery)
                 .onSubmit { weather.search(cityQuery) }
                 .onChange(of: cityQuery) { _, value in
-                    if value.count >= 3 { weather.search(value) }
+                    weather.search(value.count >= 3 ? value : "")
                 }
             ForEach(Array(weather.searchResults.enumerated()), id: \.offset) { _, place in
                 Button {

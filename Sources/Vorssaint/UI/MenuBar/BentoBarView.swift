@@ -17,6 +17,11 @@ final class BentoBarController {
     }
 
     func show(items: [MenuBarItemInfo], showAll: Bool, anchor: NSStatusBarButton?, focusSearch: Bool = false) {
+        let pointer = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) })
+                ?? anchor?.window?.screen ?? NSScreen.main else { return }
+        let visible = screen.visibleFrame
+        model.maximumStripWidth = max(1, visible.width - 32) // outer margin and content padding
         model.items = items.filter { showAll || $0.section != .alwaysHidden }
         model.query = ""
         model.searchMode = focusSearch
@@ -24,12 +29,10 @@ final class BentoBarController {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         let size = panel.contentView?.fittingSize ?? NSSize(width: 420, height: 64)
-        let screen = anchor?.window?.screen ?? NSScreen.main ?? NSScreen.screens[0]
-        let anchorFrame = anchor?.window?.frame
-        let barBottom = screen.visibleFrame.maxY
-        var x = (anchorFrame?.maxX ?? screen.frame.maxX - 12) - size.width
-        x = min(max(x, screen.frame.minX + 8), screen.frame.maxX - size.width - 8)
-        panel.setFrame(NSRect(x: x, y: barBottom - size.height - 6, width: size.width, height: size.height), display: true)
+        let frame = MenuBarLayoutSupport.bentoBarFrame(size: size, visibleFrame: visible,
+                                                       anchor: anchor?.window?.frame, screen: screen.frame,
+                                                       pointer: pointer)
+        panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
         if focusSearch {
             NSApp.activate(ignoringOtherApps: true)
@@ -67,6 +70,7 @@ private final class BentoBarPanel: NSPanel {
 final class BentoBarModel: ObservableObject {
     @Published var items: [MenuBarItemInfo] = []
     @Published var query = ""
+    @Published var maximumStripWidth: CGFloat = .infinity
     @Published var searchMode = false
     @Published var accessibility = false
 
@@ -107,6 +111,8 @@ struct BentoBarView: View {
                     .padding(.vertical, 8)
             } else if model.searchMode {
                 list
+            } else if CGFloat(model.filtered.count * 32 - 2) > model.maximumStripWidth {
+                ScrollView(.horizontal) { strip }.frame(width: model.maximumStripWidth, height: 30)
             } else {
                 strip
             }
@@ -215,7 +221,7 @@ struct BentoBarView: View {
 
     private func open(_ item: MenuBarItemInfo) {
         onClose()
-        MenuBarManager.shared.activate(item)
+        MenuBarManager.shared.activate(item, openOwnerOnFailure: model.searchMode)
     }
 }
 
