@@ -2168,8 +2168,8 @@ enum FeatureCatalogTests {
             FeaturePreset.prepareFirstRunAvailability(in: firstRunDefaults)
             suite.expect(Set(AppFeature.allCases.filter {
                 firstRunDefaults.bool(forKey: $0.availabilityKey)
-            }) == FeaturePreset.essential.features,
-            "a clean install loads only the essential feature set before onboarding")
+            }) == OnboardingStartingPoint.defaultFeatures,
+            "a clean install loads only the walkthrough's preselected starting points before onboarding")
 
             for feature in AppFeature.allCases {
                 firstRunDefaults.set(true, forKey: feature.availabilityKey)

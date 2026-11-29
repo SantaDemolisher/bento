@@ -27,20 +27,42 @@ struct OnboardingView: View {
     /// app when Screen Recording is granted mid-onboarding.
     @AppStorage(DefaultsKey.onboardingStep) private var index = 0
     @State private var selectedFeatures: Set<AppFeature>
-    @State private var selectedPreset: FeaturePreset?
+    // Bento: onboarding — what Continue already applied, so going back and
+    // forth, or replaying the tour from Settings, only changes what the
+    // person changes here.
+    @State private var appliedPoints: Set<OnboardingStartingPoint>
+    @State private var launcherShortcut: OnboardingLauncherShortcut
+    @State private var appliedLauncherShortcut: OnboardingLauncherShortcut
+    private let customShortcutLabel: String
+    private var previewStep: OnboardingStep?
+    private var previewShowsExactList = false
+    private var previewLauncherShortcut: String?
+    private var height: CGFloat = 600
+
+    /// The same rule as the hub's gate: installed, or this Mac can run it.
+    static let isInstallable: (AppFeature) -> Bool = { $0.isAvailable || $0.isHardwareSupported }
 
     init(mode: OnboardingMode = .full, onFinish: @escaping () -> Void) {
         self.mode = mode
         self.onFinish = onFinish
         let defaults = UserDefaults.standard
-        let selectionWasApplied = defaults.bool(forKey: DefaultsKey.hasOnboarded)
-            || defaults.integer(forKey: DefaultsKey.onboardingStep) >= 2
-        // Startup has already installed the first-run preset and any features
-        // declared in the settings file. Show the selection Continue will save.
+        // Startup has already installed the first-run selection and any features
+        // declared in the settings file. Show the selection Continue will save;
+        // opened again later, it shows what is installed now.
         let features = Set(AppFeature.allCases.filter(\.isAvailable))
         _selectedFeatures = State(initialValue: features)
-        _selectedPreset = State(initialValue: !selectionWasApplied && features == FeaturePreset.essential.features
-            ? .essential : nil)
+        _appliedPoints = State(initialValue: OnboardingStartingPoint.alreadyApplied(
+            hasOnboarded: defaults.bool(forKey: DefaultsKey.hasOnboarded),
+            onboardingStep: defaults.integer(forKey: DefaultsKey.onboardingStep),
+            installed: features,
+            isInstallable: Self.isInstallable))
+        let shortcut = OnboardingLauncherShortcut.initial(
+            savedStorageValue: defaults.string(forKey: DefaultsKey.commandBarShortcut),
+            takenOver: SystemShortcutTakeover.isTakenOver(DefaultsKey.commandBarShortcut))
+        _launcherShortcut = State(initialValue: shortcut)
+        _appliedLauncherShortcut = State(initialValue: shortcut)
+        customShortcutLabel = GlobalShortcut.saved(for: DefaultsKey.commandBarShortcut,
+                                                   fallback: .commandBarDefault).displayString
     }
 
     private var setupPermissions: [AppPermission] {
@@ -50,7 +72,10 @@ struct OnboardingView: View {
     private var steps: [OnboardingStep] {
         [.welcome, .purpose, .permissions, .done]
     }
-    private var current: OnboardingStep { steps[min(max(0, index), steps.count - 1)] }
+    private var currentIndex: Int {
+        previewStep.flatMap { steps.firstIndex(of: $0) } ?? index
+    }
+    private var current: OnboardingStep { steps[min(max(0, currentIndex), steps.count - 1)] }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -66,14 +91,16 @@ struct OnboardingView: View {
             Divider()
             navigationBar
         }
-        .frame(width: 540, height: 600)
+        .frame(width: 540, height: height)
         .onAppear {
+            guard previewStep == nil else { return }
             if !steps.indices.contains(index) { index = 0 }
             // Onboarding narrates the permission trip itself; the floating
             // guide card would just double the voice.
             PermissionGuideOverlay.suppressed = true
         }
         .onDisappear {
+            guard previewStep == nil else { return }
             PermissionGuideOverlay.suppressed = false
         }
     }
@@ -83,10 +110,13 @@ struct OnboardingView: View {
         switch current {
         case .welcome: WelcomeStep()
         case .purpose: PurposeStep(selectedFeatures: $selectedFeatures,
-                                   selectedPreset: $selectedPreset)
+                                   launcherShortcut: $launcherShortcut,
+                                   offersKeepShortcut: appliedLauncherShortcut == .current,
+                                   customShortcutLabel: customShortcutLabel,
+                                   showsExactList: previewShowsExactList)
         case .permissions: SelectedPermissionsStep(features: selectedFeatures,
                                                    permissions: setupPermissions)
-        case .done: DoneStep()
+        case .done: DoneStep(previewLauncherShortcut: previewLauncherShortcut)
         }
     }
 
@@ -95,16 +125,16 @@ struct OnboardingView: View {
             Button(l10n.s.obBack) {
                 withAnimation(.easeInOut(duration: 0.2)) { index = max(0, index - 1) }
             }
-            .disabled(index == 0)
+            .disabled(currentIndex == 0)
 
             Spacer()
 
             HStack(spacing: 6) {
                 ForEach(steps.indices, id: \.self) { i in
                     Capsule()
-                        .fill(i == index ? Color.accentColor : Color.primary.opacity(0.15))
-                        .frame(width: i == index ? 18 : 7, height: 7)
-                        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: index)
+                        .fill(i == currentIndex ? Color.accentColor : Color.primary.opacity(0.15))
+                        .frame(width: i == currentIndex ? 18 : 7, height: 7)
+                        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: currentIndex)
                 }
             }
 
@@ -115,11 +145,7 @@ struct OnboardingView: View {
                     index = 0
                     onFinish()
                 } else {
-                    if current == .purpose {
-                        FeatureRuntime.shared.replaceAvailable(
-                            with: selectedFeatures,
-                            enabling: selectedPreset?.enableKeys ?? [])
-                    }
+                    if current == .purpose { applyPurpose() }
                     withAnimation(.easeInOut(duration: 0.2)) { index += 1 }
                 }
             }
@@ -130,16 +156,62 @@ struct OnboardingView: View {
         .padding(16)
     }
 
+    /// Bento: onboarding — saves the purpose step. Availability goes through
+    /// the hub's own gate; enable keys and the launcher shortcut are written
+    /// only for what was picked or changed in this pass.
+    private func applyPurpose() {
+        if selectedFeatures.contains(.commandBar),
+           let change = OnboardingLauncherShortcut.change(from: appliedLauncherShortcut,
+                                                          to: launcherShortcut) {
+            // The recorder's order: the key, then the opt-in, then the sync
+            // that registers it (replaceAvailable runs the binding).
+            UserDefaults.standard.set(change.storageValue, forKey: DefaultsKey.commandBarShortcut)
+            SystemShortcutTakeover.setTakeOver(DefaultsKey.commandBarShortcut,
+                                               change.takesOverSystemShortcut)
+            appliedLauncherShortcut = launcherShortcut
+        }
+        let picked = OnboardingStartingPoint.selected(in: selectedFeatures,
+                                                      isInstallable: Self.isInstallable)
+        FeatureRuntime.shared.replaceAvailable(
+            with: selectedFeatures,
+            enabling: OnboardingStartingPoint.enableKeys(picked: picked, alreadyApplied: appliedPoints))
+        appliedPoints = picked
+    }
+
     private var primaryButtonTitle: String {
-        if index >= steps.count - 1 { return l10n.s.obStart }
+        if currentIndex >= steps.count - 1 { return l10n.s.obStart }
         return l10n.s.obContinue
     }
 }
+
+#if VORSSAINT_DEVELOPMENT
+extension OnboardingView {
+    /// Bento: onboarding — a still of one step for the offscreen renderer.
+    /// Reads and writes nothing; Continue and Back do nothing useful here.
+    init(previewStep: OnboardingStep,
+         features: Set<AppFeature> = OnboardingStartingPoint.defaultFeatures,
+         shortcut: OnboardingLauncherShortcut = .optionSpace,
+         showsExactList: Bool = false,
+         height: CGFloat = 600) {
+        self.onFinish = {}
+        _selectedFeatures = State(initialValue: features)
+        _appliedPoints = State(initialValue: [])
+        _launcherShortcut = State(initialValue: shortcut)
+        _appliedLauncherShortcut = State(initialValue: .optionSpace)
+        customShortcutLabel = GlobalShortcut.commandBarDefault.displayString
+        self.previewStep = previewStep
+        self.previewShowsExactList = showsExactList
+        self.previewLauncherShortcut = shortcut.shortcut?.displayString
+        self.height = height
+    }
+}
+#endif
 
 // MARK: - Step 1: welcome & language
 
 private struct WelcomeStep: View {
     @ObservedObject private var l10n = L10n.shared
+    private var text: OnboardingStrings { FeatureStrings.onboarding(l10n.language) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -150,7 +222,7 @@ private struct WelcomeStep: View {
                     Text(AppInfo.name)
                         .font(.system(size: 26, weight: .bold))
                         .foregroundStyle(.white)
-                    Text(l10n.s.obStepWelcomeBody)
+                    Text(text.welcomeBody)
                         .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.85))
                         .multilineTextAlignment(.center)
@@ -170,15 +242,16 @@ private struct WelcomeStep: View {
                 // would overflow, and several names are in their own script.
                 .pickerStyle(.menu)
 
-                featureRow(icon: "bolt.fill",
-                           title: l10n.s.obWelcomeBullet1Title,
-                           text: l10n.s.obWelcomeBullet1Body)
-                featureRow(icon: "gauge.with.dots.needle.50percent",
-                           title: l10n.s.obWelcomeBullet2Title,
-                           text: l10n.s.obWelcomeBullet2Body)
-                featureRow(icon: "rectangle.on.rectangle",
-                           title: l10n.s.obWelcomeBullet3Title,
-                           text: l10n.s.obWelcomeBullet3Body)
+                // Bento: onboarding — what Bento is for, not the Vorssaint tour.
+                featureRow(icon: "command",
+                           title: text.welcomeLauncherTitle,
+                           text: text.welcomeLauncherBody)
+                featureRow(icon: "menubar.rectangle",
+                           title: text.welcomePanelTitle,
+                           text: text.welcomePanelBody)
+                featureRow(icon: "checklist",
+                           title: text.welcomeChoiceTitle,
+                           text: text.welcomeChoiceBody)
             }
             .padding(24)
         }
@@ -202,128 +275,364 @@ private struct WelcomeStep: View {
 
 // MARK: - Purpose step
 
-/// Presets are quick starts, while the catalog below allows an exact choice.
-/// Both use the Features hub's own names and descriptions so setup stays
-/// consistent with what the person can change later.
+/// Bento: onboarding — starting points first, as cards that combine freely;
+/// the opt-in extras that rely on other software or downloads next, each
+/// explaining itself once picked; the exact list last, for fine control.
+/// Cards and rows edit one selection, so they always agree.
 private struct PurposeStep: View {
     @ObservedObject private var l10n = L10n.shared
     @Binding var selectedFeatures: Set<AppFeature>
-    @Binding var selectedPreset: FeaturePreset?
+    @Binding var launcherShortcut: OnboardingLauncherShortcut
+    let offersKeepShortcut: Bool
+    let customShortcutLabel: String
+    @State private var showsExactList: Bool
+
+    init(selectedFeatures: Binding<Set<AppFeature>>,
+         launcherShortcut: Binding<OnboardingLauncherShortcut>,
+         offersKeepShortcut: Bool, customShortcutLabel: String, showsExactList: Bool) {
+        _selectedFeatures = selectedFeatures
+        _launcherShortcut = launcherShortcut
+        self.offersKeepShortcut = offersKeepShortcut
+        self.customShortcutLabel = customShortcutLabel
+        _showsExactList = State(initialValue: showsExactList)
+    }
 
     private var hub: FeatureHubStrings { FeatureStrings.hub(l10n.language) }
+    private var text: OnboardingStrings { FeatureStrings.onboarding(l10n.language) }
+    private static let gridRows: [[OnboardingStartingPoint]] = [
+        [.menuBar, .batteryFans], [.aiUsage, .homeFocus], [.windows, .filesLinks],
+    ]
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 18) {
             StepHeader(icon: "sparkles.rectangle.stack",
-                       title: l10n.s.obPurposeTitle,
-                       subtitle: l10n.s.obPurposeBody)
+                       title: text.purposeTitle,
+                       subtitle: text.purposeBody)
 
-            VStack(spacing: 8) {
-                ForEach(FeaturePreset.allCases) { preset in
-                    bundleCard(preset)
-                }
-            }
-            .padding(.horizontal, 28)
-
-            HStack {
-                Text(hub.tabFeatures.uppercased())
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.secondary)
-                    .tracking(1)
-                Spacer()
-                Text(String(format: hub.activeCountFormat,
-                            selectedFeatures.count, FeatureRuntime.shared.installableCount))
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 28)
-
-            // Eager, like the Features hub (#2311, #2642): a lazy stack nested
-            // here re-estimated the cards below the fold on every scroll step
-            // and re-anchored the viewport until the app hung.
-            VStack(spacing: 14) {
-                ForEach(FeatureGroup.allCases, id: \.self) { group in
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text(groupTitle(group))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        ForEach(AppFeature.features(in: group), id: \.self) { feature in
-                            featureCard(feature)
+            VStack(spacing: 10) {
+                launcherCard
+                // Eager on purpose, like the list below: a lazy grid in this
+                // scroll view re-estimates heights while scrolling.
+                Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                    ForEach(Self.gridRows, id: \.self) { row in
+                        GridRow {
+                            ForEach(row) { point in
+                                pointCard(point)
+                            }
                         }
                     }
                 }
             }
             .padding(.horizontal, 28)
 
-            Text(l10n.s.obPurposeSkip)
+            extras
+                .padding(.horizontal, 28)
+
+            // Eager, like the Features hub (#2311, #2642): a lazy stack nested
+            // here re-estimated the cards below the fold on every scroll step
+            // and re-anchored the viewport until the app hung.
+            VStack(alignment: .leading, spacing: 14) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { showsExactList.toggle() }
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(showsExactList ? 90 : 0))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(text.exactTitle)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.primary)
+                            Text(text.exactCaption)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(String(format: hub.activeCountFormat,
+                                    selectedFeatures.count, FeatureRuntime.shared.installableCount))
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if showsExactList {
+                    ForEach(FeatureGroup.allCases, id: \.self) { group in
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(groupTitle(group))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            ForEach(AppFeature.features(in: group), id: \.self) { feature in
+                                featureCard(feature)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.primary.opacity(0.04))
+            )
+            .padding(.horizontal, 28)
+
+            Text(text.changeLater)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 36)
-                .padding(.bottom, 12)
+                .padding(.bottom, 14)
 
             Spacer()
         }
     }
 
-    private func name(_ preset: FeaturePreset) -> String {
-        switch preset {
-        case .essential: return hub.presetEssentialName
-        case .windows: return hub.presetWindowsName
-        case .battery: return hub.presetBatteryName
+    // MARK: Starting points
+
+    private func isChosen(_ point: OnboardingStartingPoint) -> Bool {
+        OnboardingStartingPoint.selected(in: selectedFeatures,
+                                         isInstallable: OnboardingView.isInstallable).contains(point)
+    }
+
+    private func toggle(_ point: OnboardingStartingPoint) {
+        withAnimation(.easeOut(duration: 0.15)) {
+            selectedFeatures = isChosen(point)
+                ? OnboardingStartingPoint.removing(point, from: selectedFeatures,
+                                                   isInstallable: OnboardingView.isInstallable)
+                : OnboardingStartingPoint.adding(point, to: selectedFeatures,
+                                                 isInstallable: OnboardingView.isInstallable)
         }
     }
 
-    private func caption(_ preset: FeaturePreset) -> String {
-        switch preset {
-        case .essential: return hub.presetEssentialDesc
-        case .windows: return hub.presetWindowsDesc
-        case .battery: return hub.presetBatteryDesc
+    private static func tint(_ point: OnboardingStartingPoint) -> Color {
+        switch point {
+        case .launcher: return .indigo
+        case .menuBar: return .blue
+        case .batteryFans: return .green
+        case .aiUsage: return PanelPalette.coral
+        case .homeFocus: return PanelPalette.amber
+        case .windows: return .teal
+        case .filesLinks: return .orange
         }
     }
 
-    private func bundleCard(_ preset: FeaturePreset) -> some View {
-        let selected = selectedPreset == preset
-        return Button {
-            selectedPreset = preset
-            selectedFeatures = preset.features
-        } label: {
-            HStack(spacing: 12) {
-                PanelIconChip(symbol: preset.symbolName, tint: PanelPalette.tint(forSymbol: preset.symbolName),
-                              size: 30, filled: selected)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name(preset))
+    private var launcherCard: some View {
+        let point = OnboardingStartingPoint.launcher
+        let chosen = isChosen(point)
+        let card = text.card(point)
+        return VStack(alignment: .leading, spacing: 0) {
+            Button { toggle(point) } label: {
+                HStack(alignment: .center, spacing: 12) {
+                    PanelIconChip(symbol: point.symbolName, tint: Self.tint(point), size: 36, filled: chosen)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(card.title)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(.primary)
+                        Text(card.detail)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    checkmark(chosen)
+                }
+                .padding(12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(card.title). \(card.detail)")
+            .accessibilityAddTraits(chosen ? .isSelected : [])
+
+            if chosen {
+                Divider().padding(.horizontal, 12)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        Text(text.launcherShortcutLabel)
+                            .font(.system(size: 12, weight: .medium))
+                        Picker(text.launcherShortcutLabel, selection: $launcherShortcut) {
+                            Text(text.optionSpace).tag(OnboardingLauncherShortcut.optionSpace)
+                            Text(text.commandSpace).tag(OnboardingLauncherShortcut.commandSpace)
+                            if offersKeepShortcut {
+                                Text(String(format: text.keepShortcutFormat, customShortcutLabel))
+                                    .tag(OnboardingLauncherShortcut.current)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                        Spacer(minLength: 0)
+                    }
+                    Text(launcherShortcut == .commandSpace ? text.commandSpaceNote : text.optionSpaceNote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Label(text.launcherAINote, systemImage: "lock.laptopcomputer")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 10)
+                .padding(.bottom, 12)
+                .transition(.opacity)
+            }
+        }
+        .background(cardBackground(chosen))
+    }
+
+    private func pointCard(_ point: OnboardingStartingPoint) -> some View {
+        let chosen = isChosen(point)
+        let card = text.card(point)
+        let unavailable = point.installableFeatures(OnboardingView.isInstallable).isEmpty
+        return Button { toggle(point) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top) {
+                    PanelIconChip(symbol: point.symbolName, tint: Self.tint(point), size: 30, filled: chosen)
+                    Spacer()
+                    checkmark(chosen)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(card.title)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.primary)
-                    Text(caption(preset))
+                    Text(card.detail)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
-                if selected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Color.accentColor)
-                        .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                if unavailable {
+                    Text(text.unavailableOnThisMac)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                } else if point.needsHelperApproval {
+                    Label(text.helperNote, systemImage: "lock.shield")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.05))
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor.opacity(0.45) : .clear,
-                                  lineWidth: 1)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(cardBackground(chosen))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(name(preset)). \(caption(preset))")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .animation(.easeOut(duration: 0.15), value: selectedPreset)
+        .disabled(unavailable)
+        .opacity(unavailable ? 0.45 : 1)
+        .accessibilityLabel("\(card.title). \(card.detail)")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    private func checkmark(_ chosen: Bool) -> some View {
+        Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(chosen ? Color.accentColor : Color.secondary.opacity(0.4))
+            .accessibilityHidden(true)
+    }
+
+    private func cardBackground(_ chosen: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(chosen ? Color.accentColor.opacity(0.10) : Color.primary.opacity(0.045))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(chosen ? Color.accentColor.opacity(0.5) : Color.primary.opacity(0.06),
+                                  lineWidth: 1)
+            }
+    }
+
+    // MARK: Opt-in extras
+
+    private var extras: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text.extrasTitle.uppercased())
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .tracking(1)
+                Text(text.extrasCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.leading, 2)
+            ForEach(OnboardingOptIn.allCases) { optIn in
+                optInRow(optIn)
+            }
+        }
+    }
+
+    private func optInRow(_ optIn: OnboardingOptIn) -> some View {
+        let feature = optIn.feature
+        let chosen = selectedFeatures.contains(feature)
+        let card = text.card(optIn)
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeOut(duration: 0.15)) { toggleFeature(feature) }
+            } label: {
+                HStack(spacing: 10) {
+                    PanelIconChip(symbol: feature.symbolName,
+                                  tint: optIn == .recall ? .purple : .pink, size: 30, filled: chosen)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(card.title)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.primary)
+                        Text(card.detail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    checkmark(chosen)
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 9)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(card.title). \(card.detail)")
+            .accessibilityAddTraits(chosen ? .isSelected : [])
+            if chosen {
+                optInNote(optIn)
+                    .padding(.horizontal, 11)
+                    .padding(.bottom, 11)
+                    .transition(.opacity)
+            }
+        }
+        .background(cardBackground(chosen))
+    }
+
+    private func optInNote(_ optIn: OnboardingOptIn) -> some View {
+        Label {
+            Text(text.note(optIn))
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "info.circle.fill")
+                .foregroundStyle(Color.accentColor)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
+    }
+
+    // MARK: Exact list
+
+    private func toggleFeature(_ feature: AppFeature) {
+        if selectedFeatures.contains(feature) {
+            selectedFeatures.remove(feature)
+            if feature == .notch {
+                selectedFeatures.subtract(AppFeature.dynamicIslandExtensions)
+            }
+        } else {
+            selectedFeatures.formUnion(feature.initialInstallGroup)
+        }
     }
 
     private func featureCard(_ feature: AppFeature) -> some View {
@@ -334,15 +643,7 @@ private struct PurposeStep: View {
         // hub row does it.
         let blocked = feature.installBlockedReason
         let card = Button {
-            selectedPreset = nil
-            if selected {
-                selectedFeatures.remove(feature)
-                if feature == .notch {
-                    selectedFeatures.subtract(AppFeature.dynamicIslandExtensions)
-                }
-            } else {
-                selectedFeatures.formUnion(feature.initialInstallGroup)
-            }
+            toggleFeature(feature)
         } label: {
             HStack(spacing: 10) {
                 PanelIconChip(symbol: feature.symbolName, tint: PanelPalette.tint(forSymbol: feature.symbolName),
@@ -380,7 +681,13 @@ private struct PurposeStep: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         // .help() never fires on a disabled control, so the tooltip sits on a
         // wrapper outside it, the same way the Features hub row does it.
-        return HStack(spacing: 0) { card }.help(blocked ?? "")
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 0) { card }.help(blocked ?? "")
+            // Picked from the list, an opt-in explains itself here too.
+            if selected, let optIn = OnboardingOptIn.optIn(for: feature) {
+                optInNote(optIn)
+            }
+        }
     }
 
     private func groupTitle(_ group: FeatureGroup) -> String {
@@ -470,11 +777,19 @@ private struct SelectedPermissionsStep: View {
             )
             .padding(.horizontal, 28)
 
-            Text(l10n.s.permissionRestartNote)
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 36)
+            // Bento: onboarding — the checklist takes over from here.
+            VStack(spacing: 6) {
+                Text(FeatureStrings.onboarding(l10n.language).permissionsLater)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(l10n.s.permissionRestartNote)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 36)
+            .padding(.bottom, 14)
 
             Spacer()
         }
@@ -496,6 +811,18 @@ private struct SelectedPermissionsStep: View {
 
 private struct DoneStep: View {
     @ObservedObject private var l10n = L10n.shared
+    private var text: OnboardingStrings { FeatureStrings.onboarding(l10n.language) }
+    var previewLauncherShortcut: String?
+
+    /// Bento: onboarding — the one shortcut worth learning now, when the
+    /// launcher was picked.
+    private var launcherShortcut: String? {
+        if let previewLauncherShortcut { return previewLauncherShortcut }
+        guard AppFeature.commandBar.isAvailable,
+              UserDefaults.standard.bool(forKey: DefaultsKey.commandBarShortcutEnabled) else { return nil }
+        return GlobalShortcut.saved(for: DefaultsKey.commandBarShortcut,
+                                    fallback: .commandBarDefault).displayString
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -503,27 +830,43 @@ private struct DoneStep: View {
                 Theme.spaceGradient
                 VStack(spacing: 14) {
                     BrandMark(width: 150)
-                    Text(l10n.s.obStepDoneTitle)
+                    Text(text.doneTitle)
                         .font(.system(size: 26, weight: .bold))
                         .foregroundStyle(.white)
-                    Text(l10n.s.obStepDoneBody)
+                    Text(text.doneBody)
                         .font(.system(size: 12.5))
                         .foregroundStyle(.white.opacity(0.85))
                 }
             }
             .frame(height: 300)
 
-            VStack(spacing: 10) {
-                Image(systemName: "menubar.arrow.up.rectangle")
-                    .font(.system(size: 26))
-                    .foregroundStyle(.secondary)
-                Text(l10n.s.obDoneHint)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 60)
+            VStack(spacing: 14) {
+                if let launcherShortcut {
+                    HStack(spacing: 10) {
+                        PanelIconChip(symbol: "command", tint: .indigo, size: 30, filled: true)
+                        Text(String(format: text.doneLauncherFormat, launcherShortcut))
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color.primary.opacity(0.05))
+                    )
+                }
+                VStack(spacing: 8) {
+                    Image(systemName: "menubar.arrow.up.rectangle")
+                        .font(.system(size: 24))
+                        .foregroundStyle(.secondary)
+                    Text(text.doneHint)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 60)
+                }
             }
-            .padding(.top, 36)
+            .padding(.top, 30)
 
             Spacer()
         }
