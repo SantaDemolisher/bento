@@ -266,7 +266,7 @@ struct WiFiSection: View {
 
     private func networkRow(_ network: WiFiNearbyNetwork) -> some View {
         let bars = WiFiSignalSupport.bars(rssi: network.rssi)
-        let current = network.name == wifi.link?.ssid
+        let current = network.id == wifi.link?.connectedNetworkID
         return HStack(spacing: 8) {
             Image(systemName: "wifi", variableValue: Double(bars) / 3)
                 .font(.system(size: 11, weight: .semibold))

@@ -318,7 +318,13 @@ final class FocusService: ObservableObject {
     private func reevaluate() {
         guard running else { return }
         let now = Date()
-        activeRules = configuration.activeRules(at: now, session: appliesSessionRules)
+        let calendar = Calendar.autoupdatingCurrent
+        if nextScheduleBoundary.map({ $0 <= now }) ?? true {
+            nextScheduleBoundary = configuration.schedules
+                .filter { !$0.ruleIDs.isEmpty }
+                .compactMap { $0.nextBoundary(after: now, calendar: calendar) }.min()
+        }
+        activeRules = configuration.activeRules(at: now, calendar: calendar, session: appliesSessionRules)
         grants = grants.filter { $0.value > ContinuousClock.now }
         if let pending {
             let target = pending.pass.target
@@ -395,7 +401,8 @@ final class FocusService: ObservableObject {
         } else {
             idle = false
             scheduleIdleCheck()
-            if !idle { foregroundDidChange(NSWorkspace.shared.frontmostApplication, countOpen: false) }
+            reevaluate()
+            return
         }
         updateEyeBreak(at: Date())
         scheduleBoundary()
@@ -505,12 +512,6 @@ final class FocusService: ObservableObject {
 
     private func scheduleBoundary(at now: Date = .now) {
         boundary?.cancel(); boundary = nil
-        let calendar = Calendar.autoupdatingCurrent
-        if nextScheduleBoundary.map({ $0 <= now }) ?? true {
-            nextScheduleBoundary = configuration.schedules
-                .filter { !$0.ruleIDs.isEmpty }
-                .compactMap { $0.nextBoundary(after: now, calendar: calendar) }.min()
-        }
         var delays = nextScheduleBoundary.map { [$0.timeIntervalSince(now)] } ?? []
         if let next = grants.values.min() {
             let duration = ContinuousClock.now.duration(to: next).components
@@ -527,7 +528,7 @@ final class FocusService: ObservableObject {
         guard let delay = delays.min() else { return }
         let work = DispatchWorkItem { [weak self] in self?.reevaluate() }
         boundary = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.05, delay), execute: work)
+        DispatchQueue.main.asyncAfter(wallDeadline: .now() + max(0.05, delay), execute: work)
     }
 
     private func todaySeconds(bundleID: String, at now: Date = .now) -> TimeInterval {

@@ -42,6 +42,13 @@ struct FocusHardBlockReply: Codable {
         self.error = error
     }
 
+    /// A failed status read cannot confirm that a previously held lease ended.
+    static func refreshDelay(for reply: Self?, previouslyLocked: Bool) -> TimeInterval? {
+        if let reply, reply.remaining > 0 { return reply.remaining + 0.5 }
+        if previouslyLocked && (reply == nil || reply?.error == .hostsUnavailable) { return 30 }
+        return nil
+    }
+
     var data: Data { (try? JSONEncoder().encode(self)) ?? Data() }
 }
 
@@ -55,7 +62,10 @@ struct FocusHostsDocument {
 
     init(text: String, namespace: String) throws {
         let begin = "\n# BEGIN BENTO FOCUS \(namespace) "
-        let end = "\n# END BENTO FOCUS \(namespace)\n"
+        let endMarker = "\n# END BENTO FOCUS \(namespace)"
+        // Editors may strip the final line break without changing the marker.
+        let text = text.hasSuffix(endMarker) ? text + "\n" : text
+        let end = endMarker + "\n"
         guard let start = text.range(of: begin) else {
             guard !text.contains(end) else { throw Failure.damaged }
             cleanText = text
@@ -72,7 +82,11 @@ struct FocusHostsDocument {
               !text[stop.upperBound...].contains(end) else { throw Failure.damaged }
         lease = FocusHardBlockLease(expiresAt: Date(timeIntervalSince1970: epoch),
                                     bootID: String(fields[1]), continuousDeadline: deadline)
-        cleanText = String(text[..<start.lowerBound]) + text[stop.upperBound...]
+        let before = text[..<start.lowerBound]
+        let after = text[stop.upperBound...]
+        // An administrator may have appended a line after our closing marker.
+        let needsNewline = before.last?.isNewline == false && after.first?.isNewline == false
+        cleanText = before + (needsNewline ? "\n" : "") + after
     }
 
     func installing(_ lease: FocusHardBlockLease, domains: [String], namespace: String) throws -> String {

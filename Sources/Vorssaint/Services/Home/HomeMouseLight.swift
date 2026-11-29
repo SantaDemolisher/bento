@@ -92,6 +92,17 @@ final class HomeMouseLight: @unchecked Sendable {
         }
     }
 
+    /// The existing timer will also resend this color after a disconnect.
+    func restore(color: HomeMouseColor) async {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                frames = Self.packets(color: color)
+                refresh()
+                continuation.resume()
+            }
+        }
+    }
+
     func stop() async {
         await withCheckedContinuation { continuation in
             queue.async { [self] in

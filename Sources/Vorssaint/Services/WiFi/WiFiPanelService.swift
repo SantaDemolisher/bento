@@ -18,6 +18,7 @@ struct WiFiLink: Equatable {
     var interface: String?
     var powered = false
     var ssid: String?
+    var connectedNetworkID: String?
     var bssid: String?
     var signal: Signal?
     var channel: String?
@@ -26,6 +27,10 @@ struct WiFiLink: Equatable {
     var addresses: [String] = []
     var router: String?
     var dns: [String] = []
+    func invalidatesScan(from previous: WiFiLink) -> Bool {
+        previous.powered && (!powered || previous.interface != interface || previous.ssid != ssid)
+    }
+
     var networkID: String { [interface, ssid, bssid].compactMap { $0 }.joined(separator: "/") }
 }
 
@@ -37,6 +42,17 @@ struct WiFiNearbyNetwork: Identifiable, Equatable {
     let rssi: Int
     let security: Security
     var remembered = false
+
+    static func key(ssid: Data, security: Security) -> String {
+        ssid.base64EncodedString() + "/" + security.rawValue
+    }
+
+    static func security(supports: (CWSecurity) -> Bool) -> Security {
+        if supports(.none) { return .open }
+        let personal: [CWSecurity] = [.WEP, .wpaPersonal, .wpaPersonalMixed, .wpa2Personal,
+                                      .wpa3Personal, .wpa3Transition, .personal]
+        return personal.contains(where: supports) ? .personal : .system
+    }
 }
 
 enum WiFiRadioActivity {
@@ -116,12 +132,18 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
         if !canSeeNames {
             link?.ssid = nil
             link?.bssid = nil
-            networks = []
-            attemptedScan = false
-            lastScanAt = .distantPast
-            scanError = nil
-            radioQueue.async { self.discovered.removeAll() }
+            link?.connectedNetworkID = nil
+            invalidateScan()
         }
+    }
+
+    private func invalidateScan() {
+        scanSerial &+= 1
+        networks = []
+        attemptedScan = false
+        lastScanAt = .distantPast
+        scanError = nil
+        radioQueue.async { self.discovered.removeAll() }
     }
 
     func refresh(afterPendingSample: Bool = false) {
@@ -148,12 +170,8 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
                 if let signal = current.signal, self.viewers > 0 {
                     self.history = Array((self.history + [signal]).suffix(60))
                 }
+                if let previous = self.link, current.invalidatesScan(from: previous) { self.invalidateScan() }
                 if self.link != current { self.link = current }
-                if !current.powered, !self.networks.isEmpty { self.networks = [] }
-                if !current.powered {
-                    self.attemptedScan = false
-                    self.lastScanAt = .distantPast
-                }
                 if self.viewers > 0, current.powered, names, !self.attemptedScan {
                     self.scan()
                 }
@@ -191,8 +209,11 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
                 return rows
             }
             DispatchQueue.main.async {
-                guard serial == self.scanSerial else { return }
                 self.radioActivity = .idle
+                guard serial == self.scanSerial else {
+                    if self.viewers > 0 { self.refresh(afterPendingSample: true) }
+                    return
+                }
                 guard self.canSeeNames, self.link?.powered == true else { return }
                 switch result {
                 case .success(let rows):
@@ -223,16 +244,8 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
         var rows: [WiFiNearbyNetwork] = []
         for network in found.sorted(by: { $0.rssiValue > $1.rssiValue }) {
             guard let name = network.ssid, !name.isEmpty, let ssid = network.ssidData else { continue }
-            let security: WiFiNearbyNetwork.Security
-            if network.supportsSecurity(.none) {
-                security = .open
-            } else if [CWSecurity.WEP, .wpaPersonal, .wpa2Personal, .wpa3Personal, .wpa3Transition, .personal]
-                .contains(where: network.supportsSecurity) {
-                security = .personal
-            } else {
-                security = .system
-            }
-            let key = ssid.base64EncodedString() + "/" + security.rawValue
+            let security = WiFiNearbyNetwork.security(supports: network.supportsSecurity)
+            let key = WiFiNearbyNetwork.key(ssid: ssid, security: security)
             guard mapped[key] == nil else { continue }
             mapped[key] = network
             rows.append(WiFiNearbyNetwork(id: key, name: name, rssi: network.rssiValue,
@@ -321,6 +334,10 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
         guard link.powered else { return link }
         if names {
             link.ssid = interface.ssid()
+            let security = interface.security()
+            if let ssid = interface.ssidData(), security != .unknown {
+                link.connectedNetworkID = WiFiNearbyNetwork.key(ssid: ssid, security: WiFiNearbyNetwork.security { $0 == security })
+            }
             link.bssid = interface.bssid()
         }
         let rssi = interface.rssiValue()
@@ -411,7 +428,7 @@ extension WiFiPanelService {
         let service = WiFiPanelService()
         service.authorization = authorized ? .authorizedAlways : .denied
         service.link = WiFiLink(interface: "en0", powered: true,
-            ssid: authorized ? "Studio Wi-Fi" : nil,
+            ssid: authorized ? "Studio Wi-Fi" : nil, connectedNetworkID: authorized ? "studio" : nil,
             bssid: authorized ? "02:00:00:00:00:01" : nil,
             signal: .init(rssi: -52, noise: -94), channel: "149 · 5 GHz",
             phy: "Wi-Fi 6 (802.11ax)", rate: 960, addresses: addresses ?? ["192.168.1.23", "fd00::23"],

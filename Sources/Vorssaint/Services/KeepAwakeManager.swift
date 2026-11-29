@@ -254,7 +254,7 @@ final class KeepAwakeManager: ObservableObject {
     /// session already running longer, whoever started it.
     func activateForRoutine(minutes: Int) {
         switch KeepAwakeCoordination.routineAction(minutes: min(max(minutes, 0), 720), now: Date(),
-                                                   isActive: isActive, currentEnd: endDate) {
+                                                   isActive: isActive && sessionTrigger != .automation, currentEnd: endDate) {
         case .keep:
             return
         case .start(let end):

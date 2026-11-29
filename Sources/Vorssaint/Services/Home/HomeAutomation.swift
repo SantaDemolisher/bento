@@ -29,7 +29,9 @@ enum HomeWebhook {
               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = url.host, !host.isEmpty
         else { throw HomeAutomationError("Enter an http or https webhook address.") }
-        let verb = Method(rawValue: (method ?? Method.post.rawValue).uppercased()) ?? .post
+        guard let verb = Method(rawValue: (method ?? Method.post.rawValue).uppercased()) else {
+            throw HomeAutomationError("Choose GET or POST for the webhook.")
+        }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData,
                                  timeoutInterval: timeout)
         request.httpMethod = verb.rawValue
@@ -91,6 +93,8 @@ enum HomeScript {
 
 enum HomeShortcuts {
     static let timeout: TimeInterval = 60
+
+    static func arguments(for name: String) -> [String] { ["run", "--", name] }
 
     /// `shortcuts list` prints one name per line.
     static func names(fromList output: Data) -> [String] {

@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bento contributors
+
+import Foundation
+
+/// The production scheduler, executor and rollback run on the main actor.
+enum HomeRoutineLifecycleTests {
+    enum AppFeature { case homeRoutines; var isAvailable: Bool { true } }
+    enum HomeDockLight {
+        struct Ports: Equatable { let number: Int }
+        static var restored: [Ports] = []
+        static func powerOn(_ ports: [Ports]) -> [Ports] { restored += ports; return [] }
+    }
+    enum HomeGalaxyKeyboard {
+        static var restored: [UInt8] = []
+        static func restoreBrightness(_ level: UInt8) -> Bool { restored.append(level); return true }
+    }
+    final class BrightnessService {
+        static let shared = BrightnessService()
+        func restoreTemporaryKeyboardLight(_ level: Float) -> Bool { true }
+    }
+    final class Mouse {
+        var color = HomeMouseColor.black
+        func stop() async {}
+        func restore(color: HomeMouseColor) async { self.color = color }
+    }
+
+    @MainActor final class Service {
+        typealias AppFeature = HomeRoutineLifecycleTests.AppFeature
+        typealias HomeDockLight = HomeRoutineLifecycleTests.HomeDockLight
+        typealias HomeGalaxyKeyboard = HomeRoutineLifecycleTests.HomeGalaxyKeyboard
+        typealias BrightnessService = HomeRoutineLifecycleTests.BrightnessService
+
+        var nextRun: Date?
+        var routines: [HomeRoutine] = []
+        var pendingScheduled: [UUID: HomeRoutine.PendingRun] = [:]
+        var shuttingDown = false
+        var connecting = false
+        var routineTask: Task<Void, Never>?
+        var hardwareTask: Task<Void, Never>?
+        var bounceTask: Task<Void, Never>?
+        var restoreAfterRoutine = false
+        var canRestoreDuringStep = false
+        var runningID: UUID?
+        var status: String?
+        var hueNeedsPairing = false
+        var lightingHeld = false
+        var nightAssertion = 0
+        var mouse: Mouse?
+        var mouseColor: HomeMouseColor?
+        var keyboardLevel: Float?
+        var galaxyLevel: UInt8?
+        var dockPorts: [HomeDockLight.Ports] = []
+        var restoreGeneration = 0
+        var actions: [HomeRoutine.Action] = []
+        var onStep: ((HomeRoutine.Step) -> Void)?
+        func save(_ items: [HomeRoutine]) { routines = items }
+        func reschedule(after now: Date) { nextRun = routines.compactMap { $0.nextRun(after: now) }.min() }
+        func perform(_ step: HomeRoutine.Step) async throws { actions.append(step.action); onStep?(step) }
+        func stopWatchingWake() {}
+        func watchForWake() {
+            lightingHeld = nightAssertion != 0 || mouse != nil || keyboardLevel != nil || galaxyLevel != nil || !dockPorts.isEmpty
+        }
+        func IOPMAssertionRelease(_ id: Int) { precondition(id != 0) }
+        func drain() {
+            let end = Date().addingTimeInterval(5)
+            while routineTask != nil, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+        }
+    }
+
+    @MainActor static func run(_ suite: TestSuite) {
+        let service = Service()
+        func once(_ action: HomeRoutine.Action, _ date: Date) -> HomeRoutine {
+            HomeRoutine(title: action.title, steps: [.new(action)], scheduling: .once, scheduled: true, date: date)
+        }
+        let now = Date()
+        let stale = once(.shortcut, now.addingTimeInterval(-300))
+        let first = once(.wait, now.addingTimeInterval(-12))
+        let second = once(.openURL, now.addingTimeInterval(-10))
+        service.routines = [second, stale, first]
+        service.nextRun = stale.date
+        service.connecting = true
+        service.fireScheduled(at: stale.date)
+        suite.expect(service.pendingScheduled.count == 2 && service.routines.filter(\.scheduled).count == 2,
+                     "a late callback queues timely routines and expires only the missed one-shot")
+        service.connecting = false
+        service.onStep = { step in if step.action == .wait { service.routineTask?.cancel() } }
+        service.runPendingSchedules()
+        service.drain()
+        service.fireScheduled(at: stale.date)
+        suite.expect(service.actions == [.wait, .openURL] && !service.routines.contains(where: \.scheduled),
+                     "canceling the first queued routine still runs the other one-shot once and in order")
+
+        HomeGalaxyKeyboard.restored = []
+        HomeDockLight.restored = []
+        let original = HomeMouseColor(red: 2, green: 3, blue: 4)
+        service.mouse = Mouse()
+        service.mouseColor = original
+        service.keyboardLevel = 0.6
+        service.dockPorts = [.init(number: 1)]
+        service.onStep = { _ in
+            service.mouseColor = .black
+            service.galaxyLevel = 70
+            service.dockPorts.append(.init(number: 2))
+            service.nightAssertion = 9
+            service.watchForWake()
+            service.routineTask?.cancel()
+        }
+        service.run(first)
+        service.drain()
+        suite.expect(service.mouse?.color == original && service.keyboardLevel == 0.6 && service.nightAssertion == 0
+                     && service.dockPorts == [.init(number: 1)] && HomeDockLight.restored == [.init(number: 2)]
+                     && HomeGalaxyKeyboard.restored == [70] && service.galaxyLevel == nil,
+                     "canceling a routine releases only its new lighting holds and reinstates the earlier mouse color")
+
+        var restoredDuringWait = false
+        service.onStep = { _ in
+            service.restoreLighting()
+            restoredDuringWait = service.hardwareTask != nil
+        }
+        service.run(first)
+        service.drain()
+        suite.expect(restoredDuringWait && !service.lightingHeld,
+                     "display wake can restore lighting during a Wait step without waiting for the routine to end")
+    }
+}

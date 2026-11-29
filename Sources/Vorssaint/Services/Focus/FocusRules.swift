@@ -106,16 +106,26 @@ struct FocusSchedule: Codable, Identifiable, Equatable {
 
     func nextBoundary(after now: Date, calendar: Calendar) -> Date? {
         guard isValid else { return nil }
-        return weekdays.flatMap { weekday in
+        let next = weekdays.flatMap { weekday in
             [
                 DateComponents(hour: startMinute / 60, minute: startMinute % 60, weekday: weekday),
                 DateComponents(hour: endMinute / 60, minute: endMinute % 60,
                                weekday: endMinute < startMinute ? weekday % 7 + 1 : weekday)
-            ].compactMap {
-                calendar.nextDate(after: now, matching: $0, matchingPolicy: .nextTime,
-                                  repeatedTimePolicy: .first)
+            ].flatMap { components in
+                [Calendar.RepeatedTimePolicy.first, .last].compactMap { occurrence in
+                    calendar.nextDate(after: now, matching: components, matchingPolicy: .nextTime,
+                                      repeatedTimePolicy: occurrence)
+                }
             }
         }.min()
+        // A clock rollback can cross a wall-clock boundary even though the
+        // clock never reaches the configured end minute.
+        if let transition = calendar.timeZone.nextDaylightSavingTimeTransition(after: now),
+           let next, transition < next,
+           contains(transition.addingTimeInterval(-1), calendar: calendar) != contains(transition, calendar: calendar) {
+            return transition
+        }
+        return next
     }
 }
 

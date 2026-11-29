@@ -116,6 +116,19 @@ enum CrossFeatureConflictTests {
                      "a routine never shortens a longer session the user started")
         open.deactivate(reason: .manual)
 
+        let automatic = userSetup()
+        automatic.recoveryCompleted = true
+        automatic.enabledConditions = [.power]
+        automatic.matchingConditions = [.power]
+        automatic.evaluateAutomation()
+        automatic.activateForRoutine(minutes: 45)
+        automatic.matchingConditions = []
+        automatic.evaluateAutomation()
+        suite.expect(automatic.isActive && automatic.assertionsHeld && automatic.sessionTrigger == .manual
+                     && (automatic.endDate?.timeIntervalSinceNow ?? 0) > 44 * 60 && saved(automatic),
+                     "a routine keeps its 45 minutes when the automatic power condition clears")
+        automatic.deactivate(reason: .manual)
+
         let indefinite = userSetup()
         indefinite.activateForRoutine(minutes: 0)
         indefinite.activateForRoutine(minutes: 30)

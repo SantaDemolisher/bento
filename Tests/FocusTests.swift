@@ -61,6 +61,18 @@ enum FocusTests {
         suite.expect(block.nextBoundary(after: monday, calendar: calendar) == end, "one-shot scheduler finds overnight end")
         suite.expect(config.activeRules(at: tuesday, calendar: calendar, session: false) == [rule],
                      "scheduling arms only the selected rules")
+
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        let repeated = FocusSchedule(weekdays: [1], startMinute: 90, endMinute: 150)
+        let beforeRollback = format.date(from: "2026-11-01T05:50:00Z")!
+        let rollback = format.date(from: "2026-11-01T06:00:00Z")!
+        suite.expect(repeated.contains(beforeRollback, calendar: calendar)
+                     && !repeated.contains(rollback, calendar: calendar)
+                     && repeated.nextBoundary(after: beforeRollback, calendar: calendar) == rollback,
+                     "a wall-clock Focus window ends when the clock rolls back before its start")
+        suite.expect(repeated.nextBoundary(after: rollback, calendar: calendar)
+                     == format.date(from: "2026-11-01T06:30:00Z"),
+                     "the Focus window starts again at the second local 1:30")
     }
 
     private static func screenTime(_ suite: TestSuite) {
@@ -140,6 +152,10 @@ enum FocusTests {
                                      continuousTime: 70_000_000_000) == 10, "same-boot duration ignores wall clock")
         suite.expect(lease.remaining(at: date.addingTimeInterval(-17), bootID: "BOOT-B",
                                      continuousTime: 500_000_000) == 17, "reboot falls back to the persistent expiry")
+        suite.expect(FocusHardBlockReply.refreshDelay(for: nil, previouslyLocked: true) == 30
+                     && FocusHardBlockReply.refreshDelay(for: .init(error: .hostsUnavailable), previouslyLocked: true) == 30
+                     && FocusHardBlockReply.refreshDelay(for: .init(), previouslyLocked: true) == nil,
+                     "an unconfirmed expiry retries until the helper confirms the lock ended")
         let namespace = "com.example.bento"
         let text = "# local entries\n127.0.0.1 localhost\r\n10.0.0.1 school.example"
         guard let clean = try? FocusHostsDocument(text: text, namespace: namespace),
@@ -148,11 +164,19 @@ enum FocusTests {
             return suite.expect(false, "valid hosts fixture installs and decodes")
         }
         suite.expect(active.lease == lease && active.cleanText == text, "expiry restores the original file byte for byte")
+        let withoutFinalNewline = try? FocusHostsDocument(text: String(edited.dropLast()), namespace: namespace)
+        suite.expect(withoutFinalNewline?.lease == lease && withoutFinalNewline?.cleanText == text,
+                     "an editor trimming the final newline cannot strand an otherwise complete Focus block")
+        suite.expect((try? FocusHostsDocument(text: String(edited.dropLast()) + " extended", namespace: namespace)) == nil,
+                     "a partial end marker still fails closed")
         suite.expect(edited.contains("0.0.0.0 video.example\n:: video.example"), "both address families blocked")
         suite.expect((try? clean.installing(lease, domains: ["school.example"], namespace: namespace)) == nil,
                      "refuse to shadow an administrator’s host entry")
         suite.expect((try? FocusHostsDocument(text: edited + edited, namespace: namespace)) == nil,
                      "refuse duplicate lock blocks")
+        let appended = "10.0.0.2 printer.example\n"
+        suite.expect((try? FocusHostsDocument(text: edited + appended, namespace: namespace))?.cleanText
+                     == text + "\n" + appended, "expiry preserves the line break before an appended hosts entry")
         let concurrentEdit = edited + "\n10.0.0.2 school2.example\n"
         suite.expect((try? FocusHostsDocument(text: concurrentEdit, namespace: namespace))?.cleanText
                      == text + "\n10.0.0.2 school2.example\n", "preserve unrelated entries even after an administrator edits hosts")

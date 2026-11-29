@@ -2259,14 +2259,15 @@ final class AppVolumeMixer: ObservableObject {
         }
 
         let volume = Float32(Double(lowerToPercent) / 100)
-        let previousVolume = outputVolume(for: nextDefault.audioObjectID)
+        guard let previousVolume = outputVolume(for: nextDefault.audioObjectID),
+              previousVolume > volume || volume == 0 else { return state }
         if setOutputVolume(volume, for: nextDefault.audioObjectID) {
             state.lastAutomaticLoweredOutputUID = nextDefaultUID
             let muted = MixerRoutingSupport.shouldMuteOutputLoweredForDisconnect(
                 lowerToPercent: lowerToPercent,
                 currentlyMuted: outputMuted(for: nextDefault.audioObjectID))
                 && setOutputMuted(true, for: nextDefault.audioObjectID)
-            if let previousVolume, previousVolume > volume || muted {
+            if previousVolume > volume || muted {
                 state.loweredOutput = LoweredOutput(uid: nextDefaultUID,
                                                     previousVolume: previousVolume,
                                                     appliedVolume: volume,
@@ -2287,14 +2288,20 @@ final class AppVolumeMixer: ObservableObject {
             // The device is not around to restore right now; it may come back.
             return lowered
         }
-        guard MixerRoutingSupport.shouldRestoreOutputVolume(
-            appliedVolume: Double(lowered.appliedVolume),
-            currentVolume: outputVolume(for: device.audioObjectID).map(Double.init)) else { return nil }
-        _ = setOutputVolume(lowered.previousVolume, for: device.audioObjectID)
-        // A mute switched off since then was someone's choice, and one this
-        // feature did not set was never its to undo.
-        if lowered.mutedByLowering, outputMuted(for: device.audioObjectID) == true {
-            setOutputMuted(false, for: device.audioObjectID)
+        guard let current = outputVolume(for: device.audioObjectID) else { return lowered }
+        guard MixerRoutingSupport.shouldRestoreOutputVolume(appliedVolume: Double(lowered.appliedVolume),
+                                                            currentVolume: Double(current)) else { return nil }
+        if current != lowered.previousVolume, !setOutputVolume(lowered.previousVolume, for: device.audioObjectID) {
+            return lowered
+        }
+        if lowered.mutedByLowering {
+            let muted = outputMuted(for: device.audioObjectID)
+            if muted == nil || (muted == true && !setOutputMuted(false, for: device.audioObjectID)) {
+                // The volume has been restored. Retry just the mute as long
+                // as nobody changes that restored level in the meantime.
+                return LoweredOutput(uid: lowered.uid, previousVolume: lowered.previousVolume,
+                                     appliedVolume: lowered.previousVolume, mutedByLowering: true)
+            }
         }
         return nil
     }

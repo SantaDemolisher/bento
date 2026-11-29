@@ -670,6 +670,17 @@ def main():
                     .replace("private func", "func", 1) for prefix in [
                         "    private func choose(applications:", "    private func applyChosen("])
           + "}\n}\n")
+    home = "Sources/Vorssaint/Services/Home/HomeRoutineService.swift"
+    write("HomeRoutineLifecycle.swift", "import Foundation\nextension HomeRoutineLifecycleTests.Service {\n"
+          + "".join(declaration(home, prefix).replace("private func fireScheduled", "func fireScheduled", 1)
+                    .replace("private func runPendingSchedules", "func runPendingSchedules", 1)
+                    for prefix in ["    private struct LightingHold", "    private var heldDevices:",
+                                   "    private func fireScheduled(", "    private func runPendingSchedules(",
+                                   "    func run(_ routine:", "    func restoreLighting()", "    private func restoreDevices("])
+          + "}\n")
+    wifi_panel = "Sources/Vorssaint/Services/WiFi/WiFiPanelService.swift"
+    write("WiFiNetworks.swift", "import Foundation\nimport CoreWLAN\n"
+          + declaration(wifi_panel, "struct WiFiLink:") + declaration(wifi_panel, "struct WiFiNearbyNetwork:"))
     write("WiFiRadioActivity.swift",
           declaration("Sources/Vorssaint/Services/WiFi/WiFiPanelService.swift", "enum WiFiRadioActivity {"))
     surface = "Sources/Vorssaint/UI/Surface/BentoSurfacePresenter.swift"

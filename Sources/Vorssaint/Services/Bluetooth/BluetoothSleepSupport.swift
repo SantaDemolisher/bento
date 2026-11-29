@@ -19,9 +19,9 @@ enum BluetoothSleepSupport {
         let owesRestore: Bool
     }
 
-    static func sleepPlan(isPoweredOn: Bool, restoresOnWake: Bool) -> SleepPlan {
-        guard isPoweredOn else { return SleepPlan(powersOff: false, owesRestore: false) }
-        return SleepPlan(powersOff: true, owesRestore: restoresOnWake)
+    static func sleepPlan(isPoweredOn: Bool, restoresOnWake: Bool, owesRestore: Bool = false) -> SleepPlan {
+        // Another sleep notification can arrive before the wake (e.g. dark wake).
+        SleepPlan(powersOff: isPoweredOn, owesRestore: owesRestore || (isPoweredOn && restoresOnWake))
     }
 
     /// Whether waking (or a launch that finds a restore still owed, because
