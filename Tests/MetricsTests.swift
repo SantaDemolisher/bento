@@ -293,6 +293,8 @@ struct MetricsTests {
             ("cross-feature", { CrossFeatureConflictTests.run(suite) }),
             // Bento: onboarding
             ("onboarding", { OnboardingTests.run(suite) }),
+            // Bento: settingslinks
+            ("settings-links", { SettingsLinkTests.run(suite) }),
         ]
         var selected = Set<String>()
         var listOnly = false

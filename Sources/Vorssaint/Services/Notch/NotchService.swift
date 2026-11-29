@@ -2280,7 +2280,10 @@ final class NotchService: ObservableObject {
     func cancelCaptureControls() { captureControlsCancel?() }
 
     func openSettings() {
-        openSettings(showing: nil)
+        // Bento: settingslinks — the module on screen opens its own part of
+        // the Dynamic Island page; the sections grid or an empty island
+        // opens the page itself.
+        openSettings(showing: showingSections || modules.isEmpty ? nil : selected)
     }
 
     func openSettings(showing module: NotchModule?) {

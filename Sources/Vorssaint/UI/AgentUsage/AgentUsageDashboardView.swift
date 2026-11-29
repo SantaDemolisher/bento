@@ -195,6 +195,7 @@ struct AgentUsageDashboardView: View {
             .disabled(isRefreshing || providers.isEmpty)
             .help("Refresh")
             .accessibilityLabel("Refresh")
+            BentoSurfaceSettingsButton() // Bento: settingslinks
             BentoPopOutButton()
         }
     }

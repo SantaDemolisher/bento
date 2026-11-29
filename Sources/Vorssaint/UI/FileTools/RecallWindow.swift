@@ -44,10 +44,14 @@ final class RecallWindow: ObservableObject {
     @Published private(set) var playing = false
 
     // Bento: aiusage — a dropdown from the menu bar, or a window.
-    private let window = BentoSurfacePresenter(id: "recall", title: "Recall", styleKey: DefaultsKey.recallOpenAs,
-                                               dropdownSize: CGSize(width: 780, height: 540),
-                                               windowSize: CGSize(width: 920, height: 620),
-                                               minimumSize: CGSize(width: 720, height: 450))
+    private let window: BentoSurfacePresenter = {
+        let surface = BentoSurfacePresenter(id: "recall", title: "Recall", styleKey: DefaultsKey.recallOpenAs,
+                                            dropdownSize: CGSize(width: 780, height: 540),
+                                            windowSize: CGSize(width: 920, height: 620),
+                                            minimumSize: CGSize(width: 720, height: 450))
+        surface.settingsDestination = AppFeature.recall.settingsDestination // Bento: settingslinks
+        return surface
+    }()
     private var job: Task<Void, Never>?
     private var playback: Task<Void, Never>?
     private var generation = 0

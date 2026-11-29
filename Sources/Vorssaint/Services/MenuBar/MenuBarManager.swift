@@ -292,7 +292,7 @@ final class MenuBarManager: NSObject, ObservableObject {
     @objc private func menuShowAll() { handle(.search) }
     @objc private func menuSearch() { showSearch() }
     @objc private func menuSettings() {
-        SettingsRouter.shared.page = .menuBar
+        SettingsRouter.shared.request(AppFeature.menuBarManager.settingsDestination)
         appDelegate()?.openSettingsWindow()
     }
 

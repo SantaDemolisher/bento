@@ -164,6 +164,41 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
     }
 
     var isAvailable: Bool { self == .overview || featureGate.contains(where: \.isAvailable) }
+
+    /// Bento: settingslinks — where the panel's Settings button goes while
+    /// this tab is showing: the tab's own feature settings, never General.
+    var settingsDestination: FeatureSettingsDestination {
+        settingsDestination(isAvailable: { _ in true })
+    }
+
+    /// The settings of the tab's first installed feature, in `featureGate`
+    /// order, so a tab showing only its second feature (Home with just the
+    /// Auto Clicker) still opens a page that exists. Exhaustive by design:
+    /// a new tab has to choose its destination to compile.
+    func settingsDestination(isAvailable: (AppFeature) -> Bool) -> FeatureSettingsDestination {
+        switch self {
+        case .keepAwake, .focus, .brightness, .mixer, .wifi, .bluetooth, .system, .network, .disk, .power,
+             .fanControl, .home, .toggles, .wallpaper:
+            let gate = featureGate
+            return (gate.first(where: isAvailable) ?? gate.first)?.settingsDestination
+                ?? FeatureSettingsDestination(.features)
+        // Utilities and Controls hold many tools; the Features page lists
+        // each one with its switch and a link to its own settings.
+        case .utilities, .controls: return FeatureSettingsDestination(.features)
+        case .today: return FeatureSettingsDestination(.menuBar, sectionAnchor: .menuBarToday)
+        // The Overview summarizes the panel itself, which is arranged here.
+        case .overview: return FeatureSettingsDestination(.general, sectionAnchor: .panelConfiguration)
+        }
+    }
+
+    /// Bento: settingslinks — the tab's settings, or the page of the tool
+    /// it is hosting in its place (a hosted Cleaner, Uninstaller and so on).
+    static func settingsDestination(showing section: PanelSectionID,
+                                    hosting hosted: FeatureSettingsDestination? = nil,
+                                    isAvailable: (AppFeature) -> Bool = { _ in true })
+        -> FeatureSettingsDestination {
+        hosted ?? section.settingsDestination(isAvailable: isAvailable)
+    }
 }
 
 /// Persisted panel layout: the order the sections appear in and which ones are

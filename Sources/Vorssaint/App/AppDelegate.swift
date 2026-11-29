@@ -1772,6 +1772,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
         let settingsItem = NSMenuItem(title: strings.menuSettings, action: #selector(menuOpenSettings), keyEquivalent: ",")
         settingsItem.target = self
+        // Bento: settingslinks — a separate metric or clipboard item opens
+        // its own feature's settings; Bento's own icon opens Settings as left.
+        settingsItem.representedObject = statusController.settingsDestination(for: button)
         menu.addItem(settingsItem)
 
         let aboutItem = NSMenuItem(title: strings.menuAbout, action: #selector(showAbout), keyEquivalent: "")
@@ -1822,12 +1825,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         KeepAwakeManager.shared.activate(minutes: sender.tag)
     }
 
-    @objc private func menuOpenSettings() {
+    @objc private func menuOpenSettings(_ sender: NSMenuItem) {
+        if let destination = sender.representedObject as? FeatureSettingsDestination {
+            SettingsRouter.shared.request(destination)
+        }
         openSettingsWindow()
     }
 
     @objc private func menuOpenUninstaller() {
-        SettingsRouter.shared.page = .uninstaller
+        SettingsRouter.shared.request(AppFeature.uninstaller.settingsDestination)
         openSettingsWindow()
     }
 
@@ -2012,6 +2018,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             WindowActivationPolicy.retain()
         }
         NSApp.activate(ignoringOtherApps: true)
+        // Bento: settingslinks — a minimized window comes back up on the
+        // requested page instead of staying in the Dock.
+        if settingsWindow?.isMiniaturized == true { settingsWindow?.deminiaturize(nil) }
         settingsWindow?.makeKeyAndOrderFront(nil)
         // Reopening on the very page that was showing at close never runs
         // that page's own onAppear, since its view was never removed from
