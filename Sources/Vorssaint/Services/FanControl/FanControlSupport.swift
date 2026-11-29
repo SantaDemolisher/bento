@@ -399,12 +399,9 @@ enum FanControlPolicy {
     /// A per-fan group replaces the shared curve for that fan. Within each
     /// group, the sensor demanding the most cooling wins as before.
     static func curveLevels(curves: [FanControlCurve], sample: FanControlTemperatureSample,
-                            previous: FanControlLevels? = nil) -> FanControlLevels? {
+                            previous: FanControlLevels? = nil, fanCount: Int? = nil) -> FanControlLevels? {
         guard validCurves(curves) else { return nil }
         let grouped = Dictionary(grouping: curves, by: \.fanIndex)
-        let shared = grouped[nil] ?? [FanControlConfiguration.defaultCurve]
-        guard let defaultLevel = curveLevel(curves: shared, sample: sample, previousLevel: previous?.shared)
-            else { return nil }
         var individual: [Int: Int] = [:]
         for (index, group) in grouped {
             guard let index else { continue }
@@ -412,6 +409,14 @@ enum FanControlPolicy {
                 else { return nil }
             individual[index] = level
         }
+        // A fully assigned set of fans needs only the sensors selected for those fans.
+        if let fanCount, fanCount > 0, Set(individual.keys) == Set(0..<fanCount),
+           let highest = individual.values.max() {
+            return FanControlLevels(shared: highest, individual: individual)
+        }
+        let shared = grouped[nil] ?? [FanControlConfiguration.defaultCurve]
+        guard let defaultLevel = curveLevel(curves: shared, sample: sample, previousLevel: previous?.shared)
+            else { return nil }
         return FanControlLevels(shared: defaultLevel, individual: individual)
     }
 

@@ -19,6 +19,17 @@ struct ScheduleMathTests {
         tests.testWeekdaysSkipsWeekends()
         tests.testCatchesUpAcrossLongGapsInOneCall()
         tests.testResultIsAlwaysStrictlyFuture()
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let today = now.addingTimeInterval(-300)
+        let lastWeek = Calendar.current.date(byAdding: .day, value: -7, to: today)!
+        let recurring = ScheduledTask(name: "Resume", action: .resumeChargeLimit, fireDate: lastWeek, repeatRule: .daily)
+        let earlier = ScheduledTask(name: "Pause", action: .pauseCharging, fireDate: now.addingTimeInterval(-600), repeatRule: .once)
+        let due = ScheduledTask.due(in: [recurring, earlier], at: now)
+        suite.assertEqual(due.map(\.task.id), [earlier.id, recurring.id], "catch up in occurrence order")
+        suite.assertEqual(due.last?.latest, today, "use today's repeat to evaluate the catch-up window")
+        suite.assertEqual(ScheduleMath.nextFireDate(after: tests.date(2020, 1, 1), rule: 1,
+                                                    reference: tests.date(2026, 1, 1), calendar: tests.cal),
+                          tests.date(2026, 1, 2), "restoring an old daily schedule must not silently disable it")
     }
 
     private let cal: Calendar = {
@@ -63,6 +74,10 @@ struct ScheduleMathTests {
         let next = ScheduleMath.nextFireDate(
             after: date(2026, 1, 15), rule: 5, reference: date(2026, 1, 20), calendar: cal)
         suite.assertEqual(next, date(2026, 2, 15))
+        let missed = ScheduleMath.occurrences(from: date(2026, 1, 31), rule: 5,
+                                              through: date(2026, 3, 1), calendar: cal)
+        suite.assertEqual(missed.latest, date(2026, 2, 28))
+        suite.assertEqual(missed.next, date(2026, 3, 28), "sleeping through February keeps the same monthly cadence")
     }
 
     func testYearlyStepsOneYear() {

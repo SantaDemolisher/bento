@@ -16,6 +16,7 @@ final class PowerControlService: ObservableObject {
     struct Calibration: Codable, Equatable {
         var phase = CalibrationPhase.chargingToFull
         var phaseDeadline: Date?
+        var remainingHold: TimeInterval?
     }
 
     static let shared = PowerControlService()
@@ -35,6 +36,7 @@ final class PowerControlService: ObservableObject {
     @Published private(set) var lastCalibration: Date?
     @Published private(set) var lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
     @Published private(set) var hasOverride = false
+    @Published private(set) var lowPowerModeFailed = false
 
     private let defaults = UserDefaults.standard
     private let worker = DispatchQueue(label: "com.sachinmitra.bento.power.read", qos: .utility)
@@ -46,13 +48,15 @@ final class PowerControlService: ObservableObject {
     private var writing = false
     private var writingMode = false
     private var verifyingHelper = false
+    private var replacingHelper = false
     private var generation = 0
     private var sleeping = false
     private var lastScheduleCheck: Date?
     private var lastScheduledPowerMode: (PowerModeScope, Bool)?
-    private var scheduledPowerMode: Bool?
+    private var scheduledPowerMode: (PowerModeScope, Bool)?
     private var manualModeSource: PowerModeScope?
     private var topUp = false
+    private var holdingTopUp = false
     private var pausedAt: Int?
     private var discharge = false
     private var sailing = false
@@ -115,6 +119,7 @@ final class PowerControlService: ObservableObject {
         if timer == nil {
             timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.refresh() }
             timer?.tolerance = 0.25
+            if let timer { RunLoop.main.add(timer, forMode: .common) }
         }
         refresh()
     }
@@ -137,6 +142,15 @@ final class PowerControlService: ObservableObject {
     func update(_ change: (inout ChargingPreferences) -> Void) {
         var updated = preferences
         change(&updated)
+        if updated.limit != preferences.limit || updated.automaticDischarge != preferences.automaticDischarge {
+            holdingTopUp = false
+            updateOverrideState()
+        }
+        if manualModeSource == .adapter && updated.adapterMode != preferences.adapterMode
+            || manualModeSource == .battery && updated.batteryMode != preferences.batteryMode {
+            manualModeSource = nil
+            lastScheduledPowerMode = nil
+        }
         preferences = updated
         save(updated, to: DefaultsKey.powerChargingPreferences)
         refresh()
@@ -145,6 +159,7 @@ final class PowerControlService: ObservableObject {
     /// Only the setup button invokes registration. Opening a panel, launching
     /// the app and running automation never ask for administrator credentials.
     func authorize() {
+        guard !replacingHelper else { return }
         updateAccess()
         switch access {
         case .approval:
@@ -176,22 +191,27 @@ final class PowerControlService: ObservableObject {
     private func replaceHelper() {
         // Fan control's existing reservation also checks that charging has
         // handed off. Stop this connection before reserving the daemon.
+        replacingHelper = true
         stopControl()
-        FanControlService.reserveHelperForPowerUpdate { [weak self] reservation in
-            guard let self else { reservation?.invalidate(); return }
-            guard let reservation else {
-                // Bento: a registration whose daemon cannot start at all
-                // (launchd keeps failing to spawn it, e.g. a stale record
-                // after a reinstall) holds no lease or lock to protect, and
-                // would otherwise leave "Update…" stuck forever. Re-register.
-                if Self.helperProcessIsRunning() { self.failure = .busy } else { self.reregisterStalledHelper() }
-                return
-            }
-            PowerHelperClient.service.unregister { error in
-                DispatchQueue.main.async {
-                    reservation.invalidate()
-                    guard error == nil else { self.failure = .writeFailed; return }
-                    self.registerHelper()
+        FanControlService.reserveHelperForPowerUpdate { result in
+            switch result {
+            case .busy:
+                self.replacingHelper = false
+                self.failure = .busy
+            case .unavailable:
+                // Only a transport failure can mean launchd could not start the helper.
+                if Self.helperProcessIsRunning() {
+                    self.replacingHelper = false
+                    self.failure = .busy
+                } else { self.reregisterStalledHelper() }
+            case .reserved(let reservation):
+                PowerHelperClient.service.unregister { error in
+                    DispatchQueue.main.async {
+                        reservation.invalidate()
+                        self.replacingHelper = false
+                        guard error == nil else { self.failure = .writeFailed; return }
+                        self.registerHelper()
+                    }
                 }
             }
         }
@@ -200,6 +220,7 @@ final class PowerControlService: ObservableObject {
     private func reregisterStalledHelper() {
         PowerHelperClient.service.unregister { error in
             DispatchQueue.main.async {
+                self.replacingHelper = false
                 guard error == nil else { self.failure = .writeFailed; return }
                 self.registerHelper()
             }
@@ -210,9 +231,10 @@ final class PowerControlService: ObservableObject {
     /// `proc_pidpath` also sees root daemons, so no subprocess is needed.
     static func helperProcessIsRunning() -> Bool {
         let capacity = Int(proc_listallpids(nil, 0)) + 128
-        guard capacity > 128 else { return false }
+        guard capacity > 128 else { return true }
         var pids = [pid_t](repeating: 0, count: capacity)
         let count = proc_listallpids(&pids, Int32(capacity * MemoryLayout<pid_t>.stride))
+        guard count > 0, count < capacity else { return true }
         var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
         for pid in pids.prefix(Int(max(0, count))) where pid > 0 {
             guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { continue }
@@ -230,7 +252,10 @@ final class PowerControlService: ObservableObject {
     private func updateAccess() {
         let status = PowerHelperClient.service.status
         if status == .enabled {
-            if access != .update { access = .ready }
+            if FanControlService.helperAwaitsRegistration {
+                verifiedHelper = false
+                access = .update
+            } else if access != .update || verifiedHelper { access = .ready }
         } else {
             verifiedHelper = false
             access = status == .requiresApproval ? .approval : .setup
@@ -238,7 +263,7 @@ final class PowerControlService: ObservableObject {
     }
 
     func refresh() {
-        guard canRun, !reading, !sleeping, !suspendedForRemoval else { return }
+        guard canRun, !reading, !sleeping, !suspendedForRemoval, !replacingHelper else { return }
         updateAccess()
         lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
         reading = true
@@ -252,8 +277,9 @@ final class PowerControlService: ObservableObject {
                 self.battery = sample
                 self.updateConflict(detected)
                 self.capabilities = available
-                guard self.canRun, !self.sleeping else { return }
-                if self.access == .ready && !self.verifiedHelper {
+                guard self.canRun, !self.sleeping, !self.replacingHelper, !self.suspendedForRemoval else { return }
+                if (self.access == .ready || self.access == .update), !FanControlService.helperAwaitsRegistration,
+                   !self.verifiedHelper {
                     self.verifyPowerProtocol()
                 } else if self.enabled {
                     self.tick()
@@ -269,15 +295,17 @@ final class PowerControlService: ObservableObject {
             guard let self else { return }
             self.verifyingHelper = false
             self.probeHelper.disconnect()
+            guard !self.replacingHelper, !self.suspendedForRemoval, PowerHelperClient.service.status == .enabled,
+                  !FanControlService.helperAwaitsRegistration else { self.updateAccess(); return }
             self.verifiedHelper = reply != nil
             if reply == nil {
                 self.access = .update
                 self.stopControl()
                 return
             }
+            self.access = .ready
             if let conflict = reply?.conflict { self.updateConflict(conflict) }
             if self.canRun, self.enabled, !self.sleeping { self.tick() }
-            else { self.stopControl() }
         }
     }
 
@@ -289,14 +317,16 @@ final class PowerControlService: ObservableObject {
         syncPowerMode()
         guard canControl else { stopControl(); return }
         guard let battery, battery.adapterPresent, let percent else {
-            clearOverrides()
-            if calibration != nil { setCalibration(nil) }
+            if battery?.adapterPresent == false {
+                clearOverrides()
+                if calibration != nil { setCalibration(nil) }
+            }
             stopControl()
             return
         }
-        let request = calibrationRequest(percent: percent, full: battery.isFull)
+        let (request, requestedState) = calibrationRequest(percent: percent, full: battery.isFull)
             ?? normalRequest(percent: percent, battery: battery)
-        apply(request)
+        apply(request, state: requestedState)
     }
 
     /// Bento: the limit the hardware can actually hold. macOS's own limiter
@@ -305,55 +335,60 @@ final class PowerControlService: ObservableObject {
         ChargeLimitRange.clamp(preferences.limit, backend: capabilities.backend)
     }
 
-    private func normalRequest(percent: Int, battery: BatteryTelemetry) -> PowerControlRequest {
-        let policyPercent = topUp && battery.isFull && percent >= 95 ? 100 : percent
+    private func normalRequest(percent: Int, battery: BatteryTelemetry) -> (PowerControlRequest, ChargeEngineState) {
+        if percent <= effectiveLimit { holdingTopUp = false }
         let result = ChargePolicy.decide(PolicyInput(
-            percent: policyPercent, temperature: battery.temperature, externalConnected: battery.adapterPresent,
-            limit: effectiveLimit, automaticDischarge: preferences.automaticDischarge,
-            sailingEnabled: preferences.sailing && capabilities.backend != .intel, sailingLevel: preferences.sailingBand,
+            percent: percent, temperature: battery.temperature, externalConnected: battery.adapterPresent,
+            limit: effectiveLimit, automaticDischarge: preferences.automaticDischarge && !holdingTopUp,
+            sailingEnabled: preferences.sailing,
+            sailingLevel: ChargeLimitRange.sailingBand(preferences.sailingBand, limit: effectiveLimit, backend: capabilities.backend),
             heatProtectionEnabled: preferences.heatProtection, maxTemperature: preferences.maximumTemperature,
             topUpActive: topUp, pausedAtPercent: pausedAt,
             manualDischargeTarget: discharge ? effectiveLimit : nil,
             sailingActive: sailing && preferences.sailing, heatPaused: heatPaused,
-            canDischarge: capabilities.canDischarge))
+            canDischarge: capabilities.canDischarge, fullyCharged: battery.isFull))
         sailing = result.sailingActive
         heatPaused = result.heatPaused
-        if result.topUpFinished { topUp = false }
+        if result.topUpFinished {
+            topUp = false
+            holdingTopUp = preferences.automaticDischarge && percent > effectiveLimit
+        }
         if result.dischargeFinished { discharge = false }
         updateOverrideState()
-        state = result.state
         // Intel cannot directly inhibit a single charge cycle. BCLM applies
         // the ceiling, just as Apple's native backend does on recent Macs.
-        return PowerControlRequest(
+        return (PowerControlRequest(
             ceiling: max(20, result.ceiling), inhibitCharging: result.inhibitCharging,
             discharge: result.discharge, keepAwake: result.discharge
                 || (preferences.keepAwakeUntilLimit && (result.state == .charging || result.state == .topUp)),
-            led: led(for: result.state))
+            led: led(for: result.state)), result.state)
     }
 
-    private func calibrationRequest(percent: Int, full: Bool) -> PowerControlRequest? {
+    private func calibrationRequest(percent: Int, full: Bool) -> (PowerControlRequest, ChargeEngineState)? {
         guard var calibration else { return nil }
         let target = capabilities.backend == .native ? 20 : 10
         // Bento: heat protection still applies while calibrating. A hot battery
         // pauses the charge and hold phases, and a timed hold waits it out.
         heatPaused = CalibrationHeat.paused(phase: calibration.phase, temperature: battery?.temperature,
                                             enabled: preferences.heatProtection,
-                                            maximum: preferences.maximumTemperature, wasPaused: heatPaused)
+                                            maximum: preferences.maximumTemperature,
+                                            wasPaused: heatPaused || calibration.remainingHold != nil)
+        let now = Date()
+        if calibration.phase == .holdingAtFull {
+            CalibrationHeat.updateHold(deadline: &calibration.phaseDeadline, remaining: &calibration.remainingHold,
+                                       paused: heatPaused, now: now)
+            if self.calibration != calibration { setCalibration(calibration) }
+        }
         if heatPaused {
-            if let deadline = calibration.phaseDeadline {
-                calibration.phaseDeadline = max(deadline, Date().addingTimeInterval(5 * 60))
-                setCalibration(calibration)
-            }
-            state = .heatProtect
-            return PowerControlRequest(ceiling: max(20, min(percent, 100)), inhibitCharging: true,
+            return (PowerControlRequest(ceiling: max(20, min(percent, 100)), inhibitCharging: true,
                                        discharge: false, keepAwake: true, led: led(for: .heatProtect),
-                                       minimumCharge: target)
+                                       minimumCharge: target), .heatProtect)
         }
         let result = CalibrationMachine.step(CalibrationInput(
             phase: calibration.phase, percent: percent,
             dischargeTo: target, restoreLimit: effectiveLimit,
             deadlinePassed: calibration.phaseDeadline.map { $0 <= Date() } ?? false,
-            canDischarge: capabilities.canDischarge, fullyCharged: full))
+            canDischarge: capabilities.canDischarge, fullyCharged: full, canHoldAtLow: capabilities.backend == .smc))
         if result.completed || result.aborted {
             if result.completed {
                 let date = Date()
@@ -368,11 +403,15 @@ final class PowerControlService: ObservableObject {
             calibration.phaseDeadline = result.startsHoldTimer || result.startsRestTimer
                 ? Date().addingTimeInterval(3600) : nil
             setCalibration(calibration)
+            if result.nextPhase == .rechargingToFull {
+                // Re-evaluate heat protection before the first recharge write.
+                return calibrationRequest(percent: percent, full: full)
+            }
         }
-        state = .calibration
-        return PowerControlRequest(ceiling: max(20, result.ceiling), inhibitCharging: result.inhibitCharging,
+        return (PowerControlRequest(ceiling: max(20, result.ceiling), inhibitCharging: result.inhibitCharging,
                                    discharge: result.discharge, keepAwake: true,
-                                   led: led(for: result.discharge ? .discharging : .charging), minimumCharge: target)
+                                   led: led(for: result.discharge ? .discharging : (result.inhibitCharging ? .pause : .charging)),
+                                   minimumCharge: target), .calibration)
     }
 
     private func led(for state: ChargeEngineState) -> MagSafeLED? {
@@ -389,7 +428,7 @@ final class PowerControlService: ObservableObject {
         }
     }
 
-    private func apply(_ request: PowerControlRequest) {
+    private func apply(_ request: PowerControlRequest, state requestedState: ChargeEngineState? = nil) {
         guard !writing, let data = try? JSONEncoder().encode(request) else { return }
         writing = true
         let requestGeneration = generation
@@ -398,7 +437,6 @@ final class PowerControlService: ObservableObject {
             self.writing = false
             guard let response else {
                 self.verifiedHelper = false
-                self.access = .update
                 self.stopControl()
                 return
             }
@@ -406,9 +444,20 @@ final class PowerControlService: ObservableObject {
             self.failure = response.failure
             self.lastRequest = response.failure == nil ? request : nil
             if response.failure != nil {
+                if response.adapterDisconnected == true {
+                    self.clearOverrides()
+                    self.setCalibration(nil)
+                }
                 self.stopControl()
                 // Do not restart a control loop the firmware repeatedly overrides.
                 if response.failure == .overridden { self.setEnabled(false) }
+            } else {
+                if let requestedState { self.state = requestedState }
+                if self.sleeping, request.holdThroughSleep != true {
+                    self.willSleep()
+                } else if !self.sleeping, request.holdThroughSleep == true {
+                    self.refresh()
+                }
             }
         }
     }
@@ -522,12 +571,15 @@ final class PowerControlService: ObservableObject {
 
     private func clearOverrides() {
         topUp = false
+        holdingTopUp = false
         pausedAt = nil
         discharge = false
         updateOverrideState()
     }
 
-    private func updateOverrideState() { hasOverride = topUp || pausedAt != nil || discharge }
+    private func updateOverrideState() {
+        hasOverride = topUp || holdingTopUp || pausedAt != nil || discharge
+    }
 
     private func setCalibration(_ value: Calibration?) {
         calibration = value
@@ -537,9 +589,11 @@ final class PowerControlService: ObservableObject {
     @discardableResult
     func setLowPowerMode(_ value: Bool) -> Bool {
         updateAccess()
-        guard canRun, access == .ready, !writingMode, let source = currentPowerModeScope,
-              let physical = physicalPowerModeScope else { return false }
-        manualModeSource = physical
+        guard canRun, access == .ready, verifiedHelper, !writingMode, !suspendedForRemoval,
+              let source = currentPowerModeScope else { return false }
+        manualModeSource = source
+        lastScheduledPowerMode = nil
+        scheduledPowerMode = nil
         sendLowPowerMode(value, scope: source)
         return true
     }
@@ -557,9 +611,7 @@ final class PowerControlService: ObservableObject {
     /// Bento: during Bento's own discharge macOS reports battery power, but
     /// the adapter is still connected; settings follow the physical source.
     private var physicalPowerModeScope: PowerModeScope? {
-        guard let source = currentPowerModeScope else { return nil }
-        return KeepAwakeCoordination.isBentoDischargeOnAdapter(
-            state: state, adapterPresent: battery?.adapterPresent == true) ? .adapter : source
+        battery.map { $0.adapterPresent ? .adapter : .battery } ?? currentPowerModeScope
     }
 
     private func syncPowerMode() {
@@ -567,12 +619,14 @@ final class PowerControlService: ObservableObject {
         // During Bento's own discharge macOS's battery profile is the live
         // one, but the Mac is really plugged in: leave Low Power Mode alone
         // rather than write the adapter choice into the battery profile.
-        if physical != source { return }
-        if let scheduledPowerMode {
+        if let (scope, value) = scheduledPowerMode {
             self.scheduledPowerMode = nil
-            _ = setLowPowerMode(scheduledPowerMode)
+            manualModeSource = scope
+            lastScheduledPowerMode = nil
+            sendLowPowerMode(value, scope: scope)
             return
         }
+        if physical != source { return }
         if manualModeSource == physical { return }
         manualModeSource = nil
         let preference = physical == .adapter ? preferences.adapterMode : preferences.batteryMode
@@ -590,17 +644,12 @@ final class PowerControlService: ObservableObject {
             guard let self else { return }
             self.writingMode = false
             self.modeHelper.disconnect()
-            guard let response else {
-                self.verifiedHelper = false
-                self.access = .update
-                self.stopControl()
-                return
-            }
-            self.failure = response.failure
-            if response.failure == nil {
+            self.lowPowerModeFailed = response == nil || response?.failure != nil
+            if !self.lowPowerModeFailed {
                 self.lowPowerMode = self.currentPowerModeScope == scope
                     ? value : ProcessInfo.processInfo.isLowPowerModeEnabled
             } else {
+                if self.manualModeSource == scope { self.manualModeSource = nil }
                 self.lastScheduledPowerMode = nil
             }
         }
@@ -620,10 +669,10 @@ final class PowerControlService: ObservableObject {
     private func runSchedule(now: Date = Date()) {
         let previous = lastScheduleCheck
         lastScheduleCheck = now
-        for task in schedule where task.enabled && task.fireDate <= now {
+        for (task, latest, nextDate) in ScheduledTask.due(in: schedule, at: now) {
             var next = task
-            let age = now.timeIntervalSince(task.fireDate)
-            let crossed = previous.map { task.fireDate > $0 } ?? true
+            let age = now.timeIntervalSince(latest)
+            let crossed = previous.map { latest > $0 } ?? true
             // Bento: charging tasks still matter after the Mac slept through
             // them (a lid closed at 05:00 cannot run "Top up"), so they catch
             // up for half a day even with catch-up off.
@@ -640,7 +689,7 @@ final class PowerControlService: ObservableObject {
             scheduleLog.append(ScheduleLogEntry(date: now, taskName: task.name, outcome: outcome))
             if scheduleLog.count > 20 { scheduleLog.removeFirst(scheduleLog.count - 20) }
             save(scheduleLog, to: DefaultsKey.powerScheduleLog)
-            if let date = ScheduleMath.nextFireDate(after: task.fireDate, rule: task.repeatRule.rawValue, reference: now) {
+            if let date = nextDate {
                 next.fireDate = date
             } else {
                 next.enabled = false
@@ -653,10 +702,11 @@ final class PowerControlService: ObservableObject {
         switch task.action {
         case .setChargeLimit:
             guard calibration == nil else { return false }
-            update { $0.limit = min(100, max(20, task.limitValue)) }
+            update { $0.limit = ChargeLimitRange.clamp(task.limitValue, backend: capabilities.backend) }
             return true
         case .enableLowPowerMode, .disableLowPowerMode:
-            scheduledPowerMode = task.action == .enableLowPowerMode
+            guard let scope = physicalPowerModeScope else { return false }
+            scheduledPowerMode = (scope, task.action == .enableLowPowerMode)
             return true
         default:
             return perform(task.action)

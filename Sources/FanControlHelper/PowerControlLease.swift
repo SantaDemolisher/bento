@@ -15,6 +15,7 @@ final class PowerControlLease {
     private var transaction = PowerControlTransaction()
     private var lockFile: Int32 = -1
     private var owner: UUID?
+    private var unpluggedOwner: UUID?
     private var heartbeat = 0.0
     private var mismatches: [TimeInterval] = []
     private var lastFailure: PowerControlFailure?
@@ -37,6 +38,10 @@ final class PowerControlLease {
     }
 
     func apply(_ request: PowerControlRequest, session: UUID) -> PowerControlReply {
+        if unpluggedOwner == session {
+            unpluggedOwner = nil
+            return PowerControlReply(failure: .telemetry, adapterDisconnected: true)
+        }
         let request = sleepHold.adjusted(request)
         if let conflict = ExternalSMCController.active(in: .charging) {
             if owner == session { _ = restore() }
@@ -52,11 +57,13 @@ final class PowerControlLease {
         guard let backend = capabilities.backend, !request.discharge || capabilities.canDischarge else {
             return PowerControlReply(capabilities: capabilities, failure: .unsupported)
         }
-        guard let battery = device.sample(), battery.adapterPresent,
+        let sample = device.sample()
+        guard let battery = sample, battery.adapterPresent,
               let charge = battery.rawCharge ?? battery.charge,
               !request.discharge || charge > request.minimumCharge else {
             if owner == session { _ = restore() }
-            return PowerControlReply(capabilities: capabilities, failure: .telemetry)
+            return PowerControlReply(capabilities: capabilities, failure: .telemetry,
+                                     adapterDisconnected: sample?.adapterPresent == false)
         }
         if isIdle {
             guard acquire() else { return PowerControlReply(capabilities: capabilities, failure: .busy) }
@@ -91,14 +98,14 @@ final class PowerControlLease {
             if request.discharge, !ownsAdapterCut, let cut, try device.read(cut) != .integer(0) {
                 throw PowerControlFailure.busy
             }
-            if request.led == .system, next.entries.contains(where: { $0.setting == .magSafeLED }) {
-                guard next.restore(only: .magSafeLED, read: device.read, write: device.write) else {
-                    throw PowerControlFailure.restoreFailed
-                }
-                try persist(next)
+            if !request.discharge, let cut {
+                try next.release(cut, read: device.read, write: device.write, persist: persist)
+            }
+            if request.led == .system || request.led == nil {
+                try next.release(.magSafeLED, read: device.read, write: device.write, persist: persist)
             }
             try device.keepAwake(request.keepAwake)
-            try next.apply(device.values(for: request, backend: backend, ownsAdapterCut: ownsAdapterCut),
+            try next.apply(device.values(for: request, backend: backend),
                            read: device.read, write: device.write, persist: persist, willOverwrite: recordMismatch)
             transaction = next
             heartbeat = now
@@ -119,11 +126,18 @@ final class PowerControlLease {
         sleepHold.willSleep(at: Date())
         guard !isIdle, owner != nil else { return }
         let device = hardware ?? PowerHardware()
-        guard let cut = device.dischargeSetting, transaction.entries.contains(where: { $0.setting == cut }) else { return }
-        var next = transaction
-        _ = next.restore(only: cut, read: device.read, write: device.write)
-        transaction = next
-        try? persist(next)
+        try? device.keepAwake(false)
+        reconnectForSleep(device)
+    }
+
+    private func reconnectForSleep(_ device: PowerHardware) {
+        guard let cut = device.dischargeSetting else { return }
+        do {
+            try transaction.release(cut, read: device.read, write: device.write, persist: persist)
+        } catch {
+            // Relinquish the lease. Failed restoration stays locked and the watchdog retries it.
+            _ = restore()
+        }
     }
 
     func systemDidPowerOn() {
@@ -131,6 +145,7 @@ final class PowerControlLease {
     }
 
     func release(session: UUID? = nil) -> Bool {
+        if session == unpluggedOwner { unpluggedOwner = nil }
         guard session == nil || owner == session else { return true }
         return restore()
     }
@@ -139,11 +154,15 @@ final class PowerControlLease {
         guard !isIdle else { return }
         if owner == nil {
             _ = restore()
-        } else if (ProcessInfo.processInfo.systemUptime - heartbeat > 20
-                    && !sleepHold.keeps(now: Date()))
-                    || ExternalSMCController.active(in: .charging) != nil
-                    || hardware?.sample()?.adapterPresent != true {
-            _ = restore()
+        } else {
+            let holding = sleepHold.keeps(now: Date())
+            let attached = hardware?.sample()?.adapterPresent
+            if (ProcessInfo.processInfo.systemUptime - heartbeat > 20 && !holding)
+                || ExternalSMCController.active(in: .charging) != nil
+                || attached == false || (attached == nil && !holding) {
+                if attached == false { unpluggedOwner = owner }
+                _ = restore()
+            }
         }
     }
 
@@ -183,7 +202,7 @@ final class PowerControlLease {
     private func restore() -> Bool {
         guard !isIdle else { return true }
         owner = nil
-        sleepHold = PowerSleepHold()
+        sleepHold.released()
         let device = hardware ?? PowerHardware()
         try? device.keepAwake(false)
         let recovered = transaction.restore(read: device.read, write: device.write)

@@ -430,7 +430,7 @@ struct FanControlCardContent: View {
     }
 
     private var canConfigure: Bool {
-        controlsCanAppear && accessState == .enabled && externalController == nil
+        controlsCanAppear && accessState == .enabled && externalController == nil && error != .alreadyControlled
     }
 
     private var presets: some View {
@@ -476,7 +476,11 @@ struct FanControlCardContent: View {
         let available = snapshot.availableTemperatureSources
         let sensors = Set((snapshot.sensors ?? []).map(\.key))
         let fans = Set(snapshot.fans.map(\.index))
+        let assigned = Set(curves.compactMap(\.fanIndex))
+        let needsShared = !fans.isSubset(of: assigned)
+        if needsShared, curves.allSatisfy({ $0.fanIndex != nil }), !available.contains(.hottestSoC) { return false }
         return curves.allSatisfy {
+            if $0.fanIndex == nil, !needsShared { return true }
             if $0.fanIndex != nil || $0.sensorKey != nil {
                 guard snapshot.supportsIndividualCurves == true,
                       $0.fanIndex.map(fans.contains) ?? true else { return false }

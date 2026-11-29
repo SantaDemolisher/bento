@@ -29,6 +29,8 @@ enum FanControlRecoveryContract {
         var temperatures = [FanControlTemperatureReading(source: .hottestSoC, celsius: 60)]
         var gpuPoweredDown = false
 
+        func fanCount() throws -> Int { 1 }
+
         func validateAutomaticControl() throws {
             if isManual { throw FanControlHardwareError.alreadyControlled }
         }
@@ -159,6 +161,7 @@ enum FanControlRecoveryContract {
         var unregisterSession: UUID?
         var isCooling = true
         var isRecovering = false
+        var needsMarkerRemovalOnly = false
         var endsAt: Date?
         var endsAtUptime: TimeInterval?
         var lastHeartbeatUptime: TimeInterval = 100
@@ -202,6 +205,11 @@ enum FanControlRecoveryContract {
         let owner = UUID()
         controller.owner = owner
         let accepted = controller.applyConfiguration(session: owner, configuration: .manual(level: 65), duration: nil)
+        var observer: FanControlResponse?, ownerStatus: FanControlResponse?
+        controller.status(reply: { observer = FanControlIPC.decode($0) }, session: UUID())
+        controller.status(reply: { ownerStatus = FanControlIPC.decode($0) }, session: owner)
+        suite.expect(observer?.error == .alreadyControlled && ownerStatus?.succeeded == true,
+                     "only a foreign session's status reports that the running fans already have an owner")
         let data = FanControlIPC.encode(accepted)
         let legacyClient = try? JSONDecoder().decode(LegacyResponse.self, from: data)
         suite.expect(FanControlIPC.decode(data)?.supportsOwnedRestore == true && legacyClient?.succeeded == true
@@ -232,6 +240,15 @@ enum FanControlRecoveryContract {
     }
 
     static func run(_ suite: TestSuite) {
+        let pending = Controller()
+        pending.isCooling = false
+        pending.ownership.canRemoveMarker = false
+        pending.finishFailedStart(mayHaveChangedHardware: false)
+        suite.expect(pending.isRecovering && pending.ownership.isHeld, "failed marker removal keeps recovery alive")
+        pending.ownership.canRemoveMarker = true
+        pending.watchdogTick()
+        suite.expect(!pending.isRecovering && !pending.ownership.marker && pending.hardware?.restores == 0,
+                     "the watchdog finishes a pending unlink without touching fans Bento never changed")
         checkRestoreCapability(suite)
         checkApplyStopReason(suite)
         for pendingMarker in [false, true] {
@@ -435,8 +452,11 @@ enum FanControlRecoveryContract {
         suite.expect(markerFailure.hardware?.isManual == false && markerFailure.isRecovering
                         && !markerFailure.isCooling && markerFailure.ownership.marker,
                      "a failed marker removal stays in recovery even after the fans return to automatic")
+        markerFailure.hardware?.isManual = true // Another controller took over after our successful handoff.
         markerFailure.ownership.canRemoveMarker = true
         markerFailure.watchdogTick()
+        suite.expect(markerFailure.hardware?.isManual == true && markerFailure.hardware?.restores == 1,
+                     "marker cleanup preserves the other controller's new manual targets")
         suite.expect(markerFailure.hardware?.updates.isEmpty == true && !markerFailure.isRecovering
                         && !markerFailure.ownership.marker && markerFailure.lastStopReason == .temperatureUnavailable
                         && markerFailure.log.notices.last?.hasSuffix("temperatureUnavailable") == true,

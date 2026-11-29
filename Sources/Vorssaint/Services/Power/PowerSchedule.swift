@@ -54,6 +54,13 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
     var repeatRule: ScheduleRepeat
     var enabled = true
 
+    static func due(in tasks: [Self], at now: Date) -> [(task: Self, latest: Date, next: Date?)] {
+        tasks.filter { $0.enabled && $0.fireDate <= now }.map { task in
+            let dates = ScheduleMath.occurrences(from: task.fireDate, rule: task.repeatRule.rawValue, through: now)
+            return (task: task, latest: dates.latest, next: dates.next)
+        }.sorted { $0.latest < $1.latest }
+    }
+
     static var templates: [ScheduledTask] {
         let cal = Calendar.current
         func next(weekday: Int, hour: Int) -> Date {

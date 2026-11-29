@@ -45,6 +45,15 @@ struct PowerControlTransaction: Codable {
         try persist(self)
     }
 
+    mutating func release(_ setting: PowerHardwareSetting,
+                          read: (PowerHardwareSetting) throws -> PowerHardwareValue,
+                          write: (PowerHardwareValue, PowerHardwareSetting) throws -> Void,
+                          persist: (Self) throws -> Void) throws {
+        guard entries.contains(where: { $0.setting == setting }) else { return }
+        guard restore(only: setting, read: read, write: write) else { throw PowerControlFailure.restoreFailed }
+        try persist(self)
+    }
+
     mutating func restore(only setting: PowerHardwareSetting? = nil,
                           read: (PowerHardwareSetting) throws -> PowerHardwareValue,
                           write: (PowerHardwareValue, PowerHardwareSetting) throws -> Void) -> Bool {
@@ -92,15 +101,20 @@ struct PowerSleepHold: Equatable {
         if since == nil { since = now }
     }
 
+    mutating func released() {
+        since = nil
+    }
+
     mutating func didPowerOn() {
         systemAsleep = false
     }
 
     /// The request as the helper should apply it right now.
     func adjusted(_ request: PowerControlRequest) -> PowerControlRequest {
-        guard systemAsleep else { return request }
+        guard systemAsleep || request.holdThroughSleep == true else { return request }
         var request = request
         request.discharge = false
+        request.keepAwake = false
         request.holdThroughSleep = true
         return request
     }

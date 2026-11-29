@@ -51,6 +51,7 @@ struct PowerControlReply: Codable {
     var capabilities = PowerControlCapabilities()
     var failure: PowerControlFailure?
     var conflict: ExternalSMCController?
+    var adapterDisconnected: Bool?
 
     static func encode(_ reply: Self) -> Data {
         (try? JSONEncoder().encode(reply)) ?? Data()

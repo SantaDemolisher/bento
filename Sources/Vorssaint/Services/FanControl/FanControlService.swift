@@ -87,24 +87,33 @@ final class FanControlService: ObservableObject {
             ?? AppInfo.version
     }
 
-    static func reserveHelperForPowerUpdate(_ completion: @escaping (NSXPCConnection?) -> Void) {
+    enum HelperReservation {
+        case reserved(NSXPCConnection), busy, unavailable
+    }
+
+    static func reserveHelperForPowerUpdate(_ completion: @escaping (HelperReservation) -> Void) {
         let link = NSXPCConnection(machServiceName: FanControlIdentifiers.helperID, options: .privileged)
         link.remoteObjectInterface = NSXPCInterface(with: FanControlXPCProtocol.self)
         link.setCodeSigningRequirement(FanControlIdentifiers.helperCodeRequirement)
         link.activate()
         var finished = false
-        func finish(_ succeeded: Bool) {
+        func finish(_ result: HelperReservation) {
             DispatchQueue.main.async {
                 guard !finished else { return }
                 finished = true
-                if !succeeded { link.invalidate() }
-                completion(succeeded ? link : nil)
+                switch result {
+                case .busy, .unavailable: link.invalidate()
+                case .reserved: break
+                }
+                completion(result)
             }
         }
-        guard let remote = link.remoteObjectProxyWithErrorHandler({ _ in finish(false) })
-                as? FanControlXPCProtocol else { finish(false); return }
-        remote.prepareForUnregister { data in finish(FanControlIPC.decode(data)?.succeeded == true) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { if !finished { finish(false) } }
+        guard let remote = link.remoteObjectProxyWithErrorHandler({ _ in finish(.unavailable) })
+                as? FanControlXPCProtocol else { finish(.unavailable); return }
+        remote.prepareForUnregister { data in
+            finish(FanControlIPC.decode(data)?.succeeded == true ? .reserved(link) : .busy)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { if !finished { finish(.busy) } }
     }
 
     private init() {
@@ -684,7 +693,7 @@ final class FanControlService: ObservableObject {
     /// An update brought a helper other than the registered one. Kept control
     /// would hold the recovery flag that blocks its registration swap, so a
     /// resume waits for Fan Control to open and register it first.
-    private static var helperAwaitsRegistration: Bool {
+    static var helperAwaitsRegistration: Bool {
         let installed = UserDefaults.standard.string(forKey: DefaultsKey.fanControlHelperVersion) ?? ""
         return !installed.isEmpty && installed != helperVersion
     }
@@ -756,24 +765,28 @@ final class FanControlService: ObservableObject {
         operation(proxy) { data in
             finish(FanControlIPC.decode(data))
         }
-        // Bento: livefix — a status reply that never arrives must not hold
-        // the request slot forever. Drop that connection (it owns no
-        // control) so the next poll dials a fresh one. Apply, restore and
-        // heartbeats have no limit: they can take seconds by design, and a
-        // dropped connection would end the user's cooling.
-        guard let statusTimeoutGeneration else { return }
+        let generation = requestGeneration
         let sentOn = connection
-        DispatchQueue.main.asyncAfter(deadline: .now() + FanControlPolicy.requestTimeout) { [weak self] in
-            guard !finished else { return }
+        // A manual start can spend ten seconds per fan negotiating mode.
+        // Even a lost write reply must eventually enter verified recovery.
+        let timeout = statusTimeoutGeneration != nil ? FanControlPolicy.requestTimeout
+            : (requestInFlight == .read ? 2 * FanControlPolicy.heartbeatLimit : 120)
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+            guard !finished, let self, generation == self.requestGeneration else { return }
             Self.log.error("Fan control helper did not reply in time")
-            self?.retireTimedOutStatusConnection(sentOn, generation: statusTimeoutGeneration)
+            if let statusTimeoutGeneration {
+                self.retireTimedOutStatusConnection(sentOn, generation: statusTimeoutGeneration)
+            } else if let sentOn, self.connection === sentOn {
+                sentOn.invalidate()
+                self.connectionLost(sentOn)
+            }
             finish(nil)
         }
     }
 
     private func retireTimedOutStatusConnection(_ sentOn: NSXPCConnection?, generation: Int) {
         guard let sentOn, connection === sentOn, generation == requestGeneration, requestInFlight == .read,
-              !hadActiveControl, !snapshot.isCooling else { return }
+              !hadActiveControl else { return }
         connection = nil
         helperAnswered = false
         sentOn.invalidate()
@@ -798,6 +811,7 @@ final class FanControlService: ObservableObject {
                     self?.connectionLost(connection)
                 }
             }
+            helperAnswered = false
             connection.activate()
             self.connection = connection
         }
@@ -1032,9 +1046,11 @@ final class FanControlService: ObservableObject {
                                                      helperAnswered: helperAnswered) else { return }
         if accessState == .enabled {
             // Readings only: cooling state and errors stay the helper's.
-            var filled = snapshot
-            filled.isCooling = self.snapshot.isCooling
-            filled.stopReason = self.snapshot.stopReason ?? filled.stopReason
+            var filled = self.snapshot
+            filled.fans = snapshot.fans
+            filled.temperatures = snapshot.temperatures
+            filled.gpuPoweredDown = snapshot.gpuPoweredDown
+            filled.sensors = snapshot.sensors
             self.snapshot = filled
             return
         }
@@ -1203,6 +1219,7 @@ final class FanControlService: ObservableObject {
         // helper's own watchdog already takes lets these wakes coalesce with
         // everything else on the run loop instead of standing alone.
         timer?.tolerance = 0.1
+        if let timer { RunLoop.main.add(timer, forMode: .common) }
     }
 
     private func poll() {
@@ -1219,7 +1236,7 @@ final class FanControlService: ObservableObject {
                 finishUnregisterCheck(reserved: false, controlConfirmed: false)
             }
             recoveryPollInterval = min(recoveryPollInterval * 2, 60)
-        } else if snapshot.isCooling {
+        } else if snapshot.isCooling && hadActiveControl {
             heartbeat()
         } else if panelIsVisible, error != .controlFailed, tickCount.isMultiple(of: 2) {
             refresh()
@@ -1227,7 +1244,7 @@ final class FanControlService: ObservableObject {
     }
 
     private func stopIdleWorkIfPossible() {
-        guard !checkingUnregister, !panelIsVisible, !snapshot.isCooling,
+        guard !checkingUnregister, !panelIsVisible, !hadActiveControl,
               !UserDefaults.standard.bool(forKey: DefaultsKey.fanControlRecoveryNeeded) else { return }
         if requestInFlight == .prepareUnregister {
             releaseUnregisterConnection()

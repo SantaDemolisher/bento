@@ -338,7 +338,7 @@ final class FanControlHardware {
 
     // MARK: - Discovery
 
-    private func fanCount() throws -> Int {
+    func fanCount() throws -> Int {
         guard let key = client.key(named: "FNum"),
               let value = client.readValue(key) else {
             throw FanControlHardwareError.noFans

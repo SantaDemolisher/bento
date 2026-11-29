@@ -35,10 +35,9 @@ struct BatteryTelemetry: Equatable {
         rawCharge = percent(number("AppleRawCurrentCapacity"), number("AppleRawMaxCapacity"))
         if let raw = smcValue("BRSC"), (0...100).contains(raw) { rawCharge = Int(raw.rounded()) }
         let temperatures = ["TB0T", "TB1T", "TB2T"].compactMap(smcValue)
-        let registryTemperature = (number("VirtualTemperature") ?? number("Temperature"))
-            .map { Double($0) / 100 }
         temperature = temperatures.filter { (1...100).contains($0) }.max()
-            ?? registryTemperature.flatMap { (1...100).contains($0) ? $0 : nil }
+            ?? ["VirtualTemperature", "Temperature"].compactMap(number)
+                .map { Double($0) / 100 }.first { (1...100).contains($0) }
         designCapacity = number("DesignCapacity").flatMap { $0 > 0 ? $0 : nil }
         fullCapacity = (number("FullChargeCapacity") ?? number("AppleRawMaxCapacity")
                         ?? number("NominalChargeCapacity")).flatMap { $0 > 0 ? $0 : nil }
@@ -48,10 +47,15 @@ struct BatteryTelemetry: Equatable {
             .compactMap(number).first { (1..<0xffff).contains($0) }
         let adapter = properties["AdapterDetails"] as? [String: Any]
         adapterName = adapter?["Description"] as? String ?? adapter?["Name"] as? String
-        adapterPresent = (smcValue("AC-W").map { $0 > 0 } ?? false)
-            || properties["AppleRawExternalConnected"] as? Bool == true
-            || properties["ExternalConnected"] as? Bool == true
+        adapterPresent = Self.adapterPresent(wattage: smcValue("AC-W"), properties: properties)
         isFull = properties["FullyCharged"] as? Bool == true || charge == 100
+    }
+
+    static func adapterPresent(wattage: Double?, properties: [String: Any]) -> Bool {
+        if let wattage, wattage > 0 { return true }
+        if wattage == -1 { return false }
+        return properties["AppleRawExternalConnected"] as? Bool == true
+            || properties["ExternalConnected"] as? Bool == true
     }
 
     static func read(smc: SMCClient?) -> Self? {

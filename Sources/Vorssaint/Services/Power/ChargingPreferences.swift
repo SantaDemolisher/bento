@@ -53,7 +53,7 @@ struct ChargingPreferences: Codable, Equatable {
     var catchUp = false
     /// Bento: set once the old 35 °C default has been moved to 40 °C, so a
     /// 35 °C the user picks afterwards is kept.
-    var heatDefaultUpdated: Bool?
+    var heatDefaultUpdated: Bool? = true
 
     static func decode(_ data: Data?) -> Self {
         guard let data, var values = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
