@@ -58,6 +58,14 @@ final class FocusHardBlockClient: ObservableObject {
         send({ $0.startFocusBlock(data, withReply: $1) }, completion: completion)
     }
 
+    private func scheduleRefresh(after delay: TimeInterval) {
+        expiry = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(delay), clock: .continuous) }
+            catch { return }
+            self?.refresh()
+        }
+    }
+
     private func send(_ operation: (FanControlXPCProtocol, @escaping (Data) -> Void) -> Void,
                       completion: ((TimeInterval) -> Void)? = nil) {
         isWorking = true
@@ -73,20 +81,16 @@ final class FocusHardBlockClient: ObservableObject {
                 connection.invalidate()
                 guard let self else { return }
                 self.isWorking = false
+                self.expiry?.cancel()
+                if let delay = FocusHardBlockReply.refreshDelay(for: reply, previouslyLocked: self.endsAt != nil) {
+                    self.scheduleRefresh(after: delay)
+                }
                 guard let reply else {
                     self.message = "Bento couldn’t confirm the lock. Check the system helper and refresh."
                     return
                 }
                 if reply.error != .hostsUnavailable {
                     self.endsAt = reply.remaining > 0 ? Date().addingTimeInterval(reply.remaining) : nil
-                }
-                self.expiry?.cancel()
-                if reply.remaining > 0 {
-                    self.expiry = Task { @MainActor [weak self] in
-                        do { try await Task.sleep(for: .seconds(reply.remaining + 0.5), clock: .continuous) }
-                        catch { return }
-                        self?.refresh()
-                    }
                 }
                 switch reply.error {
                 case .invalidRequest: self.message = "Choose valid hostnames and a duration from 1 to 180 minutes."

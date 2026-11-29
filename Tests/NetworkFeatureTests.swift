@@ -13,6 +13,16 @@ import VMStatisticsCompat
 
 enum NetworkFeatureTests {
     static func run(_ suite: TestSuite) {
+        let first = WiFiLink(interface: "en0", powered: true, ssid: "Studio")
+        let moved = WiFiLink(interface: "en0", powered: true, ssid: "Guest")
+        suite.expect(moved.invalidatesScan(from: first) && WiFiLink().invalidatesScan(from: first)
+                     && !first.invalidatesScan(from: first),
+                     "switching networks or turning off Wi-Fi invalidates the previous scan")
+        let ssid = Data("Studio".utf8)
+        let personal = WiFiNearbyNetwork.security { $0 == .wpaPersonalMixed }
+        suite.expect(personal == .personal && WiFiNearbyNetwork.key(ssid: ssid, security: .open)
+                     != WiFiNearbyNetwork.key(ssid: ssid, security: personal),
+                     "open and secured networks of the same name have distinct connection identities")
         var radio: WiFiRadioActivity = .scanning
         suite.expect(radio.timeOutScan() && radio == .scanTimedOut && radio.isBusy,
                      "a scan timeout stops the spinner while CoreWLAN still owns the radio")

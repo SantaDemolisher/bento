@@ -5,6 +5,11 @@ import Foundation
 
 enum BluetoothPanelTests {
     static func run(_ suite: TestSuite) {
+        let firstSleep = BluetoothSleepSupport.sleepPlan(isPoweredOn: true, restoresOnWake: true)
+        let secondSleep = BluetoothSleepSupport.sleepPlan(isPoweredOn: false, restoresOnWake: true,
+                                                         owesRestore: firstSleep.owesRestore)
+        suite.expect(!secondSleep.powersOff && secondSleep.owesRestore,
+                     "a repeated sleep notification preserves the controller restore owed at wake")
         let fixture = Data("""
         {"SPBluetoothDataType":[{"device_connected":[{"AirPods Pro":{
             "device_address":"02-00-00-00-00-40",

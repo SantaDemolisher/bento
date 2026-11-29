@@ -7,6 +7,7 @@ enum HomeWorkstreamTests {
     static func run(_ suite: TestSuite) {
         hue(suite)
         routines(suite)
+        MainActor.assumeIsolated { HomeRoutineLifecycleTests.run(suite) }
         automation(suite)
         clicker(suite)
         displays(suite)
@@ -34,6 +35,8 @@ enum HomeWorkstreamTests {
         let mismatched = Data(#"{"errors":[],"data":[{"type":"room","id":"a","on":"yes"},{"type":"room","id":"b"}]}"#.utf8)
         suite.expect((try? HueBridge.resources(from: mismatched))?.map(\.id) == ["b"],
                      "one resource of an unexpected shape is skipped instead of failing the whole read")
+        suite.expect(catching { try HueBridge.resources(from: Data(#"{"errors":[]}"#.utf8)) } == .invalidResponse,
+                     "an incomplete Hue reply cannot replace the last snapshot with empty rooms")
         let refused = Data(#"{"errors":[{"description":"unauthorized user"}],"data":[]}"#.utf8)
         suite.expect(catching { try HueBridge.resources(from: refused) } == .unauthorized(status: nil),
                      "a v2 unauthorized reply asks for pairing again")
@@ -120,6 +123,12 @@ enum HomeWorkstreamTests {
         suite.expect((try? HueOperation.scheduleBody(pairing: pairing, group: "/lights/4", minutes: 65)) == nil,
                      "the timer refuses targets outside a Hue group")
 
+        if let timer {
+            var other = timer
+            other["command"] = ["address": "/api/another-key/groups/4/action", "method": "PUT", "body": ["on": false]]
+            suite.expect(HueOperation.replaces(timer, with: timer) && !HueOperation.replaces(other, with: timer),
+                         "a matching Hue schedule name cannot delete a timer belonging to another app key")
+        }
         let red = HueResource.XY.sRGB(red: 1, green: 0, blue: 0)
         suite.expectClose(red?.x ?? 0, 0.7006, "Hue sRGB red converts to the expected CIE x", tol: 0.001)
         suite.expect(HueResource.XY.sRGB(red: 0, green: 0, blue: 0) == nil, "black has no hue")
@@ -179,6 +188,43 @@ enum HomeWorkstreamTests {
         } else {
             suite.expect(false, "weekday recurrence produces a date")
         }
+
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        let iso = ISO8601DateFormatter()
+        routine.scheduling = .daily
+        routine.hour = 1
+        routine.minute = 30
+        let wake = iso.date(from: "2026-11-02T06:30:15Z")!
+        let missed = wake.addingTimeInterval(-600)
+        suite.expect(routine.dueRun(from: missed, through: wake, calendar: calendar) == wake.addingTimeInterval(-15),
+                     "a late earlier timer still delivers a newly due routine on wake")
+        suite.expect(routine.dueRun(from: missed, through: wake.addingTimeInterval(75), calendar: calendar) == nil,
+                     "a stale recurring action stays skipped")
+        var oneShot = routine
+        oneShot.scheduling = .once
+        oneShot.date = missed.addingTimeInterval(30)
+        suite.expect(oneShot.dueRun(from: missed, through: wake, calendar: calendar) == oneShot.date,
+                     "a one-shot passed during sleep can be disarmed without running its actions")
+        let queued = HomeRoutine.PendingRun(deadline: wake, receivedAtUptime: 100)
+        suite.expect(queued.isTimely(now: wake.addingTimeInterval(300), uptime: 400)
+                     && !queued.isTimely(now: wake.addingTimeInterval(300), uptime: 170),
+                     "a busy awake routine can delay delivery, but a sleep cannot replay a stale queued action")
+        let repeatedHour = iso.date(from: "2026-11-01T06:00:00Z")!
+        suite.expect(routine.nextRun(after: repeatedHour, calendar: calendar)
+                     == iso.date(from: "2026-11-02T06:30:00Z"),
+                     "recalculating in the repeated hour does not arm a second 1:30 routine")
+        routine.hour = 2
+        suite.expect(routine.nextRun(after: iso.date(from: "2026-03-08T05:00:00Z")!, calendar: calendar)
+                     == iso.date(from: "2026-03-08T07:00:00Z"),
+                     "the spring-forward gap moves the run to the first valid minute")
+
+        var writes: [UInt8] = []
+        func restoreKeyboard(reading: UInt8?) -> Bool {
+            HomeGalaxyKeyboard.restoreBrightness(80, read: { reading }, write: { writes.append($0); return true })
+        }
+        suite.expect(!restoreKeyboard(reading: nil) && restoreKeyboard(reading: 40) && writes.isEmpty,
+                     "a sleeping keyboard stays pending and a user's new brightness is retained")
+        suite.expect(restoreKeyboard(reading: 0) && writes == [80], "restore writes the original level if still dark")
 
         let frames = HomeMouseLight.packets()
         suite.expect(frames.count == 2 && frames.allSatisfy { $0.count == 64 }, "mouse direct mode uses 64-byte reports")
@@ -263,6 +309,9 @@ enum HomeWorkstreamTests {
                      "a GET webhook sends no body")
         suite.expect((try? HomeWebhook.request(url: "https://x.example", method: nil, body: nil, contentType: nil))?.httpMethod
                      == "POST", "a webhook without a method posts")
+        suite.expect((try? HomeWebhook.request(url: "https://example.com/", method: "PATCH", body: "x",
+                                               contentType: nil)) == nil,
+                     "an unsupported saved method cannot silently send a POST")
         for bad in ["", "ftp://x.example/hook", "file:///etc/hosts", "javascript:alert(1)", "homeassistant.local/hook", "https://"] {
             suite.expect((try? HomeWebhook.request(url: bad, method: "POST", body: nil, contentType: nil)) == nil,
                          "webhook rejects \(bad.isEmpty ? "an empty address" : bad)")
@@ -285,6 +334,8 @@ enum HomeWorkstreamTests {
         let path = HomeScript.environment(from: ["PATH": "/usr/bin:/bin:/usr/local/bin"])["PATH"]
         suite.expect(path == "/opt/homebrew/bin:/usr/bin:/bin:/usr/local/bin",
                      "scripts find Homebrew commands without duplicating PATH entries")
+        suite.expect(HomeShortcuts.arguments(for: "--help") == ["run", "--", "--help"],
+                     "a shortcut named like an option is passed as a literal name")
         suite.expect(HomeShortcuts.names(fromList: Data("Office Lights\n\nAlpha \nOffice Lights\n".utf8)) == ["Alpha", "Office Lights"],
                      "the Shortcuts list is trimmed, de-duplicated and sorted")
         suite.expect((try? HomeLink.url(from: "home://"))?.scheme == "home"
@@ -313,6 +364,19 @@ enum HomeWorkstreamTests {
         let swapped = listing.replacingOccurrences(of: "hub 2-2.2 [05e3:0620", with: "hub 2-2.2 [2109:0817")
         suite.expect(HomeDockLight.matchingCandidates(in: swapped).map(\.hub.location) == ["2-1.3"],
                      "a hub whose USB 3 companion differs is never switched")
+        let ports = [HomeDockLight.Ports(hub: "2-1.2", number: 1)]
+        var commands: [[String]] = []
+        func restore(_ topology: String) -> [HomeDockLight.Ports] {
+            commands.removeAll()
+            return HomeDockLight.powerOn(ports, tool: "fixture") { _, arguments in
+                commands.append(arguments)
+                return arguments.isEmpty ? topology : "New status for hub 2-1.2\nPort 1: 0100 power"
+            }
+        }
+        suite.expect(restore(swapped) == ports && commands == [[]],
+                     "a swapped dock receives no restore command and the original port stays pending")
+        suite.expect(restore(listing).isEmpty && commands.last == ["-l", "2-1.2", "-p", "1", "-a", "on"],
+                     "the original dock can be restored when it returns")
         suite.expect(HomeDockLight.toolPath(isExecutable: { $0 == "/usr/local/bin/uhubctl" }) == "/usr/local/bin/uhubctl"
                      && HomeDockLight.toolPath(isExecutable: { _ in false }) == nil,
                      "uhubctl is found under either Homebrew prefix")

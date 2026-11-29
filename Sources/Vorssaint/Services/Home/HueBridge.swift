@@ -176,6 +176,14 @@ enum HueOperation {
         ]
     }
 
+    static func replaces(_ timer: [String: Any], with body: [String: Any]) -> Bool {
+        guard let name = body["name"] as? String, timer["name"] as? String == name,
+              let command = timer["command"] as? [String: Any],
+              let expected = body["command"] as? [String: Any], let address = expected["address"] as? String else { return false }
+        return command["address"] as? String == address && command["method"] as? String == "PUT"
+            && (command["body"] as? [String: Any])?["on"] as? Bool == false
+    }
+
     static func registrationRequest(pairing: HuePairing) throws -> URLRequest {
         var request = try request(pairing: pairing, path: "/api", method: "POST",
                                   body: ["devicetype": "bento#mac"])
@@ -360,6 +368,7 @@ final class HueBridge {
         guard envelope.errors.isEmpty else {
             throw HueError.fromBody(descriptions: envelope.errors.compactMap(\.description))
         }
+        guard envelope.data != nil else { throw HueError.invalidResponse }
         return envelope.resources
     }
 
@@ -448,8 +457,8 @@ final class HueBridge {
         else { throw HueError.fromV1(reply) ?? .bridgeRejected(status: nil) }
         // Create the replacement before removing existing timers. Only Bento's
         // timers for this particular group are eligible for replacement.
-        for (id, timer) in schedules where timer["name"] as? String == body["name"] as? String
-            && id.allSatisfy(\.isNumber) {
+        for (id, timer) in schedules where !id.isEmpty && id.utf8.allSatisfy({ (48...57).contains($0) })
+            && HueOperation.replaces(timer, with: body) {
             let removed = try await exchange(HueOperation.request(pairing: pairing, path: "\(base)/\(id)", method: "DELETE"))
             guard let result = try? JSONSerialization.jsonObject(with: removed) as? [[String: Any]],
                   result.contains(where: { $0["success"] != nil })

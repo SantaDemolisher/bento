@@ -77,6 +77,11 @@ enum MixerHeadphonesDisconnectContract {
         suite.expect(Mixer.mutes[2] == false && Mixer.muteWrites.isEmpty,
                      "a low but audible disconnect volume never touches the speakers' mute")
 
+        reset(speakerVolume: 0.04)
+        state = disconnect(percent: 25)
+        suite.expect(Mixer.volumes[2] == 0.04 && state.loweredOutput == nil,
+                     "disconnecting headphones never turns quiet speakers up to the lowering threshold")
+
         reset(speakerMuted: true)
         state = disconnect(percent: 0)
         suite.expect(state.loweredOutput?.mutedByLowering == false && Mixer.muteWrites.isEmpty,
@@ -107,6 +112,21 @@ enum MixerHeadphonesDisconnectContract {
         state = disconnect(percent: 0)
         suite.expect(Mixer.volumes[2] == 0 && state.loweredOutput?.mutedByLowering == false,
                      "a mute switch that cannot be set is not recorded as muted by the disconnect")
+
+        reset()
+        state = disconnect(percent: 0)
+        Mixer.volumes[2] = nil
+        state = reconnect(state)
+        suite.expect(state.loweredOutput != nil, "a transient HAL read failure retains the speaker restore")
+        Mixer.volumes[2] = 0
+        Mixer.muteSettable = false
+        state = reconnect(state)
+        suite.expect(Mixer.volumes[2] == 0.6 && state.loweredOutput != nil,
+                     "a failed unmute retains the outstanding mute after the volume is restored")
+        Mixer.muteSettable = true
+        state = reconnect(state)
+        suite.expect(Mixer.mutes[2] == false && state.loweredOutput == nil,
+                     "the next HAL refresh completes the remaining mute restore")
 
         reset(speakerVolume: 0)
         state = disconnect(percent: 0)

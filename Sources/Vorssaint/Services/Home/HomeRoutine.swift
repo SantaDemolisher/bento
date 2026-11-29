@@ -35,6 +35,14 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
             }
         }
 
+        var changesDeviceLighting: Bool {
+            switch self {
+            case .keyboardLightsOff, .mouseLightOff, .mouseColor, .dockLightOff, .restoreLighting, .nightSwitch:
+                return true
+            default: return false
+            }
+        }
+
         /// The one specific accessory a step drives, if any. Such a step is
         /// offered only while that accessory is connected. Turning keyboard
         /// lighting off also dims the Mac's own backlight, so it is always offered.
@@ -140,8 +148,34 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
         return copy
     }
 
+    private static let deliveryWindow: TimeInterval = 90
+
+    struct PendingRun {
+        let deadline: Date
+        let receivedAtUptime: TimeInterval
+
+        func isTimely(now: Date, uptime: TimeInterval) -> Bool {
+            // Waiting behind another routine while awake is expected. Sleep
+            // still ages a queued action just as it ages an undelivered timer.
+            let awakeWait = max(0, uptime - receivedAtUptime)
+            return now >= deadline && now.timeIntervalSince(deadline) - awakeWait < HomeRoutine.deliveryWindow
+        }
+    }
+
     static func isTimely(_ deadline: Date, now: Date) -> Bool {
-        (0..<90).contains(now.timeIntervalSince(deadline))
+        (0..<deliveryWindow).contains(now.timeIntervalSince(deadline))
+    }
+
+    /// A delayed delivery may cover several different routines. Consume expired
+    /// one-shots as well, but only look back through the grace period for repeats.
+    func dueRun(from first: Date, through now: Date, calendar: Calendar = .current) -> Date? {
+        guard first <= now else { return nil }
+        if scheduling == .once {
+            return scheduled && !steps.isEmpty && (first...now).contains(date) ? date : nil
+        }
+        let after = max(first.addingTimeInterval(-1), now.addingTimeInterval(-Self.deliveryWindow))
+        guard let fire = nextRun(after: after, calendar: calendar), (first...now).contains(fire) else { return nil }
+        return fire
     }
 
     func nextRun(after now: Date, calendar: Calendar = .current) -> Date? {
@@ -158,11 +192,18 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
             }
             let hour = min(max(hour, 0), 23)
             let minute = min(max(minute, 0), 59)
-            return weekdays.compactMap { weekday in
-                calendar.nextDate(after: now, matching: DateComponents(hour: hour, minute: minute,
-                                                                        second: 0, weekday: weekday),
-                                  matchingPolicy: .nextTime, repeatedTimePolicy: .first)
-            }.min()
+            // Resolve from local midnight so recalculation inside the second
+            // fall-back hour still sees the first occurrence as already past.
+            let today = calendar.startOfDay(for: now)
+            for offset in 0...7 {
+                guard let day = calendar.date(byAdding: .day, value: offset, to: today),
+                      weekdays.contains(calendar.component(.weekday, from: day)),
+                      let fire = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day,
+                                               matchingPolicy: .nextTime, repeatedTimePolicy: .first),
+                      fire > now else { continue }
+                return fire
+            }
+            return nil
         }
     }
 

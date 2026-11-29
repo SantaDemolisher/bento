@@ -64,9 +64,15 @@ enum HomeDockLight {
         return switched
     }
 
-    static func powerOn(_ ports: [Ports]) -> [Ports] {
-        guard let tool = toolPath() else { return ports }
-        return ports.filter { !change($0, on: true, tool: tool) }
+    static func powerOn(_ ports: [Ports], tool: String? = toolPath(),
+                        run: (String, [String]) -> String = command) -> [Ports] {
+        guard let tool, !ports.isEmpty else { return ports }
+        let connected = matchingCandidates(in: run(tool, []))
+        return ports.filter { port in
+            guard connected.contains(where: { $0.hub.location == port.hub && $0.ports.contains(port.number) })
+            else { return true }
+            return !change(port, on: true, tool: tool, run: run)
+        }
     }
 
     /// Hub location → "vendor:product", from lines such as
@@ -105,8 +111,9 @@ enum HomeDockLight {
         return words.contains("power") && !words.contains("connect")
     }
 
-    private static func change(_ ports: Ports, on: Bool, tool: String) -> Bool {
-        let output = command(tool, ["-l", ports.hub, "-p", String(ports.number), "-a", on ? "on" : "off"])
+    private static func change(_ ports: Ports, on: Bool, tool: String,
+                               run: (String, [String]) -> String = command) -> Bool {
+        let output = run(tool, ["-l", ports.hub, "-p", String(ports.number), "-a", on ? "on" : "off"])
         guard let newStatus = output.range(of: "New status", options: [.caseInsensitive, .backwards]) else { return false }
         let final = String(output[newStatus.lowerBound...])
         if on {

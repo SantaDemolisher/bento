@@ -38,9 +38,10 @@ final class BluetoothSleepService {
         // app quit) while it slept. The debt is paid before anything else,
         // and paid even when the feature has since been switched off, so
         // nothing Vorssaint took away is ever kept.
-        restoreIfOwed()
-        if AppFeature.bluetoothSleep.isAvailable,
-           UserDefaults.standard.bool(forKey: DefaultsKey.bluetoothSleepEnabled) {
+        let enabled = AppFeature.bluetoothSleep.isAvailable
+            && UserDefaults.standard.bool(forKey: DefaultsKey.bluetoothSleepEnabled)
+        if observers.isEmpty || !enabled { restoreIfOwed() }
+        if enabled {
             start()
         } else {
             stop()
@@ -73,7 +74,8 @@ final class BluetoothSleepService {
         let defaults = UserDefaults.standard
         let plan = BluetoothSleepSupport.sleepPlan(
             isPoweredOn: Self.isPoweredOn,
-            restoresOnWake: defaults.bool(forKey: DefaultsKey.bluetoothSleepRestoreOnWake))
+            restoresOnWake: defaults.bool(forKey: DefaultsKey.bluetoothSleepRestoreOnWake),
+            owesRestore: defaults.bool(forKey: DefaultsKey.bluetoothSleepRestorePending))
         defaults.set(plan.owesRestore, forKey: DefaultsKey.bluetoothSleepRestorePending)
         if plan.powersOff { Self.setPowered(false) }
     }

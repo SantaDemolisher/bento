@@ -34,7 +34,7 @@ struct FocusHardBlockSettings: View {
             }
             if hard.isWorking { ProgressView().controlSize(.small) }
             if let message = hard.message { Text(message).font(.caption).foregroundStyle(.secondary) }
-            if hard.state == .enabled, hard.endsAt == nil, !hard.isWorking {
+            if hard.state == .enabled, !hard.isWorking {
                 Button("Refresh Helper Status") { hard.refresh() }.buttonStyle(.link)
             }
         }

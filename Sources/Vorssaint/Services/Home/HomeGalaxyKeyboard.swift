@@ -20,6 +20,12 @@ enum HomeGalaxyKeyboard {
         transact([0x07, 0x03, 0x01, value]) != nil
     }
 
+    static func restoreBrightness(_ value: UInt8, read: () -> UInt8? = brightness,
+                                  write: (UInt8) -> Bool = setBrightness) -> Bool {
+        guard let current = read() else { return false }
+        return current != 0 || write(value)
+    }
+
     private final class Reply {
         let command: UInt8
         var bytes: [UInt8]?

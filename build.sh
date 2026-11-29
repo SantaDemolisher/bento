@@ -686,6 +686,8 @@ if (( TEST )); then
         # Bento: focus-fix
         Sources/Vorssaint/Services/Focus/FocusDNDOwnership.swift
         Sources/Vorssaint/Services/KeepAwakeCoordination.swift
+        # Bento: bugs/home
+        Sources/Vorssaint/Services/Home/HomeGalaxyKeyboard.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )
