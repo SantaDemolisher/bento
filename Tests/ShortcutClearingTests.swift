@@ -37,6 +37,7 @@ enum ShortcutClearingTests {
     static var nextReference = 0
     static var registrationAttempts = 0
     static var refuseRegistration = false
+    static var refuseHandler = false
 
     static func GetEventDispatcherTarget() -> Int { 0 }
     @discardableResult
@@ -44,6 +45,7 @@ enum ShortcutClearingTests {
                                    _ handler: @escaping (Int?, Int?, UnsafeMutableRawPointer?) -> OSStatus,
                                    _ count: Int, _ spec: inout Spec,
                                    _ data: UnsafeMutableRawPointer?, _ ref: inout EventHandlerRef?) -> OSStatus {
+        guard !refuseHandler else { return OSStatus(-1) }
         ref = 1
         return noErr
     }
@@ -200,6 +202,19 @@ enum ShortcutClearingTests {
         let extraShortcut = GlobalShortcut(keyCode: Int64(kVK_F18), modifiers: [.control, .shift])
         let replacement = GlobalShortcut(keyCode: Int64(kVK_F17), modifiers: [.control, .shift])
         let systemShortcut = GlobalShortcut(keyCode: Int64(kVK_ANSI_4), modifiers: [.command, .shift])
+        refuseHandler = true
+        suite.expect(!extra.sync(enabled: true, shortcut: extraShortcut, storageKey: "test.extra")
+                     && !isRegistered(extraShortcut), "a failed event handler cannot claim a global shortcut")
+        refuseHandler = false
+        extra.unregister()
+        let reordered = QuickToolHotkey(id: 999)
+        extra.sync(enabled: true, shortcut: extraShortcut, storageKey: "test.extra")
+        reordered.sync(enabled: true, shortcut: replacement, storageKey: "test.reordered")
+        QuickToolHotkey.unregisterAll()
+        suite.expect(!extra.isRegistered && !reordered.isRegistered,
+                     "two profiles that requested the same dispatch ID both release their registrations")
+        extra.unregister()
+        reordered.unregister()
         FeatureRuntime.shared.onSync = { features in
             if features.contains(.keepAwake) { sync(.keepAwake) }
             if features.contains(.textSnippets) { sync(.snippetLibrary) }
@@ -386,6 +401,11 @@ enum ShortcutClearingTests {
             ShortcutRecordingTap.press(replacement.keyCode, modifiers: replacement.modifiers)
             suite.expect(assigned(role) == replacement && isRegistered(replacement) && !ShortcutCapture.isCapturing,
                          "\(role) records a replacement after clearing")
+            recorder.beginRecording()
+            ShortcutRecordingTap.handler?(Int64(kVK_ANSI_A), [.command], [.maskCommand, .maskSecondaryFn])
+            suite.expect(invalidCaptures == 2 && ShortcutCapture.isCapturing,
+                         "a Globe-modified letter cannot silently replace a shortcut with the plain combination")
+            recorder.stopRecording()
             let modifiedDelete = GlobalShortcut(keyCode: Int64(kVK_Delete), modifiers: [.control])
             recorder.beginRecording()
             ShortcutRecordingTap.press(modifiedDelete.keyCode, modifiers: modifiedDelete.modifiers)

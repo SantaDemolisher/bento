@@ -23,6 +23,7 @@ struct LauncherFeatureStrings {
     let historyCaptionFormat: String
     let contactCaption: String
     let recentCaption: String
+    let scriptChanged = "Script command changed. Reopen the launcher."
     let scriptCaption: String
     let allowTabsFormat: String
     let allowTabsCaption: String

@@ -1180,8 +1180,7 @@ extension GlobalShortcut {
                                           entries: [LiveSystemShortcut]) -> Bool {
         guard shortcut.keyCode != Self.noKeyCode else { return false }
         return entries.contains {
-            $0.enabled && $0.shortcut == shortcut
-                && (!$0.requiresFunctionKey || shortcut.syntheticEventFlags.contains(.maskSecondaryFn))
+            $0.enabled && $0.matches(shortcut)
         }
     }
 

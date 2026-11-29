@@ -837,7 +837,7 @@ enum CommandBarUsage {
     static func recording(_ usage: [String: CommandBarUse], id: String, now: Double) -> [String: CommandBarUse] {
         var next = usage
         var use = next[id] ?? CommandBarUse(count: 0, lastUsed: now)
-        use.count = min(use.count + 1, 999)
+        use.count = min(max(use.count, 0), 998) + 1
         use.lastUsed = now
         next[id] = use
         if next.count > storedIDLimit {
@@ -962,7 +962,7 @@ enum CommandBarQueryHabits {
         for queryKey in preparedQuery.keys {
             var choices = next[queryKey.digest] ?? [:]
             var use = choices[resultID] ?? CommandBarUse(count: 0, lastUsed: now)
-            use.count = min(use.count + 1, 999)
+            use.count = min(max(use.count, 0), 998) + 1
             use.lastUsed = now
             choices[resultID] = use
             if choices.count > resultLimit {

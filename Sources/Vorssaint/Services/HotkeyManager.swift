@@ -59,6 +59,7 @@ final class HotkeyManager: ObservableObject {
                 return noErr
             }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &eventHandler)
         }
+        guard eventHandler != nil else { registrationFailed = true; return }
         let hotKeyID = EventHotKeyID(signature: 0x5655_544C, id: 1) // 'VUTL'
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(shortcut.carbonKeyCode,

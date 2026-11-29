@@ -15,10 +15,11 @@ final class LauncherBookmarksProvider: LauncherProvider {
         if let lastRead, Date().timeIntervalSince(lastRead) < 300 { return }
         guard !reading else { return }
         reading = true
+        let storedKeys = CommandBarService.shared.storedBrowserRowKeys
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let browsers = LauncherBrowser.all.filter(LauncherBrowserRows.isInstalled)
             let pages = LauncherBrowserData.merged(browsers.flatMap(LauncherBrowserData.bookmarks))
-            let rows = pages.map { LauncherBrowserRows.row(for: $0, prefix: "bookmark.", kind: .bookmark) }
+            let rows = LauncherBrowserRows.rows(for: pages, prefix: "bookmark.", kind: .bookmark, storedKeys: storedKeys)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.reading = false
@@ -44,13 +45,13 @@ final class LauncherHistoryProvider: LauncherProvider {
         if let lastRead, Date().timeIntervalSince(lastRead) < 180 { return }
         guard !reading else { return }
         reading = true
+        let storedKeys = CommandBarService.shared.storedBrowserRowKeys
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let browsers = LauncherBrowser.all.filter(LauncherBrowserRows.isInstalled)
             let now = Date().timeIntervalSince1970
             let pages = LauncherBrowserData.merged(browsers.flatMap { LauncherBrowserData.history($0) })
                 .sorted { LauncherBrowserData.frecency($0, now: now) > LauncherBrowserData.frecency($1, now: now) }
-                .prefix(3000)
-            let rows = pages.map { LauncherBrowserRows.row(for: $0, prefix: "history.", kind: .history) }
+            let rows = LauncherBrowserRows.rows(for: pages, prefix: "history.", kind: .history, storedKeys: storedKeys, limit: 3000)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.reading = false
@@ -105,8 +106,9 @@ final class LauncherTabsProvider: LauncherProvider {
     }
 
     func launcherDidClose() {
-        // A tab list is a moment; the next opening reads it again.
+        // Closed or moved tabs must not be actionable while the next scan is running.
         generation &+= 1
+        searchableEntries = []
     }
 }
 
@@ -135,23 +137,34 @@ enum LauncherBrowserRows {
     }
 
     static func stableID(_ url: String) -> String {
-        // A short, stable digest of the normalized URL keeps ids small.
+        digest(LauncherBrowserData.normalizedURL(url))
+    }
+
+    private static func digest(_ key: String) -> String {
         var hash: UInt64 = 1469598103934665603
-        for byte in LauncherBrowserData.normalizedURL(url).utf8 {
+        for byte in key.utf8 {
             hash ^= UInt64(byte)
             hash = hash &* 1099511628211
         }
         return String(hash, radix: 36)
     }
 
-    static func row(for page: LauncherWebPage, prefix: String, kind: Kind) -> CommandBarEntry {
+    static func rows(for pages: [LauncherWebPage], prefix: String, kind: Kind,
+                     storedKeys: Set<String>, limit: Int = .max) -> [CommandBarEntry] {
+        let keys = LauncherBrowserData.identityKeys(for: pages) { storedKeys.contains(prefix + digest($0)) }
+        return zip(pages, keys).prefix(limit).map { page, key in
+            row(for: page, id: prefix + digest(key), kind: kind)
+        }
+    }
+
+    private static func row(for page: LauncherWebPage, id: String, kind: Kind) -> CommandBarEntry {
         let text = FeatureStrings.launcher(L10n.shared.language)
         let host = LauncherBrowserData.host(page.url)
         let url = URL(string: page.url)
         let caption = String(format: kind == .bookmark ? text.bookmarkCaptionFormat : text.historyCaptionFormat,
                              host.isEmpty ? page.browser : host)
         var row = CommandBarEntry(
-            id: prefix + stableID(page.url),
+            id: id,
             title: page.title,
             subtitle: caption,
             keywords: LauncherBrowserData.keywords(for: page.url) + " " + page.browser.lowercased(),

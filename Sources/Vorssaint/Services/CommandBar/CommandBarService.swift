@@ -389,7 +389,7 @@ final class CommandBarService: ObservableObject {
         if !reopening, UserDefaults.standard.bool(forKey: DefaultsKey.launcherRememberQuery), !lastQuery.isEmpty {
             let remembered = lastQuery
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.isVisible, self.query.isEmpty, case .search = self.mode else { return }
+                guard let self, self.presentationID == id, self.isVisible, self.query.isEmpty, case .search = self.mode else { return }
                 self.query = remembered
                 let window = self.presentation == .island ? self.islandHost : self.panel
                 (window?.firstResponder as? NSTextView)?.selectAll(nil)
@@ -425,6 +425,8 @@ final class CommandBarService: ObservableObject {
 
     @discardableResult
     private func beginPresentation() -> UUID {
+        LauncherNavigator.shared.reset()
+        if case .capturingShortcut = mode { endCapturingShortcut() }
         deferredRowShortcut.cancel()
         scriptRunner.reset()
         fileSearch.reset()
@@ -466,6 +468,8 @@ final class CommandBarService: ObservableObject {
         killProcessEntries = []
         uninstallSelectionEntries = []
         uninstallWarning = nil
+        LauncherRegistry.shared.launcherWillOpen()
+        providerEntries = LauncherRegistry.shared.allEntries
         rebuildCatalog(index: false)
         rebuildRunningEntries()
         startBackgroundLoads(for: presentationID)
@@ -484,8 +488,7 @@ final class CommandBarService: ObservableObject {
         loadKillProcessEntries(for: id)
         loadUninstallSelectionEntries(for: id)
         // Bento: launcher
-        LauncherRegistry.shared.launcherWillOpen()
-        LauncherRecall.refreshAvailability()
+        if isEnabled(.screenHistory) { LauncherRecall.refreshAvailability() }
     }
 
     /// Decides where the bar shows and gives that window the keyboard,
@@ -618,8 +621,16 @@ final class CommandBarService: ObservableObject {
     func hide() {
         stopClipboardSearch()
         // Bento: launcher
+        if isVisible {
+            switch mode {
+            case .page: lastQuery = LauncherNavigator.shared.savedQuery
+            case .search: lastQuery = query
+            default: lastQuery = savedQuery
+            }
+        }
         LauncherNavigator.shared.reset()
         LauncherRegistry.shared.launcherDidClose()
+        providerEntries = LauncherRegistry.shared.allEntries
         micMuteChanges = nil
         // Cleared first, so the island closing under the bar does not close it again.
         let presented = presentation
@@ -684,10 +695,6 @@ final class CommandBarService: ObservableObject {
             uninstallSelectionEntries = []
             indexEntries()
         }
-        // What was typed is remembered for the next opening, where the first
-        // keystroke replaces it. It never reaches disk: the promise is that
-        // nothing typed here is saved, and memory is not saving.
-        lastQuery = query
         query = ""
         presentationLifecycle.hide()
         clearIndex()
@@ -953,7 +960,8 @@ final class CommandBarService: ObservableObject {
                 loadAppsIfNeeded(for: presentationID)
                 return
             }
-            if CommandBarPreferences.source(ofRowID: key) == .macSettings {
+            let source = CommandBarPreferences.source(ofRowID: key)
+            if source == .macSettings || (isEnabled(source) && LauncherRegistry.shared.provider(for: source) != nil) {
                 show(promptingFor: key)
                 return
             }
@@ -1161,8 +1169,7 @@ final class CommandBarService: ObservableObject {
         // Bento: launcher
         case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
              .scriptCommands, .ai, .screenHistory:
-            rows = Array((LauncherRegistry.shared.provider(for: source)?.searchableEntries ?? [])
-                .prefix(max(limit, 200)))
+            rows = LauncherRegistry.shared.provider(for: source)?.searchableEntries ?? []
         }
         return rows.filter { !hidden.contains($0.stableKey) }
     }
@@ -1236,6 +1243,16 @@ final class CommandBarService: ObservableObject {
     private var fileIgnoreCache: [String] = []
     private var fileSearchPreferenceSignature: String?
     private var fileScopeLoadGeneration = 0
+
+    /// Old browser rows folded URL case. Only existing choices need their legacy key.
+    var storedBrowserRowKeys: Set<String> {
+        var keys = pinCache.union(hiddenCache)
+        keys.formUnion(aliasCache.keys)
+        keys.formUnion(shortcutCache.keys)
+        keys.formUnion(usageCache.keys)
+        for choices in queryHabitStore.store.values { keys.formUnion(choices.keys) }
+        return keys
+    }
 
     private func reloadPreferenceCaches() {
         pinOrderCache = storedPins
@@ -2269,7 +2286,7 @@ final class CommandBarService: ObservableObject {
         providerEntries = LauncherRegistry.shared.allEntries
         guard isVisible else { return }
         indexEntries()
-        refreshResults()
+        if !runDeferredRowShortcutIfReady(for: presentationID) { refreshResults() }
     }
 
     // MARK: - Selection
@@ -2828,8 +2845,8 @@ final class CommandBarService: ObservableObject {
         // never reaches the local monitor. It quits Vorssaint instead of
         // landing on the card (issue #1193). When Accessibility cannot
         // create the tap, the monitor below still records as before.
-        ShortcutRecordingTap.begin { [weak self] keyCode, modifiers, _ in
-            self?.handleCaptureKey(keyCode: keyCode, modifiers: modifiers)
+        ShortcutRecordingTap.begin { [weak self] keyCode, modifiers, flags in
+            self?.handleCaptureKey(keyCode: keyCode, modifiers: modifiers, flags: flags)
         }
         mode = .capturingShortcut(entryID: entry.id)
         aliasWarning = nil
@@ -2843,34 +2860,28 @@ final class CommandBarService: ObservableObject {
 
     /// One press while the capture card is up. Shared by the recording tap
     /// and the local monitor fallback.
-    private func handleCaptureKey(keyCode: Int64, modifiers: GlobalShortcutModifiers) {
+    private func handleCaptureKey(keyCode: Int64, modifiers: GlobalShortcutModifiers, flags: CGEventFlags) {
         guard case .capturingShortcut(let entryID) = mode else { return }
-        switch Int(keyCode) {
-        case kVK_Escape:
+        if flags.contains(.maskSecondaryFn),
+           !GlobalShortcut(keyCode: keyCode, modifiers: modifiers).syntheticEventFlags.contains(.maskSecondaryFn) {
+            NSSound.beep()
+            return
+        }
+        if keyCode == Int64(kVK_Escape), !modifiers.hasPrimaryModifier {
             stepBack()
-        case kVK_Delete, kVK_ForwardDelete:
-            if let entry = entry(withID: entryID) {
-                setRowShortcut(nil, for: entry)
-            }
-            stepBack()
-        default:
+            return
+        }
+        guard let entry = entry(withID: entryID) else { stepBack(); return }
+        if GlobalShortcut.clearsShortcut(keyCode: keyCode, modifiers: modifiers) {
+            setRowShortcut(nil, for: entry)
+        } else {
             let shortcut = GlobalShortcut(keyCode: keyCode, modifiers: modifiers)
-            // A bare letter would take that letter away from every app
-            // on the Mac, so the bar waits for a real combination.
-            guard CommandBarRowShortcuts.isUsable(shortcut) else {
-                NSSound.beep()
-                return
-            }
-            guard let entry = entry(withID: entryID) else {
-                stepBack()
-                return
-            }
             if let message = setRowShortcut(shortcut, for: entry) {
                 aliasWarning = message
                 return
             }
-            stepBack()
         }
+        stepBack()
     }
 
     private func beginNaming(_ entry: CommandBarEntry) {
@@ -3148,6 +3159,7 @@ final class CommandBarService: ObservableObject {
     func enterPageMode() {
         if case .actions = mode { leaveActions() }
         mode = .page
+        setCompactHome(false)
         aliasWarning = nil
     }
 
@@ -3787,6 +3799,11 @@ final class CommandBarService: ObservableObject {
             // speaks, so composition always wins.
             if self.fieldIsComposing(in: panel) { return event }
 
+            // Holding the Return that opened a confirmation or form cannot submit it.
+            if event.isARepeat, Int(event.keyCode) == kVK_Return || Int(event.keyCode) == kVK_ANSI_KeypadEnter {
+                return nil
+            }
+
             // Bento: launcher — a pushed page owns the keys it understands.
             if case .page = self.mode {
                 if LauncherNavigator.shared.handleKey(event) { return nil }
@@ -3803,7 +3820,8 @@ final class CommandBarService: ObservableObject {
             if case .capturingShortcut = self.mode {
                 self.handleCaptureKey(
                     keyCode: Int64(event.keyCode),
-                    modifiers: GlobalShortcutModifiers(eventFlags: event.modifierFlags))
+                    modifiers: GlobalShortcutModifiers(eventFlags: event.modifierFlags),
+                    flags: CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue)))
                 return nil
             }
 
@@ -3877,10 +3895,6 @@ final class CommandBarService: ObservableObject {
             // and only a fresh press: a Return still held from the app list
             // must not confirm the review the moment its scan finishes.
             if self.mode.isUninstallFlow {
-                if event.isARepeat,
-                   Int(event.keyCode) == kVK_Return || Int(event.keyCode) == kVK_ANSI_KeypadEnter {
-                    return nil
-                }
                 return self.handleUninstallKey(Int(event.keyCode),
                                                searchFieldFocused: panel.firstResponder is NSTextView)
                     ? nil : event

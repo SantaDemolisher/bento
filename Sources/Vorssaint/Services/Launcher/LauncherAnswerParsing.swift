@@ -45,7 +45,12 @@ enum LauncherAnswerParsing {
         var text = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !text.isEmpty, text.count <= 48 else { return nil }
         // Symbols glued to a number become their own word: "$100" → "$ 100".
-        for symbol in ["us$", "r$", "c$", "a$", "$", "€", "£", "¥", "₹", "₩", "₺", "₪"] {
+        for symbol in ["us$", "r$", "c$", "a$"] {
+            if let code = currencyWords[symbol] {
+                text = text.replacingOccurrences(of: symbol, with: " \(code) ")
+            }
+        }
+        for symbol in ["$", "€", "£", "¥", "₹", "₩", "₺", "₪"] {
             text = text.replacingOccurrences(of: symbol, with: " \(symbol) ")
         }
         var words = text.split(whereSeparator: { $0 == " " }).map(String.init)
@@ -89,14 +94,17 @@ enum LauncherAnswerParsing {
         if text.hasSuffix("k") { scale = 1_000; text.removeLast() }
         else if text.hasSuffix("m") { scale = 1_000_000; text.removeLast() }
         guard !text.isEmpty, let value = Double(text), value.isFinite, value >= 0 else { return nil }
-        return value * scale
+        let scaled = value * scale
+        return scaled.isFinite ? scaled : nil
     }
 
     /// Converts through the euro, which is what ECB rates are quoted against.
     static func convert(_ amount: Double, from: String, to: String, eurRates: [String: Double]) -> Double? {
         func perEuro(_ code: String) -> Double? { code == "EUR" ? 1 : eurRates[code] }
-        guard let fromRate = perEuro(from), let toRate = perEuro(to), fromRate > 0 else { return nil }
-        return amount / fromRate * toRate
+        guard let fromRate = perEuro(from), let toRate = perEuro(to),
+              fromRate.isFinite, fromRate > 0, toRate.isFinite, toRate > 0 else { return nil }
+        let result = amount / fromRate * toRate
+        return result.isFinite ? result : nil
     }
 
     // MARK: - Time zones
@@ -175,8 +183,7 @@ enum LauncherAnswerParsing {
         if seconds == 0 { return "same time as here" }
         let hours = Double(seconds) / 3600
         let magnitude = abs(hours)
-        let text = magnitude.truncatingRemainder(dividingBy: 1) == 0
-            ? String(Int(magnitude)) : String(format: "%.1f", locale: Locale.current, magnitude)
+        let text = magnitude.formatted(.number.precision(.fractionLength(0...2)))
         return hours > 0 ? "\(text) h ahead" : "\(text) h behind"
     }
 

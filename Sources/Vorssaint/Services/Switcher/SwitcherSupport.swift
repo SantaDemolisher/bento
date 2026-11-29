@@ -2175,7 +2175,8 @@ enum SwitcherSupport {
         guard !secureInputEnabled, !exclusiveFullscreen else { return [] }
         let nativeShortcuts = Dictionary(
             liveEntries.compactMap { entry -> (SwitcherNativeSymbolicHotKey, GlobalShortcut)? in
-                SwitcherNativeSymbolicHotKey(rawValue: entry.id).map { ($0, entry.shortcut) }
+                guard entry.matches(entry.shortcut) else { return nil }
+                return SwitcherNativeSymbolicHotKey(rawValue: entry.id).map { ($0, entry.shortcut) }
             },
             uniquingKeysWith: { first, _ in first })
         return Set(nativeHotkeysToSuppress(takeOverSystemShortcuts: takeOverSystemShortcuts,

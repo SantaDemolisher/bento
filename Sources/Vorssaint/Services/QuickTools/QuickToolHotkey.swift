@@ -12,6 +12,7 @@ final class QuickToolHotkey {
     private static var sharedHandler: EventHandlerRef?
 
     private let hotKeyID: UInt32
+    private var registeredID: UInt32?
     private var hotKeyRef: EventHotKeyRef?
     private var registeredShortcut: GlobalShortcut?
     /// The key the registered combination is stored under, so the take-over
@@ -38,8 +39,11 @@ final class QuickToolHotkey {
         }
         unregister()
         Self.installSharedHandlerIfNeeded()
-        Self.instances[hotKeyID] = self
-        let id = EventHotKeyID(signature: 0x5655_5154, id: hotKeyID) // 'VUQT'
+        guard Self.sharedHandler != nil else { return false }
+        // Reordering radial profiles can reuse a preferred ID still held by a live profile.
+        var availableID = hotKeyID
+        while Self.instances[availableID] != nil { availableID &+= 1 }
+        let id = EventHotKeyID(signature: 0x5655_5154, id: availableID) // 'VUQT'
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(shortcut.carbonKeyCode,
                                          shortcut.carbonModifiers,
@@ -48,6 +52,8 @@ final class QuickToolHotkey {
             registeredShortcut = nil
             return false
         }
+        registeredID = availableID
+        Self.instances[availableID] = self
         hotKeyRef = ref
         registeredShortcut = shortcut
         claimedKey = storageKey
@@ -65,7 +71,8 @@ final class QuickToolHotkey {
         claimedKey = nil
         hotKeyRef = nil
         registeredShortcut = nil
-        Self.instances.removeValue(forKey: hotKeyID)
+        if let registeredID { Self.instances.removeValue(forKey: registeredID) }
+        registeredID = nil
     }
 
     /// Releases every quick tool key at once, for the moment a shortcut field

@@ -3250,6 +3250,26 @@ def main():
           + f'#sourceLocation(file: {json.dumps(checks)}, line: 1)\n'
           + (ROOT / checks).read_text() + "\n#sourceLocation()\n")
 
+    # Bento: launcher — drive the real pages and chat callbacks without a panel or a network.
+    launcher = "Sources/Vorssaint/Services/Launcher/"
+    write("LauncherSessionFixtures.swift", "import AppKit\nimport Carbon.HIToolbox\nimport Combine\nimport Contacts\n"
+          + "extension LauncherSessionTests {\n"
+          + "".join(declaration(launcher + "LauncherNavigator.swift", "final class " + name + ":")
+                    for name in ["LauncherPage", "LauncherListModel", "LauncherDetailModel",
+                                 "LauncherFormModel", "LauncherNavigator"])
+          + declaration(launcher + "LauncherAI.swift", "final class LauncherChatSession:")
+          + declaration(launcher + "LauncherAI.swift", "enum LauncherAIError:")
+          + declaration(launcher + "LauncherBuiltins.swift", "enum LauncherMeetingLinks {")
+          + declaration(launcher + "LauncherBuiltins.swift", "final class LauncherCalendarProvider:")
+          + declaration(launcher + "LauncherScriptCommands.swift", "enum LauncherScriptRunner {")
+          + "final class LauncherScriptCommandsProvider: ScriptFolders {\n"
+          + "".join(declaration(launcher + "LauncherScriptCommands.swift", prefix) for prefix in
+                    ["    static func scan(", "    private static func read(at ", "    static func isCurrent("])
+          + "}\nfinal class Contacts: ContactsFixture {\n"
+          + declaration(launcher + "LauncherContacts.swift", "    func launcherWillOpen()")
+          + "}\n"
+          + "}\n")
+
 
 if __name__ == "__main__":
     main()

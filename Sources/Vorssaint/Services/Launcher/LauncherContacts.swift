@@ -21,6 +21,7 @@ final class LauncherContactsProvider: LauncherProvider {
         case .authorized:
             break
         case .notDetermined:
+            lastRead = nil
             searchableEntries = [CommandBarEntry(
                 id: "contact.allow", title: "Allow Bento to Search Contacts",
                 subtitle: text.sourceContacts, keywords: "contacts people permission",
@@ -31,11 +32,13 @@ final class LauncherContactsProvider: LauncherProvider {
                         DispatchQueue.main.async {
                             self?.lastRead = nil
                             self?.searchableEntries = []
+                            LauncherRegistry.shared.providerDidChange()
                         }
                     }
                 })]
             return
         default:
+            lastRead = nil
             searchableEntries = []
             return
         }
@@ -47,8 +50,9 @@ final class LauncherContactsProvider: LauncherProvider {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.reading = false
-                self.lastRead = Date()
-                self.searchableEntries = rows
+                let authorized = Self.status == .authorized
+                self.lastRead = authorized ? Date() : nil
+                self.searchableEntries = authorized ? rows : []
                 LauncherRegistry.shared.providerDidChange()
             }
         }
