@@ -218,8 +218,7 @@ final class RecentCaptureService: ObservableObject {
         }
     }
 
-    func recordScreenshot(_ capture: ScreenshotSelectionController.Capture) {
-        let id = UUID()
+    func recordScreenshot(_ capture: ScreenshotSelectionController.Capture, id: UUID) {
         let screenshotName = "\(id.uuidString).png"
         let thumbnailName = "\(id.uuidString)-thumbnail.png"
         let entry = RecentCaptureEntry(
@@ -260,12 +259,22 @@ final class RecentCaptureService: ObservableObject {
         }
     }
 
-    func recordRecording(at url: URL) {
+    func recordRecording(at url: URL, withoutThumbnail: Bool = false) {
         guard RecentCaptureStore.isRegularFile(url) else { return }
         let id = UUID()
         let thumbnailName = "\(id.uuidString)-thumbnail.png"
         let createdAt = Date()
         let generation = currentClearGeneration()
+
+        if withoutThumbnail {
+            // Termination may follow as soon as this call returns.
+            queue.sync {
+                insertRecording(at: url, id: id, createdAt: createdAt,
+                                thumbnailName: thumbnailName, thumbnail: nil,
+                                generation: generation)
+            }
+            return
+        }
 
         Task { @MainActor [weak self] in
             let thumbnail = await Self.recordingThumbnail(at: url)
@@ -282,45 +291,60 @@ final class RecentCaptureService: ObservableObject {
                                 thumbnail: CGImage?,
                                 generation: Int) {
         queue.async { [weak self] in
-            guard let self, self.currentClearGeneration() == generation,
-                  let root = self.root, RecentCaptureStore.isRegularFile(url) else { return }
-            guard self.store.loadIfNeeded() else { return }
-            var storedThumbnail: String?
-            if let thumbnail,
-               let data = ScreenshotRenderer.pngData(from: thumbnail, scale: 1),
-               (try? RecentCaptureStore.write(data, to: root.appendingPathComponent(thumbnailName))) != nil {
-                storedThumbnail = thumbnailName
-            }
-            guard self.currentClearGeneration() == generation else {
-                if let storedThumbnail {
-                    try? self.manager.removeItem(
-                        at: root.appendingPathComponent(storedThumbnail))
-                }
-                return
-            }
-            let entry = RecentCaptureEntry(
-                id: id,
-                kind: .recording,
-                createdAt: createdAt,
-                screenshotName: nil,
-                recordingPath: url.standardizedFileURL.path,
-                thumbnailName: storedThumbnail,
-                scale: nil,
-                anchorX: nil,
-                anchorY: nil,
-                anchorWidth: nil,
-                anchorHeight: nil)
-            self.prepend(entry)
+            self?.insertRecording(at: url, id: id, createdAt: createdAt,
+                                  thumbnailName: thumbnailName, thumbnail: thumbnail,
+                                  generation: generation)
         }
     }
 
+    private func insertRecording(at url: URL,
+                                 id: UUID,
+                                 createdAt: Date,
+                                 thumbnailName: String,
+                                 thumbnail: CGImage?,
+                                 generation: Int) {
+        guard currentClearGeneration() == generation,
+              let root, RecentCaptureStore.isRegularFile(url) else { return }
+        guard store.loadIfNeeded() else { return }
+        var storedThumbnail: String?
+        if let thumbnail,
+           let data = ScreenshotRenderer.pngData(from: thumbnail, scale: 1),
+           (try? RecentCaptureStore.write(data, to: root.appendingPathComponent(thumbnailName))) != nil {
+            storedThumbnail = thumbnailName
+        }
+        guard currentClearGeneration() == generation else {
+            if let storedThumbnail {
+                try? manager.removeItem(
+                    at: root.appendingPathComponent(storedThumbnail))
+            }
+            return
+        }
+        let entry = RecentCaptureEntry(
+            id: id,
+            kind: .recording,
+            createdAt: createdAt,
+            screenshotName: nil,
+            recordingPath: url.standardizedFileURL.path,
+            thumbnailName: storedThumbnail,
+            scale: nil,
+            anchorX: nil,
+            anchorY: nil,
+            anchorWidth: nil,
+            anchorHeight: nil)
+        prepend(entry)
+    }
+
     func remove(_ entry: RecentCaptureEntry) {
+        remove(id: entry.id)
+    }
+
+    func remove(id: UUID) {
+        // This runs on the same queue as screenshot encoding and insertion.
+        // Discard can arrive before the new entry is visible on the main thread.
         queue.async { [weak self] in
             guard let self else { return }
             guard self.store.loadIfNeeded() else { return }
-            guard self.store.entries.contains(where: { $0.id == entry.id }) else { return }
-            self.store.entries.removeAll { $0.id == entry.id }
-            self.store.persist()
+            guard self.store.remove(id: id) else { return }
             self.publish()
         }
     }
@@ -378,7 +402,7 @@ final class RecentCaptureService: ObservableObject {
             DispatchQueue.main.async {
                 appDelegate()?.closePopover()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                    ScreenshotService.shared.restorePreview(capture)
+                    ScreenshotService.shared.restorePreview(capture, captureID: entry.id)
                 }
             }
         }

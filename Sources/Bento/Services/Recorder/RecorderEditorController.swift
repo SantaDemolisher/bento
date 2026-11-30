@@ -1395,6 +1395,8 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
     /// recording that produced something can be closed without a question; one
     /// that produced nothing asks first, because closing throws it away.
     private var exported = false
+    /// Saved where the person chose. A copied file is only kept for a day.
+    private var savedToFile = false
     private var confirmedClose = false
 
     /// The recording this window owns, so the sweep can tell a folder somebody
@@ -1441,6 +1443,30 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
 
     func close() {
         window?.close()
+    }
+
+    /// Closing was asked for while a sheet was open.
+    private var closesAfterSheet = false
+    private var isConfirmingDiscard = false
+
+    func requestClose() {
+        guard let window else { return }
+        if window.attachedSheet != nil {
+            // The discard question's answer already decides this.
+            closesAfterSheet = !isConfirmingDiscard
+            return
+        }
+        // Nobody asked to close this window, so a copy alone isn't enough.
+        if exported, !savedToFile, !confirmedClose { discard(); return }
+        guard windowShouldClose(window) else { return }
+        window.close()
+    }
+
+    func windowDidEndSheet(_ notification: Notification) {
+        guard closesAfterSheet else { return }
+        closesAfterSheet = false
+        // The sheet's own answer, such as starting a save, comes first.
+        DispatchQueue.main.async { [weak self] in self?.requestClose() }
     }
 
     // MARK: - Actions
@@ -1519,7 +1545,7 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
 
     private func copyGIFAndDelete(_ deletesRecording: Bool) {
         guard !model.isExporting else { return }
-        guard let destination = copyDestination(fileExtension: "gif") else {
+        guard let destination = copyDestination(fileExtension: "gif", deletesRecording: deletesRecording) else {
             QuickToolHUD.show(icon: "record.circle", message: strings.exportFailed)
             return
         }
@@ -1544,7 +1570,7 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
 
     private func copyVideoAndDelete(_ deletesRecording: Bool) {
         guard !model.isExporting else { return }
-        guard let destination = copyDestination(fileExtension: "mp4") else {
+        guard let destination = copyDestination(fileExtension: "mp4", deletesRecording: deletesRecording) else {
             QuickToolHUD.show(icon: "record.circle", message: strings.exportFailed)
             return
         }
@@ -1588,7 +1614,10 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
         }
     }
 
-    private func copyDestination(fileExtension: String) -> URL? {
+    private func copyDestination(fileExtension: String, deletesRecording: Bool) -> URL? {
+        if deletesRecording {
+            return ScreenRecorderService.saveDestination(strings: strings, fileExtension: fileExtension)
+        }
         let manager = FileManager.default
         guard let base = manager.urls(for: .cachesDirectory, in: .userDomainMask).first,
               let bundleID = Bundle.main.bundleIdentifier
@@ -1624,7 +1653,10 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
             case nil:
                 // The window stays: exports are slow and plural, and a person
                 // who just made a video often wants the GIF of it too.
-                if rememberDestination { self.exported = true }
+                if rememberDestination {
+                    self.exported = true
+                    self.savedToFile = true
+                }
                 RecentCaptureService.shared.recordRecording(at: destination)
                 if let onSuccess {
                     onSuccess(destination)
@@ -1657,11 +1689,13 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
         model.pause()
         let alert = NSAlert()
         alert.messageText = strings.discardTitle
-        alert.informativeText = exported ? strings.discardSavedMessage : strings.discardMessage
+        alert.informativeText = savedToFile ? strings.discardSavedMessage : strings.discardMessage
         alert.alertStyle = .warning
         alert.addButton(withTitle: strings.discardButton)
         alert.addButton(withTitle: strings.cancelButton)
-        alert.beginSheetModal(for: window) { response in
+        isConfirmingDiscard = true
+        alert.beginSheetModal(for: window) { [weak self] response in
+            self?.isConfirmingDiscard = false
             guard response == .alertFirstButtonReturn else { return }
             confirmed()
         }
@@ -1673,10 +1707,8 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
     /// was saved closes straight away: the file it produced is what matters,
     /// and the master behind it has no life of its own.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if model.isExporting {
-            model.cancelExport()
-        }
-        guard !exported, !confirmedClose else { return true }
+        guard sender.attachedSheet == nil else { return false }
+        if confirmedClose || (exported && !model.isExporting) { return true }
         askBeforeLosingTheRecording { [weak self] in
             self?.confirmedClose = true
             self?.window?.close()

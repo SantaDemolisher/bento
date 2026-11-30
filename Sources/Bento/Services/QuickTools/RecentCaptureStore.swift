@@ -91,6 +91,16 @@ final class RecentCaptureStore {
         return true
     }
 
+    func remove(id: UUID) -> Bool {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return false }
+        let entry = entries.remove(at: index)
+        guard persist() else {
+            entries.insert(entry, at: index)
+            return false
+        }
+        return true
+    }
+
     private func prepareRoot(_ root: URL) throws {
         try manager.createDirectory(at: root, withIntermediateDirectories: true,
                                     attributes: [.posixPermissions: 0o700])

@@ -68,6 +68,7 @@ enum RecorderPreparationTests {
         }
     }
     class Fixture {
+        static var isQuitting = false
         var session: RecorderSession?
         var indicator: Indicator? = Indicator()
         var isRecording = false
@@ -93,6 +94,7 @@ enum RecorderPreparationTests {
             pixelRect: CGRect(x: 0, y: 0, width: 64, height: 64), anchorRect: .zero, scale: 1)
         func reset() {
             AppFeature.available = true
+            Fixture.isQuitting = false
             RecorderWriter.replies = []
             RecorderTakeStore.shared.made = []
             RecorderTakeStore.shared.deleted = []
@@ -147,6 +149,16 @@ enum RecorderPreparationTests {
         suite.expect(disabled.starts == 0 && unavailable.cancelled
                      && RecorderTakeStore.shared.deleted.count == 1,
                      "a disabled feature cannot start after encoder preparation completes")
+
+        reset()
+        let quitting = Service()
+        quitting.beginRecording(region: region, generation: 1)
+        Fixture.isQuitting = true
+        let late = RecorderWriter()
+        RecorderWriter.replies.removeFirst()(late)
+        suite.expect(quitting.starts == 0 && late.cancelled && RecorderTakeStore.shared.deleted.count == 1
+                     && !Service().prepareForSelection(),
+                     "once Bento is quitting, a prepared recording can't start and a new one can't begin")
 
         reset()
         let failed = Service()

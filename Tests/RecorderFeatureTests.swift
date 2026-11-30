@@ -13,6 +13,8 @@ import VMStatisticsCompat
 
 enum RecorderFeatureTests {
     static func run(_ suite: TestSuite) {
+        RecorderTerminationTests.run(suite)
+        RecorderRemovalTests.run(suite)
         RecorderSystemAudioTapLifecycleTests.run(suite)
         RecorderSystemAudioTrustTests.run(suite)
         func pageVisible(_ page: SettingsPage, available: Set<AppFeature>) -> Bool {
@@ -41,6 +43,22 @@ enum RecorderFeatureTests {
         let appDelegateSource = (try? String(
             contentsOfFile: "Sources/Bento/App/AppDelegate.swift",
             encoding: .utf8)) ?? ""
+        let recorderServiceSource = (try? String(
+            contentsOfFile: "Sources/Bento/Services/Recorder/ScreenRecorderService.swift",
+            encoding: .utf8)) ?? ""
+        let recorderEditorSource = (try? String(
+            contentsOfFile: "Sources/Bento/Services/Recorder/RecorderEditorController.swift",
+            encoding: .utf8)) ?? ""
+        let teardown = recorderServiceSource.components(separatedBy: "private func teardownSurfaces()")
+            .last?.components(separatedBy: "// MARK: - Editor").first ?? ""
+        let close = recorderEditorSource.components(separatedBy: "func windowShouldClose(")
+            .last?.components(separatedBy: "func windowWillClose(").first ?? ""
+        suite.expect(teardown.contains("editor.requestClose()") && !close.contains("cancelExport()"),
+                     "feature removal requests consent before closing an unsaved editor or cancelling export")
+        suite.expect(recorderEditorSource.contains("copyDestination(fileExtension: \"gif\", deletesRecording: deletesRecording)")
+                     && recorderEditorSource.contains("copyDestination(fileExtension: \"mp4\", deletesRecording: deletesRecording)")
+                     && recorderEditorSource.contains("return ScreenRecorderService.saveDestination(strings: strings, fileExtension: fileExtension)"),
+                     "Copy and Delete writes both export formats to the normal save folder")
         suite.expect(appDelegateSource.contains("if !settingsKeepsAppRegular {")
                 && appDelegateSource.contains("WindowActivationPolicy.retain()")
                 && appDelegateSource.contains("WindowActivationPolicy.release()"),
@@ -318,6 +336,36 @@ enum RecorderFeatureTests {
         let unavailableDestination = directSaveRoot
             .appendingPathComponent("missing", isDirectory: true)
             .appendingPathComponent("saved.mov")
+        let store = RecorderTakeStore.shared
+        suite.expect(store.shouldSweep(recoverableTake), "ordinary abandoned takes can be swept")
+        store.preserveForTermination(recoverableTake)
+        suite.expect(!store.shouldSweep(recoverableTake),
+                     "a quit timeout leaves the master protected from the next launch's sweep")
+        var remembered: [URL] = []
+        store.saveForTermination(recoverableTake, to: unavailableDestination) { remembered.append($0) }
+        suite.expect(remembered == [recoverableTake.videoURL]
+                     && (try? Data(contentsOf: recoverableTake.videoURL)) == masterBytes,
+                     "an unavailable destination leaves the finished master at a recoverable URL")
+        store.saveForTermination(recoverableTake, to: savedDestination) { remembered.append($0) }
+        suite.expect(remembered == [recoverableTake.videoURL, recoverableTake.videoURL]
+                     && (try? Data(contentsOf: savedDestination)) == masterBytes,
+                     "a quit save cannot replace an existing recording")
+        let quitID = UUID()
+        let quitTake = RecorderTakeStore.Take(id: quitID, folder: directSaveRoot.appendingPathComponent(
+            RecorderSupport.takeFolderName(id: quitID), isDirectory: true))
+        try? FileManager.default.createDirectory(at: quitTake.folder, withIntermediateDirectories: true)
+        let quitDestination = directSaveRoot.appendingPathComponent("quit.mov")
+        try? masterBytes.write(to: quitTake.videoURL)
+        store.preserveForTermination(quitTake)
+        var masterWhenRemembered: Data?
+        store.saveForTermination(quitTake, to: quitDestination) {
+            if $0 == quitDestination { masterWhenRemembered = try? Data(contentsOf: quitTake.videoURL) }
+        }
+        suite.expect(masterWhenRemembered == masterBytes
+                     && (try? Data(contentsOf: quitDestination)) == masterBytes
+                     && !FileManager.default.fileExists(atPath: quitTake.folder.path),
+                     "the master is deleted only after the saved recording is in Recent Captures")
+
         var directSaveFailed = false
         do {
             try RecorderTakeStore.shared.saveDirectly(recoverableTake,
@@ -1501,5 +1549,158 @@ enum RecorderFeatureTests {
                "an app nested in an Applications subfolder counts as installed, same as installedApplications' own recursive walk")
 
         scratchPaths.forEach { try? FileManager.default.removeItem(at: $0) }
+    }
+}
+
+
+/// Drives the production quit gate without a live session, a timer or an app.
+enum RecorderTerminationTests {
+    struct Take { let id = UUID() }
+    struct Session { let take = Take() }
+
+    enum RecorderTakeStore {
+        static let shared = Self.fake
+        case fake
+        func preserveForTermination(_ take: Take) {}
+    }
+
+    class Fixture {
+        var session: Session?
+        var terminationTakeID: UUID?
+        var terminationCompletion: (() -> Void)?
+        var isFinishing = false
+        var stopCount = 0
+        var invalidations = 0
+
+        func stop() { stopCount += 1 }
+        func invalidatePendingStart() { invalidations += 1 }
+    }
+
+    static func run(_ suite: TestSuite) {
+        let service = Service()
+        var completions = 0
+        func finished() { completions += 1 }
+
+        suite.expect(!service.finishForTermination(after: finished) && service.invalidations == 1,
+                     "an idle recorder doesn't delay quitting, and a recording about to start is canceled")
+        let active = Session()
+        service.session = active
+        suite.expect(service.finishForTermination(after: finished) && service.stopCount == 1 && completions == 0,
+                     "an active recording stops, and quitting waits for it to be saved")
+        service.completeTermination(for: UUID())
+        suite.expect(completions == 0, "another take can't end the wait")
+        service.completeTermination(for: active.take.id)
+        service.completeTermination(for: active.take.id)
+        suite.expect(completions == 1, "a saved recording ends the wait once")
+
+        service.session = Session()
+        service.isFinishing = true
+        suite.expect(service.finishForTermination(after: finished) && service.stopCount == 1,
+                     "quitting also waits for a recording that's already being saved")
+    }
+}
+
+
+enum RecorderRemovalTests {
+    final class NSWindow {
+        var attachedSheet: NSWindow?
+        var closeCount = 0
+        func close() { closeCount += 1 }
+    }
+
+    final class Model {
+        var isExporting = false
+    }
+
+    class Fixture {
+        var window: NSWindow? = NSWindow()
+        let model = Model()
+        var exported = false
+        var savedToFile = false
+        var confirmedClose = false
+        var confirm: (() -> Void)?
+        var closesAfterSheet = false
+        var isConfirmingDiscard = false
+
+        func askBeforeLosingTheRecording(_ confirmed: @escaping () -> Void) {
+            window?.attachedSheet = NSWindow()
+            isConfirmingDiscard = true
+            confirm = confirmed
+        }
+
+        func endSheet() {
+            window?.attachedSheet = nil
+            isConfirmingDiscard = false
+        }
+    }
+
+    static func run(_ suite: TestSuite) {
+        let editing = Editor()
+        editing.model.isExporting = true
+        editing.requestClose()
+        suite.expect(editing.confirm != nil && editing.model.isExporting && editing.window?.closeCount == 0,
+                     "feature removal keeps an unsaved editor and its running export until confirmation")
+        editing.confirm = nil
+        editing.window?.attachedSheet = nil
+        suite.expect(editing.model.isExporting && editing.window?.closeCount == 0,
+                     "cancelling the prompt leaves the editor and export intact")
+        editing.requestClose()
+        editing.confirm?()
+        suite.expect(editing.confirmedClose && editing.window?.closeCount == 1,
+                     "the confirmed discard closes the unsaved editor")
+
+        let copied = Editor()
+        copied.exported = true
+        copied.requestClose()
+        suite.expect(copied.confirm != nil && copied.window?.closeCount == 0,
+                     "feature removal asks before discarding a recording that was only copied")
+        copied.confirm?()
+        suite.expect(copied.window?.closeCount == 1, "the copied recording's editor closes once that's confirmed")
+        let closing = Editor()
+        closing.exported = true
+        suite.expect(closing.window.map(closing.windowShouldClose) == true && closing.confirm == nil,
+                     "closing the window yourself after copying still doesn't ask")
+
+        let saved = Editor()
+        saved.savedToFile = true
+        saved.exported = true
+        saved.requestClose()
+        suite.expect(saved.window?.closeCount == 1 && saved.confirm == nil,
+                     "feature removal closes an idle editor with a durable export immediately")
+
+        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        let ended = Notification(name: Notification.Name("sheet ended"))
+        let saving = Editor()
+        saving.window?.attachedSheet = NSWindow()
+        saving.requestClose()
+        suite.expect(saving.window?.closeCount == 0 && saving.confirm == nil, "feature removal waits for an open sheet")
+        saving.exported = true
+        saving.savedToFile = true
+        saving.endSheet()
+        saving.windowDidEndSheet(ended)
+        settle()
+        suite.expect(saving.window?.closeCount == 1, "the editor closes once its save sheet ends")
+        saving.windowDidEndSheet(ended)
+        settle()
+        suite.expect(saving.window?.closeCount == 1, "a later sheet doesn't close the editor again")
+
+        let unsaved = Editor()
+        unsaved.window?.attachedSheet = NSWindow()
+        unsaved.requestClose()
+        unsaved.endSheet()
+        unsaved.windowDidEndSheet(ended)
+        settle()
+        suite.expect(unsaved.confirm != nil && unsaved.window?.closeCount == 0,
+                     "an unsaved editor asks before closing after another sheet")
+
+        let deciding = Editor()
+        deciding.askBeforeLosingTheRecording {}
+        deciding.confirm = nil
+        deciding.requestClose()
+        deciding.endSheet()
+        deciding.windowDidEndSheet(ended)
+        settle()
+        suite.expect(deciding.confirm == nil && deciding.window?.closeCount == 0,
+                     "keeping the recording in the discard question is final")
     }
 }

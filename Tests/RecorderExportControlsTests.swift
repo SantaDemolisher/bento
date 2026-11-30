@@ -65,12 +65,12 @@ enum RecorderExportControlsTests {
         let failedSave = RecorderExportActionFixture()
         failedSave.save()
         failedSave.model.completion?(.writeFailed)
-        suite.expect(!failedSave.exported,
+        suite.expect(!failedSave.exported && !failedSave.savedToFile,
                      "failed save does not mark the recording safely exported")
         let successfulSave = RecorderExportActionFixture()
         successfulSave.save()
         successfulSave.model.completion?(nil)
-        suite.expect(successfulSave.exported,
+        suite.expect(successfulSave.exported && successfulSave.savedToFile,
                      "successful save still marks a recording safely exported")
         let lane = RecorderExportActionFixture.GeneralPasteboardAccess.shared
         let cancelledCopy = RecorderExportActionFixture()
@@ -114,8 +114,8 @@ enum RecorderExportControlsTests {
         suite.expect(!actions.exported && !actions.confirmedClose && actions.window?.closes == 0,
                      "failed clipboard publication never marks a source safe or closes and deletes it")
         actions.finishClipboardPublication(true, deletesRecording: false)
-        suite.expect(actions.exported && !actions.confirmedClose && actions.window?.closes == 0,
-                     "successful copy keeps the editor open")
+        suite.expect(actions.exported && !actions.savedToFile && !actions.confirmedClose && actions.window?.closes == 0,
+                     "successful copy keeps the editor open and doesn't count as saved to a file")
         actions.finishClipboardPublication(true, deletesRecording: true)
         suite.expect(actions.confirmedClose && actions.window?.closes == 1,
                      "successful clipboard publication closes only when deletion was requested")

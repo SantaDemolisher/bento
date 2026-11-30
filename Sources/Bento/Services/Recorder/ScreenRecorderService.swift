@@ -272,6 +272,9 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate {
 /// one timer that draws elapsed time are created only while recording.
 final class ScreenRecorderService: ObservableObject {
     static let shared = ScreenRecorderService()
+    private(set) static var existing: ScreenRecorderService?
+    /// Once Bento starts quitting, no recording can start.
+    static var isQuitting = false
 
     @Published private(set) var isRecording = false
     @Published private(set) var isPaused = false
@@ -290,6 +293,8 @@ final class ScreenRecorderService: ObservableObject {
     /// Set while a stop is being finalized, so a second press of the shortcut
     /// cannot start a recording on top of one still closing its file.
     private var isFinishing = false
+    private var terminationTakeID: UUID?
+    private var terminationCompletion: (() -> Void)?
     /// Set while the disk is being asked how much room is left, so a slow
     /// answer cannot pile the next second's question on top of it.
     private var isCheckingDisk = false
@@ -298,7 +303,7 @@ final class ScreenRecorderService: ObservableObject {
         FeatureStrings.recorder(L10n.shared.language)
     }
 
-    private init() {}
+    private init() { Self.existing = self }
 
     // MARK: - Preferences
 
@@ -319,7 +324,7 @@ final class ScreenRecorderService: ObservableObject {
             !mediaOwnedEditorIDs.contains(ObjectIdentifier($0))
         }
         for editor in recorderOwnedEditors {
-            editor.close()
+            editor.requestClose()
         }
         if session != nil {
             stop()
@@ -384,7 +389,7 @@ final class ScreenRecorderService: ObservableObject {
     }
 
     func prepareForSelection() -> Bool {
-        guard AppFeature.screenRecorder.isAvailable, !isFinishing,
+        guard AppFeature.screenRecorder.isAvailable, !Self.isQuitting, !isFinishing,
               session == nil, countdown == nil, !isAwaitingMicrophone,
               !isPreparingRecording else { return false }
         guard Permissions.shared.screenRecording else {
@@ -585,7 +590,7 @@ final class ScreenRecorderService: ObservableObject {
         RecorderSupport.pendingStartIsAuthorized(
             requestGeneration: generation,
             currentGeneration: pendingStartGeneration,
-            featureIsAvailable: AppFeature.screenRecorder.isAvailable)
+            featureIsAvailable: AppFeature.screenRecorder.isAvailable && !Self.isQuitting)
     }
 
     private func invalidatePendingStart() {
@@ -660,6 +665,27 @@ final class ScreenRecorderService: ObservableObject {
 
     // MARK: - Stopping
 
+    /// Returns true if quitting should wait for the current recording to be
+    /// saved. The app's own deadline still lets it quit if saving stalls.
+    func finishForTermination(after completion: @escaping () -> Void) -> Bool {
+        guard let session else {
+            // A countdown, permission reply or writer setup can't start one now.
+            invalidatePendingStart()
+            return false
+        }
+        terminationTakeID = session.take.id
+        terminationCompletion = completion
+        RecorderTakeStore.shared.preserveForTermination(session.take)
+        if !isFinishing { stop() }
+        return true
+    }
+
+    private func completeTermination(for id: UUID) {
+        guard terminationTakeID == id, let completion = terminationCompletion else { return }
+        terminationCompletion = nil
+        completion()
+    }
+
     func stop(reason: String? = nil) {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { [weak self] in self?.stop(reason: reason) }
@@ -676,6 +702,10 @@ final class ScreenRecorderService: ObservableObject {
         Task { @MainActor [weak self] in
             let written = await session.stop()
             guard let self else { return }
+            if written, self.terminationTakeID == session.take.id {
+                self.saveEndingRecording(session.take)
+                return
+            }
             self.session = nil
             self.isFinishing = false
             if written {
@@ -685,6 +715,24 @@ final class ScreenRecorderService: ObservableObject {
                 QuickToolHUD.show(icon: "record.circle", message: self.strings.recordFailed)
             }
             self.sweepTakes()
+            self.completeTermination(for: session.take.id)
+        }
+    }
+
+    private func saveEndingRecording(_ take: RecorderTakeStore.Take) {
+        let strings = strings
+        let history = RecentCaptureService.shared
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let destination = Self.saveDestination(strings: strings, fileExtension: "mov")
+            RecorderTakeStore.shared.saveForTermination(take, to: destination) {
+                history.recordRecording(at: $0, withoutThumbnail: true)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.session = nil
+                self.isFinishing = false
+                self.completeTermination(for: take.id)
+            }
         }
     }
 

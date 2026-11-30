@@ -908,9 +908,25 @@ def main():
           + declaration("Sources/Bento/Services/KillProcess/KillProcessService.swift",
                         "    var sortedEntries:")
           + "}\n")
+    recorder_service = "Sources/Bento/Services/Recorder/ScreenRecorderService.swift"
+    write("RecorderTermination.swift", "import Foundation\n"
+          + "extension RecorderTerminationTests {\nfinal class Service: Fixture {\n"
+          + "".join(declaration(recorder_service, prefix).replace("private func", "func", 1)
+                    for prefix in ["    func finishForTermination(", "    private func completeTermination("])
+          + "}\n}\n")
+    recorder_editor = "Sources/Bento/Services/Recorder/RecorderEditorController.swift"
+    write("RecorderRemoval.swift", "import Foundation\n"
+          + "extension RecorderRemovalTests {\nfinal class Editor: Fixture {\n"
+          + "".join(declaration(recorder_editor, prefix)
+                    for prefix in ["    func requestClose()", "    func windowShouldClose(", "    func windowDidEndSheet(",
+                                   "    func discard()"])
+          + "}\n}\n")
     write("CommandBarTermination.swift", "import AppKit\nimport Foundation\n"
           + "extension CommandBarTerminationContract {\nfinal class Host: Fixture {\n"
-          + declaration("Sources/Bento/App/AppDelegate.swift", "    func applicationShouldTerminate(")
+          + "".join(declaration("Sources/Bento/App/AppDelegate.swift", prefix)
+                    .replace("private func", "func", 1).replace("timeInterval: 15", "timeInterval: deadline")
+                    for prefix in ["    private func startTerminationSteps(", "    private func finishTerminationStep(",
+                                   "    private func endTerminationSteps(", "    func applicationShouldTerminate("])
           + "}\n}\n")
     ports = "Sources/Bento/Services/PortManager/PortManagerService.swift"
     write("PortManagerRefresh.swift", "import Darwin\nimport Foundation\n"
@@ -2527,6 +2543,24 @@ def main():
                                    "    private func beginLatestCapture(", "    private func syncLatestCapture(",
                                    "    func afterAutoCopy("])
           + "}\n}\n")
+    latest_store = declaration(screenshot_service, "enum ScreenshotLastCaptureStore {")
+    latest_store = latest_store.replace(
+        "    private static var fileURL: URL? {",
+        "    static var fileURL: URL?\n    private static var productionFileURL: URL? {")
+    write("ScreenshotDiscardStorage.swift", "import Foundation\nimport ImageIO\nimport UniformTypeIdentifiers\n"
+          + "extension ScreenshotDiscardStorageTests {\n"
+          + "enum ScreenshotRenderer {\n"
+          + declaration("Sources/Bento/Services/QuickTools/ScreenshotRenderer.swift",
+                        "    static func pngData(")
+          + "}\n" + latest_store
+          + "}\n"
+          + """extension ScreenshotDiscardStorageTests.ScreenshotLastCaptureStore {
+    static func pauseWrites() { writeQueue.suspend() }
+    static func resumeWrites() { writeQueue.resume(); writeQueue.sync {} }
+    static func forgetMemory() { pendingID = nil }
+    static var savedID: UUID? { fileURL.flatMap { storedID(at: $0) } }
+}
+""")
     write("ScreenshotAutoShelf.swift", "import Foundation\n"
           + "extension ScreenshotAutoShelfTests {\n@MainActor final class Service: State {\n"
           + "".join(declaration(screenshot_service, prefix).replace("private func", "func", 1)
@@ -3264,7 +3298,7 @@ def main():
           + "var request: (RecorderExporter.Output, URL)?\nvar completion: ((RecorderExporter.Failure?) -> Void)?\n"
           + "func export(_ output: RecorderExporter.Output, to destination: URL, rememberDestination: Bool, completion: @escaping (RecorderExporter.Failure?) -> Void) { request = (output, destination); self.completion = completion }\n"
           + "}\nfinal class RecorderExportActionFixture {\n"
-          + "let model = RecorderExportControlsFixture()\nvar exported = false\nvar confirmedClose = false\n"
+          + "let model = RecorderExportControlsFixture()\nvar exported = false\nvar savedToFile = false\nvar confirmedClose = false\n"
           + "final class Window { var closes = 0; func close() { closes += 1 } }\nvar window: Window? = Window()\n"
           + "let strings = FeatureStrings.recorder(.enUS)\nvar saved: (RecorderExporter.Output, URL)? { model.request }\nvar copied: (RecorderSupport.ExportFormat, Bool)?\n"
           + "enum NSSound { static func beep() {} }\nenum QuickToolHUD { static func show(icon: String, message: String) {} }\n"
@@ -3272,7 +3306,7 @@ def main():
           + "struct RecentCaptureService { static let shared = RecentCaptureService(); func recordRecording(at url: URL) {} }\n"
           + "struct RecorderGIFClipboard { static var publications = 0; static func publish(fileURL: URL, shouldPublish: () -> Bool) -> Bool { guard shouldPublish() else { return false }; publications += 1; return true } }\n"
           + "final class GeneralPasteboardAccess { static let shared = GeneralPasteboardAccess(); var pending: [(work: () -> Bool, completion: (Bool) -> Void)] = []; func async(_ work: @escaping () -> Bool, then completion: @escaping (Bool) -> Void) { pending.append((work, completion)) } }\n"
-          + "func copyDestination(fileExtension: String) -> URL? { URL(fileURLWithPath: \"/tmp/copy.\" + fileExtension) }\n"
+          + "func copyDestination(fileExtension: String, deletesRecording: Bool) -> URL? { URL(fileURLWithPath: \"/tmp/copy.\" + fileExtension) }\n"
           + declaration(recorder, "    private func copyGIFAndDelete(").replace("private func copyGIFAndDelete", "func startGIFCopy", 1)
           + "func copyVideoAndDelete(_ deletes: Bool) { copied = (.video, deletes) }\nfunc copyGIFAndDelete(_ deletes: Bool) { copied = (.gif, deletes) }\n"
           + "".join(declaration(recorder, prefix).replace("private var", "var", 1).replace("private func", "func", 1) for prefix in [
