@@ -821,7 +821,7 @@ enum MediaSupport {
                                         reservedPaths: Set<String> = [],
                                         fileManager: FileManager = .default) -> URL {
         guard !reservedPaths.contains(candidate.standardizedFileURL.path),
-              !outputPathIsOccupied(candidate, fileManager: fileManager) else {
+              !fileManager.fileExists(atPath: candidate.path) else {
             let directory = candidate.deletingLastPathComponent()
             let base = candidate.deletingPathExtension().lastPathComponent
             let ext = candidate.pathExtension
@@ -833,16 +833,11 @@ enum MediaSupport {
                                                        uniquenessSuffixByteReservation: suffix.utf8.count)
                 let url = directory.appendingPathComponent("\(uniqueBase)\(suffix)").appendingPathExtension(ext)
                 if !reservedPaths.contains(url.standardizedFileURL.path),
-                   !outputPathIsOccupied(url, fileManager: fileManager) { return url }
+                   !fileManager.fileExists(atPath: url.path) { return url }
                 index += 1
             }
         }
         return candidate
-    }
-
-    private static func outputPathIsOccupied(_ url: URL, fileManager: FileManager) -> Bool {
-        fileManager.fileExists(atPath: url.path)
-            || (try? fileManager.destinationOfSymbolicLink(atPath: url.path)) != nil
     }
 
     static func fileURLsReferToSameItem(_ lhs: URL, _ rhs: URL) -> Bool {

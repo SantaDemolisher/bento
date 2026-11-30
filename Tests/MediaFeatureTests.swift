@@ -351,11 +351,6 @@ enum MediaFeatureTests {
         MediaSupport.discardStagedOutput(completedStage)
         suite.expect((try? Data(contentsOf: destinationURL)) == Data("replacement".utf8),
                "A completed staged export atomically replaces the destination")
-        let danglingLink = uniqueDir.appendingPathComponent("Dangling.png")
-        try? FileManager.default.createSymbolicLink(
-            at: danglingLink, withDestinationURL: uniqueDir.appendingPathComponent("Missing.png"))
-        suite.expect(MediaSupport.uniqueOutputURL(in: uniqueDir, baseName: "Dangling", fileExtension: "png")
-            .lastPathComponent == "Dangling 2.png", "Automatic output names skip dangling symbolic links")
         let renamedOptions = MediaImageOptions(quality: 0.8,
                                                maxDimension: 1600,
                                                format: .png,
@@ -377,7 +372,6 @@ enum MediaFeatureTests {
         suite.expect(renamedSingle.lastPathComponent == "First-01.png"
                && renamedBatch.lastPathComponent == "Second-02.png",
                "Image rename patterns apply to both single and batch outputs")
-        imageExportCollision(suite, directory: uniqueDir, options: renamedOptions)
         let manuallyChosen = uniqueDir.appendingPathComponent("Chosen.jpg")
         try? Data([1]).write(to: uniqueDir.appendingPathComponent("Chosen.png"))
         suite.expect(MediaSupport.outputURLByReplacingExtension(manuallyChosen,
@@ -505,55 +499,5 @@ enum MediaFeatureTests {
         suite.expect(MediaSupport.recognitionLanguages(for: "zh-HK") == ["zh-Hant", "en-US"],
                "Media OCR maps Hong Kong Chinese to Vision traditional Chinese")
         scratchPaths.forEach { try? FileManager.default.removeItem(at: $0) }
-    }
-
-    private static func imageExportCollision(_ suite: TestSuite, directory: URL, options: MediaImageOptions) {
-        let source = directory.appendingPathComponent("Fixture.png")
-        let target = directory.appendingPathComponent("Proposed.png")
-        let collision = Data("Written after the output was proposed".utf8)
-        guard let image = CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8,
-                                    bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage(),
-              let png = CGImageDestinationCreateWithURL(source as CFURL, "public.png" as CFString, 1, nil)
-        else {
-            suite.expect(false, "The image export fixture can be created")
-            return
-        }
-        CGImageDestinationAddImage(png, image, nil)
-        guard CGImageDestinationFinalize(png), (try? collision.write(to: target)) != nil else {
-            suite.expect(false, "The image export fixture can be written")
-            return
-        }
-
-        func export(replacingExisting: Bool) -> MediaServiceState {
-            let media = MediaService()
-            media.compressImage(inputURL: source, outputURL: target, options: options,
-                                replacingExisting: replacingExisting)
-            let deadline = Date().addingTimeInterval(3)
-            while Date() < deadline {
-                switch media.state {
-                case .failed, .completed, .cancelled: return media.state
-                case .idle, .ready, .running:
-                    RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-                }
-            }
-            media.cancel()
-            return media.state
-        }
-
-        let rejected = export(replacingExisting: false)
-        if case .failed = rejected {
-            suite.expect((try? Data(contentsOf: target)) == collision,
-                         "An automatic export preserves a destination that appeared after it was proposed")
-        } else {
-            suite.expect(false, "An automatic export reports a destination collision")
-        }
-        let replaced = export(replacingExisting: true)
-        if case .completed = replaced {
-            suite.expect(MediaSupport.imageDisplaySize(at: target) == CGSize(width: 2, height: 2),
-                         "A confirmed replacement installs the exported image")
-        } else {
-            suite.expect(false, "A confirmed replacement completes")
-        }
     }
 }

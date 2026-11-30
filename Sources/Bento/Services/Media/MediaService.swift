@@ -110,13 +110,8 @@ enum MediaServiceState: Equatable {
 }
 
 private final class MediaCancellationToken {
-    let replacesExistingOutput: Bool
     private let lock = NSLock()
     private var _isCancelled = false
-
-    init(replacesExistingOutput: Bool) {
-        self.replacesExistingOutput = replacesExistingOutput
-    }
 
     var isCancelled: Bool {
         lock.lock()
@@ -198,25 +193,22 @@ final class MediaService: ObservableObject {
         publish(.cancelled)
     }
 
-    func compressVideo(inputURL: URL, outputURL: URL, options: MediaVideoOptions,
-                       replacingExisting: Bool = true) {
-        run(.videoCompressor, replacingExisting: replacingExisting) { [weak self] id, token in
+    func compressVideo(inputURL: URL, outputURL: URL, options: MediaVideoOptions) {
+        run(.videoCompressor) { [weak self] id, token in
             try self?.compressVideoWork(inputURL: inputURL, outputURL: outputURL, options: options,
                                         operationID: id, token: token)
         }
     }
 
-    func makeGIF(inputURL: URL, outputURL: URL, options: MediaGIFOptions,
-                 replacingExisting: Bool = true) {
-        run(.gifMaker, replacingExisting: replacingExisting) { [weak self] id, token in
+    func makeGIF(inputURL: URL, outputURL: URL, options: MediaGIFOptions) {
+        run(.gifMaker) { [weak self] id, token in
             try self?.makeGIFWork(inputURL: inputURL, outputURL: outputURL, options: options,
                                   operationID: id, token: token)
         }
     }
 
-    func compressImage(inputURL: URL, outputURL: URL, options: MediaImageOptions,
-                       replacingExisting: Bool = true) {
-        run(.imageCompressor, replacingExisting: replacingExisting) { [weak self] id, token in
+    func compressImage(inputURL: URL, outputURL: URL, options: MediaImageOptions) {
+        run(.imageCompressor) { [weak self] id, token in
             try self?.processImagesWork(inputURLs: [inputURL],
                                         outputDirectory: outputURL.deletingLastPathComponent(),
                                         explicitOutputURL: outputURL,
@@ -227,7 +219,7 @@ final class MediaService: ObservableObject {
     }
 
     func processImages(inputURLs: [URL], outputDirectory: URL, options: MediaImageOptions) {
-        run(.imageCompressor, replacingExisting: false) { [weak self] id, token in
+        run(.imageCompressor) { [weak self] id, token in
             try self?.processImagesWork(inputURLs: inputURLs,
                                         outputDirectory: outputDirectory,
                                         explicitOutputURL: nil,
@@ -237,19 +229,17 @@ final class MediaService: ObservableObject {
         }
     }
 
-    func extractText(inputURL: URL, outputURL: URL?, options: MediaTextOptions,
-                     replacingExisting: Bool = true) {
-        run(.textExtractor, replacingExisting: replacingExisting) { [weak self] id, token in
+    func extractText(inputURL: URL, outputURL: URL?, options: MediaTextOptions) {
+        run(.textExtractor) { [weak self] id, token in
             try self?.extractTextWork(inputURL: inputURL, outputURL: outputURL, options: options,
                                       operationID: id, token: token)
         }
     }
 
     private func run(_ tool: MediaTool,
-                     replacingExisting: Bool,
                      _ work: @escaping (UUID, MediaCancellationToken) throws -> Void) {
         let id = UUID()
-        let token = MediaCancellationToken(replacesExistingOutput: replacesExistingOutputs && replacingExisting)
+        let token = MediaCancellationToken()
         lock.lock()
         self.token?.cancel()
         self.activeProcess?.terminate()
@@ -785,7 +775,7 @@ final class MediaService: ObservableObject {
             throw MediaFailureBox(.cancelled)
         }
         try MediaSupport.installStagedOutput(stagedURL, at: outputURL,
-                                             replacingExisting: token.replacesExistingOutput)
+                                             replacingExisting: replacesExistingOutputs)
     }
 
     private func resize(_ image: CGImage, maxDimension: Int) -> CGImage? {
