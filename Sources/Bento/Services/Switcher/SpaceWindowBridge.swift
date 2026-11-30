@@ -159,7 +159,7 @@ enum SpaceWindowBridge {
     /// Captures AppKit's display identity while the caller is on main. The
     /// resulting values are safe to carry to window-enumeration workers.
     static func displayIDsByUUID() -> [String: CGDirectDisplayID] {
-        var map: [String: CGDirectDisplayID] = [:]
+        var map: [String: CGDirectDisplayID] = ["Main": CGMainDisplayID()]
         for screen in NSScreen.screens {
             guard let screenNum = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value,
                   let uuid = CGDisplayCreateUUIDFromDisplayID(screenNum)?.takeRetainedValue(),
@@ -224,7 +224,8 @@ enum SpaceWindowBridge {
            let display = topology.displays.first(where: { $0.displayID == number }) {
             return display.currentSpace
         }
-        return topology.displays.first?.currentSpace
+        // Only shared Spaces have one destination for every display.
+        return NSScreen.screensHaveSeparateSpaces ? nil : topology.displays.first?.currentSpace
     }
 
     /// Brings one window onto the Space the pointer's display is showing. A

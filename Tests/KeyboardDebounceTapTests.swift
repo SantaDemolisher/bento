@@ -18,6 +18,23 @@ enum KeyboardDebounceTapTests {
         func syncWithPreferences() {}
     }
 
+    final class MouseService {
+        typealias UserDefaults = LinearScrollTapTests.StandardDefaults
+        typealias SessionActivity = LinearScrollTapTests.Session
+        static let ownProcessID: Int64 = -1
+        let eventLock = NSLock()
+        let lifecycleLock = NSLock()
+        var state = MouseClickDebounceState()
+        var config = MouseClickDebounceConfig(enabled: false, windowMilliseconds: 25)
+        var tap: CFMachPort?
+        var lifecycleGeneration: UInt = 0
+        var shouldStopTapThread = false
+        func AXIsProcessTrusted() -> Bool { true }
+        func installSleepObservers() {}
+        func start() {}
+        func stop() { state.reset() }
+    }
+
     static func run(_ suite: TestSuite) {
         let service = Service()
         let timebase = EventTimestamp.machTimebase
@@ -27,9 +44,10 @@ enum KeyboardDebounceTapTests {
         // Stamped in mach ticks like hardware keys at the HID tap, shortly
         // before now so every reading stays near the current uptime.
         let pressed = mach_absolute_time() - ticks(milliseconds: 500)
-        func key(down: Bool, at timestamp: UInt64) -> CGEvent? {
+        func key(down: Bool, at timestamp: UInt64, repeating: Bool = false) -> CGEvent? {
             let event = CGEvent(keyboardEventSource: nil, virtualKey: 13, keyDown: down)
             event?.setIntegerValueField(.eventSourceUnixProcessID, value: 0)
+            event?.setIntegerValueField(.keyboardEventAutorepeat, value: repeating ? 1 : 0)
             event?.timestamp = timestamp
             return event
         }
@@ -53,7 +71,45 @@ enum KeyboardDebounceTapTests {
         suite.expect(passes(key(down: false, at: released)), "releasing the key passes")
         suite.expect(!passes(key(down: true, at: released + ticks(milliseconds: 20))),
                      "a new press 20 ms after the release is dropped")
+        suite.expect(!passes(key(down: true, at: released + ticks(milliseconds: 40), repeating: true)),
+                     "auto-repeat from the filtered press is dropped")
+        suite.expect(!passes(key(down: false, at: released + ticks(milliseconds: 45))),
+                     "the release of the filtered press is dropped")
         suite.expect(passes(key(down: true, at: released + ticks(milliseconds: 55))),
                      "a press 55 ms after the release, just past the 50 ms window, passes")
+        suite.expect(passes(key(down: true, at: released + ticks(milliseconds: 70), repeating: true)),
+                     "auto-repeat from the accepted press still passes")
+        suite.expect(passes(key(down: false, at: released + ticks(milliseconds: 75))),
+                     "the release of the accepted press still passes")
+
+        let name = "com.sachinmitra.bento.tests.mouse-debounce.\(UUID().uuidString)"
+        let defaults = Foundation.UserDefaults(suiteName: name)!
+        let previousDefaults = MouseService.UserDefaults.standard
+        MouseService.UserDefaults.standard = defaults
+        defer {
+            defaults.removePersistentDomain(forName: name)
+            MouseService.UserDefaults.standard = previousDefaults
+        }
+        defaults.set(true, forKey: AppFeature.mouseClickDebounce.availabilityKey)
+        defaults.set(true, forKey: DefaultsKey.mouseClickDebounceEnabled)
+        defaults.set(25, forKey: DefaultsKey.mouseClickDebounceWindowMs)
+        let mouse = MouseService()
+        mouse.syncWithPreferences()
+        func mousePasses(_ type: CGEventType, after milliseconds: UInt64) -> Bool {
+            let event = CGEvent(mouseEventSource: nil, mouseType: type,
+                                mouseCursorPosition: .zero, mouseButton: .left)!
+            event.setIntegerValueField(.eventSourceUnixProcessID, value: 0)
+            event.timestamp = pressed + ticks(milliseconds: milliseconds)
+            return mouse.handle(type: type, event: event) != nil
+        }
+        suite.expect(mousePasses(.leftMouseDown, after: 100), "the initial click passes")
+        defaults.set(20, forKey: DefaultsKey.mouseClickDebounceWindowMs)
+        mouse.syncWithPreferences()
+        suite.expect(mousePasses(.leftMouseUp, after: 150) && !mousePasses(.leftMouseDown, after: 160),
+                     "a window change during a held click still lets debounce recognize the following bounce")
+        defaults.set(30, forKey: DefaultsKey.mouseClickDebounceWindowMs)
+        mouse.syncWithPreferences()
+        suite.expect(!mousePasses(.leftMouseDragged, after: 162) && !mousePasses(.leftMouseUp, after: 164),
+                     "a window change during a filtered click still consumes its drag and release")
     }
 }

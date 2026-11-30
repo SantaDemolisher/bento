@@ -302,13 +302,16 @@ final class ScrollInverter: ObservableObject {
             targetsOwnWindow: ScrollWheelTarget.shared.contains(event.location))
         let speedMultiplier = speedKey == nil ? 1 : speed.multiplier
         if let speedKey { event.flags.remove(speedKey.flag) }
-        // A Control speed claim already consumed its flag. Otherwise only a
-        // real Control-to-horizontal tick can take priority over native zoom.
-        let controlRedirects = horizontalModifier == .control
-            && ScrollHorizontalModifier.control.isHeldAlone(in: event.flags)
-            && ScrollWheelSupport.isVerticalOnly(event)
-            && !ScrollWheelTarget.shared.contains(event.location)
-        let nativeZoom = event.flags.contains(.maskControl) && !controlRedirects
+        // Route the original axes before rounding: linear scrolling can round
+        // away a small horizontal delta, and its carry belongs to the axis
+        // the user is actually scrolling.
+        if let horizontalModifier {
+            ScrollWheelSupport.redirectVerticalScroll(event, modifier: horizontalModifier,
+                targetsOwnWindow: ScrollWheelTarget.shared.contains(event.location))
+        }
+        // Control is still present when neither speed nor horizontal scroll
+        // took the tick. Leave its distance alone for native zoom.
+        let nativeZoom = event.flags.contains(.maskControl)
         let linesPerNotch = nativeZoom ? nil : ScrollWheelSupport.linearLinesPerNotch(
             defaults: defaults,
             isAvailable: AppFeature.linearScroll.isAvailable,
@@ -361,8 +364,7 @@ final class ScrollInverter: ObservableObject {
                 to: event, isContinuous: traits.isContinuous,
                 invertVertical: directionApplies && direction.invertVertical,
                 invertHorizontal: directionApplies && direction.invertHorizontal,
-                horizontalModifier: horizontalModifier, speedMultiplier: rawMultiplier,
-                targetsOwnWindow: ScrollWheelTarget.shared.contains(event.location)
+                horizontalModifier: nil, speedMultiplier: rawMultiplier
             )
         }
         return Unmanaged.passUnretained(event)

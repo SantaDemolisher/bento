@@ -36,7 +36,7 @@ struct AppUpdatesListView: View {
             && includeOnlineCatalog && !updates.uncomparableAppNames.isEmpty
     }
     /// An app named as not compared is not known to be current either.
-    private var coveragePartial: Bool { coverageIncomplete || versionsUncompared }
+    private var coveragePartial: Bool { coverageIncomplete || versionsUncompared || updates.lastError != nil }
 
     private var operationLog: HomebrewOperationOutputView? {
         guard let output = homebrew.operationOutput else { return nil }

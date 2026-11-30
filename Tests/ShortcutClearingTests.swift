@@ -50,6 +50,7 @@ enum ShortcutClearingTests {
         return noErr
     }
     static func GetEventKind(_ event: Int) -> UInt32 { UInt32(event) }
+    static func RemoveEventHandler(_ ref: EventHandlerRef) {}
 
     @discardableResult
     static func GetEventParameter(_ event: Int, _ name: EventParamName, _ type: EventParamType,
@@ -143,6 +144,10 @@ enum ShortcutClearingTests {
     enum ClipboardHistoryService { static let shared = Suspension() }
     enum SoundOutputSwitcher { static let shared = Suspension() }
     enum WindowLayoutService { static let shared = Suspension() }
+    final class BluetoothPanelService {
+        static let shared = BluetoothPanelService()
+        func toggle(_ device: String) {}
+    }
     final class FeatureRuntime {
         static let shared = FeatureRuntime()
         var lastSynced: [AppFeature] = []
@@ -235,6 +240,25 @@ enum ShortcutClearingTests {
             defaults.removePersistentDomain(forName: UserDefaults.suiteName)
             defaults.setVolatileDomain(registration, forName: Foundation.UserDefaults.registrationDomain)
         }
+
+        let devices = BluetoothDeviceShortcuts.shared
+        let headset = GlobalShortcut(keyCode: Int64(kVK_ANSI_U), modifiers: [.control, .shift, .command])
+        let speaker = GlobalShortcut(keyCode: Int64(kVK_ANSI_I), modifiers: [.control, .shift, .command])
+        devices.set(headset, for: "headset")
+        devices.set(speaker, for: "speaker")
+        devices.sync(enabled: true)
+        suite.expect(isRegistered(headset) && isRegistered(speaker), "both Bluetooth device shortcuts are registered")
+        let bluetoothCapture = RecorderButton()
+        bluetoothCapture.beginRecording()
+        suite.expect(!isRegistered(headset) && !isRegistered(speaker),
+                     "an ordinary shortcut field frees every Bluetooth combination for local recording")
+        devices.set(nil, for: "headset")
+        suite.expect(!isRegistered(speaker), "a device edit cannot bring its shortcut back during recording")
+        bluetoothCapture.stopRecording()
+        suite.expect(!isRegistered(headset) && isRegistered(speaker),
+                     "ending recording restores only the Bluetooth shortcuts still assigned")
+        devices.sync(enabled: false)
+        devices.set(nil, for: "speaker")
 
         for role in [GlobalShortcutRole.keepAwake, .snippetLibrary] {
             let other: GlobalShortcutRole = role == .keepAwake ? .snippetLibrary : .keepAwake

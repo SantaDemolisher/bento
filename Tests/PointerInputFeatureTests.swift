@@ -1753,6 +1753,13 @@ enum PointerInputFeatureTests {
 
         // MARK: Cut and paste move progress (issue #168)
 
+        let finderPaths = ["/fixture/first\nsecond.txt", "/fixture/ trailing space ", "/fixture/split\rname/"]
+        let finderList = finderPaths.map(AppleScriptRunner.literal).joined(separator: ", ")
+        suite.expect(AppleScriptRunner.runList("return {\(finderList)}") == finderPaths
+                     && AppleScriptRunner.runList("return {}") == []
+                     && AppleScriptRunner.runList("return 1") == nil,
+                     "Finder selection paths retain whitespace and line breaks within each item")
+
         suite.expect(!CutPasteProgressSupport.isCrossVolume(source: NSNumber(value: 1),
                                                       destination: NSNumber(value: 1)),
                "a move inside one volume never shows progress")
@@ -1805,6 +1812,12 @@ enum PointerInputFeatureTests {
             let second = root.appendingPathComponent("second")
             try Data([1]).write(to: first)
             try Data([2]).write(to: second)
+            let linkedName = destination.appendingPathComponent("report.txt")
+            try fm.createSymbolicLink(at: linkedName, withDestinationURL: root.appendingPathComponent("missing"))
+            try Data([3]).write(to: destination.appendingPathComponent("report 2.txt"))
+            suite.expect(uniqueDestination(for: linkedName.lastPathComponent, in: destination, fm: fm)
+                .lastPathComponent == "report 3.txt",
+                         "Finder cut and paste skips dangling links and regular name collisions")
             let canceled = CutPastePrivilegeSupport.reconcile(
                 [first, second], into: destination, canceled: true, fm: fm)
             suite.expect(canceled.moved == 0 && canceled.failed == 0

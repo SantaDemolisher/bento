@@ -140,7 +140,7 @@ enum URLCleaning {
               let components = URLComponents(string: trimmed),
               let scheme = components.scheme?.lowercased(),
               (scheme == "http" || scheme == "https"),
-              let host = components.host,
+              let host = components.host, !host.isEmpty,
               components.url != nil else {
             return nil
         }
@@ -221,33 +221,15 @@ enum URLCleaning {
     /// host, a `www.` host or a whole link — and answers with the host key the
     /// rules are stored under, or nil when it is not a host at all.
     static func siteKey(from text: String) -> String? {
-        var value = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if let scheme = value.range(of: "://") {
-            value = String(value[scheme.upperBound...])
-        }
-        if let end = value.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) {
-            value = String(value[..<end])
-        }
-        // `URLComponents.host` carries neither a login nor a port, so a key
-        // that kept them would never match the link it was written for.
-        if let login = value.lastIndex(of: "@") {
-            value = String(value[value.index(after: login)...])
-        }
-        // Colons inside a bracketed IPv6 host belong to the address.
-        let portSearchStart = value.hasPrefix("[")
-            ? value.firstIndex(of: "]") ?? value.endIndex
-            : value.startIndex
-        if let port = value[portSearchStart...].firstIndex(of: ":") {
-            value = String(value[..<port])
-        }
-        if value.hasPrefix("www.") {
-            value = String(value.dropFirst(4))
-        }
-        guard value.contains("."), !value.hasPrefix("."), !value.hasSuffix("."),
-              value.allSatisfy({ !$0.isWhitespace && $0 != "|" && $0 != "," }) else {
-            return nil
-        }
-        return value
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasScheme = value.range(of: #"^[a-z][a-z0-9+.-]*://"#, options: [.regularExpression, .caseInsensitive]) != nil
+        guard let host = URLComponents(string: hasScheme ? value : "https://" + value)?.host else { return nil }
+        var key = normalizedHost(host)
+        if key.hasPrefix("www.") { key.removeFirst(4) }
+        let isIPv6Literal = key.hasPrefix("[") && key.hasSuffix("]") && key.contains(":")
+        guard (key.contains(".") || isIPv6Literal), !key.hasPrefix("."), !key.hasSuffix("."),
+              key.allSatisfy({ !$0.isWhitespace && $0 != "|" && $0 != "," }) else { return nil }
+        return key
     }
 
     /// A name is a single query parameter, so anything a query cannot carry as
@@ -299,10 +281,15 @@ enum URLCleaning {
         return Matcher(names: names, matchesUTMPrefix: !disabledGlobally.contains(utmWildcard))
     }
 
+    private static func normalizedHost(_ host: String) -> String {
+        let lowercased = host.lowercased()
+        return lowercased.hasSuffix(".") ? String(lowercased.dropLast()) : lowercased
+    }
+
     /// Site rules are additive: `open.spotify.com` picks up the `spotify.com`
     /// set, and a host that matches nothing keeps only the global rules.
     private static func siteKeys(matching host: String, rules: Rules) -> [String] {
-        let normalized = host.lowercased()
+        let normalized = normalizedHost(host)
         return Set(hostParameters.keys).union(rules.added.keys).union(rules.disabled.keys)
             .filter { !$0.isEmpty && (normalized == $0 || normalized.hasSuffix("." + $0)) }
             .sorted()

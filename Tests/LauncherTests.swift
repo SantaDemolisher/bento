@@ -68,6 +68,13 @@ enum LauncherTests {
         let skipped = LauncherFuzzy.wordStartChunks("ac", in: words("adobe photoshop camera"))
         suite.expect(skipped == LauncherFuzzy.Chunks(isAcronym: true, isAcronymFromStart: false),
                      "initials may skip a word, but then they are not from the start")
+        suite.expect(LauncherFuzzy.wordStartChunks("abt", in: words("abstract tools backup tracker"))
+                     == LauncherFuzzy.Chunks(isAcronym: true, isAcronymFromStart: false),
+                     "gapped initials outrank an alternative multi-letter chunk match")
+        let repeatedStarts = words(String(repeating: "azure ", count: 10) + "aaaaaaaaab coda")
+        suite.expect(LauncherFuzzy.wordStartChunks("aaaaaaaaabc", in: repeatedStarts)
+                     == LauncherFuzzy.Chunks(isAcronym: false, isAcronymFromStart: false),
+                     "repeated prefixes cannot exhaust the search before a valid match")
         suite.expect(LauncherFuzzy.isInitials("gc", of: "google chrome"), "gc is Google Chrome's initials")
         suite.expect(LauncherFuzzy.isInitials("g c", of: "google chrome"), "spaces in initials are ignored")
         suite.expect(!LauncherFuzzy.isInitials("g", of: "google"), "one letter is never initials")
@@ -91,6 +98,9 @@ enum LauncherTests {
                      "ss means System Settings before a word that merely contains ss")
         suite.expect(ranked(["Grammarly", "Google Chrome"], "gc").first == "Google Chrome",
                      "gc means Google Chrome")
+        suite.expect(ranked(["LGC Web", "Google Chrome Canary", "Google Chrome"], "gc")
+                     == ["Google Chrome", "Google Chrome Canary", "LGC Web"],
+                     "initials from the start of a title rank ahead of a substring")
         suite.expect(ranked(["Chrome Remote Desktop", "Google Chrome"], "google chrome").first == "Google Chrome",
                      "an exact title still wins")
         suite.expect(ranked(["Safari", "Safari Technology Preview"], "safari").first == "Safari",
@@ -190,6 +200,12 @@ enum LauncherTests {
             ("25r$ in eur", Q(amount: 25, from: "BRL", to: "EUR")),
             ("a$20", Q(amount: 20, from: "AUD", to: nil)),
             ("US$2", Q(amount: 2, from: "USD", to: nil)),
+            ("+20 USD", Q(amount: 20, from: "USD", to: nil)),
+            ("50\tUSD to CAD", Q(amount: 50, from: "USD", to: "CAD")),
+            ("5 USD EUR to", nil),
+            ("5 USD to to EUR", nil),
+            ("5 USD to EUR to", nil),
+            ("1,2,3 USD to EUR", nil),
             ("1e308k eur", nil),
             ("100 m to ft", nil),
             ("to eur", nil),
@@ -198,9 +214,21 @@ enum LauncherTests {
             ("2+2", nil),
         ]
         for (text, expected) in cases {
-            suite.expect(LauncherAnswerParsing.currency(text) == expected,
-                         "currency(\(text)) = \(String(describing: LauncherAnswerParsing.currency(text)))")
+            let parsed = LauncherAnswerParsing.currency(text, locale: Locale(identifier: "en_US"))
+            suite.expect(parsed == expected, "currency(\(text)) = \(String(describing: parsed))")
         }
+        let french = Locale(identifier: "fr_FR")
+        suite.expect(LauncherAnswerParsing.currency("123,456 INR to USD", locale: Locale(identifier: "en_IN"))
+                        == Q(amount: 123456, from: "INR", to: "USD"), "Indian locale also accepts Western grouping")
+        suite.expect(LauncherAnswerParsing.currency("12,34,567.89 INR to USD", locale: Locale(identifier: "en_IN"))
+                        == Q(amount: 1234567.89, from: "INR", to: "USD"), "currency accepts Indian grouping")
+        suite.expect(LauncherAnswerParsing.currency("250,00 EUR to USD", locale: french)
+                     == Q(amount: 250, from: "EUR", to: "USD"),
+                     "a decimal comma never turns currency cents into whole units")
+        let separator = french.groupingSeparator ?? "\u{202F}"
+        suite.expect(LauncherAnswerParsing.currency("1\(separator)234,50 EUR to USD", locale: french)
+                     == Q(amount: 1234.5, from: "EUR", to: "USD"),
+                     "currency accepts a pasted amount with the locale's whitespace grouping")
         suite.expect(LauncherAnswerParsing.convert(1e308, from: "EUR", to: "JPY", eurRates: ["JPY": 160]) == nil,
                      "a conversion never returns infinity")
         let rates = ["USD": 1.25, "GBP": 0.8]
@@ -221,6 +249,9 @@ enum LauncherTests {
         suite.expect(LauncherAnswerParsing.timeZone(for: "nyc")?.identifier == "America/New_York", "nyc alias")
         suite.expect(LauncherAnswerParsing.timeZone(for: "new york")?.identifier == "America/New_York",
                      "IANA city with a space")
+        suite.expect(LauncherAnswerParsing.timeZone(for: "america/new_york")?.identifier == "America/New_York"
+                     && LauncherAnswerParsing.timeZone(for: "asia/not_a_city") == nil,
+                     "a full IANA identifier resolves without accepting unknown names")
         suite.expect(LauncherAnswerParsing.timeZone(for: "pst") != nil, "abbreviations resolve")
         suite.expect(LauncherAnswerParsing.timeZone(for: "screen") == nil, "a word is not a zone")
         suite.expect(LauncherAnswerParsing.placeName("tokyo", zone: TimeZone(identifier: "Asia/Tokyo")!) == "Tokyo",

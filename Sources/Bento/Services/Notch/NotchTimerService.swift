@@ -33,7 +33,7 @@ final class NotchTimerService: ObservableObject {
     func syncWithPreferences() {
         guard NotchTimerSupport.isEnabled() || session.isFocusOwned else { stop(); return }
         suspended = false
-        finishIfDue()
+        finishIfDue(at: now)
         if session.completed { alert.start(enabled: NotchTimerSupport.isSoundEnabled()) }
         scheduleCompletion()
     }
@@ -49,7 +49,7 @@ final class NotchTimerService: ObservableObject {
 
     @discardableResult
     func startFocus(pomodoro: Bool, minutes: Int, lockedSeconds: TimeInterval? = nil) -> Bool {
-        finishIfDue()
+        finishIfDue(at: now)
         guard !session.hasSession || (session.isFocusOwned && session.completed && !session.canStartNext),
               lockedSeconds.map({ $0.isFinite && $0 > 0 }) ?? true else { return false }
         if session.completed { cancel() }
@@ -71,9 +71,10 @@ final class NotchTimerService: ObservableObject {
     func pauseOrResume() {
         guard !session.isFocusLocked, !suspended,
               NotchTimerSupport.isEnabled() || session.isFocusOwned else { return }
-        finishIfDue()
-        if session.isRunning { session.pause(at: now) }
-        else if session.isPaused { session.resume(at: now) }
+        let time = now
+        finishIfDue(at: time)
+        if session.isRunning { session.pause(at: time) }
+        else if session.isPaused { session.resume(at: time) }
         scheduleCompletion()
     }
 
@@ -110,8 +111,8 @@ final class NotchTimerService: ObservableObject {
         cancel()
     }
 
-    private func finishIfDue() {
-        guard session.finishIfDue(at: now) else { return }
+    private func finishIfDue(at time: TimeInterval) {
+        guard session.finishIfDue(at: time) else { return }
         alert.stop()
         // The notice takes the strip it watched from.
         NotchService.shared.endMascotCountdown(retreating: false)
@@ -136,7 +137,7 @@ final class NotchTimerService: ObservableObject {
             guard let self, !Task.isCancelled, !self.suspended,
                   self.session.isFocusOwned || NotchTimerSupport.isEnabled() else { return }
             self.completionTask = nil
-            self.finishIfDue()
+            self.finishIfDue(at: self.now)
         }
     }
 

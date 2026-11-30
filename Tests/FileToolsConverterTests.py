@@ -17,6 +17,17 @@ SPEC.loader.exec_module(converter)
 
 
 class ConversionTests(unittest.TestCase):
+    def test_archive_conversion_rejects_duplicate_normalized_names(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "reports.zip"
+            with converter.zipfile.ZipFile(source, "w") as archive:
+                archive.writestr("folder/report.txt", "first report")
+                archive.writestr("./folder/report.txt", "second report")
+            with self.assertRaisesRegex(ValueError, "duplicate path"):
+                converter.convert(source, "archive_tar", "best", root)
+            self.assertEqual(list(root.iterdir()), [source])
+
     def test_single_file_publish_without_hard_links(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

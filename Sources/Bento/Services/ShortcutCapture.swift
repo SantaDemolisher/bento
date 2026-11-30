@@ -30,6 +30,7 @@ enum ShortcutCapture {
         ClipboardHistoryService.shared.suspendShortcut()
         SoundOutputSwitcher.shared.suspendShortcut()
         WindowLayoutService.shared.suspendShortcuts()
+        BluetoothDeviceShortcuts.shared.setCapturing(true)
         QuickToolHotkey.unregisterAll()
     }
 
@@ -41,5 +42,6 @@ enum ShortcutCapture {
         isCapturing = false
         AppSwitcher.shared.setCapturingShortcut(false)
         FeatureRuntime.shared.sync(GlobalShortcutRole.featuresToSilenceWhileRecording)
+        BluetoothDeviceShortcuts.shared.setCapturing(false)
     }
 }

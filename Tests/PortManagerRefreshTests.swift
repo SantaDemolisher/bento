@@ -18,8 +18,10 @@ enum PortManagerRefreshTests {
         static var output = ""
         static var during: [pid_t: UInt64] = [:]
         static var calls = 0
+        static var arguments: [String] = []
         static func run(_ path: String, _ arguments: [String]) -> (status: Int32, output: String) {
             calls += 1
+            self.arguments = arguments
             Processes.current = during
             return (status, output)
         }
@@ -53,10 +55,14 @@ enum PortManagerRefreshTests {
     private static let rows = """
         p123
         cExample Server
+        f5
+        tIPv4
         PTCP
         n*:4321
         p124
         cOther Server
+        f7
+        tIPv6
         PTCP
         n*:4322
         """
@@ -64,7 +70,7 @@ enum PortManagerRefreshTests {
         defer {
             Queue.main.jobs = []; Queue.worker.jobs = []
             Processes.current = [:]; Processes.enumerated = []; Processes.enumerationFails = false
-            Listing.status = 0; Listing.output = ""; Listing.during = [:]; Listing.calls = 0
+            Listing.status = 0; Listing.output = ""; Listing.during = [:]; Listing.calls = 0; Listing.arguments = []
         }
         func prepare(before: [pid_t: UInt64], after: [pid_t: UInt64], status: Int32 = 0) {
             Processes.current = before
@@ -75,8 +81,12 @@ enum PortManagerRefreshTests {
             Listing.output = rows
         }
         prepare(before: [123: 100, 124: 200], after: [123: 100, 124: 200])
-        suite.expect(Service.snapshot()?.map(\.startedAt) == [100, 200],
+        let stable = Service.snapshot()
+        suite.expect(stable?.map(\.startedAt) == [100, 200],
                      "stable listener identities retain their termination capability")
+        suite.expect(Listing.arguments.last?.contains("t") == true
+                     && stable?.map(\.address) == ["0.0.0.0:4321", "[::]:4322"],
+                     "the listing requests socket types and publishes family-specific wildcard addresses")
         prepare(before: [123: 100, 124: 200], after: [123: 300, 124: 200])
         let reused = Service.snapshot()
         suite.expect(reused?.count == 2 && reused?[0].startedAt == nil && reused?[1].startedAt == 200,
@@ -96,6 +106,12 @@ enum PortManagerRefreshTests {
         Listing.status = 1
         Listing.output = ""
         suite.expect(Service.snapshot() == [], "a successful scan with no listeners is genuinely empty")
+        Listing.output = "lsof: no file use located with the requested device"
+        suite.expect(Service.snapshot() == nil, "a diagnostic on exit 1 does not count as a successful empty scan")
+        Listing.output = rows + "\nlsof: warning: some information may be incomplete"
+        suite.expect(Service.snapshot()?.count == 2, "usable listeners survive an exit 1 with diagnostic output")
+        Listing.status = 15
+        suite.expect(Service.snapshot() == nil, "an interrupted listing does not replace the previous snapshot")
 
         let service = Service()
         prepare(before: [:], after: [:], status: -1)
@@ -120,11 +136,12 @@ enum PortManagerRefreshTests {
         let previous = service.entries
         suite.expect(service.hasLoadedOnce && !service.refreshFailed && previous.count == 2,
                      "a successful retry publishes listeners and clears the error")
-        prepare(before: [:], after: [:], status: -1)
+        prepare(before: [:], after: [:], status: 1)
+        Listing.output = "lsof: can't read a kernel data structure"
         service.refresh()
         Queue.worker.drain(); Queue.main.drain()
         suite.expect(service.entries == previous && service.hasLoadedOnce && service.refreshFailed,
-                     "a later timeout preserves the last successful listing and reports stale data")
+                     "a later listing error preserves the last successful listing and reports stale data")
         Listing.status = 1
         Listing.output = ""
         service.refresh()

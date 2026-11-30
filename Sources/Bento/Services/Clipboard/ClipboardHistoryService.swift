@@ -23,6 +23,7 @@ final class ClipboardHistoryService: ObservableObject {
 
     @Published private(set) var entries: [ClipboardHistoryEntry] = [] {
         didSet {
+            pendingCopy?.invalidateIfChanged(in: entries)
             entriesStamp &+= 1
             searchCache.prune(keeping: entries)
             // The result array holds full entry texts, so a cleared or edited
@@ -92,7 +93,7 @@ final class ClipboardHistoryService: ObservableObject {
     private var captureState = ClipboardHistoryCaptureState()
     /// Keep at most one history write queued or executing, even after its
     /// caller timed out. A blocked provider cannot accumulate user actions.
-    private var copyInFlight = false
+    private var pendingCopy: ClipboardHistoryCopyRequest?
     private static let pasteboardTimeout: TimeInterval = 5
     private var panel: NSPanel?
     private var panelResizeObserver: NSObjectProtocol?
@@ -167,11 +168,20 @@ final class ClipboardHistoryService: ObservableObject {
             completion(nil)
             return
         }
-        writeToPasteboard(selectedEntries) { [weak self] changeCount in
-            if changeCount != nil {
-                self?.touch(selectedEntries.map(\.id))
+        let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let currentEntries = selectedEntries.compactMap { byID[$0.id] }
+        guard currentEntries.count == selectedEntries.count else {
+            completion(nil)
+            return
+        }
+        writeToPasteboard(currentEntries) { [weak self] changeCount in
+            if let self, changeCount != nil {
+                self.touch(currentEntries.map(\.id))
                 // A multi-entry write has no single history preview.
-                self?.latestPasteboardEntry = selectedEntries.count == 1 ? selectedEntries[0] : nil
+                let single = currentEntries.count == 1 ? currentEntries.first : nil
+                self.latestPasteboardEntry = single.flatMap { entry in
+                    self.entries.first { $0.hasSameCopyPayload(as: entry) }
+                }
             }
             completion(changeCount)
         }
@@ -181,22 +191,23 @@ final class ClipboardHistoryService: ObservableObject {
     /// admission stays occupied until the underlying operation actually ends.
     private func writeToPasteboard(_ list: [ClipboardHistoryEntry],
                                    completion: @escaping (Int?) -> Void) {
-        guard !copyInFlight, let write = Self.plannedWrite(for: list) else {
+        guard pendingCopy == nil, let write = Self.plannedWrite(for: list) else {
             completion(nil)
             return
         }
-        copyInFlight = true
+        let request = ClipboardHistoryCopyRequest(list)
+        pendingCopy = request
         GeneralPasteboardAccess.shared.async(timeout: Self.pasteboardTimeout, { isExpired in
-            write.write(to: NSPasteboard.general, isExpired: isExpired)
+            write.write(to: NSPasteboard.general, isExpired: { request.isCancelled || isExpired() })
         }, then: { result in
             completion(result?.succeeded == true ? result?.ownedChangeCount : nil)
         }, didFinish: { [weak self] result in
             guard let self else { return }
-            self.copyInFlight = false
+            self.pendingCopy = nil
             // Consume our mutation even if result delivery already expired.
             // This also excludes a partial write whose required format failed.
             if let result {
-                self.lastChangeCount = max(self.lastChangeCount, result.changeCount)
+                self.ignoreNextChange(upTo: result.ownedChangeCount)
             }
         })
     }
@@ -312,40 +323,23 @@ final class ClipboardHistoryService: ObservableObject {
 
     func togglePin(_ entry: ClipboardHistoryEntry) {
         guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
-        let previousEntries = entries
-        // entries.remove(at:) below drops the entry for a moment before it is
-        // reinserted, and entries' own didSet reconciles latestPasteboardEntry
-        // against whatever is there right then — so if this is the entry it
-        // points to, that intermediate absence nils it out and nothing here
-        // sets it back, since a pin change is not a new promoted copy.
-        // Restored by looking it up again once the move actually lands.
-        let previousPasteboardEntry = latestPasteboardEntry
-        var updated = entries.remove(at: index)
+        var candidate = entries
+        var updated = candidate.remove(at: index)
         let pinning = !updated.isPinned
-        if updated.isPinned {
-            updated = ClipboardHistoryEditing.unpinned(updated)
-            entries.insert(updated, at: firstRecentIndex)
-        } else {
+        if pinning {
             updated.pinnedAt = Date()
-            entries.insert(updated, at: 0)
-        }
-        normalizeEntryOrder()
-        trimToLimit()
-        let reverted: Bool
-        if entries.contains(where: { $0.id == entry.id }),
-           ClipboardHistoryEditing.preservesPinnedEntries(from: previousEntries, in: entries),
-           !pinning || ClipboardHistoryEditing.pinnedEntriesFit(entries, byteLimit: encodedHistoryByteLimit) {
-            reverted = false
+            candidate.insert(updated, at: 0)
         } else {
-            entries = previousEntries
-            reverted = true
+            updated = ClipboardHistoryEditing.unpinned(updated)
+            let firstRecent = candidate.firstIndex { !$0.isPinned } ?? candidate.endIndex
+            candidate.insert(updated, at: firstRecent)
         }
-        if let current = previousPasteboardEntry, current.id == entry.id {
-            latestPasteboardEntry = entries.first {
-                $0.id == current.id && $0.text == current.text
-            }
-        }
-        guard !reverted else { return }
+        candidate = retainedEntries(candidate)
+        guard candidate.contains(where: { $0.id == entry.id }),
+              ClipboardHistoryEditing.preservesPinnedEntries(from: entries, in: candidate),
+              !pinning || ClipboardHistoryEditing.pinnedEntriesFit(candidate, byteLimit: encodedHistoryByteLimit)
+        else { return }
+        entries = candidate
         save()
     }
 
@@ -364,17 +358,15 @@ final class ClipboardHistoryService: ObservableObject {
               let index = entries.firstIndex(where: { $0.id == entry.id })
         else { return false }
         if entries[index].text == text { return true }
-        let previousEntries = entries
-        entries[index].text = text
-        trimToLimit()
-        guard let edited = entries.first(where: { $0.id == entry.id }),
-              ClipboardHistoryEditing.preservesPinnedEntries(from: previousEntries, in: entries),
+        var candidate = entries
+        candidate[index].text = text
+        candidate = retainedEntries(candidate)
+        guard let edited = candidate.first(where: { $0.id == entry.id }),
+              ClipboardHistoryEditing.preservesPinnedEntries(from: entries, in: candidate),
               !edited.isPinned
-                || ClipboardHistoryEditing.pinnedEntriesFit(entries, byteLimit: encodedHistoryByteLimit)
-        else {
-            entries = previousEntries
-            return false
-        }
+                || ClipboardHistoryEditing.pinnedEntriesFit(candidate, byteLimit: encodedHistoryByteLimit)
+        else { return false }
+        entries = candidate
         save()
         return true
     }
@@ -750,12 +742,14 @@ final class ClipboardHistoryService: ObservableObject {
             // is most likely wrong — stale from before a toggle-off, or still
             // nil right after launch even though the last real copy is still
             // sitting there. Matched against the saved entries below.
-            let content: CapturedContent? = (baseline || changeCount != sinceChangeCount)
-                ? Self.readPasteboard(includeImagesFiles: includeImagesFiles)
-                : nil
-            return (changeCount, content,
-                    content == nil ? nil : NSPasteboard.general.string(forType: .source),
-                    content != nil && NSPasteboard.general.types?.contains(.remoteClipboard) == true)
+            guard baseline || changeCount != sinceChangeCount else { return (changeCount, nil, nil, false) }
+            let content = Self.readPasteboard(includeImagesFiles: includeImagesFiles)
+            let declaredSource = content == nil ? nil : NSPasteboard.general.string(forType: .source)
+            let remote = content != nil && NSPasteboard.general.types?.contains(.remoteClipboard) == true
+            // A promised read may finish after an external copy. Its data and
+            // metadata must belong to the same change count before accepting it.
+            guard NSPasteboard.general.changeCount == changeCount else { return nil }
+            return (changeCount, content, declaredSource, remote)
         }, then: { [weak self] result in
             guard let self else { return }
             guard let result else {
@@ -785,7 +779,13 @@ final class ClipboardHistoryService: ObservableObject {
                 // previously captured entry; no match (nothing recorded it,
                 // or it was copied while history was off) leaves the preview
                 // blank rather than guessing.
-                self.latestPasteboardEntry = content.flatMap(self.matchingEntry)
+                if case let .text(text, _)? = content,
+                   UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryFilterSensitiveText),
+                   self.looksSensitive(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                    self.latestPasteboardEntry = nil
+                } else {
+                    self.latestPasteboardEntry = content.flatMap(self.matchingEntry)
+                }
                 return
             }
             // Preserve exclusion over the whole time since the previous
@@ -943,7 +943,6 @@ final class ClipboardHistoryService: ObservableObject {
                               keepsSource: Bool) {
         let hash = Self.sha256Hex(image.data)
         if let existing = entries.first(where: { $0.kind == .image && $0.imageHash == hash }) {
-            entries.removeAll { $0.id == existing.id }
             insertPromoted(ClipboardHistoryEntry(id: existing.id,
                                                  text: "",
                                                  copiedAt: Date(),
@@ -953,7 +952,8 @@ final class ClipboardHistoryService: ObservableObject {
                                                  imageHash: hash,
                                                  imageWidth: existing.imageWidth,
                                                  imageHeight: existing.imageHeight),
-                           source: keepsSource ? existing.sourceBundleID : source)
+                           source: keepsSource ? existing.sourceBundleID : source,
+                           replacing: { $0.id == existing.id })
         } else {
             guard let name = ClipboardImageStore.store(image.data) else { return }
             insertPromoted(ClipboardHistoryEntry(text: "",
@@ -970,7 +970,6 @@ final class ClipboardHistoryService: ObservableObject {
 
     private func promoteFiles(_ paths: [String], source: String?, keepsSource: Bool) {
         let existing = entries.first(where: { $0.kind == .files && $0.filePaths == paths })
-        entries.removeAll { $0.kind == .files && $0.filePaths == paths }
         if let existing {
             insertPromoted(ClipboardHistoryEntry(id: existing.id,
                                                  text: "",
@@ -978,7 +977,8 @@ final class ClipboardHistoryService: ObservableObject {
                                                  pinnedAt: existing.pinnedAt,
                                                  kind: .files,
                                                  filePaths: paths),
-                           source: keepsSource ? existing.sourceBundleID : source)
+                           source: keepsSource ? existing.sourceBundleID : source,
+                           replacing: { $0.kind == .files && $0.filePaths == paths })
         } else {
             insertPromoted(ClipboardHistoryEntry(text: "", kind: .files, filePaths: paths), source: source)
         }
@@ -1022,13 +1022,13 @@ final class ClipboardHistoryService: ObservableObject {
         }
 
         let existing = entries.first(where: { $0.kind == .text && $0.text == text })
-        entries.removeAll { $0.kind == .text && $0.text == text }
         if let existing {
             insertPromoted(ClipboardHistoryEntry(id: existing.id,
                                                  text: text,
                                                  copiedAt: Date(),
                                                  pinnedAt: existing.pinnedAt),
-                           source: keepsSource ? existing.sourceBundleID : source)
+                           source: keepsSource ? existing.sourceBundleID : source,
+                           replacing: { $0.kind == .text && $0.text == text })
         } else {
             insertPromoted(ClipboardHistoryEntry(text: text), source: source)
         }
@@ -1037,17 +1037,20 @@ final class ClipboardHistoryService: ObservableObject {
         save()
     }
 
-    func trimToLimit() {
+    private func retainedEntries(_ entries: [ClipboardHistoryEntry]) -> [ClipboardHistoryEntry] {
         let limit = Defaults.sanitizedClipboardHistoryLimit(
             UserDefaults.standard.integer(forKey: DefaultsKey.clipboardHistoryLimit)
         )
         let retentionDays = Defaults.sanitizedClipboardHistoryRetentionDays(
             UserDefaults.standard.integer(forKey: DefaultsKey.clipboardHistoryRetentionDays)
         )
-        let trimmed = ClipboardHistoryEditing.retainedEntries(entries,
-                                                              recentLimit: limit,
-                                                              retentionDays: retentionDays,
-                                                              ageExemptIDs: Set([editingEntryID].compactMap { $0 }))
+        return ClipboardHistoryEditing.retainedEntries(entries, recentLimit: limit,
+                                                       retentionDays: retentionDays,
+                                                       ageExemptIDs: Set([editingEntryID].compactMap { $0 }))
+    }
+
+    func trimToLimit() {
+        let trimmed = retainedEntries(entries)
         if trimmed != entries {
             entries = trimmed
             save()
@@ -1058,19 +1061,16 @@ final class ClipboardHistoryService: ObservableObject {
     /// a pin or an edit that would push them past it is refused instead.
     private var encodedHistoryByteLimit: Int { ClipboardHistoryEditing.maxEncodedHistoryBytes }
 
-    private var firstRecentIndex: Int {
-        entries.firstIndex { !$0.isPinned } ?? entries.endIndex
-    }
-
-    /// A copy taken again takes the app it came from this time.
-    private func insertPromoted(_ entry: ClipboardHistoryEntry, source: String?) {
+    /// Publish promotion in one assignment so observers always see the copied payload.
+    private func insertPromoted(_ entry: ClipboardHistoryEntry, source: String?,
+                                replacing matches: ((ClipboardHistoryEntry) -> Bool)? = nil) {
         var entry = entry
         entry.sourceBundleID = source
-        if entry.isPinned {
-            entries.insert(entry, at: 0)
-        } else {
-            entries.insert(entry, at: firstRecentIndex)
-        }
+        var updated = entries
+        if let matches { updated.removeAll(where: matches) }
+        let index = entry.isPinned ? 0 : (updated.firstIndex { !$0.isPinned } ?? updated.endIndex)
+        updated.insert(entry, at: index)
+        entries = updated
         latestPasteboardEntry = entry
         capturedEntry.send(entry)
     }
@@ -1123,18 +1123,12 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     private func load() {
-        let fileData = Self.storeURL.flatMap { Self.storedHistoryData(at: $0) }
-        var data = fileData
-        if data == nil,
-           let legacy = UserDefaults.standard.data(forKey: DefaultsKey.clipboardHistoryEntries) {
-            data = legacy
-            migrateLegacyBlob = Self.storeURL != nil
-        }
-        guard let data,
-              ClipboardHistoryEditing.canLoadEncodedHistory(byteCount: data.count),
-              let decoded = try? JSONDecoder().decode([ClipboardHistoryEntry].self, from: data)
-        else { return }
-        if fileData != nil,
+        let url = Self.storeURL
+        let fileEntries = ClipboardHistoryEditing.decodeHistory(url.flatMap { Self.storedHistoryData(at: $0) })
+        let legacy = UserDefaults.standard.data(forKey: DefaultsKey.clipboardHistoryEntries)
+        guard let decoded = fileEntries ?? ClipboardHistoryEditing.decodeHistory(legacy) else { return }
+        migrateLegacyBlob = fileEntries == nil && url != nil
+        if fileEntries != nil,
            UserDefaults.standard.object(forKey: DefaultsKey.clipboardHistoryEntries) != nil {
             // The file decoded and is the durable source. A legacy blob still
             // around (a kill inside the migration window, or a downgrade
@@ -1154,7 +1148,7 @@ final class ClipboardHistoryService: ObservableObject {
         // pasteboard's real content against entries and sets this correctly
         // — or leaves it nil when nothing matches.
         // Sweep image files that lost their entry (crash between write and save).
-        ClipboardImageStore.cleanup(keeping: Set(entries.compactMap(\.imageFile)),
+        ClipboardImageStore.cleanup(keeping: Set(decoded.compactMap(\.imageFile)),
                                     filePaths: Set(entries.flatMap(\.filePaths)))
         // A history read from the legacy blob migrates right away instead of
         // waiting for the next copy: launching once is enough to leave
@@ -1191,9 +1185,11 @@ final class ClipboardHistoryService: ObservableObject {
             // a just-stored PNG whose entry has not landed in the list yet.
             func finishPersist() {
                 DispatchQueue.main.async {
-                    guard let self else { return }
-                    if self.persistenceGeneration == generation,
-                       encoded.entries != snapshot {
+                    // A newer in-memory list might remove a PNG that this
+                    // committed JSON still references. Let its own successful
+                    // persist authorize that removal.
+                    guard let self, self.persistenceGeneration == generation else { return }
+                    if encoded.entries != snapshot {
                         self.entries = encoded.entries
                     }
                     ClipboardImageStore.cleanup(keeping: Set(self.entries.compactMap(\.imageFile)),

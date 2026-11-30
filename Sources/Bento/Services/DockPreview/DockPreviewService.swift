@@ -61,7 +61,7 @@ final class DockPreviewService: ObservableObject {
     private var activeCorridor: HoverCorridor?
     private var activeIconFrame: CGRect?
     private var activeDockPreferences: DockPreviewPreferences?
-    private var pendingMinimizeConfirmations: [CGWindowID: UUID] = [:]
+    private var pendingMinimizeConfirmations: [CGWindowID: DockPreviewMinimizeConfirmation] = [:]
     private var pinnedPanels: [UUID: DockPreviewPinnedPanel] = [:]
     private var pinnedPanelWindows: [UUID: NSPanel] = [:]
     private var dockPIDCache: pid_t?
@@ -258,18 +258,20 @@ final class DockPreviewService: ObservableObject {
 
     func toggleMinimized(_ item: SwitcherItem) {
         guard isVisible,
-              windows.contains(item),
-              let windowID = item.windowID,
-              !item.isFullscreen
+              let current = windows.first(where: { $0.id == item.id && $0.windowOwnerPID == item.windowOwnerPID }),
+              let windowID = current.windowID,
+              !current.isFullscreen
         else { return }
 
-        let shouldMinimize = !item.isMinimized
-        guard WindowActivator.setWindowMinimized(shouldMinimize,
+        let request = DockPreviewMinimizeConfirmation(current: current.isMinimized,
+                                                      pending: pendingMinimizeConfirmations[windowID])
+        guard WindowActivator.setWindowMinimized(request.minimized,
                                                  windowID: windowID,
-                                                 pid: item.windowOwnerPID) else { return }
+                                                 pid: current.windowOwnerPID) else { return }
+        pendingMinimizeConfirmations[windowID] = request
         scheduleMinimizeConfirmation(windowID: windowID,
-                                     pid: item.windowOwnerPID,
-                                     minimized: shouldMinimize,
+                                     pid: current.windowOwnerPID,
+                                     request: request,
                                      attempt: 0)
     }
 
@@ -828,50 +830,32 @@ final class DockPreviewService: ObservableObject {
 
     private func scheduleMinimizeConfirmation(windowID: CGWindowID,
                                               pid: pid_t,
-                                              minimized: Bool,
+                                              request: DockPreviewMinimizeConfirmation,
                                               attempt: Int) {
-        let token = pendingMinimizeConfirmations[windowID] ?? UUID()
-        pendingMinimizeConfirmations[windowID] = token
         let delay = DockPreviewMinimizeConfirmation.delay(for: attempt)
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            self?.confirmMinimizedState(windowID: windowID,
-                                        pid: pid,
-                                        minimized: minimized,
-                                        attempt: attempt,
-                                        token: token)
+            self?.confirmMinimizedState(windowID: windowID, pid: pid, request: request, attempt: attempt)
         }
     }
 
     private func confirmMinimizedState(windowID: CGWindowID,
                                        pid: pid_t,
-                                       minimized: Bool,
-                                       attempt: Int,
-                                       token: UUID) {
+                                       request: DockPreviewMinimizeConfirmation,
+                                       attempt: Int) {
         guard isVisible,
-              pendingMinimizeConfirmations[windowID] == token,
-              windows.contains(where: { $0.windowID == windowID })
+              pendingMinimizeConfirmations[windowID] == request,
+              windows.contains(where: { $0.windowID == windowID && $0.windowOwnerPID == pid })
         else { return }
 
-        let isMinimized = WindowActivator.windowIsMinimized(windowID: windowID, pid: pid)
-        if isMinimized == minimized {
+        let observed = WindowActivator.windowMinimizedState(windowID: windowID, pid: pid)
+        switch request.outcome(observed: observed, attempt: attempt) {
+        case .finished(let state):
             pendingMinimizeConfirmations.removeValue(forKey: windowID)
-            applyMinimizedState(windowID: windowID,
-                                minimized: minimized)
-            return
+            if let state { applyMinimizedState(windowID: windowID, minimized: state) }
+        case .retry:
+            _ = WindowActivator.setWindowMinimized(request.minimized, windowID: windowID, pid: pid)
+            scheduleMinimizeConfirmation(windowID: windowID, pid: pid, request: request, attempt: attempt + 1)
         }
-
-        guard attempt + 1 < DockPreviewMinimizeConfirmation.delays.count else {
-            pendingMinimizeConfirmations.removeValue(forKey: windowID)
-            applyMinimizedState(windowID: windowID,
-                                minimized: isMinimized)
-            return
-        }
-
-        _ = WindowActivator.setWindowMinimized(minimized, windowID: windowID, pid: pid)
-        scheduleMinimizeConfirmation(windowID: windowID,
-                                     pid: pid,
-                                     minimized: minimized,
-                                     attempt: attempt + 1)
     }
 
     private func applyMinimizedState(windowID: CGWindowID,
@@ -880,13 +864,9 @@ final class DockPreviewService: ObservableObject {
             candidate.windowID == windowID ? candidate.withMinimized(minimized) : candidate
         }
 
-        if minimized {
-            if selectedWindowID == windowID {
-                selectedWindowID = nil
-            }
-        } else {
-            selectedWindowID = windowID
-        }
+        selectedWindowID = DockPreviewMinimizeConfirmation.selection(afterUpdating: windowID,
+                                                                     minimized: minimized,
+                                                                     selected: selectedWindowID)
     }
 
     private func finishClosing(_ item: SwitcherItem, windowID: CGWindowID, attempt: Int) {
@@ -1485,14 +1465,6 @@ private struct PendingHover {
     var windows: [SwitcherItem]?
 }
 
-private enum DockPreviewMinimizeConfirmation {
-    static let delays: [TimeInterval] = [0.04, 0.12, 0.28, 0.55]
-
-    static func delay(for attempt: Int) -> TimeInterval {
-        delays[min(max(0, attempt), delays.count - 1)]
-    }
-}
-
 private extension CGRect {
     var center: CGPoint {
         CGPoint(x: midX, y: midY)
@@ -1516,7 +1488,7 @@ final class DockPreviewPinnedPanel: ObservableObject, Identifiable {
     private let previewProvider = WindowPreviewProvider()
     private var previewCaptureTask: Task<Void, Never>?
     private var refreshTimer: Timer?
-    private var pendingMinimizeConfirmations: [CGWindowID: UUID] = [:]
+    private var pendingMinimizeConfirmations: [CGWindowID: DockPreviewMinimizeConfirmation] = [:]
 
     init(appPID: pid_t,
          windows: [SwitcherItem],
@@ -1593,18 +1565,20 @@ final class DockPreviewPinnedPanel: ObservableObject, Identifiable {
     }
 
     func toggleMinimized(_ item: SwitcherItem) {
-        guard windows.contains(item),
-              let windowID = item.windowID,
-              !item.isFullscreen
+        guard let current = windows.first(where: { $0.id == item.id && $0.windowOwnerPID == item.windowOwnerPID }),
+              let windowID = current.windowID,
+              !current.isFullscreen
         else { return }
 
-        let shouldMinimize = !item.isMinimized
-        guard WindowActivator.setWindowMinimized(shouldMinimize,
+        let request = DockPreviewMinimizeConfirmation(current: current.isMinimized,
+                                                      pending: pendingMinimizeConfirmations[windowID])
+        guard WindowActivator.setWindowMinimized(request.minimized,
                                                  windowID: windowID,
-                                                 pid: item.windowOwnerPID) else { return }
+                                                 pid: current.windowOwnerPID) else { return }
+        pendingMinimizeConfirmations[windowID] = request
         scheduleMinimizeConfirmation(windowID: windowID,
-                                     pid: item.windowOwnerPID,
-                                     minimized: shouldMinimize,
+                                     pid: current.windowOwnerPID,
+                                     request: request,
                                      attempt: 0)
     }
 
@@ -1635,54 +1609,40 @@ final class DockPreviewPinnedPanel: ObservableObject, Identifiable {
 
     private func scheduleMinimizeConfirmation(windowID: CGWindowID,
                                               pid: pid_t,
-                                              minimized: Bool,
+                                              request: DockPreviewMinimizeConfirmation,
                                               attempt: Int) {
-        let token = pendingMinimizeConfirmations[windowID] ?? UUID()
-        pendingMinimizeConfirmations[windowID] = token
         let delay = DockPreviewMinimizeConfirmation.delay(for: attempt)
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            self?.confirmMinimizedState(windowID: windowID,
-                                        pid: pid,
-                                        minimized: minimized,
-                                        attempt: attempt,
-                                        token: token)
+            self?.confirmMinimizedState(windowID: windowID, pid: pid, request: request, attempt: attempt)
         }
     }
 
     private func confirmMinimizedState(windowID: CGWindowID,
                                        pid: pid_t,
-                                       minimized: Bool,
-                                       attempt: Int,
-                                       token: UUID) {
-        guard pendingMinimizeConfirmations[windowID] == token,
-              windows.contains(where: { $0.windowID == windowID })
+                                       request: DockPreviewMinimizeConfirmation,
+                                       attempt: Int) {
+        guard pendingMinimizeConfirmations[windowID] == request,
+              windows.contains(where: { $0.windowID == windowID && $0.windowOwnerPID == pid })
         else { return }
 
-        let isMinimized = WindowActivator.windowIsMinimized(windowID: windowID, pid: pid)
-        if isMinimized == minimized {
+        let observed = WindowActivator.windowMinimizedState(windowID: windowID, pid: pid)
+        switch request.outcome(observed: observed, attempt: attempt) {
+        case .finished(let state):
             pendingMinimizeConfirmations.removeValue(forKey: windowID)
-            applyMinimizedState(windowID: windowID, minimized: minimized)
-            return
+            if let state { applyMinimizedState(windowID: windowID, minimized: state) }
+        case .retry:
+            _ = WindowActivator.setWindowMinimized(request.minimized, windowID: windowID, pid: pid)
+            scheduleMinimizeConfirmation(windowID: windowID, pid: pid, request: request, attempt: attempt + 1)
         }
-
-        guard attempt + 1 < DockPreviewMinimizeConfirmation.delays.count else {
-            pendingMinimizeConfirmations.removeValue(forKey: windowID)
-            applyMinimizedState(windowID: windowID, minimized: isMinimized)
-            return
-        }
-
-        _ = WindowActivator.setWindowMinimized(minimized, windowID: windowID, pid: pid)
-        scheduleMinimizeConfirmation(windowID: windowID,
-                                     pid: pid,
-                                     minimized: minimized,
-                                     attempt: attempt + 1)
     }
 
     private func applyMinimizedState(windowID: CGWindowID, minimized: Bool) {
         windows = windows.map { candidate in
             candidate.windowID == windowID ? candidate.withMinimized(minimized) : candidate
         }
-        selectedWindowID = minimized ? nil : windowID
+        selectedWindowID = DockPreviewMinimizeConfirmation.selection(afterUpdating: windowID,
+                                                                     minimized: minimized,
+                                                                     selected: selectedWindowID)
     }
 
     private func startRefreshTimer() {

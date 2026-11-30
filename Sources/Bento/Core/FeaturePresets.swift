@@ -14,17 +14,20 @@ enum FeaturePreset: String, CaseIterable, Identifiable {
 
     /// A clean install starts from the walkthrough's preselected starting
     /// points (launcher and menu bar essentials) before any feature binding
-    /// runs. Updates keep every existing availability choice, and an
-    /// interrupted setup keeps the selection already applied on its purpose
-    /// step.
+    /// runs. An existing profile or imported backup can already have saved
+    /// feature choices even when it has no onboarding record.
     static func prepareFirstRunAvailability(in defaults: UserDefaults = .standard,
-                                            preserving configuredKeys: Set<String> = []) {
+                                            preserving configuredKeys: Set<String> = [],
+                                            domainName: String? = Bundle.main.bundleIdentifier) {
         guard !defaults.bool(forKey: DefaultsKey.hasOnboarded),
               defaults.integer(forKey: DefaultsKey.onboardingStep) == 0
         else { return }
         // Bento: onboarding
         let selected = OnboardingStartingPoint.defaultFeatures
-        for feature in AppFeature.allCases where !configuredKeys.contains(feature.availabilityKey) {
+        let saved = domainName.flatMap { defaults.persistentDomain(forName: $0) } ?? [:]
+        for feature in AppFeature.allCases {
+            guard !configuredKeys.contains(feature.availabilityKey),
+                  saved[feature.availabilityKey] == nil else { continue }
             defaults.set(selected.contains(feature), forKey: feature.availabilityKey)
         }
     }

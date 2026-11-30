@@ -7,6 +7,8 @@ import os
 enum HomeWorkstreamTests {
     static func run(_ suite: TestSuite) {
         hue(suite)
+        hueRoutineTargets(suite)
+        hueDisconnect(suite)
         routines(suite)
         MainActor.assumeIsolated { HomeRoutineLifecycleTests.run(suite) }
         automation(suite)
@@ -48,7 +50,10 @@ enum HomeWorkstreamTests {
                      "an unreadable body is not reported as a refusal")
         suite.expect(HueError.status(403).needsPairing && HueError.status(401).needsPairing
                      && !HueError.status(429).needsPairing && !HueError.status(503).needsPairing,
-                     "only 401 and 403 ask for pairing")
+                     "only 401 and 403 among these HTTP statuses ask for pairing")
+        suite.expect(HueError.missingCredentials.needsPairing && HueError.certificateChanged.needsPairing
+                     && !HueError.disconnected.needsPairing,
+                     "an existing setup with missing credentials or a changed certificate offers Pair Again")
         suite.expect(HueError.status(403).errorDescription?.contains("answered 403") == true
                      && HueError.status(503).errorDescription?.contains("503") == true,
                      "errors name the HTTP status the bridge answered")
@@ -56,6 +61,61 @@ enum HomeWorkstreamTests {
 
     private static func catching(_ body: () throws -> [HueResource]) -> HueError? {
         do { _ = try body(); return nil } catch { return error as? HueError }
+    }
+
+    private static func hueRoutineTargets(_ suite: TestSuite) {
+        let fixture = Data(#"""
+        {"errors":[],"data":[
+          {"type":"room","id":"office","id_v1":"/groups/4","metadata":{"name":"Office"}},
+          {"type":"zone","id":"upstairs","id_v1":"/groups/7","metadata":{"name":"Upstairs"}},
+          {"type":"room","id":"unused","metadata":{"name":"Unused"}},
+          {"type":"grouped_light","id":"office-group","owner":{"rid":"office","rtype":"room"},"on":{"on":true}},
+          {"type":"grouped_light","id":"unused-group","owner":{"rid":"unused","rtype":"room"}},
+          {"type":"scene","id":"a","id_v1":"/scenes/old-a","metadata":{"name":"Fireplace"},"group":{"rid":"office","rtype":"room"}},
+          {"type":"scene","id":"b","metadata":{"name":"Fireplace"},"group":{"rid":"upstairs","rtype":"zone"}},
+          {"type":"scene","id":"c","metadata":{"name":"Fireplace"},"group":{"rid":"unused","rtype":"room"}}
+        ]}
+        """#.utf8)
+        let resources = (try? HueBridge.resources(from: fixture)) ?? []
+        let snapshot = HueSnapshot(resources: resources)
+        suite.expect(snapshot.switchableRooms.map(\.id) == ["office"],
+                     "Room Off only offers rooms that resolve to a switchable grouped light")
+        let available = Set(snapshot.timedScenes.map(\.id))
+        suite.expect(available == ["a", "b"] && snapshot.fireplace(preferred: nil) == nil,
+                     "a Fireplace timer requires a v1 room or zone and an unambiguous scene")
+        let target = snapshot.fireplace(preferred: "/scenes/old-a")
+        suite.expect(target?.id == "a" && target.flatMap(snapshot.offTimerGroup(for:)) == "/groups/4"
+                     && snapshot.fireplace(preferred: "b").flatMap(snapshot.offTimerGroup(for:)) == "/groups/7",
+                     "both migrated and explicit scene selections resolve the scene's own timer group")
+        let single = HueSnapshot(resources: resources.filter { $0.id != "b" })
+        suite.expect(single.fireplace(preferred: nil)?.id == "a" && single.fireplace(preferred: "removed") == nil,
+                     "an unconfigured step uses the unique default and a stale selection never targets a different room")
+    }
+
+    private static func hueDisconnect(_ suite: TestSuite) {
+        let domain = "com.sachinmitra.bento.tests.home-hue.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: domain)!
+        let key = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            defaults.removePersistentDomain(forName: domain)
+            try? FileManager.default.removeItem(at: key)
+        }
+        defaults.set("fixture.invalid", forKey: DefaultsKey.homeHueHost)
+        defaults.set("fingerprint", forKey: DefaultsKey.homeHueFingerprint)
+        defaults.set("scene", forKey: DefaultsKey.homeFireplaceScene)
+        do {
+            try Data("fixture-key".utf8).write(to: key)
+            try HueCredentialStore.disconnect(defaults: defaults, keyURL: key)
+            suite.expect(!FileManager.default.fileExists(atPath: key.path)
+                         && defaults.string(forKey: DefaultsKey.homeHueHost) == nil
+                         && defaults.string(forKey: DefaultsKey.homeHueFingerprint) == nil
+                         && defaults.string(forKey: DefaultsKey.homeFireplaceScene) == nil,
+                         "disconnect removes the bridge credentials and its default scene")
+            suite.expect(defaults.bool(forKey: DefaultsKey.homeLightsOutImported),
+                         "deliberate disconnect opts out of reimporting a legacy pairing on launch")
+        } catch {
+            suite.expect(false, "synthetic Hue disconnect succeeds: \(error)")
+        }
     }
 
     private static func hue(_ suite: TestSuite) {
@@ -133,6 +193,19 @@ enum HomeWorkstreamTests {
         let red = HueResource.XY.sRGB(red: 1, green: 0, blue: 0)
         suite.expectClose(red?.x ?? 0, 0.7006, "Hue sRGB red converts to the expected CIE x", tol: 0.001)
         suite.expect(HueResource.XY.sRGB(red: 0, green: 0, blue: 0) == nil, "black has no hue")
+        let black = try? HueOperation.roomColor(id: roomID, red: 0, green: 0, blue: 0)?.request(pairing: pairing)
+        let pickedRed = try? HueOperation.roomColor(id: roomID, red: 1, green: 0, blue: 0)?.request(pairing: pairing)
+        let blackBody = body(of: black)
+        let redBody = body(of: pickedRed)
+        suite.expect((blackBody["on"] as? [String: Bool])?["on"] == false && blackBody["color"] == nil,
+                     "applying black from the Hue color picker switches the selected group off")
+        suite.expect((redBody["on"] as? [String: Bool])?["on"] == true && redBody["color"] != nil
+                     && HueOperation.roomColor(id: roomID, red: .infinity, green: 0, blue: 0) == nil,
+                     "other picked colors use Hue chromaticity and invalid colors are rejected")
+        suite.expect(HueResource.Dimming(brightness: 1e20).displayBrightness == 100
+                     && HueResource.Dimming(brightness: 42.5).displayBrightness == 42.5
+                     && HueResource.Dimming(brightness: .nan).displayBrightness == nil,
+                     "Hue control labels only convert bounded finite brightness to an integer")
         suite.expect((try? HueOperation.color(id: roomID, xy: .init(x: 0.9, y: 0.9)).request(pairing: pairing)) == nil,
                      "Hue color rejects malformed chromaticity")
 
@@ -327,7 +400,8 @@ enum HomeWorkstreamTests {
         suite.expect((try? HomeWebhook.request(url: "https://example.com/", method: "PATCH", body: "x",
                                                contentType: nil)) == nil,
                      "an unsupported saved method cannot silently send a POST")
-        for bad in ["", "ftp://x.example/hook", "file:///etc/hosts", "javascript:alert(1)", "homeassistant.local/hook", "https://"] {
+        for bad in ["", "ftp://x.example/hook", "file:///etc/hosts", "javascript:alert(1)", "homeassistant.local/hook",
+                    "https://", "https://fixture.invalid:65536/hook"] {
             suite.expect((try? HomeWebhook.request(url: bad, method: "POST", body: nil, contentType: nil)) == nil,
                          "webhook rejects \(bad.isEmpty ? "an empty address" : bad)")
         }
@@ -356,7 +430,12 @@ enum HomeWorkstreamTests {
         suite.expect((try? HomeLink.url(from: "home://"))?.scheme == "home"
                      && (try? HomeLink.url(from: "shortcuts://run-shortcut?name=Night"))?.scheme == "shortcuts"
                      && (try? HomeLink.url(from: "example.com")) == nil && (try? HomeLink.url(from: " ")) == nil,
-                     "links need a scheme, any scheme")
+                     "links accept app schemes and require a scheme")
+        suite.expect((try? HomeLink.url(from: "https://")) == nil
+                     && (try? HomeLink.url(from: "http:fixture.invalid")) == nil
+                     && (try? HomeLink.url(from: "https://fixture.invalid:65536/")) == nil
+                     && (try? HomeLink.url(from: "https://fixture.invalid:8123/"))?.port == 8123,
+                     "web links require a host and a valid port before Open URL can run")
         suite.expect(HomeWait.seconds(0) == 1 && HomeWait.seconds(90) == 90 && HomeWait.seconds(99_999) == 3_600,
                      "waits are clamped to one second through an hour")
 
@@ -429,6 +508,19 @@ enum HomeWorkstreamTests {
         let preset = DisplayPreset(name: "Focus", brightness: 0.42, mode: high)
         let packed = try? JSONEncoder().encode(["display": [preset, preset]])
         suite.expect(DisplayPreset.decode(packed)["display"] == [preset], "a display's presets round-trip with mode and brightness")
+        let brightnessOnly = DisplayPreset(name: "Night", brightness: 0.2, mode: nil)
+        let encoded = try! JSONEncoder().encode(["display": [preset], "second": [brightnessOnly]])
+        var saved = try! JSONSerialization.jsonObject(with: encoded) as! [String: Any]
+        let goodRecords = saved["display"] as! [[String: Any]]
+        var incomplete = goodRecords[0]
+        incomplete["brightness"] = "unreadable"
+        saved["display"] = Array(repeating: incomplete, count: 20) + goodRecords
+        saved["disconnected"] = "unreadable"
+        let mixed = try! JSONSerialization.data(withJSONObject: saved)
+        let recovered = DisplayPreset.decode(mixed)
+        suite.expect(recovered["display"] == [preset] && recovered["second"] == [brightnessOnly]
+                        && recovered["disconnected"]?.isEmpty == true,
+                     "Malformed presets and display groups leave valid saved presets available for editing")
     }
 
     private static func radial(_ suite: TestSuite) {

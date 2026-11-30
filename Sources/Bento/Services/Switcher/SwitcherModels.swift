@@ -195,7 +195,7 @@ struct SwitcherItem: Identifiable, Equatable {
                      pid: pid,
                      windowOwnerPID: windowOwnerPID,
                      windowID: windowID,
-                     isOnScreen: minimized ? false : true,
+                     isOnScreen: !minimized && !isAppHidden && !isOnHiddenSpace && (isOnScreen || isMinimized),
                      isAppHidden: isAppHidden,
                      isMinimized: minimized,
                      isFullscreen: isFullscreen,

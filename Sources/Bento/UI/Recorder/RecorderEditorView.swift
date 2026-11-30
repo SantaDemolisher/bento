@@ -715,7 +715,7 @@ private struct Filmstrip: View {
                         .frame(width: 3, height: height)
                         .contentShape(Rectangle().inset(by: -4))
                         .offset(x: max(0, seam - 1.5))
-                        .onTapGesture { model.restoreCut(at: cut.start) }
+                        .onTapGesture { model.restoreCut(cut) }
                 }
 
                 if let selection = model.cutSelection {

@@ -1359,6 +1359,10 @@ enum UpdateFeatureTests {
                 && AppUpdatesSupport.isNewer("1.0rc1", than: "1.0beta12")
                 && AppUpdatesSupport.compare("1.0Beta02", "1.0beta2") == .orderedSame,
                "the letters still decide first, and neither case nor leading zeros make two spellings differ")
+        suite.expect(AppUpdatesSupport.isNewer("1.2.3", than: "1.2.3-rc.1")
+                     && !AppUpdatesSupport.isNewer("1.2.3-rc.1", than: "1.2.3")
+                     && AppUpdatesSupport.isNewer("1.2.4-beta1", than: "1.2.3"),
+                     "a release beats its own detached release candidate, and the numeric release still decides first")
         suite.expect(AppUpdatesSupport.versionCore("3.5.262,260717dcrpwg7m0") == "3.5.262"
                 && AppUpdatesSupport.versionCore("0.0.402") == "0.0.402",
                "the revision after a comma is not part of the version")
@@ -1375,7 +1379,10 @@ enum UpdateFeatureTests {
                 && !AppUpdatesSupport.isNewer("1.130.0", than: "1.130.0"),
                "an update is only newer when the number really grew")
         suite.expect(AppUpdatesSupport.isUncomparable("latest") && AppUpdatesSupport.isUncomparable("")
-                && !AppUpdatesSupport.isUncomparable("1.0"),
+                && AppUpdatesSupport.isUncomparable("LATEST ,123")
+                && !AppUpdatesSupport.isUncomparable("1.0")
+                && !AppUpdatesSupport.isNewer("2.0", than: "latest")
+                && !AppUpdatesSupport.isNewer("rolling", than: "1.0"),
                "a package without a version number cannot be judged")
 
         func caskUpdate(_ token: String, installed: String, current: String,
@@ -2085,11 +2092,15 @@ enum UpdateFeatureTests {
         let simulator = host.appendingPathComponent("Contents/Developer/Applications/Simulator.app",
                                                     isDirectory: true)
         let plain = bundleFixture.appendingPathComponent("Plain.app", isDirectory: true)
-        for folder in [tool, simulator, plain, host.appendingPathComponent("Contents/Library/LoginItems/Helper.app")] {
+        let uppercase = bundleFixture.appendingPathComponent("Uppercase.APP", isDirectory: true)
+        let nested = uppercase.appendingPathComponent("Contents/Library/LoginItems/Hidden.app")
+        for folder in [tool, simulator, plain, nested, host.appendingPathComponent("Contents/Library/LoginItems/Helper.app")] {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
         FileManager.default.createFile(
-            atPath: host.appendingPathComponent("Contents/Applications/ReadMe.txt").path, contents: Data())
+            atPath: host.appendingPathComponent("Contents/Applications/ReadMe.app").path, contents: Data())
+        FileManager.default.createFile(
+            atPath: bundleFixture.appendingPathComponent("ReadMe.app").path, contents: Data())
         suite.expect(InstalledApps.bundledApplications(in: host).map(\.standardizedFileURL.path)
                 == [tool.standardizedFileURL.path, simulator.standardizedFileURL.path]
                 && InstalledApps.bundledApplications(in: plain).isEmpty,
@@ -2101,11 +2112,27 @@ enum UpdateFeatureTests {
                                                     roots: [bundleFixture])
                 .map { $0.url.resolvingSymlinksInPath().standardizedFileURL.path })
         }
-        let wholeApps = Set([host, plain].map { $0.resolvingSymlinksInPath().standardizedFileURL.path })
+        let wholeApps = Set([host, plain, uppercase].map { $0.resolvingSymlinksInPath().standardizedFileURL.path })
         let shippedTools = Set([tool, simulator].map { $0.resolvingSymlinksInPath().standardizedFileURL.path })
         suite.expect(scannedPaths(includeBundled: true) == wholeApps.union(shippedTools)
                 && scannedPaths(includeBundled: false) == wholeApps,
-               "the app scan lists the tools an app ships only when asked and never its helpers")
+               "inventory discovers uppercase bundles, skips plain files, and shows shipped tools only on request")
+        let linkedRoot = bundleFixture.deletingLastPathComponent()
+            .appendingPathComponent("bento-bundled-apps-link-\(UUID().uuidString)")
+        try? FileManager.default.createSymbolicLink(at: linkedRoot, withDestinationURL: bundleFixture)
+        let linkedPaths = InstalledApps.applicationBundleURLs(in: linkedRoot)
+            .map { $0.resolvingSymlinksInPath().standardizedFileURL.path }
+        suite.expect(Set(linkedPaths) == wholeApps,
+               "App Updates shares the bundle walker and scans a symlinked Applications folder")
+        let linkedRecord = HomebrewCaskRecord(
+            token: "uppercase", displayName: "Uppercase", installedVersion: "1",
+            appFileNames: ["Uppercase.APP"], appPaths: [linkedRoot.appendingPathComponent("Uppercase.APP").path])
+        let linkedApp = AppUpdatesSupport.InstalledApp(
+            name: "Uppercase", bundleID: "com.example.uppercase",
+            path: uppercase.resolvingSymlinksInPath().path, version: "1", isFromAppStore: false)
+        suite.expect(AppUpdatesSupport.packageBundle(for: linkedRecord, apps: [linkedApp]) == linkedApp,
+               "a cask's symlinked installation path matches the resolved app in the inventory")
+        try? FileManager.default.removeItem(at: linkedRoot)
         try? FileManager.default.removeItem(at: bundleFixture)
 
         let noon = Date(timeIntervalSince1970: 1_800_000_000)
@@ -2157,8 +2184,25 @@ enum UpdateFeatureTests {
                 && parsedRecords[0].displayName == "Editor"
                 && parsedRecords[0].installedVersion == "1.129.0",
                "an installed package is traced to the final app name after a rename")
-        suite.expect(parsedRecords.first { $0.token == "tapped-tool" }?.displayName == "Tapped Tool",
-               "parseInstalledCaskRecords keeps the short token brew outdated reports for a cask from a tap")
+        let tappedRecord = parsedRecords.first { $0.token == "tapped-tool" }
+        suite.expect(tappedRecord?.qualifiedToken == "example/tap/tapped-tool",
+               "installed cask records keep the short outdated token and the qualified command target")
+        let tappedApp = AppUpdatesSupport.InstalledApp(
+            name: "Tapped Tool", bundleID: "com.example.tapped-tool", path: "/Applications/Tapped Tool.app",
+            version: "1.0.0", isFromAppStore: false)
+        let tappedOutdated = [caskUpdate("tapped-tool", installed: "1.0.0", current: "2.0.0")]
+        let tappedRows = AppUpdatesSupport.packageUpdates(
+            outdated: tappedOutdated, installed: parsedRecords, apps: [tappedApp])
+        let tappedSelection = Set(tappedRows.map(\.id))
+        suite.expect(tappedSelection == ["packageManager:tapped-tool"]
+                     && AppUpdatesSupport.tokens(in: tappedRows, selection: tappedSelection) == ["example/tap/tapped-tool"],
+               "a selected tapped cask uses its qualified command target while retaining its row identity")
+        let otherTap = HomebrewCaskRecord(token: "tapped-tool", qualifiedToken: "other/tap/tapped-tool",
+                                          displayName: "Other Tool", installedVersion: "1.0.0",
+                                          appFileNames: ["Other Tool.app"])
+        suite.expect(AppUpdatesSupport.packageUpdates(outdated: tappedOutdated, installed: parsedRecords + [otherTap],
+                                                      apps: [tappedApp]).isEmpty,
+               "App Updates never attaches an ambiguous short outdated token to an app")
         suite.expect((try? HomebrewParser.parseInstalledCaskRecords("garbage")) == nil,
                "unreadable package output is distinct from an empty inventory")
         let managedPackage = try? HomebrewOwnershipSupport.packageManagingApplication(

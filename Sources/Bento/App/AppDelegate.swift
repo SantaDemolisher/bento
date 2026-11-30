@@ -1172,8 +1172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         guard !popover.isShown, !popoverIsClosing else { return }
         guard let button = button ?? statusController.button else { return }
-        // Putting back a panel that macOS closed isn't someone opening it.
-        if savedAnchor == nil { BentoSurfacePresenter.closeActiveDropdown() }
+        BentoSurfacePresenter.willOpenAppPanel(savedAnchor == nil ? .requested : .recovery)
 
         // The panel measures itself against this while the popover lays out, so
         // it has to be known before the content is asked for its size.

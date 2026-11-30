@@ -388,7 +388,9 @@ final class WindowLayoutService: ObservableObject {
                                                                    current: currentRect,
                                                                    visibleFrame: visibleFrame,
                                                                    previousAction: previousAction,
-                                                                   sideRepeatCyclesThirds: cyclesSides)
+                                                                   sideRepeatCyclesThirds: cyclesSides,
+                                                                   windowGap: WindowLayoutGaps.windowGap,
+                                                                   screenGap: WindowLayoutGaps.screenGap)
         let placement = placement(for: effectiveAction,
                                   current: target.frame,
                                   visibleFrame: visibleFrame)
@@ -2746,10 +2748,8 @@ final class WindowLayoutService: ObservableObject {
 
     private func bestScreen(for frame: WindowLayoutFrame,
                             screens: [NSScreen] = NSScreen.screens) -> NSScreen? {
-        let appKitFrame = appKitFrame(fromAX: frame)
-        return screens.max { lhs, rhs in
-            lhs.frame.intersection(appKitFrame).area < rhs.frame.intersection(appKitFrame).area
-        } ?? NSScreen.main ?? screens.first
+        WindowLayoutGeometry.bestDisplayIndex(for: appKitFrame(fromAX: frame), frames: screens.map(\.frame))
+            .map { screens[$0] }
     }
 
     private func adjacentScreen(to current: NSScreen,
@@ -3313,12 +3313,5 @@ private final class WindowEdgeSnapPreviewView: NSView {
         layer.backgroundColor = accent.withAlphaComponent(0.16).cgColor
         layer.borderColor = accent.withAlphaComponent(0.88).cgColor
         layer.borderWidth = 2
-    }
-}
-
-private extension NSRect {
-    var area: CGFloat {
-        guard !isNull, !isEmpty else { return 0 }
-        return width * height
     }
 }

@@ -1476,9 +1476,10 @@ final class NotchService: ObservableObject {
             QuickLauncherService.shared.prepareForPresentation()
         }
         (NSApp.delegate as? AppDelegate)?.closePopover(preservingNotch: true)
-        // Hovering can open the island too, but doesn't mean anyone is done
-        // with a dropdown.
-        if appPanel, takeFocus { BentoSurfacePresenter.closeActiveDropdown() }
+        // Explore can cover the App Panel while retaining it as the back destination.
+        if appPanel, !sections {
+            BentoSurfacePresenter.willOpenAppPanel(takeFocus ? .requested : .hover)
+        }
         if !expanded, modules.contains(.clipboard) { ClipboardHistoryService.shared.rememberPasteTarget() }
         panel.acceptsKeyFocus = true
         hoverState.open()

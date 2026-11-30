@@ -7,8 +7,7 @@ import CoreGraphics
 import Foundation
 
 /// Suppresses accidental duplicate physical key presses inside a short window.
-/// Auto-repeat from a held key is left untouched so normal key-repeat behavior
-/// keeps working.
+/// Auto-repeat and release follow the press, so accepted keys repeat normally.
 final class KeyboardDebounceService: ObservableObject {
     static let shared = KeyboardDebounceService()
 
@@ -237,6 +236,7 @@ final class KeyboardDebounceService: ObservableObject {
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            eventLock.withLock { state.reset() }
             // stop() switches the tap off itself, and that can still be
             // reported here like a disable by the system. A stop under way
             // has nothing to recover: syncing would start the tap again under

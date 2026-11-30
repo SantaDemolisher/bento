@@ -13,10 +13,13 @@ enum PastePlainTests {
         var reads = 0
         var dataReads = 0
         var changeCount = 0
+        var afterStringRead: (() -> Void)?
         var types: [PasteboardType]? { Array(contents.keys) }
         func string(forType type: PasteboardType) -> String? {
             reads += 1
-            return contents[type].flatMap { String(data: $0, encoding: .utf8) }
+            let value = contents[type].flatMap { String(data: $0, encoding: .utf8) }
+            afterStringRead?()
+            return value
         }
         func data(forType type: PasteboardType) -> Data? {
             reads += 1
@@ -39,6 +42,12 @@ enum PastePlainTests {
         func requestAccessibility() {}
     }
     enum NSSound { static func beep() {} }
+    enum NSWorkspace {
+        static let shared = Workspace()
+        final class Workspace { var frontmostApplication: Application? = Application(processIdentifier: 42) }
+        struct Application { let processIdentifier: pid_t }
+    }
+    static func AXIsProcessTrusted() -> Bool { true }
     final class Hotkey {
         var registered = true
         func unregister() { registered = false }
@@ -48,14 +57,19 @@ enum PastePlainTests {
         var pastedText: String?
         var originalPastes = 0
         var registeredDuringPost: Bool?
+        var expectedChangeCount: Int?
         weak var host: Service?
-        func paste(_ text: String, willPostShortcut: (() -> Void)?,
-                   didPostShortcut: (() -> Void)?) -> Bool {
+        func paste(_ text: String, expectedChangeCount: Int?, canPostShortcut: (() -> Bool)?,
+                   willPostShortcut: (() -> Void)?, didPostShortcut: (() -> Void)?,
+                   didFail: (() -> Void)?) -> Bool {
+            self.expectedChangeCount = expectedChangeCount
             pastedText = text
             return post(willPostShortcut, didPostShortcut)
         }
-        func pasteCurrentContents(willPostShortcut: (() -> Void)?,
-                                  didPostShortcut: (() -> Void)?) -> Bool {
+        func pasteCurrentContents(expectedChangeCount: Int?, canPostShortcut: (() -> Bool)?,
+                                  willPostShortcut: (() -> Void)?, didPostShortcut: (() -> Void)?,
+                                  didFail: (() -> Void)?) -> Bool {
+            self.expectedChangeCount = expectedChangeCount
             originalPastes += 1
             return post(willPostShortcut, didPostShortcut)
         }
@@ -68,14 +82,17 @@ enum PastePlainTests {
     }
     class Fixture {
         var promptedForAccessibility = false
+        var isReadingPasteboard = false
         let hotkey = Hotkey()
         var hasNativeMatchStyle = false
         var nativeAttempts = 0
-        func AXIsProcessTrusted() -> Bool { true }
         func syncWithPreferences() { hotkey.registered = true }
-        func pressNativeMatchStyleItem() -> Bool {
+        var duringLookup: (() -> Void)?
+        var pressed = false
+        func nativeMatchStyleAction() -> (() -> Bool)? {
             nativeAttempts += 1
-            return hasNativeMatchStyle
+            duringLookup?()
+            return hasNativeMatchStyle ? { self.pressed = true; return true } : nil
         }
     }
 
@@ -88,6 +105,7 @@ enum PastePlainTests {
         static var pending: (() -> Void)?
         static func postPasteWhenModifiersReleased(attempt: Int,
                                                   expectedChangeCount: Int,
+                                                  canPost: (() -> Bool)?,
                                                   willPost: (() -> Void)?,
                                                   didPost: (() -> Void)?,
                                                   didFail: (() -> Void)?,
@@ -103,6 +121,8 @@ enum PastePlainTests {
             board.contents = contents
             board.reads = 0
             board.dataReads = 0
+            board.afterStringRead = nil
+            NSWorkspace.shared.frontmostApplication = .init(processIdentifier: 42)
             transient.pastedText = nil
             transient.originalPastes = 0
             transient.registeredDuringPost = nil
@@ -187,15 +207,36 @@ enum PastePlainTests {
         let native = service([.string: Data("hello".utf8)])
         native.hasNativeMatchStyle = true
         native.performPastePlain()
-        suite.expect(native.nativeAttempts == 1 && transient.originalPastes == 0
+        suite.expect(native.nativeAttempts == 1 && native.pressed && transient.originalPastes == 0
                      && transient.pastedText == nil && native.hotkey.registered,
                      "text still prefers the destination's native matching-style command")
+
+        let staleMenu = service([.string: Data("selected".utf8)])
+        staleMenu.hasNativeMatchStyle = true
+        staleMenu.duringLookup = { board.changeCount += 1 }
+        staleMenu.performPastePlain()
+        suite.expect(!staleMenu.pressed && transient.pastedText == nil && transient.originalPastes == 0,
+                     "copying during native menu lookup cancels without delivering either paste")
+
+        let changing = service([.string: Data("before another copy".utf8)])
+        board.afterStringRead = { board.changeCount += 1 }
+        changing.performPastePlain()
+        suite.expect(changing.nativeAttempts == 0 && transient.pastedText == nil && transient.originalPastes == 0,
+                     "a clipboard replacement during conversion cancels the paste")
+
+        let switched = service([.string: Data("for the original app".utf8)])
+        board.afterStringRead = { NSWorkspace.shared.frontmostApplication = .init(processIdentifier: 51) }
+        switched.performPastePlain()
+        suite.expect(switched.nativeAttempts == 0 && transient.pastedText == nil && transient.originalPastes == 0,
+                     "a destination change during conversion prevents all paste routes")
 
         let custom = service([.png: Data([0, 1])])
         GlobalShortcut.standardPaste = false
         custom.performPastePlain()
         suite.expect(transient.originalPastes == 1 && transient.registeredDuringPost == true,
                      "a custom plain-text shortcut forwards media without releasing an unrelated hotkey")
+        suite.expect(transient.expectedChangeCount == board.changeCount,
+                     "media forwarding carries the count of the content classified by Paste Plain")
 
         let forwarding = OriginalPasteHost()
         var events: [String] = []

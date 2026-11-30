@@ -19,6 +19,7 @@ final class WindowMaximizer: ObservableObject {
     private var pendingClick: ClickTarget?
     private var originalFrames: [CGWindowID: AXFrame] = [:]
     private var maximizedFrames: [CGWindowID: AXFrame] = [:]
+    private var pendingFrames: [CGWindowID: AXFrame] = [:]
     private var frameAnimations: [CGWindowID: Timer] = [:]
     private var assistiveModeSuspensions: [CGWindowID: EnhancedUserInterfaceSuspension] = [:]
 
@@ -57,6 +58,7 @@ final class WindowMaximizer: ObservableObject {
         assistiveModeSuspensions.removeAll()
         originalFrames.removeAll()
         maximizedFrames.removeAll()
+        pendingFrames.removeAll()
         isRunning = false
     }
 
@@ -176,12 +178,17 @@ final class WindowMaximizer: ObservableObject {
         else { return false }
 
         let maximized = axFrame(fromAppKit: screen.windowLayoutVisibleFrame)
+        let savedOriginal = originalFrames[target.windowID]
+        let savedMaximized = maximizedFrames[target.windowID]
+        let pending = pendingFrames[target.windowID]
         // Revealing the strip may change its measured width before the second
         // click. Restore from the frame actually applied, not only today's size.
-        let previousMaximized = maximizedFrames[target.windowID] ?? maximized
-        if (current.isClose(to: previousMaximized, tolerance: frameTolerance)
-            || current.isClose(to: maximized, tolerance: frameTolerance)),
-           let original = originalFrames[target.windowID],
+        // While animating, the destination determines which way to toggle.
+        let previousMaximized = savedMaximized ?? maximized
+        let shouldRestore = pending.map { $0 == previousMaximized }
+            ?? (current.isClose(to: previousMaximized, tolerance: frameTolerance)
+                || current.isClose(to: maximized, tolerance: frameTolerance))
+        if shouldRestore, let original = savedOriginal,
            original.size.width > 80,
            original.size.height > 80 {
             return changeFrame(to: original, of: target) { [weak self] success in
@@ -191,7 +198,8 @@ final class WindowMaximizer: ObservableObject {
                 }
             }
         } else {
-            originalFrames[target.windowID] = current
+            originalFrames[target.windowID] = pending != nil && pending == savedOriginal
+                ? savedOriginal : current
             maximizedFrames[target.windowID] = maximized
             if changeFrame(to: maximized, of: target, completion: { [weak self] success in
                 if !success {
@@ -201,8 +209,8 @@ final class WindowMaximizer: ObservableObject {
             }) {
                 return true
             }
-            originalFrames.removeValue(forKey: target.windowID)
-            maximizedFrames.removeValue(forKey: target.windowID)
+            originalFrames[target.windowID] = savedOriginal
+            maximizedFrames[target.windowID] = savedMaximized
             return false
         }
     }
@@ -213,26 +221,24 @@ final class WindowMaximizer: ObservableObject {
     private func changeFrame(to frame: AXFrame,
                              of target: ClickTarget,
                              completion: @escaping (Bool) -> Void) -> Bool {
+        guard let start = self.frame(of: target.window), canSetFrame(on: target.window) else { return false }
+        frameAnimations.removeValue(forKey: target.windowID)?.invalidate()
         assistiveModeSuspensions.removeValue(forKey: target.windowID)?.resume()
         assistiveModeSuspensions[target.windowID] = EnhancedUserInterfaceSuspension.suspend(forAppOf: target.window)
-        let started = animateFrame(frame, on: target.window, windowID: target.windowID) { [weak self] success in
+        pendingFrames[target.windowID] = frame
+        animateFrame(frame, from: start, on: target.window, windowID: target.windowID) { [weak self] success in
+            self?.pendingFrames.removeValue(forKey: target.windowID)
             self?.assistiveModeSuspensions.removeValue(forKey: target.windowID)?.resume()
             completion(success)
         }
-        if !started {
-            assistiveModeSuspensions.removeValue(forKey: target.windowID)?.resume()
-        }
-        return started
+        return true
     }
 
     private func animateFrame(_ targetFrame: AXFrame,
+                              from start: AXFrame,
                               on window: AXUIElement,
                               windowID: CGWindowID,
-                              completion: @escaping (Bool) -> Void) -> Bool {
-        guard let start = frame(of: window),
-              canSetFrame(on: window) else { return false }
-        frameAnimations[windowID]?.invalidate()
-
+                              completion: @escaping (Bool) -> Void) {
         let startedAt = Date()
         let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
             guard let self else {
@@ -255,7 +261,6 @@ final class WindowMaximizer: ObservableObject {
         timer.tolerance = 0.004
         frameAnimations[windowID] = timer
         RunLoop.main.add(timer, forMode: .common)
-        return true
     }
 
     private func canSetFrame(on window: AXUIElement) -> Bool {
@@ -494,10 +499,9 @@ final class WindowMaximizer: ObservableObject {
     }
 
     private func bestScreen(for frame: AXFrame) -> NSScreen? {
-        let appKitFrame = appKitFrame(fromAX: frame)
-        return NSScreen.screens.max { lhs, rhs in
-            lhs.frame.intersection(appKitFrame).area < rhs.frame.intersection(appKitFrame).area
-        } ?? NSScreen.main ?? NSScreen.screens.first
+        let screens = NSScreen.screens
+        return WindowLayoutGeometry.bestDisplayIndex(for: appKitFrame(fromAX: frame), frames: screens.map(\.frame))
+            .map { screens[$0] }
     }
 
     private func axFrame(fromAppKit rect: NSRect) -> AXFrame {
@@ -569,12 +573,5 @@ private struct AXFrame: Equatable {
                                 y: origin.y + (other.origin.y - origin.y) * progress),
                 size: CGSize(width: size.width + (other.size.width - size.width) * progress,
                              height: size.height + (other.size.height - size.height) * progress))
-    }
-}
-
-private extension NSRect {
-    var area: CGFloat {
-        guard !isNull, !isEmpty else { return 0 }
-        return width * height
     }
 }

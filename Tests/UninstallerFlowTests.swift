@@ -150,9 +150,9 @@ enum UninstallerFlowTests {
             requests += 1
             return Permission.status == .granted
         }
-        static func run(_ source: String) -> (ok: Bool, output: String) {
+        static func runList(_ source: String) -> [String]? {
             reads += 1
-            return (true, "/Applications/Fixture.app\n")
+            return ["/Applications/Fixture.app"]
         }
     }
     enum Finder {

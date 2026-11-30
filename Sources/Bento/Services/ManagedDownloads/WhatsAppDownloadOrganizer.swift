@@ -163,20 +163,20 @@ final class WhatsAppDownloadOrganizer: ObservableObject {
         operationToken = token
         phase = .undoing
         queue.async { [weak self] in
-            let failed = Self.performUndo(transaction)
+            let undone = Self.performUndo(transaction)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.operationToken == token else { return }
-                if failed == 0 {
+                if undone {
                     Self.saveRecords(Self.recordsAfterUndo(
                         transaction, current: Self.loadRecords()))
                     Self.saveUndoTransactions(
                         transactions.filter { $0.id != transaction.id })
                     self.phase = .done(moved: 0, duplicates: 0, failed: 0)
+                    self.schedule(after: 2)
                 } else {
                     self.phase = .failed
                 }
                 WhatsAppDownloadManager.shared.scan()
-                self.schedule(after: 2)
             }
         }
     }
@@ -366,7 +366,7 @@ final class WhatsAppDownloadOrganizer: ObservableObject {
                     continue
                 }
                 let digest = try sha256(of: source.url)
-                let validDuplicateIndex = try firstValidRecordIndex(
+                let validDuplicateIndex = firstValidRecordIndex(
                     digest: digest, records: &records)
                 guard sourceStillMatches(source) else {
                     failed += 1
@@ -474,8 +474,7 @@ final class WhatsAppDownloadOrganizer: ObservableObject {
         }
     }
 
-    private static func firstValidRecordIndex(digest: String,
-                                              records: inout [Record]) throws -> Int? {
+    private static func firstValidRecordIndex(digest: String, records: inout [Record]) -> Int? {
         var index = 0
         while index < records.count {
             guard records[index].digest == digest else {
@@ -483,7 +482,9 @@ final class WhatsAppDownloadOrganizer: ObservableObject {
                 continue
             }
             let url = URL(fileURLWithPath: records[index].destinationPath)
-            guard FileManager.default.fileExists(atPath: url.path),
+            // A path can have been reused for a link, directory or special file.
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  attributes[.type] as? FileAttributeType == .typeRegular,
                   (try? sha256(of: url)) == digest else {
                 records.remove(at: index)
                 continue
@@ -496,7 +497,7 @@ final class WhatsAppDownloadOrganizer: ObservableObject {
     private static func uniqueDestination(in folder: URL, preferredName: String) -> URL {
         let fm = FileManager.default
         let preferred = folder.appendingPathComponent(preferredName)
-        guard fm.fileExists(atPath: preferred.path) else { return preferred }
+        guard (try? fm.attributesOfItem(atPath: preferred.path)) != nil else { return preferred }
         let source = URL(fileURLWithPath: preferredName)
         let ext = source.pathExtension
         let stem = source.deletingPathExtension().lastPathComponent
@@ -504,7 +505,7 @@ final class WhatsAppDownloadOrganizer: ObservableObject {
         while true {
             let name = ext.isEmpty ? "\(stem) \(counter)" : "\(stem) \(counter).\(ext)"
             let candidate = folder.appendingPathComponent(name)
-            if !fm.fileExists(atPath: candidate.path) { return candidate }
+            if (try? fm.attributesOfItem(atPath: candidate.path)) == nil { return candidate }
             counter += 1
         }
     }
@@ -671,27 +672,56 @@ final class WhatsAppDownloadOrganizer: ObservableObject {
         return result.values.sorted { $0.organizedAt < $1.organizedAt }
     }
 
-    private static func performUndo(_ transaction: UndoTransaction) -> Int {
-        let fm = FileManager.default
-        var failed = 0
-        for action in transaction.actions {
-            let current = URL(fileURLWithPath: action.currentPath)
-            guard fm.fileExists(atPath: current.path) else {
-                failed += 1
+    private static func pendingUndoActions(_ transaction: UndoTransaction, fm: FileManager) -> [UndoTransaction.Action]? {
+        var occupied: [String: Bool] = [:]
+        var pending: [UndoTransaction.Action] = []
+        func exists(_ path: String) -> Bool {
+            occupied[path] ?? ((try? fm.attributesOfItem(atPath: path)) != nil)
+        }
+        for (index, action) in transaction.actions.enumerated() {
+            if !exists(action.currentPath) {
+                // An older Undo may already have moved this file before a later
+                // collision. Only a recorded payload at its restore path proves it.
+                guard occupied[action.currentPath] == nil else { return nil }
+                if action.kind == .trash { continue }
+                var sourcePath = action.currentPath
+                if index > 0 {
+                    // A cross-volume move records trash(destination), then
+                    // restore(trashed original). Its digest belongs to destination.
+                    let previous = transaction.actions[index - 1]
+                    if previous.kind == .trash, occupied[previous.currentPath] == nil, !exists(previous.currentPath) {
+                        sourcePath = previous.currentPath
+                    }
+                }
+                guard let path = action.restorePath, occupied[path] == nil,
+                      let attributes = try? fm.attributesOfItem(atPath: path),
+                      attributes[.type] as? FileAttributeType == .typeRegular,
+                      let digest = try? sha256(of: URL(fileURLWithPath: path)),
+                      transaction.recordsAfter.contains(where: { $0.destinationPath == sourcePath && $0.digest == digest })
+                        || transaction.recordsBefore.contains(where: { $0.destinationPath == path && $0.digest == digest })
+                else { return nil }
                 continue
             }
+            if action.kind == .move {
+                guard let restorePath = action.restorePath, !exists(restorePath) else { return nil }
+                occupied[restorePath] = true
+            }
+            occupied[action.currentPath] = false
+            pending.append(action)
+        }
+        return pending
+    }
+
+    private static func performUndo(_ transaction: UndoTransaction) -> Bool {
+        let fm = FileManager.default
+        guard let actions = pendingUndoActions(transaction, fm: fm) else { return false }
+        for action in actions {
+            let current = URL(fileURLWithPath: action.currentPath)
             do {
                 switch action.kind {
                 case .move:
-                    guard let restorePath = action.restorePath else {
-                        failed += 1
-                        continue
-                    }
+                    guard let restorePath = action.restorePath else { return false }
                     let restore = URL(fileURLWithPath: restorePath)
-                    guard !fm.fileExists(atPath: restore.path) else {
-                        failed += 1
-                        continue
-                    }
                     try fm.createDirectory(at: restore.deletingLastPathComponent(),
                                            withIntermediateDirectories: true)
                     try fm.moveItem(at: current, to: restore)
@@ -699,9 +729,9 @@ final class WhatsAppDownloadOrganizer: ObservableObject {
                     _ = try trash(current)
                 }
             } catch {
-                failed += 1
+                return false
             }
         }
-        return failed
+        return true
     }
 }

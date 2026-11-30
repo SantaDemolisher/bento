@@ -1297,7 +1297,8 @@ enum SwitcherModelFeatureTests {
         let minimizedHiddenSpaceWindow = hiddenSpaceWindow.withMinimized(true)
         suite.expect(hiddenSpaceWindow.isOnHiddenSpace
                && minimizedHiddenSpaceWindow.windowOwnerPID == 202
-               && minimizedHiddenSpaceWindow.isOnHiddenSpace,
+               && minimizedHiddenSpaceWindow.isOnHiddenSpace
+               && !minimizedHiddenSpaceWindow.withMinimized(false).isOnScreen,
                "App Switcher preserves window ownership and other-desktop state across updates")
 
         // MARK: Hidden app windows (issue #656)
@@ -1310,6 +1311,7 @@ enum SwitcherModelFeatureTests {
                                                   frame: CGRect(x: 20, y: 20, width: 900, height: 600))
         suite.expect(hiddenAppWindow.isAppHidden
                && hiddenAppWindow.withMinimized(true).isAppHidden
+               && !hiddenAppWindow.withMinimized(true).withMinimized(false).isOnScreen
                && SwitcherItem.appOnly(appName: "Primary", pid: 101,
                                        isAppHidden: true).isAppHidden,
                "App Switcher carries a hidden app's state through every entry shape")
@@ -1582,6 +1584,12 @@ enum SwitcherModelFeatureTests {
                                                         frontmostPID: 101,
                                                         reversed: false) == 2,
                "App Switcher skips the windows the app in front left minimized or on another Space")
+        suite.expect(SwitcherSupport.initialSelectionPosition(pids: [202, 303, 101, 101],
+                                                              hasForegroundEntry: false,
+                                                              frontmostPID: 101, reversed: true) == 1
+               && SwitcherSupport.initialSelectionPosition(pids: [101, 101], hasForegroundEntry: false,
+                                                           frontmostPID: 101, reversed: true) == 1,
+               "reverse opening skips the front app's inactive entries when another app is available")
         suite.expect(SwitcherSupport.initialSelectionPosition(pids: [101, 101],
                                                         hasForegroundEntry: false,
                                                         frontmostPID: 101,
@@ -5276,6 +5284,24 @@ enum SwitcherModelFeatureTests {
         expectEqual(QuickToolsSupport.joinedBarcodePayloads([]), "",
                     "no QR codes joins to an empty string")
 
+        let closeRows: [QuickToolsSupport.RecognizedLine] = [
+            .init(text: "upper right", x: 0.8, y: 0.815),
+            .init(text: "upper left", x: 0.5, y: 0.808),
+            .init(text: "lower left", x: 0.2, y: 0.801),
+        ]
+        let expectedRows = "upper left\nupper right\nlower left"
+        for first in closeRows.indices {
+            for second in closeRows.indices where second != first {
+                let third = closeRows.indices.first { $0 != first && $0 != second }!
+                let input = [closeRows[first], closeRows[second], closeRows[third]]
+                expectEqual(QuickToolsSupport.joinedRecognizedText(input, removingLineBreaks: false),
+                            expectedRows, "OCR row order is independent of detection order")
+                expectEqual(QuickToolsSupport.joinedBarcodePayloads(input.map {
+                    .init(payload: $0.text, x: $0.x, y: $0.y)
+                }), expectedRows, "QR row order is independent of detection order")
+            }
+        }
+
         // Open link is limited to http and https so a scanned code can never
         // launch another scheme.
         suite.expect(QuickToolsSupport.openableURL(from: "https://example.com/menu")?.absoluteString
@@ -5536,6 +5562,11 @@ enum SwitcherModelFeatureTests {
                                                      delta: -1,
                                                      wrapping: false) == 0,
                "held key stops at the first app when navigating backward")
+        suite.expect(SwitcherSupport.nextAppSelectionIndex(items: groupedSwitcherItems, selectedIndex: 1,
+                                                           delta: -1, wrapping: false) == 1
+               && SwitcherSupport.nextAppSelectionIndex(items: Array(groupedSwitcherItems.prefix(2)),
+                                                        selectedIndex: 1, delta: 1) == 1,
+               "app stepping preserves the precise window when no different app can be selected")
         suite.expect(SwitcherSupport.nextAppSelectionIndex(items: groupedSwitcherItems,
                                                      selectedIndex: 0,
                                                      delta: 1,
@@ -5991,6 +6022,20 @@ enum SwitcherModelFeatureTests {
                && !restoredDockPreviewWindow.isMinimized
                && restoredDockPreviewWindow.isOnScreen,
                "Dock Preview restore clears the minimized state without changing identity")
+        let minimize = DockPreviewMinimizeConfirmation(current: false)
+        let restore = DockPreviewMinimizeConfirmation(current: false, pending: minimize)
+        let minimizeAgain = DockPreviewMinimizeConfirmation(current: false, pending: restore)
+        suite.expect(minimize.minimized && !restore.minimized && minimizeAgain.minimized && minimizeAgain != minimize,
+               "rapid Dock Preview taps reverse the pending intent and give each confirmation its own identity")
+        suite.expect(restore.outcome(observed: nil, attempt: 0) == .retry
+               && restore.outcome(observed: nil, attempt: 3) == .finished(nil)
+               && restore.outcome(observed: false, attempt: 0) == .finished(false)
+               && restore.outcome(observed: true, attempt: 3) == .finished(true),
+               "Dock Preview distinguishes an unreadable minimize state from a confirmed restoration")
+        suite.expect(DockPreviewMinimizeConfirmation.selection(afterUpdating: 77, minimized: true, selected: 78) == 78
+               && DockPreviewMinimizeConfirmation.selection(afterUpdating: 77, minimized: false, selected: 78) == 78
+               && DockPreviewMinimizeConfirmation.selection(afterUpdating: 77, minimized: true, selected: 77) == nil,
+               "a delayed Dock Preview confirmation preserves a newer selection on another window")
         suite.expect(SwitcherSupport.activationPlan(targetsSpecificWindow: true)
                == SwitcherActivationPlan(activateAllWindows: false,
                                          makeAppFrontmostAfterActivation: false,

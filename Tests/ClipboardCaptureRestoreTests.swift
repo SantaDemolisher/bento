@@ -144,6 +144,15 @@ enum ClipboardCaptureRestoreTests {
         }
 
         let credential = "export GITHUB_TOKEN=exampleCredential"
+        board.clearContents()
+        board.setString(credential, forType: .string)
+        Fixture.UserDefaults.standard.skipSensitive = true
+        let baseline = Service()
+        baseline.setEntries([ClipboardHistoryEntry(text: credential)])
+        baseline.captureIfChanged()
+        suite.expect(baseline.latestPasteboardEntry == nil && baseline.entries.map(\.text) == [credential],
+                     "starting history does not preview older saved text that today's filter excludes")
+
         for precedingWrite in ["repeated", "ordinary", "transient"] {
             let service = start()
             copy(credential, to: service)

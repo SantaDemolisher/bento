@@ -101,14 +101,14 @@ final class HomebrewManager: ObservableObject {
     ///   failed operation, so the reason that operation gave is still on screen
     ///   while the fresh state loads.
     func refreshInstalled(clearingError: Bool = true) {
+        outdatedGeneration += 1
+        isLoadingOutdated = false
         guard let brewPath = detectBrewPath() else {
             self.brewPath = nil
             installed = []
             searchResults = []
             selectedPackage = nil
-            outdatedGeneration += 1
             outdatedPackagesByID = [:]
-            isLoadingOutdated = false
             if clearingError { errorMessage = nil }
             isShellConfigured = true
             shellConfigProfilePath = nil
@@ -131,9 +131,6 @@ final class HomebrewManager: ObservableObject {
                     } else {
                         self.errorMessage = output.trimmingCharacters(in: .whitespacesAndNewlines)
                     }
-                    self.outdatedGeneration += 1
-                    self.outdatedPackagesByID = [:]
-                    self.isLoadingOutdated = false
                     return
                 }
                 do {
@@ -147,9 +144,6 @@ final class HomebrewManager: ObservableObject {
                     self.refreshOutdated(brewPath: brewPath)
                 } catch {
                     self.errorMessage = error.localizedDescription
-                    self.outdatedGeneration += 1
-                    self.outdatedPackagesByID = [:]
-                    self.isLoadingOutdated = false
                 }
             }
         }
@@ -180,7 +174,8 @@ final class HomebrewManager: ObservableObject {
                 if status == 0 {
                     let packages = HomebrewParser.parseSearchOutput(output,
                                                                     kind: kind,
-                                                                    installed: self.installed)
+                                                                    installed: self.installed,
+                                                                    query: trimmed)
                     self.searchResults = self.packagesEnriched(packages, kind: kind)
                     if !packages.isEmpty {
                         self.loadPopularityIfNeeded(kind: kind)
@@ -610,13 +605,17 @@ final class HomebrewManager: ObservableObject {
             DispatchQueue.main.async {
                 guard let self, generation == self.outdatedGeneration else { return }
                 self.isLoadingOutdated = false
-                guard status == 0,
-                      let updates = try? HomebrewParser.parseOutdatedCommandOutput(output) else {
+                do {
+                    guard status == 0 else {
+                        throw HomebrewPackageReadError.commandFailed(HomebrewProgressParser.visibleError(from: output))
+                    }
+                    let updates = try HomebrewParser.parseOutdatedCommandOutput(output)
+                    self.outdatedPackagesByID = HomebrewPackageUpdate.matchingInstalled(
+                        updates, packages: self.installed)
+                } catch {
+                    if self.errorMessage == nil { self.errorMessage = error.localizedDescription }
                     self.outdatedPackagesByID = [:]
-                    self.applyOutdatedToCurrentPackages()
-                    return
                 }
-                self.outdatedPackagesByID = updates
                 self.applyOutdatedToCurrentPackages()
             }
         }

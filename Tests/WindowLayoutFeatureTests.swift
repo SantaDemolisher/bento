@@ -1020,6 +1020,12 @@ enum WindowLayoutFeatureTests {
                == nextDisplayFrame,
                "display transfer treats a window within settle tolerance of maximize as filling the destination")
         let ultrawideFrame = CGRect(x: 1440, y: 0, width: 3440, height: 1400)
+        let shiftedFullSize = visibleFrame.offsetBy(dx: 160, dy: -80)
+        suite.expect(WindowLayoutGeometry.rectForDisplay(current: shiftedFullSize,
+                                                         sourceVisibleFrame: visibleFrame,
+                                                         destinationVisibleFrame: ultrawideFrame)
+                == CGRect(x: 1600, y: 460, width: 1440, height: 860),
+               "a source-sized window shifted off the work area keeps its size and insets on a larger display")
         suite.expect(WindowLayoutGeometry.rectForDisplay(current: currentWindow,
                                                    sourceVisibleFrame: visibleFrame,
                                                    destinationVisibleFrame: ultrawideFrame)
@@ -1112,6 +1118,30 @@ enum WindowLayoutFeatureTests {
                                                         frames: stackedDisplays,
                                                         direction: .left) == nil,
                "window layout never answers a sideways push with a stacked display")
+        let offsetStackAndSide = [
+            CGRect(x: 0, y: 0, width: 1440, height: 900),
+            CGRect(x: 200, y: 900, width: 1440, height: 900),
+            CGRect(x: 1440, y: 0, width: 1000, height: 900),
+        ]
+        suite.expect(WindowLayoutGeometry.neighbourIndex(currentIndex: 0, frames: offsetStackAndSide,
+                                                          direction: .right) == 2
+                && WindowLayoutGeometry.neighbourIndex(currentIndex: 1, frames: offsetStackAndSide,
+                                                       direction: .left) == nil,
+               "a horizontally offset stacked display is still above, and the true side neighbour wins")
+        let unequalLeftwardDisplays = [
+            CGRect(x: 0, y: 0, width: 1440, height: 900),
+            CGRect(x: -1600, y: 0, width: 1600, height: 900),
+            CGRect(x: -1000, y: 900, width: 800, height: 900),
+        ]
+        suite.expect(WindowLayoutGeometry.neighbourIndex(currentIndex: 0, frames: unequalLeftwardDisplays,
+                                                          direction: .left) == 1,
+               "a wide left display touching the current screen wins over a narrower one with a gap")
+        suite.expect(WindowLayoutGeometry.bestDisplayIndex(for: CGRect(x: 2000, y: -260, width: 300, height: 200),
+                                                           frames: offsetStackAndSide) == 2
+                && WindowLayoutGeometry.bestDisplayIndex(for: CGRect(x: 1200, y: 50, width: 800, height: 300),
+                                                          frames: offsetStackAndSide) == 2
+                && WindowLayoutGeometry.bestDisplayIndex(for: .zero, frames: []) == nil,
+               "window layout and maximizer recover on the nearest display and prefer the largest overlap when visible")
         let towerDisplays = [
             CGRect(x: 0, y: 0, width: 1440, height: 900),
             CGRect(x: 1440, y: 800, width: 1000, height: 1000),
@@ -1322,8 +1352,15 @@ enum WindowLayoutFeatureTests {
                "window layout top half promotes only when top is used twice in a row")
         suite.expect(WindowLayoutGeometry.effectiveAction(for: .topHalf,
                                                     current: currentWindow,
-                                                    visibleFrame: visibleFrame) == .topHalf,
+                                                    visibleFrame: visibleFrame,
+                                                    previousAction: .topHalf) == .topHalf,
                "window layout top half stays top when the window is elsewhere")
+        let gappedTop = WindowLayoutGeometry.rect(for: .topHalf, current: currentWindow,
+                                                  visibleFrame: visibleFrame, windowGap: 18, screenGap: 24)
+        suite.expect(WindowLayoutGeometry.effectiveAction(for: .topHalf, current: gappedTop,
+                                                           visibleFrame: visibleFrame, previousAction: .topHalf,
+                                                           windowGap: 18, screenGap: 24) == .maximize,
+               "repeating the top action still maximizes a window that respects both gaps")
         suite.expect(WindowLayoutGeometry.effectiveAction(for: .bottomHalf,
                                                     current: topWindow,
                                                     visibleFrame: visibleFrame) == .bottomHalf,
@@ -1481,7 +1518,7 @@ enum WindowLayoutFeatureTests {
                                                     sideRepeatCyclesThirds: true) == .leftHalf,
                "window layout left cycle ignores sizes reached from the other side")
         suite.expect(WindowLayoutGeometry.effectiveAction(for: .topHalf,
-                                                    current: currentWindow,
+                                                    current: topWindow,
                                                     visibleFrame: visibleFrame,
                                                     previousAction: .topHalf,
                                                     sideRepeatCyclesThirds: true) == .maximize,

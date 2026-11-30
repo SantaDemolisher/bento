@@ -12,18 +12,31 @@ enum WindowStageManagerMaximizerTests {
     class Fixture {
         var originalFrames: [CGWindowID: AXFrame] = [:]
         var maximizedFrames: [CGWindowID: AXFrame] = [:]
+        var pendingFrames: [CGWindowID: AXFrame] = [:]
         let frameTolerance: CGFloat = 4
         let menuBarScreenTopY: CGFloat = 900
         var current = AXFrame(origin: CGPoint(x: 250, y: 180), size: CGSize(width: 600, height: 450))
         var screen = Screen(windowLayoutVisibleFrame: CGRect(x: 75, y: 0, width: 1365, height: 875))
         var acceptsChange = true
+        var animates = false
+        var finishAnimation: (() -> Void)?
         func frame(of window: Int) -> AXFrame? { current }
         func bestScreen(for frame: AXFrame) -> Screen? { screen }
         func changeFrame(to frame: AXFrame, of target: ClickTarget,
                          completion: @escaping (Bool) -> Void) -> Bool {
             guard acceptsChange else { return false }
-            current = frame
-            completion(true)
+            if animates {
+                pendingFrames[target.windowID] = frame
+                finishAnimation = { [weak self] in
+                    self?.pendingFrames[target.windowID] = nil
+                    self?.current = frame
+                    completion(true)
+                }
+                current = current.interpolated(to: frame, progress: 0.5)
+            } else {
+                current = frame
+                completion(true)
+            }
             return true
         }
     }
@@ -53,5 +66,20 @@ enum WindowStageManagerMaximizerTests {
         host.acceptsChange = false
         suite.expect(!host.toggle(target) && host.originalFrames.isEmpty && host.maximizedFrames.isEmpty,
                      "a rejected maximize leaves no stale restore state")
+
+        let rapid = Host()
+        rapid.animates = true
+        let rapidOriginal = rapid.current
+        suite.expect(rapid.toggle(target) && rapid.current != rapid.pendingFrames[target.windowID]
+                && rapid.toggle(target) && rapid.pendingFrames[target.windowID] == rapidOriginal,
+                     "clicking during maximize reverses to the original frame")
+        suite.expect(rapid.toggle(target) && rapid.pendingFrames[target.windowID] == rapid.maximizedFrames[target.windowID]
+                && rapid.originalFrames[target.windowID] == rapidOriginal,
+                     "clicking during restore resumes maximize without replacing the original frame")
+        rapid.finishAnimation?()
+        suite.expect(rapid.toggle(target), "a completed maximize can still be restored")
+        rapid.finishAnimation?()
+        suite.expect(rapid.current == rapidOriginal && rapid.originalFrames.isEmpty && rapid.pendingFrames.isEmpty,
+                     "rapid reversals restore the original geometry and clear the animation state")
     }
 }

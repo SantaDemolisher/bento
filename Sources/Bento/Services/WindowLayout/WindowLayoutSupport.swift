@@ -373,12 +373,19 @@ enum WindowLayoutGeometry {
     static let frameTolerance: CGFloat = 8
 
     static func effectiveAction(for action: WindowLayoutAction,
-                                current _: CGRect,
-                                visibleFrame _: CGRect,
+                                current: CGRect,
+                                visibleFrame: CGRect,
                                 previousAction: WindowLayoutAction? = nil,
-                                sideRepeatCyclesThirds: Bool = false) -> WindowLayoutAction {
+                                sideRepeatCyclesThirds: Bool = false,
+                                windowGap: CGFloat = 0,
+                                screenGap: CGFloat = 0) -> WindowLayoutAction {
         if action == .topHalf, previousAction == .topHalf {
-            return .maximize
+            let top = rect(for: .topHalf, current: current, visibleFrame: visibleFrame,
+                           windowGap: windowGap, screenGap: screenGap)
+            if accepts(actualRect: current, targetRect: top, action: .topHalf,
+                       anchorTolerance: frameTolerance) {
+                return .maximize
+            }
         }
         if sideRepeatCyclesThirds, let next = sideCycleAction(for: action, previousAction: previousAction) {
             return next
@@ -473,9 +480,8 @@ enum WindowLayoutGeometry {
         }
     }
 
-    /// The display in one physical direction. Sideways, only a display starting
-    /// further along that axis counts. Vertically, it must lie fully beyond the
-    /// current display edge. The nearest one wins, then the closest center on
+    /// The display in one physical direction must lie beyond the current
+    /// display edge. The nearest facing edge wins, then the closest center on
     /// the other axis breaks ties. Next and previous display keep their own
     /// order, which cycles through every screen.
     static func neighbourIndex(currentIndex: Int,
@@ -486,8 +492,8 @@ enum WindowLayoutGeometry {
         return frames.indices
             .filter {
                 switch direction {
-                case .left: frames[$0].minX < current.minX
-                case .right: frames[$0].minX > current.minX
+                case .left: frames[$0].maxX <= current.minX
+                case .right: frames[$0].minX >= current.maxX
                 case .up: frames[$0].minY >= current.maxY
                 case .down: frames[$0].maxY <= current.minY
                 }
@@ -500,7 +506,12 @@ enum WindowLayoutGeometry {
                 let lhsCenterDistance: CGFloat
                 let rhsCenterDistance: CGFloat
                 switch direction {
-                case .left, .right:
+                case .left:
+                    lhsPosition = lhsFrame.maxX
+                    rhsPosition = rhsFrame.maxX
+                    lhsCenterDistance = abs(lhsFrame.midY - current.midY)
+                    rhsCenterDistance = abs(rhsFrame.midY - current.midY)
+                case .right:
                     lhsPosition = lhsFrame.minX
                     rhsPosition = rhsFrame.minX
                     lhsCenterDistance = abs(lhsFrame.midY - current.midY)
@@ -947,8 +958,10 @@ enum WindowLayoutGeometry {
         // size, only shrinking to fit, and keep the same edge insets rather
         // than spreading leftover space. A window that already fills the
         // source still fills the destination, so Maximize stays Maximize.
-        if current.width >= sourceVisibleFrame.width - frameTolerance,
-           current.height >= sourceVisibleFrame.height - frameTolerance {
+        let covered = current.intersection(sourceVisibleFrame)
+        if !covered.isEmpty,
+           covered.width >= sourceVisibleFrame.width - frameTolerance,
+           covered.height >= sourceVisibleFrame.height - frameTolerance {
             return destinationVisibleFrame.integral
         }
 
@@ -1032,6 +1045,22 @@ enum WindowLayoutGeometry {
         guard let position = ordered.firstIndex(of: currentIndex) else { return nil }
         let destination = (position + (movingForward ? 1 : ordered.count - 1)) % ordered.count
         return ordered[destination]
+    }
+
+    /// Prefer the display that contains the most window area. When a window
+    /// is wholly off-screen, recover it on the closest display.
+    static func bestDisplayIndex(for window: CGRect, frames: [CGRect]) -> Int? {
+        func distanceSquared(to frame: CGRect) -> CGFloat {
+            let dx = window.midX - min(max(window.midX, frame.minX), frame.maxX)
+            let dy = window.midY - min(max(window.midY, frame.minY), frame.maxY)
+            return dx * dx + dy * dy
+        }
+        return frames.indices.min { lhs, rhs in
+            let lhsArea = area(window.intersection(frames[lhs]))
+            let rhsArea = area(window.intersection(frames[rhs]))
+            if lhsArea != rhsArea { return lhsArea > rhsArea }
+            return distanceSquared(to: frames[lhs]) < distanceSquared(to: frames[rhs])
+        }
     }
 
     private static func area(_ rect: CGRect) -> CGFloat {

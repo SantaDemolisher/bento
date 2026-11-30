@@ -676,7 +676,7 @@ struct ShelfPersistedItem: Codable, Equatable {
         case file, text, link, batch
     }
 
-    let id: UUID
+    var id: UUID
     let kind: Kind
     let title: String
     var text: String?
@@ -856,6 +856,10 @@ enum ShelfPersistenceSupport {
         existingLeaves >= 0 && newLeaves > 0 && existingLeaves <= maxLeaves - newLeaves
     }
 
+    static func canMerge(atDepth depth: Int) -> Bool {
+        depth + 1 < maxDepth
+    }
+
     /// A stored attachment can have its own directory to preserve its name.
     /// Startup cleanup must keep that directory while a descendant is referenced.
     static func containsKeptFile(under path: String, keptPaths: Set<String>) -> Bool {
@@ -883,7 +887,10 @@ enum ShelfPersistenceSupport {
 
     static func discardablePayloadPaths(candidatePaths: [String],
                                         referencedPaths: Set<String>) -> Set<String> {
-        Set(candidatePaths).subtracting(referencedPaths)
+        Set(candidatePaths.filter { path in
+            !containsKeptFile(under: path, keptPaths: referencedPaths)
+                && !referencedPaths.contains { path.hasPrefix($0 + "/") }
+        })
     }
 
     static func needsPersistAfterRestore(restoredIsEmpty: Bool, liveItemCount: Int) -> Bool {
@@ -908,8 +915,26 @@ enum ShelfPersistenceSupport {
                           fileExists: (String) -> Bool,
                           resolveBookmark: (Data) -> String? = { _ in nil }) -> [ShelfPersistedItem] {
         var remainingLeaves = maxLeaves
-        return sanitized(items, depth: 0, remainingLeaves: &remainingLeaves,
-                         fileExists: fileExists, resolveBookmark: resolveBookmark)
+        let survivors = sanitized(items, depth: 0, remainingLeaves: &remainingLeaves,
+                                  fileExists: fileExists, resolveBookmark: resolveBookmark)
+        var usedIDs = Set<UUID>()
+        return repairingDuplicateIDs(in: survivors, usedIDs: &usedIDs)
+    }
+
+    /// Older builds promoted a leaf into a pile using the same ID for both.
+    /// Keep the pile's identity and give the leaf an independent tile ID.
+    private static func repairingDuplicateIDs(in items: [ShelfPersistedItem], parentID: UUID? = nil,
+                                              usedIDs: inout Set<UUID>) -> [ShelfPersistedItem] {
+        items.map { item in
+            var repaired = item
+            // The old pin was stored on both nodes because they shared it.
+            if item.id == parentID { repaired.pinned = nil }
+            while !usedIDs.insert(repaired.id).inserted { repaired.id = UUID() }
+            if let children = repaired.children {
+                repaired.children = repairingDuplicateIDs(in: children, parentID: item.id, usedIDs: &usedIDs)
+            }
+            return repaired
+        }
     }
 
     /// For a path under /Volumes, the volume root directory that must exist
@@ -927,7 +952,6 @@ enum ShelfPersistenceSupport {
                                   remainingLeaves: inout Int,
                                   fileExists: (String) -> Bool,
                                   resolveBookmark: (Data) -> String?) -> [ShelfPersistedItem] {
-        guard depth < maxDepth else { return [] }
         var result: [ShelfPersistedItem] = []
         for item in items {
             guard remainingLeaves > 0 else { break }
@@ -961,10 +985,20 @@ enum ShelfPersistenceSupport {
                 result.append(ShelfPersistedItem(id: item.id, kind: .link, title: item.title, url: raw,
                                                  pinned: item.pinned))
             case .batch:
-                let children = sanitized(item.children ?? [], depth: depth + 1,
+                let children = sanitized(item.children ?? [], depth: min(depth + 1, maxDepth - 1),
                                          remainingLeaves: &remainingLeaves,
                                          fileExists: fileExists, resolveBookmark: resolveBookmark)
                 if children.isEmpty { continue }
+                if !canMerge(atDepth: depth) {
+                    // Old builds could nest deeper than they could restore.
+                    // Bring those leaves up to the final supported level.
+                    result.append(contentsOf: children.map { child in
+                        var child = child
+                        if item.pinned == true { child.pinned = true }
+                        return child
+                    })
+                    continue
+                }
                 if children.count == 1 {
                     // The survivor inherits the pile's pin, as it does live.
                     var survivor = children[0]

@@ -5,6 +5,37 @@ import AppKit
 import CoreGraphics
 import Foundation
 
+struct DockPreviewMinimizeConfirmation: Equatable {
+    private let id = UUID()
+    let minimized: Bool
+
+    init(current: Bool, pending: Self? = nil) {
+        minimized = !(pending?.minimized ?? current)
+    }
+
+    enum Outcome: Equatable {
+        case finished(Bool?)
+        case retry
+    }
+
+    private static let delays: [TimeInterval] = [0.04, 0.12, 0.28, 0.55]
+
+    static func delay(for attempt: Int) -> TimeInterval { delays[attempt] }
+
+    func outcome(observed: Bool?, attempt: Int) -> Outcome {
+        if observed == minimized || attempt + 1 == Self.delays.count {
+            return .finished(observed)
+        }
+        return .retry
+    }
+
+    static func selection(afterUpdating windowID: CGWindowID, minimized: Bool,
+                          selected: CGWindowID?) -> CGWindowID? {
+        if minimized { return selected == windowID ? nil : selected }
+        return selected ?? windowID
+    }
+}
+
 enum DockPreviewFrameSupport {
     /// Accept only the two ways a work-area reduction constrains a window:
     /// clipping its bounds, or moving it inward while preserving its size.

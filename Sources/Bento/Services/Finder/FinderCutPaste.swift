@@ -672,7 +672,7 @@ final class FinderCutPaste: ObservableObject {
     /// matching how Finder de-duplicates.
     private static func uniqueDestination(for name: String, in dir: URL, fm: FileManager) -> URL {
         var candidate = dir.appendingPathComponent(name)
-        guard fm.fileExists(atPath: candidate.path) else { return candidate }
+        guard (try? fm.attributesOfItem(atPath: candidate.path)) != nil else { return candidate }
         let base = (name as NSString).deletingPathExtension
         let ext = (name as NSString).pathExtension
         var n = 2
@@ -680,7 +680,7 @@ final class FinderCutPaste: ObservableObject {
             let next = ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)"
             candidate = dir.appendingPathComponent(next)
             n += 1
-        } while fm.fileExists(atPath: candidate.path)
+        } while (try? fm.attributesOfItem(atPath: candidate.path)) != nil
         return candidate
     }
 
@@ -795,18 +795,15 @@ enum FinderBridge {
             : Permissions.automationStatus(for: .finder) == .granted
         guard allowed else { return [] }
         let script = """
+        set paths to {}
         tell application "Finder"
-            set out to ""
             repeat with f in (get selection)
-                set out to out & (POSIX path of (f as alias)) & linefeed
+                set end of paths to (POSIX path of (f as alias))
             end repeat
-            return out
         end tell
+        return paths
         """
-        let result = AppleScriptRunner.run(script)
-        guard result.ok else { return [] }
-        return result.output.split(whereSeparator: \.isNewline)
-            .map { URL(fileURLWithPath: String($0)) }
+        return (AppleScriptRunner.runList(script) ?? []).map { URL(fileURLWithPath: $0) }
     }
 
     static func move(_ urls: [URL], into dir: URL) -> (ok: Bool, canceled: Bool) {
@@ -837,8 +834,6 @@ enum FinderBridge {
         end tell
         """
         let result = AppleScriptRunner.run(script)
-        guard result.ok else { return nil }
-        let path = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
-        return path.isEmpty ? nil : path
+        return result.ok && !result.output.isEmpty ? result.output : nil
     }
 }

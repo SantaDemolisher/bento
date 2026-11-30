@@ -175,7 +175,7 @@ enum CommandBarExpressions {
         var tokens: [Token] = []
         let characters = Array(input)
         var index = 0
-        var argumentLists: [Function?] = []
+        var argumentLists: [Bool?] = []
         let separators = Separators(decimalSeparator: decimalSeparator,
                                     groupingSeparator: groupingSeparator)
 
@@ -319,12 +319,38 @@ enum CommandBarExpressions {
         }
 
         func commaSeparatesArguments(at p: Int) -> Bool {
-            guard characters[p] == ",", let function = argumentLists.last ?? nil,
-                  function == .min || function == .max || function == .log else { return false }
+            guard characters[p] == ",", let allowsGrouping = argumentLists.last ?? nil else { return false }
             if p + 1 < characters.count, characters[p + 1].isWhitespace { return true }
             if p > 0, characters[p - 1].isWhitespace { return true }
-            // Keep log(1,000) and localized decimal commas as one argument.
-            return function != .log && separators.decimal != ","
+            // A comma is part of a number in a decimal-comma locale. Elsewhere
+            // log(1,000) and min(1,000, 2,000) can contain grouped numbers.
+            guard separators.decimal != "," else { return false }
+            guard allowsGrouping else { return true }
+            let group = characters.dropFirst(p + 1).prefix(while: \.isNumber)
+            guard group.count == 3 else { return true }
+            let written = characters[..<p].reversed().prefix {
+                $0.isNumber || $0 == "," || $0 == "."
+            }.reversed()
+            let firstGroup = written.prefix { $0 != "," }
+            return firstGroup.isEmpty || firstGroup.count > 3 || firstGroup.first == "0" || written.contains(".")
+        }
+
+        func hasExplicitArgumentSeparator(after opening: Int) -> Bool {
+            var depth = 0
+            for p in (opening + 1)..<characters.count {
+                switch characters[p] {
+                case "(", "[": depth += 1
+                case ")", "]":
+                    guard depth > 0 else { return false }
+                    depth -= 1
+                case ";" where depth == 0: return true
+                case "," where depth == 0:
+                    if characters[p - 1].isWhitespace
+                        || (p + 1 < characters.count && characters[p + 1].isWhitespace) { return true }
+                default: break
+                }
+            }
+            return false
         }
 
         /// A run of two or more signs glued to a number that carries a unit
@@ -494,8 +520,12 @@ enum CommandBarExpressions {
             case "^": tokens.append(.power)
             case "%": tokens.append(.percent)
             case "(", "[":
-                if case .function(let function)? = tokens.last { argumentLists.append(function) }
-                else { argumentLists.append(nil) }
+                switch tokens.last {
+                case .function(.log)?: argumentLists.append(true)
+                case .function(.min)?, .function(.max)?:
+                    argumentLists.append(hasExplicitArgumentSeparator(after: index - 1))
+                default: argumentLists.append(nil)
+                }
                 tokens.append(.left(character == "(" ? ")" : "]"))
             case ")", "]":
                 _ = argumentLists.popLast()
@@ -606,11 +636,30 @@ enum CommandBarExpressions {
 
     // MARK: - Number reading
 
+    /// Reads one complete number using the same separators as the calculator.
+    static func numericLiteral(_ text: String, locale: Locale) -> Double? {
+        let characters = Array(text)
+        var index = 0
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .decimal
+        var separators = Separators(decimalSeparator: formatter.decimalSeparator, groupingSeparator: formatter.groupingSeparator)
+        separators.primarySize = formatter.groupingSize
+        separators.secondarySize = formatter.secondaryGroupingSize > 0 ? formatter.secondaryGroupingSize : formatter.groupingSize
+        guard let number = readNumber(characters, &index, separators: separators,
+                                      unitAhead: { _ in false }, argumentComma: { _ in false },
+                                      measuredFraction: { _, _ in }),
+              index == characters.count else { return nil }
+        return number.value
+    }
+
     /// How this Mac writes numbers, plus the one other separator people type.
     private struct Separators {
         let decimal: Character
         let alternate: Character
         let groupingOnly: Character?
+        var primarySize = 3
+        var secondarySize = 3
 
         init(decimalSeparator: String, groupingSeparator: String) {
             let decimal = Character(decimalSeparator.first.map(String.init) ?? ".")
@@ -665,13 +714,13 @@ enum CommandBarExpressions {
         var raw = written
         if let groupingOnly = separators.groupingOnly, written.contains(groupingOnly) {
             let integerPart = written.prefix { $0 != separators.decimal && $0 != separators.alternate }
-            guard looksLikeGrouping(String(integerPart), separator: groupingOnly),
+            guard looksLikeGrouping(String(integerPart), separator: groupingOnly, sizes: separators),
                   !written.dropFirst(integerPart.count).contains(groupingOnly) else { return nil }
             raw = written.filter { $0 != groupingOnly }
         }
         if separators.groupingOnly != "'", written.contains("'") {
             let integerPart = written.prefix { $0 != separators.decimal && $0 != separators.alternate }
-            guard looksLikeGrouping(String(integerPart), separator: "'"),
+            guard looksLikeGrouping(String(integerPart), separator: "'", sizes: separators),
                   !written.dropFirst(integerPart.count).contains("'") else { return nil }
             raw = raw.replacingOccurrences(of: "'", with: "")
         }
@@ -699,18 +748,17 @@ enum CommandBarExpressions {
         let hasDecimal = raw.contains(decimalSeparator)
         let hasAlternate = decimalSeparator != alternateSeparator && raw.contains(alternateSeparator)
         var normalized = raw
-        if hasDecimal, hasAlternate {
-            let lastDecimal = raw.lastIndex(of: decimalSeparator)
-            let lastAlternate = raw.lastIndex(of: alternateSeparator)
-            if let lastDecimal, let lastAlternate, lastAlternate > lastDecimal {
-                normalized = raw.replacingOccurrences(of: String(decimalSeparator), with: "")
-                    .replacingOccurrences(of: String(alternateSeparator), with: ".")
-            } else {
-                normalized = raw.replacingOccurrences(of: String(alternateSeparator), with: "")
-                    .replacingOccurrences(of: String(decimalSeparator), with: ".")
-            }
+        if hasDecimal, hasAlternate,
+           let lastDecimal = raw.lastIndex(of: decimalSeparator),
+           let lastAlternate = raw.lastIndex(of: alternateSeparator) {
+            let decimal = lastDecimal > lastAlternate ? decimalSeparator : alternateSeparator
+            let grouping = lastDecimal > lastAlternate ? alternateSeparator : decimalSeparator
+            let parts = raw.split(separator: decimal, omittingEmptySubsequences: false)
+            guard parts.count == 2, looksLikeGrouping(String(parts[0]), separator: grouping, sizes: separators) else { return nil }
+            normalized = raw.replacingOccurrences(of: String(grouping), with: "")
+                .replacingOccurrences(of: String(decimal), with: ".")
         } else if hasAlternate {
-            normalized = looksLikeGrouping(raw, separator: alternateSeparator)
+            normalized = looksLikeGrouping(raw, separator: alternateSeparator, sizes: separators)
                 ? raw.replacingOccurrences(of: String(alternateSeparator), with: "")
                 : raw.replacingOccurrences(of: String(alternateSeparator), with: ".")
         } else if hasDecimal {
@@ -788,11 +836,13 @@ enum CommandBarExpressions {
         return (value, interesting)
     }
 
-    private static func looksLikeGrouping(_ raw: String, separator: Character) -> Bool {
+    private static func looksLikeGrouping(_ raw: String, separator: Character, sizes: Separators) -> Bool {
         let parts = raw.split(separator: separator, omittingEmptySubsequences: false)
-        guard parts.count >= 2, let first = parts.first, !first.isEmpty, first.count <= 3,
-              first.first != "0" else { return false }
-        return parts.dropFirst().allSatisfy { $0.count == 3 }
+        guard parts.count >= 2, let first = parts.first, !first.isEmpty,
+              parts.last?.count == sizes.primarySize, first.first != "0" else { return false }
+        let middle = parts.dropFirst().dropLast()
+        return (first.count <= sizes.secondarySize && middle.allSatisfy { $0.count == sizes.secondarySize })
+            || (first.count <= sizes.primarySize && middle.allSatisfy { $0.count == sizes.primarySize })
     }
 
     // MARK: - Bracket handling

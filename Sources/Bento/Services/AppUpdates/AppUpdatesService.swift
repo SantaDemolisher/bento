@@ -224,6 +224,7 @@ final class AppUpdatesService: ObservableObject {
                     answeredBy: onlineResult, candidates: onlineCandidates)
                 DispatchQueue.main.async {
                     guard generation == self.scanGeneration else { return }
+                    self.lastError = packageResult.error
                     self.finishCheck(items: AppUpdatesSupport.merged(packageResult.items,
                                                                      storeResult.items,
                                                                      resolvedFeed.items,
@@ -328,6 +329,7 @@ final class AppUpdatesService: ObservableObject {
         let coveredPaths: Set<String>
         let available: Bool
         let onlineCoverageAvailable: Bool
+        var error: String? = nil
     }
 
     private func packageManagerFindings(apps: [AppUpdatesSupport.InstalledApp],
@@ -338,37 +340,40 @@ final class AppUpdatesService: ObservableObject {
             return PackageResult(items: [], coveredPaths: [], available: !includeUpdates,
                                  onlineCoverageAvailable: true)
         }
-        let installedOutput = Self.runCommand(HomebrewCommandBuilder.installed(brewPath: brewPath),
-                                              environment: HomebrewEnvironment.forBrew)
-        let records = installedOutput.status == 0
-            ? (try? HomebrewParser.parseInstalledCaskRecords(installedOutput.output)) ?? []
-            : []
-        let coveredPaths = Set(records.compactMap {
-            AppUpdatesSupport.packageBundle(for: $0, apps: apps)?.path
-        })
-        guard includeUpdates else {
-            return PackageResult(items: [], coveredPaths: coveredPaths, available: true,
-                                 onlineCoverageAvailable: installedOutput.status == 0)
-        }
-        let outdatedOutput = Self.runCommand(
-            HomebrewCommandBuilder.outdatedCasksIncludingSelfUpdating(brewPath: brewPath),
-            environment: HomebrewEnvironment.forBrew)
-        guard installedOutput.status == 0, outdatedOutput.status == 0 else {
-            let failure = [outdatedOutput, installedOutput].first { $0.status != 0 }
-            let message = failure.map { HomebrewProgressParser.visibleError(from: $0.output) } ?? ""
-            DispatchQueue.main.async { [weak self] in
-                self?.lastError = message.isEmpty ? nil : message
+        var coveredPaths = Set<String>()
+        var onlineCoverageAvailable = false
+        do {
+            let installedOutput = try Self.readPackageOutput(HomebrewCommandBuilder.installed(brewPath: brewPath))
+            guard let records = try? HomebrewParser.parseInstalledCaskRecords(installedOutput) else {
+                throw HomebrewPackageReadError.invalidOutput
             }
+            coveredPaths = Set(records.compactMap { AppUpdatesSupport.packageBundle(for: $0, apps: apps)?.path })
+            onlineCoverageAvailable = true
+            guard includeUpdates else {
+                return PackageResult(items: [], coveredPaths: coveredPaths, available: true,
+                                     onlineCoverageAvailable: true)
+            }
+            let outdatedOutput = try Self.readPackageOutput(
+                HomebrewCommandBuilder.outdatedCasksIncludingSelfUpdating(brewPath: brewPath))
+            let updates = try HomebrewParser.parseOutdatedCommandOutput(outdatedOutput)
+            let items = AppUpdatesSupport.packageUpdates(outdated: Array(updates.values),
+                                                         installed: records,
+                                                         apps: apps.filter { !$0.version.isEmpty })
+            return PackageResult(items: items, coveredPaths: coveredPaths, available: true,
+                                 onlineCoverageAvailable: true)
+        } catch {
             return PackageResult(items: [], coveredPaths: coveredPaths, available: true,
-                                 onlineCoverageAvailable: installedOutput.status == 0)
+                                 onlineCoverageAvailable: onlineCoverageAvailable,
+                                 error: error.localizedDescription)
         }
-        let updates = (try? HomebrewParser.parseOutdatedCommandOutput(outdatedOutput.output)) ?? [:]
-        let items = AppUpdatesSupport.packageUpdates(
-            outdated: Array(updates.values),
-            installed: records,
-            apps: apps.filter { !$0.version.isEmpty })
-        return PackageResult(items: items, coveredPaths: coveredPaths, available: true,
-                             onlineCoverageAvailable: true)
+    }
+
+    private static func readPackageOutput(_ command: HomebrewCommand) throws -> String {
+        let result = runCommand(command, environment: HomebrewEnvironment.forBrew)
+        guard result.status == 0 else {
+            throw HomebrewPackageReadError.commandFailed(HomebrewProgressParser.visibleError(from: result.output))
+        }
+        return result.output
     }
 
     // MARK: - App Store source
@@ -781,30 +786,12 @@ final class AppUpdatesService: ObservableObject {
     /// Spotlight in the user's home, all off the main thread.
     private static func scanInstalledApps(includePublisherFeeds: Bool) -> [AppUpdatesSupport.InstalledApp] {
         InstalledApps.applicationScanPaths(
-            folderPaths: folderApplicationPaths(),
+            folderPaths: InstalledApps.applicationFolders.flatMap {
+                InstalledApps.applicationBundleURLs(in: $0).map(\.path)
+            },
             spotlightPaths: spotlightApplicationPaths(),
             homeDirectory: NSHomeDirectory()
         ).compactMap { scannedApp(at: URL(fileURLWithPath: $0), includePublisherFeeds: includePublisherFeeds) }
-    }
-
-    private static func folderApplicationPaths() -> [String] {
-        let fm = FileManager.default
-        let roots = [
-            URL(fileURLWithPath: "/Applications", isDirectory: true),
-            URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Applications",
-                                                                          isDirectory: true),
-        ]
-        var paths: [String] = []
-        for root in roots where fm.fileExists(atPath: root.path) {
-            guard let enumerator = fm.enumerator(at: root,
-                                                 includingPropertiesForKeys: [.isDirectoryKey],
-                                                 options: [.skipsPackageDescendants]) else { continue }
-            for case let url as URL in enumerator {
-                guard url.pathExtension == "app" else { continue }
-                paths.append(url.path)
-            }
-        }
-        return paths
     }
 
     private static func spotlightApplicationPaths() -> [String] {

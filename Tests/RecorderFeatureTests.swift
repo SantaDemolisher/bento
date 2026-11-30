@@ -6,6 +6,7 @@ import Carbon.HIToolbox
 import Combine
 import CoreAudio
 import CoreGraphics
+import CoreMedia
 import Darwin
 import Foundation
 import ImageIO
@@ -529,6 +530,16 @@ enum RecorderFeatureTests {
                "a trim past the end of the recording is brought back inside it")
         suite.expect(RecorderSupport.sanitizedTrim(start: 0, end: 5, duration: 0).duration == 0,
                "a recording with no duration produces no clip instead of a broken one")
+        let trimDocument = RecorderEditDocument(trimStart: 2, trimEnd: 6)
+        let startDragged = trimDocument.trimming(.start, to: 9, duration: 12).trim(duration: 12)
+        suite.expectClose(startDragged.start, 5.8, "a start handle stops before the end handle")
+        suite.expectClose(startDragged.end, 6, "dragging the start keeps the end handle still")
+        let endDragged = trimDocument.trimming(.end, to: 0, duration: 12).trim(duration: 12)
+        suite.expectClose(endDragged.start, 2, "dragging the end keeps the start handle still")
+        suite.expectClose(endDragged.end, 2.2, "dragging the end to zero keeps a short playable interval")
+        let cutDocument = RecorderEditDocument(cuts: [.init(start: 0, end: 4)])
+        suite.expect(cutDocument.trimming(.end, to: 3, duration: 12) == cutDocument,
+               "dragging a trim handle cannot leave only cut footage in the preview and export")
 
         suite.expect(RecorderSupport.filmstripTimes(duration: 10, count: 4)
                 == [1.25, 3.75, 6.25, 8.75],
@@ -541,6 +552,10 @@ enum RecorderFeatureTests {
                "a GIF holds one frame per tick of its own rate")
         suite.expect(RecorderSupport.gifFrameCount(duration: 120, fps: 12) == 1440,
                "streaming GIFs retain all frames beyond the former duration cap")
+        let exactGIFDuration = CMTime(value: 348, timescale: 600).seconds
+        suite.expect(RecorderSupport.gifFrameCount(duration: exactGIFDuration, fps: 50) == 29
+                    && RecorderSupport.gifFrameCount(duration: exactGIFDuration - 0.001, fps: 50) == 28,
+               "an exact GIF tick survives floating-point roundoff without counting partial ticks")
         suite.expect([Double.nan, .infinity, -1, 0, Double.greatestFiniteMagnitude].allSatisfy {
             RecorderSupport.gifFrameCount(duration: $0, fps: 12) == 0
         }, "invalid and unrepresentable GIF durations cannot overflow the frame count")
@@ -946,6 +961,20 @@ enum RecorderFeatureTests {
                "before the cut the two clocks agree")
         suite.expect(abs(RecorderTimeline.sourceTime(forOutput: 6, trim: cutTrim, cuts: oneCut) - 9) < 0.001,
                "after the cut the recording is ahead of the video by the cut's length")
+        suite.expect(RecorderTimeline.sourceTime(forOutput: 5, trim: cutTrim, cuts: oneCut) == 8,
+               "a frame on the splice uses the overlays and pointer from the incoming range")
+        let decimalTrim = RecorderSupport.Trim(start: 0.3, end: 2)
+        let decimalCut = [RecorderTimeline.Cut(start: 0.4, end: 1)]
+        suite.expect(RecorderTimeline.sourceTime(forOutput: 0.1, trim: decimalTrim, cuts: decimalCut) == 1
+                    && RecorderTimeline.sourceTime(forOutput: 0.09999, trim: decimalTrim, cuts: decimalCut) < 0.4,
+               "a frame-aligned splice tolerates binary roundoff without moving the preceding frame")
+        suite.expect(RecorderTimeline.outputTime(forSource: 5.1, trim: cutTrim, cuts: oneCut,
+                                                 clampingToKeptRanges: true) == 5
+                    && RecorderTimeline.outputTime(forSource: 25, trim: cutTrim, cuts: oneCut,
+                                                    clampingToKeptRanges: true) == 17
+                    && RecorderTimeline.outputTime(forSource: -1, trim: cutTrim, cuts: oneCut,
+                                                    clampingToKeptRanges: true) == 0,
+               "scrubbing past kept footage lands on the seam or the matching end of the video")
         suite.expect(RecorderTimeline.outputTime(forSource: 6.5, trim: cutTrim, cuts: oneCut) == nil,
                "a moment that was cut out does not exist in the finished video")
         suite.expect(abs((RecorderTimeline.outputTime(forSource: 12, trim: cutTrim, cuts: oneCut) ?? 0)
@@ -966,6 +995,10 @@ enum RecorderFeatureTests {
         suite.expect(RecorderTimeline.normalized(cuts: [RecorderTimeline.Cut(start: 3, end: 3.02)],
                                            duration: 20).isEmpty,
                "a cut too short to see is not a cut")
+        let closeCuts = [RecorderTimeline.Cut(start: 1, end: 2), .init(start: 2.1, end: 3)]
+        let cutEdit = RecorderEditDocument(cuts: closeCuts)
+        suite.expect(cutEdit.restoringCut(closeCuts[1]).cuts == [closeCuts[0]],
+               "restoring the second seam leaves the first cut even when they are a tenth of a second apart")
 
         let overlapping = [
             RecorderTimeline.ZoomSegment(start: 1, end: 4, amount: 2),
@@ -1366,13 +1399,23 @@ enum RecorderFeatureTests {
                                                   fillsCanvas: true)
         suite.expect(squareCrop.height == 640 && squareCrop.width == 960 && squareCrop.minX == -160,
                "a centred crop covers the chosen shape and clips equal excess from both sides")
+        let oddRaster = CGSize(width: 129, height: 97)
+        let oddRotation = RecorderSupport.videoGeometry(naturalSize: oddRaster,
+            preferredTransform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 97, ty: 0))
+        suite.expect(oddRotation.size == CGSize(width: 97, height: 129),
+               "display geometry retains the full rotated source before encoder alignment")
+        let oddCrop = RecorderSupport.cardRect(canvas: CGSize(width: 96, height: 96),
+            source: oddRaster, padding: 0, fillsCanvas: true)
+        suite.expectClose(oddCrop.midX, 48, "crop keeps equal margins on either side of the source")
+        suite.expectClose(oddCrop.width / oddCrop.height, 129.0 / 97.0,
+                          "crop keeps the source aspect ratio after output alignment", tol: 1e-9)
         let rotatedGeometry = RecorderSupport.videoGeometry(
             naturalSize: CGSize(width: 1920, height: 1080),
             preferredTransform: CGAffineTransform(rotationAngle: .pi / 2))
         let rotatedRect = CGRect(origin: .zero, size: CGSize(width: 1920, height: 1080))
             .applying(rotatedGeometry.transform)
-        suite.expect(rotatedGeometry.size == CGSize(width: 1080, height: 1920),
-               "an imported rotated video uses its displayed portrait dimensions")
+        suite.expectClose(rotatedGeometry.size.width, 1080, "a rotated video's displayed width")
+        suite.expectClose(rotatedGeometry.size.height, 1920, "a rotated video's displayed height")
         suite.expect(abs(rotatedRect.minX) < 0.001 && abs(rotatedRect.minY) < 0.001,
                "an imported video transform is normalized to the output origin")
         suite.expect(RecorderSupport.videoGeometry(naturalSize: .zero,

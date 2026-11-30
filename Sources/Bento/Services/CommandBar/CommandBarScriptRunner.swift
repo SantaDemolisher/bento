@@ -24,6 +24,9 @@ final class CommandBarScriptRunner {
     var onResult: (() -> Void)?
 
     private var cache: [String: Result] = [:]
+    /// A run with nothing to show should not start again on a list refresh.
+    /// Return can still run it again explicitly.
+    private var silentCompletions: Set<String> = []
     /// The keys whose process is running right now. Without it, a script
     /// slower than the debounce would be launched again by the next refresh
     /// while the first one is still going, since nothing is cached yet.
@@ -33,7 +36,7 @@ final class CommandBarScriptRunner {
     /// It holds one at most: the bar copies one answer and closes once, so
     /// only the last Return on a script row decides what happens.
     private var answerHandlers: [String: (Result) -> Void] = [:]
-    private var pendingWorkItem: DispatchWorkItem?
+    private var pending: (key: String, workItem: DispatchWorkItem)?
     private var generation = 0
 
     /// A result only belongs to the current opening of the bar. Clearing the
@@ -43,6 +46,7 @@ final class CommandBarScriptRunner {
         generation &+= 1
         cancelPending()
         cache.removeAll()
+        silentCompletions.removeAll()
         inFlight.removeAll()
         answerHandlers.removeAll()
     }
@@ -51,8 +55,8 @@ final class CommandBarScriptRunner {
     /// behind. Work already executing is bounded by Shell's timeout and its
     /// result is ignored unless this opening still owns it.
     func cancelPending() {
-        pendingWorkItem?.cancel()
-        pendingWorkItem = nil
+        pending?.workItem.cancel()
+        pending = nil
     }
 
     /// The answer for this exact link and argument, if the script already
@@ -65,11 +69,13 @@ final class CommandBarScriptRunner {
     /// nothing when a result is already cached for this exact link and
     /// argument, or when that same run is still going.
     func schedule(link: CommandBarLink, argument: String) {
-        guard cachedResult(linkID: link.id, argument: argument) == nil,
-              !inFlight.contains(key(link.id, argument)) else { return }
-        pendingWorkItem?.cancel()
+        let cacheKey = key(link.id, argument)
+        guard pending?.key != cacheKey else { return }
+        cancelPending()
+        guard cache[cacheKey] == nil, !silentCompletions.contains(cacheKey),
+              !inFlight.contains(cacheKey) else { return }
         let workItem = DispatchWorkItem { [weak self] in self?.execute(link: link, argument: argument) }
-        pendingWorkItem = workItem
+        pending = (cacheKey, workItem)
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.debounce, execute: workItem)
     }
 
@@ -84,16 +90,16 @@ final class CommandBarScriptRunner {
         guard cachedResult(linkID: link.id, argument: argument) == nil else { return }
         let cacheKey = key(link.id, argument)
         answerHandlers = whenAnswered.map { [cacheKey: $0] } ?? [:]
-        guard !inFlight.contains(cacheKey) else { return }
         cancelPending()
+        guard !inFlight.contains(cacheKey) else { return }
         execute(link: link, argument: argument)
     }
 
     /// A run waits out its debounce or is going.
-    var isAwaiting: Bool { pendingWorkItem != nil || !inFlight.isEmpty }
+    var isAwaiting: Bool { pending != nil || !inFlight.isEmpty }
 
     private func execute(link: CommandBarLink, argument: String) {
-        pendingWorkItem = nil
+        pending = nil
         let cacheKey = key(link.id, argument)
         let runGeneration = generation
         let path = (link.destination as NSString).expandingTildeInPath
@@ -109,7 +115,11 @@ final class CommandBarScriptRunner {
                 guard self.generation == runGeneration else { return }
                 self.inFlight.remove(cacheKey)
                 let whenAnswered = self.answerHandlers.removeValue(forKey: cacheKey)
-                guard let text = text ?? (status == 0 ? nil : self.failureText) else { return }
+                guard let text = text ?? (status == 0 ? nil : self.failureText) else {
+                    self.silentCompletions.insert(cacheKey)
+                    self.onResult?()
+                    return
+                }
                 let result = Result(text: text)
                 self.cache[cacheKey] = result
                 self.onResult?()

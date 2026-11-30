@@ -29,10 +29,8 @@ final class CommandBarFileSearch {
     var onResult: (() -> Void)?
 
     private var cache: [String: [String]] = [:]
-    private var inFlight: Set<String> = []
     private var pendingWorkItem: DispatchWorkItem?
-    private var generation = 0
-    private var currentQuery: String?
+    private var requests = CommandBarFileSearchSupport.Requests()
     private let searchQueue = DispatchQueue(label: "com.sachinmitra.bento.commandbar.files",
                                             qos: .userInitiated)
     private let activeQueryLock = NSLock()
@@ -42,16 +40,14 @@ final class CommandBarFileSearch {
     /// One opening of the bar owns its results. Clearing the session also
     /// stops a search started before it closed from publishing into the next.
     func reset() {
-        generation &+= 1
         cancelPending()
         cache.removeAll()
-        inFlight.removeAll()
     }
 
     func cancelPending() {
         pendingWorkItem?.cancel()
         pendingWorkItem = nil
-        currentQuery = nil
+        requests.cancel()
         stopActiveQuery()
     }
 
@@ -64,18 +60,20 @@ final class CommandBarFileSearch {
     /// Asks for this query once the field stops moving. A query already
     /// answered, or already being answered, is left alone.
     func schedule(query: String, scopes: [String], patterns: [String]) {
-        currentQuery = query
         guard !scopes.isEmpty,
-              CommandBarFileSearchSupport.expression(for: query) != nil,
-              cache[query] == nil, !inFlight.contains(query)
-        else { return }
+              let expression = CommandBarFileSearchSupport.expression(for: query),
+              cache[query] == nil else {
+            cancelPending()
+            return
+        }
+        guard let request = requests.begin(query) else { return }
         // The newest query is the only one worth waiting for: a search whose
         // text the person has already typed past must never land.
         pendingWorkItem?.cancel()
         stopActiveQuery()
         let runCancellationGeneration = activeQueryLock.withLock { cancellationGeneration }
         let workItem = DispatchWorkItem { [weak self] in
-            self?.execute(query: query, scopes: scopes, patterns: patterns,
+            self?.execute(request: request, expression: expression, scopes: scopes, patterns: patterns,
                           cancellationGeneration: runCancellationGeneration)
         }
         pendingWorkItem = workItem
@@ -83,14 +81,13 @@ final class CommandBarFileSearch {
     }
 
     /// A search waits out its debounce or is going.
-    var isAwaiting: Bool { pendingWorkItem != nil || !inFlight.isEmpty }
+    var isAwaiting: Bool { requests.current != nil }
 
-    private func execute(query: String, scopes: [String], patterns: [String],
+    private func execute(request: CommandBarFileSearchSupport.Requests.Request, expression: String,
+                         scopes: [String], patterns: [String],
                          cancellationGeneration runCancellationGeneration: Int) {
-        guard let expression = CommandBarFileSearchSupport.expression(for: query) else { return }
+        guard requests.current == request else { return }
         pendingWorkItem = nil
-        let runGeneration = generation
-        inFlight.insert(query)
         searchQueue.async { [weak self] in
             guard let self else { return }
             let found = self.search(expression: expression,
@@ -101,14 +98,8 @@ final class CommandBarFileSearch {
                 patterns: patterns,
                 isPackage: { Self.isPackage(atPath: $0) })
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.generation == runGeneration else { return }
-                self.inFlight.remove(query)
-                guard self.activeQueryLock.withLock({
-                    self.cancellationGeneration == runCancellationGeneration
-                }) else { return }
-                self.cache[query] = paths
-                guard CommandBarFileSearchSupport.shouldPublishResult(
-                    for: query, currentQuery: self.currentQuery) else { return }
+                guard let self, self.requests.finish(request) else { return }
+                self.cache[request.query] = paths
                 self.onResult?()
             }
         }

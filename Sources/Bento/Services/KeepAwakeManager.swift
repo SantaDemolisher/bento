@@ -242,8 +242,8 @@ final class KeepAwakeManager: ObservableObject {
         let minutes = Defaults.sanitizedDefaultDuration(minutes)
         let end = minutes > 0 ? Date().addingTimeInterval(TimeInterval(minutes) * 60) : nil
         activate(end: end, trigger: trigger, minutes: minutes)
-        guard isActive else { return }
-        // Every entry point records the pick, so each switch restarts the same session.
+        guard isActive, trigger == .manual else { return }
+        // Each manual entry point records the pick so the switches can reuse it.
         UserDefaults.standard.set(minutes, forKey: DefaultsKey.defaultDuration)
         UserDefaults.standard.set(false, forKey: DefaultsKey.keepAwakeSwitchUsesUntil)
     }

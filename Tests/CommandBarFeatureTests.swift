@@ -342,6 +342,11 @@ enum CommandBarFeatureTests {
         suite.expect(mathValue("0.1+0.2") == 0.3 && math("0.1+0.2") == "0.3",
                "floating point noise never reaches the eye")
         suite.expect(math("1,000+1") == "1,001", "grouped thousands parse and print grouped")
+        suite.expect(math("1,234.5+0") == "1,234.5" && math("1.234,5+0") == "1,234.5",
+                     "both mixed-separator spellings work when the thousands groups are valid")
+        for input in ["1,2.3+0", "1.2,3+0", "1,23,4.5+0"] {
+            suite.expect(calculate(input) == nil, "malformed grouping in \(input) is rejected")
+        }
         suite.expect(mathValue("1'003+1") == 1004, "an apostrophe before three digits groups thousands")
         suite.expect(math("2 x 3") == "6" && math("10 ÷ 2") == "5" && math("2 × 3") == "6",
                "the written multiplication and division signs work too")
@@ -350,6 +355,8 @@ enum CommandBarFeatureTests {
         suite.expect(math("-2^2") == "-4", "a sign applies to the whole power, as on paper")
         suite.expect(math("2^0.5")?.hasPrefix("1.41421") == true, "a fractional power is fine")
         suite.expect(math("1/1000000000") == "1e-9", "a billionth reads as a billionth, not as zero")
+        suite.expect(math("1.000000001+0") == "1.000000001",
+                     "the decimal answer displays the significant digits it retains")
         suite.expect(math("2^100")?.contains("e") == true, "a huge answer switches notation instead of vanishing")
         suite.expect(math("2026-07-27") == nil && math("27/07/2026") == nil && math("10:30") == nil,
                "a date or a time is never answered as a sum")
@@ -550,6 +557,11 @@ enum CommandBarFeatureTests {
         suite.expect(mathValue("max(2,3;1)", decimal: ",", grouping: ".") == 2.3
                      && mathValue("1/2,5", decimal: ",", grouping: ".") == 0.4,
                      "a decimal comma survives function arguments and division")
+        suite.expect(mathValue("min(1,000, 2,000)") == 1_000
+                     && mathValue("max(1,000.5; 2,000)") == 2_000,
+                     "explicit argument separators leave grouped thousands inside each argument")
+        suite.expect(mathValue("log(81,3)") == 4 && mathValue("log(1,000)") == 3,
+                     "a compact logarithm accepts a base and still reads grouped thousands")
         for input in ["2026-07-27=", "27/07/2026 =", "２０２６－０７－２７＝", "10:30="] {
             suite.expect(calculate(input) == nil, "a trailing equals sign leaves dates and times as searches")
         }
@@ -862,6 +874,20 @@ enum CommandBarFeatureTests {
             returnOnScript(copyPath, typed: "co", saved: [copyPath], sameOpening: true)
             suite.expect(ScriptRunHost.copied == ["/tmp/notes"] && bar.hidden == 1 && runs(copyPath) == 1,
                    "a script that already answered copies the answer and closes the bar")
+            let silent = script("Toggle Dark Mode", printing: "")
+            returnOnScript(silent, typed: silent.name, saved: [silent])
+            suite.expect(runs(silent) == 1 && !bar.scriptRunner.isAwaiting && ScriptRunHost.copied.isEmpty,
+                         "a silent script named in the field settles without rerunning on refresh")
+            bar.query = ""
+            bar.scriptRunner.reset()
+            let slow = script("First", printing: "first", slow: true)
+            let abandoned = script("Second", printing: "second")
+            bar.scriptRunner.runNow(link: slow, argument: "")
+            bar.scriptRunner.schedule(link: abandoned, argument: "")
+            bar.scriptRunner.schedule(link: slow, argument: "")
+            settle()
+            suite.expect(runs(slow) == 1 && runs(abandoned) == 0,
+                         "returning to a query already running cancels the abandoned script")
             var needsInput = script("Copy Path", printing: "/tmp/notes")
             needsInput.runsWithoutArgument = false
             returnOnScript(needsInput, typed: "co", saved: [needsInput])
@@ -1059,12 +1085,24 @@ enum CommandBarFeatureTests {
             patterns: ["node_modules"],
             isPackage: { _ in false }) == ["/x/a.md", "/x/c.md"],
                "one path is one row, and what is filtered stays filtered")
-        suite.expect(CommandBarFileSearchSupport.shouldPublishResult(for: "new", currentQuery: "new")
-                && !CommandBarFileSearchSupport.shouldPublishResult(
-                    for: "old", currentQuery: "new")
-                && !CommandBarFileSearchSupport.shouldPublishResult(
-                    for: "old", currentQuery: nil),
-               "a cancelled or superseded asynchronous search never refreshes the visible bar")
+        var fileRequests = CommandBarFileSearchSupport.Requests()
+        if let first = fileRequests.begin("report"),
+           let superseding = fileRequests.begin("reports"),
+           let retyped = fileRequests.begin("report") {
+            suite.expect(fileRequests.begin("report") == nil,
+                         "refreshing the same query does not restart a pending search")
+            suite.expect(!fileRequests.finish(first) && !fileRequests.finish(superseding)
+                         && fileRequests.current == retyped,
+                         "retyping a cancelled search creates a fresh request and discards stale completions")
+            suite.expect(fileRequests.finish(retyped) && fileRequests.current == nil,
+                         "the current file search completes and clears the loading state")
+            let cancelled = fileRequests.begin("notes")
+            fileRequests.cancel()
+            suite.expect(cancelled.map { !fileRequests.finish($0) } == true && fileRequests.current == nil,
+                         "a file search abandoned for a short or empty query cannot publish")
+        } else {
+            suite.expect(false, "each changed file query produces a new request")
+        }
         suite.expect(CommandBarFileSearchSupport.decodeList(" a \n\n b \na") == ["a", "b"]
                 && CommandBarFileSearchSupport.encodeList(["a", "", "a", "b"]) == "a\nb",
                "the saved lists never repeat themselves and survive a round trip")
@@ -1853,6 +1891,9 @@ enum CommandBarFeatureTests {
         }
         suite.expect(unitNumbers(units("0.0001 c to c")) == ["0.0001"],
                      "small temperatures retain their existing four-decimal precision")
+        suite.expect(units("1e-20 K to kelvin")?.contains("1e-20") == true
+                     && units("1e-310 m to m")?.contains("1e-310") == true,
+                     "a tiny nonzero measurement stays visible in scientific notation")
 
         do {
             let completion = CopyAnswerHost.Completion()
@@ -2594,6 +2635,17 @@ enum CommandBarFeatureTests {
                "the answer says which weekday it lands on")
         suite.expect(dated("days until 12/25")?.contains("150") == true,
                "how far away a written date is, counted in whole days")
+        suite.expect(dated("days until 2026-12-25") == "150 days"
+                     && dated("days until 2027-02-29") == nil,
+                     "days until accepts an ISO date and rejects invalid calendar days")
+        suite.expect(dated("days until 12/25 hello") == nil && dated("one until 12/25") == nil,
+                     "unrelated words do not become part of a days-until answer")
+        var eastern = gregorian
+        eastern.timeZone = TimeZone(identifier: "America/New_York")!
+        let midnightAnswer = CommandBarDates.evaluate("days until 2026-12-25", now: tuesday,
+                                                       calendar: eastern, locale: english)
+        suite.expect(midnightAnswer?.detail == "December 25, 2026",
+                     "a target at midnight displays the day in its calculation calendar's time zone")
         // 581 days from 28 July 2026 is 29 February 2028; 216 would be 1 March 2027.
         suite.expect(dated("days until 2/29") == "581 days",
                "a leap day counts to the next 29 February, not to the 1 March after it")
@@ -2606,6 +2658,8 @@ enum CommandBarFeatureTests {
         suite.expect(CommandBarDates.evaluate("time", now: tuesday, calendar: gregorian,
                                         locale: english) == nil,
                "a time word with nowhere to look is not an answer")
+        suite.expect(dated("time in fake tokyo") == nil,
+                     "an unknown place is not silently reduced to the last word")
         // The gate is the whole safety of this: anything a person might be
         // searching for that happens to carry a number must fall through.
         for innocent in ["1password", "2 monitors", "3 tags", "notes", "day one",
@@ -2623,6 +2677,10 @@ enum CommandBarFeatureTests {
         suite.expect(CommandBarLinks.expand("~/Projects/{query}", kind: .place, query: "my folder")
                 == "~/Projects/my folder",
                "a path is not a URL and is never escaped")
+        suite.expect(CommandBarLinks.expand("~/Projects/{query}/{clipboard}/{unknown}/{query}", kind: .place,
+                                           query: "{clipboard}", clipboard: "example")
+                     == "~/Projects/{clipboard}/example/{unknown}/{clipboard}",
+                     "placeholder expansion only reads placeholders in the saved destination")
         suite.expect(CommandBarLinks.expand("https://x.com/{clipboard}", kind: .link,
                                       clipboard: "a+b") == "https://x.com/a%2Bb",
                "a plus sign inside a search is escaped, not read as a space")
@@ -2631,6 +2689,9 @@ enum CommandBarFeatureTests {
                "what comes after the name is what the saved search opens with")
         suite.expect(CommandBarLinks.trailingArgument(query: "GH Bento", name: "gh") == "Bento",
                "the name is matched without case; the argument keeps its own")
+        suite.expect(CommandBarLinks.trailingArgument(query: "\u{200B} GH   Two  Words\tHere ", name: "gh")
+                     == "Two  Words\tHere",
+                     "link and script arguments preserve spacing even after an invisible leading token")
         suite.expect(CommandBarLinks.trailingArgument(query: "ghost writer", name: "gh") == nil
                 && CommandBarLinks.trailingArgument(query: "gh", name: "gh") == nil,
                "a longer word is not the name, and the name alone is not an argument")

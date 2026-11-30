@@ -47,33 +47,45 @@ enum PortManagerSupport {
     }
 
     static func parseLsof(_ text: String) -> [PortManagerEntry] {
-        var name = "", pid: Int32 = 0, address = "", port = 0, proto = "TCP"
+        var name = ""
+        var pid: Int32 = 0
+        var proto: String?
+        var family: String?
         var rows: [PortManagerEntry] = []
         var seen = Set<String>()
-        for line in text.split(separator: "\n").map(String.init) {
+        for line in text.split(whereSeparator: \.isNewline) {
             guard let type = line.first else { continue }
             let value = String(line.dropFirst())
             switch type {
             case "p":
-                pid = Int32(value) ?? 0; port = 0; address = ""
+                pid = Int32(value) ?? 0
+                name = ""
+                proto = nil
+                family = nil
             case "c": name = value
+            case "f":
+                proto = nil
+                family = nil
+            case "t": family = value
             case "P": proto = value
             case "n":
-                address = value
-                guard let last = value.split(separator: ":").last, let parsed = Int(last) else {
-                    port = 0
-                    continue
+                guard pid > 0, let proto, !proto.isEmpty,
+                      let separator = value.lastIndex(of: ":"), separator != value.startIndex,
+                      let port = Int(value[value.index(after: separator)...]), (1...65535).contains(port)
+                else { continue }
+                // lsof uses the same wildcard text for both address families.
+                let address: String
+                switch (value[..<separator], family) {
+                case ("*", "IPv4"): address = "0.0.0.0:\(port)"
+                case ("*", "IPv6"): address = "[::]:\(port)"
+                default: address = value
                 }
-                port = parsed
-                if pid > 0 && port > 0 {
-                    let key = "\(proto)|\(port)|\(address)|\(pid)"
-                    if seen.insert(key).inserted {
-                        rows.append(.init(port: port, protocolName: proto, address: address,
-                                          pid: pid, processName: name, startedAt: nil))
-                    }
+                let entry = PortManagerEntry(port: port, protocolName: proto, address: address,
+                                             pid: pid, processName: name, startedAt: nil)
+                if seen.insert(entry.id).inserted {
+                    rows.append(entry)
                 }
-            case "T": continue
-            default: continue
+            default: break
             }
         }
         return rows.sorted { $0.port == $1.port ? $0.processName < $1.processName : $0.port < $1.port }

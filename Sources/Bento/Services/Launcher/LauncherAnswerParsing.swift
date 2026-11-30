@@ -41,9 +41,21 @@ enum LauncherAnswerParsing {
     }
 
     /// "100 usd to eur", "$50 in gbp", "€20", "30 eur", "1.5k jpy to usd".
-    static func currency(_ query: String) -> CurrencyQuery? {
-        var text = query.trimmingCharacters(in: .whitespaces).lowercased()
+    static func currency(_ query: String, locale: Locale = .current) -> CurrencyQuery? {
+        var text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: .widthInsensitive, locale: nil).lowercased()
         guard !text.isEmpty, text.count <= 48 else { return nil }
+        let grouping = locale.groupingSeparator ?? ","
+        if let separator = grouping.first, separator.isWhitespace, grouping.count == 1 {
+            // A pasted number can contain the locale's whitespace thousands
+            // separator. Preserve it only where it connects digits.
+            let characters = Array(text)
+            text = String(characters.indices.map { index in
+                if characters[index] == separator, index > 0, index + 1 < characters.count,
+                   characters[index - 1].isNumber, characters[index + 1].isNumber { return "'" }
+                return characters[index]
+            })
+        }
         // Symbols glued to a number become their own word: "$100" → "$ 100".
         for symbol in ["us$", "r$", "c$", "a$"] {
             if let code = currencyWords[symbol] {
@@ -53,11 +65,11 @@ enum LauncherAnswerParsing {
         for symbol in ["$", "€", "£", "¥", "₹", "₩", "₺", "₪"] {
             text = text.replacingOccurrences(of: symbol, with: " \(symbol) ")
         }
-        var words = text.split(whereSeparator: { $0 == " " }).map(String.init)
+        var words = text.split(whereSeparator: \.isWhitespace).map(String.init)
         // Glued codes: "100usd" → "100 usd".
         words = words.flatMap { word -> [String] in
             guard let split = word.firstIndex(where: { $0.isLetter }), split != word.startIndex,
-                  word[..<split].allSatisfy({ $0.isNumber || $0 == "." || $0 == "," }),
+                  word[..<split].allSatisfy({ $0.isNumber || $0 == "." || $0 == "," || $0 == "'" || String($0) == grouping }),
                   currencyCode(String(word[split...])) != nil else { return [word] }
             return [String(word[..<split]), String(word[split...])]
         }
@@ -65,9 +77,9 @@ enum LauncherAnswerParsing {
         var amount: Double?
         var codes: [String] = []
         var sawConnector = false
-        for word in words {
+        for (index, word) in words.enumerated() {
             if ["to", "in", "into", "=", "as", "->", "→"].contains(word) {
-                guard amount != nil || !codes.isEmpty else { return nil }
+                guard amount != nil, codes.count == 1, !sawConnector, index == words.count - 2 else { return nil }
                 sawConnector = true
                 continue
             }
@@ -75,7 +87,7 @@ enum LauncherAnswerParsing {
                 codes.append(code)
                 continue
             }
-            if amount == nil, let value = number(word) {
+            if amount == nil, !sawConnector, let value = number(word, locale: locale) {
                 amount = value
                 continue
             }
@@ -88,12 +100,14 @@ enum LauncherAnswerParsing {
     }
 
     /// "1,234.5", "2k", "1.5m".
-    static func number(_ word: String) -> Double? {
-        var text = word.replacingOccurrences(of: ",", with: "")
+    private static func number(_ word: String, locale: Locale) -> Double? {
+        var text = word
         var scale = 1.0
         if text.hasSuffix("k") { scale = 1_000; text.removeLast() }
         else if text.hasSuffix("m") { scale = 1_000_000; text.removeLast() }
-        guard !text.isEmpty, let value = Double(text), value.isFinite, value >= 0 else { return nil }
+        if text.hasPrefix("+") { text.removeFirst() }
+        guard let value = CommandBarExpressions.numericLiteral(text, locale: locale),
+              value.isFinite, value >= 0 else { return nil }
         let scaled = value * scale
         return scaled.isFinite ? scaled : nil
     }
@@ -160,7 +174,8 @@ enum LauncherAnswerParsing {
         if let identifier = placeAliases[key] { return TimeZone(identifier: identifier) }
         let underscored = key.replacingOccurrences(of: " ", with: "_")
         if let identifier = TimeZone.knownTimeZoneIdentifiers.first(where: {
-            $0.split(separator: "/").last.map { $0.lowercased() == underscored } ?? false
+            let name = $0.lowercased()
+            return name == underscored || name.split(separator: "/").last.map(String.init) == underscored
         }) {
             return TimeZone(identifier: identifier)
         }

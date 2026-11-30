@@ -94,17 +94,8 @@ enum QuickToolsSupport {
     /// to right within the same visual row. Empty lines are dropped.
     static func joinedRecognizedText(_ lines: [RecognizedLine],
                                      removingLineBreaks: Bool) -> String {
-        let texts = lines
-            .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            .sorted {
-                // Vision's y grows upward; bucket rows so tiny baseline
-                // wobbles don't shuffle words of the same line.
-                let rowA = (1 - $0.y) * 50
-                let rowB = (1 - $1.y) * 50
-                if abs(rowA - rowB) >= 0.5 { return rowA < rowB }
-                return $0.x < $1.x
-            }
-            .map(\.text)
+        let nonempty = lines.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let texts = inReadingOrder(nonempty, x: \.x, y: \.y).map(\.text)
         guard removingLineBreaks else { return texts.joined(separator: "\n") }
 
         let normalizedTexts = texts.map {
@@ -150,16 +141,27 @@ enum QuickToolsSupport {
     /// Joins decoded codes in natural reading order (top to bottom, left to
     /// right), dropping empty payloads. Several codes are newline separated.
     static func joinedBarcodePayloads(_ codes: [DecodedBarcode]) -> String {
-        codes
-            .filter { !$0.payload.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            .sorted {
-                let rowA = (1 - $0.y) * 50
-                let rowB = (1 - $1.y) * 50
-                if abs(rowA - rowB) >= 0.5 { return rowA < rowB }
-                return $0.x < $1.x
-            }
-            .map(\.payload)
-            .joined(separator: "\n")
+        let nonempty = codes.filter { !$0.payload.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return inReadingOrder(nonempty, x: \.x, y: \.y).map(\.payload).joined(separator: "\n")
+    }
+
+    private static func inReadingOrder<Item>(_ items: [Item],
+                                             x: KeyPath<Item, Double>,
+                                             y: KeyPath<Item, Double>) -> [Item] {
+        let topToBottom = items.sorted { $0[keyPath: y] > $1[keyPath: y] }
+        var result: [Item] = []
+        var start = topToBottom.startIndex
+        while start < topToBottom.endIndex {
+            // Anchor the 1% row tolerance to the top of each row. Testing it
+            // between each pair inside sort can produce a comparison cycle.
+            let top = topToBottom[start][keyPath: y]
+            let end = topToBottom[(start + 1)...].firstIndex {
+                top - $0[keyPath: y] >= 0.01
+            } ?? topToBottom.endIndex
+            result.append(contentsOf: topToBottom[start..<end].sorted { $0[keyPath: x] < $1[keyPath: x] })
+            start = end
+        }
+        return result
     }
 
     // MARK: - Paste as plain text

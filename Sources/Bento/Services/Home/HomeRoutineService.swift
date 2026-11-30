@@ -22,8 +22,7 @@ final class HomeRoutineService: ObservableObject {
     @Published private(set) var hueStatus: String? {
         didSet { if hueStatus == nil { hueNeedsPairing = false } }
     }
-    /// The last Hue failure was the bridge refusing the app key; the panel
-    /// and Settings offer "Pair Again…" (link-button pairing) for it.
+    /// The current Hue setup needs link-button pairing before it can be used.
     @Published private(set) var hueNeedsPairing = false
     /// Set by the panel's "Pair Again…": Settings opens its pairing dialog.
     @Published var hueRepairRequested = false
@@ -203,7 +202,7 @@ final class HomeRoutineService: ObservableObject {
         runPendingSchedules()
     }
 
-    private func runPendingSchedules() {
+    private func runPendingSchedules(now: Date = Date()) {
         guard AppFeature.homeRoutines.isAvailable, !shuttingDown, routineTask == nil, hardwareTask == nil,
               !connecting, !pendingScheduled.isEmpty else { return }
         let due = routines.compactMap { routine -> (HomeRoutine, HomeRoutine.PendingRun)? in
@@ -211,11 +210,17 @@ final class HomeRoutineService: ObservableObject {
                   routine.nextRun(after: pending.deadline.addingTimeInterval(-1)) == pending.deadline else { return nil }
             return (routine, pending)
         }.sorted { $0.1.deadline < $1.1.deadline }
-        let now = Date()
         let uptime = ProcessInfo.processInfo.systemUptime
         var consumed = Set<UUID>()
+        var needsReschedule = false
         for (routine, pending) in due {
             pendingScheduled.removeValue(forKey: routine.id)
+            // A clock change can put a queued deadline back in the future.
+            // Leave it armed so the timer can deliver it when it is due again.
+            if pending.deadline > now {
+                needsReschedule = true
+                continue
+            }
             if routine.scheduling == .once { consumed.insert(routine.id) }
             if pending.isTimely(now: now, uptime: uptime) {
                 // Reserve one run so canceling it cannot consume its siblings.
@@ -230,10 +235,27 @@ final class HomeRoutineService: ObservableObject {
                 if consumed.contains(item.id) { item.scheduled = false }
                 return item
             })
+        } else if needsReschedule {
+            reschedule(after: now)
         }
     }
 
-    func run(_ routine: HomeRoutine) {
+    func runSaved(_ shown: HomeRoutine) {
+        // A timer can consume a one-shot while its confirmation is open.
+        // Compare what the user approved, including the exact action text.
+        if let current = routines.first(where: { $0.id == shown.id }) {
+            var confirmed = current
+            confirmed.title = shown.title
+            confirmed.steps = shown.steps
+            if SettingsBackupSupport.sameRoutines([current], [confirmed]) {
+                run(current)
+                return
+            }
+        }
+        status = "This routine changed. Choose it again to run the current version."
+    }
+
+    private func run(_ routine: HomeRoutine) {
         guard AppFeature.homeRoutines.isAvailable, !shuttingDown, !routine.steps.isEmpty else { return }
         guard routineTask == nil, hardwareTask == nil, !connecting else {
             status = "Bento is already running a routine or a lighting operation."
@@ -396,7 +418,6 @@ final class HomeRoutineService: ObservableObject {
         guard !connecting, routineTask == nil else { return }
         do {
             try HueCredentialStore.disconnect()
-            defaults.removeObject(forKey: DefaultsKey.homeFireplaceScene)
             bridge = nil
             snapshot = nil
             hueHost = nil
@@ -449,7 +470,9 @@ final class HomeRoutineService: ObservableObject {
 
     private func hueBridge() throws -> HueBridge {
         if let bridge { return bridge }
-        guard let pairing = try HueCredentialStore.load() else { throw HueError.disconnected }
+        guard let pairing = try HueCredentialStore.load() else {
+            throw hueHost == nil ? HueError.disconnected : HueError.missingCredentials
+        }
         let bridge = HueBridge(pairing: pairing)
         self.bridge = bridge
         return bridge
@@ -498,9 +521,9 @@ final class HomeRoutineService: ObservableObject {
         case .fireplace:
             let bridge = try hueBridge()
             let snapshot = try await verifiedSnapshot(from: bridge)
-            guard let scene = snapshot.fireplace(preferred: defaults.string(forKey: DefaultsKey.homeFireplaceScene)),
-                  let group = snapshot.rooms.first(where: { $0.id == scene.group?.rid })?.id_v1
-            else { throw HomeStepError("Set up a Fireplace scene in Hue first.") }
+            let preferred = step.argument.isEmpty ? defaults.string(forKey: DefaultsKey.homeFireplaceScene) : step.argument
+            guard let scene = snapshot.fireplace(preferred: preferred), let group = snapshot.offTimerGroup(for: scene)
+            else { throw HomeStepError("Choose a Hue scene with a room off timer for this action.") }
             try Task.checkCancellation()
             try await bridge.send(.scene(id: scene.id, dynamic: scene.auto_dynamic == true, brightness: 20))
             try Task.checkCancellation()
@@ -517,7 +540,9 @@ final class HomeRoutineService: ObservableObject {
             let bridge = try hueBridge()
             let snapshot = try await verifiedSnapshot(from: bridge)
             guard let room = snapshot.rooms.first(where: { $0.id == step.argument }),
-                  let light = snapshot.light(for: room) else { throw HomeStepError("Choose an available Hue room.") }
+                  let light = snapshot.switchableLight(for: room) else {
+                throw HomeStepError("Choose an available Hue room with switchable lights.")
+            }
             try Task.checkCancellation()
             try await bridge.send(.room(id: light.id, on: false))
         case .keyboardLightsOff:

@@ -166,25 +166,29 @@ enum RecorderTimeline {
         var remaining = max(0, output)
         for range in ranges {
             let span = range.upperBound - range.lowerBound
-            if remaining <= span { return range.lowerBound + remaining }
-            remaining -= span
+            // A seam belongs to the first frame after the cut. Allow for
+            // rounding when subtracting source times and summing kept spans.
+            if remaining < span - 1e-9 { return range.lowerBound + remaining }
+            remaining = max(0, remaining - span)
         }
         return ranges[ranges.count - 1].upperBound
     }
 
     /// Recording time to finished-video time, or nil when that moment was cut
-    /// out and does not exist in the finished video at all.
+    /// out. Scrubbing can clamp to the seam or to the nearest trimmed edge.
     static func outputTime(forSource source: Double,
                            trim: RecorderSupport.Trim,
-                           cuts: [Cut]) -> Double? {
+                           cuts: [Cut],
+                           clampingToKeptRanges: Bool = false) -> Double? {
         let ranges = keptRanges(trim: trim, cuts: cuts)
+        guard !ranges.isEmpty, source.isFinite else { return nil }
         var elapsed: Double = 0
         for range in ranges {
-            if source < range.lowerBound { return nil }
+            if source < range.lowerBound { return clampingToKeptRanges ? elapsed : nil }
             if source <= range.upperBound { return elapsed + (source - range.lowerBound) }
             elapsed += range.upperBound - range.lowerBound
         }
-        return nil
+        return clampingToKeptRanges ? elapsed : nil
     }
 
     // MARK: - Evaluating

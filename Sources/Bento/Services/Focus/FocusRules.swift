@@ -180,6 +180,11 @@ struct FocusConfiguration: Codable, Equatable {
         allowedDomains.contains { FocusDomain.matches(host, domain: $0, includeSubdomains: true) }
     }
 
+    func dailyLimitReached(for bundleID: String, trackedSeconds: @autoclosure () -> TimeInterval) -> Bool {
+        guard tracksApps, let limit = dailyLimitMinutes[bundleID] else { return false }
+        return trackedSeconds() >= Double(limit) * 60
+    }
+
     func activeRules(at now: Date, calendar: Calendar = .autoupdatingCurrent, session: Bool) -> [FocusRule] {
         let scheduled = schedules.filter { $0.contains(now, calendar: calendar) }
             .reduce(into: Set<UUID>()) { $0.formUnion($1.ruleIDs) }

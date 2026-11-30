@@ -42,6 +42,11 @@ enum ScreenshotSelectionRefreshContract {
         let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
     }
     @MainActor final class View {
+        struct NSEvent {
+            static var mouseLocation = CGPoint.zero
+            var locationInWindow: CGPoint
+            var modifierFlags: AppKit.NSEvent.ModifierFlags = []
+        }
         final class Host {
             var isHidden = false
             var frame = CGRect.zero
@@ -54,7 +59,10 @@ enum ScreenshotSelectionRefreshContract {
         var isDragging = false
         var loupeImage: CGImage?
         var dragOrigin: CGPoint?
+        var lastDragPoint = CGPoint.zero
+        var dragPointOffset = CGPoint.zero
         var selection = CGRect.zero
+        var bounds = CGRect(x: 0, y: 0, width: 100, height: 100)
         var hoverPoint = CGPoint.zero
         var pointerIsInside = false
         var hoveredWindow: ScreenshotSupport.PickableWindow?
@@ -69,6 +77,8 @@ enum ScreenshotSelectionRefreshContract {
         func refreshCaptureGuide() {}
         func refreshPointerState() {}
         func updateLoupeImage(_ image: CGImage?) { loupeImage = image }
+        var acceptsPointerInput: Bool { controller?.acceptsCaptureInput == true }
+        func convert(_ point: CGPoint, from: View?) -> CGPoint { point }
     }
     @MainActor final class ScreenshotOverlayPanel {
         let displayID: CGDirectDisplayID
@@ -172,6 +182,8 @@ enum ScreenshotSelectionRefreshContract {
         var includePointer: Bool
         var hideBentoWindows: Bool
         var sourceRefreshPending = false
+        var capturePending = false
+        var spaceIsDown = false
         var sourceGeneration = 0, finished = false, scrollingCaptureEnabled = false,
             loupeEnabled = false, selectionInProgress = false
         var panels: [ScreenshotOverlayPanel]
@@ -260,6 +272,18 @@ enum ScreenshotSelectionRefreshContract {
         expect(scrollTool.activeMode == .geometry && !scrollTool.freeze
                && scrollTool.scrollingCaptureEnabled && scrollTool.acceptsWindowClick,
                "the fifth tool accepts the existing live window and region selection paths")
+        let moving = Chooser(.screenshot)
+        let overlay = moving.panels[0].overlayView
+        overlay.dragOrigin = CGPoint(x: 50, y: 20)
+        overlay.mouseDragged(with: .init(locationInWindow: CGPoint(x: 80, y: 60)))
+        moving.spaceIsDown = true
+        overlay.mouseDragged(with: .init(locationInWindow: CGPoint(x: 108, y: 60)))
+        expect(overlay.selection == CGRect(x: 70, y: 20, width: 30, height: 40),
+               "Space-dragging past the display edge preserves the full selection size")
+        moving.spaceIsDown = false
+        overlay.mouseDragged(with: .init(locationInWindow: CGPoint(x: 107, y: 60)))
+        expect(overlay.selection == CGRect(x: 70, y: 20, width: 29, height: 40),
+               "resizing after Space resumes from the clamped edge")
         let scrollRect = CGRect(x: 5, y: 10, width: 60, height: 70)
         scrollTool.confirmRegion(scrollRect, on: scrollTool.panels[0])
         if case .scrollingRegion(let region) = scrollTool.outcome {
@@ -365,6 +389,18 @@ enum ScreenshotSelectionRefreshContract {
         } else {
             expect(false, "the full-screen control runs the screenshot capture path")
         }
+        let pending = Chooser(.screenshot)
+        ScreenshotCaptureEngine.windowRequest = nil
+        pending.confirmWindow(38, frame: scrollRect, on: pending.panels[0])
+        pending.confirmSelectionWithKeyboard()
+        expect(pending.outcome == nil && !pending.acceptsCaptureInput,
+               "Enter cannot replace a window capture whose image is still pending")
+        await drain()
+        if case .captured(let capture) = pending.outcome {
+            expect(ScreenshotCaptureEngine.windowRequest?.id == 38
+                   && capture.anchorRect.size == scrollRect.size,
+                   "the pending window capture owns the result")
+        } else { expect(false, "the pending window capture completes") }
         for tool in [ScreenCaptureTool.recording, .text, .color] {
             let other = Chooser(tool)
             other.captureFullScreenFromControl(on: other.panels[0])

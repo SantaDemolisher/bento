@@ -151,8 +151,8 @@ enum CommandBarDates {
         guard let date = calendar.date(byAdding: component,
                                        value: backwards ? -amount : amount,
                                        to: now) else { return nil }
-        return Result(formatted: longDate(date, locale: locale),
-                      detail: weekday(date, locale: locale))
+        return Result(formatted: longDate(date, calendar: calendar, locale: locale),
+                      detail: weekday(date, calendar: calendar, locale: locale))
     }
 
     /// "days until 25/12", "dias ate 25/12": how far away a written date is.
@@ -161,7 +161,8 @@ enum CommandBarDates {
                                   calendar: Calendar,
                                   locale: Locale) -> Result? {
         guard let untilIndex = tokens.firstIndex(where: untilWords.contains),
-              untilIndex + 1 < tokens.count else { return nil }
+              untilIndex + 1 < tokens.count,
+              untilIndex == 0 || tokens[..<untilIndex].contains(where: { units[$0] == .day }) else { return nil }
         let written = tokens[(untilIndex + 1)...].joined(separator: " ")
         guard let target = parseDate(written, now: now, calendar: calendar, locale: locale)
         else { return nil }
@@ -179,7 +180,7 @@ enum CommandBarDates {
         formatter.unitsStyle = .full
         guard let counted = formatter.string(from: DateComponents(day: abs(days)))
         else { return nil }
-        return Result(formatted: counted, detail: longDate(target, locale: locale))
+        return Result(formatted: counted, detail: longDate(target, calendar: calendar, locale: locale))
     }
 
     /// "time in tokyo", "hora em londres", "tokyo time".
@@ -193,7 +194,7 @@ enum CommandBarDates {
             && $0 != "a" && $0 != "at" && $0 != "de" }
         guard !rest.isEmpty else { return nil }
         let name = rest.joined(separator: " ")
-        guard let zone = zonesByCity[name] ?? zonesByCity[rest[rest.count - 1]] else { return nil }
+        guard let zone = zonesByCity[name] else { return nil }
 
         let time = DateFormatter()
         time.locale = locale
@@ -213,17 +214,21 @@ enum CommandBarDates {
 
     // MARK: - Writing and reading dates
 
-    private static func longDate(_ date: Date, locale: Locale) -> String {
+    private static func longDate(_ date: Date, calendar: Calendar, locale: Locale) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
         formatter.dateStyle = .long
         formatter.timeStyle = .none
         return formatter.string(from: date)
     }
 
-    private static func weekday(_ date: Date, locale: Locale) -> String {
+    private static func weekday(_ date: Date, calendar: Calendar, locale: Locale) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
         formatter.setLocalizedDateFormatFromTemplate("EEEE")
         return formatter.string(from: date)
     }
@@ -235,9 +240,17 @@ enum CommandBarDates {
                                   now: Date,
                                   calendar: Calendar,
                                   locale: Locale) -> Date? {
+        let iso = written.split(separator: "-", omittingEmptySubsequences: false)
+        if iso.count == 3, iso[0].count == 4, iso[1].count == 2, iso[2].count == 2,
+           let year = Int(iso[0]), let month = Int(iso[1]), let day = Int(iso[2]) {
+            var gregorian = Calendar(identifier: .gregorian)
+            gregorian.timeZone = calendar.timeZone
+            return date(year: year, month: month, day: day, calendar: gregorian)
+        }
         let short = DateFormatter()
         short.locale = locale
         short.calendar = calendar
+        short.timeZone = calendar.timeZone
         short.dateStyle = .short
         short.timeStyle = .none
         if let date = short.date(from: written) { return date }
@@ -246,6 +259,7 @@ enum CommandBarDates {
         // in: the first year, from this one, where that day exists and has not
         // gone by. A 29 February waits for the next leap year instead of
         // sliding into a neighbouring day.
+        guard written.allSatisfy({ $0.isNumber || $0.isWhitespace || "/.-".contains($0) }) else { return nil }
         let parts = written.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
         guard parts.count == 2 else { return nil }
         let order = dayComesFirst(locale: locale)
@@ -255,14 +269,19 @@ enum CommandBarDates {
         let year = calendar.component(.year, from: now)
         let startOfToday = calendar.startOfDay(for: now)
         for candidateYear in year...(year + 8) {
-            let components = DateComponents(year: candidateYear, month: month, day: day)
-            guard let candidate = calendar.date(from: components),
-                  calendar.component(.month, from: candidate) == month,
-                  calendar.component(.day, from: candidate) == day,
+            guard let candidate = date(year: candidateYear, month: month, day: day, calendar: calendar),
                   candidate >= startOfToday else { continue }
             return candidate
         }
         return nil
+    }
+
+    private static func date(year: Int, month: Int, day: Int, calendar: Calendar) -> Date? {
+        let components = DateComponents(year: year, month: month, day: day)
+        guard let candidate = calendar.date(from: components) else { return nil }
+        let resolved = calendar.dateComponents([.year, .month, .day], from: candidate)
+        guard resolved.year == year, resolved.month == month, resolved.day == day else { return nil }
+        return candidate
     }
 
     /// Whether this Mac writes the day before the month.

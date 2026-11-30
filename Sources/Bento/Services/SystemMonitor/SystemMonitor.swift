@@ -193,7 +193,7 @@ final class SystemMonitor: ObservableObject {
     private let usbSampler = USBDeviceSampler()
 
     // Running state
-    private var previousCPUTicks: (busy: UInt64, total: UInt64, time: TimeInterval)?
+    private var previousCPUTicks: (ticks: CPUCoreTicks, time: TimeInterval)?
     private var tickCount = 0
     /// Timer cadence in base ticks (GCD of the needed strides); 1 = every tick.
     private var scheduledWakeTicks = 1
@@ -1232,23 +1232,18 @@ final class SystemMonitor: ObservableObject {
         }
         guard kr == KERN_SUCCESS else { return nil }
 
-        let user = UInt64(info.cpu_ticks.0)
-        let system = UInt64(info.cpu_ticks.1)
-        let idle = UInt64(info.cpu_ticks.2)
-        let nice = UInt64(info.cpu_ticks.3)
-        let busy = user + system + nice
-        let total = busy + idle
-
-        defer { previousCPUTicks = (busy, total, now) }
-        guard let previous = previousCPUTicks, total > previous.total else { return nil }
-        guard now - previous.time <= 12.5 else {
+        let ticks = CPUCoreTicks(user: info.cpu_ticks.0, system: info.cpu_ticks.1,
+                                 idle: info.cpu_ticks.2, nice: info.cpu_ticks.3)
+        defer { previousCPUTicks = (ticks, now) }
+        guard let previous = previousCPUTicks else { return nil }
+        guard now > previous.time, now - previous.time <= 12.5 else {
             // The held value and its read time predate the gap: drop them so the
             // UI and the CPU alert wait for a fresh reading, as after launch.
             lastCPUUsage = nil
             lastCPUUsageReadAt = nil
             return nil
         }
-        return Double(busy - previous.busy) / Double(total - previous.total)
+        return ticks.usage(since: previous.ticks)
     }
 
     // MARK: - GPU usage

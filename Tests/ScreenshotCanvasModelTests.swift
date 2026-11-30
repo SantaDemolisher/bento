@@ -439,6 +439,7 @@ enum ScreenshotCanvasModelTests {
             largeCanvasHistory(suite)
         }
         cropOwnsItsPixels(suite)
+        cropPreservesAnnotationScale(suite)
         counterSizeAfterExpansion(suite)
         samplesAfterExpansion(suite)
         pasteFromClipboard(suite)
@@ -683,6 +684,38 @@ enum ScreenshotCanvasModelTests {
         lane.run()
         suite.expect(host.model.annotations.count == 1 && Paste.NSSound.beeps == 1,
                      "a clipboard without an image beeps")
+    }
+
+    private static func cropPreservesAnnotationScale(_ suite: TestSuite) {
+        let size = CGSize(width: 1600, height: 1600)
+        let white = NSColor(deviceWhite: 1, alpha: 1)
+        let host = Host(image: ScreenshotImageLayerTests.solid(white, width: 1600, height: 1600))
+        let originalAnnotations: [ScreenshotSupport.Annotation] = [
+            .init(tool: .counter, rect: CGRect(x: 600, y: 600, width: 0, height: 0), number: 1),
+            .init(tool: .pixelate, rect: CGRect(x: 700, y: 700, width: 80, height: 80)),
+        ]
+        host.annotations = originalAnnotations
+        let crop = CGRect(x: 500, y: 500, width: 400, height: 400)
+        host.cropDraft = crop
+        host.applyCrop()
+        suite.expect(host.annotations.map(\.renderReferenceSize) == [size, size]
+                     && host.annotations.first?.rect.origin == CGPoint(x: 100, y: 100),
+                     "cropping moves annotations and keeps the original counter and blur scale")
+        let cache = ScreenshotRenderer.ImageLayerCache()
+        if let image = ScreenshotImageLayerTests.renderLayers(host.baseImage, host.annotations, cache: cache) {
+            let counterEdge = ScreenshotCanvasSupportTests.pixel(image, x: 120, y: 100)
+            suite.expect(counterEdge[0] > counterEdge[1],
+                         "the cropped export still draws the counter at its original diameter")
+        } else {
+            suite.expect(false, "the cropped counter exports")
+        }
+        host.textWords = [.init(text: "cropped frame", rect: CGRect(x: 0, y: 0, width: 10, height: 10), line: 0)]
+        host.undo()
+        suite.expect(host.annotations.map(\.renderReferenceSize) == [nil, nil] && host.textWords.isEmpty,
+                     "undo restores the original annotation state and drops words from the cropped frame")
+        host.redo()
+        suite.expect(host.annotations.map(\.renderReferenceSize) == [size, size],
+                     "redo restores the crop's annotation scale")
     }
 
     private static func counterSizeAfterExpansion(_ suite: TestSuite) {

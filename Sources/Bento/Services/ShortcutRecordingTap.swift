@@ -12,8 +12,8 @@ import Foundation
 /// instead of landing in the field: recording Command Q would quit an app,
 /// and combinations the system consumes could never be recorded at all.
 ///
-/// The tap lives only while a field records, plus the tail of a key still
-/// held when recording ends, so its release and autorepeats cannot reach the
+/// The tap lives only while a field records, plus the tail of any keys still
+/// held when recording ends, so their releases and autorepeats cannot reach the
 /// app as a fresh press of the recorded combination. Only one field ever
 /// records at a time (the ShortcutCapture invariant), so one static tap is
 /// enough. Main thread only. Without Accessibility, begin fails and the
@@ -22,11 +22,8 @@ enum ShortcutRecordingTap {
     private static var tap: CFMachPort?
     private static var runLoopSource: CFRunLoopSource?
     private static var handler: ((Int64, GlobalShortcutModifiers, CGEventFlags) -> Void)?
-    /// The key most recently pressed while recording and possibly still down.
-    private static var heldKeyCode: Int64?
-    /// Set when recording ends with a key still down: its autorepeats and
-    /// release keep being swallowed until the release arrives.
-    private static var drainingKeyCode: Int64?
+    /// Keys whose original Down was swallowed and whose Up is still owed.
+    private static var heldKeyCodes: Set<Int64> = []
     private static var drainWatchdog: DispatchWorkItem?
     /// This tap sits at the HID head, ahead of the super key's HID tail even
     /// after a restart, so the trigger key arrives bare. Reading it the same way
@@ -43,8 +40,6 @@ enum ShortcutRecordingTap {
     static func begin(_ newHandler: @escaping (Int64, GlobalShortcutModifiers, CGEventFlags) -> Void) -> Bool {
         drainWatchdog?.cancel()
         drainWatchdog = nil
-        drainingKeyCode = nil
-        heldKeyCode = nil
         resetSuperKey()
         // Registered before the Accessibility check: ShortcutCapture.begin() has
         // already switched the global shortcuts off, and the resign must give them back.
@@ -80,13 +75,12 @@ enum ShortcutRecordingTap {
         return true
     }
 
-    /// Safe to call twice and when begin failed. When the recorded key is
-    /// still down, the tap lingers just long enough to swallow its release.
+    /// Safe to call twice and when begin failed. If keys are still down, the
+    /// tap lingers to swallow their releases.
     static func end() {
         handler = nil
         guard tap != nil else { return }
-        if let heldKeyCode {
-            drainingKeyCode = heldKeyCode
+        if !heldKeyCodes.isEmpty {
             armDrainWatchdog()
         } else {
             tearDown()
@@ -107,8 +101,7 @@ enum ShortcutRecordingTap {
     private static func tearDown() {
         drainWatchdog?.cancel()
         drainWatchdog = nil
-        drainingKeyCode = nil
-        heldKeyCode = nil
+        heldKeyCodes.removeAll()
         handler = nil
         resetSuperKey()
         if let tap {
@@ -140,6 +133,12 @@ enum ShortcutRecordingTap {
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         if let handler {
+            if type == .keyDown {
+                if !isRepeat { heldKeyCodes.insert(keyCode) }
+            } else if heldKeyCodes.remove(keyCode) == nil {
+                // A key held before recording began still needs its Up.
+                return Unmanaged.passUnretained(event)
+            }
             // Holding the super key while recording means the modifiers it
             // stands for, and the key holding them is never the shortcut.
             var heldModifiers: GlobalShortcutModifiers = []
@@ -168,24 +167,23 @@ enum ShortcutRecordingTap {
                 case .pass, .interceptAndRemap: break
                 }
             }
-            if type == .keyDown {
-                heldKeyCode = keyCode
-                // Autorepeats of a held key are swallowed but never re-fed:
-                // the field wants the press, not a stream of it.
-                if !isRepeat {
-                    handler(keyCode, GlobalShortcutModifiers(cgFlags: event.flags).union(heldModifiers),
-                            event.flags)
-                }
-            } else if keyCode == heldKeyCode {
-                heldKeyCode = nil
+            if type == .keyDown, !isRepeat {
+                handler(keyCode, GlobalShortcutModifiers(cgFlags: event.flags).union(heldModifiers),
+                        event.flags)
             }
             return nil
         }
-        if let drainingKeyCode, keyCode == drainingKeyCode {
+        if heldKeyCodes.contains(keyCode) {
             if type == .keyUp {
-                tearDown()
-            } else {
+                heldKeyCodes.remove(keyCode)
+                if heldKeyCodes.isEmpty { tearDown() }
+            } else if isRepeat {
                 armDrainWatchdog()
+            } else {
+                // A fresh Down is a new press if the prior Up was missed.
+                heldKeyCodes.remove(keyCode)
+                if heldKeyCodes.isEmpty { tearDown() }
+                return Unmanaged.passUnretained(event)
             }
             return nil
         }

@@ -140,6 +140,8 @@ enum SpacesOrderTests {
                      && SpacesOrderSupport.setting(raw: kCFBooleanTrue as CFTypeRef, isForced: false) == .on,
                      "a missing key reads as the default and Booleans read as on or off")
         suite.expect(SpacesOrderSupport.setting(raw: "NO", isForced: false) == .unsupported
+                     && SpacesOrderSupport.setting(raw: NSNumber(value: 2), isForced: false) == .unsupported
+                     && SpacesOrderSupport.setting(raw: NSNumber(value: 0.5), isForced: false) == .unsupported
                      && SpacesOrderSupport.setting(raw: true, isForced: true) == .unsupported
                      && SpacesOrderSupport.setting(raw: nil, isForced: true) == .unsupported,
                      "a managed value or one that is not a Boolean is never treated as the user's own")
@@ -294,6 +296,15 @@ enum SpacesOrderTests {
                      "a new service restores the recorded partial write once the preference is readable")
 
         // MARK: Putting the user's setting back
+
+        (hold, dock) = make(.off, marker: "unknown")
+        suite.expect(hold.restoreForRemoval() && dock.value == .off && dock.events.isEmpty
+                     && defaults.object(forKey: marker) == nil,
+                     "a malformed saved marker cannot turn on rearranging during removal")
+        (hold, dock) = make(.off, marker: "unknown")
+        suite.expect(hold.reconcile(wanted: true) && dock.events.isEmpty
+                     && defaults.string(forKey: marker) == off,
+                     "a malformed saved marker is replaced with the valid state found at launch")
 
         (hold, dock) = make(.off, marker: absent)
         suite.expect(hold.reconcile(wanted: false) && dock.events == ["write(nil)", "restart"]

@@ -89,6 +89,13 @@ enum InstalledApps {
     /// instead of by a hardcoded path.
     private static let systemBundleIDsOutsideFolders = ["com.apple.finder"]
 
+    static var applicationFolders: [URL] {
+        [
+            URL(fileURLWithPath: "/Applications", isDirectory: true),
+            URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Applications", isDirectory: true),
+        ]
+    }
+
     static func isSystemApplication(at url: URL) -> Bool {
         let path = url.resolvingSymlinksInPath().standardizedFileURL.path
         return systemPathPrefixes.contains { path.hasPrefix($0) }
@@ -106,12 +113,27 @@ enum InstalledApps {
     static func isInApplicationsFolder(_ url: URL) -> Bool {
         let containingDirectory = url.deletingLastPathComponent()
             .resolvingSymlinksInPath().standardizedFileURL.path
-        let roots = [
-            URL(fileURLWithPath: "/Applications").standardizedFileURL.path,
-            URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Applications")
-                .standardizedFileURL.path,
-        ]
+        let roots = applicationFolders.map { $0.resolvingSymlinksInPath().standardizedFileURL.path }
         return roots.contains { containingDirectory == $0 || containingDirectory.hasPrefix($0 + "/") }
+    }
+
+    static func applicationBundleURLs(in root: URL, fileManager fm: FileManager = .default) -> [URL] {
+        // In /Applications, macOS exposes its browser as a hidden symlink.
+        guard let enumerator = fm.enumerator(at: root.resolvingSymlinksInPath(),
+                                             includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
+                                             options: [.skipsPackageDescendants]) else { return [] }
+        var bundles: [URL] = []
+        for case let url as URL in enumerator {
+            guard url.pathExtension.lowercased() == "app" else { continue }
+            enumerator.skipDescendants()
+            if isDirectory(at: url, fileManager: fm) { bundles.append(url) }
+        }
+        return bundles
+    }
+
+    private static func isDirectory(at url: URL, fileManager fm: FileManager) -> Bool {
+        var directory: ObjCBool = false
+        return fm.fileExists(atPath: url.path, isDirectory: &directory) && directory.boolValue
     }
 
     /// The apps an app ships for people to open, in its own
@@ -125,6 +147,7 @@ enum InstalledApps {
             guard let names = try? fm.contentsOfDirectory(atPath: folder.path) else { return [] }
             return names.filter { $0.lowercased().hasSuffix(".app") }.sorted()
                 .map { folder.appendingPathComponent($0, isDirectory: true) }
+                .filter { isDirectory(at: $0, fileManager: fm) }
         }
     }
 
@@ -137,29 +160,15 @@ enum InstalledApps {
                                       spotlightPaths: [String] = [],
                                       roots folders: [URL]? = nil) -> [InstalledApp] {
         let fm = FileManager.default
-        var roots = folders ?? [
-            URL(fileURLWithPath: "/Applications", isDirectory: true),
-            URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Applications", isDirectory: true),
-        ]
+        var roots = folders ?? applicationFolders
         if includeSystemApplications, folders == nil {
             roots.append(URL(fileURLWithPath: "/System/Applications", isDirectory: true))
         }
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey]
         var seen = Set<String>()
         var apps: [InstalledApp] = []
 
-        for root in roots where fm.fileExists(atPath: root.path) {
-            // Hidden entries are deliberately NOT skipped: the browser that
-            // ships with macOS lives on the system volume and is exposed in
-            // /Applications as a hidden symlink, so skipping them left it out
-            // of every picker. Only bundles ending in .app are taken anyway.
-            guard let enumerator = fm.enumerator(at: root,
-                                                includingPropertiesForKeys: keys,
-                                                options: [.skipsPackageDescendants]) else {
-                continue
-            }
-            for case let found as URL in enumerator {
-                guard found.pathExtension == "app" else { continue }
+        for root in roots {
+            for found in applicationBundleURLs(in: root, fileManager: fm) {
                 let shipped = includeBundledApplications ? bundledApplications(in: found, fileManager: fm) : []
                 for url in [found] + shipped {
                     // A link's target decides whether the app is the system's:
@@ -187,7 +196,7 @@ enum InstalledApps {
                                          spotlightPaths: spotlightPaths,
                                          homeDirectory: NSHomeDirectory()) {
             let url = URL(fileURLWithPath: path)
-            guard fm.fileExists(atPath: path),
+            guard isDirectory(at: url, fileManager: fm),
                   seen.insert(url.standardizedFileURL.path).inserted else { continue }
             apps.append(app(at: url, fileManager: fm))
             // A copy of Xcode kept in the home folder ships the same tools as
@@ -248,7 +257,7 @@ enum InstalledApps {
 
     private static func app(at url: URL, fileManager fm: FileManager) -> InstalledApp {
         var name = fm.displayName(atPath: url.path)
-        if name.hasSuffix(".app") { name.removeLast(4) }
+        if name.lowercased().hasSuffix(".app") { name.removeLast(4) }
         return InstalledApp(id: url.standardizedFileURL.path,
                             name: name,
                             bundleID: Bundle(url: url)?.bundleIdentifier,

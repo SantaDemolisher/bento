@@ -340,6 +340,17 @@ enum NotchDestinationContract {
         page.open(.system)
         suite.expect(page.expanded && BentoSurfacePresenter.closes == 0, "opening an island page leaves a dropdown open")
 
+        let explore = Service()
+        explore.openAppPanel()
+        BentoSurfacePresenter.closes = 0
+        explore.toggleSections()
+        suite.expect(explore.showingSections && explore.showingAppPanel && BentoSurfacePresenter.closes == 0,
+                     "Explore leaves the dropdown open while the app panel is behind it")
+        BentoSurfacePresenter.closes = 0
+        explore.toggleSections()
+        suite.expect(!explore.showingSections && explore.showingAppPanel && BentoSurfacePresenter.closes == 1,
+                     "returning from Explore to the app panel closes the open dropdown")
+
         for route in ["a metric", "the app panel"] {
             let menuBar = Service()
             menuBar.open(.music)

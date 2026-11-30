@@ -595,12 +595,8 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
                 guard !lit.isEmpty else { return nil }
                 moved.rect = lit
             }
-            moved.rect = moved.rect.offsetBy(dx: -rect.minX, dy: -rect.minY)
-            moved.points = moved.points.map { CGPoint(x: $0.x - rect.minX, y: $0.y - rect.minY) }
-            if moved.tool == .counter || moved.tool == .pixelate {
-                moved.renderReferenceSize = moved.renderReferenceSize ?? oldSize
-            }
-            return moved
+            return moved.translatedForCanvasChange(by: CGPoint(x: -rect.minX, y: -rect.minY),
+                                                   previousSize: oldSize)
         }
         let previousRuns = textRuns
         baseImage = expanded
@@ -694,6 +690,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
             // The runs belong to the other image. Text only areas cover all
             // of themselves until this one is read.
             textRuns = nil
+            textWords = []
             clearTextSelection()
             recognizeText()
             recognizeQRCodes()
@@ -1315,10 +1312,11 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
             tool = .select
             return
         }
+        let oldSize = imageSize
         let cropRect = ScreenshotSupport.pixelSnappedCropRect(
             draft,
-            within: CGRect(origin: .zero, size: imageSize))
-        guard cropRect != CGRect(origin: .zero, size: imageSize),
+            within: CGRect(origin: .zero, size: oldSize))
+        guard cropRect != CGRect(origin: .zero, size: oldSize),
               cropRect.width >= 8, cropRect.height >= 8,
               let crop = baseImage.cropping(to: cropRect)
         else {
@@ -1349,13 +1347,9 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
             carriedRuns[ObjectIdentifier(cropped)] = carried
         }
         pruneCarriedRuns()
-        annotations = annotations.map { annotation in
-            var moved = annotation
-            moved.rect = annotation.rect.offsetBy(dx: -cropRect.minX, dy: -cropRect.minY)
-            moved.points = annotation.points.map {
-                CGPoint(x: $0.x - cropRect.minX, y: $0.y - cropRect.minY)
-            }
-            return moved
+        let offset = CGPoint(x: -cropRect.minX, y: -cropRect.minY)
+        annotations = annotations.map {
+            $0.translatedForCanvasChange(by: offset, previousSize: oldSize)
         }
         ensureBlurSamplesForAnnotations()
         cropDraft = nil

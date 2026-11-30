@@ -56,8 +56,39 @@ enum ClipboardHistoryWrite {
         }
 
         let changeCount = pasteboard.changeCount
-        return ClipboardHistoryWriteResult(succeeded: !isExpired() && succeeded,
+        return ClipboardHistoryWriteResult(succeeded: !isExpired() && succeeded && changeCount == ownedChangeCount,
                                            changeCount: changeCount,
                                            ownedChangeCount: ownedChangeCount)
+    }
+}
+
+/// A queued write may wait behind another app's promised pasteboard data.
+/// The history owner invalidates the captured payload before the lane can use it.
+final class ClipboardHistoryCopyRequest {
+    private let selected: [UUID: ClipboardHistoryEntry]
+    private let lock = NSLock()
+    private var cancelled = false
+
+    init(_ entries: [ClipboardHistoryEntry]) {
+        selected = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    func invalidateIfChanged(in history: [ClipboardHistoryEntry]) {
+        var remaining = Set(selected.keys)
+        for current in history {
+            if let entry = selected[current.id], entry.hasSameCopyPayload(as: current) {
+                remaining.remove(current.id)
+            }
+        }
+        if !remaining.isEmpty { lock.withLock { cancelled = true } }
+    }
+
+    var isCancelled: Bool { lock.withLock { cancelled } }
+}
+
+extension ClipboardHistoryEntry {
+    func hasSameCopyPayload(as other: Self) -> Bool {
+        id == other.id && kind == other.kind && text == other.text
+            && imageFile == other.imageFile && filePaths == other.filePaths
     }
 }

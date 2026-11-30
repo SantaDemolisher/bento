@@ -58,19 +58,18 @@ final class NetworkSampler {
                                                    elapsed: elapsed)
         let fallback = counterFallback.observe(previous: prev.counters, current: counters)
         var processDown: Double?
-        if fallback.sampleProcesses,
-           let samples = processReader() {
-            if let rates = processDeltaTracker.rates(from: samples, now: now),
+        if fallback.sampleProcesses {
+            if let measurement = processDeltaTracker.measure(processReader(), now: now),
                fallback.useProcessDownload {
-                processDown = rates.reduce(0) { $0 + $1.bytesIn }
+                let bytes = measurement.deltas.reduce(0) { $0 + $1.bytesIn }
+                processDown = bytes / measurement.elapsed
+                accumulate(bytes: bytes, into: &totalDown)
             }
-        } else if !fallback.useProcessDownload {
+        } else {
             processDeltaTracker.reset()
         }
 
-        if let processDown {
-            accumulate(rate: processDown, elapsed: elapsed, into: &totalDown)
-        } else if counters.received >= prev.counters.received {
+        if processDown == nil, counters.received >= prev.counters.received {
             totalDown += counters.received - prev.counters.received
         }
         if counters.sent >= prev.counters.sent {
@@ -81,8 +80,7 @@ final class NetworkSampler {
                               totalDown: totalDown, totalUp: totalUp)
     }
 
-    private func accumulate(rate: Double, elapsed: TimeInterval, into total: inout UInt64) {
-        let bytes = rate * elapsed
+    private func accumulate(bytes: Double, into total: inout UInt64) {
         guard bytes.isFinite, bytes > 0 else { return }
         guard bytes < Double(UInt64.max) else {
             total = UInt64.max

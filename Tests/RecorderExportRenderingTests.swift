@@ -222,7 +222,19 @@ enum RecorderExportRenderingTests {
         }
     }
 
+    private static func oddRasterPlan(_ suite: TestSuite) {
+        let size = CGSize(width: 129, height: 97)
+        let document = RecorderEditDocument(gifScalePercent: 100,
+                                            showsPointer: false, zoomEnabled: false)
+        let plan = RecorderComposer.makePlan(document: document, track: RecorderPointerTrack(),
+            sourceSize: size, frameRate: 60, duration: 1, outputFormat: .gif)
+        suite.expect(plan?.sourceSize == size && plan?.canvasSize == CGSize(width: 128, height: 96)
+                    && plan?.isScaleOnly == true,
+                     "a full-size GIF of an odd raster keeps source bounds and renders to the promised even canvas")
+    }
+
     private static func opaqueScaledGIFs(_ suite: TestSuite, folder: URL) throws {
+        oddRasterPlan(suite)
         let sourceSize = CGSize(width: 192, height: 130)
         let sourceBounds = CGRect(origin: .zero, size: sourceSize)
         let opaque = CIImage(color: CIColor(red: 1, green: 0, blue: 0)).cropped(to: sourceBounds)

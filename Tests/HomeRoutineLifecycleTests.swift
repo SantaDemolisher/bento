@@ -114,6 +114,37 @@ enum HomeRoutineLifecycleTests {
                      && reopened.nextRun == future.date,
                      "reopening runs a timely one-shot, disarms an expired one and leaves repeats for their next occurrence")
 
+        let adjustedClock = Service()
+        adjustedClock.routines = [future]
+        adjustedClock.pendingScheduled[future.id] = .init(deadline: future.date, receivedAtUptime: 0)
+        adjustedClock.runPendingSchedules(now: now)
+        suite.expect(adjustedClock.routines.first?.scheduled == true && adjustedClock.nextRun == future.date
+                     && adjustedClock.pendingScheduled.isEmpty && adjustedClock.routineTask == nil,
+                     "a queued one-shot remains armed at its deadline if the wall clock moves back")
+
+        let confirmation = Service()
+        confirmation.runSaved(first)
+        suite.expect(confirmation.routineTask == nil, "a launcher row cannot run a deleted routine")
+        var updated = first
+        updated.steps[0].count += 1
+        confirmation.routines = [updated]
+        confirmation.runSaved(first)
+        suite.expect(confirmation.routineTask == nil, "a confirmation for old action settings cannot run the edited routine")
+        var approvedScript = first
+        approvedScript.steps[0].action = .script
+        approvedScript.steps[0].argument = "fixture \u{00e9}"
+        updated = approvedScript
+        updated.steps[0].argument = "fixture e\u{0301}"
+        confirmation.routines = [updated]
+        confirmation.runSaved(approvedScript)
+        suite.expect(confirmation.routineTask == nil, "the exact command bytes must match the confirmed action")
+        updated = first
+        updated.scheduled = false
+        confirmation.routines = [updated]
+        confirmation.runSaved(first)
+        confirmation.drain()
+        suite.expect(confirmation.actions == [.wait], "consuming the schedule leaves the same routine available to run manually")
+
         HomeGalaxyKeyboard.restored = []
         HomeDockLight.restored = []
         let original = HomeMouseColor(red: 2, green: 3, blue: 4)

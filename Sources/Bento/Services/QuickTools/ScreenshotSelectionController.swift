@@ -70,10 +70,10 @@ final class ScreenshotSelectionController {
     /// later tool change already replaced never reaches the panels.
     private var sourceGeneration = 0
     private var sourceRefreshPending = false
-    /// Old pixels and window choices remain visible during refresh, but cannot
-    /// be used by either pointer actions or keyboard confirmations.
+    private var capturePending = false
+    /// Block new selections during a source refresh or a confirmed capture.
     fileprivate var acceptsCaptureInput: Bool {
-        !finished && !sourceRefreshPending
+        !finished && !sourceRefreshPending && !capturePending
     }
     fileprivate let requiresDraggedRegion: Bool
     private var finished = false
@@ -305,6 +305,7 @@ final class ScreenshotSelectionController {
     }
 
     private func screenCaptureToolDidChange() {
+        guard !capturePending else { return }
         if let activeTool {
             let defaults = UserDefaults.standard
             let nextPolicy = ScreenshotSupport.unifiedCapturePolicy(
@@ -436,6 +437,7 @@ final class ScreenshotSelectionController {
                 self.spaceIsDown = false
                 return nil
             }
+            if self.capturePending, event.keyCode != UInt16(kVK_Escape) { return nil }
             switch Int(event.keyCode) {
             case kVK_Escape:
                 self.finish(.cancelled)
@@ -636,6 +638,7 @@ final class ScreenshotSelectionController {
     /// being taken. They are either about to leave the screen or already gone,
     /// and the rest of the gesture must not begin a second capture.
     private func markCapturePending() {
+        capturePending = true
         panels.forEach { $0.overlayView.isCapturePending = true }
     }
 
@@ -1073,6 +1076,7 @@ private final class ScreenshotOverlayView: NSView {
 
     private var dragOrigin: CGPoint?
     private var lastDragPoint: CGPoint = .zero
+    private var dragPointOffset: CGPoint = .zero
     private var selection: CGRect = .zero
     private var hoverPoint: CGPoint = .zero
     private var pointerIsInside = false
@@ -1340,6 +1344,7 @@ private final class ScreenshotOverlayView: NSView {
         dragOrigin = point
         controller?.setSelectionInProgress(true)
         lastDragPoint = point
+        dragPointOffset = .zero
         selection = .zero
         needsDisplay = true
     }
@@ -1355,16 +1360,21 @@ private final class ScreenshotOverlayView: NSView {
             needsDisplay = true
             return
         }
-        if controller.spaceIsDown, selection.width > 0 {
+        if controller.spaceIsDown, !selection.isEmpty {
             // Space pans the selection instead of resizing it.
             let delta = CGPoint(x: point.x - lastDragPoint.x, y: point.y - lastDragPoint.y)
-            selection.origin.x += delta.x
-            selection.origin.y += delta.y
-            dragOrigin = CGPoint(x: origin.x + delta.x, y: origin.y + delta.y)
+            let moved = ScreenshotSupport.movedRect(selection, by: delta, within: bounds)
+            let applied = CGPoint(x: moved.minX - selection.minX, y: moved.minY - selection.minY)
+            selection = moved
+            dragOrigin = CGPoint(x: origin.x + applied.x, y: origin.y + applied.y)
+            // Keep the virtual resize point at the clamped edge as the pointer
+            // overshoots it, so letting go of Space resumes from that edge.
+            dragPointOffset.x += applied.x - delta.x
+            dragPointOffset.y += applied.y - delta.y
         } else {
             selection = ScreenshotSupport.selectionRect(
                 from: origin,
-                to: point,
+                to: CGPoint(x: point.x + dragPointOffset.x, y: point.y + dragPointOffset.y),
                 square: event.modifierFlags.contains(.shift),
                 fromCenter: event.modifierFlags.contains(.option))
         }
@@ -1386,7 +1396,8 @@ private final class ScreenshotOverlayView: NSView {
             return
         }
 
-        let clicked = ScreenshotSupport.isClick(from: origin, to: point)
+        let endpoint = CGPoint(x: point.x + dragPointOffset.x, y: point.y + dragPointOffset.y)
+        let clicked = ScreenshotSupport.isClick(from: origin, to: endpoint)
         if clicked {
             if controller.acceptsWindowClick,
                let target = ScreenshotSupport.window(at: point, in: windows) {

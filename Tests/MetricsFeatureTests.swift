@@ -9,6 +9,7 @@ import CoreGraphics
 import Darwin
 import Foundation
 import ImageIO
+import IOKit.ps
 import VMStatisticsCompat
 
 enum MetricsFeatureTests {
@@ -289,6 +290,33 @@ enum MetricsFeatureTests {
         let maxCapacityUnavailableJSON = Data(#"{"SPPowerDataType":[{"sppower_battery_health_info":{"sppower_battery_health_maximum_capacity":"EM_DASH"}}]}"#.utf8)
         suite.expect(MaxCapacityProbe.percent(fromSystemProfilerJSON: maxCapacityUnavailableJSON) == nil,
                "battery maximum capacity ignores placeholder values")
+
+        let ups: [String: Any] = [
+            kIOPSTypeKey: kIOPSUPSType, kIOPSCurrentCapacityKey: 5, kIOPSMaxCapacityKey: 100,
+            kIOPSPowerSourceStateKey: kIOPSBatteryPowerValue,
+        ]
+        let macBattery: [String: Any] = [
+            kIOPSTypeKey: kIOPSInternalBatteryType, kIOPSIsPresentKey: true,
+            kIOPSCurrentCapacityKey: 995, kIOPSMaxCapacityKey: 1_200,
+            kIOPSPowerSourceStateKey: kIOPSACPowerValue,
+        ]
+        var absentBattery = macBattery
+        absentBattery[kIOPSIsPresentKey] = false
+        let selectedBattery = SystemInfo.internalBatteryDescription(in: [ups, absentBattery, macBattery])
+        suite.expect(selectedBattery.flatMap(SystemInfo.batterySnapshot(from:))
+                     == BatteryInfo(percent: 83, isCharging: false, isOnBattery: false, isOnExternalPower: true),
+                     "the battery snapshot uses the present internal battery even when a UPS is listed first")
+        suite.expect(SystemInfo.internalBatteryDescription(in: [ups, absentBattery]) == nil,
+                     "an external UPS does not stand in for a missing internal battery")
+        var missingCharge = macBattery
+        missingCharge.removeValue(forKey: kIOPSCurrentCapacityKey)
+        suite.expect(SystemInfo.batterySnapshot(from: missingCharge) == nil
+                     && BatteryPowerSupport.chargePercent(currentCapacity: 1, maxCapacity: 0) == nil
+                     && BatteryPowerSupport.chargePercent(currentCapacity: -1, maxCapacity: 100) == nil,
+                     "missing or invalid capacity does not look like a drained battery")
+        suite.expect(BatteryPowerSupport.chargePercent(currentCapacity: 101, maxCapacity: 100) == 100
+                     && BatteryPowerSupport.chargePercent(currentCapacity: 0, maxCapacity: 100) == 0,
+                     "reported charge stays within the gauge range and preserves a real zero")
 
         suite.expect(BatteryTimeSupport.remainingSeconds(timeToEmptyMinutes: 222,
                                                    externalConnected: false,

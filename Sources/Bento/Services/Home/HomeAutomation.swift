@@ -39,9 +39,7 @@ enum HomeWebhook {
                         contentType: String?) throws -> URLRequest {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw HomeAutomationError("Enter the webhook address.") }
-        guard let url = URL(string: trimmed),
-              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              let host = url.host, !host.isEmpty
+        guard let url = URL(string: trimmed), HomeLink.isWebAddress(url)
         else { throw HomeAutomationError("Enter an http or https webhook address.") }
         guard let verb = Method(rawValue: (method ?? Method.post.rawValue).uppercased()) else {
             throw HomeAutomationError("Choose GET or POST for the webhook.")
@@ -127,11 +125,19 @@ enum HomeLink {
     static func url(from text: String) throws -> URL {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw HomeAutomationError("Enter a link to open.") }
-        guard let url = URL(string: trimmed), let scheme = url.scheme, !scheme.isEmpty,
-              trimmed.contains(":") else {
+        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), !scheme.isEmpty else {
             throw HomeAutomationError("Enter a full link, such as https://… or home://.")
         }
+        if ["http", "https"].contains(scheme), !isWebAddress(url) {
+            throw HomeAutomationError("Enter a web address with a host and a valid port.")
+        }
         return url
+    }
+
+    static func isWebAddress(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = url.host, !host.isEmpty else { return false }
+        return url.port.map { (1...65_535).contains($0) } ?? true
     }
 }
 

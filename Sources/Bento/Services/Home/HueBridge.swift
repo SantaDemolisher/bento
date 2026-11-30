@@ -52,7 +52,14 @@ struct HueResource: Decodable, Identifiable {
     struct Metadata: Decodable { let name: String? }
     struct Reference: Decodable { let rid: String; let rtype: String }
     struct On: Decodable { let on: Bool }
-    struct Dimming: Decodable { let brightness: Double }
+    struct Dimming: Decodable {
+        let brightness: Double
+
+        var displayBrightness: Double? {
+            guard brightness.isFinite else { return nil }
+            return min(max(brightness, 1), 100)
+        }
+    }
     struct XY: Codable {
         let x: Double
         let y: Double
@@ -91,6 +98,8 @@ struct HueSnapshot {
     let resources: [HueResource]
     var rooms: [HueResource] { named(types: ["room", "zone"]) }
     var scenes: [HueResource] { named(types: ["scene"]) }
+    var switchableRooms: [HueResource] { rooms.filter { switchableLight(for: $0) != nil } }
+    var timedScenes: [HueResource] { scenes.filter { offTimerGroup(for: $0) != nil } }
 
     func light(for room: HueResource) -> HueResource? {
         if let id = room.services?.first(where: { $0.rtype == "grouped_light" })?.rid,
@@ -100,6 +109,16 @@ struct HueSnapshot {
         // Bento: final — some bridges list the group only on the light's
         // side; without it the room had nothing to switch or dim.
         return resources.first { $0.type == "grouped_light" && $0.owner?.rid == room.id }
+    }
+
+    func switchableLight(for room: HueResource) -> HueResource? {
+        guard let light = light(for: room), light.on != nil else { return nil }
+        return light
+    }
+
+    func room(for scene: HueResource) -> HueResource? {
+        guard let group = scene.group else { return nil }
+        return rooms.first { $0.id == group.rid && $0.type == group.rtype }
     }
 
     func supportsColor(in room: HueResource) -> Bool {
@@ -112,8 +131,18 @@ struct HueSnapshot {
     }
 
     func fireplace(preferred: String?) -> HueResource? {
-        scenes.first { $0.id == preferred }
-            ?? scenes.first { $0.name.caseInsensitiveCompare("Fireplace") == .orderedSame }
+        let choices = timedScenes
+        if let preferred, !preferred.isEmpty {
+            if let scene = choices.first(where: { $0.id == preferred || $0.id_v1 == preferred }) { return scene }
+        }
+        let name = preferred.flatMap { $0.isEmpty ? nil : $0 } ?? "Fireplace"
+        let matches = choices.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    func offTimerGroup(for scene: HueResource) -> String? {
+        guard let group = room(for: scene)?.id_v1, HueOperation.isScheduleGroup(group) else { return nil }
+        return group
     }
 
     private func named(types: Set<String>) -> [HueResource] {
@@ -134,6 +163,12 @@ enum HueOperation {
     case brightness(id: String, percent: Double)
     case color(id: String, xy: HueResource.XY)
     case scene(id: String, dynamic: Bool, brightness: Double?)
+
+    static func roomColor(id: String, red: Double, green: Double, blue: Double) -> Self? {
+        if red == 0, green == 0, blue == 0 { return .room(id: id, on: false) }
+        guard let xy = HueResource.XY.sRGB(red: red, green: green, blue: blue) else { return nil }
+        return .color(id: id, xy: xy)
+    }
 
     func request(pairing: HuePairing) throws -> URLRequest {
         let resource: String
@@ -165,8 +200,7 @@ enum HueOperation {
     }
 
     static func scheduleBody(pairing: HuePairing, group: String, minutes: Int) throws -> [String: Any] {
-        guard group.range(of: #"^/groups/[0-9]+$"#, options: .regularExpression) != nil,
-              (1...1439).contains(minutes) else { throw HueError.invalidRequest }
+        guard isScheduleGroup(group), (1...1439).contains(minutes) else { throw HueError.invalidRequest }
         return [
             "name": "Bento Room Off \(group.split(separator: "/").last ?? "")",
             "command": ["address": "/api/\(pairing.key)\(group)/action", "method": "PUT",
@@ -174,6 +208,10 @@ enum HueOperation {
             "localtime": String(format: "PT%02d:%02d:00", minutes / 60, minutes % 60),
             "autodelete": true
         ]
+    }
+
+    static func isScheduleGroup(_ group: String) -> Bool {
+        group.range(of: #"^/groups/[0-9]+\z"#, options: .regularExpression) != nil
     }
 
     static func replaces(_ timer: [String: Any], with body: [String: Any]) -> Bool {
@@ -220,7 +258,7 @@ enum HueOperation {
 }
 
 enum HueError: LocalizedError, Equatable {
-    case invalidRequest, disconnected, unreachable, invalidResponse, linkButtonRequired,
+    case invalidRequest, disconnected, missingCredentials, unreachable, invalidResponse, linkButtonRequired,
          certificateChanged, credentialStorage
     /// The bridge answered, but not with success. `status` is the HTTP code
     /// when the refusal was an HTTP status, nil when it came in the body.
@@ -234,16 +272,19 @@ enum HueError: LocalizedError, Equatable {
         code == 401 || code == 403 ? .unauthorized(status: code) : .bridgeRejected(status: code)
     }
 
-    /// An auth failure, which the UI answers with "Pair Again…".
+    /// Pairing again can recover from a missing key or a changed bridge identity.
     var needsPairing: Bool {
-        if case .unauthorized = self { return true }
-        return false
+        switch self {
+        case .unauthorized, .missingCredentials, .certificateChanged: return true
+        default: return false
+        }
     }
 
     var errorDescription: String? {
         switch self {
         case .invalidRequest: return "The Hue address, key, or action is invalid."
         case .disconnected: return "Connect your Hue bridge first."
+        case .missingCredentials: return "Bento couldn't find the saved Hue key. Pair again to get a new key."
         case .unreachable: return "Bento couldn't reach the Hue bridge. Check the network and Bento's Local Network access."
         case .invalidResponse: return "The Hue bridge returned an unreadable response."
         case let .bridgeRejected(status):
@@ -320,12 +361,15 @@ enum HueCredentialStore {
         UserDefaults.standard.set(pairing.fingerprint, forKey: DefaultsKey.homeHueFingerprint)
     }
 
-    static func disconnect() throws {
+    static func disconnect(defaults: UserDefaults = .standard, keyURL: URL? = HueCredentialStore.keyURL) throws {
         if let url = keyURL, FileManager.default.fileExists(atPath: url.path) {
             do { try FileManager.default.removeItem(at: url) } catch { throw HueError.credentialStorage }
         }
-        UserDefaults.standard.removeObject(forKey: DefaultsKey.homeHueHost)
-        UserDefaults.standard.removeObject(forKey: DefaultsKey.homeHueFingerprint)
+        // Disconnect also opts out of automatically restoring the Lights Out pairing.
+        defaults.set(true, forKey: DefaultsKey.homeLightsOutImported)
+        defaults.removeObject(forKey: DefaultsKey.homeHueHost)
+        defaults.removeObject(forKey: DefaultsKey.homeHueFingerprint)
+        defaults.removeObject(forKey: DefaultsKey.homeFireplaceScene)
     }
 
     private static func writeKey(_ key: String) throws {

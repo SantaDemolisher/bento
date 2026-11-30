@@ -438,8 +438,7 @@ final class RecorderExporter {
                 var missing = 0
                 for index in 0..<frameCount {
                     if cancelled.isCancelled { return .cancelled }
-                    let seconds = Double(index) / Double(fps)
-                    let time = CMTime(seconds: seconds, preferredTimescale: 600)
+                    let time = CMTime(value: Int64(index), timescale: CMTimeScale(fps))
                     let decoded = try? await generator.image(at: time).image
                     if let frame = decoded ?? previous {
                         for outputIndex in (index - missing)...index {
@@ -509,8 +508,7 @@ final class RecorderExporter {
         var currentSample: CMSampleBuffer?
         var nextSample = frames.copyNextSampleBuffer()
         for index in 0..<frameCount {
-            let seconds = Double(index) / Double(fps)
-            let time = CMTime(seconds: seconds, preferredTimescale: 600)
+            let time = CMTime(value: Int64(index), timescale: CMTimeScale(fps))
             try autoreleasepool {
                 if cancelled.isCancelled { throw RecorderFastGIFWriter.Failure.cancelled }
                 while let sample = nextSample, CMSampleBufferGetPresentationTimeStamp(sample) <= time {
@@ -525,7 +523,7 @@ final class RecorderExporter {
                       CGSize(width: CVPixelBufferGetWidth(pixel), height: CVPixelBufferGetHeight(pixel)) == naturalSize
                 else { throw RecorderFastGIFWriter.Failure.unavailable }
                 let source = CIImage(cvPixelBuffer: pixel).transformed(by: imageTransform)
-                let rendered = composer?.render(source, at: timing.sourceTime(forOutputTime: seconds))
+                let rendered = composer?.render(source, at: timing.sourceTime(forOutputTime: time.seconds))
                     ?? source.transformed(by: CGAffineTransform(scaleX: canvas.width / geometry.size.width,
                                                                y: canvas.height / geometry.size.height))
                 let sourceBytes = CVPixelBufferGetDataSize(pixel)

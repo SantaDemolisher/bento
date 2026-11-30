@@ -427,6 +427,9 @@ enum RepositoryFeatureTests {
                     "shop.example.com", "a pasted link's port and login do not become part of the host key")
         let siteInputs: [(input: String, host: String, link: String)] = [
             ("shop.example.com", "shop.example.com", "https://shop.example.com/x"),
+            ("shop.example.com/path?next=https://other.example/", "shop.example.com", "https://shop.example.com/x"),
+            ("https://shop.example.com./", "shop.example.com", "https://shop.example.com./x"),
+            ("https://[2001:db8::1]:8080/", "[2001:db8::1]", "https://[2001:db8::1]:8080/x"),
             ("shop.example.com:8080", "shop.example.com", "https://shop.example.com:8080/x"),
             ("https://shop.example.com:8080/x?ref=a#part", "shop.example.com",
              "https://shop.example.com:8080/x"),
@@ -491,6 +494,8 @@ enum RepositoryFeatureTests {
                         && SettingsBackupSupport.exportKeys().contains($0)
                 },
                "URL cleaner rules start empty and travel in Settings backups")
+        suite.expect(URLCleaning.clean("https:///path?utm_source=news") == nil,
+                     "a missing HTTP host leaves even a tracked copy alone")
         suite.expect(URLCleaning.clean("not a url") == nil,
                "URL cleaner rejects plain text")
         expectEqual(URLCleaning.clean("https://www.bilibili.com/video/BV1TY8J67EUB/?spm_id_from=333.1007.tianma.1-1-1.click&vd_source=3b2eea5")?.url ?? "",
@@ -858,8 +863,8 @@ enum RepositoryFeatureTests {
                                       displayName: "jq", desc: nil,
                                       installedVersion: "1.8.1", stableVersion: nil, homepage: nil)
         suite.expect(HomebrewCommandBuilder.upgrade(brewPath: brewPath, package: formula).arguments
-               == ["upgrade", "jq"],
-               "formula upgrade command uses separated arguments")
+               == ["upgrade", "--formula", "jq"],
+               "formula upgrades disambiguate the kind and pass the package as a separate argument")
         suite.expect(HomebrewCommandBuilder.upgradeAll(brewPath: brewPath).arguments
                == ["upgrade"],
                "Homebrew update all command upgrades all outdated packages")
@@ -1189,9 +1194,9 @@ enum RepositoryFeatureTests {
                "Homebrew parser keeps the canonical name for a formula from a tap")
         suite.expect(homebrewPackages.first(where: { $0.name == "sample-tool" })?.displayName == "Sample Tool",
                "Homebrew parser reads cask display name")
-        let tappedCask = homebrewPackages.first { $0.name == "tapped-tool" }
+        let tappedCask = homebrewPackages.first { $0.name == "example/tap/tapped-tool" }
         suite.expect(tappedCask != nil,
-               "Homebrew parser identifies a cask from a tap by its short token")
+               "Homebrew keeps a tapped cask's qualified command target")
         suite.expect(tappedCask?.displayName == "Tapped Tool",
                "Homebrew parser keeps the human-readable name for a cask from a tap")
         let cleanCommandPackages = (try? HomebrewParser.parseInfoCommandOutput(homebrewJSON)) ?? []
@@ -1251,10 +1256,38 @@ enum RepositoryFeatureTests {
                "Homebrew outdated parser reads pinned status")
         suite.expect(tappedFormula.flatMap { outdatedPackages[$0.id] }?.currentVersion == "2.0.0",
                "Homebrew installed and outdated data use the same ID for tapped formulae")
-        suite.expect(tappedCask?.id == "cask:tapped-tool",
-               "Homebrew installed cask data stays on the short token brew outdated reports")
-        suite.expect(tappedCask.flatMap { outdatedPackages[$0.id] }?.currentVersion == "2.0.0",
-               "Homebrew installed and outdated data use the same short-token ID for tapped casks")
+        let installedUpdates = HomebrewPackageUpdate.matchingInstalled(outdatedPackages, packages: homebrewPackages)
+        suite.expect(tappedCask.flatMap { installedUpdates[$0.id] }?.currentVersion == "2.0.0",
+               "Homebrew maps outdated short tokens to their installed tapped casks")
+        let sameToken = HomebrewPackage(kind: .cask, name: "tapped-tool", displayName: "Other Tool",
+                                        installedVersion: "1.0.0")
+        let ambiguousUpdates = HomebrewPackageUpdate.matchingInstalled(
+            outdatedPackages, packages: homebrewPackages + [sameToken])
+        suite.expect(ambiguousUpdates[sameToken.id] == nil && tappedCask.flatMap { ambiguousUpdates[$0.id] } == nil,
+               "a short outdated token cannot identify a cask when installed taps share it")
+        let exactSearch = HomebrewParser.parseSearchOutput("tapped-tool\n", kind: .cask,
+                                                         installed: homebrewPackages,
+                                                         query: "example/tap/tapped-tool")
+        let sameTokenSearch = HomebrewParser.parseSearchOutput("tapped-tool\nexample/tap/tapped-tool\n",
+                                                             kind: .cask, installed: homebrewPackages)
+        suite.expect(exactSearch == tappedCask.map { [$0] }
+                     && sameTokenSearch.map(\.isInstalled) == [false, true],
+               "qualified cask searches recognize the installed package without marking a same-named cask installed")
+        for package in [formula, cask] {
+            let tail = package.kind == .cask ? "cask/" : "core/"
+            for prefix in ["homebrew/", "Homebrew/", "homebrew/homebrew-", "Homebrew/homebrew-"] {
+                let exact = HomebrewParser.parseSearchOutput(package.name, kind: package.kind,
+                                                              installed: [package], query: prefix + tail + package.name)
+                suite.expect(exact == [package], "official tap queries match the installed short token")
+            }
+        }
+        if let tappedFormula, let tappedCask {
+            suite.expect(HomebrewCommandBuilder.install(brewPath: "brew", package: tappedFormula).arguments
+                         == ["install", "--formula", "example/tap/tapped-formula"]
+                         && HomebrewCommandBuilder.upgrade(brewPath: "brew", package: tappedCask).arguments
+                         == ["upgrade", "--cask", "example/tap/tapped-tool"],
+                         "package actions preserve both the chosen kind and tap")
+        }
         let noisyOutdatedOutput = """
         Warning: Homebrew updated metadata
         {"notice": "not outdated data"}
@@ -1263,6 +1296,20 @@ enum RepositoryFeatureTests {
         let noisyOutdatedPackages = (try? HomebrewParser.parseOutdatedCommandOutput(noisyOutdatedOutput)) ?? [:]
         suite.expect(noisyOutdatedPackages["formula:fmt"]?.currentVersion == "12.2.0",
                "Homebrew outdated command output parser accepts warnings around JSON")
+        let emptyInventory = #"{"formulae":[],"casks":[]}"#
+        suite.expect((try? HomebrewParser.parseInfoCommandOutput(emptyInventory))?.isEmpty == true
+                     && (try? HomebrewParser.parseOutdatedCommandOutput(emptyInventory))?.isEmpty == true,
+                     "valid empty package lists still represent a successful check")
+        for malformed in [#"{"notice":"catalog temporarily unavailable"}"#,
+                          #"{"formulae":[],"casks":null}"#,
+                          #"{"formulae":[{}],"casks":[]}"#] {
+            suite.expect((try? HomebrewParser.parseInfoCommandOutput(malformed)) == nil
+                         && (try? HomebrewParser.parseOutdatedCommandOutput(malformed)) == nil,
+                         "invalid package listings are distinguishable from an empty inventory")
+        }
+        let duplicateRows = #"{"casks":[{"name":"sample-tool","current_version":"2"},{"name":"sample-tool","current_version":"3"}]}"#
+        suite.expect((try? HomebrewParser.parseOutdatedCommandOutput(duplicateRows)) == nil,
+                     "duplicate outdated IDs fail the scan without trapping")
         let orderingPackages = [
             HomebrewPackage(kind: .cask, name: "alpha-tool", displayName: "Alpha Tool",
                             desc: nil, installedVersion: "1.0", stableVersion: nil, homepage: nil),
@@ -1377,6 +1424,22 @@ enum RepositoryFeatureTests {
         suite.expect(formulaOnlyFolded.rows.map(\.name).contains("cask-lib")
                      && formulaOnlyFolded.orphans.map(\.name) == ["orphan-lib"],
                      "Homebrew shows a cask's dependency as a row, not an orphan, when the filter hides the cask")
+        let qualifiedCoreJSON = dependencyJSON.replacingOccurrences(
+            of: "\"formula\": [\"cask-lib\"]", with: "\"formula\": [\"homebrew/core/cask-lib\"]")
+        let qualifiedCore = (try? HomebrewParser.parseInfoJSON(Data(qualifiedCoreJSON.utf8))) ?? []
+        let qualifiedFold = HomebrewDependencyGraph.fold(qualifiedCore, installed: qualifiedCore)
+        suite.expect(qualifiedFold.dependencies["cask:cask-app"]?.map(\.name) == ["cask-lib"]
+                     && qualifiedFold.orphans.map(\.name) == ["orphan-lib"],
+                     "a fully qualified core dependency still resolves to the short name in Brew's inventory")
+        let collidingTaps = dependencyPackages.map { package -> HomebrewPackage in
+            guard package.name == "cask-lib" else { return package }
+            return HomebrewPackage(kind: .formula, name: "a/tap/cask-lib", displayName: "Cask Library A",
+                                   installedVersion: "1", installedOnRequest: false)
+        } + [HomebrewPackage(kind: .formula, name: "b/tap/cask-lib", displayName: "Cask Library B",
+                             installedVersion: "1", installedOnRequest: false)]
+        let ambiguousFold = HomebrewDependencyGraph.fold(collidingTaps, installed: collidingTaps)
+        suite.expect(ambiguousFold.dependencies["cask:cask-app"] == nil,
+                     "an ambiguous dependency token never folds an arbitrary third-party formula under the cask")
         let oldBrewPackages = (try? HomebrewParser.parseInfoJSON(Data(dependencyJSON
             .replacingOccurrences(of: "\"installed_on_request\": true,", with: "")
             .replacingOccurrences(of: "\"installed_on_request\": false,", with: "").utf8))) ?? []

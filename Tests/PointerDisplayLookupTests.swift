@@ -13,6 +13,7 @@ enum PointerDisplayLookupContract {
         typealias NSEvent = Event
         static var screens: [Screen] = []
         static var main: Screen?
+        static var screensHaveSeparateSpaces = true
         let displayID: CGDirectDisplayID
         let frame: NSRect
         let visibleFrame: NSRect
@@ -234,6 +235,16 @@ enum PointerDisplayLookupContract {
                              "\(lookup) follows \(place) to display \(expected.displayID), found \(found.map(String.init) ?? "none")")
             }
         }
+        Bridge.current = Bridge.Topology(displays: [
+            .init(displayID: primary.displayID, spaces: [10], fullscreenSpaces: [], currentSpace: 10),
+        ])
+        let secondaryPointer = NSPoint(x: 2000, y: 500)
+        suite.expect(Bridge.visibleSpace(near: secondaryPointer) == nil,
+                     "a missing Space row for the drop display never moves the window to a different display's Space")
+        Screen.screensHaveSeparateSpaces = false
+        suite.expect(Bridge.visibleSpace(near: secondaryPointer) == 10,
+                     "when Spaces are shared, every display can use the single reported Space")
+        Screen.screensHaveSeparateSpaces = true
         // The loupe's arrow keys step by one device pixel of the display the
         // pointer is on, and never jump to another display at its top edge.
         for (pointer, expected, place) in edges {

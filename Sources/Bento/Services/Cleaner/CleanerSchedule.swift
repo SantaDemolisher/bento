@@ -6,6 +6,8 @@ import Foundation
 /// When the automatic cleanup runs. Pure calendar math, kept away from the
 /// timer so the tests can pin every boundary.
 enum CleanerSchedule {
+    static let catchUpDelay: TimeInterval = 120
+
     enum Frequency: String, CaseIterable, Identifiable {
         case off, daily, weekly
 
@@ -70,5 +72,12 @@ enum CleanerSchedule {
                                      hour: hour, minute: minute,
                                      weekday: weekday, calendar: calendar) else { return false }
         return due <= now
+    }
+
+    /// A timer already armed before sleep is enough to establish a missed
+    /// run, including the first run on a fresh schedule.
+    static func wakeCatchUpDate(armedFire: Date, now: Date) -> Date? {
+        guard armedFire <= now else { return nil }
+        return now.addingTimeInterval(catchUpDelay)
     }
 }

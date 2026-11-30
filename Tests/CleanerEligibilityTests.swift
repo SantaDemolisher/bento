@@ -24,8 +24,10 @@ enum CleanerEligibilityTests {
     }
 
     static var screenshotFolder: URL?
-    static func isScreenshotFolderChild(_ url: URL) -> Bool {
-        screenshotFolder.map { CleanerSupport.isDirectChild(url, of: $0) } ?? false
+    static var screenshotAgeDays = 30
+    static func screenshotSearch() -> (folders: [URL], days: Int)? {
+        guard let screenshotFolder, screenshotAgeDays > 0 else { return nil }
+        return ([screenshotFolder], screenshotAgeDays)
     }
 
     static func setAttribute(_ name: String, _ data: Data, on url: URL) {
@@ -133,7 +135,10 @@ enum CleanerEligibilityTests {
         let folder = root.appendingPathComponent("Shots", isDirectory: true)
         try manager.createDirectory(at: folder.appendingPathComponent("Kept"), withIntermediateDirectories: true)
         screenshotFolder = folder
-        defer { screenshotFolder = nil }
+        defer {
+            screenshotFolder = nil
+            screenshotAgeDays = 30
+        }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
@@ -164,12 +169,25 @@ enum CleanerEligibilityTests {
                      "only an old, unopened, marked capture under its own name is listed, unchecked")
         suite.expect(scanScreenshots(in: [folder], days: 60).isEmpty,
                      "a longer age leaves a younger capture alone")
-        suite.expect(canRemove(Item(url: forgotten, category: .screenshots, detail: "")),
+        guard let listed = found.first else { return }
+        suite.expect(canRemove(listed),
                      "a listed capture can be moved to the Trash")
+        screenshotAgeDays = 60
+        suite.expect(!canRemove(listed), "a stricter age setting also applies to already listed captures")
+        screenshotAgeDays = 0
+        suite.expect(!canRemove(listed), "turning off screenshot cleanup protects already listed captures")
+        screenshotAgeDays = 30
+        try manager.setAttributes([.modificationDate: Date()], ofItemAtPath: forgotten.path)
+        suite.expect(!canRemove(listed), "a capture edited after the scan is no longer forgotten")
+        try manager.setAttributes([.modificationDate: old], ofItemAtPath: forgotten.path)
+        setAttribute(CleanerSupport.lastUsedDateAttribute, lastUsedAttribute(Date()), on: forgotten)
+        suite.expect(!canRemove(listed), "a capture opened after the scan is no longer forgotten")
+        removexattr(forgotten.path, CleanerSupport.lastUsedDateAttribute, 0)
+        suite.expect(canRemove(listed), "an unmodified, unopened capture remains eligible")
         suite.expect(!canRemove(Item(url: moved, category: .screenshots, detail: "")),
                      "a capture outside the top of the screenshot folder is never removed")
         removexattr(forgotten.path, CleanerSupport.screenCaptureAttribute, 0)
-        suite.expect(!canRemove(Item(url: forgotten, category: .screenshots, detail: "")),
+        suite.expect(!canRemove(listed),
                      "a file that no longer proves it is a capture is never removed")
     }
 
@@ -556,6 +574,13 @@ enum CleanerEligibilityTests {
             suite.expect(Set(found.map(\.detail)) == ["com.vendor.localized", "test.editor"]
                          && found.allSatisfy { canRemove($0, installed: installed) },
                          "container metadata protects the actual owner and keeps unrelated leftovers eligible")
+            if let listed = found.first {
+                let metadata = listed.url.appendingPathComponent(".com.apple.containermanagerd.metadata.plist")
+                try PropertyListSerialization.data(fromPropertyList: ["MCMMetadataIdentifier": "editor.test"],
+                                                   format: .xml, options: 0).write(to: metadata)
+                suite.expect(!canRemove(listed, installed: installed),
+                             "a container assigned to an installed app after the scan is protected")
+            }
 
             runScreenshotRules(suite)
             try runScreenshotScan(suite, root: root)

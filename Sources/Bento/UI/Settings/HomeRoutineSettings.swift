@@ -23,14 +23,14 @@ struct HomeRoutineSettings: View {
             for: NSWorkspace.didActivateApplicationNotification
         )) { _ in mousePermissionGranted = CGPreflightListenEventAccess() }
         .sheet(item: $editor) { item in
-            HomeRoutineEditor(routine: item, snapshot: service.snapshot) { updated in
+            HomeRoutineEditor(routine: item, snapshot: nil) { updated in
                 service.save(updated)
             }
         }
         .confirmationDialog("Run \(confirmingRun?.title ?? "routine")?",
                             isPresented: Binding(get: { confirmingRun != nil }, set: { if !$0 { confirmingRun = nil } }),
                             presenting: confirmingRun) { item in
-            Button("Run Now") { service.run(item) }
+            Button("Run Now") { service.runSaved(item) }
         } message: { item in
             Text(item.steps.map { $0.action.title }.joined(separator: " · "))
         }
@@ -170,10 +170,9 @@ private struct HueSettingsCard: View {
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
-            // Bento: refine — the bridge refused the stored key.
             if pairingHost == nil, service.hueNeedsPairing, service.hueHost != nil {
                 HStack {
-                    Text("The bridge no longer accepts Bento's key. Pairing again takes one button press.")
+                    Text("Pairing again takes one button press on your bridge.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -477,6 +476,7 @@ struct HueRoomControls: View {
     let scenes: [HueResource]
     let supportsColor: Bool
     @State private var brightness: Double = 50
+    @State private var editingBrightness = false
     @State private var pickerColor = Color.orange
     @State private var showColor = false
 
@@ -505,16 +505,19 @@ struct HueRoomControls: View {
                     .fixedSize()
                 }
             }
-            if let light, light.dimming != nil {
+            if let light, light.dimming != nil || supportsColor {
                 HStack {
-                    Image(systemName: "sun.min").foregroundStyle(.secondary)
-                    Slider(value: $brightness, in: 1...100, step: 1) { editing in
-                        if !editing { change(.brightness(id: light.id, percent: brightness)) }
+                    if light.dimming != nil {
+                        Image(systemName: "sun.min").foregroundStyle(.secondary)
+                        Slider(value: $brightness, in: 1...100, step: 1) { editing in
+                            editingBrightness = editing
+                            if !editing { change(.brightness(id: light.id, percent: brightness)) }
+                        }
+                        .accessibilityLabel("\(room.name) brightness")
+                        Text("\(Int(brightness.rounded()))%")
+                            .font(.caption.monospacedDigit())
+                            .frame(width: 38, alignment: .trailing)
                     }
-                    .accessibilityLabel("\(room.name) brightness")
-                    Text("\(Int(brightness.rounded()))%")
-                        .font(.caption.monospacedDigit())
-                        .frame(width: 38, alignment: .trailing)
                     if supportsColor {
                         Button {
                             showColor.toggle()
@@ -526,15 +529,15 @@ struct HueRoomControls: View {
                         .popover(isPresented: $showColor, arrowEdge: .bottom) {
                             VStack(alignment: .leading, spacing: 10) {
                                 ColorPicker("Room color", selection: $pickerColor, supportsOpacity: false)
-                                Button("Apply Color") {
-                                    guard let color = NSColor(pickerColor).usingColorSpace(.sRGB),
-                                          let xy = HueResource.XY.sRGB(red: color.redComponent,
-                                                                      green: color.greenComponent,
-                                                                      blue: color.blueComponent) else { return }
+                                let operation = colorOperation(for: light.id)
+                                let turnsOff = if case .room(_, false)? = operation { true } else { false }
+                                Button(turnsOff ? "Turn Room Off" : "Apply Color") {
+                                    guard let operation else { return }
                                     showColor = false
-                                    change(.color(id: light.id, xy: xy))
+                                    change(operation)
                                 }
                                 .buttonStyle(.borderedProminent)
+                                .disabled(operation == nil)
                             }
                             .padding(14)
                             .frame(width: 205)
@@ -543,10 +546,16 @@ struct HueRoomControls: View {
                 }
             }
         }
-        .onChange(of: light?.dimming?.brightness, initial: true) { _, value in
-            if let value, value.isFinite { brightness = min(max(value, 1), 100) }
+        .onChange(of: light?.dimming?.displayBrightness, initial: true) { _, value in
+            if !editingBrightness, let value { brightness = value }
         }
         .disabled(service.connecting)
+    }
+
+    private func colorOperation(for id: String) -> HueOperation? {
+        guard let color = NSColor(pickerColor).usingColorSpace(.sRGB) else { return nil }
+        return HueOperation.roomColor(id: id, red: color.redComponent, green: color.greenComponent,
+                                      blue: color.blueComponent)
     }
 
     private func change(_ operation: HueOperation) {
@@ -575,6 +584,7 @@ struct HomeRoutineEditor: View {
 
     private var devices: HomeDevicePresence { previewDevices ?? service.devices }
     private var shortcutNames: [String] { previewShortcuts ?? service.shortcutNames }
+    private var hueSnapshot: HueSnapshot? { snapshot ?? service.snapshot }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -715,11 +725,13 @@ struct HomeRoutineEditor: View {
             }
             switch step.wrappedValue.action {
             case .fireplace:
+                resourcePicker("Scene", selection: step.argument, resources: hueSnapshot?.timedScenes ?? [],
+                               placeholder: "Default Fireplace")
                 Stepper("Turn room off after \(step.count.wrappedValue) min", value: step.count, in: 1...1439)
             case .hueScene:
-                resourcePicker("Scene", selection: step.argument, resources: snapshot?.scenes ?? [])
+                resourcePicker("Scene", selection: step.argument, resources: hueSnapshot?.scenes ?? [])
             case .roomOff:
-                resourcePicker("Room", selection: step.argument, resources: snapshot?.rooms ?? [])
+                resourcePicker("Room", selection: step.argument, resources: hueSnapshot?.switchableRooms ?? [])
             case .mouseColor:
                 ColorPicker("Mouse color", selection: Binding(get: {
                     let rgb = HomeMouseColor(hex: step.argument.wrappedValue) ?? .black
@@ -860,13 +872,17 @@ struct HomeRoutineEditor: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func resourcePicker(_ title: String, selection: Binding<String>, resources: [HueResource]) -> some View {
+    private func resourcePicker(_ title: String, selection: Binding<String>, resources: [HueResource],
+                                placeholder: String = "Choose…") -> some View {
         Picker(title, selection: selection) {
-            Text("Choose…").tag("")
+            Text(placeholder).tag("")
             if !selection.wrappedValue.isEmpty, !resources.contains(where: { $0.id == selection.wrappedValue }) {
                 Text("Unavailable").tag(selection.wrappedValue)
             }
-            ForEach(resources) { Text($0.name).tag($0.id) }
+            ForEach(resources) { resource in
+                let group = hueSnapshot?.room(for: resource)
+                Text(group.map { "\(resource.name) · \($0.name)" } ?? resource.name).tag(resource.id)
+            }
         }
     }
 }

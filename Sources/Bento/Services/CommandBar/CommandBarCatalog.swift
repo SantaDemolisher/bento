@@ -648,7 +648,7 @@ enum CommandBarCatalog {
                     id: "action.home.routine.\(routine.id.uuidString)", title: "Run \(routine.title)",
                     subtitle: "Home & Routines", keywords: "Hue routine schedule",
                     icon: .symbol("sparkles"), confirmationPrompt: "Run \(routine.title)?",
-                    run: { _ in Task { @MainActor in HomeRoutineService.shared.run(routine) } }))
+                    run: { _ in Task { @MainActor in HomeRoutineService.shared.runSaved(routine) } }))
             }
         }
 

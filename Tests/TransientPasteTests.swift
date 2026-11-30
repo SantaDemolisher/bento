@@ -84,6 +84,8 @@ enum TransientPasteTests {
                      "the first paste is admitted")
         suite.expect(!host.paste("second"), "a pending paste rejects another insertion")
         pump { pasteboard.string(forType: .string) == "requested" }
+        suite.expect(pasteboard.types?.contains(NSPasteboard.PasteboardType("org.nspasteboard.TransientType")) == true,
+                     "the temporary replacement is marked for clipboard history consumers")
         pasteboard.clearContents()
         pasteboard.setString("new copy", forType: .string)
         CGEventSource.held = []
@@ -114,6 +116,41 @@ enum TransientPasteTests {
 
         suite.expect(pasteboard.data(forType: .rtf) == rich,
                      "successful paste preserves the original rich-text flavor")
+
+        reset()
+        CGEventSource.held = []
+        posted = 0; failed = 0
+        let now = pasteboard.changeCount
+        suite.expect(host.paste("first insertion", expectedChangeCount: now, didPostShortcut: { posted += 1 }),
+                     "a temporary paste can start from a known clipboard version")
+        pump { posted == 1 }
+        suite.expect(host.paste("stale text", expectedChangeCount: now, didFail: { failed += 1 }),
+                     "the second request is admitted while the first restore is pending")
+        pump { failed == 1 }
+        pump { pasteboard.string(forType: .string) == "original" }
+        suite.expect(CGEvent.inserted == ["first insertion"] && pasteboard.data(forType: .rtf) == rich,
+                     "a rejected follow-up paste leaves the first restore intact")
+
+        reset()
+        before = 0; failed = 0
+        suite.expect(host.paste("for original target", canPostShortcut: { false },
+                                willPostShortcut: { before += 1 }, didFail: { failed += 1 }),
+                     "a transient request can check its destination after waiting")
+        pump { pasteboard.string(forType: .string) == "for original target" }
+        CGEventSource.held = []
+        pump { failed == 1 }
+        pump { pasteboard.string(forType: .string) == "original" }
+        suite.expect(before == 0 && CGEvent.inserted.isEmpty && pasteboard.data(forType: .rtf) == rich,
+                     "a changed destination prevents side effects and restores the clipboard")
+
+        reset()
+        before = 0; failed = 0
+        suite.expect(host.pasteCurrentContents(willPostShortcut: { before += 1 }, didFail: { failed += 1 }),
+                     "a forwarding request can wait for the invoking modifier")
+        pump { failed == 1 }
+        suite.expect(failed == 1 && before == 0 && CGEvent.inserted.isEmpty
+                     && pasteboard.string(forType: .string) == "original",
+                     "a modifier held through the full wait cancels without posting a shortcut")
 
         reset()
         posted = 0; failed = 0

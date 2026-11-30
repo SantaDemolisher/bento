@@ -137,6 +137,15 @@ enum URLCleanerMetadataTests {
         suite.expect(poll()?.cleaned?.url == cleaned,
                      "metadata matching the copied address with a differently cased host can be cleaned")
 
+        board.clearContents()
+        board.setString(tracked, forType: .string)
+        let destination = "https://other.example/article"
+        board.setString(destination, forType: .URL)
+        let mixedCount = board.changeCount
+        suite.expect(poll()?.cleaned == nil && board.changeCount == mixedCount
+                     && board.string(forType: .URL) == destination,
+                     "a link whose text names a different address retains its navigation destination")
+
         let untouchedData = archive(metadata(original: cleaned, destination: cleaned))
         place(untouchedData, text: cleaned)
         let untouchedCount = board.changeCount

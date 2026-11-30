@@ -443,6 +443,11 @@ enum ClipboardHistoryEditing {
         return byteCount >= 0 && byteCount <= maxEncodedHistoryBytes
     }
 
+    static func decodeHistory(_ data: Data?) -> [ClipboardHistoryEntry]? {
+        guard let data, canLoadEncodedHistory(byteCount: data.count) else { return nil }
+        return try? JSONDecoder().decode([ClipboardHistoryEntry].self, from: data)
+    }
+
     /// Whether the pinned entries alone still fit the saved file. The encoder
     /// below keeps pinned entries first and drops whatever no longer fits, so
     /// a pin or an edit that fails this check would lose a pinned entry.

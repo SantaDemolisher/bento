@@ -53,6 +53,12 @@ extension EnvironmentValues {
 final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private static weak var activeDropdown: BentoSurfacePresenter?
 
+    enum AppPanelOpening {
+        case requested
+        case hover
+        case recovery
+    }
+
     let id: String
     let title: String
     /// The "Open as" preference this surface follows.
@@ -193,11 +199,17 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
         Self.activeDropdown = self
     }
 
-    /// Closes whichever surface is open as a dropdown. One that is in a window
-    /// stays. The main panel calls this when it opens: a dropdown ignores
-    /// clicks on the item it hangs from, and Bento's own item opens the panel
-    /// instead of toggling the dropdown.
-    static func closeActiveDropdown() {
+    /// Call once the host has resolved that it will show the App Panel. A
+    /// dropdown ignores clicks on its anchor, so an explicit panel opening
+    /// takes its place even when both hang from the same status item.
+    static func willOpenAppPanel(_ opening: AppPanelOpening) {
+        switch opening {
+        case .requested: closeActiveDropdown()
+        case .hover, .recovery: break
+        }
+    }
+
+    private static func closeActiveDropdown() {
         guard let active = activeDropdown else { return }
         active.popover?.animates = false
         active.popover?.close()

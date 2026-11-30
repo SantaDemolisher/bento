@@ -169,6 +169,10 @@ final class FocusService: ObservableObject {
 
     func allowInterruption() {
         guard let pending, let interruption, ContinuousClock.now >= interruption.readyAt else { return }
+        guard pending.pass.rule != Self.limitID || dailyLimitReached(for: pending.pass.target.target) else {
+            dismissInterruption()
+            return
+        }
         grants[pending.pass] = .now + .seconds(interruption.accessMinutes * 60)
         dismissInterruption()
         if let url = pending.redirectedURL, let bundleURL = pending.app.bundleURL {
@@ -327,11 +331,11 @@ final class FocusService: ObservableObject {
         activeRules = configuration.activeRules(at: now, calendar: calendar, session: appliesSessionRules)
         grants = grants.filter { $0.value > ContinuousClock.now }
         if let pending {
-            let target = pending.pass.target
-            let hasLimit = target.kind == .app && configuration.tracksApps
-                && configuration.dailyLimitMinutes[target.target] != nil
-            if (target.kind == .website && configuration.isAllowed(target.target))
-                || (!hasLimit && !activeRules.contains { $0.id == pending.pass.rule }) {
+            let pass = pending.pass
+            let isRestricted = pass.rule == Self.limitID
+                ? dailyLimitReached(for: pass.target.target, at: now)
+                : activeRules.contains { $0.id == pass.rule }
+            if !isRestricted || (pass.target.kind == .website && configuration.isAllowed(pass.target.target)) {
                 dismissInterruption()
             }
         }
@@ -458,8 +462,7 @@ final class FocusService: ObservableObject {
             rule = matched
             target = FocusUsageKey(kind: rule.kind == .app ? .app : .website,
                                    target: rule.kind == .app ? bundleID : host ?? rule.target)
-        } else if let limit = configuration.dailyLimitMinutes[bundleID], configuration.tracksApps,
-                  Self.canBlockApp(bundleID), todaySeconds(bundleID: bundleID) >= Double(limit) * 60 {
+        } else if Self.canBlockApp(bundleID), dailyLimitReached(for: bundleID) {
             rule = FocusRule(id: Self.limitID, kind: .app, target: bundleID, name: app.localizedName ?? bundleID)
             target = FocusUsageKey(kind: .app, target: bundleID)
         } else { return }
@@ -533,6 +536,10 @@ final class FocusService: ObservableObject {
 
     private func todaySeconds(bundleID: String, at now: Date = .now) -> TimeInterval {
         historySnapshot(at: now).days[FocusHistory.dayKey(now)]?[FocusUsageKey(kind: .app, target: bundleID)]?.seconds ?? 0
+    }
+
+    private func dailyLimitReached(for bundleID: String, at now: Date = .now) -> Bool {
+        configuration.dailyLimitReached(for: bundleID, trackedSeconds: todaySeconds(bundleID: bundleID, at: now))
     }
 
     private var inputIdleTime: TimeInterval {

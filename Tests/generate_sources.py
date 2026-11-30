@@ -83,6 +83,8 @@ def main():
           + "extension ShortcutClearingTests {\n"
           + shortcut_preferences(declaration("Sources/Bento/Services/HotkeyManager.swift",
                                               "final class HotkeyManager:"))
+          + declaration("Sources/Bento/Services/Bluetooth/BluetoothDeviceShortcuts.swift",
+                        "final class BluetoothDeviceShortcuts:")
           + declaration("Sources/Bento/Services/QuickTools/QuickToolHotkey.swift", "final class QuickToolHotkey {")
           + declaration("Sources/Bento/Services/SystemShortcutTakeover.swift", "enum SystemShortcutTakeover {")
           + declaration("Sources/Bento/Services/ShortcutCapture.swift", "enum ShortcutCapture {")
@@ -306,6 +308,14 @@ def main():
           + declaration("Sources/Bento/Services/TransientPaste.swift", "final class TransientPaste {")
               .replace("NSPasteboard.general", "TransientPasteTests.pasteboard")
           + "}\n")
+    shelf = "Sources/Bento/Services/Shelf/ShelfService.swift"
+    write("ShelfTileMerges.swift", "import AppKit\nextension ShelfFeatureTests {\nfinal class TileMerges {\n"
+          + "".join(declaration(shelf, prefix).replace("private ", "", 1) for prefix in [
+              "    struct Item: Identifiable", "    private func symbol(",
+              "    private static func batchFace(", "    private func batchItem(",
+              "    private func mergeTarget(",
+              "    private func merge(_ additions: [Item], into targetID: UUID, in items:"])
+          + "}\n}\n")
     write("TextSnippetExpansion.swift", "import AppKit\nimport Carbon.HIToolbox\nimport CoreGraphics\n"
           + "extension TextSnippetExpansionTests {\n"
           + declaration("Sources/Bento/Services/Snippets/TextSnippetService.swift",
@@ -413,6 +423,9 @@ def main():
           + declaration(expansion_preview, "    static func cardHole(")
           + "}\n}\n")
     panel = "Sources/Bento/App/AppDelegate.swift"
+    surface = "Sources/Bento/UI/Surface/BentoSurfacePresenter.swift"
+    app_panel_opening = (declaration(surface, "    enum AppPanelOpening {")
+                         + declaration(surface, "    static func willOpenAppPanel("))
     write("UpdateIntroFlow.swift", "import AppKit\nimport Foundation\n"
           + "extension UpdateIntroFlowTests {\nfinal class Host: Fixture {\n"
           + "".join(declaration(panel, prefix).replace("    private ", "    ", 1) for prefix in [
@@ -456,7 +469,8 @@ def main():
           + "func closePopover(animated: Bool = true, reason: PanelCloseReason) { closePopoverNow(animated: animated, reason: reason, completion: nil) }\n"
           + "var popoverAnchor: PanelAnchor?\nvar lastGoodPanelAnchor: PanelAnchor?\n"
           + "var panelPresentation: PanelPresentation?\nvar panelPresentationSerial = 0\nvar panelPresentationObservers: [NSObjectProtocol] = []\n"
-          + "}\n}\n")
+          + "}\n}\nextension MenuPanelRecoveryTests.BentoSurfacePresenter {\n"
+          + app_panel_opening + "}\n")
     write("MenuPanelKey.swift", "import Foundation\nimport Carbon.HIToolbox\n"
           + "extension MenuPanelKeyTests {\nfinal class Host: Fixture {\n"
           + "".join(declaration(panel, prefix).replace("private ", "", 1) for prefix in [
@@ -623,7 +637,8 @@ def main():
           + "".join(declaration("Sources/Bento/Services/Wallpaper/WallpaperService.swift", prefix)
                     .replace("private func", "func", 1) for prefix in [
                         "    func addImages(", "    func addFolder(", "    private func present(",
-                        "    private func bringForward("])
+                        "    private func bringForward(", "    private func clearSourcePicker(",
+                        "    private func cancelSourcePicker(", "    func removeOwnEntry("])
           + "}\n}\n")
     write("MusicLaunchBlockerLifecycle.swift", "import AppKit\nimport Foundation\n"
           + "extension MusicLaunchBlockerContract {\nfinal class Service: Fixture {\n"
@@ -670,10 +685,12 @@ def main():
           + "".join(declaration(home, prefix).replace("private func fireScheduled", "func fireScheduled", 1)
                     .replace("private func runPendingSchedules", "func runPendingSchedules", 1)
                     .replace("private func reschedule", "func reschedule", 1)
+                    .replace("private func run(", "func run(", 1)
                     for prefix in ["    private struct LightingHold", "    private var heldDevices:",
                                    "    private func reschedule(", "    private func fireScheduled(",
                                    "    private func deliverSchedules(", "    private func runPendingSchedules(",
-                                   "    func run(_ routine:", "    func restoreLighting()", "    private func restoreDevices("])
+                                   "    func runSaved(", "    private func run(_ routine:",
+                                   "    func restoreLighting()", "    private func restoreDevices("])
           + "}\n")
     wifi_panel = "Sources/Bento/Services/WiFi/WiFiPanelService.swift"
     write("WiFiNetworks.swift", "import Foundation\nimport CoreWLAN\n"
@@ -698,10 +715,10 @@ def main():
           + declaration(today, "    func search(_ query:")
           + declaration(today, "    private func guessLocationFromTimeZone(").replace("private func", "func", 1)
           + "}\n")
-    surface = "Sources/Bento/UI/Surface/BentoSurfacePresenter.swift"
     write("SurfaceDropdown.swift", "extension RefineTests.DropdownPresenter {\n"
+          + app_panel_opening
           + "".join(declaration(surface, prefix).replace("private func", "func", 1) for prefix in [
-              "    private func replaceActiveDropdown(", "    static func closeActiveDropdown(",
+              "    private func replaceActiveDropdown(", "    private static func closeActiveDropdown(",
               "    private func teardownDropdown(", "    func dockBack("])
           + declaration(surface, "    private var dockingButton:")
           + "}\n")
@@ -853,7 +870,7 @@ def main():
               "    private enum CapturedContent", "    private func captureIfChanged(",
               "    private static func readPasteboard(", "    private func matchingEntry(",
               "    private func stop()", "    private func promote(", "    private func touch(",
-              "    private var firstRecentIndex:", "    private func normalizeEntryOrder(",
+              "    private func normalizeEntryOrder(",
               "    private func insertPromoted("])
           + "func setEntries(_ values: [ClipboardHistoryEntry]) { entries = values }\n"
           + "}\n}\n")
@@ -872,7 +889,7 @@ def main():
               "    func togglePin(", "    func clearRecent(", "    var recentEntries:", "    var recentEntriesSnapshot:",
               "    func copy(_ entry:", "    func copy(_ selectedEntries:",
               "    private func copyWithChangeCount(", "    private func touch(",
-              "    private var firstRecentIndex:", "    private func normalizeEntryOrder(",
+              "    private func normalizeEntryOrder(",
               "    func cancelSearch(", "    func filteredEntries(", "    var filteredQuickEntries:", "    var selectedQuickEntry:",
               "    private func scheduleDeferredSearch(",
               "    func moveQuickSelection(", "    func removeSelectedQuickEntries(",
@@ -880,6 +897,11 @@ def main():
               "    private func selectedQuickIndex(", "    private func promote(",
               "    private func insertPromoted("])
           + "func setEntries(_ values: [ClipboardHistoryEntry]) { entries = values }\n"
+          + "}\n}\n")
+    write("ClipboardPersistence.swift", "import Foundation\nextension ClipboardPersistenceContract {\n"
+          + "final class Service: Fixture {\n"
+          + "".join(declaration(clipboard, prefix).replace("private func", "func", 1) for prefix in [
+              "    private func load()", "    private func persist()"])
           + "}\n}\n")
     write("CommandBarInputSource.swift", "import Foundation\n"
           + "extension CommandBarInputSourceContract {\nfinal class Service: Fixture {\n"
@@ -1023,7 +1045,7 @@ def main():
     write("PastePlain.swift", "import AppKit\nimport UniformTypeIdentifiers\n"
           + "extension PastePlainTests {\nfinal class Service: Fixture {\n"
           + "".join(declaration(paste_plain, prefix).replace("private func", "func", 1)
-                    for prefix in ["    func performPastePlain()", "    private func pastePlain(",
+                    for prefix in ["    func performPastePlain()", "    private func pastePlain(", "    private func pasteFallback(",
                                    "    static func plainText("])
           + "}\n}\nextension PastePlainTests.OriginalPasteHost {\n"
           + declaration("Sources/Bento/Services/TransientPaste.swift", "    func pasteCurrentContents(")
@@ -1298,6 +1320,10 @@ def main():
           + spaces_replay.replace("down.tapPostEvent(proxy)", "recordReplay(down)")
                          .replace("down.post(tap: .cgSessionEventTap)", "recordReplay(down)")
                          .replace("if let proxy {", "if proxy != nil {")
+          + "}\nextension MouseSpacesGestureTapTests.Navigation {\n"
+          + "".join(declaration("Sources/Bento/Services/MouseNavigation/MouseNavigationService.swift", prefix)
+                    .replace("private ", "", 1)
+                    for prefix in ["    private func handleButton(", "    private struct SwallowedPress"])
           + "}\n")
     smooth = "Sources/Bento/Services/SmoothScrollService.swift"
     selection = "Sources/Bento/Services/QuickTools/ScreenshotSelectionController.swift"
@@ -1326,6 +1352,12 @@ def main():
           + "extension KeyboardDebounceTapTests.Service {\n"
           + declaration("Sources/Bento/Services/KeyboardDebounce/KeyboardDebounceService.swift",
                         "    private func handle(type:").replace("private func", "func", 1)
+          + "}\nextension KeyboardDebounceTapTests.MouseService {\n"
+          + "".join(declaration("Sources/Bento/Services/MouseClickDebounce/MouseClickDebounceService.swift", prefix)
+                    .replace("private func", "func", 1).replace(
+                        "AppFeature.mouseClickDebounce.isAvailable",
+                        "AppFeature.mouseClickDebounce.isAvailable(in: UserDefaults.standard)")
+                    for prefix in ["    func syncWithPreferences()", "    private func handle(type:"])
           + "}\n")
     # Entire input/mute services retain their production control flow. Only
     # visibility, scheduling, defaults and HAL transport are replaced by fixtures.
@@ -1526,7 +1558,8 @@ def main():
     write("CleanerEligibilityBodies.swift", "import Foundation\nextension CleanerEligibilityTests {\n"
           + declaration(cleaner, "    struct Item:")
           + declaration(cleaner, "    private static let leftoverRoots:", closing="]")
-          + declaration(cleaner, "    private static func isDirectLeftoverRootChild(")
+          + declaration(cleaner, "    private static let screenshotResourceKeys:", closing="]")
+          + declaration(cleaner, "    private static func leftoverRoot(")
           + declaration(cleaner, "    private static func usesAppOwnersForLeftovers(")
           + declaration(cleaner, "    private static func hasLivingOwner(")
           + declaration(cleaner, "    private static func hasLivingLeftoverOwner(")
@@ -1535,7 +1568,7 @@ def main():
                     .replace("private static func", "static func", 1)
                     for name in ["scanLeftovers(", "appendLeftovers(", "scanCaches(", "scanLogs(",
                                  "scanOrphanedLaunchPlists(", "directorySize(", "fileSize(", "sorted(",
-                                 "scanScreenshots(", "isScreenCapture(", "extendedAttribute(",
+                                 "scanScreenshots(", "forgottenScreenshotDate(", "isScreenCapture(", "extendedAttribute(",
                                  "installedAudioPluginBundleIDs(", "cachedAppLookup("])
           + declaration(cleaner, "    private static func leftoverOwner(")
           + declaration(cleaner, "    private static func containerOwner(")
@@ -1552,6 +1585,20 @@ def main():
           + "".join(declaration(cleaner, prefix) for prefix in [
               "    func reset()", "    func scan(", "    func cleanSelected("])
           + "}\n}\n")
+    organizer = "Sources/Bento/Services/ManagedDownloads/WhatsAppDownloadOrganizer.swift"
+    write("WhatsAppOrganizerBodies.swift", "import CryptoKit\nimport Foundation\n"
+          + "extension AppManagementFeatureTests {\n"
+          + declaration(organizer, "    struct Record:")
+          + declaration(organizer, "    private struct UndoTransaction:").replace("private struct", "struct", 1)
+          + "".join(declaration(organizer, "    private static func " + name)
+                    .replace("private static func", "static func", 1)
+                    for name in ["firstValidRecordIndex(", "sha256(", "pendingUndoActions(", "performUndo(",
+                                 "uniqueDestination("])
+          + "}\n")
+    write("FinderCutPasteFileBodies.swift", "import Foundation\nextension PointerInputFeatureTests {\n"
+          + declaration("Sources/Bento/Services/Finder/FinderCutPaste.swift",
+                        "    private static func uniqueDestination(").replace("private static func", "static func", 1)
+          + "}\n")
 
     super_key = "Sources/Bento/Services/SuperKey/SuperKeyService.swift"
     write("SuperKeyTap.swift", "import AppKit\nimport Carbon.HIToolbox\nimport CoreGraphics\nimport Foundation\n"
@@ -1580,7 +1627,8 @@ def main():
           + "}\nfinal class ShortcutRecordingTap: RecordingState {\n"
           + "".join(declaration("Sources/Bento/Services/ShortcutRecordingTap.swift", prefix)
                     .replace("private static func", "static func", 1)
-                    for prefix in ["    static func begin(", "    static func resetSuperKey()", "    private static func handle("])
+                    for prefix in ["    static func begin(", "    static func end()", "    static func resetSuperKey()",
+                                   "    private static func handle("])
             .replace("CGEvent.tapCreate(", "Tap.create(")
           + "}\n}\n")
 
@@ -2145,7 +2193,8 @@ def main():
           + declaration(notch, "    func toggleFromShortcut()") + toggle[0]
           + declaration(notch, "    private func syncShortcut()").replace("private func", "func", 1)
               .replace("NotchSupport.holdsShortcut()", "NotchSupport.holdsShortcut(in: ReviewDefaults.current)")
-          + "}\n}\n")
+          + "}\n}\nextension NotchDestinationContract.BentoSurfacePresenter {\n"
+          + app_panel_opening + "}\n")
     write("ShelfDropRouting.swift", "import AppKit\n\nextension ShelfDropRoutingContract {\n"
           + declaration(canvas, "struct NotchFileDropActions {")
           + declaration("Sources/Bento/Services/Notch/NotchFileToolsService.swift", "struct NotchMediaSession:")
@@ -2641,6 +2690,7 @@ def main():
                     for prefix in refresh_methods)
           + "}\nextension ScreenshotSelectionRefreshContract.View {\n"
           + declaration(selection, "    func captureToolDidChange()")
+          + declaration(selection, "    override func mouseDragged(").replace("override func", "func", 1)
           + declaration(selection, "    func setNotchCaptureControlsHeight(")
           + declaration(selection, "    func refreshFullScreenControlVisibility()")
           + declaration(selection, "    private func pointerIsOverFullScreenControl(").replace("private func", "func", 1)
@@ -2673,7 +2723,7 @@ def main():
           + "var keyMonitor: Any?\nvar globalKeyMonitor: Any?\nvar spaceIsDown = false\n"
           + "var acceptsWindowClick = true\nvar loupeAcceptsKeyboardActions = false\n"
           + "var actions: [String] = []\nvar draggingPanel: ScreenshotOverlayPanel?\n"
-          + "var isPickingColor = false\nvar acceptsCaptureInput = true\n"
+          + "var isPickingColor = false\nvar acceptsCaptureInput = true\nvar capturePending = false\n"
           + "var panels: [ScreenshotOverlayPanel] = []\nvar currentPointerLocation: CGPoint?\n"
           + 'func finish(_ outcome: Outcome) { actions.append("cancel") }\n'
           + 'func captureFullDisplayUnderMouse() { actions.append("fullDisplay") }\n'

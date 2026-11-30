@@ -12,7 +12,97 @@ import ImageIO
 import VMStatisticsCompat
 
 enum AppManagementFeatureTests {
+    static func trash(_ url: URL) throws -> URL? {
+        // Organizer undo tests only move fixture files.
+        throw CocoaError(.fileWriteUnknown)
+    }
+
+    private static func whatsAppOrganizerFiles(_ suite: TestSuite) throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("bento-whatsapp-\(UUID())")
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: root) }
+        let stored = root.appendingPathComponent("organized.pdf")
+        let staged = root.appendingPathComponent("previous.pdf")
+        let original = root.appendingPathComponent("download.pdf")
+        let extra = root.appendingPathComponent("another-organized.pdf")
+        let extraOriginal = root.appendingPathComponent("another-download.pdf")
+        let changed = Data([1])
+        let previous = Data([2])
+        try changed.write(to: stored)
+        try previous.write(to: staged)
+        try previous.write(to: extra)
+        try fm.createSymbolicLink(at: original, withDestinationURL: root.appendingPathComponent("missing.pdf"))
+        try Data([3]).write(to: root.appendingPathComponent("download 2.pdf"))
+        suite.expect(uniqueDestination(in: root, preferredName: original.lastPathComponent).lastPathComponent
+                     == "download 3.pdf", "organization skips dangling links and regular name collisions")
+
+        let now = Date()
+        let undo = UndoTransaction(
+            id: UUID(), actions: [
+                .init(kind: .move, currentPath: extra.path, restorePath: extraOriginal.path),
+                .init(kind: .move, currentPath: stored.path, restorePath: original.path),
+                .init(kind: .move, currentPath: staged.path, restorePath: stored.path),
+            ], recordsBefore: [], recordsAfter: [], createdAt: now)
+        suite.expect(!performUndo(undo) && fm.fileExists(atPath: extra.path)
+                     && !fm.fileExists(atPath: extraOriginal.path),
+                     "an occupied undo path leaves the entire batch available for retry")
+        suite.expect((try? fm.destinationOfSymbolicLink(atPath: original.path)) != nil,
+                     "a dangling link is an occupied restore path")
+        try fm.removeItem(at: original)
+        try Data([3]).write(to: original)
+        suite.expect(!performUndo(undo) && (try? Data(contentsOf: original)) == Data([3])
+                     && fm.fileExists(atPath: extra.path),
+                     "a file downloaded at an undo path is left intact with the rest of the batch")
+        try fm.removeItem(at: original)
+        suite.expect(performUndo(undo)
+                     && (try? Data(contentsOf: original)) == changed
+                     && (try? Data(contentsOf: stored)) == previous
+                     && (try? Data(contentsOf: extraOriginal)) == previous,
+                     "clearing the collision lets ordered undo restore all paths")
+
+        let partial = UndoTransaction(id: UUID(), actions: [
+            .init(kind: .move, currentPath: extra.path, restorePath: extraOriginal.path),
+            .init(kind: .move, currentPath: stored.path, restorePath: extra.path)
+        ], recordsBefore: [], recordsAfter: [
+            Record(digest: try sha256(of: extraOriginal), destinationPath: extra.path,
+                   originalName: extraOriginal.lastPathComponent, size: 1, organizedAt: now)
+        ], createdAt: now)
+        try changed.write(to: extraOriginal)
+        suite.expect(!performUndo(partial), "a substitute at an already-restored path cannot authorize the remaining moves")
+        try previous.write(to: extraOriginal)
+        suite.expect(performUndo(partial) && fm.fileExists(atPath: extra.path), "verified legacy partial undo resumes the remaining moves")
+        try fm.moveItem(at: extra, to: stored)
+
+        let crossVolume = UndoTransaction(id: UUID(), actions: [
+            .init(kind: .trash, currentPath: extra.path, restorePath: nil),
+            .init(kind: .move, currentPath: staged.path, restorePath: extraOriginal.path),
+            .init(kind: .move, currentPath: stored.path, restorePath: extra.path)
+        ], recordsBefore: [], recordsAfter: partial.recordsAfter, createdAt: now)
+        suite.expect(performUndo(crossVolume) && fm.fileExists(atPath: extra.path),
+                     "a restored cross-volume pair uses its organized destination digest")
+        try fm.moveItem(at: extra, to: stored)
+
+        let link = root.appendingPathComponent("old-record.pdf")
+        try fm.createSymbolicLink(at: link, withDestinationURL: stored)
+        let digest = try sha256(of: stored)
+        let valid = Record(digest: digest, destinationPath: stored.path,
+                           originalName: stored.lastPathComponent, size: 1, organizedAt: now)
+        var records = [
+            Record(digest: digest, destinationPath: link.path,
+                   originalName: link.lastPathComponent, size: 1, organizedAt: now),
+            valid,
+        ]
+        suite.expect(firstValidRecordIndex(digest: digest, records: &records) == 0 && records == [valid],
+                     "a stale record pointing at a symlink cannot stand in for an organized duplicate")
+    }
+
     static func run(_ suite: TestSuite) {
+        do {
+            try whatsAppOrganizerFiles(suite)
+        } catch {
+            suite.expect(false, "WhatsApp organizer file fixtures: \(error)")
+        }
         let registeredDefaults = Defaults.registeredDefaults
         suite.expect(registeredDefaults[DefaultsKey.extraBrightnessEnabled] as? Bool == false,
                "extra brightness is opt-in")
@@ -94,6 +184,14 @@ enum AppManagementFeatureTests {
                                           frequency: .daily, hour: 9, minute: 0, weekday: 2,
                                           calendar: utcCalendar),
                "enabling the schedule never triggers a surprise first run")
+        let firstFire = scheduleDate(9, 9, 0)
+        let wake = scheduleDate(9, 10, 0)
+        let catchUp = CleanerSchedule.wakeCatchUpDate(armedFire: firstFire, now: wake)
+        suite.expect(catchUp == scheduleDate(9, 10, 2),
+               "waking after the first armed cleaning run catches up without a saved last-run stamp")
+        suite.expect(CleanerSchedule.wakeCatchUpDate(armedFire: scheduleDate(9, 10, 2),
+                                                    now: scheduleDate(9, 10, 1)) == nil,
+               "waking again before the catch-up deadline leaves the armed timer in place")
         suite.expect(CleanerSchedule.hour24(hour12: 12, isPM: false) == 0
                && CleanerSchedule.hour24(hour12: 12, isPM: true) == 12
                && CleanerSchedule.hour24(hour12: 1, isPM: true) == 13
@@ -1231,6 +1329,9 @@ enum AppManagementFeatureTests {
         }
         let schedulerCode = compact("Sources/Bento/Services/Cleaner/CleanerScheduler.swift")
         let cleanerViewCode = compact("Sources/Bento/UI/Cleaner/CleanerView.swift")
+        suite.expect(schedulerCode.contains("self?.rescheduleAfterWake()")
+                  && schedulerCode.contains("CleanerSchedule.wakeCatchUpDate(armedFire:timer.fireDate,now:Date())"),
+               "Cleaner wake catches up from the armed timer even before its first completed run")
         suite.expect(schedulerCode.components(separatedBy: "cleanSelected(").count == 2
                && schedulerCode.contains("cleanSelected(escalate:false)")
                && schedulerCode.contains("notifyIfWanted(freed:freed,failed:failed)"),
@@ -2089,6 +2190,22 @@ enum AppManagementFeatureTests {
         }
         suite.expect(missingCloseCheckOffsetCode.isEmpty,
                "AutoQuit close checks remain offsets from one origin: missing \(missingCloseCheckOffsetCode)")
+        let scopedAutoQuitCallbacks = [
+            "self?.checkWindows(pid: pid, observer: observer)",
+            "self?.checkWindows(pid: pid, observer: observer, confirm: false)",
+            "guard running, let currentObserver = observers[pid], currentObserver === observer,",
+            "currentObserver === observer, self.pendingRefreshes.remove(pid) != nil",
+            "self.attachRetries[pid] == retryID",
+            "attachRetries[pid] = nil",
+            "attachRetries.removeAll()",
+            "last.duration(to: now) < .milliseconds(250)",
+            "request.duration(to: .now) <= closeRequestGrace",
+        ]
+        let missingScopedCallbacks = scopedAutoQuitCallbacks.filter {
+            autoQuitServiceCodeLines(containing: $0).isEmpty
+        }
+        suite.expect(missingScopedCallbacks.isEmpty,
+               "AutoQuit expires close intent on a continuous clock and drops work from a replaced observer or attach retry: missing \(missingScopedCallbacks)")
         // The check before a quit counts everything the app and the helpers
         // drawing for it show on screen, while the refresh that makes an app
         // eligible keeps reading normal windows only (pinned above). The

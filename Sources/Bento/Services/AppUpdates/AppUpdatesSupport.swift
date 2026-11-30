@@ -138,15 +138,14 @@ enum AppUpdatesSupport {
             comparable.removeFirst()
         }
         guard let comma = comparable.firstIndex(of: ",") else { return comparable }
-        return String(comparable[comparable.startIndex..<comma])
+        return comparable[..<comma].trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Versions that carry no version at all. A package pinned to "latest"
     /// has no number to compare, so it can never be reported honestly as an
     /// update and is left out instead of nagging forever.
     static func isUncomparable(_ version: String) -> Bool {
-        let value = versionCore(version).lowercased()
-        return value.isEmpty || value == "latest"
+        !versionCore(version).contains(where: \.isNumber)
     }
 
     /// Numeric-aware comparison: each dot-separated part is compared as a
@@ -166,7 +165,8 @@ enum AppUpdatesSupport {
     }
 
     static func isNewer(_ candidate: String, than installed: String) -> Bool {
-        compare(versionCore(candidate), versionCore(installed)) == .orderedDescending
+        guard !isUncomparable(candidate), !isUncomparable(installed) else { return false }
+        return compare(versionCore(candidate), versionCore(installed)) == .orderedDescending
     }
 
     private static func parts(of version: String) -> [String] {
@@ -181,9 +181,14 @@ enum AppUpdatesSupport {
         if leftDigits && rightDigits {
             return compareDigits(lhs, rhs)
         }
-        // A missing part counts as zero, so "1.2" equals "1.2.0" but loses
-        // to "1.2.1"; a missing part against a word loses (1.2 < 1.2beta is
-        // never claimed, the word side simply wins the tie-break).
+        // A detached pre-release suffix is older than the release itself,
+        // just like a suffix attached to the last number.
+        let leftPrerelease = isPrereleasePart(lhs)
+        let rightPrerelease = isPrereleasePart(rhs)
+        if leftPrerelease != rightPrerelease {
+            return leftPrerelease ? .orderedAscending : .orderedDescending
+        }
+        // A missing numeric part counts as zero.
         if lhs.isEmpty { return rightDigits && stripLeadingZeros(rhs).isEmpty ? .orderedSame : .orderedAscending }
         if rhs.isEmpty { return leftDigits && stripLeadingZeros(lhs).isEmpty ? .orderedSame : .orderedDescending }
         if lhs == rhs { return .orderedSame }
@@ -223,6 +228,16 @@ enum AppUpdatesSupport {
         }
         if leftRuns.count == rightRuns.count { return .orderedSame }
         return leftRuns.count < rightRuns.count ? .orderedAscending : .orderedDescending
+    }
+
+    private static func isPrereleasePart(_ part: String) -> Bool {
+        let stage = part.prefix(while: \.isLetter)
+        switch stage.lowercased() {
+        case "alpha", "beta", "pre", "preview", "rc":
+            return part.dropFirst(stage.count).allSatisfy(\.isNumber)
+        default:
+            return false
+        }
     }
 
     /// "beta10" as ["beta", "10"]: stretches of digits and of everything else.
@@ -276,11 +291,14 @@ enum AppUpdatesSupport {
                                installed: [HomebrewCaskRecord],
                                apps: [InstalledApp])
         -> [Item] {
-        let recordsByToken = Dictionary(installed.map { ($0.token, $0) }, uniquingKeysWith: { first, _ in first })
+        let recordsByToken = Dictionary(grouping: installed, by: \.token)
+        let recordsByQualifiedToken = Dictionary(grouping: installed, by: \.qualifiedToken)
         return outdated.compactMap { update -> Item? in
             guard update.kind == .cask, !update.isPinned else { return nil }
             guard !isUncomparable(update.currentVersion) else { return nil }
-            guard let record = recordsByToken[update.name],
+            let records = update.name.contains("/") ? recordsByQualifiedToken : recordsByToken
+            guard let matches = records[update.name], matches.count == 1,
+                  let record = matches.first,
                   let bundle = packageBundle(for: record, apps: apps),
                   !bundle.isFromAppStore else {
                 return nil
@@ -293,7 +311,7 @@ enum AppUpdatesSupport {
                         name: bundle.name,
                         installedVersion: installedVersion,
                         latestVersion: versionCore(update.currentVersion),
-                        token: update.name,
+                        token: record.qualifiedToken,
                         bundlePath: bundle.path,
                         storePage: nil,
                         bundleID: bundle.bundleID)
@@ -305,19 +323,21 @@ enum AppUpdatesSupport {
                               homeDirectory: String = NSHomeDirectory()) -> InstalledApp? {
         if !record.appPaths.isEmpty {
             let managedPaths = Set(record.appPaths.map {
-                URL(fileURLWithPath: $0).standardizedFileURL.path
+                URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path
             })
             let exact = apps.filter {
-                managedPaths.contains(URL(fileURLWithPath: $0.path).standardizedFileURL.path)
+                managedPaths.contains(URL(fileURLWithPath: $0.path)
+                    .resolvingSymlinksInPath().standardizedFileURL.path)
             }
             return exact.count == 1 ? exact[0] : nil
         }
         let names = Set(candidateBundleNames(for: record))
         let standardDirectories = Set([
-            URL(fileURLWithPath: "/Applications", isDirectory: true).standardizedFileURL.path,
+            URL(fileURLWithPath: "/Applications", isDirectory: true)
+                .resolvingSymlinksInPath().standardizedFileURL.path,
             URL(fileURLWithPath: homeDirectory, isDirectory: true)
                 .appendingPathComponent("Applications", isDirectory: true)
-                .standardizedFileURL.path,
+                .resolvingSymlinksInPath().standardizedFileURL.path,
         ])
         let candidates = apps.filter {
             let url = URL(fileURLWithPath: $0.path).standardizedFileURL

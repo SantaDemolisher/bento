@@ -103,4 +103,20 @@ enum SettingsSidebarSupport {
         }
         return items.first(where: { $0.destination.page == destination.page })?.id
     }
+
+    /// Pick a visible detail when a previously visited tool is removed.
+    /// Other pages can still show their settings with a missing scroll anchor.
+    static func fallbackDestination(for destination: FeatureSettingsDestination,
+                                    in items: [SettingsSidebarItem]) -> FeatureSettingsDestination? {
+        guard destination.sectionAnchor != nil,
+              !items.contains(where: { $0.destination == destination }) else { return nil }
+        switch destination.page {
+        case .general:
+            return FeatureSettingsDestination(.general)
+        case .energy, .screenshot:
+            return items.first(where: { $0.destination.page == destination.page })?.destination
+        default:
+            return nil
+        }
+    }
 }

@@ -17,14 +17,21 @@ struct QuickEventDraft: Equatable {
 enum QuickEventParser {
     static let defaultDuration: TimeInterval = 60 * 60
 
+    private static let time = #"(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?"#
+    private static let timeRange = time + #"\s*(?:-|–|to|until|till)\s*"# + time
+    private static let clockTime = #"(\d{1,2}):(\d{2})\s*(am|pm|a|p)?"#
+    private static let meridiemTime = #"(\d{1,2})\s*(am|pm|a|p)"#
+
     static func parse(_ input: String, now: Date, calendar: Calendar = .current,
                       monthFirst: Bool = true) -> QuickEventDraft? {
         var text = " " + input.trimmingCharacters(in: .whitespacesAndNewlines) + " "
         guard text.trimmingCharacters(in: .whitespaces).count > 0 else { return nil }
 
-        // Location: everything after "@".
         var location: String?
-        if let at = text.firstIndex(of: "@") {
+        let emails = emailRanges(in: text)
+        if let at = text.indices.first(where: { i in
+            text[i] == "@" && !emails.contains(where: { $0.contains(i) })
+        }) {
             let place = text[text.index(after: at)...].trimmingCharacters(in: .whitespaces)
             location = place.isEmpty ? nil : place
             text = String(text[..<at]) + " "
@@ -36,32 +43,41 @@ enum QuickEventParser {
         // Duration.
         var duration: TimeInterval?
         if let match = take(#"\bfor\s+(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)\b"#, from: &text) {
-            let value = Double(match[1]) ?? 1
-            duration = match[2].hasPrefix("h") ? value * 3600 : value * 60
+            guard let value = Double(match[1]) else { return nil }
+            let seconds = value * (match[2].hasPrefix("h") ? 3600 : 60)
+            guard seconds > 0, seconds.isFinite else { return nil }
+            duration = seconds
         }
 
         // Date.
         let today = calendar.startOfDay(for: now)
+        let tonight = take(#"\btonight\b"#, from: &text) != nil
         var day: Date?
-        if take(#"\b(today|tonight)\b"#, from: &text) != nil {
+        let month = #"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"#
+        if take(#"\btoday\b"#, from: &text) != nil || tonight {
             day = today
         } else if take(#"\b(tomorrow|tmrw|tmr)\b"#, from: &text) != nil {
             day = calendar.date(byAdding: .day, value: 1, to: today)
         } else if let match = take(#"\bin\s+(\d+)\s+(day|days|week|weeks)\b"#, from: &text) {
-            let count = Int(match[1]) ?? 0
+            guard let count = Int(match[1]) else { return nil }
             day = calendar.date(byAdding: match[2].hasPrefix("w") ? .weekOfYear : .day, value: count, to: today)
         } else if let match = take(#"\b(\d{4})-(\d{1,2})-(\d{1,2})\b"#, from: &text) {
-            day = calendar.date(from: DateComponents(year: Int(match[1]), month: Int(match[2]), day: Int(match[3])))
+            let components = DateComponents(year: Int(match[1]), month: Int(match[2]), day: Int(match[3]))
+            guard components.isValidDate(in: calendar) else { return nil }
+            day = calendar.date(from: components)
         } else if let match = take(#"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b"#, from: &text) {
             let a = Int(match[1]) ?? 1, b = Int(match[2]) ?? 1
             let (month, dayOfMonth) = monthFirst ? (a, b) : (b, a)
             day = resolve(month: month, day: dayOfMonth, year: match[3].isEmpty ? nil : Int(match[3]),
                           today: today, calendar: calendar)
-        } else if let match = take(#"\b(?:on\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\b"#, from: &text) {
+            guard day != nil else { return nil }
+        } else if let match = take(#"\b(?:on\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+"# + month + #"\b\.?"#, from: &text) {
             day = resolve(month: monthIndex(match[2]), day: Int(match[1]) ?? 1, year: nil, today: today, calendar: calendar)
-        } else if let match = take(#"\b(?:on\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b"#, from: &text) {
+            guard day != nil else { return nil }
+        } else if let match = take(#"\b(?:on\s+)?"# + month + #"\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b"#, from: &text) {
             day = resolve(month: monthIndex(match[1]), day: Int(match[2]) ?? 1, year: nil, today: today, calendar: calendar)
-        } else if let match = take(#"\b(?:on\s+)?(next\s+)?(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)[a-z]*\b"#, from: &text) {
+            guard day != nil else { return nil }
+        } else if let match = take(#"\b(?:on\s+)?(next\s+)?(mon(?:day)?|tue(?:s(?:day)?)?|wed(?:s|nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b"#, from: &text) {
             let target = weekdayIndex(match[2])
             let current = calendar.component(.weekday, from: today)
             var ahead = (target - current + 7) % 7
@@ -73,34 +89,32 @@ enum QuickEventParser {
         // Time or time range.
         var startMinutes: Int?
         var endMinutes: Int?
-        let time = #"(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?"#
-        if let match = take(#"\b(?:from\s+)?"# + time + #"\s*(?:-|–|to|until|till)\s*"# + time + #"\b"#, from: &text) {
+        if let match = take(#"\b(?:from\s+)?"# + timeRange + #"\b"#, from: &text) {
             let endMeridiem = match[6]
             let startMeridiem = match[3].isEmpty ? endMeridiem : match[3]
-            if let s = minutes(hour: match[1], minute: match[2], meridiem: startMeridiem),
-               let e = minutes(hour: match[4], minute: match[5], meridiem: endMeridiem) {
-                startMinutes = s
-                if e > s {
-                    endMinutes = e
-                } else if endMeridiem.isEmpty && e + 12 * 60 > s {
-                    endMinutes = e + 12 * 60
-                } else {
-                    endMinutes = e
-                }
+            guard var s = minutes(hour: match[1], minute: match[2], meridiem: startMeridiem),
+                  let e = minutes(hour: match[4], minute: match[5], meridiem: endMeridiem) else { return nil }
+            if match[3].isEmpty && !endMeridiem.isEmpty && s > e {
+                // "11-1pm" spans noon; "11-1am" spans midnight.
+                s = (s + 12 * 60) % (24 * 60)
             }
-        } else if let match = take(#"\b(?:at\s+)?(noon|midnight|morning|afternoon|evening|tonight)\b"#, from: &text) {
+            startMinutes = s
+            endMinutes = endMeridiem.isEmpty && e <= s && e + 12 * 60 > s ? e + 12 * 60 : e
+        } else if let match = take(#"\b(?:at\s+)?(noon|midnight|morning|afternoon|evening)\b"#, from: &text) {
             startMinutes = ["noon": 720, "midnight": 0, "morning": 540, "afternoon": 840,
-                            "evening": 1080, "tonight": 1200][match[1]]
-        } else if let match = take(#"\b(?:at\s+)?(\d{1,2}):(\d{2})\s*(am|pm|a|p)?\b"#, from: &text) {
+                            "evening": 1080][match[1]]
+        } else if let match = take(#"\b(?:at\s+)?"# + clockTime + #"\b"#, from: &text) {
             startMinutes = minutes(hour: match[1], minute: match[2], meridiem: match[3])
-        } else if let match = take(#"\b(?:at\s+)?(\d{1,2})\s*(am|pm|a|p)\b"#, from: &text) {
+            guard startMinutes != nil else { return nil }
+        } else if let match = take(#"\b(?:at\s+)?"# + meridiemTime + #"\b"#, from: &text) {
             startMinutes = minutes(hour: match[1], minute: "", meridiem: match[2])
+            guard startMinutes != nil else { return nil }
         } else if let match = take(#"\bat\s+(\d{1,2})\b"#, from: &text) {
             // "at 3" means the afternoon for small hours, like people say it.
-            if let hour = Int(match[1]), hour <= 23 {
-                startMinutes = (hour >= 1 && hour <= 7 ? hour + 12 : hour) * 60
-            }
+            guard let hour = Int(match[1]), hour <= 23 else { return nil }
+            startMinutes = (hour >= 1 && hour <= 7 ? hour + 12 : hour) * 60
         }
+        if tonight && startMinutes == nil { startMinutes = 20 * 60 }
 
         let title = cleanTitle(text)
         guard !title.isEmpty else { return nil }
@@ -113,21 +127,24 @@ enum QuickEventParser {
                                    allDay: false, location: location)
         }
 
-        if startMinutes == nil {
+        guard let startMinutes else {
             let start = day ?? today
-            let days = max(1, Int(((duration ?? 86_400) / 86_400).rounded(.up)))
+            guard let days = Int(exactly: ((duration ?? 86_400) / 86_400).rounded(.up)) else { return nil }
             let end = calendar.date(byAdding: .day, value: days, to: start) ?? start.addingTimeInterval(86_400)
             return QuickEventDraft(title: title, start: start, end: end, allDay: true, location: location)
         }
 
         var baseDay = day ?? today
-        var start = baseDay.addingTimeInterval(TimeInterval(startMinutes! * 60))
-        if day == nil && start < now.addingTimeInterval(-3600) {
-            baseDay = calendar.date(byAdding: .day, value: 1, to: baseDay) ?? baseDay
-            start = baseDay.addingTimeInterval(TimeInterval(startMinutes! * 60))
+        func startTime(on day: Date) -> Date? {
+            calendar.date(bySettingHour: startMinutes / 60, minute: startMinutes % 60, second: 0, of: day)
         }
-        // Rebuild through the calendar so DST days land on the wall-clock time.
-        start = calendar.date(bySettingHour: startMinutes! / 60, minute: startMinutes! % 60, second: 0, of: baseDay) ?? start
+        guard var start = startTime(on: baseDay) else { return nil }
+        if day == nil && start < now.addingTimeInterval(-3600) {
+            guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: baseDay),
+                  let tomorrowStart = startTime(on: tomorrow) else { return nil }
+            baseDay = tomorrow
+            start = tomorrowStart
+        }
         var end: Date
         if let endMinutes {
             end = calendar.date(bySettingHour: (endMinutes / 60) % 24, minute: endMinutes % 60, second: 0, of: baseDay) ?? start
@@ -140,13 +157,32 @@ enum QuickEventParser {
 
     // MARK: Helpers
 
+    // When a numeric time and an email could start at the same position,
+    // “9-11am@St.James” uses the same time grammar as the event itself.
+    private static let timeOrEmail = try! NSRegularExpression(
+        pattern: #"\b(?:"# + timeRange + "|" + clockTime + "|" + meridiemTime + #")@|"#
+            + #"(?<email>[\w.%+'-]+@[\w-]+(?:\.[\w-]+)+)"#,
+        options: .caseInsensitive)
+
+    private static func emailRanges(in text: String) -> [Range<String.Index>] {
+        guard text.contains("@") else { return [] }
+        return timeOrEmail.matches(in: text, range: NSRange(text.startIndex..., in: text))
+            .compactMap { Range($0.range(withName: "email"), in: text) }
+    }
+
     /// Finds the first case-insensitive match, blanks it out of `text`, and
     /// returns its capture groups (index 0 is the whole match; missing
     /// groups are empty strings, everything lowercased).
     private static func take(_ pattern: String, from text: inout String) -> [String]? {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
         let range = NSRange(text.startIndex..., in: text)
-        guard let match = regex.firstMatch(in: text, range: range),
+        let protected = emailRanges(in: text)
+        let match = protected.isEmpty ? regex.firstMatch(in: text, range: range)
+            : regex.matches(in: text, range: range).first { candidate in
+                guard let span = Range(candidate.range, in: text) else { return false }
+                return !protected.contains { $0.overlaps(span) }
+            }
+        guard let match,
               let whole = Range(match.range, in: text) else { return nil }
         let groups = (0..<match.numberOfRanges).map { index -> String in
             guard let r = Range(match.range(at: index), in: text) else { return "" }
@@ -186,11 +222,12 @@ enum QuickEventParser {
         guard (1...12).contains(month), (1...31).contains(day) else { return nil }
         if var year {
             if year < 100 { year += 2000 }
-            return calendar.date(from: DateComponents(year: year, month: month, day: day))
+            let components = DateComponents(year: year, month: month, day: day)
+            return components.isValidDate(in: calendar) ? calendar.date(from: components) : nil
         }
-        let thisYear = calendar.component(.year, from: today)
-        guard let candidate = calendar.date(from: DateComponents(year: thisYear, month: month, day: day)) else { return nil }
-        return candidate < today ? calendar.date(byAdding: .year, value: 1, to: candidate) : candidate
+        return calendar.nextDate(after: today.addingTimeInterval(-1),
+                                 matching: DateComponents(month: month, day: day, hour: 0),
+                                 matchingPolicy: .strict)
     }
 
     private static func cleanTitle(_ text: String) -> String {

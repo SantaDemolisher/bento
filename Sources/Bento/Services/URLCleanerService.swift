@@ -171,6 +171,15 @@ final class URLCleanerService: ObservableObject {
               !token.isCancelled else {
             return PollResult(changeCount: changeCount, cleaned: nil)
         }
+        // A rich link can have a URL for its label and a different navigation
+        // destination. Replacing both flavors with the label would change where it opens.
+        if types.contains(urlType.rawValue) && types.contains("public.utf8-plain-text") {
+            guard let destination = pasteboard.string(forType: urlType),
+                  URLCleanerLinkMetadata.address(destination) == URLCleanerLinkMetadata.address(
+                    text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+                return PollResult(changeCount: changeCount, cleaned: nil)
+            }
+        }
         // The rewrite drops the HTML, which is only right when the HTML adds
         // nothing to the link but formatting. When every anchor leads to this
         // link, whatever the copy shows, such as the page title, goes like any

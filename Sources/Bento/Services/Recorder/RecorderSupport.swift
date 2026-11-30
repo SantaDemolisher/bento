@@ -483,9 +483,7 @@ enum RecorderSupport {
         var normalized = preferredTransform
         normalized.tx -= displayed.minX
         normalized.ty -= displayed.minY
-        return VideoGeometry(
-            size: evenSize(CGSize(width: abs(displayed.width), height: abs(displayed.height))),
-            transform: normalized)
+        return VideoGeometry(size: displayed.size, transform: normalized)
     }
 
     /// Nothing is ever encoded larger than this on its long edge: a background
@@ -546,10 +544,9 @@ enum RecorderSupport {
                                height: canvas.height * (1 - 2 * margin))
         let factors = (available.width / source.width, available.height / source.height)
         let factor = fillsCanvas ? max(factors.0, factors.1) : min(factors.0, factors.1)
-        let size = CGSize(width: (source.width * factor).rounded(),
-                          height: (source.height * factor).rounded())
-        return CGRect(x: ((canvas.width - size.width) / 2).rounded(),
-                      y: ((canvas.height - size.height) / 2).rounded(),
+        let size = CGSize(width: source.width * factor, height: source.height * factor)
+        return CGRect(x: (canvas.width - size.width) / 2,
+                      y: (canvas.height - size.height) / 2,
                       width: size.width,
                       height: size.height)
     }
@@ -781,7 +778,9 @@ enum RecorderSupport {
 
     static func gifFrameCount(duration: Double, fps: Int) -> Int {
         guard duration.isFinite, duration > 0, fps > 0 else { return 0 }
-        let count = (duration * Double(fps)).rounded(.down)
+        // A rational clip duration converted to seconds can put an exact GIF
+        // tick one representable value below the integer (0.58 × 50 is 29).
+        let count = (duration * Double(fps)).nextUp.rounded(.down)
         guard count.isFinite, count < Double(Int.max) else { return 0 }
         return max(1, Int(count))
     }

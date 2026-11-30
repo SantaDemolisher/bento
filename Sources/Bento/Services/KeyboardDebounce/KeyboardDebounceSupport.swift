@@ -41,6 +41,7 @@ struct KeyboardDebounceState {
 
     private struct KeyState {
         var isDown = false
+        var suppressedDown = false
         var lastAcceptedPress: UInt64?
         var lastAcceptedRelease: UInt64?
         var lastEventTimestamp: UInt64?
@@ -89,6 +90,10 @@ struct KeyboardDebounceState {
         }
 
         guard event == .keyDown else {
+            if keyState.suppressedDown {
+                keyState.suppressedDown = false
+                return true
+            }
             if keyState.isDown {
                 keyState.isDown = false
                 keyState.lastAcceptedRelease = timestampNanoseconds
@@ -97,10 +102,13 @@ struct KeyboardDebounceState {
         }
 
         guard !isAutoRepeat else {
+            if keyState.suppressedDown { return true }
             keyState.isDown = true
             return false
         }
 
+        // A fresh Down can recover if the previous release was missed.
+        keyState.suppressedDown = false
         let window = UInt64(config.windowMs(for: keyCode)) * 1_000_000
         guard window > 0 else {
             keyState.isDown = true
@@ -116,10 +124,11 @@ struct KeyboardDebounceState {
             return true
         }
 
-        if let release = keyState.lastAcceptedRelease,
+        if !keyState.isDown, let release = keyState.lastAcceptedRelease,
            lastAcceptedKeyCode == keyCode,
            timestampNanoseconds >= release,
            timestampNanoseconds - release < window {
+            keyState.suppressedDown = true
             return true
         }
 
@@ -136,7 +145,7 @@ struct KeyboardDebounceState {
             return keyState
         }
         if timestamp < previousTimestamp
-            || timestamp - previousTimestamp > Self.staleStateGapNanoseconds {
+            || (!keyState.suppressedDown && timestamp - previousTimestamp > Self.staleStateGapNanoseconds) {
             keyState = KeyState()
             if lastAcceptedKeyCode == keyCode {
                 lastAcceptedKeyCode = nil

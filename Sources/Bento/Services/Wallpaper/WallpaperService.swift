@@ -38,6 +38,7 @@ final class WallpaperService: ObservableObject {
     private var pathByFileBookmark: [Data: String] = [:]
     private var scopedURLs: [URL] = []
     private var openPanel: NSOpenPanel?
+    private var pickerHoldsMenuPanel = false
     // Apple catalog barely changes; keep after first scan to avoid tab hitch
     private var cachedApple: [WallpaperSupport.Entry]?
     private let galleryLifecycle = WallpaperGalleryLifecycle()
@@ -92,6 +93,7 @@ final class WallpaperService: ObservableObject {
     func syncWithPreferences() {
         if !isAvailable {
             galleryLifecycle.endAll()
+            cancelSourcePicker()
             let cancelled = UUID()
             applyToken = cancelled
             setApplyGeneration(cancelled)
@@ -413,15 +415,29 @@ final class WallpaperService: ObservableObject {
         openPanel = panel
         // keep the menu panel up only while its picker is on screen; the
         // island stays open through isChoosingSource
-        if !inNotch { PanelInteractionState.shared.isPresentingPopoverModal = true }
+        pickerHoldsMenuPanel = !inNotch
+        if pickerHoldsMenuPanel { PanelInteractionState.shared.isPresentingPopoverModal = true }
         panel.begin { [weak self] response in
-            if !inNotch { PanelInteractionState.shared.isPresentingPopoverModal = false }
-            guard let self else { return }
-            self.openPanel = nil
-            guard response == .OK else { return }
+            guard let self, self.openPanel === panel else { return }
+            self.clearSourcePicker()
+            guard response == .OK, self.isAvailable else { return }
             completion(panel.urls)
         }
         bringForward(panel, inNotch: inNotch)
+    }
+
+    private func clearSourcePicker() {
+        openPanel = nil
+        if pickerHoldsMenuPanel {
+            PanelInteractionState.shared.isPresentingPopoverModal = false
+            pickerHoldsMenuPanel = false
+        }
+    }
+
+    private func cancelSourcePicker() {
+        guard let panel = openPanel else { return }
+        clearSourcePicker()
+        panel.cancel(nil)
     }
 
     // an inactive app's picker opens behind the front app's window, and the
@@ -470,19 +486,19 @@ final class WallpaperService: ObservableObject {
         removeOwnBookmark(source.bookmark, knownFolder: source.isFolder)
     }
 
-    // gallery X: drop a file bookmark, or hide one image under a folder bookmark
+    // Gallery X hides the path even when both a file and a folder include it.
     func removeOwnEntry(_ entry: WallpaperSupport.Entry) {
         guard isAvailable, entry.source == .own else { return }
         let path = entry.id
         if let data = fileBookmarkByPath[path] {
-            removeOwnBookmark(data, knownFolder: false)
-            return
+            ownBookmarks.removeAll { $0 == data }
+            persistBookmarks()
         }
         excludedOwnPaths.insert(path)
         persistExclusions()
-        // drop in-flight scan so it cannot republish this path
-        galleryLifecycle.invalidate()
         entries.removeAll { $0.id == path }
+        // Replace any in-flight scan with one using the updated sources.
+        refresh()
     }
 
     private func removeOwnBookmark(_ data: Data, knownFolder: Bool?) {

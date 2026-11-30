@@ -112,7 +112,6 @@ enum ChargeServiceTests {
         var manualModeSource: PowerModeScope?
         var lastScheduledPowerMode: (PowerModeScope, Bool)?
         var scheduledPowerMode: (scope: PowerModeScope, enabled: Bool, logID: UUID)?
-        var lastScheduleCheck: Date?
         var schedule: [ScheduledTask] = []
         var scheduleLog: [ScheduleLogEntry] = []
         func perform(_ action: ScheduledActionKind) -> Bool { false }
@@ -288,6 +287,17 @@ enum ChargeServiceTests {
                           "a successful catch-up records its own outcome and preserves the earlier failure")
         suite.expect(service.schedule.last?.enabled == true && (service.schedule.last?.fireDate ?? now) > now,
                      "a recurring occurrence advances to its next date")
+
+        let edited = Service()
+        edited.runSchedule(now: now)
+        edited.upsert(ScheduledTask(name: "Just saved", action: .setChargeLimit, limitValue: 85,
+                                    fireDate: now.addingTimeInterval(-30), repeatRule: .once))
+        edited.runSchedule(now: now.addingTimeInterval(5))
+        suite.expect(edited.preferences.limit == 85 && edited.scheduleLog.map(\.outcome) == ["Started"],
+                     "a task saved for the current minute still runs after an earlier scheduler pass")
+        edited.runSchedule(now: now.addingTimeInterval(10))
+        suite.expect(edited.schedule.first?.enabled == false && edited.scheduleLog.count == 1,
+                     "persisting the completed occurrence prevents it from running again")
     }
 
     private static func testRefresh(_ suite: TestSuite) {

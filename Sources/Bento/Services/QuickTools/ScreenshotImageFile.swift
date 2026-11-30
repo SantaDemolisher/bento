@@ -46,8 +46,13 @@ struct ScreenshotImageFile {
         default: break
         }
         guard image.bitsPerComponent == 8, image.bitsPerPixel == 32,
-              let data = image.dataProvider?.data, let bytes = CFDataGetBytePtr(data),
-              image.bytesPerRow <= CFDataGetLength(data) / image.height else { return true }
+              let data = image.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return true }
+        // Cropped images can keep the parent row stride without including
+        // unused bytes after their last row.
+        let rowBytes = image.width * 4
+        let available = CFDataGetLength(data)
+        guard available >= rowBytes, image.bytesPerRow >= rowBytes,
+              image.height - 1 <= (available - rowBytes) / image.bytesPerRow else { return true }
         var offset: Int
         switch image.alphaInfo {
         case .first, .premultipliedFirst: offset = 0

@@ -61,9 +61,8 @@ final class PortManagerService: ObservableObject {
 
     private static func snapshot() -> [PortManagerEntry]? {
         let identities = startTimes()
-        let result = Shell.run("/usr/sbin/lsof", ["-nP", "+c0", "-iTCP", "-sTCP:LISTEN", "-F", "pcnPT"])
-        // Negative status means Shell.run hit its own timeout — always bail.
-        guard result.status >= 0 else { return nil }
+        let result = Shell.run("/usr/sbin/lsof", ["-nP", "-w", "+c0", "-iTCP", "-sTCP:LISTEN", "-F", "pcftPn"])
+        guard result.status == 0 || result.status == 1 else { return nil }
         let parsed = PortManagerSupport.parseLsof(result.output).map { entry in
             // Only the same process observed across the entire listing may
             // be terminated. New or reused PIDs remain visible without actions
@@ -77,9 +76,11 @@ final class PortManagerService: ObservableObject {
                              processName: entry.processName,
                              startedAt: stable ? startedAt : nil)
         }
-        // lsof exits 1 when no listening sockets are found or when it prints a
-        // warning. Both cases yield a clean result: an empty list or the parsed rows.
-        // A negative status code above (timeout) is the only infrastructure failure.
+        // No matches leaves the output empty. Diagnostics without any rows
+        // indicate a failed scan and must preserve the previous listing.
+        if result.status == 1, parsed.isEmpty, !result.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return nil
+        }
         return parsed
     }
 }

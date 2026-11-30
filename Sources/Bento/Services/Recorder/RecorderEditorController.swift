@@ -265,31 +265,26 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
     func seek(to seconds: Double) {
         let trim = document.trim(duration: duration)
         let cuts = RecorderTimeline.normalized(cuts: document.cuts, duration: duration)
-        if let output = RecorderTimeline.outputTime(forSource: seconds, trim: trim, cuts: cuts) {
-            seekOutput(to: output)
-            return
-        }
-        let ranges = RecorderTimeline.keptRanges(trim: trim, cuts: cuts)
-        guard let nearest = ranges.min(by: {
-            abs($0.lowerBound - seconds) < abs($1.lowerBound - seconds)
-        }) else { return }
-        seek(to: nearest.lowerBound)
+        guard let output = RecorderTimeline.outputTime(forSource: seconds,
+                                                       trim: trim,
+                                                       cuts: cuts,
+                                                       clampingToKeptRanges: true) else { return }
+        seekOutput(to: output)
     }
 
     // MARK: - Editing
 
     func setTrimStart(_ seconds: Double) {
-        var next = document
-        next.trimStart = seconds
-        next.trimEnd = document.trimEnd == 0 ? duration : document.trimEnd
-        document = next.sanitized(duration: duration)
+        let next = document.trimming(.start, to: seconds, duration: duration)
+        guard next != document else { return }
+        document = next
         seek(to: trim.start)
     }
 
     func setTrimEnd(_ seconds: Double) {
-        var next = document
-        next.trimEnd = seconds
-        document = next.sanitized(duration: duration)
+        let next = document.trimming(.end, to: seconds, duration: duration)
+        guard next != document else { return }
+        document = next
         seek(to: max(trim.start, trim.end - 0.05))
     }
 
@@ -664,17 +659,9 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
         seek(to: range.lowerBound)
     }
 
-    /// Puts back the cut a seam belongs to, for whoever cut one piece too many.
-    func restoreCut(at time: Double) {
-        guard let index = document.cuts.firstIndex(where: {
-            time >= $0.start - 0.15 && time <= $0.end + 0.15
-        }) else { return }
-        beginInteraction()
-        var next = document
-        next.cuts.remove(at: index)
-        applyDuringInteraction(next)
-        commitZoomEdit()
-        rebuildComposition()
+    /// Puts back the exact cut represented by the clicked seam.
+    func restoreCut(_ cut: RecorderTimeline.Cut) {
+        document = document.restoringCut(cut)
     }
 
     // MARK: - Zooms
