@@ -245,8 +245,10 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         }
         if wasWanted != isWanted {
             syncWithPreferences()
-        } else if visible {
-            // The timer may not be due yet. This only fetches an old forecast.
+        } else if visible, status != .loading,
+                  WeatherSupport.verdict(for: snapshot, location: savedLocation, fahrenheit: fahrenheit,
+                                         now: Date()) != .fresh {
+            // The forecast is old, but the timer may not be due yet.
             refresh()
         }
     }
