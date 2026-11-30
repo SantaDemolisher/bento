@@ -65,8 +65,7 @@ enum KillProcessSupport {
         let lowerName = name.trimmingCharacters(in: .whitespaces).lowercased()
         let lowerPath = path.trimmingCharacters(in: .whitespaces).lowercased()
         let protectedNames: Set<String> = [
-            "kernel_task", "launchd", "windowserver", "loginwindow",
-            "vorssaint", "vorssaint (developer)", "vorssaintdeveloper"
+            "kernel_task", "launchd", "windowserver", "loginwindow"
         ]
         if protectedNames.contains(lowerName) { return true }
         if lowerPath.hasSuffix("/windowserver") || lowerPath.hasSuffix("/loginwindow") || lowerPath.hasSuffix("/launchd") {

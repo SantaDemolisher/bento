@@ -105,8 +105,8 @@ enum AppUpdatesContract {
         let app = AppUpdatesSupport.InstalledApp(name: "Editor", bundleID: "com.example.editor",
             path: "/Applications/Editor.app", version: "1.0", isFromAppStore: false)
         func entry(version: String = "2.0", name: String = "Editor.app", ids: [String] = ["com.example.editor"],
-                   minimum: [String] = [], unsupported: Bool = false, token: String = "editor") -> AppUpdatesSupport.CatalogEntry {
-            .init(token: token, version: version, appNames: [name], bundleIDs: ids,
+                   minimum: [String] = [], unsupported: Bool = false) -> AppUpdatesSupport.CatalogEntry {
+            .init(token: "editor", version: version, appNames: [name], bundleIDs: ids,
                   minimumOSVersions: minimum, exactOSVersions: [], hasUnsupportedOSConstraint: unsupported)
         }
         let cases: [(String, [AppUpdatesSupport.CatalogEntry], Bool, Int)] = [
@@ -119,7 +119,6 @@ enum AppUpdatesContract {
             ("companion identity", [entry(name: "Other.app", ids: ["com.example.other", app.bundleID])], false, 0),
             ("incompatible", [entry(minimum: ["99"])], false, 0),
             ("unknown compatibility", [entry(unsupported: true)], false, 0),
-            ("ignored", [entry(token: "vorssaint")], false, 0),
             ("current", [entry(version: "1.0")], true, 0),
             ("installed newer", [entry(version: "0.9")], true, 0),
             ("available update", [entry()], true, 1),

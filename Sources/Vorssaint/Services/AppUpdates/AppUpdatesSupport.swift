@@ -274,13 +274,11 @@ enum AppUpdatesSupport {
     /// and the version from that bundle is the truth.
     static func packageUpdates(outdated: [HomebrewPackageUpdate],
                                installed: [HomebrewCaskRecord],
-                               ignoredTokens: Set<String> = [],
                                apps: [InstalledApp])
         -> [Item] {
         let recordsByToken = Dictionary(installed.map { ($0.token, $0) }, uniquingKeysWith: { first, _ in first })
         return outdated.compactMap { update -> Item? in
             guard update.kind == .cask, !update.isPinned else { return nil }
-            guard !ignoredTokens.contains(update.name) else { return nil }
             guard !isUncomparable(update.currentVersion) else { return nil }
             guard let record = recordsByToken[update.name],
                   let bundle = packageBundle(for: record, apps: apps),
@@ -706,12 +704,11 @@ enum AppUpdatesSupport {
     /// are named instead of reported as updates or as current.
     static func onlineCatalogFindings(apps: [InstalledApp],
                                       catalog: [CatalogEntry],
-                                      operatingSystemVersion: String,
-                                      ignoredTokens: Set<String> = [])
+                                      operatingSystemVersion: String)
         -> (items: [Item], checkedPaths: Set<String>, uncomparableApps: [InstalledApp]) {
         var entriesByName: [String: [CatalogEntry]] = [:]
         var entriesByID: [String: [CatalogEntry]] = [:]
-        for entry in catalog where !ignoredTokens.contains(entry.token) {
+        for entry in catalog {
             for name in entry.appNames {
                 entriesByName[name, default: []].append(entry)
             }

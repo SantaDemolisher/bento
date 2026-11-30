@@ -366,7 +366,6 @@ final class AppUpdatesService: ObservableObject {
         let items = AppUpdatesSupport.packageUpdates(
             outdated: Array(updates.values),
             installed: records,
-            ignoredTokens: Self.ownPackageTokens,
             apps: apps.filter { !$0.version.isEmpty })
         return PackageResult(items: items, coveredPaths: coveredPaths, available: true,
                              onlineCoverageAvailable: true)
@@ -572,8 +571,7 @@ final class AppUpdatesService: ObservableObject {
                               operatingSystemVersion: String) -> SourceResult {
         let findings = AppUpdatesSupport.onlineCatalogFindings(
             apps: candidates, catalog: catalog,
-            operatingSystemVersion: operatingSystemVersion,
-            ignoredTokens: Self.ownPackageTokens)
+            operatingSystemVersion: operatingSystemVersion)
         return SourceResult(items: findings.items, available: true,
                             checkedPaths: findings.checkedPaths,
                             uncomparableApps: findings.uncomparableApps)
@@ -865,12 +863,12 @@ final class AppUpdatesService: ObservableObject {
 
     /// This app never lists itself: it has its own updater, and letting the
     /// package manager replace a running bundle is exactly what that updater
-    /// exists to do safely.
+    /// exists to do safely. The identifier alone decides. Bento isn't in
+    /// Homebrew, so no package name stands for it, and a real Vorssaint is
+    /// another app like any other.
     private static func isOwnBundle(_ bundleID: String) -> Bool {
         bundleID == Bundle.main.bundleIdentifier || bundleID.hasPrefix("com.sachinmitra.bento")
     }
-
-    private static let ownPackageTokens: Set<String> = ["vorssaint", "vorssaint@beta", "vorssaint-beta"]
 
     /// The package manager refreshes its own catalog on the way, which can sit
     /// on a slow network. A ceiling keeps a stalled command from leaving the

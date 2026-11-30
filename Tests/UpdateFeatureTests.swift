@@ -1504,13 +1504,26 @@ enum UpdateFeatureTests {
                "pinned packages and packages without a version stay out")
         suite.expect(packageRows.allSatisfy { $0.canInstallInPlace },
                "package rows can be installed on the spot")
-        let ownPackageRows = AppUpdatesSupport.packageUpdates(
-            outdated: [caskUpdate("vorssaint", installed: "3.1.12", current: "3.2.0")],
-            installed: [],
-            ignoredTokens: ["vorssaint"],
-            apps: [])
-        suite.expect(ownPackageRows.isEmpty,
-               "the app update list never offers to replace Bento through its own package")
+        // A real Vorssaint on the same Mac is another app, not Bento.
+        let vorssaintApp = AppUpdatesSupport.InstalledApp(
+            name: "Vorssaint", bundleID: "com.vorssaint.utils", path: "/Applications/Vorssaint.app",
+            version: "3.1.12", isFromAppStore: false)
+        for token in ["vorssaint", "vorssaint@beta"] {
+            let rows = AppUpdatesSupport.packageUpdates(
+                outdated: [caskUpdate(token, installed: "3.1.12", current: "3.2.0")],
+                installed: [HomebrewCaskRecord(token: token, displayName: "Vorssaint",
+                                               installedVersion: "3.1.12", appFileNames: ["Vorssaint.app"])],
+                apps: [vorssaintApp])
+            suite.expect(rows.map(\.bundleID) == ["com.vorssaint.utils"] && rows.first?.latestVersion == "3.2.0",
+                   "an installed Vorssaint gets its own Homebrew update (\(token))")
+        }
+        let vorssaintCatalog = AppUpdatesSupport.CatalogEntry(
+            token: "vorssaint", version: "3.2.0", appNames: ["Vorssaint.app"], bundleIDs: ["com.vorssaint.utils"],
+            minimumOSVersions: [], exactOSVersions: [], hasUnsupportedOSConstraint: false)
+        suite.expect(AppUpdatesSupport.onlineCatalogFindings(
+            apps: [vorssaintApp], catalog: [vorssaintCatalog], operatingSystemVersion: "15.7")
+            .items.map(\.bundleID) == ["com.vorssaint.utils"],
+               "an installed Vorssaint gets its own online update")
 
         let storeApps = [
             AppUpdatesSupport.InstalledApp(name: "Blocker", bundleID: "net.example.blocker",
@@ -1819,17 +1832,16 @@ enum UpdateFeatureTests {
           {"token":"exact","version":"5.0","artifacts":[{"app":["Exact.app"]}],"depends_on":{"macos":{"==":["15"]}}},
           {"token":"rolling","version":"latest","artifacts":[{"app":["Rolling.app"]}]},
           {"token":"case-sensitive","version":"2.0","artifacts":[{"app":["Case.app"]}]},
-          {"token":"older","version":"1.0","artifacts":[{"app":["Older.app"]}]},
-          {"token":"own-tool","version":"9.0","artifacts":[{"app":["Own.app"]}]}
+          {"token":"older","version":"1.0","artifacts":[{"app":["Older.app"]}]}
         ]
         """#.utf8)
         let onlineCatalog = AppUpdatesSupport.parseOnlineCatalog(onlineCatalogBody) ?? []
-        suite.expect(onlineCatalog.count == 11
+        suite.expect(onlineCatalog.count == 10
                 && onlineCatalog.first?.bundleIDs == ["com.example.notes"]
                 && onlineCatalog.first?.minimumOSVersions == ["14"]
                 && onlineCatalog.first { $0.token == "writer" }?.appNames == ["Writer.app"],
                "the online catalog keeps final app names, explicit bundle identifiers and OS rules")
-        suite.expect(AppUpdatesSupport.parseOnlineCatalogResponse(onlineCatalogBody, statusCode: 200)?.count == 11
+        suite.expect(AppUpdatesSupport.parseOnlineCatalogResponse(onlineCatalogBody, statusCode: 200)?.count == 10
                 && AppUpdatesSupport.parseOnlineCatalogResponse(nil, statusCode: 200) == nil
                 && AppUpdatesSupport.parseOnlineCatalogResponse(onlineCatalogBody, statusCode: 500) == nil
                 && AppUpdatesSupport.parseOnlineCatalogResponse(Data("broken".utf8), statusCode: 200) == nil,
@@ -1860,13 +1872,9 @@ enum UpdateFeatureTests {
             AppUpdatesSupport.InstalledApp(name: "Older", bundleID: "com.example.older",
                                            path: "/Applications/Older.app", version: "2.0",
                                            isFromAppStore: false),
-            AppUpdatesSupport.InstalledApp(name: "Own", bundleID: "com.example.own",
-                                           path: "/Applications/Own.app", version: "1.0",
-                                           isFromAppStore: false),
         ]
         let onlineRows = AppUpdatesSupport.onlineCatalogFindings(
-            apps: onlineApps, catalog: onlineCatalog, operatingSystemVersion: "15.7",
-            ignoredTokens: ["own-tool"]).items
+            apps: onlineApps, catalog: onlineCatalog, operatingSystemVersion: "15.7").items
         suite.expect(Set(onlineRows.map(\.name)) == ["Notes", "Writer", "Exact"]
                 && onlineRows.allSatisfy { $0.source == .onlineCatalog && !$0.isSelectable },
                "online matching requires an exact unique bundle name, uses an explicit ID to resolve ambiguity and keeps rows action-only")
