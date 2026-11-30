@@ -718,9 +718,10 @@ final class ScreenRecorderService: ObservableObject {
     }
 
     private func saveEndingRecording(_ take: RecorderTakeStore.Take) {
-        let destination = Self.saveDestination(strings: strings, fileExtension: "mov")
+        let strings = strings
         let history = RecentCaptureService.shared
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let destination = Self.saveDestination(strings: strings, fileExtension: "mov")
             let savedURL = RecorderTakeStore.shared.saveForTermination(take, to: destination)
             history.recordRecording(at: savedURL, withoutThumbnail: true)
             DispatchQueue.main.async { [weak self] in

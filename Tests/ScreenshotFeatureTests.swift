@@ -1323,7 +1323,7 @@ enum ScreenshotFeatureTests {
                "every capture starts as the latest one")
         suite.expect(serviceBody("    func syncWithPreferences() {").contains("syncLatestCapture(with: defaults)"),
                "turning edit latest screenshot off clears the kept capture at once")
-        suite.expect(serviceBody("    private func route(_ capture:").contains("latestCapture: latestCaptureToken)")
+        suite.expect(serviceBody("    private func route(_ capture:").contains("latestCapture: captureID)")
                 && serviceBody("    func restorePreview(").contains("latestCapture: nil)"),
                "only the preview of the latest capture names it, so one reopened from history leaves the shelf alone")
         let previewDiscard = screenshotServiceCode.components(separatedBy: "case .discard:")

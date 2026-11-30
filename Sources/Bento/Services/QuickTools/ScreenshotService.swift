@@ -352,10 +352,11 @@ final class ScreenshotService: ObservableObject {
     /// exists to reach for.
     private func route(_ capture: ScreenshotSelectionController.Capture) {
         beginLatestCapture(capture)
+        let captureID = latestCaptureToken
         // The island's companion blinks hard, as a flash, if it is there to see.
         NotchService.shared.reactMascot(.flash, patience: 1)
         preview?.close()
-        RecentCaptureService.shared.recordScreenshot(capture, id: latestCaptureToken)
+        RecentCaptureService.shared.recordScreenshot(capture, id: captureID)
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: DefaultsKey.screenshotCopyToClipboard) {
             autoCopy(capture)
@@ -380,8 +381,8 @@ final class ScreenshotService: ObservableObject {
                        initialSaved: result.saved,
                        completedActions: result.performed,
                        dismissInterval: dismissInterval,
-                       captureID: latestCaptureToken,
-                       latestCapture: latestCaptureToken)
+                       captureID: captureID,
+                       latestCapture: captureID)
     }
 
     /// A discarded preview cancels only its capture, including a copy still
