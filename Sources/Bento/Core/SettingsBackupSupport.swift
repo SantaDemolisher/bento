@@ -456,9 +456,14 @@ enum SettingsBackupSupport {
             case DefaultsKey.homeRoutines:
                 guard let data = value as? Data else { return false }
                 return (try? JSONDecoder().decode([HomeRoutine].self, from: data)) != nil
+            case DefaultsKey.commandBarLinks:
+                guard let data = value as? Data else { return false }
+                return data.isEmpty || (try? JSONDecoder().decode([CommandBarLink].self, from: data)) != nil
             case DefaultsKey.recorderEditorPresets:
                 guard let data = value as? Data else { return false }
                 return data.isEmpty || (try? JSONDecoder().decode([RecorderEditPreset].self, from: data)) != nil
+            case DefaultsKey.appVolumesArePositions:
+                return isBoolean(value)
             case DefaultsKey.appVolumes:
                 guard let levels = value as? [String: Any] else { return false }
                 let validUnit = settings[DefaultsKey.appVolumesArePositions].map(isBoolean) ?? true
@@ -697,7 +702,28 @@ enum SettingsBackupSupport {
     /// code that trusts its own settings.
     static func valueLooksRight(_ key: String, _ value: Any) -> Bool {
         switch key {
-        case DefaultsKey.notchQuickAccessSide, DefaultsKey.notchQuickAccessSecond, DefaultsKey.notchQuickAccessThird:
+        case DefaultsKey.menuBarCPU, DefaultsKey.menuBarGPU, DefaultsKey.menuBarMemory,
+             DefaultsKey.menuBarNetwork, DefaultsKey.menuBarBattery,
+             DefaultsKey.menuBarPower, DefaultsKey.setupChecklistOffered:
+            return isBoolean(value)
+        case DefaultsKey.featuresOnboardingVersion:
+            return isInteger(value)
+        case DefaultsKey.radialMenuItems, DefaultsKey.radialMenuProfiles, DefaultsKey.displayPresets,
+             DefaultsKey.autoClickerConfiguration:
+            return value is Data
+        case DefaultsKey.displayOverlayDimming, DefaultsKey.mixerCallAppVolumeEnabled,
+             DefaultsKey.soundOutputSwitcherDeviceUIDs, DefaultsKey.systemShortcutTakeOverKeys:
+            return value is [String]
+        case DefaultsKey.appOutputDevices, DefaultsKey.bluetoothDeviceShortcuts, DefaultsKey.mixerHiddenApps:
+            return value is [String: String]
+        case DefaultsKey.notchQuickAccessSide, DefaultsKey.notchQuickAccessSecond, DefaultsKey.notchQuickAccessThird,
+             DefaultsKey.homeFireplaceScene, DefaultsKey.commandBarRowShortcuts, DefaultsKey.language,
+             DefaultsKey.preferredInputDevice, DefaultsKey.panelSectionOrder, DefaultsKey.panelUtilityOrder,
+             DefaultsKey.panelControlOrder, DefaultsKey.panelToggleOrder, DefaultsKey.panelSystemOrder,
+             DefaultsKey.panelNetworkOrder, DefaultsKey.panelDiskOrder, DefaultsKey.panelPowerOrder,
+             DefaultsKey.panelCollapsedSections, DefaultsKey.quickLauncherItemOrder,
+             DefaultsKey.lastUpdateIntroVersion, DefaultsKey.featureHubKeptFeatures,
+             DefaultsKey.brightnessUpdatePromptState, DefaultsKey.panelCollapsedResetVersion:
             return value is String
         default: break
         }
@@ -711,6 +737,7 @@ enum SettingsBackupSupport {
         case is Int: return isInteger(value)
         case is Double: return isNumber(value)
         case is String: return value is String
+        case is Data: return value is Data
         case is [String]: return value is [String]
         case is [String: String]: return value is [String: String]
         case is [Any]: return value is [Any]

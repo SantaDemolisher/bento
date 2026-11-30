@@ -174,6 +174,14 @@ enum SettingsFileTests {
             suite.expect(position == MixerRoutingSupport.volume(forGain: 0.25)
                          && defaults.data(forKey: DefaultsKey.textSnippets) == snippets,
                          "an old gain-based backup migrates on an upgraded Mac without clearing its snippets")
+            try plist([DefaultsKey.appVolumes: ["fixture.app": 0.5], DefaultsKey.appVolumesArePositions: "bad"])
+                .write(to: target, options: .atomic)
+            suite.expect(Backup.readSettings(at: target) == nil,
+                         "a full restore refuses volumes with a malformed unit marker")
+            _ = launch()
+            suite.expect(defaults.dictionary(forKey: DefaultsKey.appVolumes)?["fixture.app"] as? Double == position
+                         && defaults.bool(forKey: DefaultsKey.appVolumesArePositions),
+                         "an invalid mixer unit in a partial file leaves the saved volume and its unit intact")
             defaults.set(true, forKey: DefaultsKey.hasOnboarded)
             let invalid = try plist([DefaultsKey.appearance: 123, DefaultsKey.textSnippets: Data("broken".utf8),
                                      DefaultsKey.hasOnboarded: "broken"])
@@ -184,6 +192,28 @@ enum SettingsFileTests {
                          && defaults.data(forKey: DefaultsKey.textSnippets) == snippets
                          && defaults.bool(forKey: DefaultsKey.hasOnboarded),
                          "wrong types cannot replace local libraries or restart onboarding")
+
+            let links = try JSONEncoder().encode([CommandBarLink(name: "Example", destination: "https://example.com")])
+            defaults.set(links, forKey: DefaultsKey.commandBarLinks)
+            defaults.set(true, forKey: DefaultsKey.menuBarCPU)
+            defaults.set("system,power", forKey: DefaultsKey.panelSectionOrder)
+            for malformedLinks in [false, Data("broken".utf8)] as [Any] {
+                try plist([DefaultsKey.commandBarLinks: malformedLinks, DefaultsKey.menuBarCPU: 0,
+                           DefaultsKey.panelSectionOrder: [], DefaultsKey.appearance: "dark"])
+                    .write(to: target, options: .atomic)
+                suite.expect(Backup.readSettings(at: target) == nil,
+                             "a malformed launcher library or layout blocks a full restore")
+                defaults.set("light", forKey: DefaultsKey.appearance)
+                _ = launch()
+                suite.expect(defaults.data(forKey: DefaultsKey.commandBarLinks) == links
+                             && defaults.bool(forKey: DefaultsKey.menuBarCPU)
+                             && defaults.string(forKey: DefaultsKey.panelSectionOrder) == "system,power"
+                             && defaults.string(forKey: DefaultsKey.appearance) == "dark",
+                             "a partial file keeps saved links and layout while applying its valid appearance")
+            }
+            try plist([DefaultsKey.commandBarLinks: Data()]).write(to: target, options: .atomic)
+            suite.expect(Backup.readSettings(at: target)?[DefaultsKey.commandBarLinks] as? Data == Data(),
+                         "an empty launcher library in a backup is still valid")
 
             let localPresets = try JSONEncoder().encode([RecorderEditPreset(name: "Work", document: RecorderEditDocument())])
             defaults.set(localPresets, forKey: DefaultsKey.recorderEditorPresets)
