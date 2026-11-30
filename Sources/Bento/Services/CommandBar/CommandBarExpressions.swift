@@ -323,7 +323,7 @@ enum CommandBarExpressions {
             if p + 1 < characters.count, characters[p + 1].isWhitespace { return true }
             if p > 0, characters[p - 1].isWhitespace { return true }
             // A comma is part of a number in a decimal-comma locale. Elsewhere
-            // log(1,000) and min(1,000, 2,000) can contain grouped numbers.
+            // log(1,000) and min(1,000; 2,000) can contain grouped numbers.
             guard separators.decimal != "," else { return false }
             guard allowsGrouping else { return true }
             let group = characters.dropFirst(p + 1).prefix(while: \.isNumber)
@@ -335,7 +335,7 @@ enum CommandBarExpressions {
             return firstGroup.isEmpty || firstGroup.count > 3 || firstGroup.first == "0" || written.contains(".")
         }
 
-        func hasExplicitArgumentSeparator(after opening: Int) -> Bool {
+        func hasSemicolon(after opening: Int) -> Bool {
             var depth = 0
             for p in (opening + 1)..<characters.count {
                 switch characters[p] {
@@ -344,9 +344,6 @@ enum CommandBarExpressions {
                     guard depth > 0 else { return false }
                     depth -= 1
                 case ";" where depth == 0: return true
-                case "," where depth == 0:
-                    if characters[p - 1].isWhitespace
-                        || (p + 1 < characters.count && characters[p + 1].isWhitespace) { return true }
                 default: break
                 }
             }
@@ -523,7 +520,7 @@ enum CommandBarExpressions {
                 switch tokens.last {
                 case .function(.log)?: argumentLists.append(true)
                 case .function(.min)?, .function(.max)?:
-                    argumentLists.append(hasExplicitArgumentSeparator(after: index - 1))
+                    argumentLists.append(hasSemicolon(after: index - 1))
                 default: argumentLists.append(nil)
                 }
                 tokens.append(.left(character == "(" ? ")" : "]"))

@@ -161,8 +161,7 @@ enum CommandBarDates {
                                   calendar: Calendar,
                                   locale: Locale) -> Result? {
         guard let untilIndex = tokens.firstIndex(where: untilWords.contains),
-              untilIndex + 1 < tokens.count,
-              untilIndex == 0 || tokens[..<untilIndex].contains(where: { units[$0] == .day }) else { return nil }
+              untilIndex + 1 < tokens.count else { return nil }
         let written = tokens[(untilIndex + 1)...].joined(separator: " ")
         guard let target = parseDate(written, now: now, calendar: calendar, locale: locale)
         else { return nil }
@@ -194,7 +193,7 @@ enum CommandBarDates {
             && $0 != "a" && $0 != "at" && $0 != "de" }
         guard !rest.isEmpty else { return nil }
         let name = rest.joined(separator: " ")
-        guard let zone = zonesByCity[name] else { return nil }
+        guard let zone = zonesByCity[name] ?? zonesByCity[rest[rest.count - 1]] else { return nil }
 
         let time = DateFormatter()
         time.locale = locale
@@ -259,7 +258,6 @@ enum CommandBarDates {
         // in: the first year, from this one, where that day exists and has not
         // gone by. A 29 February waits for the next leap year instead of
         // sliding into a neighbouring day.
-        guard written.allSatisfy({ $0.isNumber || $0.isWhitespace || "/.-".contains($0) }) else { return nil }
         let parts = written.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
         guard parts.count == 2 else { return nil }
         let order = dayComesFirst(locale: locale)

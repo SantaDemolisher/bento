@@ -557,9 +557,12 @@ enum CommandBarFeatureTests {
         suite.expect(mathValue("max(2,3;1)", decimal: ",", grouping: ".") == 2.3
                      && mathValue("1/2,5", decimal: ",", grouping: ".") == 0.4,
                      "a decimal comma survives function arguments and division")
-        suite.expect(mathValue("min(1,000, 2,000)") == 1_000
+        suite.expect(mathValue("min(1,000; 2,000)") == 1_000
                      && mathValue("max(1,000.5; 2,000)") == 2_000,
-                     "explicit argument separators leave grouped thousands inside each argument")
+                     "semicolons leave grouped thousands inside each argument")
+        suite.expect(mathValue("max(100,200, 300)") == 300 && mathValue("min(100, 200,300)") == 100
+                     && mathValue("max(100,200,300)") == 300,
+                     "commas separate arguments whether or not a space follows")
         suite.expect(mathValue("log(81,3)") == 4 && mathValue("log(1,000)") == 3,
                      "a compact logarithm accepts a base and still reads grouped thousands")
         for input in ["2026-07-27=", "27/07/2026 =", "２０２６－０７－２７＝", "10:30="] {
@@ -2638,8 +2641,13 @@ enum CommandBarFeatureTests {
         suite.expect(dated("days until 2026-12-25") == "150 days"
                      && dated("days until 2027-02-29") == nil,
                      "days until accepts an ISO date and rejects invalid calendar days")
-        suite.expect(dated("days until 12/25 hello") == nil && dated("one until 12/25") == nil,
-                     "unrelated words do not become part of a days-until answer")
+        for phrase in ["how long until 12/25", "time until 12/25", "countdown until 12/25", "days until 12/25?"] {
+            suite.expect(dated(phrase) == "150 days", "an everyday way to ask is answered: " + phrase)
+        }
+        for (phrase, locale) in [("days until 12月25日", "ja_JP"), ("days until 12월 25일", "ko_KR")] {
+            suite.expect(dated(phrase, Locale(identifier: locale))?.contains("150") == true,
+                         "a date written with month and day markers is answered: " + phrase)
+        }
         var eastern = gregorian
         eastern.timeZone = TimeZone(identifier: "America/New_York")!
         let midnightAnswer = CommandBarDates.evaluate("days until 2026-12-25", now: tuesday,
@@ -2658,8 +2666,12 @@ enum CommandBarFeatureTests {
         suite.expect(CommandBarDates.evaluate("time", now: tuesday, calendar: gregorian,
                                         locale: english) == nil,
                "a time word with nowhere to look is not an answer")
-        suite.expect(dated("time in fake tokyo") == nil,
-                     "an unknown place is not silently reduced to the last word")
+        for (phrase, city) in [("current time in tokyo", "Tokyo"), ("what is the time in london", "London"),
+                               ("time in central london", "London")] {
+            suite.expect(CommandBarDates.evaluate(phrase, now: tuesday, calendar: gregorian,
+                                                  locale: english)?.detail.hasPrefix(city) == true,
+                         "an everyday way to ask for the time is answered: " + phrase)
+        }
         // The gate is the whole safety of this: anything a person might be
         // searching for that happens to carry a number must fall through.
         for innocent in ["1password", "2 monitors", "3 tags", "notes", "day one",
