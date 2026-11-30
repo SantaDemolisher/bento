@@ -91,6 +91,35 @@ enum AgentUsageSummaryCacheTests {
         cache.invalidate()
         check("repricing rebuilds cost, savings and unpriced totals")
         storeIntegration(suite, now: now, calendar: calendar)
+        hourlyDaylightSaving(suite)
+    }
+
+    private static func hourlyDaylightSaving(_ suite: TestSuite) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let cache = AgentUsageSummaryCache()
+        let providers: Set<AgentProvider> = [.codex]
+        func snapshot(at time: String, usageAt times: [String] = []) -> AgentUsageSnapshot {
+            let records = times.map { time in
+                AgentUsageRecord(provider: .codex, date: AgentTimestamp.parse(time)!, model: "gpt-6-sol",
+                                 project: "p", session: "s", tokens: AgentTokens(output: 10), cost: 1, savings: 0)
+            }
+            return cache.snapshot(records: records, limits: [:], live: [], plans: [:], providers: providers,
+                                  now: AgentTimestamp.parse(time)!, calendar: calendar)
+        }
+
+        _ = snapshot(at: "2026-03-08T07:55:00Z")
+        let spring = snapshot(at: "2026-03-09T06:55:00Z")
+        suite.expect(spring.hours.count == 23
+                     && spring.hours.last?.start == AgentTimestamp.parse("2026-03-09T06:00:00Z"),
+                     "spring forward stops the hourly chart at the last hour of the 23-hour day")
+        let fall = snapshot(at: "2026-11-02T07:55:00Z", usageAt: ["2026-11-01T08:15:00Z", "2026-11-01T09:15:00Z",
+                                                               "2026-11-02T06:15:00Z", "2026-11-02T07:15:00Z"])
+        let billedHours = fall.hours.filter { $0.byProvider[.codex]?.cost == 1 }.map(\.start)
+        let expectedHours = ["2026-11-01T08:00:00Z", "2026-11-01T09:00:00Z",
+                             "2026-11-02T06:00:00Z", "2026-11-02T07:00:00Z"].compactMap(AgentTimestamp.parse)
+        suite.expect(fall.hours.count == 25 && billedHours == expectedHours,
+                     "fall back keeps both 1 AM hours and separates the final two hours of usage")
     }
 
     private static func storeIntegration(_ suite: TestSuite, now: Date, calendar: Calendar) {
