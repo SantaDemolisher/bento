@@ -76,9 +76,8 @@ final class CleanerScheduler: ObservableObject {
     }
 
     private func rescheduleAfterWake() {
-        guard let timer, timer.isValid,
-              let fireDate = CleanerSchedule.wakeCatchUpDate(armedFire: timer.fireDate, now: Date()) else { return }
-        schedule(at: fireDate)
+        guard let timer, timer.isValid else { return }
+        schedule(at: CleanerSchedule.wakeFireDate(armedFire: timer.fireDate, now: Date()))
     }
 
     private func scheduleNext() {

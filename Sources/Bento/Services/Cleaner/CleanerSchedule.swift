@@ -75,9 +75,10 @@ enum CleanerSchedule {
     }
 
     /// A timer already armed before sleep is enough to establish a missed
-    /// run, including the first run on a fresh schedule.
-    static func wakeCatchUpDate(armedFire: Date, now: Date) -> Date? {
-        guard armedFire <= now else { return nil }
-        return now.addingTimeInterval(catchUpDelay)
+    /// run, including the first run on a fresh schedule. A run still ahead
+    /// keeps its time, but its timer needs arming again because timers don't
+    /// count the time the Mac was asleep.
+    static func wakeFireDate(armedFire: Date, now: Date) -> Date {
+        armedFire <= now ? now.addingTimeInterval(catchUpDelay) : armedFire
     }
 }
