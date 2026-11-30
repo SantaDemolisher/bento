@@ -206,6 +206,7 @@ enum MouseSpacesGestureTapTests {
                 && passes(.otherMouseUp, through: wheel, button: 3),
                      "the Spaces tap leaves both halves of the radial menu's click alone")
         defaults.set(false, forKey: DefaultsKey.radialMenuEnabled)
+        defaults.set(2, forKey: DefaultsKey.mouseSpacesGestureButton)
         let navigation = Navigation()
         func passesNavigation(_ type: CGEventType, button: Int64 = 3) -> Bool {
             navigation.handleButton(type: type, event: event(type, button: button)) != nil
@@ -221,7 +222,6 @@ enum MouseSpacesGestureTapTests {
         suite.expect(passesNavigation(.otherMouseUp, button: 4),
                      "navigation passes a release for a button already held when its tap started")
 
-        defaults.set(2, forKey: DefaultsKey.mouseSpacesGestureButton)
         defaults.set(false, forKey: DefaultsKey.mouseSpacesGestureEnabled)
         suite.expect(!MouseButtonShortcutSupport.claimsButton(2, defaults: defaults),
                      "a disabled Spaces gesture cannot claim the middle button")
