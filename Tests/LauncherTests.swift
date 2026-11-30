@@ -325,6 +325,23 @@ enum LauncherTests {
         suite.expect(LauncherAIWire.ollamaModels(tags) == ["llama3.2:latest", "qwen3:8b"], "Ollama model list")
         let sized = Data(#"{"models":[{"name":"big","size":17000000000},{"name":"small","size":8000000000}]}"#.utf8)
         suite.expect(LauncherAIWire.ollamaModels(sized) == ["small", "big"], "smallest model first")
+        let mixed = Data("""
+            {"models":[
+                {"name":"work:latest","remote_model":"upstream","remote_host":"https://ollama.com","size":1},
+                {"name":"remote-host-only","remote_host":"https://ollama.com","size":1},
+                {"name":"remote-model-only","remote_model":"upstream","size":1},
+                {"name":"gpt-oss:120b-cloud","size":1},
+                {"name":"deepseek-v3.1:cloud","size":1},
+                {"name":"gemma-cloud:latest","size":1},
+                {"name":"llama3.2:latest","size":2000},
+                {"name":"gemma3:4b","size":1000}
+            ]}
+            """.utf8)
+        suite.expect(LauncherAIWire.ollamaModels(mixed) == ["gemma3:4b", "llama3.2:latest"],
+                     "cloud models and aliases are excluded before automatic and saved model selection")
+        let cloudOnly = Data(#"{"models":[{"name":"gpt-oss:120b-cloud","size":1}]}"#.utf8)
+        suite.expect(LauncherAIWire.ollamaModels(cloudOnly).isEmpty,
+                     "a cloud-only installation has no models available for local inference")
         suite.expect(LauncherAIWire.errorDetail(Data(#"{"error":{"message":"invalid x-api-key"}}"#.utf8))
                      == "invalid x-api-key", "API error detail")
         suite.expect(LauncherAIWire.anthropicModels.first == "claude-sonnet-5-5", "default Claude model")
