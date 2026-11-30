@@ -4,11 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [3.5.2] - 2026-11-30
+
+### Summary
+Bento takes up less than half as much disk space, and charging control no longer briefly pauses the app when it checks its helper.
 
 ### Changed
-- Charging control no longer waits for macOS on the main thread during its regular helper status check, which could briefly pause Bento.
 - Bento takes up less than half as much disk space. Releases leave out symbol names the app doesn't need to run; they're kept privately for reading crash reports.
+
+### Fixed
+- Charging control no longer waits for macOS on the main thread during its regular helper status check, which could briefly pause Bento.
 
 ### Removed
 - The "What's New after an update" switch in Settings under About. It didn't do anything. Bento can still show release notes before an update.
