@@ -678,17 +678,26 @@ final class WhatsAppDownloadOrganizer: ObservableObject {
         func exists(_ path: String) -> Bool {
             occupied[path] ?? ((try? fm.attributesOfItem(atPath: path)) != nil)
         }
-        for action in transaction.actions {
+        for (index, action) in transaction.actions.enumerated() {
             if !exists(action.currentPath) {
                 // An older Undo may already have moved this file before a later
                 // collision. Only a recorded payload at its restore path proves it.
                 guard occupied[action.currentPath] == nil else { return nil }
                 if action.kind == .trash { continue }
+                var sourcePath = action.currentPath
+                if index > 0 {
+                    // A cross-volume move records trash(destination), then
+                    // restore(trashed original). Its digest belongs to destination.
+                    let previous = transaction.actions[index - 1]
+                    if previous.kind == .trash, occupied[previous.currentPath] == nil, !exists(previous.currentPath) {
+                        sourcePath = previous.currentPath
+                    }
+                }
                 guard let path = action.restorePath, occupied[path] == nil,
                       let attributes = try? fm.attributesOfItem(atPath: path),
                       attributes[.type] as? FileAttributeType == .typeRegular,
                       let digest = try? sha256(of: URL(fileURLWithPath: path)),
-                      transaction.recordsAfter.contains(where: { $0.destinationPath == action.currentPath && $0.digest == digest })
+                      transaction.recordsAfter.contains(where: { $0.destinationPath == sourcePath && $0.digest == digest })
                         || transaction.recordsBefore.contains(where: { $0.destinationPath == path && $0.digest == digest })
                 else { return nil }
                 continue

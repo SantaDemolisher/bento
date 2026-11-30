@@ -838,9 +838,11 @@ enum CommandBarExpressions {
 
     private static func looksLikeGrouping(_ raw: String, separator: Character, sizes: Separators) -> Bool {
         let parts = raw.split(separator: separator, omittingEmptySubsequences: false)
-        guard parts.count >= 2, let first = parts.first, !first.isEmpty, first.count <= sizes.secondarySize,
+        guard parts.count >= 2, let first = parts.first, !first.isEmpty,
               parts.last?.count == sizes.primarySize, first.first != "0" else { return false }
-        return parts.dropFirst().dropLast().allSatisfy { $0.count == sizes.secondarySize }
+        let middle = parts.dropFirst().dropLast()
+        return (first.count <= sizes.secondarySize && middle.allSatisfy { $0.count == sizes.secondarySize })
+            || (first.count <= sizes.primarySize && middle.allSatisfy { $0.count == sizes.primarySize })
     }
 
     // MARK: - Bracket handling

@@ -74,6 +74,15 @@ enum AppManagementFeatureTests {
         suite.expect(performUndo(partial) && fm.fileExists(atPath: extra.path), "verified legacy partial undo resumes the remaining moves")
         try fm.moveItem(at: extra, to: stored)
 
+        let crossVolume = UndoTransaction(id: UUID(), actions: [
+            .init(kind: .trash, currentPath: extra.path, restorePath: nil),
+            .init(kind: .move, currentPath: staged.path, restorePath: extraOriginal.path),
+            .init(kind: .move, currentPath: stored.path, restorePath: extra.path)
+        ], recordsBefore: [], recordsAfter: partial.recordsAfter, createdAt: now)
+        suite.expect(performUndo(crossVolume) && fm.fileExists(atPath: extra.path),
+                     "a restored cross-volume pair uses its organized destination digest")
+        try fm.moveItem(at: extra, to: stored)
+
         let link = root.appendingPathComponent("old-record.pdf")
         try fm.createSymbolicLink(at: link, withDestinationURL: stored)
         let digest = try sha256(of: stored)

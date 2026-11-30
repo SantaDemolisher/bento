@@ -844,14 +844,17 @@ enum HomebrewParser {
         // Brew's exact tapped search prints the short token even for a qualified query.
         let shortQuery = queryComponents.count == 3 && HomebrewCommandBuilder.isValidToken(query)
             ? queryComponents.last : nil
+        let repository = kind == .cask ? "cask" : "core"
+        let official = queryComponents.count == 3
+            && (queryComponents[0] == "homebrew" || queryComponents[0] == "Homebrew")
+            && (queryComponents[1] == repository || queryComponents[1] == "homebrew-" + repository)
         var seen: Set<String> = []
         return output
             .split(whereSeparator: \.isNewline)
             .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { HomebrewCommandBuilder.isValidToken($0) }
             .compactMap { result -> HomebrewPackage? in
-                let officialTap = kind == .cask ? "homebrew/cask/" : "homebrew/core/"
-                let token = shortQuery == result[...] && !query.hasPrefix(officialTap) ? query : result
+                let token = shortQuery == result[...] && !official ? query : result
                 let id = "\(kind.rawValue):\(token)"
                 guard seen.insert(id).inserted else { return nil }
                 if let installedPackage = installedByID[id] { return installedPackage }

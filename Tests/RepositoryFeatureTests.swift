@@ -1274,10 +1274,12 @@ enum RepositoryFeatureTests {
                      && sameTokenSearch.map(\.isInstalled) == [false, true],
                "qualified cask searches recognize the installed package without marking a same-named cask installed")
         for package in [formula, cask] {
-            let tap = package.kind == .cask ? "homebrew/cask/" : "homebrew/core/"
-            let exact = HomebrewParser.parseSearchOutput(package.name, kind: package.kind,
-                                                          installed: [package], query: tap + package.name)
-            suite.expect(exact == [package], "official tap queries match the installed short token")
+            let tail = package.kind == .cask ? "cask/" : "core/"
+            for prefix in ["homebrew/", "Homebrew/", "homebrew/homebrew-", "Homebrew/homebrew-"] {
+                let exact = HomebrewParser.parseSearchOutput(package.name, kind: package.kind,
+                                                              installed: [package], query: prefix + tail + package.name)
+                suite.expect(exact == [package], "official tap queries match the installed short token")
+            }
         }
         if let tappedFormula, let tappedCask {
             suite.expect(HomebrewCommandBuilder.install(brewPath: "brew", package: tappedFormula).arguments
