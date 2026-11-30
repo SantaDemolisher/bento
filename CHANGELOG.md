@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [3.5.1] - 2026-11-29
+## [3.5.1] - 2026-11-30
 
 ### Summary
 Web pages and PDFs open in your browser instead of the file converter when Bento is their default app. You can also drop files on Bento's menu bar icon to open them in File Tools. Bento no longer uses Vorssaint's server, so temporary screenshot and recording links are gone, and feedback opens GitHub instead.
@@ -21,7 +21,7 @@ Web pages and PDFs open in your browser instead of the file converter when Bento
 - The AI price list comes from Bento's own GitHub repository. It used to come from Vorssaint's.
 - Bento now gives its own name to Codex, and its lyrics lookups link to its own repository. Shell startup files can check `BENTO_RESOLVING_ENVIRONMENT`. The old name, `VORSSAINT_RESOLVING_ENVIRONMENT`, still works.
 - If you also have Vorssaint installed, Bento treats it as a separate app: App updates can list it, and Kill Process can quit it.
-- Bento's code, build tools and saved names now say Bento instead of Vorssaint. Your settings, permissions and updates carry over, and copyright notices and the "Based on Vorssaint" credit stay.
+- Bento's code, build tools and saved names now say Bento instead of Vorssaint. Its app and helper IDs stay the same, and it still reads settings saved by 3.5.0. Copyright notices and the "Based on Vorssaint" credit stay.
 - Settings backups and settings files use Bento's own names. Ones from 3.5.0 still work, but 3.5.0 can't read new ones. The docs for 3.5.0 named `~/.config/vorssaint/settings.plist`, but Bento has only ever read `~/.config/bento/settings.plist`.
 - Closed-lid mode's admin rule is now called `bento-clamshell`. 3.5.0 used the same name as Vorssaint's rule. A rule from 3.5.0 keeps working, and Bento only removes it if Vorssaint isn't installed.
 - To stop Bento offering to install apps from disk images in a folder, add a `.bento-no-install` file. `.vorssaint-no-install` still works.
