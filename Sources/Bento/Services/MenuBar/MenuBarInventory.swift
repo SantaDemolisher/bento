@@ -19,6 +19,7 @@ struct MenuBarItemInfo: Identifiable, Equatable {
     let pid: pid_t?
     let isBento: Bool
     var measuredAXItem: MenuBarLayoutSupport.MeasuredAccessibilityItem? = nil
+    var measuredElement: AXUIElement? = nil
 
     var id: String { key }
 
@@ -157,8 +158,8 @@ enum MenuBarInventory {
         guard let screen = NSScreen.screens.first else { return nil }
         let own = ProcessInfo.processInfo.processIdentifier
         struct Found {
-            let app: NSRunningApplication, frame: CGRect, measured: MenuBarLayoutSupport.MeasuredAccessibilityItem
-            var index: Int { measured.index }
+            let app: NSRunningApplication, index: Int, element: AXUIElement, frame: CGRect
+            let measured: MenuBarLayoutSupport.MeasuredAccessibilityItem
             var title: String { measured.item.title }
             var identifier: String { measured.item.identifier }
         }
@@ -180,7 +181,8 @@ enum MenuBarInventory {
                 if app.processIdentifier == own {
                     ownFrames[item.identifier.isEmpty ? item.title : item.identifier] = frame
                 }
-                found.append(Found(app: app, frame: frame, measured: .init(index: index, among: items)))
+                found.append(Found(app: app, index: index, element: child, frame: frame,
+                                   measured: .init(index: index, among: items)))
             }
         }
         guard !found.isEmpty else { return nil }
@@ -211,7 +213,7 @@ enum MenuBarInventory {
                                    section: section,
                                    underNotch: underNotch,
                                    pid: item.app.processIdentifier, isBento: false,
-                                   measuredAXItem: item.measured)
+                                   measuredAXItem: item.measured, measuredElement: item.element)
         }
         .sorted { $0.position < $1.position }
     }
@@ -267,7 +269,9 @@ enum MenuBarInventory {
               let elements = children as? [AXUIElement], !elements.isEmpty else { return nil }
         return MenuBarLayoutSupport.accessibilityIndex(
             itemName: item.itemName, owner: item.owner, name: item.name, isSystemModule: item.isSystemModule,
-            measured: item.measuredAXItem, children: elements.map(accessibilityItem)
+            measured: item.measuredAXItem,
+            sameElement: item.measuredElement.flatMap { elements.firstIndex(of: $0) },
+            children: elements.map(accessibilityItem)
         ).map { elements[$0] }
     }
 

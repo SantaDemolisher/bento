@@ -31,7 +31,6 @@ enum MenuBarLayoutSupport {
     /// then can't identify it later, even if only one match is left.
     struct MeasuredAccessibilityItem: Equatable {
         let item: AccessibilityItem
-        let index: Int
         let identifierIsUnique: Bool
         let titleIsUnique: Bool
 
@@ -39,16 +38,17 @@ enum MenuBarLayoutSupport {
             let item = items[index]
             let sameIdentifier = items.filter { $0.hasIdentifier(item.identifier) }
             self.item = item
-            self.index = index
             identifierIsUnique = sameIdentifier.count == 1
             titleIsUnique = sameIdentifier.filter { $0.hasTitle(item.title) }.count == 1
         }
     }
 
     /// Which of the app's icons this is, or nil unless one clearly matches.
-    /// The wrong icon must never be pressed or moved.
+    /// The wrong icon must never be pressed or moved. `sameElement` is where
+    /// the measured icon's own element is now.
     static func accessibilityIndex(itemName: String, owner: String, name: String, isSystemModule: Bool,
-                                   measured: MeasuredAccessibilityItem?, children: [AccessibilityItem]) -> Int? {
+                                   measured: MeasuredAccessibilityItem?, sameElement: Int?,
+                                   children: [AccessibilityItem]) -> Int? {
         func isDistinctive(_ text: String) -> Bool {
             !text.isEmpty && [owner, name].allSatisfy { $0.caseInsensitiveCompare(text) != .orderedSame }
         }
@@ -59,15 +59,16 @@ enum MenuBarLayoutSupport {
 
         if let measured {
             let item = measured.item
+            // An element reused for another icon could have a new identifier.
+            if let sameElement, children[sameElement].hasIdentifier(item.identifier) { return sameElement }
+            // The app may have replaced the icon.
             if measured.identifierIsUnique, isDistinctive(item.identifier) {
                 return only { $0.hasIdentifier(item.identifier) }
             }
             if measured.titleIsUnique, isDistinctive(item.title) {
                 return only { $0.hasIdentifier(item.identifier) && $0.hasTitle(item.title) }
             }
-            guard measured.identifierIsUnique,
-                  only({ $0.hasIdentifier(item.identifier) }) == measured.index else { return nil }
-            return measured.index
+            return nil
         }
 
         guard isSystemModule ? !itemName.isEmpty : isDistinctive(itemName) else { return nil }
