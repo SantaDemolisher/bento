@@ -19,6 +19,7 @@ final class PastePlainService: ObservableObject {
     /// The permission prompt fires at most once per launch, so a shortcut
     /// mashed without Accessibility nags once instead of five times.
     private var promptedForAccessibility = false
+    private var isReadingPasteboard = false
 
     private init() {
         hotkey.onPress = { [weak self] in self?.performPastePlain() }
@@ -50,14 +51,31 @@ final class PastePlainService: ObservableObject {
             }
             return
         }
-        // Promised content renders when read, so a busy source app would hold
-        // the main thread here; the lane answers back on main when it can.
-        GeneralPasteboardAccess.shared.async({ Self.plainText(from: .general) }) { [weak self] plain in
-            self?.pastePlain(plain?.isEmpty == false ? plain : nil)
+        guard !isReadingPasteboard,
+              let targetPID = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
+        let canPost = {
+            NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID && AXIsProcessTrusted()
+        }
+        isReadingPasteboard = true
+        GeneralPasteboardAccess.shared.async({ () -> (text: String?, changeCount: Int)? in
+            let pasteboard = NSPasteboard.general
+            let changeCount = pasteboard.changeCount
+            let text = Self.plainText(from: pasteboard)
+            guard pasteboard.changeCount == changeCount else { return nil }
+            return (text, changeCount)
+        }) { [weak self] result in
+            guard let self else { return }
+            self.isReadingPasteboard = false
+            guard let result, canPost() else {
+                NSSound.beep()
+                return
+            }
+            self.pastePlain(result.text?.isEmpty == false ? result.text : nil,
+                            changeCount: result.changeCount, canPost: canPost)
         }
     }
 
-    private func pastePlain(_ plain: String?) {
+    private func pastePlain(_ plain: String?, changeCount: Int, canPost: @escaping () -> Bool) {
         // An app that ships its own matching-style paste does this better
         // than any synthesized ⌘V: the destination decides the typing
         // attributes (a stripped string pasted normally can leave the
@@ -66,7 +84,11 @@ final class PastePlainService: ObservableObject {
         // later pastes, and held modifier keys don't matter to a menu
         // press. The strip-and-restore dance below stays as the fallback
         // for every app without that command.
-        if plain != nil, pressNativeMatchStyleItem() { return }
+        if plain != nil, pressNativeMatchStyleItem(canPost: canPost) { return }
+        guard canPost() else {
+            NSSound.beep()
+            return
+        }
 
         var releaseHotkey = false
         let willPostShortcut = { [weak self] in
@@ -79,15 +101,21 @@ final class PastePlainService: ObservableObject {
         let didPostShortcut = { [weak self] in
             if releaseHotkey { self?.syncWithPreferences() }
         }
+        let accepted: Bool
         if let plain {
-            _ = TransientPaste.shared.paste(plain, willPostShortcut: willPostShortcut,
-                                           didPostShortcut: didPostShortcut)
+            accepted = TransientPaste.shared.paste(plain, expectedChangeCount: changeCount,
+                                                   canPostShortcut: canPost, willPostShortcut: willPostShortcut,
+                                                   didPostShortcut: didPostShortcut, didFail: { NSSound.beep() })
         } else {
             // A global ⌘V registration already consumed the original press.
             // Forward the paste without reading or replacing media payloads.
-            _ = TransientPaste.shared.pasteCurrentContents(willPostShortcut: willPostShortcut,
-                                                          didPostShortcut: didPostShortcut)
+            accepted = TransientPaste.shared.pasteCurrentContents(expectedChangeCount: changeCount,
+                                                                  canPostShortcut: canPost,
+                                                                  willPostShortcut: willPostShortcut,
+                                                                  didPostShortcut: didPostShortcut,
+                                                                  didFail: { NSSound.beep() })
         }
+        if !accepted { NSSound.beep() }
     }
 
     /// Presses the frontmost app's own matching-style paste when its menus
@@ -101,7 +129,7 @@ final class PastePlainService: ObservableObject {
     /// the synthesized fallback covers it if they do.
     private var noMatchStyleItem: [pid_t: Bool] = [:]
 
-    private func pressNativeMatchStyleItem() -> Bool {
+    private func pressNativeMatchStyleItem(canPost: () -> Bool) -> Bool {
         guard let app = NSWorkspace.shared.frontmostApplication else { return false }
         let pid = app.processIdentifier
         if noMatchStyleItem[pid] == true { return false }
@@ -118,7 +146,7 @@ final class PastePlainService: ObservableObject {
             if noMatchStyleItem.count > 64 { noMatchStyleItem.removeAll() }
             return false
         }
-        return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
+        return canPost() && AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
     }
 
     /// Depth 3 is a direct item of a top level menu (bar, bar item, menu,
