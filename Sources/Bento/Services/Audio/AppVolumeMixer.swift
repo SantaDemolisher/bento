@@ -2298,9 +2298,9 @@ final class AppVolumeMixer: ObservableObject {
     }
 
     /// Normal stops never wait on the HAL. Give restoration the rest of quit
-    /// teardown plus a short grace period if the daemon is still busy.
+    /// teardown plus up to a second, so the speakers aren't left muted.
     func finishOutputRestorationBeforeTermination() {
-        _ = outputRestoration.wait(timeout: .now() + .milliseconds(250))
+        _ = outputRestoration.wait(timeout: .now() + .seconds(1))
     }
 
     /// Brings the running engines in line with the current app list: drops
