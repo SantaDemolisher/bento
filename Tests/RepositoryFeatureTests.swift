@@ -427,6 +427,9 @@ enum RepositoryFeatureTests {
                     "shop.example.com", "a pasted link's port and login do not become part of the host key")
         let siteInputs: [(input: String, host: String, link: String)] = [
             ("shop.example.com", "shop.example.com", "https://shop.example.com/x"),
+            ("shop.example.com/path?next=https://other.example/", "shop.example.com", "https://shop.example.com/x"),
+            ("https://shop.example.com./", "shop.example.com", "https://shop.example.com./x"),
+            ("https://[2001:db8::1]:8080/", "[2001:db8::1]", "https://[2001:db8::1]:8080/x"),
             ("shop.example.com:8080", "shop.example.com", "https://shop.example.com:8080/x"),
             ("https://shop.example.com:8080/x?ref=a#part", "shop.example.com",
              "https://shop.example.com:8080/x"),
@@ -491,6 +494,8 @@ enum RepositoryFeatureTests {
                         && SettingsBackupSupport.exportKeys().contains($0)
                 },
                "URL cleaner rules start empty and travel in Settings backups")
+        suite.expect(URLCleaning.clean("https:///path?utm_source=news") == nil,
+                     "a missing HTTP host leaves even a tracked copy alone")
         suite.expect(URLCleaning.clean("not a url") == nil,
                "URL cleaner rejects plain text")
         expectEqual(URLCleaning.clean("https://www.bilibili.com/video/BV1TY8J67EUB/?spm_id_from=333.1007.tianma.1-1-1.click&vd_source=3b2eea5")?.url ?? "",
