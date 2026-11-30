@@ -1018,7 +1018,7 @@ def main():
     write("PastePlain.swift", "import AppKit\nimport UniformTypeIdentifiers\n"
           + "extension PastePlainTests {\nfinal class Service: Fixture {\n"
           + "".join(declaration(paste_plain, prefix).replace("private func", "func", 1)
-                    for prefix in ["    func performPastePlain()", "    private func pastePlain(",
+                    for prefix in ["    func performPastePlain()", "    private func pastePlain(", "    private func pasteFallback(",
                                    "    static func plainText("])
           + "}\n}\nextension PastePlainTests.OriginalPasteHost {\n"
           + declaration("Sources/Bento/Services/TransientPaste.swift", "    func pasteCurrentContents(")

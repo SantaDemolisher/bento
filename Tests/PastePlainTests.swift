@@ -87,9 +87,12 @@ enum PastePlainTests {
         var hasNativeMatchStyle = false
         var nativeAttempts = 0
         func syncWithPreferences() { hotkey.registered = true }
-        func pressNativeMatchStyleItem(canPost: () -> Bool) -> Bool {
+        var duringLookup: (() -> Void)?
+        var pressed = false
+        func nativeMatchStyleAction() -> (() -> Bool)? {
             nativeAttempts += 1
-            return canPost() && hasNativeMatchStyle
+            duringLookup?()
+            return hasNativeMatchStyle ? { self.pressed = true; return true } : nil
         }
     }
 
@@ -204,9 +207,16 @@ enum PastePlainTests {
         let native = service([.string: Data("hello".utf8)])
         native.hasNativeMatchStyle = true
         native.performPastePlain()
-        suite.expect(native.nativeAttempts == 1 && transient.originalPastes == 0
+        suite.expect(native.nativeAttempts == 1 && native.pressed && transient.originalPastes == 0
                      && transient.pastedText == nil && native.hotkey.registered,
                      "text still prefers the destination's native matching-style command")
+
+        let staleMenu = service([.string: Data("selected".utf8)])
+        staleMenu.hasNativeMatchStyle = true
+        staleMenu.duringLookup = { board.changeCount += 1 }
+        staleMenu.performPastePlain()
+        suite.expect(!staleMenu.pressed && transient.pastedText == nil && transient.originalPastes == 0,
+                     "copying during native menu lookup cancels without delivering either paste")
 
         let changing = service([.string: Data("before another copy".utf8)])
         board.afterStringRead = { board.changeCount += 1 }

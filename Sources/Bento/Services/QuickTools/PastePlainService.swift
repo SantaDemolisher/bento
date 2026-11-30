@@ -84,7 +84,20 @@ final class PastePlainService: ObservableObject {
         // later pastes, and held modifier keys don't matter to a menu
         // press. The strip-and-restore dance below stays as the fallback
         // for every app without that command.
-        if plain != nil, pressNativeMatchStyleItem(canPost: canPost) { return }
+        if plain != nil, let press = nativeMatchStyleAction() {
+            isReadingPasteboard = true
+            GeneralPasteboardAccess.shared.async({ NSPasteboard.general.changeCount }) { [weak self] count in
+                guard let self else { return }
+                self.isReadingPasteboard = false
+                guard count == changeCount, canPost() else { NSSound.beep(); return }
+                if !press() { self.pasteFallback(plain, changeCount: changeCount, canPost: canPost) }
+            }
+            return
+        }
+        pasteFallback(plain, changeCount: changeCount, canPost: canPost)
+    }
+
+    private func pasteFallback(_ plain: String?, changeCount: Int, canPost: @escaping () -> Bool) {
         guard canPost() else {
             NSSound.beep()
             return
@@ -129,24 +142,24 @@ final class PastePlainService: ObservableObject {
     /// the synthesized fallback covers it if they do.
     private var noMatchStyleItem: [pid_t: Bool] = [:]
 
-    private func pressNativeMatchStyleItem(canPost: () -> Bool) -> Bool {
-        guard let app = NSWorkspace.shared.frontmostApplication else { return false }
+    private func nativeMatchStyleAction() -> (() -> Bool)? {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
         let pid = app.processIdentifier
-        if noMatchStyleItem[pid] == true { return false }
+        if noMatchStyleItem[pid] == true { return nil }
         let application = AXUIElementCreateApplication(pid)
         // A busy target must not hold the main thread for AX's default
         // multi-second timeout; every traversed element gets the same bound.
         AXUIElementSetMessagingTimeout(application, 0.35)
         guard let menuBar: AXUIElement = Self.attribute(kAXMenuBarAttribute, from: application) else {
-            return false
+            return nil
         }
         var visited = 0
         guard let item = Self.findMatchStyleItem(in: menuBar, depth: 0, visited: &visited) else {
             noMatchStyleItem[pid] = true
             if noMatchStyleItem.count > 64 { noMatchStyleItem.removeAll() }
-            return false
+            return nil
         }
-        return canPost() && AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
+        return { AXUIElementPerformAction(item, kAXPressAction as CFString) == .success }
     }
 
     /// Depth 3 is a direct item of a top level menu (bar, bar item, menu,
