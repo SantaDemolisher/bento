@@ -94,6 +94,14 @@ enum AppManagementFeatureTests {
                                           frequency: .daily, hour: 9, minute: 0, weekday: 2,
                                           calendar: utcCalendar),
                "enabling the schedule never triggers a surprise first run")
+        let firstFire = scheduleDate(9, 9, 0)
+        let wake = scheduleDate(9, 10, 0)
+        let catchUp = CleanerSchedule.wakeCatchUpDate(armedFire: firstFire, now: wake)
+        suite.expect(catchUp == scheduleDate(9, 10, 2),
+               "waking after the first armed cleaning run catches up without a saved last-run stamp")
+        suite.expect(CleanerSchedule.wakeCatchUpDate(armedFire: scheduleDate(9, 10, 2),
+                                                    now: scheduleDate(9, 10, 1)) == nil,
+               "waking again before the catch-up deadline leaves the armed timer in place")
         suite.expect(CleanerSchedule.hour24(hour12: 12, isPM: false) == 0
                && CleanerSchedule.hour24(hour12: 12, isPM: true) == 12
                && CleanerSchedule.hour24(hour12: 1, isPM: true) == 13
@@ -1231,6 +1239,9 @@ enum AppManagementFeatureTests {
         }
         let schedulerCode = compact("Sources/Bento/Services/Cleaner/CleanerScheduler.swift")
         let cleanerViewCode = compact("Sources/Bento/UI/Cleaner/CleanerView.swift")
+        suite.expect(schedulerCode.contains("self?.rescheduleAfterWake()")
+                  && schedulerCode.contains("CleanerSchedule.wakeCatchUpDate(armedFire:timer.fireDate,now:Date())"),
+               "Cleaner wake catches up from the armed timer even before its first completed run")
         suite.expect(schedulerCode.components(separatedBy: "cleanSelected(").count == 2
                && schedulerCode.contains("cleanSelected(escalate:false)")
                && schedulerCode.contains("notifyIfWanted(freed:freed,failed:failed)"),

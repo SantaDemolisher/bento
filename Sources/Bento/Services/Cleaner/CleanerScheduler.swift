@@ -52,9 +52,7 @@ final class CleanerScheduler: ObservableObject {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification,
             object: nil, queue: .main) { [weak self] _ in
-            // A fire date that passed during sleep never triggers its timer;
-            // recomputing catches the miss within a couple of minutes.
-            self?.scheduleNext()
+            self?.rescheduleAfterWake()
         }
         // The chosen time means the user's wall clock: when the time zone
         // or the system clock changes, the armed fire date is stale and the
@@ -77,6 +75,12 @@ final class CleanerScheduler: ObservableObject {
                 defaults.integer(forKey: DefaultsKey.cleanerScheduleWeekday))
     }
 
+    private func rescheduleAfterWake() {
+        guard let timer, timer.isValid,
+              let fireDate = CleanerSchedule.wakeCatchUpDate(armedFire: timer.fireDate, now: Date()) else { return }
+        schedule(at: fireDate)
+    }
+
     private func scheduleNext() {
         let current = settings
         guard current.frequency != .off else { return }
@@ -92,7 +96,7 @@ final class CleanerScheduler: ObservableObject {
                                      weekday: current.weekday) {
             // Missed while the Mac was off: run soon, not the instant the
             // app comes up, so launch stays snappy.
-            fireDate = Date().addingTimeInterval(120)
+            fireDate = Date().addingTimeInterval(CleanerSchedule.catchUpDelay)
         } else if let next = CleanerSchedule.nextFireDate(after: Date(),
                                                           frequency: current.frequency,
                                                           hour: current.hour, minute: current.minute,
