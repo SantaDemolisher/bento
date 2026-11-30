@@ -98,7 +98,10 @@ struct MetricsTests {
                 UpdateIntroFlowTests.run(suite)
                 ReleaseDigestTests.run(suite)
             }),
-            ("repository", { RepositoryFeatureTests.run(suite) }),
+            ("repository", {
+                RepositoryFeatureTests.run(suite)
+                UpstreamSeparationTests.run(suite)
+            }),
             ("screenshots", {
                 ScreenshotClipboardTests.run(suite)
                 ScreenshotAutoCopyTests.run(suite)
@@ -165,6 +168,7 @@ struct MetricsTests {
             ("settings", {
                 SettingsFeatureTests.run(suite)
                 SettingsSearchCoverageTests.run(suite)
+                UpstreamSeparationTests.runSettings(suite)
                 RadialFilePickerTests.run(suite)
                 SettingsWindowTests.run { suite.expect($0, $1) }
                 NotchSettingsChoiceTests.run(suite)

@@ -1144,8 +1144,8 @@ enum UpdateFeatureTests {
                "the beta channel offers the hotfix while the stable channel ignores it")
 
         // Release candidate selection
-        let dummyDMG = URL(string: "https://github.com/vorssaint/vorssaint-utils/releases/download/v3.3.4/Bento.dmg")!
-        let dummyBetaDMG = URL(string: "https://github.com/vorssaint/vorssaint-utils/releases/download/v3.3.4-beta.1/Bento.dmg")!
+        let dummyDMG = URL(string: "https://github.com/SantaDemolisher/bento/releases/download/v3.3.4/Bento.dmg")!
+        let dummyBetaDMG = URL(string: "https://github.com/SantaDemolisher/bento/releases/download/v3.3.4-beta.1/Bento.dmg")!
 
         let candidateList = [
             UpdateServiceSupport.ReleaseCandidate(tagName: "v3.3.4-beta.1", isPrerelease: true, isDraft: false, dmgURL: dummyBetaDMG, dmgExpectedBytes: 1000, body: "Beta notes"),
@@ -1267,7 +1267,7 @@ enum UpdateFeatureTests {
         ![Menu bar temperature metrics](Resources/Images/menu-bar-temperature-metrics.png)
 
         ### Website
-        - Official site: [vorssaint.com](https://vorssaint.com).
+        - Official site: [example.com](https://example.com).
 
         ## [2.17.1] - 2026-06-17
 
