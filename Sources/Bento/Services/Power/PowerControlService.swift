@@ -55,7 +55,7 @@ final class PowerControlService: ObservableObject {
     private var sleeping = false
     private var lastScheduleCheck: Date?
     private var lastScheduledPowerMode: (PowerModeScope, Bool)?
-    private var scheduledPowerMode: (scope: PowerModeScope, enabled: Bool, log: ScheduleLogEntry)?
+    private var scheduledPowerMode: (scope: PowerModeScope, enabled: Bool, logID: UUID)?
     private var manualModeSource: PowerModeScope?
     private var topUp = false
     private var holdingTopUp = false
@@ -135,7 +135,7 @@ final class PowerControlService: ObservableObject {
             setCalibration(nil)
             lastScheduleCheck = nil
             lastScheduledPowerMode = nil
-            discardScheduledPowerMode()
+            scheduledPowerMode = nil
             manualModeSource = nil
         }
         sync()
@@ -623,7 +623,7 @@ final class PowerControlService: ObservableObject {
               let source = currentPowerModeScope else { return false }
         manualModeSource = source
         lastScheduledPowerMode = nil
-        discardScheduledPowerMode()
+        scheduledPowerMode = nil
         sendLowPowerMode(value, scope: source)
         return true
     }
@@ -653,7 +653,7 @@ final class PowerControlService: ObservableObject {
             scheduledPowerMode = nil
             manualModeSource = scheduled.scope
             lastScheduledPowerMode = nil
-            sendLowPowerMode(scheduled.enabled, scope: scheduled.scope, scheduleLogEntry: scheduled.log)
+            sendLowPowerMode(scheduled.enabled, scope: scheduled.scope, logID: scheduled.logID)
             return
         }
         if physical != source { return }
@@ -667,8 +667,7 @@ final class PowerControlService: ObservableObject {
         sendLowPowerMode(wanted, scope: source)
     }
 
-    private func sendLowPowerMode(_ value: Bool, scope: PowerModeScope,
-                                  scheduleLogEntry: ScheduleLogEntry? = nil) {
+    private func sendLowPowerMode(_ value: Bool, scope: PowerModeScope, logID: UUID? = nil) {
         guard !writingMode else { return }
         writingMode = true
         modeHelper.send({ $0.setLowPowerMode(value, scope: scope.rawValue, withReply: $1) }) { [weak self] response in
@@ -682,10 +681,10 @@ final class PowerControlService: ObservableObject {
             } else {
                 if self.manualModeSource == scope { self.manualModeSource = nil }
                 self.lastScheduledPowerMode = nil
-            }
-            if var entry = scheduleLogEntry {
-                if self.lowPowerModeFailed { entry.outcome = "Failed" }
-                self.appendScheduleLog(entry)
+                if let index = self.scheduleLog.firstIndex(where: { $0.id == logID }) {
+                    self.scheduleLog[index].outcome = "Failed"
+                    self.save(self.scheduleLog, to: DefaultsKey.powerScheduleLog)
+                }
             }
         }
     }
@@ -713,22 +712,18 @@ final class PowerControlService: ObservableObject {
             // up for half a day even with catch-up off.
             let withinWindow = crossed && (age <= 900 || preferences.catchUp
                 || (ScheduleCatchUp.isChargingTask(task.action) && age <= ScheduleCatchUp.chargingWindow))
-            var entry = ScheduleLogEntry(date: now, taskName: task.name, outcome: age > 900 ? "Caught up" : "Started")
+            let logID = UUID()
+            let outcome: String
             if !withinWindow {
-                entry.outcome = "Missed"
-                appendScheduleLog(entry)
-            } else if task.action == .enableLowPowerMode || task.action == .disableLowPowerMode {
-                if let scope = physicalPowerModeScope {
-                    discardScheduledPowerMode()
-                    scheduledPowerMode = (scope, task.action == .enableLowPowerMode, entry)
-                } else {
-                    entry.outcome = "Action unavailable"
-                    appendScheduleLog(entry)
-                }
+                outcome = "Missed"
+            } else if executeScheduledTask(task, logID: logID) {
+                outcome = age > 900 ? "Caught up" : "Started"
             } else {
-                if !executeScheduledTask(task) { entry.outcome = "Action unavailable" }
-                appendScheduleLog(entry)
+                outcome = "Action unavailable"
             }
+            scheduleLog.append(ScheduleLogEntry(id: logID, date: now, taskName: task.name, outcome: outcome))
+            if scheduleLog.count > 20 { scheduleLog.removeFirst(scheduleLog.count - 20) }
+            save(scheduleLog, to: DefaultsKey.powerScheduleLog)
             if let date = nextDate {
                 next.fireDate = date
             } else {
@@ -738,24 +733,15 @@ final class PowerControlService: ObservableObject {
         }
     }
 
-    private func appendScheduleLog(_ entry: ScheduleLogEntry) {
-        scheduleLog.append(entry)
-        if scheduleLog.count > 20 { scheduleLog.removeFirst(scheduleLog.count - 20) }
-        save(scheduleLog, to: DefaultsKey.powerScheduleLog)
-    }
-
-    private func discardScheduledPowerMode() {
-        guard var entry = scheduledPowerMode?.log else { return }
-        scheduledPowerMode = nil
-        entry.outcome = "Action unavailable"
-        appendScheduleLog(entry)
-    }
-
-    private func executeScheduledTask(_ task: ScheduledTask) -> Bool {
+    private func executeScheduledTask(_ task: ScheduledTask, logID: UUID) -> Bool {
         switch task.action {
         case .setChargeLimit:
             guard calibration == nil else { return false }
             update { $0.limit = ChargeLimitRange.clamp(task.limitValue, backend: capabilities.backend) }
+            return true
+        case .enableLowPowerMode, .disableLowPowerMode:
+            guard let scope = physicalPowerModeScope else { return false }
+            scheduledPowerMode = (scope, task.action == .enableLowPowerMode, logID)
             return true
         default:
             return perform(task.action)

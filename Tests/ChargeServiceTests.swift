@@ -86,7 +86,7 @@ enum ChargeServiceTests {
         var physicalPowerModeScope: PowerModeScope? = .adapter
         var manualModeSource: PowerModeScope?
         var lastScheduledPowerMode: (PowerModeScope, Bool)?
-        var scheduledPowerMode: (scope: PowerModeScope, enabled: Bool, log: ScheduleLogEntry)?
+        var scheduledPowerMode: (scope: PowerModeScope, enabled: Bool, logID: UUID)?
         var lastScheduleCheck: Date?
         var schedule: [ScheduledTask] = []
         var scheduleLog: [ScheduleLogEntry] = []
@@ -109,6 +109,8 @@ enum ChargeServiceTests {
             (["ExternalConnected": true, "IsCharging": false], .pause, false, "Holding at limit"),
             (["ExternalConnected": false, "AppleRawExternalConnected": true], .discharging, false, "Discharging"),
             (["ExternalConnected": false], .exit, false, "On battery"),
+            (["ExternalConnected": true], .charging, false, "Waiting for reliable battery or adapter readings."),
+            (["IsCharging": false], .charging, false, "Waiting for reliable battery or adapter readings."),
         ] {
             let power = BatteryPowerSupport.state(properties: properties, hasBattery: true)
             suite.assertEqual(BatteryPowerSupport.chargeControlLabel(power: power, policy: policy,
@@ -179,8 +181,8 @@ enum ChargeServiceTests {
         service.currentPowerModeScope = .battery
         service.syncPowerMode()
         suite.assertEqual(service.modeHelper.modes.last, .adapter, "a delayed scheduled write keeps its intended profile")
-        suite.expect(service.scheduleLog.isEmpty && service.schedule.first?.enabled == false,
-                     "saving a once-only occurrence consumes it without reporting success before the reply")
+        suite.expect(service.scheduleLog.map(\.outcome) == ["Started"] && service.schedule.first?.enabled == false,
+                     "a once-only occurrence is logged at once, so quitting can't lose it")
         service.modeHelper.reply?(PowerControlReply(failure: .writeFailed))
         suite.assertEqual(service.scheduleLog.map(\.outcome), ["Failed"], "helper refusal fails the scheduled occurrence")
         service.runSchedule(now: now.addingTimeInterval(5))

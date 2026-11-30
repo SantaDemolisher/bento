@@ -575,6 +575,15 @@ enum KeepAwakeClamshellTests {
                    "crash recovery requests lid sleep only after success with no resumed session or protection (case \(scenario))")
         }
 
+        let recoveredThenQuit = C.reset(); C.results = [1]
+        C.UserDefaults.standard.set(true, forKey: C.DefaultsKey.sleepDisabledFlag)
+        C.Sudoers.disabled = true
+        recoveredThenQuit.recoverIfNeeded()
+        C.drain()
+        expect(C.calls == 1, "the first sleep request after recovery can be refused")
+        recoveredThenQuit.deactivate(reason: .quit)
+        expect(C.calls == 1 && C.Thread.waits == 0, "quitting doesn't finish a refused recovery sleep")
+
         let recovering = C.reset(); C.UserDefaults.standard.set(true, forKey: C.DefaultsKey.sleepDisabledFlag)
         C.Sudoers.disabled = true; C.Sudoers.results = [false, true]
         recovering.recoverIfNeeded()

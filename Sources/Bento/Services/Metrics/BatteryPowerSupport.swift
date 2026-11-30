@@ -29,9 +29,11 @@ enum BatteryPowerSupport {
     }
 
     static func state(properties: [String: Any]?, hasBattery: Bool) -> State {
-        state(isCharging: properties?["IsCharging"] as? Bool == true,
-              externalConnected: properties?["ExternalConnected"] as? Bool == true,
-              hasBattery: hasBattery)
+        // A missing reading isn't a "no". Only a Mac on battery can't be charging.
+        guard let external = properties?["ExternalConnected"] as? Bool,
+              let charging = properties?["IsCharging"] as? Bool ?? (external ? nil : false)
+        else { return .unavailable }
+        return state(isCharging: charging, externalConnected: external, hasBattery: hasBattery)
     }
 
     static func chargeControlLabel(power: State, policy: ChargeEngineState, full: Bool,

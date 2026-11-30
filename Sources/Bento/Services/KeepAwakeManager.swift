@@ -1059,7 +1059,8 @@ final class KeepAwakeManager: ObservableObject {
             sleepIfLidAlreadyClosed(attemptsLeft: attemptsLeft - 1, synchronous: true,
                                     generation: generation, requireInactiveSession: requireInactiveSession)
         } else {
-            lidSleepAttemptsRemaining = attemptsLeft - 1
+            // Quitting finishes the retries after a restore, not after recovery.
+            lidSleepAttemptsRemaining = requireInactiveSession ? 0 : attemptsLeft - 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self, !self.isTerminating else { return }
                 self.sleepIfLidAlreadyClosed(attemptsLeft: attemptsLeft - 1, generation: generation,
