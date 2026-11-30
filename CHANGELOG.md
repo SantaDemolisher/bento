@@ -4,7 +4,10 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [3.5.3] - 2026-11-30
+
+### Summary
+Updating Bento's helper works on the first click. Bento saves a recording if you quit or shut down partway through, and it no longer stops the Mac from shutting down. This update also fixes problems with Focus locks, menu bar icons, screenshots, the Shelf, quick paste, routines and speakers. Setup can help you turn off Apple's menu bar icons that Bento replaces.
 
 ### Added
 - First-time setup and Set Up Bento can help you turn off Apple's Wi-Fi, Bluetooth, Sound and Battery menu bar icons when Bento replaces them. You turn them off in System Settings; Bento doesn't change them. If Accessibility is already allowed, Bento checks which icons are showing. It doesn't ask for any permission.
