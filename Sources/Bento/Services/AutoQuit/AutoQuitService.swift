@@ -706,7 +706,7 @@ final class AutoQuitService: ObservableObject {
                     guard let self else { return false }
                     if self.observers[pid] != nil { return true }
                     if let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular {
-                        self.retryingApps.remove(pid)
+                        self.attachRetries[pid] = nil
                         self.attach(app)
                         return self.observers[pid] != nil
                     }
@@ -743,7 +743,7 @@ final class AutoQuitService: ObservableObject {
               app.activationPolicy == .regular else { return }
         let pid = app.processIdentifier
         if observers[pid] == nil {
-            retryingApps.remove(pid)
+            attachRetries[pid] = nil
             attach(app)
         }
         guard let observer = observers[pid] else { return }
