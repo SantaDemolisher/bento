@@ -1359,6 +1359,10 @@ enum UpdateFeatureTests {
                 && AppUpdatesSupport.isNewer("1.0rc1", than: "1.0beta12")
                 && AppUpdatesSupport.compare("1.0Beta02", "1.0beta2") == .orderedSame,
                "the letters still decide first, and neither case nor leading zeros make two spellings differ")
+        suite.expect(AppUpdatesSupport.isNewer("1.2.3", than: "1.2.3-rc.1")
+                     && !AppUpdatesSupport.isNewer("1.2.3-rc.1", than: "1.2.3")
+                     && AppUpdatesSupport.isNewer("1.2.4-beta1", than: "1.2.3"),
+                     "a release beats its own detached release candidate, and the numeric release still decides first")
         suite.expect(AppUpdatesSupport.versionCore("3.5.262,260717dcrpwg7m0") == "3.5.262"
                 && AppUpdatesSupport.versionCore("0.0.402") == "0.0.402",
                "the revision after a comma is not part of the version")
@@ -1375,7 +1379,10 @@ enum UpdateFeatureTests {
                 && !AppUpdatesSupport.isNewer("1.130.0", than: "1.130.0"),
                "an update is only newer when the number really grew")
         suite.expect(AppUpdatesSupport.isUncomparable("latest") && AppUpdatesSupport.isUncomparable("")
-                && !AppUpdatesSupport.isUncomparable("1.0"),
+                && AppUpdatesSupport.isUncomparable("LATEST ,123")
+                && !AppUpdatesSupport.isUncomparable("1.0")
+                && !AppUpdatesSupport.isNewer("2.0", than: "latest")
+                && !AppUpdatesSupport.isNewer("rolling", than: "1.0"),
                "a package without a version number cannot be judged")
 
         func caskUpdate(_ token: String, installed: String, current: String,
