@@ -53,6 +53,7 @@ enum NotchPlaybackRoutingContract {
     static var selected: Target?
     static var identity: Identity?
     static var context: NotchPlaybackContext?
+    static var latestRead: UUID?
     static var metadata: [ObjectIdentifier: [String: Any]] = [:]
     static var beforeRead: (() -> Void)?
     static var reply: [String: Any] = [:]
@@ -296,25 +297,42 @@ enum NotchPlaybackRoutingTests {
         Adapter.sendPlaybackCommand(NotchPlaybackRequest(command: .toggle, context: delayedContext))
         suite.expect(Adapter.reply["sent"] as? Bool == true && Adapter.command == 2,
                      "an unanswered capability query initially keeps Toggle")
+        let read = Adapter.beginRead()
         var late = delayed
         late["canPause"] = true
-        Adapter.updatePlayPauseCommand(for: radio, info: late)
+        Adapter.updatePlayPauseCommand(for: radio, info: late, read: read)
         Adapter.sendPlaybackCommand(NotchPlaybackRequest(command: .toggle, context: delayedContext))
         suite.expect(Adapter.reply["sent"] as? Bool == true && Adapter.command == 1,
                      "a late capability reply updates the same recording without another metadata notification")
 
         let inFlight = Adapter.publish(radio, info: delayed)!
-        Adapter.beforeRead = { Adapter.updatePlayPauseCommand(for: radio, info: late) }
+        Adapter.beforeRead = { Adapter.updatePlayPauseCommand(for: radio, info: late, read: read) }
         Adapter.sendPlaybackCommand(NotchPlaybackRequest(command: .toggle, context: inFlight))
         Adapter.beforeRead = nil
         suite.expect(Adapter.reply["sent"] as? Bool == true && Adapter.command == 1,
                      "a capability arriving during validation is used by the pending command")
 
+        // The same recording is paused before the older read's reply arrives.
+        let olderRead = Adapter.beginRead()
+        _ = Adapter.publish(radio, info: delayed)
+        let newerRead = Adapter.beginRead()
+        var nowPaused = delayed
+        nowPaused["kMRMediaRemoteNowPlayingInfoPlaybackRate"] = 0
+        nowPaused["canPlay"] = true
+        Adapter.metadata[ObjectIdentifier(path)] = nowPaused
+        let pausedContext = Adapter.publish(radio, info: nowPaused)!
+        Adapter.updatePlayPauseCommand(for: radio, info: late, read: olderRead)
+        Adapter.sendPlaybackCommand(NotchPlaybackRequest(command: .toggle, context: pausedContext))
+        suite.expect(Adapter.reply["sent"] as? Bool == true && Adapter.command == 0,
+                     "a late reply from an older read cannot replace a newer read's command")
+        Adapter.updatePlayPauseCommand(for: radio, info: nowPaused, read: newerRead)
+        Adapter.metadata[ObjectIdentifier(path)] = delayed
+
         var changed = delayed
         changed["kMRMediaRemoteNowPlayingInfoTitle"] = "Another station"
         Adapter.metadata[ObjectIdentifier(path)] = changed
         let changedContext = Adapter.publish(radio, info: changed)!
-        Adapter.updatePlayPauseCommand(for: radio, info: late)
+        Adapter.updatePlayPauseCommand(for: radio, info: late, read: read)
         Adapter.sendPlaybackCommand(NotchPlaybackRequest(command: .toggle, context: changedContext))
         suite.expect(Adapter.reply["sent"] as? Bool == true && Adapter.command == 2,
                      "an old capability reply cannot change another recording on the same path")
@@ -323,7 +341,7 @@ enum NotchPlaybackRoutingTests {
         replacement.requiresCurrentPlayer = true
         Adapter.metadata[ObjectIdentifier(replacement.path)] = delayed
         let replacedContext = Adapter.publish(replacement, info: delayed)!
-        Adapter.updatePlayPauseCommand(for: radio, info: late)
+        Adapter.updatePlayPauseCommand(for: radio, info: late, read: read)
         Adapter.sendPlaybackCommand(NotchPlaybackRequest(command: .toggle, context: replacedContext))
         suite.expect(Adapter.reply["sent"] as? Bool == true && Adapter.command == 2,
                      "an old capability reply cannot change a newly selected path")

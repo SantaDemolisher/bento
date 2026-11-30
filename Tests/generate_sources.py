@@ -1596,6 +1596,7 @@ def main():
           + declaration(playback_adapter, "    static func select()")
             .replace("ProcessInfo.processInfo.systemUptime", "uptime")
           + declaration(playback_adapter, "    static func publish(").replace("    static func", "    @discardableResult\n    static func", 1)
+          + declaration(playback_adapter, "    static func beginRead(")
           + declaration(playback_adapter, "    static func updatePlayPauseCommand(")
           + declaration(playback_adapter, "    static func validatedTarget(")
           + declaration(playback_adapter, "    static func readInfo(")
