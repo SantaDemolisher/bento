@@ -190,6 +190,12 @@ enum LauncherTests {
             ("25r$ in eur", Q(amount: 25, from: "BRL", to: "EUR")),
             ("a$20", Q(amount: 20, from: "AUD", to: nil)),
             ("US$2", Q(amount: 2, from: "USD", to: nil)),
+            ("+20 USD", Q(amount: 20, from: "USD", to: nil)),
+            ("50\tUSD to CAD", Q(amount: 50, from: "USD", to: "CAD")),
+            ("5 USD EUR to", nil),
+            ("5 USD to to EUR", nil),
+            ("5 USD to EUR to", nil),
+            ("1,2,3 USD to EUR", nil),
             ("1e308k eur", nil),
             ("100 m to ft", nil),
             ("to eur", nil),
@@ -198,9 +204,17 @@ enum LauncherTests {
             ("2+2", nil),
         ]
         for (text, expected) in cases {
-            suite.expect(LauncherAnswerParsing.currency(text) == expected,
-                         "currency(\(text)) = \(String(describing: LauncherAnswerParsing.currency(text)))")
+            let parsed = LauncherAnswerParsing.currency(text, locale: Locale(identifier: "en_US"))
+            suite.expect(parsed == expected, "currency(\(text)) = \(String(describing: parsed))")
         }
+        let french = Locale(identifier: "fr_FR")
+        suite.expect(LauncherAnswerParsing.currency("250,00 EUR to USD", locale: french)
+                     == Q(amount: 250, from: "EUR", to: "USD"),
+                     "a decimal comma never turns currency cents into whole units")
+        let separator = french.groupingSeparator ?? "\u{202F}"
+        suite.expect(LauncherAnswerParsing.currency("1\(separator)234,50 EUR to USD", locale: french)
+                     == Q(amount: 1234.5, from: "EUR", to: "USD"),
+                     "currency accepts a pasted amount with the locale's whitespace grouping")
         suite.expect(LauncherAnswerParsing.convert(1e308, from: "EUR", to: "JPY", eurRates: ["JPY": 160]) == nil,
                      "a conversion never returns infinity")
         let rates = ["USD": 1.25, "GBP": 0.8]

@@ -150,7 +150,7 @@ enum CommandBarCalculator {
         } else {
             formatter.numberStyle = .decimal
             formatter.usesGroupingSeparator = true
-            formatter.maximumFractionDigits = 8
+            formatter.maximumFractionDigits = rounded == 0 ? 0 : max(8, 9 - Int(floor(log10(magnitude))))
         }
         return formatter.string(from: NSNumber(value: rounded == 0 ? 0 : rounded))
     }
@@ -191,15 +191,14 @@ enum CommandBarCalculator {
         if let maximumFractionDigits {
             number.numberStyle = .decimal
             number.maximumFractionDigits = maximumFractionDigits
-        } else if magnitude != 0, magnitude < 0.001, unit.dimensions.temperature != 1 {
+        } else if magnitude != 0, magnitude < 0.001 {
             // Four decimals would print a millionth as "0", which reads as a
             // wrong answer, so a tiny value keeps its significant digits.
-            number.numberStyle = .decimal
+            number.numberStyle = magnitude < 1e-12 ? .scientific : .decimal
+            number.exponentSymbol = "e"
             number.usesSignificantDigits = true
             number.maximumSignificantDigits = 4
         } else {
-            // Temperature offsets can leave a tiny remainder at zero; keep the
-            // decimal precision instead of exposing it.
             number.numberStyle = .decimal
             number.maximumFractionDigits = fractionDigits(for: value)
         }

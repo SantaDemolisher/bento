@@ -342,6 +342,11 @@ enum CommandBarFeatureTests {
         suite.expect(mathValue("0.1+0.2") == 0.3 && math("0.1+0.2") == "0.3",
                "floating point noise never reaches the eye")
         suite.expect(math("1,000+1") == "1,001", "grouped thousands parse and print grouped")
+        suite.expect(math("1,234.5+0") == "1,234.5" && math("1.234,5+0") == "1,234.5",
+                     "both mixed-separator spellings work when the thousands groups are valid")
+        for input in ["1,2.3+0", "1.2,3+0", "1,23,4.5+0"] {
+            suite.expect(calculate(input) == nil, "malformed grouping in \(input) is rejected")
+        }
         suite.expect(mathValue("1'003+1") == 1004, "an apostrophe before three digits groups thousands")
         suite.expect(math("2 x 3") == "6" && math("10 ÷ 2") == "5" && math("2 × 3") == "6",
                "the written multiplication and division signs work too")
@@ -350,6 +355,8 @@ enum CommandBarFeatureTests {
         suite.expect(math("-2^2") == "-4", "a sign applies to the whole power, as on paper")
         suite.expect(math("2^0.5")?.hasPrefix("1.41421") == true, "a fractional power is fine")
         suite.expect(math("1/1000000000") == "1e-9", "a billionth reads as a billionth, not as zero")
+        suite.expect(math("1.000000001+0") == "1.000000001",
+                     "the decimal answer displays the significant digits it retains")
         suite.expect(math("2^100")?.contains("e") == true, "a huge answer switches notation instead of vanishing")
         suite.expect(math("2026-07-27") == nil && math("27/07/2026") == nil && math("10:30") == nil,
                "a date or a time is never answered as a sum")
@@ -550,6 +557,11 @@ enum CommandBarFeatureTests {
         suite.expect(mathValue("max(2,3;1)", decimal: ",", grouping: ".") == 2.3
                      && mathValue("1/2,5", decimal: ",", grouping: ".") == 0.4,
                      "a decimal comma survives function arguments and division")
+        suite.expect(mathValue("min(1,000, 2,000)") == 1_000
+                     && mathValue("max(1,000.5; 2,000)") == 2_000,
+                     "explicit argument separators leave grouped thousands inside each argument")
+        suite.expect(mathValue("log(81,3)") == 4 && mathValue("log(1,000)") == 3,
+                     "a compact logarithm accepts a base and still reads grouped thousands")
         for input in ["2026-07-27=", "27/07/2026 =", "２０２６－０７－２７＝", "10:30="] {
             suite.expect(calculate(input) == nil, "a trailing equals sign leaves dates and times as searches")
         }
@@ -1853,6 +1865,9 @@ enum CommandBarFeatureTests {
         }
         suite.expect(unitNumbers(units("0.0001 c to c")) == ["0.0001"],
                      "small temperatures retain their existing four-decimal precision")
+        suite.expect(units("1e-20 K to kelvin")?.contains("1e-20") == true
+                     && units("1e-310 m to m")?.contains("1e-310") == true,
+                     "a tiny nonzero measurement stays visible in scientific notation")
 
         do {
             let completion = CopyAnswerHost.Completion()
