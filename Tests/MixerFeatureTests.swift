@@ -1408,6 +1408,64 @@ enum MixerFeatureTests {
                 },
                "lookahead keeps one latency across nine buffers and 33 channels")
 
+        // The buffer-list limiter must give exactly the samples of the single
+        // interleaved one, however the channels are split across buffers.
+        func exactLookahead(layout: [Int], blocks: [[Float]]) -> [UInt32] {
+            let channels = layout.reduce(0, +)
+            let limiter = BoostLookaheadBufferListLimiter(channelCapacity: channels)
+            let list = AudioBufferList.allocate(maximumBuffers: layout.count)
+            defer { free(list.unsafeMutablePointer) }
+            var output: [UInt32] = []
+            for block in blocks {
+                let frames = block.count / channels
+                var pointers: [UnsafeMutablePointer<Float>?] = []
+                var first = 0
+                for (index, count) in layout.enumerated() {
+                    // A zero-channel entry stands for a buffer with no data.
+                    let pointer = count > 0 ? UnsafeMutablePointer<Float>.allocate(capacity: frames * count) : nil
+                    for frame in 0..<frames {
+                        for channel in 0..<count {
+                            pointer?[frame * count + channel] = block[frame * channels + first + channel]
+                        }
+                    }
+                    first += count
+                    pointers.append(pointer)
+                    list[index] = AudioBuffer(mNumberChannels: UInt32(count),
+                                              mDataByteSize: UInt32(frames * count * MemoryLayout<Float>.size),
+                                              mData: pointer)
+                }
+                guard limiter.process(list, frames: frames,
+                                      release: BoostLimiter.release(sampleRate: 48_000)) else { return [] }
+                for frame in 0..<frames {
+                    for (index, count) in layout.enumerated() {
+                        for channel in 0..<count {
+                            output.append(pointers[index]![frame * count + channel].bitPattern)
+                        }
+                    }
+                }
+                pointers.forEach { $0?.deallocate() }
+            }
+            return output
+        }
+        // Loud, quiet and loud again: attack, hold and release all cross block edges.
+        let exactBlocks = [(2.5, 512), (0.3, 480), (0.3, 4_096), (1.7, 333)].map { level, frames in
+            (0..<frames * 4).map { Float(level * sin(Double($0 * $0 % 7_919) * 0.37)) }
+        }
+        let exactReference = BoostLookaheadLimiter(channels: 4)
+        let exactExpected = exactBlocks.flatMap { block -> [UInt32] in
+            var samples = block
+            let handled = samples.withUnsafeMutableBufferPointer {
+                exactReference.process($0.baseAddress!, frames: $0.count / 4, channels: 4,
+                                       release: BoostLimiter.release(sampleRate: 48_000))
+            }
+            return handled ? samples.map(\.bitPattern) : []
+        }
+        suite.expect(exactExpected.count == exactBlocks.reduce(0) { $0 + $1.count }
+                && [[4], [1, 1, 1, 1], [2, 2], [1, 3], [2, 0, 2]].allSatisfy {
+                    exactLookahead(layout: $0, blocks: exactBlocks) == exactExpected
+                },
+               "every buffer layout gives the interleaved limiter's exact samples")
+
         var changedChannels = [Float](repeating: 0.4, count: 16)
         let adaptableLimiter = BoostLookaheadLimiter(channels: 2)
         let changedChannelsWereHandled = changedChannels.withUnsafeMutableBufferPointer { buffer in
