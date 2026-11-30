@@ -89,7 +89,7 @@ Selecting a Claude account changes only which existing Claude Code profile Bento
 
 16. **Wi-Fi diagnostics, only when you press Run diagnostics.** Bento pings your router, your DNS server and Cloudflare's public address (`1.1.1.1` or its IPv6 address). It also looks up `example.com` through your DNS server and loads Apple's sign-in check page at `captive.apple.com`.
 
-17. **Home routines and Philips Hue, only after you set them up.** Bento talks to your Hue bridge directly on your local network. The bridge's key is kept in an owner-only file on this Mac. A webhook step sends the request you wrote to the address you entered, when its routine runs.
+17. **Home routines and Philips Hue, only after you set them up.** Bento talks to your Hue bridge directly on your local network. The bridge's key is kept in an owner-only file on this Mac. A webhook step sends the request you wrote to the address you entered, when its routine runs. Bento refuses redirects. Settings exports and files Bento saves for launch omit the webhook address and request body, which stay in local preferences.
 
 18. **Website icons for the radial menu, only when you ask for one in its editor.** Bento downloads `/favicon.ico` from the site in that item's link.
 

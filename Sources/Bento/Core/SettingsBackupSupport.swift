@@ -274,7 +274,57 @@ enum SettingsBackupSupport {
     static func portableSettings(_ settings: [String: Any]) -> [String: Any] {
         let media = portableMediaSettings(portableNotchDisplay(renamedValues(settings)))
         let exceptions = portableWindowLayoutIgnoredApps(portableMouseExceptions(media))
-        return exportedAppVolumes(portableThumbnailPauseLists(exceptions))
+        return portableRoutines(exportedAppVolumes(portableThumbnailPauseLists(exceptions)))
+    }
+
+    /// Routines can run commands, and a webhook's address or body can hold a
+    /// password. Exports leave those out and turn every schedule off.
+    private static func portableRoutines(_ settings: [String: Any]) -> [String: Any] {
+        guard let data = settings[DefaultsKey.homeRoutines] as? Data else { return settings }
+        var result = settings
+        result[DefaultsKey.homeRoutines] = try? JSONEncoder().encode(HomeRoutine.decode(data).map { routine in
+            var routine = routine
+            routine.scheduled = false
+            for index in routine.steps.indices where routine.steps[index].action == .webhook {
+                routine.steps[index].argument = ""
+                routine.steps[index].body = nil
+            }
+            return routine
+        })
+        return result
+    }
+
+    /// Routines from a file never run on a schedule until someone turns it on
+    /// on this Mac. With `keepingSchedules`, a routine that is exactly the one
+    /// saved here keeps its schedule. A webhook without an address or body
+    /// gets them back from the same step saved here.
+    static func importedRoutines(_ data: Data, local: Data?, keepingSchedules: Bool) -> Data? {
+        let saved = Dictionary(HomeRoutine.decode(local).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return try? JSONEncoder().encode(HomeRoutine.decode(data).map { routine in
+            var routine = routine
+            let match = saved[routine.id]
+            for index in routine.steps.indices
+            where routine.steps[index].action == .webhook && routine.steps[index].argument.isEmpty
+                && routine.steps[index].body == nil {
+                guard let step = match?.steps.first(where: {
+                    $0.id == routine.steps[index].id && $0.action == .webhook
+                }) else { continue }
+                routine.steps[index].argument = step.argument
+                routine.steps[index].body = step.body
+            }
+            routine.scheduled = match?.scheduled ?? false
+            if !keepingSchedules || !sameRoutines([routine], match.map { [$0] } ?? []) { routine.scheduled = false }
+            return routine
+        })
+    }
+
+    /// Compares exact bytes. Swift treats some different strings as equal,
+    /// such as two ways to write "é", but a command isn't the same one then.
+    static func sameRoutines(_ lhs: [HomeRoutine], _ rhs: [HomeRoutine]) -> Bool {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let left = try? encoder.encode(lhs), let right = try? encoder.encode(rhs) else { return false }
+        return left == right
     }
 
     /// Validates an incoming file and returns only the keys this build knows
@@ -403,6 +453,9 @@ enum SettingsBackupSupport {
             case DefaultsKey.textSnippets:
                 guard let data = value as? Data else { return false }
                 return (try? JSONDecoder().decode([TextSnippet].self, from: data)) != nil
+            case DefaultsKey.homeRoutines:
+                guard let data = value as? Data else { return false }
+                return (try? JSONDecoder().decode([HomeRoutine].self, from: data)) != nil
             case DefaultsKey.recorderEditorPresets:
                 guard let data = value as? Data else { return false }
                 return data.isEmpty || (try? JSONDecoder().decode([RecorderEditPreset].self, from: data)) != nil

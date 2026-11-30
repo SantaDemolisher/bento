@@ -185,6 +185,7 @@ struct MetricsTests {
             }),
             ("software-dimming", { SoftwareDimmingRouteTests.run { suite.expect($0, $1) } }),
             ("home", { HomeWorkstreamTests.run(suite) }),
+            ("routine-settings", { SettingsFileTests.runRoutines(suite) }),
             ("capture", {
                 ScreenshotSelectionRefreshContract.run(suite)
                 ScreenshotCountdownTests.run(suite)

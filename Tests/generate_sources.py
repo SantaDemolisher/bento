@@ -669,8 +669,10 @@ def main():
     write("HomeRoutineLifecycle.swift", "import Foundation\nextension HomeRoutineLifecycleTests.Service {\n"
           + "".join(declaration(home, prefix).replace("private func fireScheduled", "func fireScheduled", 1)
                     .replace("private func runPendingSchedules", "func runPendingSchedules", 1)
+                    .replace("private func reschedule", "func reschedule", 1)
                     for prefix in ["    private struct LightingHold", "    private var heldDevices:",
-                                   "    private func fireScheduled(", "    private func runPendingSchedules(",
+                                   "    private func reschedule(", "    private func fireScheduled(",
+                                   "    private func deliverSchedules(", "    private func runPendingSchedules(",
                                    "    func run(_ routine:", "    func restoreLighting()", "    private func restoreDevices("])
           + "}\n")
     wifi_panel = "Sources/Bento/Services/WiFi/WiFiPanelService.swift"
