@@ -416,10 +416,8 @@ def main():
     write("UpdateIntroFlow.swift", "import AppKit\nimport Foundation\n"
           + "extension UpdateIntroFlowTests {\nfinal class Host: Fixture {\n"
           + "".join(declaration(panel, prefix).replace("    private ", "    ", 1) for prefix in [
-              "    private func presentUpdateIntros()", "    private func showUpdateHighlightsIfNeeded()",
-              "    private func markUpdateHighlightsSeen()", "    private func showSupportUpdateIntroIfNeeded()",
-              "    func windowShouldClose(", "    func windowWillClose(", "    private func markOnboardingComplete()",
-              "    private func markSupportUpdateIntroSeenIfCurrentUpdate()", "    private func markSupportUpdateIntroSeen()",
+              "    private func presentUpdateIntros()", "    func windowWillClose(",
+              "    private func markOnboardingComplete()",
               "    private func queueWhatsNewIfNeeded(", "    private func showWhatsNewIfNeeded()",
               "    private func markWhatsNewSeen()", "    private func keepUpdateWindowReachable(",
               "    private func restoreSettingsLevelAfterWhatsNew()"])
@@ -1809,12 +1807,6 @@ def main():
           + "final class Service: Fixture {\n"
           + declaration(update, "    private func launchAdminInstaller(").replace("private ", "", 1)
           + "}\n}\n")
-    highlights = "Sources/Vorssaint/UI/UpdateHighlightsView.swift"
-    write("UpdateHighlights.swift", "import AppKit\nimport SwiftUI\nextension UpdateHighlightsTests {\n"
-          + "".join(declaration(highlights, prefix) for prefix in [
-              "struct UpdateHighlightsView:", "enum UpdateHighlightsLayout", "private struct UpdateHighlightsGIF:"])
-              .replace("private struct UpdateHighlightsGIF", "struct UpdateHighlightsGIF")
-          + "}\n")
     canvas = "Sources/Vorssaint/Services/Notch/NotchWindowHost.swift"
     write("NotchMissionControlPolling.swift", "import Foundation\n"
           + "extension NotchMissionControlPollingTests {\nfinal class Host: State {\n"

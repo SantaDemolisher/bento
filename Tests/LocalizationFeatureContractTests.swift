@@ -290,81 +290,9 @@ enum LocalizationFeatureContractTests {
                                    strings.cleaningOverlayMouseHint, strings.cleaningPanelCaption]
             suite.expect(cleaningStrings.allSatisfy { !$0.isEmpty && !$0.contains("—") },
                    "\(prefix) cleaning mode strings are present without em dash")
-            let highlightsStrings = [strings.highlightsTitle, strings.highlightsTitleClipboardRedesign,
-                                     strings.highlightsCaptionDockPreview,
-                                     strings.highlightsCaptionScreenshot,
-                                     strings.highlightsCaptionSnippetLibrary,
-                                     strings.highlightsCaptionCapturePalette,
-                                     strings.highlightsCaptionClipboardRedesign,
-                                     strings.highlightsConfigure,
-                                     strings.highlightsTry, strings.highlightsSeeAll,
-                                     strings.reviewIntro, strings.reviewHighlights]
-            suite.expect(highlightsStrings.allSatisfy { !$0.isEmpty && !$0.contains("—") },
-                   "\(prefix) update highlights strings are present without em dash")
-            let officialHomebrewIntroStrings = [
-                strings.homebrewOfficialIntroTitle,
-                strings.homebrewOfficialIntroMessage,
-                strings.homebrewOfficialIntroInstallLabel,
-                strings.homebrewOfficialIntroMigrationTitle,
-                strings.homebrewOfficialIntroMigrationMessage,
-                strings.homebrewOfficialIntroCopyButton,
-                strings.supportIntroDoneButton,
-            ]
-            suite.expect(officialHomebrewIntroStrings.allSatisfy { !$0.isEmpty },
-                   "\(prefix) official Homebrew intro is complete")
-            let supportCommunityStrings = [
-                strings.donateHeading,
-                strings.donateMessage,
-                strings.donateButton,
-                strings.supportIntroTitle,
-                strings.supportIntroMessage,
-                strings.supportIntroStarButton,
-                strings.supportIntroStarMessage,
-                strings.supportIntroCoffeeButton,
-                strings.discordIntroTitle,
-                strings.discordIntroMessage,
-                strings.discordIntroJoinButton,
-                strings.communityIntroTitle,
-                strings.communityIntroMessage,
-                strings.communityIntroFollowButton,
-            ]
-            suite.expect(supportCommunityStrings.allSatisfy { !$0.isEmpty && !$0.contains("—") },
-                   "\(prefix) support and community strings are complete without em dash")
-            suite.expect(strings.donateButton.contains("Buy Me a Coffee")
-                   && strings.supportIntroCoffeeButton.contains("Buy Me a Coffee"),
-                   "\(prefix) financial support points only to Buy Me a Coffee")
-            suite.expect(strings.supportIntroStarMessage.localizedCaseInsensitiveContains("GitHub")
-                   && strings.discordIntroJoinButton.localizedCaseInsensitiveContains("Discord"),
-                   "\(prefix) non-financial support and community actions name their destinations")
-            suite.expect(strings.discordIntroMessage.count <= 320,
-                   "\(prefix) Discord introduction stays concise")
-            suite.expect(!strings.communityIntroMessage.isEmpty
-                   && strings.communityIntroMessage.contains("X"),
-                   "\(prefix) community intro invites users to follow previews on X")
-            let retiredWeeklyPhrases = [
-                "uma vez por semana", "once a week", "haftada bir", "раз в неделю",
-                "una vez por semana", "einmal pro Woche", "une fois par semaine",
-                "una volta a settimana", "週1回", "매주 한 번", "每周更新一次", "每週更新一次",
-            ]
-            suite.expect(retiredWeeklyPhrases.allSatisfy {
-                !strings.communityIntroMessage.localizedCaseInsensitiveContains($0)
-            }, "\(prefix) community intro no longer promises weekly updates")
-            suite.expect(!strings.communityIntroMessage.contains("—")
-                   && strings.communityIntroMessage.count <= 320,
-                   "\(prefix) community intro stays concise and has no em dash")
-            if language == .enUS {
-                suite.expect(strings.discordIntroMessage.contains("new")
-                       && strings.discordIntroMessage.contains("still being built"),
-                       "English Discord introduction says the community is new and in development")
-            } else if language == .ptBR {
-                suite.expect(strings.discordIntroMessage.contains("nova")
-                       && strings.discordIntroMessage.contains("em desenvolvimento"),
-                       "Portuguese Discord introduction says the community is new and in development")
-            }
-            suite.expect(!strings.updateShowcaseTitle.isEmpty, "\(prefix) update showcase title is present")
-            suite.expect(!strings.updateShowcaseMessage.isEmpty, "\(prefix) update showcase message is present")
-            suite.expect(!strings.updateShowcaseUnavailable.isEmpty, "\(prefix) update showcase fallback is present")
-            suite.expect(!strings.updateShowcaseRestart.isEmpty, "\(prefix) update showcase restart control is present")
+            suite.expect([strings.reviewIntro, strings.supportIntroDoneButton].allSatisfy {
+                !$0.isEmpty && !$0.contains("—")
+            }, "\(prefix) the review and done buttons are present without em dash")
             suite.expect(!strings.homebrewConfirmUpgradeAllTitle.isEmpty, "\(prefix) Homebrew update all confirmation title is present")
             suite.expect(!strings.homebrewConfirmUpgradeAllBody.isEmpty, "\(prefix) Homebrew update all confirmation body is present")
             suite.expect(!strings.homebrewConfirmUpdateHomebrewTitle.isEmpty, "\(prefix) Homebrew update Homebrew confirmation title is present")

@@ -54,12 +54,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private var settingsWindow: NSWindow?
     private var settingsKeepsAppRegular = false
     private var onboardingWindow: NSWindow?
-    private var supportIntroWindow: NSWindow?
-    private var updateHighlightsWindow: NSWindow?
-    private var supportIntroCanClose = false
-    private var supportIntroIsReview = false
-    private var updateHighlightsIsReview = false
-    private var updateShowcaseWindow: NSWindow?
     private var updatePreviewWindow: NSWindow?
     private var whatsNewWindow: NSWindow?
     private var whatsNewIsReview = false
@@ -299,21 +293,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             #if VORSSAINT_DEVELOPMENT
-            if CommandLine.arguments.contains("--preview-notch-tour") {
-                self.showUpdateHighlights(isReview: true)
-                return
-            }
             // `--preview-whats-new [version]`: the post-update window for an
             // update from that version (this one by default), with the
             // changelog's unreleased notes on top. Nothing is marked as seen.
-            // `--preview-stable-update` previews the same flow with the next
-            // stable version on its cover, without changing the app version.
-            let stablePreview = CommandLine.arguments.firstIndex(of: "--preview-stable-update")
-            if let flag = stablePreview ?? CommandLine.arguments.firstIndex(of: "--preview-whats-new") {
+            if let flag = CommandLine.arguments.firstIndex(of: "--preview-whats-new") {
                 let next = CommandLine.arguments.dropFirst(flag + 1).first
                 let previous = next.flatMap { $0.hasPrefix("-") ? nil : $0 } ?? AppInfo.version
-                self.showWhatsNew(from: previous, includeUnreleased: true, isReview: true,
-                                  previewVersion: stablePreview == nil ? nil : SupportUpdateIntroInfo.releaseVersion)
+                self.showWhatsNew(from: previous, includeUnreleased: true, isReview: true)
                 return
             }
             #endif
@@ -477,7 +463,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             Self.menuBarLog.log("reopen ignored from \(ReopenRequestSupport.logName(requester), privacy: .public)")
             return false
         }
-        if let window = supportIntroWindow ?? whatsNewWindow {
+        if let window = whatsNewWindow {
             sender.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
             return false
@@ -2321,21 +2307,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    /// Beta updates only introduce their new feature; other update surfaces
-    /// retain their own release gates.
+    /// What's New comes first while it is on (`AppInfo.hasUpdateFeed`), then
+    /// the pending brightness setup prompt.
     private func presentUpdateIntros() {
-        // Bento: polish — Bento has no update feed; Vorssaint's release
-        // tours, media and donation invitations never show.
-        guard AppInfo.hasUpdateFeed else {
-            showBrightnessUpdatePromptIfNeeded()
-            return
-        }
-        if showWhatsNewIfNeeded() { return }
-        if showUpdateHighlightsIfNeeded() { return }
-        if !AppInfo.isBeta {
-            if showSupportUpdateIntroIfNeeded() { return }
-            if showUpdateShowcaseIntroIfNeeded() { return }
-        }
+        if AppInfo.hasUpdateFeed, showWhatsNewIfNeeded() { return }
         showBrightnessUpdatePromptIfNeeded()
     }
 
@@ -2386,62 +2361,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    private func showUpdateHighlightsIfNeeded() -> Bool {
-        guard UpdateHighlightsInfo.shouldShow(
-            appVersion: AppInfo.version,
-            lastSeenVersion: UserDefaults.standard.string(forKey: DefaultsKey.updateHighlightsSeenVersion)
-        ) else { return false }
-        showUpdateHighlights()
-        return true
-    }
-
-    func showUpdateHighlights(isReview: Bool = false) {
-        guard AppInfo.hasUpdateFeed else { return }
-        closePopover()
-        if let window = updateHighlightsWindow {
-            centerIntroWindow(window)
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
-            return
-        }
-        let host = NSHostingController(rootView: UpdateHighlightsView(
-            onFinish: { [weak self] in self?.updateHighlightsWindow?.close() }
-        ))
-        host.sizingOptions = .preferredContentSize
-        let window = NSPanel(contentViewController: host)
-        window.title = L10n.shared.s.highlightsTitle
-        window.styleMask = [.titled, .closable, .fullSizeContentView]
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.isReleasedWhenClosed = false
-        window.isRestorable = false
-        window.isMovableByWindowBackground = true
-        window.isFloatingPanel = true
-        window.level = .floating
-        window.hidesOnDeactivate = false
-        window.delegate = self
-        centerIntroWindow(window)
-        updateHighlightsIsReview = isReview
-        updateHighlightsWindow = window
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
-        DispatchQueue.main.async { [weak self, weak window] in
-            guard let self, let window, window === self.updateHighlightsWindow else { return }
-            self.centerIntroWindow(window)
-        }
-    }
-
-    func openSettingsFromHighlights() {
-        openSettingsWindow()
-        // Run after Settings has applied its own initial placement. Ordering the
-        // panel does not take keyboard focus away from the configuration controls.
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let tour = self.updateHighlightsWindow, tour.isVisible else { return }
-            self.positionTourBesideSettings(tour)
-            tour.orderFront(nil)
-        }
-    }
-
     private func positionTourBesideSettings(_ tour: NSWindow) {
         guard let settings = settingsWindow, settings.isVisible else { return }
         let visible = tour.screen?.visibleFrame ?? NSScreen.pointerVisibleFrame
@@ -2449,12 +2368,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             settingsSize: settings.frame.size, tourSize: tour.frame.size, visibleFrame: visible)
         settings.setFrameOrigin(placement.settings.origin)
         tour.setFrameOrigin(placement.tour.origin)
-    }
-
-    private func markUpdateHighlightsSeen() {
-        guard let marker = UpdateHighlightsInfo.seenVersion(for: AppInfo.version) else { return }
-        UserDefaults.standard.set(marker,
-                                  forKey: DefaultsKey.updateHighlightsSeenVersion)
     }
 
     /// Records an update the What's New window still has to cover. A second
@@ -2493,8 +2406,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// Opens What's New for the changes since `previous`. Returns false, and
     /// opens nothing, when none of them concern this Mac's features.
     @discardableResult
-    func showWhatsNew(from previous: String, includeUnreleased: Bool = false, isReview: Bool = false,
-                      previewVersion: String? = nil) -> Bool {
+    func showWhatsNew(from previous: String, includeUnreleased: Bool = false,
+                      isReview: Bool = false) -> Bool {
         guard AppInfo.hasUpdateFeed else { return false }
         if let window = whatsNewWindow {
             NSApp.activate(ignoringOtherApps: true)
@@ -2502,15 +2415,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             return true
         }
         let defaults = UserDefaults.standard
-        var digest = ReleaseDigest.make(from: previous, to: AppInfo.version,
+        let digest = ReleaseDigest.make(from: previous, to: AppInfo.version,
                                        changelog: ReleaseNotes.bundledChangelog() ?? "",
                                        includeUnreleased: includeUnreleased)
-        if isReview, let previewVersion {
-            // Keep this build's beta and unreleased notes in the preview;
-            // the stable changelog has not been assembled yet.
-            digest = ReleaseDigest(previousVersion: digest.previousVersion, version: previewVersion,
-                                   versions: digest.versions, summary: digest.summary, changes: digest.changes)
-        }
         let strings = L10n.shared.s
         let language = L10n.shared.language
         let hub = FeatureStrings.hub(language)
@@ -2607,108 +2514,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         settingsFloatsForWhatsNew = false
     }
 
-    private func showUpdateShowcaseIntroIfNeeded() -> Bool {
-        guard AppInfo.version == UpdateShowcaseInfo.releaseVersion else {
-            UpdateShowcaseInfo.cleanupCache()
-            return false
-        }
-        guard UserDefaults.standard.string(forKey: DefaultsKey.updateShowcaseIntroVersion)
-                != UpdateShowcaseInfo.releaseVersion else {
-            UpdateShowcaseInfo.cleanupCache()
-            return false
-        }
-        showUpdateShowcaseIntro()
-        return true
-    }
-
-    private func showUpdateShowcaseIntro() {
-        closePopover()
-        if let window = updateShowcaseWindow {
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
-            return
-        }
-        let host = NSHostingController(rootView: UpdateShowcaseIntroView(
-            onClose: { [weak self] in
-                self?.markUpdateShowcaseIntroSeen()
-                self?.updateShowcaseWindow?.close()
-            }
-        ))
-        host.sizingOptions = .preferredContentSize
-        let window = NSWindow(contentViewController: host)
-        window.title = L10n.shared.s.updateShowcaseTitle
-        window.styleMask = [.titled, .closable, .fullSizeContentView]
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.isReleasedWhenClosed = false
-        window.isRestorable = false
-        window.isMovableByWindowBackground = true
-        window.delegate = self
-        centerIntroWindow(window)
-        updateShowcaseWindow = window
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
-        DispatchQueue.main.async { [weak self, weak window] in
-            guard let self, let window, window === self.updateShowcaseWindow else { return }
-            self.centerIntroWindow(window)
-        }
-    }
-
-    private func showSupportUpdateIntroIfNeeded() -> Bool {
-        // Stable patches share one invitation, even if the first installed
-        // version in this release series is a hotfix.
-        guard SupportUpdateIntroInfo.shouldShow(
-            appVersion: AppInfo.version,
-            lastSeenVersion: UserDefaults.standard.string(forKey: DefaultsKey.supportUpdateIntroVersion)
-        ) else { return false }
-        showSupportUpdateIntro()
-        return true
-    }
-
-    private func showSupportUpdateIntro(isReview: Bool = false) {
-        guard AppInfo.hasUpdateFeed, !isTerminating, isReview || !AppInfo.isBeta else { return }
-        closePopover()
-        if let window = supportIntroWindow {
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
-            return
-        }
-        let host = NSHostingController(rootView: UpdateSupportIntroView(
-            onFinish: { [weak self] in
-                self?.supportIntroCanClose = true
-                self?.supportIntroWindow?.close()
-            }
-        ))
-        host.sizingOptions = .preferredContentSize
-        let window = NSPanel(contentViewController: host)
-        window.title = L10n.shared.s.supportIntroTitle
-        window.styleMask = [.titled, .fullSizeContentView]
-        window.standardWindowButton(.closeButton)?.isHidden = true
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.isReleasedWhenClosed = false
-        window.isRestorable = false
-        window.isMovableByWindowBackground = true
-        window.isFloatingPanel = true
-        window.level = .floating
-        window.hidesOnDeactivate = false
-        window.delegate = self
-        supportIntroCanClose = false
-        supportIntroIsReview = isReview
-        keepUpdateWindowReachable(window)
-        centerIntroWindow(window)
-        supportIntroWindow = window
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
-        DispatchQueue.main.async { [weak self, weak window] in
-            guard let self, let window, window === self.supportIntroWindow else { return }
-            self.centerIntroWindow(window)
-            self.positionTourBesideSettings(window)
-        }
-    }
-
     /// Centers one of the windows whose content decides its own size (the
-    /// onboarding, the tour, the release notes and the two intros). The size
+    /// onboarding, What's New and the update preview). The size
     /// always comes from the view itself: asking for any other size leaves
     /// the layout engine correcting a window that was already placed, and on
     /// some systems that ends the app instead of settling. The origin is kept
@@ -2716,10 +2523,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// the top instead of hanging below it.
     private func centerIntroWindow(_ window: NSWindow) {
         let visible = (window.screen ?? popover.contentViewController?.view.window?.screen)?.visibleFrame ?? NSScreen.pointerVisibleFrame
-        if let host = window.contentViewController as? NSHostingController<UpdateHighlightsView>,
-           host.rootView.availableSize != visible.size {
-            host.rootView.availableSize = visible.size
-        }
         if let host = window.contentViewController as? NSHostingController<WhatsNewDigestView>,
            host.rootView.availableSize != visible.size {
             host.rootView.availableSize = visible.size
@@ -2830,17 +2633,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         UserDefaults.standard.set(Double(size.height), forKey: DefaultsKey.settingsWindowHeight)
     }
 
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard sender === supportIntroWindow else { return true }
-        return supportIntroCanClose || isTerminating
-    }
-
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
         let releasesActivation = updateWindowsKeepingAppRegular.remove(ObjectIdentifier(window)) != nil
         defer {
             if releasesActivation {
-                // The next intro is queued below. Let it retain activation
+                // Whatever comes next is queued below. Let it retain activation
                 // first so the Dock icon does not disappear during the handoff.
                 DispatchQueue.main.async { WindowActivationPolicy.release() }
             }
@@ -2870,55 +2668,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             guard !isTerminating else { return }
             markOnboardingComplete()
         }
-        var finishedUpdateIntro = false
-        if window === supportIntroWindow {
-            supportIntroWindow = nil
-            supportIntroCanClose = false
-            let isReview = supportIntroIsReview
-            supportIntroIsReview = false
-            guard !isTerminating, !isReview else { return }
-            markSupportUpdateIntroSeen()
-            finishedUpdateIntro = true
-        }
-        if window === updateShowcaseWindow {
-            updateShowcaseWindow = nil
-            guard !isTerminating else { return }
-            markUpdateShowcaseIntroSeen()
-            finishedUpdateIntro = true
-        }
-        if window === updateHighlightsWindow {
-            updateHighlightsWindow = nil
-            let isReview = updateHighlightsIsReview
-            updateHighlightsIsReview = false
-            guard !isTerminating else { return }
-            if isReview {
-                DispatchQueue.main.async { [weak self] in self?.showSupportUpdateIntro(isReview: true) }
-                return
-            }
-            markUpdateHighlightsSeen()
-            finishedUpdateIntro = true
-        }
         if window === whatsNewWindow {
             restoreSettingsLevelAfterWhatsNew()
             whatsNewWindow = nil
             let isReview = whatsNewIsReview
             whatsNewIsReview = false
-            guard !isTerminating else { return }
-            if isReview {
-                DispatchQueue.main.async { [weak self] in self?.showSupportUpdateIntro(isReview: true) }
-                return
-            }
+            guard !isTerminating, !isReview else { return }
             markWhatsNewSeen()
             // Done, Escape and the window's close button all arrive here.
-            // Finish any pending feature tour before the stable invitation.
             DispatchQueue.main.async { [weak self] in self?.presentUpdateIntros() }
             return
         }
         if window === updatePreviewWindow {
             updatePreviewWindow = nil
-        }
-        if finishedUpdateIntro {
-            DispatchQueue.main.async { [weak self] in self?.presentUpdateIntros() }
         }
     }
 
@@ -2941,13 +2703,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         UserDefaults.standard.set(AppInfo.version, forKey: DefaultsKey.lastUpdateIntroVersion)
         UserDefaults.standard.set(BrightnessUpdatePromptInfo.handled,
                                   forKey: DefaultsKey.brightnessUpdatePromptState)
-        markSupportUpdateIntroSeenIfCurrentUpdate()
-        markUpdateShowcaseIntroSeenIfCurrentUpdate()
-        // A clean install that just saw everything in onboarding should not
-        // then get the update tour; only people who updated get it.
-        markUpdateHighlightsSeen()
-        // Nor treat the features it was just offered as new on the next
-        // update, or a restored backup's older version as an update.
+        // A clean install must not treat the features it was just offered as
+        // new on the next update, or a restored backup's older version as an
+        // update.
         if UserDefaults.standard.string(forKey: DefaultsKey.whatsNewKnownFeatures) == nil {
             UserDefaults.standard.set(WhatsNewInfo.knownFeaturesValue, forKey: DefaultsKey.whatsNewKnownFeatures)
         }
@@ -2957,26 +2715,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // Setup just picked the installed features; a beta adds the companion
         // for a Command Bar user now.
         Defaults.installCompanionForBetaCommandBar(in: .standard)
-    }
-
-    private func markSupportUpdateIntroSeenIfCurrentUpdate() {
-        guard SupportUpdateIntroInfo.matchesRelease(AppInfo.version) else { return }
-        markSupportUpdateIntroSeen()
-    }
-
-    private func markSupportUpdateIntroSeen() {
-        UserDefaults.standard.set(SupportUpdateIntroInfo.seenVersion,
-                                  forKey: DefaultsKey.supportUpdateIntroVersion)
-    }
-
-    private func markUpdateShowcaseIntroSeenIfCurrentUpdate() {
-        guard AppInfo.version == UpdateShowcaseInfo.releaseVersion else { return }
-        markUpdateShowcaseIntroSeen()
-    }
-
-    private func markUpdateShowcaseIntroSeen() {
-        UserDefaults.standard.set(UpdateShowcaseInfo.releaseVersion,
-                                  forKey: DefaultsKey.updateShowcaseIntroVersion)
     }
 }
 

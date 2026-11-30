@@ -890,7 +890,6 @@ struct Strings {
     let aboutDescription: String
     let versionPrefix: String
     let reviewIntro: String
-    let reviewHighlights: String
     let viewOnGitHub: String
 
     // MARK: Onboarding
@@ -1113,40 +1112,10 @@ struct Strings {
     let cleaningNeedsAxTitle: String
     let cleaningNeedsAxBody: String
 
-    // MARK: Support / donate
-    let tabSupport: String
     let shortcutsPageCaption: String
     let shortcutsPageTitle: String
     let settingsSearchPlaceholder: String
-    let donateHeading: String
-    let donateMessage: String
-    let donateButton: String
-    let donateThanks: String
-    let supportIntroTitle: String
-    let supportIntroMessage: String
-    let supportIntroStarButton: String
-    let supportIntroStarMessage: String
-    /// A quiet line under the donation button inviting a GitHub star instead.
-    let supportIntroStarHint: String
-    let supportIntroCoffeeButton: String
-    let supportIntroLaterButton: String
     let supportIntroDoneButton: String
-    let discordIntroTitle: String
-    let discordIntroMessage: String
-    let discordIntroJoinButton: String
-    let communityIntroTitle: String
-    let communityIntroMessage: String
-    let communityIntroFollowButton: String
-    let homebrewOfficialIntroTitle: String
-    let homebrewOfficialIntroMessage: String
-    let homebrewOfficialIntroInstallLabel: String
-    let homebrewOfficialIntroMigrationTitle: String
-    let homebrewOfficialIntroMigrationMessage: String
-    let homebrewOfficialIntroCopyButton: String
-    let updateShowcaseTitle: String
-    let updateShowcaseMessage: String
-    let updateShowcaseUnavailable: String
-    let updateShowcaseRestart: String
     let showMenuBarIcon: String
     let menuBarIconStillHiddenTitle: String
     let menuBarIconStillHiddenBody: String
@@ -1243,22 +1212,6 @@ struct Strings {
     let qrResultTitle: String
     let qrResultCopy: String
     let qrResultOpen: String
-    let highlightsTitle: String
-    let highlightsTitleClipboardRedesign: String
-    let highlightsTitleWindowLayout: String
-    let highlightsTitleQuitProtection: String
-    let highlightsTitleRecorderBlur: String
-    let highlightsCaptionDockPreview: String
-    let highlightsCaptionScreenshot: String
-    let highlightsCaptionSnippetLibrary: String
-    let highlightsCaptionCapturePalette: String
-    let highlightsCaptionClipboardRedesign: String
-    let highlightsCaptionWindowLayout: String
-    let highlightsCaptionQuitProtection: String
-    let highlightsCaptionRecorderBlur: String
-    let highlightsConfigure: String
-    let highlightsTry: String
-    let highlightsSeeAll: String
     let switcherCurrentSpaceOnly: String
     let switcherCurrentSpaceOnlyCaption: String
     let shelfFileMissing: String
@@ -2042,7 +1995,6 @@ extension Strings {
         aboutDescription: "Central de utilidades para o seu Mac.\nEnergia, monitor do sistema, rolagem e alternador de janelas, direto na barra de menus.",
         versionPrefix: "Versão",
         reviewIntro: "Rever introdução",
-        reviewHighlights: "Rever novidades",
         viewOnGitHub: "Ver no GitHub",
 
         obContinue: "Continuar",
@@ -2256,38 +2208,10 @@ extension Strings {
         cleaningNeedsAxTitle: "Precisa de Acessibilidade",
         cleaningNeedsAxBody: "Para bloquear o teclado com segurança, o Bento precisa da permissão de Acessibilidade. Conceda em Ajustes do Sistema e tente de novo.",
 
-        tabSupport: "Apoiar",
         shortcutsPageCaption: "Edite aqui todos os atalhos globais dos recursos instalados neste Mac. Os inativos continuam salvos, mas não funcionam.",
         shortcutsPageTitle: "Atalhos de teclado",
         settingsSearchPlaceholder: "Buscar ajustes",
-        donateHeading: "Ajude o Bento a continuar crescendo",
-        donateMessage: "O Bento continua de graça, local e sem anúncios ou coleta de dados de uso. Se ele te ajuda, o Buy Me a Coffee é a única forma de apoiar seu desenvolvimento financeiramente.",
-        donateButton: "Apoiar no Buy Me a Coffee",
-        donateThanks: "Obrigado por estar aqui. 🖤",
-        supportIntroTitle: "Ajude o Bento a continuar crescendo",
-        supportIntroMessage: "O Bento continua de graça, local e sem anúncios ou coleta de dados de uso. Se ele te ajuda, o Buy Me a Coffee é a única forma de apoiar seu desenvolvimento financeiramente.",
-        supportIntroStarButton: "Dar uma estrela no GitHub",
-        supportIntroStarMessage: "Apoio financeiro nunca é esperado. Dar uma estrela no GitHub ajuda mais pessoas a encontrar o Bento e faz uma diferença enorme no desenvolvimento.",
-        supportIntroStarHint: "Uma estrela no GitHub também ajuda mais pessoas a conhecer o Bento e significa muito.",
-        supportIntroCoffeeButton: "Apoiar no Buy Me a Coffee",
-        supportIntroLaterButton: "Agora não",
         supportIntroDoneButton: "Concluir",
-        discordIntroTitle: "A comunidade do Bento no Discord está começando",
-        discordIntroMessage: "A comunidade do Bento é nova e ainda está em desenvolvimento. Entre desde o começo para conhecer outros usuários e ajudar a construir um espaço acolhedor em torno do app.",
-        discordIntroJoinButton: "Entrar na comunidade no Discord",
-        communityIntroTitle: "Vem ver antes de todo mundo",
-        communityIntroMessage: "Quem já me seguia no X viu várias novidades desta atualização antes de todo mundo. Lá eu posto prévias do que vem depois e mostro como funciona, para você já saber o básico antes mesmo da atualização sair. Segue lá e veja o que vem depois!",
-        communityIntroFollowButton: "Seguir @vorssaint no X",
-        homebrewOfficialIntroTitle: "Agora no catálogo oficial do Homebrew",
-        homebrewOfficialIntroMessage: "O Bento agora pode ser instalado direto do catálogo oficial do Homebrew.",
-        homebrewOfficialIntroInstallLabel: "Nova instalação",
-        homebrewOfficialIntroMigrationTitle: "Usava o tap antigo?",
-        homebrewOfficialIntroMigrationMessage: "Remova o tap uma vez. O app e seus ajustes continuam no lugar.",
-        homebrewOfficialIntroCopyButton: "Copiar comando",
-        updateShowcaseTitle: "Novidades da 3.1.4",
-        updateShowcaseMessage: "Veja uma prévia rápida das principais melhorias desta atualização.",
-        updateShowcaseUnavailable: "Não foi possível carregar o vídeo agora. Você ainda pode continuar.",
-        updateShowcaseRestart: "Voltar ao início",
         showMenuBarIcon: "Mostrar ícone na barra de menus",
         menuBarIconStillHiddenTitle: "O ícone continua escondido",
         menuBarIconStillHiddenBody: "O ícone foi recriado, mas o macOS não deu um lugar visível a ele. A barra de menus provavelmente está sem espaço: remova alguns ícones da barra (ou feche apps com menus longos) e tente de novo.",
@@ -2378,22 +2302,6 @@ extension Strings {
         qrResultTitle: "QR code",
         qrResultCopy: "Copiar",
         qrResultOpen: "Abrir link",
-        highlightsTitle: "Novidades desta versão",
-        highlightsTitleClipboardRedesign: "Novo visual da área de transferência",
-        highlightsTitleWindowLayout: "Organização de janelas",
-        highlightsTitleQuitProtection: "Proteção de ⌘Q e ⌘W",
-        highlightsTitleRecorderBlur: "Desfoque no gravador de tela",
-        highlightsCaptionDockPreview: "O Dock Preview agora funciona com a ampliação do Dock ligada",
-        highlightsCaptionScreenshot: "A captura de tela ganhou uma lupa de pixels e leitura de QR codes",
-        highlightsCaptionSnippetLibrary: "Um menu de snippets com busca digita qualquer snippet direto no cursor",
-        highlightsCaptionCapturePalette: "Um único atalho agora abre uma paleta flutuante para capturas, gravações, texto na tela e cores com ajustes por perto.",
-        highlightsCaptionClipboardRedesign: "O histórico agora abre como uma paleta compacta, com linhas limpas e prévia sob demanda para ler ou editar o item completo.",
-        highlightsCaptionWindowLayout: "Use o anel direcional com atalho e ponteiro para posicionar janelas, ou arraste até as bordas da tela para encaixar com margens personalizadas.",
-        highlightsCaptionQuitProtection: "Evite fechar aplicativos ou janelas por engano exigindo segurar a tecla, tocar duas vezes ou usar um atalho extra, ajustável por aplicativo.",
-        highlightsCaptionRecorderBlur: "Oculte dados confidenciais, senhas e informações privadas em qualquer trecho do seu vídeo gravado antes de salvar ou exportar.",
-        highlightsConfigure: "Configurar",
-        highlightsTry: "Experimentar",
-        highlightsSeeAll: "Ver todas as mudanças",
         switcherCurrentSpaceOnly: "Mostrar só a Mesa atual",
         switcherCurrentSpaceOnlyCaption: "Mostra as janelas da Mesa atual. Janelas em tela cheia de outras Mesas também aparecem enquanto “Mostrar janelas em tela cheia” estiver ativo.",
         shelfFileMissing: "O arquivo não existe mais",
@@ -3178,7 +3086,6 @@ extension Strings {
         aboutDescription: "A utility hub for your Mac.\nEnergy, system monitor, scrolling and a window switcher, right in the menu bar.",
         versionPrefix: "Version",
         reviewIntro: "Review introduction",
-        reviewHighlights: "Review highlights",
         viewOnGitHub: "View on GitHub",
 
         obContinue: "Continue",
@@ -3392,38 +3299,10 @@ extension Strings {
         cleaningNeedsAxTitle: "Accessibility needed",
         cleaningNeedsAxBody: "To lock the keyboard safely, Bento needs Accessibility permission. Grant it in System Settings and try again.",
 
-        tabSupport: "Support",
         shortcutsPageCaption: "Edit every global shortcut from the features installed on this Mac. Inactive shortcuts stay saved but do not run.",
         shortcutsPageTitle: "Keyboard shortcuts",
         settingsSearchPlaceholder: "Search settings",
-        donateHeading: "Help Bento keep growing",
-        donateMessage: "Bento stays free and local, with no ads or usage tracking. If it helps you, Buy Me a Coffee is the only way to help fund its development.",
-        donateButton: "Support on Buy Me a Coffee",
-        donateThanks: "Thank you for being here. 🖤",
-        supportIntroTitle: "Help Bento keep growing",
-        supportIntroMessage: "Bento stays free and local, with no ads or usage tracking. If it helps you, Buy Me a Coffee is the only way to help fund its development.",
-        supportIntroStarButton: "Star Bento on GitHub",
-        supportIntroStarMessage: "Financial support is never expected. A star on GitHub helps more people discover Bento and makes a real difference to its development.",
-        supportIntroStarHint: "A star on GitHub also helps more people find Bento, and it means a lot.",
-        supportIntroCoffeeButton: "Support on Buy Me a Coffee",
-        supportIntroLaterButton: "Not now",
         supportIntroDoneButton: "Done",
-        discordIntroTitle: "The Bento Discord community is just getting started",
-        discordIntroMessage: "The Bento community is new and still being built. Join early to meet other users and help build a welcoming space around the app.",
-        discordIntroJoinButton: "Join the Discord community",
-        communityIntroTitle: "See it before everyone else",
-        communityIntroMessage: "People who already followed me on X saw several changes in this update before anyone else. I post previews of what is coming and show how it works, so you already know the basics before the update ships. Follow along and see what comes next!",
-        communityIntroFollowButton: "Follow @vorssaint on X",
-        homebrewOfficialIntroTitle: "Now in the official Homebrew catalog",
-        homebrewOfficialIntroMessage: "Bento can now be installed directly from the official Homebrew catalog.",
-        homebrewOfficialIntroInstallLabel: "New installation",
-        homebrewOfficialIntroMigrationTitle: "Used the old tap?",
-        homebrewOfficialIntroMigrationMessage: "Remove the tap once. The app and your settings stay in place.",
-        homebrewOfficialIntroCopyButton: "Copy command",
-        updateShowcaseTitle: "What’s new in 3.1.4",
-        updateShowcaseMessage: "Take a quick look at the main improvements in this update.",
-        updateShowcaseUnavailable: "The video could not load right now. You can still continue.",
-        updateShowcaseRestart: "Restart",
         showMenuBarIcon: "Show menu bar icon",
         menuBarIconStillHiddenTitle: "The icon is still hidden",
         menuBarIconStillHiddenBody: "The icon was rebuilt, but macOS did not give it a visible spot. The menu bar is probably out of room: remove some menu bar icons (or close apps with long menus) and try again.",
@@ -3514,22 +3393,6 @@ extension Strings {
         qrResultTitle: "QR code",
         qrResultCopy: "Copy",
         qrResultOpen: "Open link",
-        highlightsTitle: "New in this update",
-        highlightsTitleClipboardRedesign: "Redesigned clipboard",
-        highlightsTitleWindowLayout: "Window Layout",
-        highlightsTitleQuitProtection: "Quit and close protection",
-        highlightsTitleRecorderBlur: "Recording privacy blur",
-        highlightsCaptionDockPreview: "Dock Preview now works with Dock magnification turned on",
-        highlightsCaptionScreenshot: "The screenshot tool gained a pixel loupe and QR code reading",
-        highlightsCaptionSnippetLibrary: "A searchable snippet menu types any snippet right at your cursor",
-        highlightsCaptionCapturePalette: "One shortcut now opens a floating palette for screenshots, recordings, screen text and colors with nearby controls.",
-        highlightsCaptionClipboardRedesign: "Clipboard history now opens as a compact palette with uncluttered rows and an on-demand preview for reading or editing the full item.",
-        highlightsCaptionWindowLayout: "Position windows with the directional ring using a shortcut and pointer, or drag to screen edges to snap with custom gaps.",
-        highlightsCaptionQuitProtection: "Avoid quitting apps or closing windows by accident with a hold, a double press or an extra modifier, customizable per app.",
-        highlightsCaptionRecorderBlur: "Hide private details, passwords and sensitive areas anywhere across your recorded video before sharing or exporting.",
-        highlightsConfigure: "Set up",
-        highlightsTry: "Try it",
-        highlightsSeeAll: "See all changes",
         switcherCurrentSpaceOnly: "Show only the current desktop",
         switcherCurrentSpaceOnlyCaption: "Lists windows from the current desktop. Fullscreen windows from other desktops also appear while “Show fullscreen windows” is on.",
         shelfFileMissing: "The file no longer exists",
