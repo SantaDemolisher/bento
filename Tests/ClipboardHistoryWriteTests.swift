@@ -5,6 +5,22 @@ import AppKit
 
 struct ClipboardHistoryWriteTests {
     static func run(_ suite: TestSuite) {
+        let entry = ClipboardHistoryEntry(text: "selected")
+        var changed = entry
+        changed.text = "new text"
+        let request = ClipboardHistoryCopyRequest([entry])
+        var pinned = entry
+        pinned.pinnedAt = Date()
+        request.invalidateIfChanged(in: [pinned])
+        suite.expect(!request.isCancelled, "pinning does not invalidate a queued payload")
+        request.invalidateIfChanged(in: [changed])
+        let board = FakeHistoryPasteboard()
+        let stale = ClipboardHistoryWrite.text(entry.text).write(to: board, isExpired: { request.isCancelled })
+        suite.expect(stale == nil && board.operations.isEmpty, "editing before admission leaves the clipboard untouched")
+        let deleted = ClipboardHistoryCopyRequest([entry])
+        deleted.invalidateIfChanged(in: [])
+        suite.expect(deleted.isCancelled, "removing a selected entry cancels its queued copy")
+
         let png = Data([1, 2, 3])
         let tiff = Data([4, 5, 6])
         let rich = NSAttributedString(string: "saved rich text")

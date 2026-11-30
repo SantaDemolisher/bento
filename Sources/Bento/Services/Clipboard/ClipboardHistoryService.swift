@@ -23,6 +23,7 @@ final class ClipboardHistoryService: ObservableObject {
 
     @Published private(set) var entries: [ClipboardHistoryEntry] = [] {
         didSet {
+            pendingCopy?.invalidateIfChanged(in: entries)
             entriesStamp &+= 1
             searchCache.prune(keeping: entries)
             // The result array holds full entry texts, so a cleared or edited
@@ -92,7 +93,7 @@ final class ClipboardHistoryService: ObservableObject {
     private var captureState = ClipboardHistoryCaptureState()
     /// Keep at most one history write queued or executing, even after its
     /// caller timed out. A blocked provider cannot accumulate user actions.
-    private var copyInFlight = false
+    private var pendingCopy: ClipboardHistoryCopyRequest?
     private static let pasteboardTimeout: TimeInterval = 5
     private var panel: NSPanel?
     private var panelResizeObserver: NSObjectProtocol?
@@ -179,7 +180,7 @@ final class ClipboardHistoryService: ObservableObject {
                 // A multi-entry write has no single history preview.
                 let single = currentEntries.count == 1 ? currentEntries.first : nil
                 self.latestPasteboardEntry = single.flatMap { entry in
-                    self.entries.contains { $0.id == entry.id } ? entry : nil
+                    self.entries.first { $0.hasSameCopyPayload(as: entry) }
                 }
             }
             completion(changeCount)
@@ -190,18 +191,19 @@ final class ClipboardHistoryService: ObservableObject {
     /// admission stays occupied until the underlying operation actually ends.
     private func writeToPasteboard(_ list: [ClipboardHistoryEntry],
                                    completion: @escaping (Int?) -> Void) {
-        guard !copyInFlight, let write = Self.plannedWrite(for: list) else {
+        guard pendingCopy == nil, let write = Self.plannedWrite(for: list) else {
             completion(nil)
             return
         }
-        copyInFlight = true
+        let request = ClipboardHistoryCopyRequest(list)
+        pendingCopy = request
         GeneralPasteboardAccess.shared.async(timeout: Self.pasteboardTimeout, { isExpired in
-            write.write(to: NSPasteboard.general, isExpired: isExpired)
+            write.write(to: NSPasteboard.general, isExpired: { request.isCancelled || isExpired() })
         }, then: { result in
             completion(result?.succeeded == true ? result?.ownedChangeCount : nil)
         }, didFinish: { [weak self] result in
             guard let self else { return }
-            self.copyInFlight = false
+            self.pendingCopy = nil
             // Consume our mutation even if result delivery already expired.
             // This also excludes a partial write whose required format failed.
             if let result {
