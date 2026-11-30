@@ -149,9 +149,10 @@ struct GeneralSettings: View {
         SettingsCard {
             SettingsRow(symbol: "bubble.left.and.text.bubble.right", title: feedbackStrings.sectionTitle,
                         caption: feedbackStrings.sectionCaption) {
-                Button(feedbackStrings.openButton) {
-                    appDelegate()?.openFeedbackWindow()
+                Menu(feedbackStrings.openButton) {
+                    IssueFormMenuItems(strings: feedbackStrings)
                 }
+                .fixedSize()
             }
         }
     }

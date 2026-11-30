@@ -671,8 +671,9 @@ private struct MenuPanelHeader: View {
 
                     Spacer()
 
-                    Button {
-                        appDelegate()?.openFeedbackWindow()
+                    let feedback = FeatureStrings.feedback(l10n.language)
+                    Menu {
+                        IssueFormMenuItems(strings: feedback)
                     } label: {
                         Image(systemName: "bubble.left.and.text.bubble.right")
                             .font(.system(size: 11, weight: .medium))
@@ -680,8 +681,13 @@ private struct MenuPanelHeader: View {
                             .padding(4)
                             .contentShape(Rectangle())
                     }
+                    .menuStyle(.button)
                     .buttonStyle(.plain)
-                    .help(FeatureStrings.feedback(l10n.language).openButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help(feedback.publicNote)
+                    .accessibilityLabel(feedback.sectionTitle)
+                    .accessibilityHint(feedback.publicNote)
                 }
             }
         }

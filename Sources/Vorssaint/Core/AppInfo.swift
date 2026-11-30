@@ -3,6 +3,18 @@
 
 import Foundation
 
+/// The issue forms in Bento's GitHub repository. Each raw value is a file in
+/// `.github/ISSUE_TEMPLATE`.
+enum IssueForm: String, CaseIterable {
+    case bug = "bug_report.yml"
+    case feature = "feature_request.yml"
+
+    var url: URL {
+        AppInfo.repositoryURL.appending(path: "issues/new")
+            .appending(queryItems: [URLQueryItem(name: "template", value: rawValue)])
+    }
+}
+
 /// Static identity of the app, shared by UI, notifications and tooling.
 enum AppInfo {
     static let name = "Bento"
