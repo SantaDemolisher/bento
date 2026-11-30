@@ -319,7 +319,7 @@ final class ScreenRecorderService: ObservableObject {
             !mediaOwnedEditorIDs.contains(ObjectIdentifier($0))
         }
         for editor in recorderOwnedEditors {
-            editor.close()
+            editor.requestClose()
         }
         if session != nil {
             stop()

@@ -1443,6 +1443,11 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
         window?.close()
     }
 
+    func requestClose() {
+        guard let window, windowShouldClose(window) else { return }
+        window.close()
+    }
+
     // MARK: - Actions
 
     private var selectedExport: RecorderEditorExportSelection {
@@ -1673,10 +1678,8 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
     /// was saved closes straight away: the file it produced is what matters,
     /// and the master behind it has no life of its own.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if model.isExporting {
-            model.cancelExport()
-        }
-        guard !exported, !confirmedClose else { return true }
+        guard sender.attachedSheet == nil else { return false }
+        if confirmedClose || (exported && !model.isExporting) { return true }
         askBeforeLosingTheRecording { [weak self] in
             self?.confirmedClose = true
             self?.window?.close()
