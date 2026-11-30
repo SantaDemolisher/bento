@@ -33,7 +33,15 @@ enum SpacesOrderSupport {
         if isForced { return .unsupported }
         guard let raw else { return .absent }
         guard let number = raw as? NSNumber else { return .unsupported }
-        return number.boolValue ? .on : .off
+        switch number.doubleValue {
+        case 0: return .off
+        case 1: return .on
+        default: return .unsupported
+        }
+    }
+
+    static func isRestoreMarker(_ value: String?) -> Bool {
+        value == restoreAbsent || value == restoreOn || value == restoreOff
     }
 
     enum Step: Equatable {
@@ -270,8 +278,8 @@ final class SpacesOrderHold {
     static var hasPendingRestore: Bool { isOwed(in: .standard) }
 
     private static func isOwed(in defaults: UserDefaults) -> Bool {
-        defaults.string(forKey: DefaultsKey.spacesOrderRestore) != nil
-            || defaults.string(forKey: DefaultsKey.spacesOrderRestartPending) != nil
+        defaults.object(forKey: DefaultsKey.spacesOrderRestore) != nil
+            || defaults.object(forKey: DefaultsKey.spacesOrderRestartPending) != nil
     }
 
     private var journal: SpacesOrderSupport.RestartJournal? {
@@ -321,7 +329,8 @@ final class SpacesOrderHold {
 
     private func letGoIfRearrangingReturnedOnQueue(generation: UInt64) -> Bool {
         guard generation == currentRequest() else { return false }
-        guard isWanted, let marker = defaults.string(forKey: DefaultsKey.spacesOrderRestore) else { return false }
+        let marker = defaults.string(forKey: DefaultsKey.spacesOrderRestore)
+        guard isWanted, SpacesOrderSupport.isRestoreMarker(marker) else { return false }
         let current = system.read()
         guard SpacesOrderSupport.step(wanted: true, current: current, marker: marker,
                                       dockRuns: heldJournal(reads: current)?.dockRuns) == .letGo
@@ -412,7 +421,13 @@ final class SpacesOrderHold {
             requestLock.unlock()
             clearMarker()
         }
-        let marker = defaults.string(forKey: DefaultsKey.spacesOrderRestore)
+        var marker = defaults.string(forKey: DefaultsKey.spacesOrderRestore)
+        // An unknown marker carries no evidence of what to put back.
+        if defaults.object(forKey: DefaultsKey.spacesOrderRestore) != nil,
+           !SpacesOrderSupport.isRestoreMarker(marker) {
+            clearMarker()
+            marker = nil
+        }
         let held = heldJournal(reads: current)
         // A journal the Dock and the preference no longer bear out owes
         // nothing: the Dock restarted and read the preference, or it applied a
