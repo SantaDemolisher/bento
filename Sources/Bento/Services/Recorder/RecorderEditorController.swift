@@ -1524,7 +1524,7 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
 
     private func copyGIFAndDelete(_ deletesRecording: Bool) {
         guard !model.isExporting else { return }
-        guard let destination = copyDestination(fileExtension: "gif") else {
+        guard let destination = copyDestination(fileExtension: "gif", deletesRecording: deletesRecording) else {
             QuickToolHUD.show(icon: "record.circle", message: strings.exportFailed)
             return
         }
@@ -1549,7 +1549,7 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
 
     private func copyVideoAndDelete(_ deletesRecording: Bool) {
         guard !model.isExporting else { return }
-        guard let destination = copyDestination(fileExtension: "mp4") else {
+        guard let destination = copyDestination(fileExtension: "mp4", deletesRecording: deletesRecording) else {
             QuickToolHUD.show(icon: "record.circle", message: strings.exportFailed)
             return
         }
@@ -1569,7 +1569,6 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
             QuickToolHUD.show(icon: "record.circle", message: strings.exportFailed)
             return
         }
-        exported = true
         QuickToolHUD.show(icon: "doc.on.doc", message: strings.copiedHUD)
         if deletesRecording {
             confirmedClose = true
@@ -1593,7 +1592,10 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
         }
     }
 
-    private func copyDestination(fileExtension: String) -> URL? {
+    private func copyDestination(fileExtension: String, deletesRecording: Bool) -> URL? {
+        if deletesRecording {
+            return ScreenRecorderService.saveDestination(strings: strings, fileExtension: fileExtension)
+        }
         let manager = FileManager.default
         guard let base = manager.urls(for: .cachesDirectory, in: .userDomainMask).first,
               let bundleID = Bundle.main.bundleIdentifier
