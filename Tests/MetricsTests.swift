@@ -294,6 +294,7 @@ struct MetricsTests {
             // Bento: focus-fix
             ("cross-feature", { CrossFeatureConflictTests.run(suite) }),
             // Bento: onboarding
+            ("duplicate-menu-bar-review", { DuplicateMenuBarReviewTests.run(suite) }),
             ("onboarding", { OnboardingTests.run(suite) }),
             // Bento: settingslinks
             ("settings-links", { SettingsLinkTests.run(suite) }),
