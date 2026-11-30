@@ -9,8 +9,14 @@ struct DuplicateMenuBarReview {
         case wifi = "WiFi", bluetooth = "Bluetooth", sound = "Sound", battery = "Battery"
         var id: Self { self }
         var title: String { self == .wifi ? "Wi-Fi" : rawValue }
-        var identifier: String { "com.apple.menuextra." + rawValue }
+        /// macOS writes these in lowercase.
+        var identifier: String { "com.apple.menuextra." + rawValue.lowercased() }
     }
+
+    /// Apple items that can't be one of the icons above. The clock is always shown.
+    private static let clock = "com.apple.menuextra.clock"
+    private static let otherItems: Set<String> = [clock, "com.apple.menuextra.controlcenter",
+                                                  "com.apple.menuextra.audiovideo"]
 
     enum Visibility { case showing, absent, unknown }
     enum Status: String {
@@ -49,27 +55,36 @@ struct DuplicateMenuBarReview {
     var rows: [Icon] { eligible.filter { observation[$0] == nil || status(for: $0) != nil } }
     var hasShowingIcons: Bool { eligible.contains { observation[$0] == .showing } }
 
+    /// Only the identifiers of some items are known for every macOS version,
+    /// so an unfamiliar one could be the icon under another name. Without a
+    /// match, the icon is absent only if Bento recognizes everything there.
     static func visibility(of identifier: String, items: [(String?, CGRect?)],
                            menuBars: [CGRect], notches: [CGRect]) -> Visibility {
+        let items = items.map { ($0.0?.lowercased(), $0.1) }
         let matches = items.filter { $0.0 == identifier }
-        guard !items.contains(where: { $0.0 == nil }), matches.count <= 1 else { return .unknown }
-        guard let match = matches.first else { return .absent }
+        guard matches.count <= 1 else { return .unknown }
+        guard let match = matches.first else {
+            let known = otherItems.union(Icon.allCases.map(\.identifier))
+            let complete = items.contains { $0.0 == clock } && items.allSatisfy { item in
+                item.0.map { known.contains($0) || $0.hasPrefix("live-activity-pill-") } ?? false
+            }
+            return complete ? .absent : .unknown
+        }
         guard let frame = match.1, !frame.isEmpty, !frame.isInfinite,
               [frame.minX, frame.minY, frame.width, frame.height].allSatisfy(\.isFinite),
               !menuBars.isEmpty else { return .unknown }
-        return menuBars.contains { $0.contains(frame) } && !notches.contains { $0.intersects(frame) }
-            ? .showing : .absent
+        // An item can be a point taller than the menu bar, so its middle decides.
+        let inBar = menuBars.contains {
+            $0.minX <= frame.minX && frame.maxX <= $0.maxX && $0.minY <= frame.midY && frame.midY <= $0.maxY
+        }
+        return inBar && !notches.contains { $0.intersects(frame) } ? .showing : .absent
     }
 
     struct SettingsPage {
         let name: String
-        let url: URL
-        init(majorVersion: Int) {
-            let modern = majorVersion >= 26
-            name = modern ? "Menu Bar" : "Control Center"
-            let pane = modern ? "MenuBar" : "ControlCenter"
-            url = URL(string: "x-apple.systempreferences:com.apple.\(pane)-Settings.extension")!
-        }
+        /// macOS 26 renamed the page but kept its identifier.
+        let url = URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension")!
+        init(majorVersion: Int) { name = majorVersion >= 26 ? "Menu Bar" : "Control Center" }
 
         func open(using opener: (URL) -> Bool) -> String? {
             opener(url) ? nil : "Open System Settings › \(name)."

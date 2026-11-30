@@ -56,18 +56,19 @@ enum DuplicateMenuBarObservation {
         guard notches.count == screens.filter({ $0.safeAreaInsets.top > 0 }).count else { return unknown }
 
         let primaryTop = primary.frame.maxY
+        // MenuBarAgent hosts Apple's icons on macOS 27, Control Center before that.
+        let hosts = ["com.apple.MenuBarAgent", "com.apple.controlcenter"].flatMap {
+            NSRunningApplication.runningApplications(withBundleIdentifier: $0).map(\.processIdentifier)
+        }
+        guard !hosts.isEmpty else { return unknown }
         let task = Task.detached(priority: .userInitiated) {
             guard MenuBarInventory.accessibilityTrusted else { return [:] as [Icon: Visibility] }
-            guard let pid = MenuBarInventory.controlCenterPID() else { return unknown }
             let reader = NotchMenuBarAXReader(primaryTop: primaryTop)
-            guard let bar = reader.element(AXUIElementCreateApplication(pid), kAXExtrasMenuBarAttribute),
-                  let children = reader.children(bar) else { return unknown }
             var items: [(String?, CGRect?)] = []
-            for child in children {
+            for pid in hosts {
                 guard !Task.isCancelled else { return [:] }
-                let id = reader.value(child, kAXIdentifierAttribute) as? String
-                let frame = icons.contains { $0.identifier == id } ? reader.frame(child) : nil
-                items.append((id.flatMap { $0.isEmpty ? nil : $0 }, frame))
+                guard let children = reader.extras(AXUIElementCreateApplication(pid)) else { return unknown }
+                for child in children { items += Self.items(in: child, reader: reader) }
             }
             guard MenuBarInventory.accessibilityTrusted else { return [:] }
             guard reader.timeRemaining > 0 else { return unknown }
@@ -76,5 +77,20 @@ enum DuplicateMenuBarObservation {
             })
         }
         return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+    }
+
+    /// macOS 27 wraps each icon in unnamed groups, so look inside them. Their
+    /// images, such as the location arrow, aren't icons. Anything else that
+    /// can't be read stays in the list as unknown.
+    private static func items(in element: AXUIElement, reader: NotchMenuBarAXReader,
+                              depth: Int = 0) -> [(String?, CGRect?)] {
+        let role = reader.value(element, kAXRoleAttribute) as? String
+        if role == kAXMenuBarItemRole {
+            let id = reader.value(element, kAXIdentifierAttribute) as? String
+            return [(id.flatMap { $0.isEmpty ? nil : $0 }, reader.frame(element))]
+        }
+        if role == kAXImageRole { return [] }
+        guard depth < 3, let children = reader.children(element), !children.isEmpty else { return [(nil, nil)] }
+        return children.flatMap { items(in: $0, reader: reader, depth: depth + 1) }
     }
 }

@@ -40,14 +40,18 @@ enum DuplicateMenuBarReviewTests {
         let frame = CGRect(x: 550, y: 1, width: 25, height: 28)
         for icon in icons {
             let id = icon.identifier
+            let clock: (String?, CGRect?) = ("com.apple.menuextra.clock", nil)
             func check(_ items: [(String?, CGRect?)]) -> Review.Visibility {
                 Review.visibility(of: id, items: items, menuBars: [bar], notches: [notch])
             }
             suite.expect(check([(id, frame)]) == .showing, "\(icon.title) requires an exact, visible match")
-            suite.expect(check([(id + "Other", frame)]) == .absent, "identifier substrings do not match")
+            suite.expect(check([(id + "Other", frame), clock]) == .unknown, "an unfamiliar identifier is neither a match nor proof of absence")
+            suite.expect(check([(id, frame), (nil, frame)]) == .showing, "an unreadable neighbor doesn't hide an exact match")
             suite.expect(check([(id, frame), (id, frame)]) == .unknown, "non-unique match cannot be confirmed")
-            suite.expect(check([(nil, frame)]) == .unknown, "unreadable identity prevents an absence claim")
-            suite.expect(check([]) == .absent, "a missing icon is absent")
+            suite.expect(check([(nil, frame), clock]) == .unknown, "unreadable identity prevents an absence claim")
+            suite.expect(check([clock, ("com.apple.menuextra.controlcenter", frame),
+                                ("live-activity-pill-com.example", frame)]) == .absent, "a missing icon is absent among known items")
+            suite.expect(check([]) == .unknown, "an empty menu bar couldn't be read, because the clock is always there")
             suite.expect(check([(id, nil)]) == .unknown, "an unreadable position is unknown")
             suite.expect(check([(id, .zero)]) == .unknown, "empty frames are unknown")
             suite.expect(check([(id, frame.offsetBy(dx: -10, dy: 0))]) == .absent, "notch overlap hides the icon")
@@ -55,12 +59,22 @@ enum DuplicateMenuBarReviewTests {
             suite.expect(check([(id, frame.offsetBy(dx: 0, dy: 40))]) == .absent, "an on-screen item outside the menu bar does not count")
         }
 
+        // Measured on macOS 27.2.1: lowercase names, and a 33-point item in a 32-point bar.
+        suite.expect(icons.map(\.identifier) == ["wifi", "bluetooth", "sound", "battery"].map { "com.apple.menuextra." + $0 },
+                     "identifiers are lowercase, as macOS writes them")
+        let notched = CGRect(x: 0, y: 950, width: 1512, height: 32)
+        suite.expect(Review.visibility(of: "com.apple.menuextra.sound",
+                                       items: [("com.apple.menuextra.sound", CGRect(x: 1312, y: 949, width: 26, height: 33)),
+                                               ("com.apple.menuextra.clock", nil)],
+                                       menuBars: [notched],
+                                       notches: [CGRect(x: 663.5, y: 950, width: 185, height: 32)]) == .showing,
+                     "an item a point taller than the menu bar is showing")
+
         for (version, pane) in [(14, "Control Center"), (15, "Control Center"), (26, "Menu Bar"), (27, "Menu Bar")] {
             let page = Review.SettingsPage(majorVersion: version)
             var opened: URL?
             let failure = page.open { opened = $0; return false }
-            let identifier = pane.replacingOccurrences(of: " ", with: "")
-            suite.expect(opened?.absoluteString == "x-apple.systempreferences:com.apple.\(identifier)-Settings.extension", "macOS \(version) opens the proper pane")
+            suite.expect(opened?.absoluteString == "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension", "macOS \(version) opens the page by the identifier it kept")
             suite.expect(failure == "Open System Settings › \(pane).", "failure gives the matching manual path")
             suite.expect(page.open { _ in true } == nil, "successful open clears fallback")
         }
