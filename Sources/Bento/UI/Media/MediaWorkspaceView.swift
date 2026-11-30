@@ -1545,8 +1545,8 @@ struct MediaWorkspaceView: View {
             localMessage = l10n.s.mediaErrorNoFile
             return
         }
-        let outputURL = outputURL ?? defaultOutputURL(for: inputURLs, tool: selectedTool)
-        guard let outputURL else {
+        let chosenURL = outputWasChosenManually ? outputURL : nil
+        guard let outputURL = chosenURL ?? defaultOutputURL(for: inputURLs, tool: selectedTool) else {
             localMessage = l10n.s.mediaErrorNoFile
             return
         }
@@ -1565,7 +1565,8 @@ struct MediaWorkspaceView: View {
                                                            codec: .h264,
                                                            sizing: videoSizing,
                                                            targetBytes: MediaSupport.targetBytes(
-                                                               megabytes: videoTargetMegabytes)))
+                                                               megabytes: videoTargetMegabytes)),
+                                replacingExisting: chosenURL != nil)
         case .gifMaker:
             media.makeGIF(inputURL: inputURL, outputURL: outputURL,
                           options: MediaGIFOptions(start: gifStart,
@@ -1576,7 +1577,8 @@ struct MediaWorkspaceView: View {
                                                    loops: gifLoops,
                                                    sizing: gifSizing,
                                                    targetBytes: MediaSupport.targetBytes(
-                                                       megabytes: gifTargetMegabytes)))
+                                                       megabytes: gifTargetMegabytes)),
+                          replacingExisting: chosenURL != nil)
         case .imageCompressor:
             if inputURLs.count > 1 {
                 let outputDirectory = imageSaveInSubfolder
@@ -1589,13 +1591,15 @@ struct MediaWorkspaceView: View {
             } else {
                 media.compressImage(inputURL: inputURL,
                                     outputURL: outputURL,
-                                    options: currentImageOptions)
+                                    options: currentImageOptions,
+                                    replacingExisting: chosenURL != nil)
             }
         case .textExtractor:
             media.extractText(inputURL: inputURL, outputURL: outputURL,
                               options: MediaTextOptions(accurate: textAccurate,
                                                         languageCorrection: true,
-                                                        recognitionLanguages: MediaSupport.recognitionLanguages(for: l10n.language.rawValue)))
+                                                        recognitionLanguages: MediaSupport.recognitionLanguages(for: l10n.language.rawValue)),
+                              replacingExisting: chosenURL != nil)
         }
     }
 

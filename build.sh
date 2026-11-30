@@ -692,6 +692,9 @@ if (( TEST )); then
         # Bento: reporting
         Sources/Bento/Services/SystemInfo.swift
         Sources/Bento/Services/WiFi/WiFiDiagnostics.swift
+        # Bento: audit-media-display-services
+        Sources/Bento/Services/Media/MediaService.swift
+        Sources/Bento/Services/Media/MediaVideoTargetEncoder.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )
