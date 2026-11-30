@@ -1395,6 +1395,8 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
     /// recording that produced something can be closed without a question; one
     /// that produced nothing asks first, because closing throws it away.
     private var exported = false
+    /// Saved where the person chose. A copied file is only kept for a day.
+    private var savedToFile = false
     private var confirmedClose = false
 
     /// The recording this window owns, so the sweep can tell a folder somebody
@@ -1454,6 +1456,8 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
             closesAfterSheet = !isConfirmingDiscard
             return
         }
+        // Nobody asked to close this window, so a copy alone isn't enough.
+        if exported, !savedToFile, !confirmedClose { discard(); return }
         guard windowShouldClose(window) else { return }
         window.close()
     }
@@ -1649,7 +1653,10 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
             case nil:
                 // The window stays: exports are slow and plural, and a person
                 // who just made a video often wants the GIF of it too.
-                if rememberDestination { self.exported = true }
+                if rememberDestination {
+                    self.exported = true
+                    self.savedToFile = true
+                }
                 RecentCaptureService.shared.recordRecording(at: destination)
                 if let onSuccess {
                     onSuccess(destination)
@@ -1682,7 +1689,7 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
         model.pause()
         let alert = NSAlert()
         alert.messageText = strings.discardTitle
-        alert.informativeText = exported ? strings.discardSavedMessage : strings.discardMessage
+        alert.informativeText = savedToFile ? strings.discardSavedMessage : strings.discardMessage
         alert.alertStyle = .warning
         alert.addButton(withTitle: strings.discardButton)
         alert.addButton(withTitle: strings.cancelButton)

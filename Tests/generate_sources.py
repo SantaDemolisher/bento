@@ -911,7 +911,8 @@ def main():
     write("RecorderRemoval.swift", "import Foundation\n"
           + "extension RecorderRemovalTests {\nfinal class Editor: Fixture {\n"
           + "".join(declaration(recorder_editor, prefix)
-                    for prefix in ["    func requestClose()", "    func windowShouldClose(", "    func windowDidEndSheet("])
+                    for prefix in ["    func requestClose()", "    func windowShouldClose(", "    func windowDidEndSheet(",
+                                   "    func discard()"])
           + "}\n}\n")
     write("CommandBarTermination.swift", "import AppKit\nimport Foundation\n"
           + "extension CommandBarTerminationContract {\nfinal class Host: Fixture {\n"
@@ -3290,7 +3291,7 @@ def main():
           + "var request: (RecorderExporter.Output, URL)?\nvar completion: ((RecorderExporter.Failure?) -> Void)?\n"
           + "func export(_ output: RecorderExporter.Output, to destination: URL, rememberDestination: Bool, completion: @escaping (RecorderExporter.Failure?) -> Void) { request = (output, destination); self.completion = completion }\n"
           + "}\nfinal class RecorderExportActionFixture {\n"
-          + "let model = RecorderExportControlsFixture()\nvar exported = false\nvar confirmedClose = false\n"
+          + "let model = RecorderExportControlsFixture()\nvar exported = false\nvar savedToFile = false\nvar confirmedClose = false\n"
           + "final class Window { var closes = 0; func close() { closes += 1 } }\nvar window: Window? = Window()\n"
           + "let strings = FeatureStrings.recorder(.enUS)\nvar saved: (RecorderExporter.Output, URL)? { model.request }\nvar copied: (RecorderSupport.ExportFormat, Bool)?\n"
           + "enum NSSound { static func beep() {} }\nenum QuickToolHUD { static func show(icon: String, message: String) {} }\n"

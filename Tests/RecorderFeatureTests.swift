@@ -1616,6 +1616,7 @@ enum RecorderRemovalTests {
         var window: NSWindow? = NSWindow()
         let model = Model()
         var exported = false
+        var savedToFile = false
         var confirmedClose = false
         var confirm: (() -> Void)?
         var closesAfterSheet = false
@@ -1648,7 +1649,20 @@ enum RecorderRemovalTests {
         suite.expect(editing.confirmedClose && editing.window?.closeCount == 1,
                      "the confirmed discard closes the unsaved editor")
 
+        let copied = Editor()
+        copied.exported = true
+        copied.requestClose()
+        suite.expect(copied.confirm != nil && copied.window?.closeCount == 0,
+                     "feature removal asks before discarding a recording that was only copied")
+        copied.confirm?()
+        suite.expect(copied.window?.closeCount == 1, "the copied recording's editor closes once that's confirmed")
+        let closing = Editor()
+        closing.exported = true
+        suite.expect(closing.window.map(closing.windowShouldClose) == true && closing.confirm == nil,
+                     "closing the window yourself after copying still doesn't ask")
+
         let saved = Editor()
+        saved.savedToFile = true
         saved.exported = true
         saved.requestClose()
         suite.expect(saved.window?.closeCount == 1 && saved.confirm == nil,
@@ -1661,6 +1675,7 @@ enum RecorderRemovalTests {
         saving.requestClose()
         suite.expect(saving.window?.closeCount == 0 && saving.confirm == nil, "feature removal waits for an open sheet")
         saving.exported = true
+        saving.savedToFile = true
         saving.endSheet()
         saving.windowDidEndSheet(ended)
         settle()
