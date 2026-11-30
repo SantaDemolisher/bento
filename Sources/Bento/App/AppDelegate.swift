@@ -349,15 +349,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             Task { @MainActor in
                 await home.shutDown()
                 self.homeTerminationPending = false
-                sender.terminate(nil)
+                if !self.recorderTerminationPending { sender.terminate(nil) }
             }
             return true
         }
     }
 
+    private var recorderTerminationPending = false
+
+    private func deferTerminationForRecorder(_ sender: NSApplication) -> Bool {
+        if recorderTerminationPending { return true }
+        // Like Home, cancel this request while work continues on the normal
+        // run loop. The retry goes through the remaining termination checks.
+        guard let recorder = ScreenRecorderService.existing else { return false }
+        recorderTerminationPending = recorder.finishForTermination { [weak self] in
+            guard let self else { return }
+            self.recorderTerminationPending = false
+            if !self.homeTerminationPending { sender.terminate(nil) }
+        }
+        return recorderTerminationPending
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if inputSourceRestorationPending { return .terminateLater }
-        if deferTerminationForHome(sender) { return .terminateCancel }
+        let waitingForHome = deferTerminationForHome(sender)
+        if deferTerminationForRecorder(sender) { return .terminateCancel }
+        if waitingForHome { return .terminateCancel }
         guard CommandBarService.shared.hasBorrowedInputSource else { return .terminateNow }
         inputSourceRestorationPending = true
         // Terminate-later runs a modal loop, which may be nested inside a

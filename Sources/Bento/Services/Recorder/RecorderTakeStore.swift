@@ -151,6 +151,35 @@ final class RecorderTakeStore: @unchecked Sendable {
         }
     }
 
+    /// Keep the master outside age-based cleanup if quit beats finalization
+    /// or the configured destination is unavailable.
+    func preserveForTermination(_ take: Take) {
+        PrivateFileStore.write(Data(), to: terminationMarker(for: take))
+    }
+
+    func shouldSweep(_ take: Take) -> Bool {
+        !manager.fileExists(atPath: terminationMarker(for: take).path)
+    }
+
+    private func terminationMarker(for take: Take) -> URL {
+        take.folder.appendingPathComponent(".keep-on-quit")
+    }
+
+    /// Publish only a complete copy and never replace another saved video.
+    /// On failure, the protected master itself is still playable.
+    func saveForTermination(_ take: Take, to destination: URL) -> URL {
+        let staged = RecorderSupport.stagingURL(for: destination)
+        defer { try? manager.removeItem(at: staged) }
+        do {
+            try manager.copyItem(at: take.videoURL, to: staged)
+            try manager.moveItem(at: staged, to: destination)
+            delete(take)
+            return destination
+        } catch {
+            return take.videoURL
+        }
+    }
+
     func takes() -> [Take] {
         guard let root,
               let names = try? manager.contentsOfDirectory(atPath: root.path)
@@ -175,7 +204,7 @@ final class RecorderTakeStore: @unchecked Sendable {
     /// the caller and left alone whatever their age, so an editor left open
     /// overnight never has its master taken out from under it.
     func sweep(keeping owned: Set<UUID> = [], now: Date = Date()) {
-        let all = takes().filter { !owned.contains($0.id) }
+        let all = takes().filter { !owned.contains($0.id) && shouldSweep($0) }
         guard !all.isEmpty else { return }
         var byID: [UUID: Take] = [:]
         let described: [(id: UUID, finishedAt: Date?, createdAt: Date?)] = all.map { take in

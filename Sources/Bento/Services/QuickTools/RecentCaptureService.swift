@@ -260,12 +260,22 @@ final class RecentCaptureService: ObservableObject {
         }
     }
 
-    func recordRecording(at url: URL) {
+    func recordRecording(at url: URL, withoutThumbnail: Bool = false) {
         guard RecentCaptureStore.isRegularFile(url) else { return }
         let id = UUID()
         let thumbnailName = "\(id.uuidString)-thumbnail.png"
         let createdAt = Date()
         let generation = currentClearGeneration()
+
+        if withoutThumbnail {
+            // Termination may follow as soon as this call returns.
+            queue.sync {
+                insertRecording(at: url, id: id, createdAt: createdAt,
+                                thumbnailName: thumbnailName, thumbnail: nil,
+                                generation: generation)
+            }
+            return
+        }
 
         Task { @MainActor [weak self] in
             let thumbnail = await Self.recordingThumbnail(at: url)
@@ -282,36 +292,47 @@ final class RecentCaptureService: ObservableObject {
                                 thumbnail: CGImage?,
                                 generation: Int) {
         queue.async { [weak self] in
-            guard let self, self.currentClearGeneration() == generation,
-                  let root = self.root, RecentCaptureStore.isRegularFile(url) else { return }
-            guard self.store.loadIfNeeded() else { return }
-            var storedThumbnail: String?
-            if let thumbnail,
-               let data = ScreenshotRenderer.pngData(from: thumbnail, scale: 1),
-               (try? RecentCaptureStore.write(data, to: root.appendingPathComponent(thumbnailName))) != nil {
-                storedThumbnail = thumbnailName
-            }
-            guard self.currentClearGeneration() == generation else {
-                if let storedThumbnail {
-                    try? self.manager.removeItem(
-                        at: root.appendingPathComponent(storedThumbnail))
-                }
-                return
-            }
-            let entry = RecentCaptureEntry(
-                id: id,
-                kind: .recording,
-                createdAt: createdAt,
-                screenshotName: nil,
-                recordingPath: url.standardizedFileURL.path,
-                thumbnailName: storedThumbnail,
-                scale: nil,
-                anchorX: nil,
-                anchorY: nil,
-                anchorWidth: nil,
-                anchorHeight: nil)
-            self.prepend(entry)
+            self?.insertRecording(at: url, id: id, createdAt: createdAt,
+                                  thumbnailName: thumbnailName, thumbnail: thumbnail,
+                                  generation: generation)
         }
+    }
+
+    private func insertRecording(at url: URL,
+                                 id: UUID,
+                                 createdAt: Date,
+                                 thumbnailName: String,
+                                 thumbnail: CGImage?,
+                                 generation: Int) {
+        guard currentClearGeneration() == generation,
+              let root, RecentCaptureStore.isRegularFile(url) else { return }
+        guard store.loadIfNeeded() else { return }
+        var storedThumbnail: String?
+        if let thumbnail,
+           let data = ScreenshotRenderer.pngData(from: thumbnail, scale: 1),
+           (try? RecentCaptureStore.write(data, to: root.appendingPathComponent(thumbnailName))) != nil {
+            storedThumbnail = thumbnailName
+        }
+        guard currentClearGeneration() == generation else {
+            if let storedThumbnail {
+                try? manager.removeItem(
+                    at: root.appendingPathComponent(storedThumbnail))
+            }
+            return
+        }
+        let entry = RecentCaptureEntry(
+            id: id,
+            kind: .recording,
+            createdAt: createdAt,
+            screenshotName: nil,
+            recordingPath: url.standardizedFileURL.path,
+            thumbnailName: storedThumbnail,
+            scale: nil,
+            anchorX: nil,
+            anchorY: nil,
+            anchorWidth: nil,
+            anchorHeight: nil)
+        prepend(entry)
     }
 
     func remove(_ entry: RecentCaptureEntry) {

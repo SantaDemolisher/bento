@@ -3358,6 +3358,7 @@ enum CommandBarTerminationContract {
         typealias NSApplication = Application
         typealias CommandBarService = Bar
         var inputSourceRestorationPending = false
+        func deferTerminationForRecorder(_ sender: Application) -> Bool { false }
         func deferTerminationForHome(_ sender: Application) -> Bool { false }
     }
     static func run(_ suite: TestSuite) {
