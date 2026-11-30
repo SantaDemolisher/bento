@@ -237,7 +237,25 @@ enum LinearScrollTapTests {
         let sideways = deliver(wheel(line: 4, fixed: 4, point: 40, flags: .maskAlternate))
         suite.expect(sideways.map(verticalLine) == 0
                         && sideways?.getIntegerValueField(.scrollWheelEventDeltaAxis2) == 3,
-                     "a modifier-held notch is capped before it is turned sideways")
+                     "a modifier-held notch is turned sideways and capped to three lines")
+
+        let diagonalInput = wheel(line: 4, fixed: 4, point: 40, flags: .maskAlternate)
+        diagonalInput.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: 0.25)
+        let diagonal = deliver(diagonalInput)
+        suite.expect(diagonal.map(verticalLine) == 3
+                        && diagonal?.getIntegerValueField(.scrollWheelEventDeltaAxis2) == 0
+                        && diagonal?.flags.contains(.maskAlternate) == true,
+                     "a diagonal notch keeps its direction and modifier even if the cap rounds its minor axis to zero")
+
+        let axisCarry = Inverter()
+        let sidewaysFraction = deliver(wheel(line: 0, fixed: 0.25, point: 0, flags: .maskAlternate),
+                                       through: axisCarry)
+        let uprightFraction = deliver(wheel(line: 0, fixed: 0.25, point: 0), through: axisCarry)
+        let secondSidewaysFraction = deliver(wheel(line: 0, fixed: 0.25, point: 0, flags: .maskAlternate),
+                                             through: axisCarry)
+        suite.expect(sidewaysFraction == nil && uprightFraction == nil
+                        && secondSidewaysFraction?.getIntegerValueField(.scrollWheelEventDeltaAxis2) == 1,
+                     "fractional notches accumulate on the axis selected when each tick arrived")
 
         configure()
         let nativeZoom = deliver(wheel(line: 4, fixed: 4, point: 40, flags: .maskControl))
