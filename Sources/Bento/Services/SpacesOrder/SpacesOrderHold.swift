@@ -93,8 +93,7 @@ enum SpacesOrderSupport {
 
         private static let tokens: [SpacesRearrangeSetting: String] = [.absent: "absent", .on: "on", .off: "off"]
 
-        /// `<pid> <fixed|rearranging> <absent|on|off>…`, also read by
-        /// Tools/uninstall.sh.
+        /// `<pid> <fixed|rearranging> <absent|on|off>…`
         var encoded: String {
             ([String(dockPID), dockRuns.rawValue] + wrote.compactMap { Self.tokens[$0] }).joined(separator: " ")
         }

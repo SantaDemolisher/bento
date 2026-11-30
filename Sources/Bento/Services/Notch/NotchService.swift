@@ -1967,6 +1967,7 @@ final class NotchService: ObservableObject {
 
     func openAppPanel(toggle: Bool = false) {
         if toggle, expanded, showingAppPanel, !showingSections, !showingCommandBar { collapse(); return }
+        BentoSurfacePresenter.closeActiveDropdown()
         MenuPanelFocus.shared.showNormalPanel()
         open(.controls, appPanel: true)
         // The toggling route is the menu bar's. Opened from there, the panel

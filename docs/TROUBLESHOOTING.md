@@ -143,17 +143,11 @@ To wipe Bento's granted permissions and let macOS ask again from scratch, pick o
 
 ## Clean uninstall
 
-The bundled script takes out what Bento added: the app itself, its preferences, data and saved state, the login item, the fan helper, its privacy grants, and the optional closed lid `sudoers` rule. Settings files in `~/.config` stay.
+In Bento, open Settings, choose Advanced, then click **Uninstall Bento completely**. It turns normal sleep back on, restores your Space settings, and removes the closed-lid `sudoers` rule and fan helper. Then it clears Bento's permissions, login item, settings and data, and moves the app to the Trash. If it can't undo a system change, it stops and keeps Bento installed so you can try again. Settings files in `~/.config` stay.
 
-```sh
-./Tools/uninstall.sh
-```
+Bento 3.5.0 and Vorssaint both named their closed-lid rule `vorssaint-clamshell`. Bento leaves that file alone if Vorssaint is installed. If you no longer use Vorssaint, you can remove it with `sudo rm /etc/sudoers.d/vorssaint-clamshell`.
 
-Run it from a clone of the repository, or download the single script from the repo. It only removes `Bento.app` from Applications, and only if that app is Bento, has quit and has removed its fan helper. It doesn't change Developer builds or Vorssaint. Bento 3.5.0 and Vorssaint both named their `sudoers` rule `vorssaint-clamshell`. If there's any sign of Vorssaint on your Mac, the script keeps that file and tells you how to remove it. Would you rather do it by hand? Quit Bento, drag it from Applications to the Trash, then clear its permissions.
-
-```sh
-tccutil reset All com.sachinmitra.bento
-```
+If you already moved Bento to the Trash, put it back in Applications and open it, then use the steps above. If you can't, reinstall Bento first. Clearing permissions alone doesn't remove the helper or restore your system settings.
 
 ## Reporting a useful bug
 

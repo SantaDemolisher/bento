@@ -1967,13 +1967,10 @@ enum RepositoryFeatureTests {
                    "\(script) asks codesign to sign a throwaway copy of /bin/echo with the stable identity")
         }
 
-        // MARK: Uninstallation paths stay aligned across SelfUninstall and Tools/uninstall.sh
+        // MARK: Uninstalling from Settings
         let selfUninstallSource = repository.source(
             at: "Sources/Bento/Services/SelfUninstall.swift")
-        let uninstallScriptSource = (try? String(contentsOfFile: "Tools/uninstall.sh",
-                                                encoding: .utf8)) ?? ""
-        suite.expect(!selfUninstallSource.isEmpty && !uninstallScriptSource.isEmpty,
-               "uninstall sources read back for uninstallation alignment check")
+        suite.expect(!selfUninstallSource.isEmpty, "the uninstaller's source reads back")
         suite.expect(selfUninstallSource.contains("CleaningModeManager.shared.deactivateForSystemTeardown()"),
                "permission reset removes the cleaning input tap synchronously")
         let queryHabitSupportSource = repository.source(
@@ -1985,25 +1982,12 @@ enum RepositoryFeatureTests {
                 && !queryHabitSupportSource.contains("SecItem")
                 && !queryHabitSupportSource.contains("import Security")
                 && !selfUninstallSource.contains("removeInstallationKey")
-                && !uninstallScriptSource.contains("delete-generic-password")
                 && queryHabitServiceSource.contains("DefaultsKey.commandBarQueryHabits"),
                "query learning persists locally without Keychain access")
         let requiredSubpaths = ["Library/Application Support", "Library/Caches", "Library/HTTPStorages"]
         for subpath in requiredSubpaths {
-            suite.expect(selfUninstallSource.contains(subpath) && uninstallScriptSource.contains(subpath),
-                   "both in-app and script uninstall sweep \(subpath)")
+            suite.expect(selfUninstallSource.contains(subpath), "uninstalling removes Bento's data in \(subpath)")
         }
-        suite.expect(uninstallScriptSource.contains("Library/Preferences/ByHost"),
-               "script uninstall sweeps ByHost preferences")
-        // The script may remove the same closed-lid rules as the app, and only
-        // those. UninstallScriptTests.sh runs its check for Vorssaint.
-        let scriptRuleFiles = uninstallScriptSource
-            .components(separatedBy: CharacterSet(charactersIn: " \n\t\"(),"))
-            .filter { $0.hasPrefix("/etc/sudoers.d/") }
-        suite.expect(scriptRuleFiles == SudoersSupport.removableRulePaths(vorssaintInstalled: false)
-                && uninstallScriptSource.contains("\nRULE=\"\(SudoersSupport.removableRulePaths(vorssaintInstalled: true)[0])\"\n")
-                && uninstallScriptSource.contains("\nRULES=(\"$RULE\")\n"),
-               "script uninstall looks for the same closed-lid rule files as the app: \(scriptRuleFiles.sorted())")
         // Restoring sleep used to be fired and forgotten at both exits. A
         // failure there leaves `pmset disablesleep 1` set system-wide, and
         // removal deletes the flag that launch-time recovery reads before it
@@ -2025,19 +2009,7 @@ enum RepositoryFeatureTests {
                 && selfUninstallSource.contains("verification.status == 0"),
                "in-app uninstall aborts unless fans and normal sleep are restored before removal")
         suite.expect(uninstallerSource.contains("SpacesOrderHold.restoreForRemoval()"),
-               "script uninstall puts back the Space rearranging setting before the preferences are deleted")
-        suite.expect(uninstallScriptSource.contains("SleepDisabled"),
-               "script uninstall reads the sleep setting back for itself")
-        suite.expect(uninstallScriptSource.contains("spaces_read_domain \"$BUNDLE\"")
-                && uninstallScriptSource.contains("spaces_recovery_value \"$spaces_snapshot\" \(DefaultsKey.spacesOrderRestore)")
-                && uninstallScriptSource.contains("spaces_recovery_value \"$spaces_snapshot\" \(DefaultsKey.spacesOrderRestartPending)")
-                && uninstallScriptSource.contains("spaces_read_domain com.apple.dock")
-                && uninstallScriptSource.contains("spaces_stuck == 0")
-                && uninstallScriptSource.contains("spaces_unloaded == 0")
-                && uninstallScriptSource.contains("spaces_unknown == 0")
-                && !uninstallScriptSource.contains("defaults write com.apple.dock")
-                && !uninstallScriptSource.contains("killall"),
-               "script uninstall reads Space rearranging back for itself and never changes it")
+               "`--uninstall` puts back the Space rearranging setting")
         let brightnessSource = repository.source(
             at: "Sources/Bento/Services/Display/BrightnessService.swift")
         let brightnessTapMethod = brightnessSource

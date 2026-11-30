@@ -31,6 +31,7 @@ enum NotchNativePlayback {
     private static var selected: Target?
     private static var identity: Identity?
     private static var context: NotchPlaybackContext?
+    private static var latestRead: UUID?
     private static var sources: [NotchPlaybackSource] = []
     private static var selection: NotchPlaybackSource.Selection?
     /// System uptime at which the chosen source, still without a track, is
@@ -273,13 +274,23 @@ enum NotchNativePlayback {
         return context
     }
 
+    /// Identifies one metadata read, so a late callback can tell it's outdated.
+    static func beginRead() -> UUID {
+        lock.lock()
+        defer { lock.unlock() }
+        let read = UUID()
+        latestRead = read
+        return read
+    }
+
     /// A supported-command callback may finish after the metadata snapshot.
     /// Update only the same selected path and recording, without polling again.
-    static func updatePlayPauseCommand(for target: Target, info: [String: Any]) {
+    /// A newer read may have published play or pause already, so it wins.
+    static func updatePlayPauseCommand(for target: Target, info: [String: Any], read: UUID) {
         guard let next = Identity(info) else { return }
         lock.lock()
         defer { lock.unlock() }
-        guard var current = selected, current.path === target.path,
+        guard read == latestRead, var current = selected, current.path === target.path,
               current.pid == target.pid, current.bundleIdentifier == target.bundleIdentifier,
               identity == next else { return }
         current.playPauseCommand = playPauseCommand(for: info)

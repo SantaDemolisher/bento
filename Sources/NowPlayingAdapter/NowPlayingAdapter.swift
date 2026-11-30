@@ -105,6 +105,7 @@ public func bentoNowPlayingGet() {
         emit(["error": "MRMediaRemoteGetNowPlayingInfo unavailable"])
         return
     }
+    let read = NotchNativePlayback.beginRead()
     let selected = watching ? NotchNativePlayback.select() : nil
     // No player may report a change while the chosen source waits for its
     // next track. Read again when that wait ends, so the release shows.
@@ -223,7 +224,7 @@ public func bentoNowPlayingGet() {
                 lock.lock()
                 let latest = reply
                 lock.unlock()
-                NotchNativePlayback.updatePlayPauseCommand(for: selected, info: latest)
+                NotchNativePlayback.updatePlayPauseCommand(for: selected, info: latest, read: read)
             }
         }
     }
@@ -257,7 +258,7 @@ public func bentoNowPlayingGet() {
         lock.lock()
         let latest = reply
         lock.unlock()
-        NotchNativePlayback.updatePlayPauseCommand(for: selected, info: latest)
+        NotchNativePlayback.updatePlayPauseCommand(for: selected, info: latest, read: read)
     }
     if watching { snapshot.merge(NotchNativePlayback.sourceReply) { _, new in new } }
     emit(snapshot)

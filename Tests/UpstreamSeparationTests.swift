@@ -28,7 +28,6 @@ enum UpstreamSeparationTests {
         }
         let core = "Sources/Bento/Core/", services = "Sources/Bento/Services/"
         let sudoers = services + "SudoersSupport.swift", shell = services + "ShellSupport.swift"
-        let uninstall = "Tools/uninstall.sh"
         // Visible credit, and the Settings search word that finds it.
         return uses(core + "AppInfo.swift", "Bento · based on Vorssaint (GPL-3.0-or-later)")
             + uses("Sources/Bento/UI/Settings/SettingsView.swift", "Based on Vorssaint, GPL-3.0-or-later")
@@ -65,12 +64,6 @@ enum UpstreamSeparationTests {
             + uses(shell, "Vorssaint's rule has the name", "private static var vorssaintIsInstalled: Bool",
                    "SudoersSupport.vorssaintIsInstalled(")
             + [AllowedUse(file: shell, text: "vorssaintInstalled: vorssaintIsInstalled", count: 3)]
-            + uses(uninstall, "So does Vorssaint, the separate app Bento", "and Vorssaint uses the same one",
-                   #"EARLIER_RULE="/etc/sudoers.d/vorssaint-clamshell""#,
-                   #"in Vorssaint "Vorssaint (Developer)" "Vorssaint Utils" Vorss;"#,
-                   "in com.vorssaint.utils com.vorssaint.utils.dev;",
-                   "because Vorssaint may be using it.", "If you no longer use Vorssaint, remove it")
-            + [AllowedUse(file: uninstall, text: "vorssaint_may_be_installed", count: 2)]
     }()
 
     private static func address(in text: String) -> String? {
