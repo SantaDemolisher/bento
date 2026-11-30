@@ -186,10 +186,6 @@ final class AppVolumeMixer: ObservableObject {
     /// Waking can invalidate a live tap without an audio notification, so it
     /// requests a fresh snapshot and restarts the render observations.
     private var wakeObserver: NSObjectProtocol?
-    private var lastAutomaticLoweredOutputUID: String?
-    /// The output volume as it was before the headphone disconnect protection
-    /// lowered it, so the speakers can be handed back the way they were found.
-    private var loweredOutput: LoweredOutput?
     private var refreshPending = false
     private var lastListenerRefreshAt: CFAbsoluteTime = 0
     /// Decides which HAL pass gets to publish: one reader at a time, and a
@@ -253,6 +249,9 @@ final class AppVolumeMixer: ObservableObject {
     /// once a hardware write or conversion has fallen back for this lifetime.
     private var nativeOutputKeyLifetime: UUID?
     private let halQueue = DispatchQueue(label: "com.sachinmitra.bento.mixer.hal", qos: .userInitiated)
+    // Both the automatic write and its restore record belong to halQueue.
+    private var loweredOutputState = LoweredOutputState()
+    private let outputRestoration = DispatchGroup()
 
     private init() {}
 
@@ -331,6 +330,7 @@ final class AppVolumeMixer: ObservableObject {
     /// hands back the one system setting the mixer changes on its own.
     func stopAll() {
         stopped = true
+        restoreLoweredOutputVolume()
         equalizerRelease?.cancel()
         equalizerRelease = nil
         builds.invalidateAll()
@@ -341,7 +341,6 @@ final class AppVolumeMixer: ObservableObject {
         objectsLostAt.removeAll()
         engineRenderProgress.removeAll()
         engineRecovery.clearAll()
-        restoreLoweredOutputVolume()
     }
 
     /// Full teardown for the hub: taps, per-process listeners and the global
@@ -1719,7 +1718,6 @@ final class AppVolumeMixer: ObservableObject {
         let includeApps: Bool
         let previousDefaultUID: String?
         let previousOutputDevices: [MixerOutputDevice]
-        let lowered: LoweredOutputState
         let lowerOnHeadphonesDisconnect: Bool
         let lowerToPercent: Int
         let savedVolumes: [String: Double]
@@ -1753,7 +1751,6 @@ final class AppVolumeMixer: ObservableObject {
         let apps: [MixerApp]?
         let backgroundEqualizerApps: [MixerApp]
         let processObjects: [AudioObjectID]
-        let lowered: LoweredOutputState
     }
 
     /// Kicks off one refresh. Reading the audio HAL happens on `halQueue`;
@@ -1761,7 +1758,7 @@ final class AppVolumeMixer: ObservableObject {
     /// back on the main thread, where it lives.
     func refreshApps() {
         // A throttled refresh can land after stop(); watching is over.
-        guard listenerInstalled else { return }
+        guard listenerInstalled, !stopped else { return }
         // A pass already reading the HAL holds the slot: running a second one
         // now would read against state the first has not published yet. The
         // request is remembered and runs as soon as that one lands.
@@ -1772,8 +1769,6 @@ final class AppVolumeMixer: ObservableObject {
             includeApps: processMonitoringEnabled,
             previousDefaultUID: currentOutputDeviceUID,
             previousOutputDevices: outputDevices,
-            lowered: LoweredOutputState(lastAutomaticLoweredOutputUID: lastAutomaticLoweredOutputUID,
-                                        loweredOutput: loweredOutput),
             lowerOnHeadphonesDisconnect: AppFeature.mixer.isAvailable
                 && UserDefaults.standard.bool(forKey: DefaultsKey.mixerLowerVolumeOnHeadphonesDisconnect),
             lowerToPercent: Defaults.sanitizedMixerHeadphonesDisconnectVolumePercent(
@@ -1803,8 +1798,9 @@ final class AppVolumeMixer: ObservableObject {
             ownPid: ProcessInfo.processInfo.processIdentifier)
 
         halQueue.async { [weak self] in
-            let snapshot = Self.readSnapshot(request)
-            DispatchQueue.main.async {
+            guard let self else { return }
+            let snapshot = Self.readSnapshot(request, lowered: &self.loweredOutputState)
+            DispatchQueue.main.async { [weak self] in
                 self?.apply(snapshot, generation: generation)
             }
         }
@@ -1813,23 +1809,10 @@ final class AppVolumeMixer: ObservableObject {
     /// Main thread. Turns one HAL snapshot into published state, engines and
     /// listener records, in the same order the synchronous version used.
     private func apply(_ snapshot: RefreshSnapshot, generation: Int) {
-        // The mixer no longer wants this pass (it stopped, or changed the
-        // output itself, while the pass was reading). The one thing still
-        // worth keeping is a volume the pass lowered on the HAL, so the
-        // speakers can be handed back later.
-        guard refresh.finish(generation) else {
-            if snapshot.lowered.loweredOutput != nil {
-                lastAutomaticLoweredOutputUID = snapshot.lowered.lastAutomaticLoweredOutputUID
-                loweredOutput = snapshot.lowered.loweredOutput
-            }
-            return
-        }
+        guard refresh.finish(generation) else { return }
         let refreshAgain = refresh.takeRepeatRequest()
-        guard listenerInstalled else { return }
+        guard listenerInstalled, !stopped else { return }
         defer { if refreshAgain { refreshApps() } }
-
-        lastAutomaticLoweredOutputUID = snapshot.lowered.lastAutomaticLoweredOutputUID
-        loweredOutput = snapshot.lowered.loweredOutput
 
         if (snapshot.defaultUID != currentOutputDeviceUID
             || snapshot.systemSoundUID != currentSystemSoundOutputDeviceUID),
@@ -1912,8 +1895,9 @@ final class AppVolumeMixer: ObservableObject {
     }
 
     /// Runs on `halQueue`. Every CoreAudio read of a refresh happens here and
-    /// nothing outside the returned snapshot is touched.
-    private static func readSnapshot(_ request: RefreshRequest) -> RefreshSnapshot {
+    /// the disconnect restore record stays here even if the snapshot is discarded.
+    private static func readSnapshot(_ request: RefreshRequest,
+                                     lowered: inout LoweredOutputState) -> RefreshSnapshot {
         let defaultUID = defaultOutputDeviceUID(selector: kAudioHardwarePropertyDefaultOutputDevice)
         let systemSoundUID = defaultOutputDeviceUID(
             selector: kAudioHardwarePropertyDefaultSystemOutputDevice)
@@ -1922,8 +1906,8 @@ final class AppVolumeMixer: ObservableObject {
         let availableUIDs = MixerRoutingSupport.routableOutputUIDs(
             nextOutputDevices.map(\.uid),
             airPlayConnected: AirPlayRouteManager.isSpeakerConnected)
-        let lowered = loweringOutputVolumeIfHeadphonesDisconnected(
-            state: request.lowered,
+        lowered = loweringOutputVolumeIfHeadphonesDisconnected(
+            state: lowered,
             previousDefaultUID: request.previousDefaultUID,
             previousOutputDevices: request.previousOutputDevices,
             nextDefaultUID: defaultUID,
@@ -1948,8 +1932,7 @@ final class AppVolumeMixer: ObservableObject {
                                    volumeStepsNeedNativeKeys: nativeVolumeSteps,
                                    apps: nil,
                                    backgroundEqualizerApps: [],
-                                   processObjects: [],
-                                   lowered: lowered)
+                                   processObjects: [])
         }
 
         let saved = request.savedVolumes
@@ -2037,8 +2020,7 @@ final class AppVolumeMixer: ObservableObject {
                                volumeStepsNeedNativeKeys: nativeVolumeSteps,
                                apps: next,
                                backgroundEqualizerApps: backgroundEqualizerApps,
-                               processObjects: processObjects,
-                               lowered: lowered)
+                               processObjects: processObjects)
     }
 
     private static func backgroundEqualizerRow(for object: AudioObjectID, request: RefreshRequest) -> MixerApp? {
@@ -2208,8 +2190,7 @@ final class AppVolumeMixer: ObservableObject {
     }
 
     /// What the headphone disconnect protection has done to the system volume,
-    /// so it can be undone. Main-thread state; a refresh pass gets a copy and
-    /// hands the new value back.
+    /// so it can be undone on the HAL queue.
     private struct LoweredOutput {
         let uid: String
         let previousVolume: Float32
@@ -2241,8 +2222,9 @@ final class AppVolumeMixer: ObservableObject {
             state.lastAutomaticLoweredOutputUID = nil
             // Headphones are back: the speakers get the volume they had before
             // the disconnect lowered them.
-            state.loweredOutput = restoringLoweredOutputVolume(state.loweredOutput,
-                                                               in: nextOutputDevices)
+            state.loweredOutput = restoringLoweredOutputVolume(state.loweredOutput) { uid in
+                nextOutputDevices.first(where: { $0.uid == uid })?.audioObjectID
+            }
             return state
         }
 
@@ -2282,21 +2264,21 @@ final class AppVolumeMixer: ObservableObject {
     /// means it was changed since, and that choice wins. Returns what is left
     /// to restore later.
     private static func restoringLoweredOutputVolume(_ lowered: LoweredOutput?,
-                                                     in devices: [MixerOutputDevice]) -> LoweredOutput? {
+                                                     deviceID: (String) -> AudioObjectID?) -> LoweredOutput? {
         guard let lowered else { return nil }
-        guard let device = devices.first(where: { $0.uid == lowered.uid }) else {
+        guard let device = deviceID(lowered.uid) else {
             // The device is not around to restore right now; it may come back.
             return lowered
         }
-        guard let current = outputVolume(for: device.audioObjectID) else { return lowered }
+        guard let current = outputVolume(for: device) else { return lowered }
         guard MixerRoutingSupport.shouldRestoreOutputVolume(appliedVolume: Double(lowered.appliedVolume),
                                                             currentVolume: Double(current)) else { return nil }
-        if current != lowered.previousVolume, !setOutputVolume(lowered.previousVolume, for: device.audioObjectID) {
+        if current != lowered.previousVolume, !setOutputVolume(lowered.previousVolume, for: device) {
             return lowered
         }
         if lowered.mutedByLowering {
-            let muted = outputMuted(for: device.audioObjectID)
-            if muted == nil || (muted == true && !setOutputMuted(false, for: device.audioObjectID)) {
+            let muted = outputMuted(for: device)
+            if muted == nil || (muted == true && !setOutputMuted(false, for: device)) {
                 // The volume has been restored. Retry just the mute as long
                 // as nobody changes that restored level in the meantime.
                 return LoweredOutput(uid: lowered.uid, previousVolume: lowered.previousVolume,
@@ -2306,11 +2288,19 @@ final class AppVolumeMixer: ObservableObject {
         return nil
     }
 
-    /// Teardown path only, and deliberately synchronous: `stopAll()` runs while
-    /// the app is quitting, so anything the mixer still owes the system has to
-    /// be handed back before the process goes away.
+    /// Runs behind every already-requested refresh, including one whose
+    /// snapshot never makes it back to the main thread.
     private func restoreLoweredOutputVolume() {
-        loweredOutput = Self.restoringLoweredOutputVolume(loweredOutput, in: outputDevices)
+        halQueue.async(group: outputRestoration) {
+            self.loweredOutputState.loweredOutput = Self.restoringLoweredOutputVolume(
+                self.loweredOutputState.loweredOutput, deviceID: Self.deviceID(forUID:))
+        }
+    }
+
+    /// Normal stops never wait on the HAL. Give restoration the rest of quit
+    /// teardown plus a short grace period if the daemon is still busy.
+    func finishOutputRestorationBeforeTermination() {
+        _ = outputRestoration.wait(timeout: .now() + .milliseconds(250))
     }
 
     /// Brings the running engines in line with the current app list: drops

@@ -7,13 +7,13 @@ import Foundation
 /// The real headphone disconnect lowering and its restore run against an
 /// in-memory pair of outputs. No device volume or mute switch is touched.
 enum MixerHeadphonesDisconnectContract {
-    struct MixerOutputDevice {
+    struct MixerOutputDevice: Sendable {
         let uid: String
         let isHeadphones: Bool
         let audioObjectID: AudioObjectID
     }
 
-    enum Mixer {
+    final class Mixer {
         typealias MixerOutputDevice = MixerHeadphonesDisconnectContract.MixerOutputDevice
         /// Volume per device; a device missing here cannot be lowered.
         static var volumes: [AudioObjectID: Float32] = [:]
@@ -22,6 +22,13 @@ enum MixerHeadphonesDisconnectContract {
         static var muteSettable = true
         static var muteWrites: [Bool] = []
 
+        let halQueue = DispatchQueue(label: "test.disconnect.hal")
+        let outputRestoration = DispatchGroup()
+        var loweredOutputState = LoweredOutputState()
+
+        static func deviceID(forUID uid: String) -> AudioObjectID? {
+            uid == "speakers" ? 2 : nil
+        }
         static func outputVolume(for device: AudioObjectID) -> Float32? { volumes[device] }
         static func setOutputVolume(_ volume: Float32, for device: AudioObjectID) -> Bool {
             guard volumes[device] != nil else { return false }
@@ -48,7 +55,7 @@ enum MixerHeadphonesDisconnectContract {
             Mixer.muteSettable = true
             Mixer.muteWrites = []
         }
-        func disconnect(percent: Int) -> Mixer.LoweredOutputState {
+        @Sendable func disconnect(percent: Int) -> Mixer.LoweredOutputState {
             Mixer.loweringOutputVolumeIfHeadphonesDisconnected(
                 state: Mixer.LoweredOutputState(),
                 previousDefaultUID: "headphones", previousOutputDevices: [headphones, speakers],
@@ -127,6 +134,32 @@ enum MixerHeadphonesDisconnectContract {
         state = reconnect(state)
         suite.expect(Mixer.mutes[2] == false && state.loweredOutput == nil,
                      "the next HAL refresh completes the remaining mute restore")
+
+        for changedByUser in [false, true] {
+            reset()
+            let mixer = Mixer()
+            let refreshStarted = DispatchSemaphore(value: 0)
+            let allowLowering = DispatchSemaphore(value: 0)
+            mixer.halQueue.async {
+                refreshStarted.signal()
+                guard allowLowering.wait(timeout: .now() + 2) == .success else { return }
+                mixer.loweredOutputState = disconnect(percent: 0)
+                if changedByUser { Mixer.volumes[2] = 0.3 }
+            }
+            suite.expect(refreshStarted.wait(timeout: .now() + 2) == .success,
+                         "the fake HAL refresh is in flight")
+            mixer.restoreLoweredOutputVolume()
+            allowLowering.signal()
+            mixer.finishOutputRestorationBeforeTermination()
+            // Join the fake HAL work before reading any fake device state.
+            mixer.halQueue.sync {
+                let expected: Float32 = changedByUser ? 0.3 : 0.6
+                suite.expect(Mixer.volumes[2] == expected && Mixer.mutes[2] == changedByUser
+                             && mixer.loweredOutputState.loweredOutput == nil,
+                             changedByUser ? "a late stop restore preserves an intervening volume change"
+                                           : "a late stop restore reverses both automatic writes without main publication")
+            }
+        }
 
         reset(speakerVolume: 0)
         state = disconnect(percent: 0)

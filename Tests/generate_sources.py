@@ -1464,7 +1464,9 @@ def main():
           + "".join(declaration(mixer, prefix).replace("private ", "", 1) for prefix in [
               "    private struct LoweredOutput {", "    private struct LoweredOutputState {",
               "    private static func loweringOutputVolumeIfHeadphonesDisconnected(",
-              "    private static func restoringLoweredOutputVolume("])
+              "    private static func restoringLoweredOutputVolume(",
+              "    private func restoreLoweredOutputVolume(",
+              "    func finishOutputRestorationBeforeTermination("])
           + "}\n")
     write("NotchVolumeRouting.swift", "import Foundation\nimport CoreGraphics\n"
           + "extension NotchVolumeRoutingTests {\nfinal class Service: State {\n"
