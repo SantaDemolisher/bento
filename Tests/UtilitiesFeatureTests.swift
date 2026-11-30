@@ -34,6 +34,37 @@ enum UtilitiesFeatureTests {
         suite.expect(parsedPorts.filter { $0.pid == 123 }.count == 3,
                "port parser keeps multiple ports and address families for one process")
 
+        let wildcardListeners = PortManagerSupport.parseLsof("""
+            p321
+            cDev Server
+            f5
+            tIPv4
+            PTCP
+            n*:3000
+            f6
+            tIPv6
+            PTCP
+            n*:3000
+            f7
+            tIPv6
+            PTCP
+            n*:3000
+            f8
+            n*:4000
+            p654
+            f6
+            tIPv4
+            PTCP
+            n*:65536
+            n*:5000
+            """)
+        let wildcardURLs = Set(wildcardListeners.compactMap { PortManagerSupport.browserURL(for: $0)?.absoluteString })
+        suite.expect(wildcardListeners.map(\.port) == [3000, 3000, 5000]
+                     && wildcardURLs == ["http://127.0.0.1:3000", "http://[::1]:3000", "http://127.0.0.1:5000"],
+                     "the raw IPv4 and IPv6 wildcard fields produce separate loopback destinations")
+        suite.expect(wildcardListeners.last?.processName == "",
+                     "omitted file fields and commands do not inherit data from previous records")
+
         let invalidEndpointFixture = """
         p789
         cNo Port Process
