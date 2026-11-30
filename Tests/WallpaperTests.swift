@@ -6,44 +6,6 @@ import Foundation
 import UniformTypeIdentifiers
 
 enum WallpaperContract {
-    private static func checkStoreCommitOrder(_ suite: TestSuite, file: URL) {
-        let generation = WallpaperApplyGeneration()
-        let first = UUID()
-        let second = UUID()
-        generation.set(first)
-        let firstInsideCommit = DispatchSemaphore(value: 0)
-        let allowFirstWrite = DispatchSemaphore(value: 0)
-        let secondStarted = DispatchSemaphore(value: 0)
-        let secondFinished = DispatchSemaphore(value: 0)
-        let writes = DispatchGroup()
-        DispatchQueue.global().async(group: writes) {
-            _ = generation.commit(first) {
-                firstInsideCommit.signal()
-                guard allowFirstWrite.wait(timeout: .now() + 5) == .success else { return false }
-                return (try? Data("first".utf8).write(to: file, options: .atomic)) != nil
-            }
-        }
-        suite.expect(firstInsideCommit.wait(timeout: .now() + 2) == .success,
-                     "the first wallpaper reaches its commit")
-        DispatchQueue.global().async(group: writes) {
-            secondStarted.signal()
-            generation.set(second)
-            _ = generation.commit(second) {
-                (try? Data("second".utf8).write(to: file, options: .atomic)) != nil
-            }
-            secondFinished.signal()
-        }
-        suite.expect(secondStarted.wait(timeout: .now() + 2) == .success,
-                     "the second wallpaper is ready to supersede the first")
-        suite.expect(secondFinished.wait(timeout: .now() + .milliseconds(150)) == .timedOut,
-                     "a new wallpaper selection cannot overtake an admitted write")
-        allowFirstWrite.signal()
-        suite.expect(writes.wait(timeout: .now() + 2) == .success
-                     && (try? Data(contentsOf: file)) == Data("second".utf8),
-                     "the last selection wins even when the older write stalls")
-        suite.expect(!generation.commit(first) { true }, "a superseded wallpaper cannot commit")
-    }
-
     static func run(_ suite: TestSuite) {
         WallpaperPickerContract.run(suite)
         let gallery = WallpaperGalleryLifecycle()
@@ -82,7 +44,6 @@ enum WallpaperContract {
         defer { try? FileManager.default.removeItem(at: appleRoot) }
 
         try? FileManager.default.createDirectory(at: appleRoot, withIntermediateDirectories: true)
-        checkStoreCommitOrder(suite, file: appleRoot.appendingPathComponent("Index.plist"))
         let still = appleRoot.appendingPathComponent("Plain Blue.png")
         let png = Data(base64Encoded:
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="

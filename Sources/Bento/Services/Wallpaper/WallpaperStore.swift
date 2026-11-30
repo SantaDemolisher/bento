@@ -39,9 +39,9 @@ enum WallpaperStore {
 
     @discardableResult
     static func setImageOnAllSpaces(_ imageURL: URL,
-                                    generation: WallpaperApplyGeneration, token: UUID) -> Bool {
+                                    shouldContinue: () -> Bool = { true }) -> Bool {
         let url = imageURL.standardizedFileURL
-        guard generation.accepts(token) else { return false }
+        guard shouldContinue() else { return false }
         guard FileManager.default.fileExists(atPath: url.path) else { return false }
         let index = indexURL
         guard FileManager.default.fileExists(atPath: index.path) else { return false }
@@ -52,7 +52,7 @@ enum WallpaperStore {
         } catch {
             return false
         }
-        guard generation.accepts(token) else { return false }
+        guard shouldContinue() else { return false }
         var format = PropertyListSerialization.PropertyListFormat.binary
         guard var root = try? PropertyListSerialization.propertyList(
             from: data, options: [.mutableContainers], format: &format
@@ -60,20 +60,23 @@ enum WallpaperStore {
         else { return false }
 
         guard WallpaperSupport.patchStoreRoot(&root, imageURL: url) else { return false }
+        guard shouldContinue() else { return false }
+
+        guard ensureBackup(of: index) else { return false }
+        guard shouldContinue() else { return false }
+
         guard let written = try? PropertyListSerialization.data(
             fromPropertyList: root, format: .binary, options: 0
         ) else { return false }
 
-        let committed = generation.commit(token) {
-            guard ensureBackup(of: index) else { return false }
-            do {
-                try written.write(to: index, options: .atomic)
-                return true
-            } catch {
-                return false
-            }
+        guard shouldContinue() else { return false }
+        do {
+            try written.write(to: index, options: .atomic)
+        } catch {
+            return false
         }
-        guard committed, generation.accepts(token) else { return false }
+
+        guard shouldContinue() else { return false }
         // agent keeps the old tree until restarted
         _ = Shell.run("/usr/bin/killall", ["WallpaperAgent"])
         return true

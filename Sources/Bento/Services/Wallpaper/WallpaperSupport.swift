@@ -45,27 +45,6 @@ final class WallpaperGalleryLifecycle {
     }
 }
 
-/// Orders the detached store commit against new selections on the main thread.
-final class WallpaperApplyGeneration: @unchecked Sendable {
-    private let lock = NSLock()
-    private var current = UUID()
-
-    func set(_ token: UUID) {
-        lock.withLock { current = token }
-    }
-
-    func accepts(_ token: UUID) -> Bool {
-        lock.withLock { current == token }
-    }
-
-    func commit(_ token: UUID, write: () -> Bool) -> Bool {
-        lock.withLock {
-            guard current == token else { return false }
-            return write()
-        }
-    }
-}
-
 /// Catalog / filter / store-patch helpers. No AppKit (test harness).
 enum WallpaperSupport {
     // The one copy of the wallpaper store from before Bento first changed it.

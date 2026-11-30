@@ -42,7 +42,9 @@ final class WallpaperService: ObservableObject {
     private var cachedApple: [WallpaperSupport.Entry]?
     private let galleryLifecycle = WallpaperGalleryLifecycle()
     private var applyToken = UUID()
-    private let applyGeneration = WallpaperApplyGeneration()
+    // lock-backed copy so detached apply-all can bail if a newer apply won
+    private let applyGenerationLock = NSLock()
+    private var applyGeneration = UUID()
 
     private init() {
         loadBookmarks()
@@ -92,7 +94,7 @@ final class WallpaperService: ObservableObject {
             galleryLifecycle.endAll()
             let cancelled = UUID()
             applyToken = cancelled
-            applyGeneration.set(cancelled)
+            setApplyGeneration(cancelled)
             stopAccessing()
             cachedApple = nil
             bumpThumbGeneration()
@@ -226,7 +228,7 @@ final class WallpaperService: ObservableObject {
 
         let token = UUID()
         applyToken = token
-        applyGeneration.set(token)
+        setApplyGeneration(token)
         let applyAll = applyAllDisplays
         isApplying = true
         Task { @MainActor [weak self] in
@@ -250,9 +252,12 @@ final class WallpaperService: ObservableObject {
 
             if applyAll {
                 // plist + killall off main; bail if a newer apply superseded us
-                let generation = applyGeneration
-                let allOK = await Task.detached(priority: .userInitiated) {
-                    WallpaperStore.setImageOnAllSpaces(url, generation: generation, token: token)
+                let expected = token
+                let allOK = await Task.detached(priority: .userInitiated) { [weak self] in
+                    guard let self else { return false }
+                    return WallpaperStore.setImageOnAllSpaces(url) {
+                        self.currentApplyGeneration() == expected
+                    }
                 }.value
                 guard self.isAvailable, self.applyToken == token else { return }
                 if allOK || currentOK {
@@ -305,6 +310,18 @@ final class WallpaperService: ObservableObject {
             try? await Task.sleep(for: .milliseconds(250))
         }
         return !Self.needsCloudDownload(url)
+    }
+
+    private func setApplyGeneration(_ token: UUID) {
+        applyGenerationLock.lock()
+        applyGeneration = token
+        applyGenerationLock.unlock()
+    }
+
+    private func currentApplyGeneration() -> UUID {
+        applyGenerationLock.lock()
+        defer { applyGenerationLock.unlock() }
+        return applyGeneration
     }
 
     private func targetScreens() -> [NSScreen] {
