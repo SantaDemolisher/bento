@@ -42,7 +42,7 @@ struct DuplicateMenuBarReviewCard: View {
         VStack(alignment: .leading, spacing: 0) {
             if !state.eligible.isEmpty {
                 if state.isEmpty {
-                    if !compact { Text(text.empty).font(.callout).foregroundStyle(.secondary) }
+                    if isCurrent, !compact { Text(text.empty).font(.callout).foregroundStyle(.secondary) }
                 } else if compact {
                     content(state)
                         .padding(12)
