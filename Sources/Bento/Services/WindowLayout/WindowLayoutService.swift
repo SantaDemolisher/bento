@@ -388,9 +388,7 @@ final class WindowLayoutService: ObservableObject {
                                                                    current: currentRect,
                                                                    visibleFrame: visibleFrame,
                                                                    previousAction: previousAction,
-                                                                   sideRepeatCyclesThirds: cyclesSides,
-                                                                   windowGap: WindowLayoutGaps.windowGap,
-                                                                   screenGap: WindowLayoutGaps.screenGap)
+                                                                   sideRepeatCyclesThirds: cyclesSides)
         let placement = placement(for: effectiveAction,
                                   current: target.frame,
                                   visibleFrame: visibleFrame)

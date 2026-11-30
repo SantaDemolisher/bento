@@ -1352,15 +1352,13 @@ enum WindowLayoutFeatureTests {
                "window layout top half promotes only when top is used twice in a row")
         suite.expect(WindowLayoutGeometry.effectiveAction(for: .topHalf,
                                                     current: currentWindow,
-                                                    visibleFrame: visibleFrame,
-                                                    previousAction: .topHalf) == .topHalf,
+                                                    visibleFrame: visibleFrame) == .topHalf,
                "window layout top half stays top when the window is elsewhere")
-        let gappedTop = WindowLayoutGeometry.rect(for: .topHalf, current: currentWindow,
-                                                  visibleFrame: visibleFrame, windowGap: 18, screenGap: 24)
-        suite.expect(WindowLayoutGeometry.effectiveAction(for: .topHalf, current: gappedTop,
-                                                           visibleFrame: visibleFrame, previousAction: .topHalf,
-                                                           windowGap: 18, screenGap: 24) == .maximize,
-               "repeating the top action still maximizes a window that respects both gaps")
+        suite.expect(WindowLayoutGeometry.effectiveAction(for: .topHalf,
+                                                    current: currentWindow,
+                                                    visibleFrame: visibleFrame,
+                                                    previousAction: .topHalf) == .maximize,
+               "a quick second top press maximizes while the first is still moving the window")
         suite.expect(WindowLayoutGeometry.effectiveAction(for: .bottomHalf,
                                                     current: topWindow,
                                                     visibleFrame: visibleFrame) == .bottomHalf,

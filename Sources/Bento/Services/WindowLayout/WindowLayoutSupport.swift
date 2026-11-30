@@ -373,19 +373,12 @@ enum WindowLayoutGeometry {
     static let frameTolerance: CGFloat = 8
 
     static func effectiveAction(for action: WindowLayoutAction,
-                                current: CGRect,
-                                visibleFrame: CGRect,
+                                current _: CGRect,
+                                visibleFrame _: CGRect,
                                 previousAction: WindowLayoutAction? = nil,
-                                sideRepeatCyclesThirds: Bool = false,
-                                windowGap: CGFloat = 0,
-                                screenGap: CGFloat = 0) -> WindowLayoutAction {
+                                sideRepeatCyclesThirds: Bool = false) -> WindowLayoutAction {
         if action == .topHalf, previousAction == .topHalf {
-            let top = rect(for: .topHalf, current: current, visibleFrame: visibleFrame,
-                           windowGap: windowGap, screenGap: screenGap)
-            if accepts(actualRect: current, targetRect: top, action: .topHalf,
-                       anchorTolerance: frameTolerance) {
-                return .maximize
-            }
+            return .maximize
         }
         if sideRepeatCyclesThirds, let next = sideCycleAction(for: action, previousAction: previousAction) {
             return next
