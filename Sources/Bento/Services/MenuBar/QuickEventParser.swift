@@ -17,6 +17,11 @@ struct QuickEventDraft: Equatable {
 enum QuickEventParser {
     static let defaultDuration: TimeInterval = 60 * 60
 
+    private static let time = #"(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?"#
+    private static let timeRange = time + #"\s*(?:-|–|to|until|till)\s*"# + time
+    private static let clockTime = #"(\d{1,2}):(\d{2})\s*(am|pm|a|p)?"#
+    private static let meridiemTime = #"(\d{1,2})\s*(am|pm|a|p)"#
+
     static func parse(_ input: String, now: Date, calendar: Calendar = .current,
                       monthFirst: Bool = true) -> QuickEventDraft? {
         var text = " " + input.trimmingCharacters(in: .whitespacesAndNewlines) + " "
@@ -84,8 +89,7 @@ enum QuickEventParser {
         // Time or time range.
         var startMinutes: Int?
         var endMinutes: Int?
-        let time = #"(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?"#
-        if let match = take(#"\b(?:from\s+)?"# + time + #"\s*(?:-|–|to|until|till)\s*"# + time + #"\b"#, from: &text) {
+        if let match = take(#"\b(?:from\s+)?"# + timeRange + #"\b"#, from: &text) {
             let endMeridiem = match[6]
             let startMeridiem = match[3].isEmpty ? endMeridiem : match[3]
             guard var s = minutes(hour: match[1], minute: match[2], meridiem: startMeridiem),
@@ -99,10 +103,10 @@ enum QuickEventParser {
         } else if let match = take(#"\b(?:at\s+)?(noon|midnight|morning|afternoon|evening)\b"#, from: &text) {
             startMinutes = ["noon": 720, "midnight": 0, "morning": 540, "afternoon": 840,
                             "evening": 1080][match[1]]
-        } else if let match = take(#"\b(?:at\s+)?(\d{1,2}):(\d{2})\s*(am|pm|a|p)?\b"#, from: &text) {
+        } else if let match = take(#"\b(?:at\s+)?"# + clockTime + #"\b"#, from: &text) {
             startMinutes = minutes(hour: match[1], minute: match[2], meridiem: match[3])
             guard startMinutes != nil else { return nil }
-        } else if let match = take(#"\b(?:at\s+)?(\d{1,2})\s*(am|pm|a|p)\b"#, from: &text) {
+        } else if let match = take(#"\b(?:at\s+)?"# + meridiemTime + #"\b"#, from: &text) {
             startMinutes = minutes(hour: match[1], minute: "", meridiem: match[2])
             guard startMinutes != nil else { return nil }
         } else if let match = take(#"\bat\s+(\d{1,2})\b"#, from: &text) {
@@ -153,16 +157,17 @@ enum QuickEventParser {
 
     // MARK: Helpers
 
-    // A numeric time immediately before @ is the compact “1pm@St.James”
-    // location syntax. Keep other dotted email addresses intact as title text.
-    private static let email = try! NSRegularExpression(
-        pattern: #"(?<![\w.%+'-])(?!(?:\d{1,2}(?::\d{2})?(?:am|pm|a|p)|\d{1,2}:\d{2})@)[\w.%+'-]+@[\w-]+(?:\.[\w-]+)+"#,
+    // When a numeric time and an email could start at the same position,
+    // “9-11am@St.James” uses the same time grammar as the event itself.
+    private static let timeOrEmail = try! NSRegularExpression(
+        pattern: #"\b(?:"# + timeRange + "|" + clockTime + "|" + meridiemTime + #")@|"#
+            + #"(?<email>[\w.%+'-]+@[\w-]+(?:\.[\w-]+)+)"#,
         options: .caseInsensitive)
 
     private static func emailRanges(in text: String) -> [Range<String.Index>] {
         guard text.contains("@") else { return [] }
-        return email.matches(in: text, range: NSRange(text.startIndex..., in: text))
-            .compactMap { Range($0.range, in: text) }
+        return timeOrEmail.matches(in: text, range: NSRange(text.startIndex..., in: text))
+            .compactMap { Range($0.range(withName: "email"), in: text) }
     }
 
     /// Finds the first case-insensitive match, blanks it out of `text`, and

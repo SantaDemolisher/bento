@@ -436,6 +436,13 @@ enum MenuBarWorkstreamTests {
         let dottedLocation = parse("Lunch tomorrow 1pm@St.James")
         suite.expect(dottedLocation?.location == "St.James" && dottedLocation?.title == "Lunch",
                      "a dotted compact location follows an explicit time")
+        for (time, start, end) in [("9-11am", 9, 11), ("1 pm", 13, 14)] {
+            let draft = parse("Lunch tomorrow " + time + "@St.James")
+            suite.expect(draft?.location == "St.James" && draft?.title == "Lunch" && draft?.allDay == false
+                         && draft.map { parts($0.start) } == [11, 27, start, 0]
+                         && draft.map { parts($0.end) } == [11, 27, end, 0],
+                         "a dotted location preserves the time " + time)
+        }
         let reservedEmail = parse("Email noon@example.com tomorrow @ Office")
         suite.expect(reservedEmail?.title == "Email noon@example.com" && reservedEmail?.allDay == true
                      && reservedEmail?.location == "Office", "time words inside an email stay in the event title")
