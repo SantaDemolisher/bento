@@ -955,7 +955,7 @@ enum ShelfFeatureTests {
 
         let pinned = ShelfPersistedItem(id: UUID(), kind: .text, title: "pin", text: "pin", pinned: true)
         let added = ShelfPersistedItem(id: UUID(), kind: .text, title: "added", text: "added")
-        let storeName = "Bento.ShelfRecoveryTests.\(UUID())"
+        let storeName = "com.sachinmitra.bento.tests.shelf-recovery.\(UUID())"
         let defaults = UserDefaults(suiteName: storeName)!
         defer { defaults.removePersistentDomain(forName: storeName) }
         func restoreStore() -> (session: ShelfStoreSession, items: [ShelfPersistedItem]) {
