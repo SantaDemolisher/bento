@@ -953,23 +953,70 @@ enum ShelfFeatureTests {
                "a bad child drops itself, its batch survives and the store loads as "
                + "partial, found \(batchShelfChildTitles)")
 
-        // The sweep decision lives in ShelfService, which `--test` does not
-        // compile, so it is pinned by shape: restore may reach the payload
-        // sweep only past the guard that a store read whole has to pass. A
-        // `.partial` store's dropped entries still own files in that
-        // directory, and the blob it kept still points at them.
-        let restoreItemsBody = ((try? String(
-            contentsOfFile: "Sources/Bento/Services/Shelf/ShelfService.swift",
-            encoding: .utf8)) ?? "")
+        let pinned = ShelfPersistedItem(id: UUID(), kind: .text, title: "pin", text: "pin", pinned: true)
+        let added = ShelfPersistedItem(id: UUID(), kind: .text, title: "added", text: "added")
+        let storeName = "Bento.ShelfRecoveryTests.\(UUID())"
+        let defaults = UserDefaults(suiteName: storeName)!
+        defer { defaults.removePersistentDomain(forName: storeName) }
+        func restoreStore() -> (session: ShelfStoreSession, items: [ShelfPersistedItem]) {
+            ShelfStoreSession.restore(primary: defaults.data(forKey: DefaultsKey.shelfItems),
+                                      recovery: defaults.dictionary(forKey: DefaultsKey.shelfRecoveryItems))
+        }
+        for (damaged, originalTitles) in [
+            (mixedShelfBlob, ["keep", "no id"]),
+            (batchShelfBlob, ["pile"]),
+            (Data("not json".utf8), []),
+        ] {
+            defaults.set(damaged, forKey: DefaultsKey.shelfItems)
+            let initial = restoreStore()
+            suite.expect(!initial.session.canDeletePayloads && initial.items.map(\.title) == originalTitles,
+                         "a damaged primary restores its readable entries and keeps every payload")
+            initial.session.save(initial.items + [pinned, added], to: defaults)
+            let relaunched = restoreStore()
+            suite.expect(!relaunched.session.canDeletePayloads
+                         && relaunched.items.map(\.title) == originalTitles + ["pin", "added"]
+                         && relaunched.items.first { $0.id == pinned.id }?.pinned == true,
+                         "edits and a pin survive relaunch with cleanup still disabled")
+            relaunched.session.save(relaunched.items.filter { $0.pinned == true }, to: defaults)
+            let cleared = restoreStore()
+            suite.expect(!cleared.session.canDeletePayloads && cleared.items == [pinned],
+                         "clear keeps the visible pin without falling back to the original entries")
+            cleared.session.save([], to: defaults)
+            let emptied = restoreStore()
+            suite.expect(!emptied.session.canDeletePayloads && emptied.items.isEmpty,
+                         "an explicitly empty snapshot stays empty and still protects original payloads")
+            suite.expect(defaults.data(forKey: DefaultsKey.shelfItems) == damaged,
+                         "the original record stays byte-for-byte intact across edits and relaunches")
+        }
+        defaults.set(wholeShelfBlob, forKey: DefaultsKey.shelfItems)
+        let healthy = restoreStore()
+        suite.expect(healthy.session.canDeletePayloads && healthy.items.map(\.title) == ["a", "pile"],
+                     "a healthy primary ignores an old snapshot and can sweep unused files")
+        healthy.session.save([pinned, added], to: defaults)
+        suite.expect(ShelfPersistenceSupport.load(defaults.data(forKey: DefaultsKey.shelfItems))
+                     == .items([pinned, added]),
+                     "healthy saves use the existing primary record format")
+        let restoreItemsBody = shelfServiceSource
             .components(separatedBy: "private func restoreItems()")
             .dropFirst().first?
             .components(separatedBy: "\n    private func ").first ?? ""
         let pastRestoreGuard = restoreItemsBody
-            .components(separatedBy: "guard case .items = store else { return }")
+            .components(separatedBy: "guard store.canDeletePayloads else { return }")
         suite.expect(pastRestoreGuard.count == 2
                 && !pastRestoreGuard[0].contains("sweepOwnedFiles(")
                 && pastRestoreGuard[1].contains("sweepOwnedFiles("),
-               "restore sweeps the shelf's payload files only for a store it read whole")
+               "restore sweeps payload files only after checking the primary is healthy")
+        let thumbnailBody = shelfServiceSource.components(separatedBy: "private func patchContentThumbnail(")
+            .dropFirst().first?.components(separatedBy: "self.replaceItem(").first ?? ""
+        suite.expect(thumbnailBody.contains("self.changesDisplayOnly = true")
+                     && shelfServiceSource.contains("if !changesDisplayOnly { schedulePersist() }"),
+                     "a late thumbnail doesn't save the Shelf")
+        for method in ["retireOwnedPayloads", "discardOwnedPayloads"] {
+            suite.expect(shelfServiceSource.contains(
+                "private func \(method)(in removed: [Item]) {\n"
+                + "        guard storeSession?.canDeletePayloads == true else { return }"),
+                "Shelf \(method) protects payloads before restore and in damaged sessions")
+        }
 
         // Dragging selected text brings the Shelf's pill in. A window a tiling
         // window manager tracks would list this app on the current space.

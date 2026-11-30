@@ -119,7 +119,7 @@ final class ShelfService: ObservableObject {
         didSet {
             contentRevision &+= 1
             scheduleRefit()
-            schedulePersist()
+            if !changesDisplayOnly { schedulePersist() }
             // Emptying the shelf (removing or dragging out the last item) always
             // dismisses the docked shelf; only an explicit open holds an empty
             // one, and that never runs through here.
@@ -127,6 +127,9 @@ final class ShelfService: ObservableObject {
             scheduleDockedSync()
         }
     }
+    /// Set while a thumbnail is swapped in. It changes nothing that's saved,
+    /// and saving then could drop an item whose file is only out of reach.
+    private var changesDisplayOnly = false
     /// Ids of tiles the user has selected; a drag of any selected tile drags
     /// the whole selection out together.
     @Published private(set) var selection: Set<UUID> = []
@@ -279,7 +282,7 @@ final class ShelfService: ObservableObject {
     private var persistScheduled = false
     /// Gates persistence until the restore has landed, so an early mutation
     /// cannot overwrite the saved shelf with a partial list.
-    private var restoreCompleted = false
+    private var storeSession: ShelfStoreSession?
 
     private init() {
         automaticExclusions = Defaults.sanitizedBundleIdentifierList(
@@ -1864,6 +1867,8 @@ final class ShelfService: ObservableObject {
             case .video: decoded = await VideoThumbnailer.thumbnail(for: url, pointSize: size)
             }
             guard let decoded, let self, let current = self.item(withID: id) else { return }
+            self.changesDisplayOnly = true
+            defer { self.changesDisplayOnly = false }
             self.replaceItem(Item(id: current.id, payload: current.payload,
                                   title: current.title, icon: decoded,
                                   isImage: current.isImage, hasContentThumbnail: true,
@@ -2152,6 +2157,7 @@ final class ShelfService: ObservableObject {
     }
 
     private func retireOwnedPayloads(in removed: [Item]) {
+        guard storeSession?.canDeletePayloads == true else { return }
         let urls = removed.flatMap { ownedPayloadURLs(in: $0) }
         guard !urls.isEmpty else { return }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .seconds(10 * 60)) {
@@ -2163,6 +2169,7 @@ final class ShelfService: ObservableObject {
     }
 
     private func discardOwnedPayloads(in removed: [Item]) {
+        guard storeSession?.canDeletePayloads == true else { return }
         let candidates = removed.flatMap { ownedPayloadURLs(in: $0) }
         let referencedPaths = Set(items.flatMap { ownedPayloadURLs(in: $0) }
             .map { $0.standardizedFileURL.path })
@@ -2362,7 +2369,7 @@ final class ShelfService: ObservableObject {
     /// until the restore lands so an early mutation cannot overwrite the saved
     /// shelf with a partial list.
     private func schedulePersist() {
-        guard restoreCompleted, !persistScheduled else { return }
+        guard storeSession != nil, !persistScheduled else { return }
         persistScheduled = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -2372,11 +2379,11 @@ final class ShelfService: ObservableObject {
     }
 
     private func persistItems() {
+        guard let storeSession else { return }
         let pinned = pinnedIDs
         let persisted = items.map { Self.persistedItem(from: $0, pinnedIDs: pinned) }
         Self.persistQueue.async {
-            guard let data = try? JSONEncoder().encode(persisted) else { return }
-            UserDefaults.standard.set(data, forKey: DefaultsKey.shelfItems)
+            storeSession.save(persisted, to: .standard)
         }
     }
 
@@ -2384,43 +2391,29 @@ final class ShelfService: ObservableObject {
     /// thumbnails touch the disk, and this runs at launch), merges it with
     /// anything added in the meantime, then sweeps payload files that lost
     /// their item (crash between write and save, or dropped at sanitizing).
-    /// A blob this build cannot read whole — one that will not decode at all,
-    /// and one that decoded with entries dropped — skips both the save-back
-    /// and the sweep: it is a store this build cannot read, not a shelf the
-    /// user emptied, and the entries it dropped still own payload files that
-    /// the blob it kept still points at.
+    /// Damaged stores retain their original record and payloads, and save
+    /// later edits to the visible Shelf separately.
     private func restoreItems() {
         let sweepCutoff = Date()
-        let data = UserDefaults.standard.data(forKey: DefaultsKey.shelfItems)
         DispatchQueue.global(qos: .utility).async { [weak self] in
             guard let self else { return }
-            // The disk work (decode, existence checks, unmounted-volume
-            // handling) belongs off the main thread. Turning each entry into an
-            // Item does not: it builds the icon with AppKit drawing,
-            // NSWorkspace and SF Symbols, which are only safe on the main
-            // thread, so that step waits for the hop below.
-            var sanitized: [ShelfPersistedItem] = []
-            let store = ShelfPersistenceSupport.load(data)
-            switch store {
-            case let .items(decoded), let .partial(decoded):
-                sanitized = ShelfPersistenceSupport.sanitized(decoded, fileExists: { path in
-                    if FileManager.default.fileExists(atPath: path) { return true }
-                    // A file on an unmounted volume is not gone: the app can
-                    // launch at login before an external or network drive
-                    // appears, and dropping the item here would lose it the
-                    // moment the pruned list is saved back.
-                    if let volumeRoot = ShelfPersistenceSupport.unmountedVolumeRoot(of: path) {
-                        return !FileManager.default.fileExists(atPath: volumeRoot)
-                    }
-                    return false
-                }, resolveBookmark: Self.resolvedBookmarkPath)
-            case .unreadable:
-                break
-            }
+            let defaults = UserDefaults.standard
+            let (store, decoded) = ShelfStoreSession.restore(
+                primary: defaults.data(forKey: DefaultsKey.shelfItems),
+                recovery: defaults.dictionary(forKey: DefaultsKey.shelfRecoveryItems))
+            // Disk checks belong here. Building Item icons uses AppKit and
+            // waits for the hop to main.
+            let sanitized = ShelfPersistenceSupport.sanitized(decoded, fileExists: { path in
+                if FileManager.default.fileExists(atPath: path) { return true }
+                // An external or network drive might not be mounted yet.
+                if let volumeRoot = ShelfPersistenceSupport.unmountedVolumeRoot(of: path) {
+                    return !FileManager.default.fileExists(atPath: volumeRoot)
+                }
+                return false
+            }, resolveBookmark: Self.resolvedBookmarkPath)
             DispatchQueue.main.async {
                 let restored = sanitized.compactMap { self.restoredItem(from: $0) }
                 let liveItemCount = self.itemCount
-                self.restoreCompleted = true
                 if !restored.isEmpty {
                     var remaining = max(0, ShelfPersistenceSupport.maxLeaves - self.itemCount)
                     let keptRestored = restored.filter { item in
@@ -2434,19 +2427,13 @@ final class ShelfService: ObservableObject {
                     if !restoredPins.isEmpty { self.pinnedIDs.formUnion(restoredPins) }
                     self.startContentThumbnails(for: keptRestored)
                 }
-                // A store this build could not read whole is not an empty
-                // shelf, and it is not the shelf either. Saving over it and
-                // sweeping the payload files it still references would turn
-                // entries this build cannot read into permanent loss — the
-                // dropped entry's file is still there and still referenced,
-                // unlike a `sanitized` drop, whose file is gone by definition.
-                // Both wait for a launch that can read the store again.
-                guard case .items = store else { return }
+                self.storeSession = store
                 if ShelfPersistenceSupport.needsPersistAfterRestore(
-                    restoredIsEmpty: restored.isEmpty,
+                    restoredIsEmpty: store.canDeletePayloads && restored.isEmpty,
                     liveItemCount: liveItemCount) {
                     self.schedulePersist()
                 }
+                guard store.canDeletePayloads else { return }
                 let keptPaths = Set(self.items.flatMap { self.ownedPayloadURLs(in: $0) }
                     .map(\.standardizedFileURL.path))
                 DispatchQueue.global(qos: .utility).async {
