@@ -413,6 +413,9 @@ def main():
           + declaration(expansion_preview, "    static func cardHole(")
           + "}\n}\n")
     panel = "Sources/Bento/App/AppDelegate.swift"
+    surface = "Sources/Bento/UI/Surface/BentoSurfacePresenter.swift"
+    app_panel_opening = (declaration(surface, "    enum AppPanelOpening {")
+                         + declaration(surface, "    static func willOpenAppPanel("))
     write("UpdateIntroFlow.swift", "import AppKit\nimport Foundation\n"
           + "extension UpdateIntroFlowTests {\nfinal class Host: Fixture {\n"
           + "".join(declaration(panel, prefix).replace("    private ", "    ", 1) for prefix in [
@@ -456,7 +459,8 @@ def main():
           + "func closePopover(animated: Bool = true, reason: PanelCloseReason) { closePopoverNow(animated: animated, reason: reason, completion: nil) }\n"
           + "var popoverAnchor: PanelAnchor?\nvar lastGoodPanelAnchor: PanelAnchor?\n"
           + "var panelPresentation: PanelPresentation?\nvar panelPresentationSerial = 0\nvar panelPresentationObservers: [NSObjectProtocol] = []\n"
-          + "}\n}\n")
+          + "}\n}\nextension MenuPanelRecoveryTests.BentoSurfacePresenter {\n"
+          + app_panel_opening + "}\n")
     write("MenuPanelKey.swift", "import Foundation\nimport Carbon.HIToolbox\n"
           + "extension MenuPanelKeyTests {\nfinal class Host: Fixture {\n"
           + "".join(declaration(panel, prefix).replace("private ", "", 1) for prefix in [
@@ -693,10 +697,10 @@ def main():
           + declaration(today, "    func search(_ query:")
           + declaration(today, "    private func guessLocationFromTimeZone(").replace("private func", "func", 1)
           + "}\n")
-    surface = "Sources/Bento/UI/Surface/BentoSurfacePresenter.swift"
     write("SurfaceDropdown.swift", "extension RefineTests.DropdownPresenter {\n"
+          + app_panel_opening
           + "".join(declaration(surface, prefix).replace("private func", "func", 1) for prefix in [
-              "    private func replaceActiveDropdown(", "    static func closeActiveDropdown(",
+              "    private func replaceActiveDropdown(", "    private static func closeActiveDropdown(",
               "    private func teardownDropdown(", "    func dockBack("])
           + declaration(surface, "    private var dockingButton:")
           + "}\n")
@@ -2135,7 +2139,8 @@ def main():
           + declaration(notch, "    func toggleFromShortcut()") + toggle[0]
           + declaration(notch, "    private func syncShortcut()").replace("private func", "func", 1)
               .replace("NotchSupport.holdsShortcut()", "NotchSupport.holdsShortcut(in: ReviewDefaults.current)")
-          + "}\n}\n")
+          + "}\n}\nextension NotchDestinationContract.BentoSurfacePresenter {\n"
+          + app_panel_opening + "}\n")
     write("ShelfDropRouting.swift", "import AppKit\n\nextension ShelfDropRoutingContract {\n"
           + declaration(canvas, "struct NotchFileDropActions {")
           + declaration("Sources/Bento/Services/Notch/NotchFileToolsService.swift", "struct NotchMediaSession:")

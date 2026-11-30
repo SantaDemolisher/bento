@@ -105,6 +105,10 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
 - Expose every new action as a launcher (`CommandBar`) command where it makes
   sense, so the launcher can reach all of Bento.
 
+| Rule | Enforcement |
+| --- | --- |
+| An App Panel opening replaces an open dropdown only on user request. | `BentoSurfacePresenter.willOpenAppPanel` owns dismissal, and the `notch` and `switcher-model` suites check the panel hosts. |
+
 ## Before you blame yourself for a failing test
 
 If a suite fails, check whether it also fails on the base commit before treating

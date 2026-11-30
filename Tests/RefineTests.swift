@@ -162,18 +162,22 @@ enum RefineTests {
         let open = DropdownPresenter.Popover()
         open.onClose = { [weak second] in second?.teardownDropdown() }
         second.popover = open
-        DropdownPresenter.closeActiveDropdown()
+        DropdownPresenter.willOpenAppPanel(.hover)
+        DropdownPresenter.willOpenAppPanel(.recovery)
+        suite.expect(open.closeCount == 0 && DropdownPresenter.activeDropdown === second,
+                     "hover and recovery leave the active dropdown open")
+        DropdownPresenter.willOpenAppPanel(.requested)
         suite.expect(open.closeCount == 1 && !open.animates && second.popover == nil
                      && DropdownPresenter.activeDropdown == nil,
                      "opening the main panel closes the open dropdown")
-        DropdownPresenter.closeActiveDropdown()
+        DropdownPresenter.willOpenAppPanel(.requested)
         suite.expect(open.closeCount == 1, "with no dropdown open there is nothing to close")
         let windowed = DropdownPresenter()
         let poppedOut = DropdownPresenter.Popover()
         windowed.window = poppedOut
         windowed.replaceActiveDropdown()
         windowed.teardownDropdown()
-        DropdownPresenter.closeActiveDropdown()
+        DropdownPresenter.willOpenAppPanel(.requested)
         suite.expect(poppedOut.closeCount == 0 && windowed.window != nil,
                      "opening the main panel leaves a surface in its own window open")
 
