@@ -2609,6 +2609,17 @@ enum CommandBarFeatureTests {
                "the answer says which weekday it lands on")
         suite.expect(dated("days until 12/25")?.contains("150") == true,
                "how far away a written date is, counted in whole days")
+        suite.expect(dated("days until 2026-12-25") == "150 days"
+                     && dated("days until 2027-02-29") == nil,
+                     "days until accepts an ISO date and rejects invalid calendar days")
+        suite.expect(dated("days until 12/25 hello") == nil && dated("one until 12/25") == nil,
+                     "unrelated words do not become part of a days-until answer")
+        var eastern = gregorian
+        eastern.timeZone = TimeZone(identifier: "America/New_York")!
+        let midnightAnswer = CommandBarDates.evaluate("days until 2026-12-25", now: tuesday,
+                                                       calendar: eastern, locale: english)
+        suite.expect(midnightAnswer?.detail == "December 25, 2026",
+                     "a target at midnight displays the day in its calculation calendar's time zone")
         // 581 days from 28 July 2026 is 29 February 2028; 216 would be 1 March 2027.
         suite.expect(dated("days until 2/29") == "581 days",
                "a leap day counts to the next 29 February, not to the 1 March after it")
@@ -2621,6 +2632,8 @@ enum CommandBarFeatureTests {
         suite.expect(CommandBarDates.evaluate("time", now: tuesday, calendar: gregorian,
                                         locale: english) == nil,
                "a time word with nowhere to look is not an answer")
+        suite.expect(dated("time in fake tokyo") == nil,
+                     "an unknown place is not silently reduced to the last word")
         // The gate is the whole safety of this: anything a person might be
         // searching for that happens to carry a number must fall through.
         for innocent in ["1password", "2 monitors", "3 tags", "notes", "day one",

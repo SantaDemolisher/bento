@@ -176,7 +176,8 @@ enum LauncherAnswerParsing {
         if let identifier = placeAliases[key] { return TimeZone(identifier: identifier) }
         let underscored = key.replacingOccurrences(of: " ", with: "_")
         if let identifier = TimeZone.knownTimeZoneIdentifiers.first(where: {
-            $0.split(separator: "/").last.map { $0.lowercased() == underscored } ?? false
+            let name = $0.lowercased()
+            return name == underscored || name.split(separator: "/").last.map(String.init) == underscored
         }) {
             return TimeZone(identifier: identifier)
         }

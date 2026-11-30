@@ -235,6 +235,9 @@ enum LauncherTests {
         suite.expect(LauncherAnswerParsing.timeZone(for: "nyc")?.identifier == "America/New_York", "nyc alias")
         suite.expect(LauncherAnswerParsing.timeZone(for: "new york")?.identifier == "America/New_York",
                      "IANA city with a space")
+        suite.expect(LauncherAnswerParsing.timeZone(for: "america/new_york")?.identifier == "America/New_York"
+                     && LauncherAnswerParsing.timeZone(for: "asia/not_a_city") == nil,
+                     "a full IANA identifier resolves without accepting unknown names")
         suite.expect(LauncherAnswerParsing.timeZone(for: "pst") != nil, "abbreviations resolve")
         suite.expect(LauncherAnswerParsing.timeZone(for: "screen") == nil, "a word is not a zone")
         suite.expect(LauncherAnswerParsing.placeName("tokyo", zone: TimeZone(identifier: "Asia/Tokyo")!) == "Tokyo",
