@@ -41,7 +41,7 @@ direction in an issue. Explain the user need, required permissions, dependencies
 and ongoing maintenance. Prefer existing macOS capabilities and repository code
 over a new subsystem. Keep each PR focused on one independently useful change.
 
-- App lifecycle lives in `Sources/Vorssaint/App`, shared catalogs and preferences
+- App lifecycle lives in `Sources/Bento/App`, shared catalogs and preferences
   in `Core`, behavior in `Services`, views in `UI`, and diagnostics in `Support`.
   Keep reusable decisions outside views where they can be tested.
 - Check other callers and the upgrade path when fixing shared behavior.
@@ -60,7 +60,7 @@ Mac model. Selection logic lives in `TemperatureSensorSelector` and `SystemMonit
 ### Adding a Home routine step
 
 1. Append a case to `HomeRoutine.Action` in
-   `Sources/Vorssaint/Services/Home/HomeRoutine.swift`, after the existing ones,
+   `Sources/Bento/Services/Home/HomeRoutine.swift`, after the existing ones,
    and give it a `title`. Never rename or reorder existing cases: their raw values
    are stored in saved routines. A step that drives one specific accessory returns
    it from `device`, so the editor offers it only when that accessory is connected
@@ -72,7 +72,7 @@ Mac model. Selection logic lives in `TemperatureSensorSelector` and `SystemMonit
    short message on failure. Pure logic such as request building belongs in
    `Services/Home/HomeAutomation.swift`, which the tests compile.
 4. Add its fields and a one-line caption in `HomeRoutineEditor.actionRow` in
-   `Sources/Vorssaint/UI/Settings/HomeRoutineSettings.swift`, a snapshot entry in
+   `Sources/Bento/UI/Settings/HomeRoutineSettings.swift`, a snapshot entry in
    `Support/Snapshots/Snapshots+home.swift`, and tests in
    `Tests/HomeWorkstreamTests.swift`.
 

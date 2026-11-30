@@ -74,7 +74,7 @@ enum NotchClickElsewhereTests {
         suite.expect(outsideCopy.dismissals == 1, "a click outside every visible island dismisses the preview")
 
         let previewController = (try? String(
-            contentsOfFile: "Sources/Vorssaint/Services/QuickTools/ScreenshotQuickPreviewController.swift",
+            contentsOfFile: "Sources/Bento/Services/QuickTools/ScreenshotQuickPreviewController.swift",
             encoding: .utf8)) ?? ""
         let presentation = previewController.components(separatedBy: "NotchService.shared.presentCapture(")
             .dropFirst().first?.components(separatedBy: "shownInNotch = true").first ?? ""

@@ -29,7 +29,7 @@ let package = Package(
         .executableTarget(
             name: "Vorssaint",
             dependencies: ["ArchiveCompat", "VMStatisticsCompat", "HIDEventSystem", "CoreAudioTapCompat", "RecorderGIFCodec"],
-            path: "Sources/Vorssaint"
+            path: "Sources/Bento"
         )
     ]
 )

@@ -13,13 +13,13 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
 - Health check: `./build/BentoDeveloper --selftest` must print `SELFTEST OK`.
 - Tests: `./build.sh --test`, one suite with `./build.sh --test-suite=NAME`,
   list with `./build.sh --list-tests`. The test executable compiles an explicit
-  source list in `build.sh` (search `Sources/Vorssaint/Core/Defaults.swift` there);
+  source list in `build.sh` (search `Sources/Bento/Core/Defaults.swift` there);
   add new pure-logic sources and new test files to it. Tests passing does not
   prove the app builds: build the app too.
 - Add no new compiler warnings (a few pre-existing test warnings are known).
 - Look at what you built. The Mac is locked overnight, so screenshots come back
   black; render views offscreen instead: list your views in
-  `Sources/Vorssaint/Support/Snapshots/Snapshots+<ws>.swift` (only you edit that file),
+  `Sources/Bento/Support/Snapshots/Snapshots+<ws>.swift` (only you edit that file),
   build, then run `./build/BentoDeveloper --render-snapshots /tmp/bento-<ws>-snaps [name-filter]`
   and Read the PNGs (light and dark). Feed views realistic sample data. Materials and
   Liquid Glass draw flat offscreen; judge layout, type, spacing, colour and states as a
@@ -61,7 +61,7 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
 
 ## Architecture (inherited from Vorssaint)
 
-- `Sources/Vorssaint/App` lifecycle and status item, `Core` catalogs, strings and
+- `Sources/Bento/App` lifecycle and status item, `Core` catalogs, strings and
   preferences (`Defaults.swift` holds every `DefaultsKey`), `Services` behaviour,
   `UI` views, `Support` diagnostics. Keep decisions out of views so they can be
   tested.
