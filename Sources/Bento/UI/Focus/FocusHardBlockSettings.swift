@@ -34,6 +34,10 @@ struct FocusHardBlockSettings: View {
                               || (timer.session.hasSession && !timer.session.completed))
             }
             if hard.isWorking { ProgressView().controlSize(.small) }
+            if hard.cleanupUnconfirmed {
+                Text("The lock ended, but some sites may stay blocked until the system helper is on again.")
+                    .font(.caption).foregroundStyle(.orange)
+            }
             if let message = hard.message { Text(message).font(.caption).foregroundStyle(.secondary) }
             if hard.state == .enabled, !hard.isWorking {
                 Button("Refresh Helper Status") { hard.refresh() }.buttonStyle(.link)
