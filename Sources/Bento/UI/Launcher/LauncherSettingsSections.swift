@@ -78,7 +78,10 @@ struct LauncherSettingsSections: View {
                 }
             } else {
                 HStack {
-                    Picker(text.settingsModel, selection: $ollamaModel) {
+                    Picker(text.settingsModel, selection: Binding(
+                        get: { ollamaModels.contains(ollamaModel) ? ollamaModel : "" },
+                        set: { ollamaModel = $0 }
+                    )) {
                         Text("Automatic").tag("")
                         ForEach(ollamaModels, id: \.self) { Text($0).tag($0) }
                     }

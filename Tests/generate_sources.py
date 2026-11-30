@@ -685,6 +685,7 @@ def main():
           + "}\n")
     today = "Sources/Bento/Services/MenuBar/TodayServices.swift"
     write("MenuBarWeatherRequests.swift", "import Foundation\nextension MenuBarWeatherRequestTests.Weather {\n"
+          + declaration(today, "    var isWanted: Bool")
           + declaration(today, "    func search(_ query:")
           + declaration(today, "    private func guessLocationFromTimeZone(").replace("private func", "func", 1)
           + "}\n")

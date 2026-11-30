@@ -5,8 +5,8 @@ import Foundation
 import Security
 
 /// The launcher's AI: a local Ollama model by default, or Anthropic's
-/// Messages API with the person's own key. Nothing is sent until an AI
-/// command runs; there is no background traffic of any kind.
+/// Messages API with the person's own key. Launcher settings can list
+/// models from Ollama before a command runs.
 enum LauncherAIProvider: String, CaseIterable, Identifiable {
     case ollama
     case anthropic
@@ -42,21 +42,23 @@ enum LauncherAIError: Error, Equatable {
 final class LauncherAIClient {
     static let shared = LauncherAIClient()
 
-    private let session: URLSession = {
+    private let anthropicSession = LauncherAIClient.makeSession()
+    private let ollamaSession = LauncherAIClient.makeSession(delegate: OllamaNoRedirects())
+
+    private static func makeSession(delegate: URLSessionDelegate? = nil) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         // A local model loading cold sends nothing for a while.
         configuration.timeoutIntervalForRequest = 300
         configuration.timeoutIntervalForResource = 600
-        return URLSession(configuration: configuration)
-    }()
+        return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+    }
 
-    /// Ollama's installed models, newest call wins. Asked only when an AI
-    /// command runs or Settings shows the picker.
+    /// Ollama's installed local models, for commands and the settings picker.
     func ollamaModels(completion: @escaping (Result<[String], LauncherAIError>) -> Void) {
         var request = URLRequest(url: LauncherAIWire.ollamaBase.appendingPathComponent("api/tags"))
         // A busy Ollama can take several seconds to list its models.
         request.timeoutInterval = 15
-        session.dataTask(with: request) { data, response, _ in
+        ollamaSession.dataTask(with: request) { data, response, _ in
             let result: Result<[String], LauncherAIError>
             if let data, (response as? HTTPURLResponse)?.statusCode == 200 {
                 result = .success(LauncherAIWire.ollamaModels(data))
@@ -69,8 +71,9 @@ final class LauncherAIClient {
 
     /// The model the person chose for the current provider, or the first
     /// one Ollama has.
-    func resolveModel(completion: @escaping (Result<String, LauncherAIError>) -> Void) {
-        switch LauncherAIProvider.current {
+    private func resolveModel(for provider: LauncherAIProvider,
+                              completion: @escaping (Result<String, LauncherAIError>) -> Void) {
+        switch provider {
         case .anthropic:
             guard LauncherKeychain.anthropicKey() != nil else { return completion(.failure(.missingKey)) }
             let saved = UserDefaults.standard.string(forKey: DefaultsKey.launcherAnthropicModel) ?? ""
@@ -100,13 +103,14 @@ final class LauncherAIClient {
         // Capture the provider now: switching providers while the model is
         // being resolved must never send a local prompt to a remote one.
         let provider = LauncherAIProvider.current
-        resolveModel { [weak self] result in
+        resolveModel(for: provider) { [weak self] result in
             guard let self, !handle.isCancelled else { return }
             switch result {
             case .failure(let error): onFinish(error)
             case .success(let model):
                 onModel(model)
-                handle.task = Task { [session] in
+                let session = provider == .ollama ? self.ollamaSession : self.anthropicSession
+                handle.task = Task {
                     let error = await Self.run(session: session, provider: provider, model: model,
                                                system: system, messages: messages, onText: onText)
                     await MainActor.run { onFinish(handle.isCancelled ? .cancelled : error) }
@@ -164,6 +168,13 @@ final class LauncherAIClient {
         } catch {
             return provider == .ollama ? .ollamaUnreachable : .http(0, error.localizedDescription)
         }
+    }
+}
+
+final class OllamaNoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }
 

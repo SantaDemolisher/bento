@@ -70,6 +70,9 @@ struct AppUpdatesSettings: View {
                 Text(text.includeOnlineCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Text("If Homebrew is installed, this also runs brew info, even with Homebrew off, so its apps aren't listed twice. Homebrew may go online.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section {

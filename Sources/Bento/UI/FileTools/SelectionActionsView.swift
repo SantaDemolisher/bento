@@ -197,7 +197,7 @@ private struct RewriteResultView: View {
                     ProgressView().controlSize(.small)
                     Button("Stop") { job?.cancel() }
                 } else {
-                    if models.isEmpty { Button("Reload Models", action: loadModels) }
+                    if models.isEmpty || error != nil { Button("Reload Models", action: loadModels) }
                     if !result.isEmpty { Button("Copy") { SelectionActionsService.copy(result) } }
                     Button("Rewrite", action: rewrite)
                         .buttonStyle(.borderedProminent)
@@ -221,7 +221,7 @@ private struct RewriteResultView: View {
         start {
             models = try await LocalRewrite.models()
             model = models.contains(model) ? model : (models.first { $0 == "gemma4:12b" } ?? models.first ?? "")
-            if models.isEmpty { error = "No Ollama models are installed on this Mac." }
+            if models.isEmpty { error = LocalRewrite.noLocalModelMessage }
         }
     }
 
