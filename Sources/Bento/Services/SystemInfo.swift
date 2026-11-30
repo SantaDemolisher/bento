@@ -31,25 +31,37 @@ enum SystemInfo {
     }
 
     static func batterySnapshot() -> BatteryInfo? {
-        guard PowerSampler.hasInternalBattery else { return nil }
-        guard let blobRef = IOPSCopyPowerSourcesInfo() else { return nil }
-        let blob = blobRef.takeRetainedValue()
-        guard let listRef = IOPSCopyPowerSourcesList(blob) else { return nil }
-        let list = listRef.takeRetainedValue() as [AnyObject]
-        guard let first = list.first,
-              let descRef = IOPSGetPowerSourceDescription(blob, first),
-              let desc = descRef.takeUnretainedValue() as? [String: Any]
-        else { return nil }
+        guard let description = internalBatteryDescription() else { return nil }
+        return batterySnapshot(from: description)
+    }
 
-        let current = desc["Current Capacity"] as? Int ?? 0
-        let max = desc["Max Capacity"] as? Int ?? 100
-        let percent = max > 0 ? Int((Double(current) / Double(max) * 100).rounded()) : current
-        let charging = desc["Is Charging"] as? Bool ?? false
-        let state = desc["Power Source State"] as? String ?? ""
+    static func internalBatteryDescription() -> [String: Any]? {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue()
+        else { return nil }
+        let descriptions = (list as [CFTypeRef]).compactMap { source in
+            IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any]
+        }
+        return internalBatteryDescription(in: descriptions)
+    }
+
+    static func internalBatteryDescription(in descriptions: [[String: Any]]) -> [String: Any]? {
+        descriptions.first { description in
+            description[kIOPSTypeKey] as? String == kIOPSInternalBatteryType
+                && description[kIOPSIsPresentKey] as? Bool != false
+        }
+    }
+
+    static func batterySnapshot(from description: [String: Any]) -> BatteryInfo? {
+        guard let percent = BatteryPowerSupport.chargePercent(
+            currentCapacity: description[kIOPSCurrentCapacityKey] as? Int,
+            maxCapacity: description[kIOPSMaxCapacityKey] as? Int) else { return nil }
+        let charging = description[kIOPSIsChargingKey] as? Bool ?? false
+        let state = description[kIOPSPowerSourceStateKey] as? String
         return BatteryInfo(percent: percent,
                            isCharging: charging,
-                           isOnBattery: state == "Battery Power",
-                           isOnExternalPower: state == "AC Power")
+                           isOnBattery: state == kIOPSBatteryPowerValue,
+                           isOnExternalPower: state == kIOPSACPowerValue)
     }
 
     static func memoryUsage() -> (used: UInt64, appUsed: UInt64, total: UInt64, compressed: UInt64, cached: UInt64, swapUsed: UInt64?)? {

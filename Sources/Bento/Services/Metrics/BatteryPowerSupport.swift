@@ -7,6 +7,11 @@ import Foundation
 /// the menu bar renderer so the states they have to tell apart can be checked
 /// without AppKit.
 enum BatteryPowerSupport {
+    static func chargePercent(currentCapacity: Int?, maxCapacity: Int?) -> Int? {
+        guard let currentCapacity, let maxCapacity, currentCapacity >= 0, maxCapacity > 0 else { return nil }
+        return Int((Double(min(currentCapacity, maxCapacity)) / Double(maxCapacity) * 100).rounded())
+    }
+
     /// What the Mac is running on, as the panel reports it.
     enum State: Equatable {
         /// On the adapter, with the battery taking a charge.

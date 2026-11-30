@@ -117,10 +117,9 @@ final class PowerSampler {
                 reading.batteryWatts = Double(voltageMv) * Double(amperageMa) / 1_000_000
             }
 
-            if let capacity = props["CurrentCapacity"] as? Int,
-               let maxCapacity = props["MaxCapacity"] as? Int, maxCapacity > 0 {
-                reading.chargePercent = Int((Double(capacity) / Double(maxCapacity) * 100).rounded())
-            }
+            reading.chargePercent = BatteryPowerSupport.chargePercent(
+                currentCapacity: props["CurrentCapacity"] as? Int,
+                maxCapacity: props["MaxCapacity"] as? Int)
             if let cycles = props["CycleCount"] as? Int { reading.cycleCount = cycles }
             if let design = batteryInt("DesignCapacity", in: props), design > 0 {
                 // Fallback estimate from IORegistry: a full-charge capacity over
@@ -183,18 +182,9 @@ final class PowerSampler {
     /// system is still calculating, so the UI keeps that state instead of
     /// substituting a more volatile private estimate.
     private func timeToEmptyMinutes() -> Int? {
-        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue()
-        else { return nil }
-        let sources = list as [CFTypeRef]
-        for source in sources {
-            guard let description = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue()
-                    as? [String: Any],
-                  description[kIOPSPowerSourceStateKey] as? String == kIOPSBatteryPowerValue,
-                  let minutes = intValue(description[kIOPSTimeToEmptyKey]) else { continue }
-            return minutes
-        }
-        return nil
+        guard let description = SystemInfo.internalBatteryDescription(),
+              description[kIOPSPowerSourceStateKey] as? String == kIOPSBatteryPowerValue else { return nil }
+        return intValue(description[kIOPSTimeToEmptyKey])
     }
 
     private func batteryInt(_ key: String, in props: [String: Any]) -> Int? {

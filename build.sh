@@ -689,6 +689,8 @@ if (( TEST )); then
         Sources/Bento/Core/OnboardingStrings.swift
         # Bento: menubar
         Sources/Bento/Core/DuplicateMenuBarReview.swift
+        # Bento: reporting
+        Sources/Bento/Services/SystemInfo.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )
