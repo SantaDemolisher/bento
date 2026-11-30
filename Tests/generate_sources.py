@@ -890,6 +890,18 @@ def main():
           + declaration("Sources/Bento/Services/KillProcess/KillProcessService.swift",
                         "    var sortedEntries:")
           + "}\n")
+    recorder_service = "Sources/Bento/Services/Recorder/ScreenRecorderService.swift"
+    write("RecorderTermination.swift", "import Foundation\n"
+          + "extension RecorderTerminationTests {\nfinal class Service: Fixture {\n"
+          + "".join(declaration(recorder_service, prefix).replace("private func", "func", 1)
+                    for prefix in ["    func finishForTermination(", "    private func completeTermination("])
+          + "}\n}\n")
+    recorder_editor = "Sources/Bento/Services/Recorder/RecorderEditorController.swift"
+    write("RecorderRemoval.swift", "import Foundation\n"
+          + "extension RecorderRemovalTests {\nfinal class Editor: Fixture {\n"
+          + "".join(declaration(recorder_editor, prefix)
+                    for prefix in ["    func requestClose()", "    func windowShouldClose("])
+          + "}\n}\n")
     write("CommandBarTermination.swift", "import AppKit\nimport Foundation\n"
           + "extension CommandBarTerminationContract {\nfinal class Host: Fixture {\n"
           + declaration("Sources/Bento/App/AppDelegate.swift", "    func applicationShouldTerminate(")
@@ -2507,6 +2519,23 @@ def main():
                                    "    private func beginLatestCapture(", "    private func syncLatestCapture(",
                                    "    func afterAutoCopy("])
           + "}\n}\n")
+    latest_store = declaration(screenshot_service, "enum ScreenshotLastCaptureStore {")
+    latest_store = latest_store.replace(
+        "    private static var fileURL: URL? {",
+        "    static var fileURL: URL?\n    private static var productionFileURL: URL? {")
+    write("ScreenshotDiscardStorage.swift", "import Foundation\nimport ImageIO\nimport UniformTypeIdentifiers\n"
+          + "extension ScreenshotDiscardStorageTests {\n"
+          + "enum ScreenshotRenderer {\n"
+          + declaration("Sources/Bento/Services/QuickTools/ScreenshotRenderer.swift",
+                        "    static func pngData(")
+          + "}\n" + latest_store
+          + "}\n"
+          + """extension ScreenshotDiscardStorageTests.ScreenshotLastCaptureStore {
+    static func pauseWrites() { writeQueue.suspend() }
+    static func resumeWrites() { writeQueue.resume(); writeQueue.sync {} }
+    static func forgetMemory() { latestID = nil }
+}
+""")
     write("ScreenshotAutoShelf.swift", "import Foundation\n"
           + "extension ScreenshotAutoShelfTests {\n@MainActor final class Service: State {\n"
           + "".join(declaration(screenshot_service, prefix).replace("private func", "func", 1)

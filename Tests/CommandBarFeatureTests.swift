@@ -3358,8 +3358,10 @@ enum CommandBarTerminationContract {
         typealias NSApplication = Application
         typealias CommandBarService = Bar
         var inputSourceRestorationPending = false
-        func deferTerminationForRecorder(_ sender: Application) -> Bool { false }
-        func deferTerminationForHome(_ sender: Application) -> Bool { false }
+        var recorderIsPending = false
+        var homeIsPending = false
+        func deferTerminationForRecorder(_ sender: Application) -> Bool { recorderIsPending }
+        func deferTerminationForHome(_ sender: Application) -> Bool { homeIsPending }
     }
     static func run(_ suite: TestSuite) {
         func reset(borrowed: Bool) -> (Host, Application) {
@@ -3386,6 +3388,21 @@ enum CommandBarTerminationContract {
         suite.expect(idle.applicationShouldTerminate(idleApp) == .terminateNow
                      && idleApp.replies.isEmpty,
                      "termination without a borrowed layout does not create an asynchronous reply")
+        let (waitingHost, waitingApp) = reset(borrowed: true)
+        waitingHost.recorderIsPending = true
+        waitingHost.homeIsPending = true
+        suite.expect(waitingHost.applicationShouldTerminate(waitingApp) == .terminateCancel
+                     && waitingApp.replies.isEmpty,
+                     "recorder and Home work defer quit before the input source restoration schedules a reply")
+        waitingHost.recorderIsPending = false
+        suite.expect(waitingHost.applicationShouldTerminate(waitingApp) == .terminateCancel
+                     && waitingApp.replies.isEmpty,
+                     "recording completion leaves the pending Home work in charge of the quit retry")
+        waitingHost.homeIsPending = false
+        suite.expect(waitingHost.applicationShouldTerminate(waitingApp) == .terminateLater,
+                     "once both are ready, quit proceeds to input source restoration")
+        awaitReply(waitingApp)
+        suite.expect(waitingApp.replies == [true], "quit replies once after recorder, Home and input source work")
         let (host, app) = reset(borrowed: true)
         suite.expect(host.applicationShouldTerminate(app) == .terminateLater
                      && CommandBarInputSourceContract.Sources.selected.isEmpty && app.replies.isEmpty,
