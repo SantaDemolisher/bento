@@ -24,7 +24,10 @@ enum QuickEventParser {
 
         // Location: everything after "@".
         var location: String?
-        if let at = text.range(of: #"(?<=\s)@"#, options: .regularExpression)?.lowerBound {
+        // A compact "@Cafe" is a location too. Preserve an address in the title
+        // when the at-sign joins a local part to a dotted domain.
+        let locationMarker = #"(?<=\s)@|@(?![a-z0-9-]+(?:\.[a-z0-9-]+)+\b)"#
+        if let at = text.range(of: locationMarker, options: [.regularExpression, .caseInsensitive])?.lowerBound {
             let place = text[text.index(after: at)...].trimmingCharacters(in: .whitespaces)
             location = place.isEmpty ? nil : place
             text = String(text[..<at]) + " "

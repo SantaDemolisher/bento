@@ -106,9 +106,7 @@ enum LauncherAnswerParsing {
         if text.hasSuffix("k") { scale = 1_000; text.removeLast() }
         else if text.hasSuffix("m") { scale = 1_000_000; text.removeLast() }
         if text.hasPrefix("+") { text.removeFirst() }
-        guard let value = CommandBarExpressions.numericLiteral(text,
-                                  decimalSeparator: locale.decimalSeparator ?? ".",
-                                  groupingSeparator: locale.groupingSeparator ?? ","),
+        guard let value = CommandBarExpressions.numericLiteral(text, locale: locale),
               value.isFinite, value >= 0 else { return nil }
         let scaled = value * scale
         return scaled.isFinite ? scaled : nil

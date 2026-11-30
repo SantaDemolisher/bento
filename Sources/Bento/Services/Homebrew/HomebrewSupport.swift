@@ -850,7 +850,8 @@ enum HomebrewParser {
             .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { HomebrewCommandBuilder.isValidToken($0) }
             .compactMap { result -> HomebrewPackage? in
-                let token = shortQuery == result[...] ? query : result
+                let officialTap = kind == .cask ? "homebrew/cask/" : "homebrew/core/"
+                let token = shortQuery == result[...] && !query.hasPrefix(officialTap) ? query : result
                 let id = "\(kind.rawValue):\(token)"
                 guard seen.insert(id).inserted else { return nil }
                 if let installedPackage = installedByID[id] { return installedPackage }

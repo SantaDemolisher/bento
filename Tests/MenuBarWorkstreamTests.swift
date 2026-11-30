@@ -431,6 +431,8 @@ enum MenuBarWorkstreamTests {
         suite.expect(parse("Budget for Monday friends")?.title == "Budget for friends", "a weekday is a complete word")
         suite.expect(parse("Save money")?.title == "Save money", "ordinary words starting with mon stay in the title")
         suite.expect(parse("Review 3 marketing plans")?.title == "Review 3 marketing plans", "a month prefix in a title is not a date")
+        suite.expect(parse("Lunch tomorrow 1pm@Cafe Luna")?.location == "Cafe Luna",
+                     "compact location markers still follow the time")
         let email = parse("Email editor@example.com tomorrow at noon @ Office")
         suite.expect(email?.title == "Email editor@example.com" && email?.location == "Office", "an email address stays in the title")
         suite.expect(parse("Dinner tonight").map { parts($0.start) } == [11, 26, 20, 0], "tonight is a timed evening event")

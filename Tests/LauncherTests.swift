@@ -218,6 +218,8 @@ enum LauncherTests {
             suite.expect(parsed == expected, "currency(\(text)) = \(String(describing: parsed))")
         }
         let french = Locale(identifier: "fr_FR")
+        suite.expect(LauncherAnswerParsing.currency("12,34,567.89 INR to USD", locale: Locale(identifier: "en_IN"))
+                        == Q(amount: 1234567.89, from: "INR", to: "USD"), "currency accepts Indian grouping")
         suite.expect(LauncherAnswerParsing.currency("250,00 EUR to USD", locale: french)
                      == Q(amount: 250, from: "EUR", to: "USD"),
                      "a decimal comma never turns currency cents into whole units")
