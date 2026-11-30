@@ -6,6 +6,7 @@ import Carbon.HIToolbox
 import Combine
 import CoreAudio
 import CoreGraphics
+import CoreMedia
 import Darwin
 import Foundation
 import ImageIO
@@ -493,6 +494,10 @@ enum RecorderFeatureTests {
                "a GIF holds one frame per tick of its own rate")
         suite.expect(RecorderSupport.gifFrameCount(duration: 120, fps: 12) == 1440,
                "streaming GIFs retain all frames beyond the former duration cap")
+        let exactGIFDuration = CMTime(value: 348, timescale: 600).seconds
+        suite.expect(RecorderSupport.gifFrameCount(duration: exactGIFDuration, fps: 50) == 29
+                    && RecorderSupport.gifFrameCount(duration: exactGIFDuration - 0.001, fps: 50) == 28,
+               "an exact GIF tick survives floating-point roundoff without counting partial ticks")
         suite.expect([Double.nan, .infinity, -1, 0, Double.greatestFiniteMagnitude].allSatisfy {
             RecorderSupport.gifFrameCount(duration: $0, fps: 12) == 0
         }, "invalid and unrepresentable GIF durations cannot overflow the frame count")

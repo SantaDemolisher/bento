@@ -778,7 +778,9 @@ enum RecorderSupport {
 
     static func gifFrameCount(duration: Double, fps: Int) -> Int {
         guard duration.isFinite, duration > 0, fps > 0 else { return 0 }
-        let count = (duration * Double(fps)).rounded(.down)
+        // A rational clip duration converted to seconds can put an exact GIF
+        // tick one representable value below the integer (0.58 × 50 is 29).
+        let count = (duration * Double(fps)).nextUp.rounded(.down)
         guard count.isFinite, count < Double(Int.max) else { return 0 }
         return max(1, Int(count))
     }
