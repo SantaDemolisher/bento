@@ -12,7 +12,72 @@ import ImageIO
 import VMStatisticsCompat
 
 enum AppManagementFeatureTests {
+    static func trash(_ url: URL) throws -> URL? {
+        // Organizer undo tests only move fixture files.
+        throw CocoaError(.fileWriteUnknown)
+    }
+
+    private static func whatsAppOrganizerFiles(_ suite: TestSuite) throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("bento-whatsapp-\(UUID())")
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: root) }
+        let stored = root.appendingPathComponent("organized.pdf")
+        let staged = root.appendingPathComponent("previous.pdf")
+        let original = root.appendingPathComponent("download.pdf")
+        let extra = root.appendingPathComponent("another-organized.pdf")
+        let extraOriginal = root.appendingPathComponent("another-download.pdf")
+        let changed = Data([1])
+        let previous = Data([2])
+        try changed.write(to: stored)
+        try previous.write(to: staged)
+        try previous.write(to: extra)
+        try fm.createSymbolicLink(at: original, withDestinationURL: root.appendingPathComponent("missing.pdf"))
+
+        let now = Date()
+        let undo = UndoTransaction(
+            id: UUID(), actions: [
+                .init(kind: .move, currentPath: extra.path, restorePath: extraOriginal.path),
+                .init(kind: .move, currentPath: stored.path, restorePath: original.path),
+                .init(kind: .move, currentPath: staged.path, restorePath: stored.path),
+            ], recordsBefore: [], recordsAfter: [], createdAt: now)
+        suite.expect(!performUndo(undo) && fm.fileExists(atPath: extra.path)
+                     && !fm.fileExists(atPath: extraOriginal.path),
+                     "an occupied undo path leaves the entire batch available for retry")
+        suite.expect((try? fm.destinationOfSymbolicLink(atPath: original.path)) != nil,
+                     "a dangling link is an occupied restore path")
+        try fm.removeItem(at: original)
+        try Data([3]).write(to: original)
+        suite.expect(!performUndo(undo) && (try? Data(contentsOf: original)) == Data([3])
+                     && fm.fileExists(atPath: extra.path),
+                     "a file downloaded at an undo path is left intact with the rest of the batch")
+        try fm.removeItem(at: original)
+        suite.expect(performUndo(undo)
+                     && (try? Data(contentsOf: original)) == changed
+                     && (try? Data(contentsOf: stored)) == previous
+                     && (try? Data(contentsOf: extraOriginal)) == previous,
+                     "clearing the collision lets ordered undo restore all paths")
+
+        let link = root.appendingPathComponent("old-record.pdf")
+        try fm.createSymbolicLink(at: link, withDestinationURL: stored)
+        let digest = try sha256(of: stored)
+        let valid = Record(digest: digest, destinationPath: stored.path,
+                           originalName: stored.lastPathComponent, size: 1, organizedAt: now)
+        var records = [
+            Record(digest: digest, destinationPath: link.path,
+                   originalName: link.lastPathComponent, size: 1, organizedAt: now),
+            valid,
+        ]
+        suite.expect(firstValidRecordIndex(digest: digest, records: &records) == 0 && records == [valid],
+                     "a stale record pointing at a symlink cannot stand in for an organized duplicate")
+    }
+
     static func run(_ suite: TestSuite) {
+        do {
+            try whatsAppOrganizerFiles(suite)
+        } catch {
+            suite.expect(false, "WhatsApp organizer file fixtures: \(error)")
+        }
         let registeredDefaults = Defaults.registeredDefaults
         suite.expect(registeredDefaults[DefaultsKey.extraBrightnessEnabled] as? Bool == false,
                "extra brightness is opt-in")

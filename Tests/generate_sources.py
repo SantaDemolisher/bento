@@ -1526,6 +1526,15 @@ def main():
           + "".join(declaration(cleaner, prefix) for prefix in [
               "    func reset()", "    func scan(", "    func cleanSelected("])
           + "}\n}\n")
+    organizer = "Sources/Bento/Services/ManagedDownloads/WhatsAppDownloadOrganizer.swift"
+    write("WhatsAppOrganizerBodies.swift", "import CryptoKit\nimport Foundation\n"
+          + "extension AppManagementFeatureTests {\n"
+          + declaration(organizer, "    struct Record:")
+          + declaration(organizer, "    private struct UndoTransaction:").replace("private struct", "struct", 1)
+          + "".join(declaration(organizer, "    private static func " + name)
+                    .replace("private static func", "static func", 1)
+                    for name in ["firstValidRecordIndex(", "sha256(", "undoPathsAreReady(", "performUndo("])
+          + "}\n")
 
     super_key = "Sources/Bento/Services/SuperKey/SuperKeyService.swift"
     write("SuperKeyTap.swift", "import AppKit\nimport Carbon.HIToolbox\nimport CoreGraphics\nimport Foundation\n"
