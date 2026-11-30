@@ -203,7 +203,7 @@ final class HomeRoutineService: ObservableObject {
         runPendingSchedules()
     }
 
-    private func runPendingSchedules() {
+    private func runPendingSchedules(now: Date = Date()) {
         guard AppFeature.homeRoutines.isAvailable, !shuttingDown, routineTask == nil, hardwareTask == nil,
               !connecting, !pendingScheduled.isEmpty else { return }
         let due = routines.compactMap { routine -> (HomeRoutine, HomeRoutine.PendingRun)? in
@@ -211,11 +211,17 @@ final class HomeRoutineService: ObservableObject {
                   routine.nextRun(after: pending.deadline.addingTimeInterval(-1)) == pending.deadline else { return nil }
             return (routine, pending)
         }.sorted { $0.1.deadline < $1.1.deadline }
-        let now = Date()
         let uptime = ProcessInfo.processInfo.systemUptime
         var consumed = Set<UUID>()
+        var needsReschedule = false
         for (routine, pending) in due {
             pendingScheduled.removeValue(forKey: routine.id)
+            // A clock change can put a queued deadline back in the future.
+            // Leave it armed so the timer can deliver it when it is due again.
+            if pending.deadline > now {
+                needsReschedule = true
+                continue
+            }
             if routine.scheduling == .once { consumed.insert(routine.id) }
             if pending.isTimely(now: now, uptime: uptime) {
                 // Reserve one run so canceling it cannot consume its siblings.
@@ -230,6 +236,8 @@ final class HomeRoutineService: ObservableObject {
                 if consumed.contains(item.id) { item.scheduled = false }
                 return item
             })
+        } else if needsReschedule {
+            reschedule(after: now)
         }
     }
 

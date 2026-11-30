@@ -114,6 +114,14 @@ enum HomeRoutineLifecycleTests {
                      && reopened.nextRun == future.date,
                      "reopening runs a timely one-shot, disarms an expired one and leaves repeats for their next occurrence")
 
+        let adjustedClock = Service()
+        adjustedClock.routines = [future]
+        adjustedClock.pendingScheduled[future.id] = .init(deadline: future.date, receivedAtUptime: 0)
+        adjustedClock.runPendingSchedules(now: now)
+        suite.expect(adjustedClock.routines.first?.scheduled == true && adjustedClock.nextRun == future.date
+                     && adjustedClock.pendingScheduled.isEmpty && adjustedClock.routineTask == nil,
+                     "a queued one-shot remains armed at its deadline if the wall clock moves back")
+
         HomeGalaxyKeyboard.restored = []
         HomeDockLight.restored = []
         let original = HomeMouseColor(red: 2, green: 3, blue: 4)
