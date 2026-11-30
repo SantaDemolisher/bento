@@ -2085,11 +2085,15 @@ enum UpdateFeatureTests {
         let simulator = host.appendingPathComponent("Contents/Developer/Applications/Simulator.app",
                                                     isDirectory: true)
         let plain = bundleFixture.appendingPathComponent("Plain.app", isDirectory: true)
-        for folder in [tool, simulator, plain, host.appendingPathComponent("Contents/Library/LoginItems/Helper.app")] {
+        let uppercase = bundleFixture.appendingPathComponent("Uppercase.APP", isDirectory: true)
+        let nested = uppercase.appendingPathComponent("Contents/Library/LoginItems/Hidden.app")
+        for folder in [tool, simulator, plain, nested, host.appendingPathComponent("Contents/Library/LoginItems/Helper.app")] {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
         FileManager.default.createFile(
-            atPath: host.appendingPathComponent("Contents/Applications/ReadMe.txt").path, contents: Data())
+            atPath: host.appendingPathComponent("Contents/Applications/ReadMe.app").path, contents: Data())
+        FileManager.default.createFile(
+            atPath: bundleFixture.appendingPathComponent("ReadMe.app").path, contents: Data())
         suite.expect(InstalledApps.bundledApplications(in: host).map(\.standardizedFileURL.path)
                 == [tool.standardizedFileURL.path, simulator.standardizedFileURL.path]
                 && InstalledApps.bundledApplications(in: plain).isEmpty,
@@ -2101,11 +2105,18 @@ enum UpdateFeatureTests {
                                                     roots: [bundleFixture])
                 .map { $0.url.resolvingSymlinksInPath().standardizedFileURL.path })
         }
-        let wholeApps = Set([host, plain].map { $0.resolvingSymlinksInPath().standardizedFileURL.path })
+        let wholeApps = Set([host, plain, uppercase].map { $0.resolvingSymlinksInPath().standardizedFileURL.path })
         let shippedTools = Set([tool, simulator].map { $0.resolvingSymlinksInPath().standardizedFileURL.path })
         suite.expect(scannedPaths(includeBundled: true) == wholeApps.union(shippedTools)
                 && scannedPaths(includeBundled: false) == wholeApps,
-               "the app scan lists the tools an app ships only when asked and never its helpers")
+               "inventory discovers uppercase bundles, skips plain files, and shows shipped tools only on request")
+        let linkedRoot = bundleFixture.deletingLastPathComponent()
+            .appendingPathComponent("bento-bundled-apps-link-\(UUID().uuidString)")
+        try? FileManager.default.createSymbolicLink(at: linkedRoot, withDestinationURL: bundleFixture)
+        let linkedPaths = InstalledApps.applicationBundleURLs(in: linkedRoot).map(\.path)
+        suite.expect(Set(linkedPaths) == wholeApps,
+               "App Updates shares the bundle walker and scans a symlinked Applications folder")
+        try? FileManager.default.removeItem(at: linkedRoot)
         try? FileManager.default.removeItem(at: bundleFixture)
 
         let noon = Date(timeIntervalSince1970: 1_800_000_000)

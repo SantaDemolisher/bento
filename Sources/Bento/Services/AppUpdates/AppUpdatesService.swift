@@ -781,30 +781,12 @@ final class AppUpdatesService: ObservableObject {
     /// Spotlight in the user's home, all off the main thread.
     private static func scanInstalledApps(includePublisherFeeds: Bool) -> [AppUpdatesSupport.InstalledApp] {
         InstalledApps.applicationScanPaths(
-            folderPaths: folderApplicationPaths(),
+            folderPaths: InstalledApps.applicationFolders.flatMap {
+                InstalledApps.applicationBundleURLs(in: $0).map(\.path)
+            },
             spotlightPaths: spotlightApplicationPaths(),
             homeDirectory: NSHomeDirectory()
         ).compactMap { scannedApp(at: URL(fileURLWithPath: $0), includePublisherFeeds: includePublisherFeeds) }
-    }
-
-    private static func folderApplicationPaths() -> [String] {
-        let fm = FileManager.default
-        let roots = [
-            URL(fileURLWithPath: "/Applications", isDirectory: true),
-            URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Applications",
-                                                                          isDirectory: true),
-        ]
-        var paths: [String] = []
-        for root in roots where fm.fileExists(atPath: root.path) {
-            guard let enumerator = fm.enumerator(at: root,
-                                                 includingPropertiesForKeys: [.isDirectoryKey],
-                                                 options: [.skipsPackageDescendants]) else { continue }
-            for case let url as URL in enumerator {
-                guard url.pathExtension == "app" else { continue }
-                paths.append(url.path)
-            }
-        }
-        return paths
     }
 
     private static func spotlightApplicationPaths() -> [String] {
