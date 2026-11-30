@@ -292,6 +292,12 @@ final class PowerControlService: ObservableObject {
                 self.battery = sample
                 self.updateConflict(detected)
                 self.capabilities = available
+                // A pending write or sleep must not delay letting go.
+                if self.enabled, self.access == .setup || self.access == .approval,
+                   !self.replacingHelper, !self.suspendedForRemoval {
+                    self.stopControl()
+                    return
+                }
                 guard self.canRun, !self.sleeping, !self.replacingHelper, !self.suspendedForRemoval else { return }
                 // Control may have stopped for a helper replacement or removal
                 // that has already finished. Read again after that transition.

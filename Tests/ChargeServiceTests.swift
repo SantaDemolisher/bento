@@ -185,22 +185,31 @@ enum ChargeServiceTests {
         }
 
         let superseded = RefreshService()
-        let mainRead = DispatchSemaphore(value: 0)
-        PowerHelperClient.readStatus = {
-            if Thread.isMainThread {
-                mainRead.signal()
-                return .requiresApproval
-            }
-            mainRead.wait()
-            return .enabled
-        }
+        PowerHelperClient.readStatus = { Thread.isMainThread ? .requiresApproval : .enabled }
         superseded.refresh()
+        superseded.worker.sync {}
         superseded.updateAccess()
         superseded.completeRefresh()
         suite.expect(superseded.access == .approval && !superseded.verifiedHelper && !superseded.reading
                      && superseded.helper.disconnects == 1 && superseded.helper.requests.isEmpty
                      && superseded.probeHelper.probes == 0,
                      "a newer explicit denial wins and the in-flight refresh still stops control")
+
+        // Neither a reply that hasn't arrived nor sleep can delay letting go.
+        PowerHelperClient.readStatus = { .requiresApproval }
+        let busy = RefreshService()
+        busy.writing = true
+        busy.refresh()
+        busy.completeRefresh()
+        suite.expect(busy.access == .approval && busy.helper.disconnects == 1 && !busy.writing && !busy.reading,
+                     "lost approval stops control while a helper write is outstanding")
+        let dozing = RefreshService()
+        dozing.refresh()
+        dozing.worker.sync {}
+        dozing.willSleep()
+        dozing.completeRefresh()
+        suite.expect(dozing.access == .approval && dozing.sleeping && dozing.helper.disconnects == 1 && !dozing.reading,
+                     "lost approval stops control when sleep starts during the read")
 
         PowerHelperClient.readStatus = { .enabled }
         let probed = RefreshService()
