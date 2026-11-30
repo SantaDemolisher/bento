@@ -776,7 +776,7 @@ final class AudioInputDeviceManager: ObservableObject {
     }
 }
 
-#if VORSSAINT_DEVELOPMENT
+#if BENTO_DEVELOPMENT
 extension AudioInputDeviceManager {
     static func soundSnapshot() -> AudioInputDeviceManager {
         let manager = AudioInputDeviceManager()

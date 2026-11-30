@@ -1178,7 +1178,7 @@ extension NSPasteboard {
     /// whichever app happens to be in front. Called once the pasteboard is
     /// cleared, before or after the content: either way the mark joins the
     /// single item instead of adding one.
-    func declareVorssaintSource() {
+    func declareBentoSource() {
         guard let bundleID = Bundle.main.bundleIdentifier else { return }
         setString(bundleID, forType: .source)
     }

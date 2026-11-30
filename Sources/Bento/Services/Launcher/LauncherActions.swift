@@ -9,7 +9,7 @@ enum LauncherActions {
     static func copyText(_ text: String) {
         GeneralPasteboardAccess.shared.async({
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.declareVorssaintSource()
+            NSPasteboard.general.declareBentoSource()
             return NSPasteboard.general.setString(text, forType: .string)
         }, then: { copied in
             QuickToolHUD.show(icon: copied ? "doc.on.doc" : "exclamationmark.circle",

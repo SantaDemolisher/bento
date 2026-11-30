@@ -292,7 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let skipStartupWindows = startupOfPreviousRunDidNotFinish
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            #if VORSSAINT_DEVELOPMENT
+            #if BENTO_DEVELOPMENT
             // `--preview-whats-new [version]`: the post-update window for an
             // update from that version (this one by default), with the
             // changelog's unreleased notes on top. Nothing is marked as seen.

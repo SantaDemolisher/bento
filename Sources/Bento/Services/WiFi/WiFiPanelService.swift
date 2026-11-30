@@ -422,7 +422,7 @@ enum WiFiScanStatus {
     }
 }
 
-#if VORSSAINT_DEVELOPMENT
+#if BENTO_DEVELOPMENT
 extension WiFiPanelService {
     static func snapshot(authorized: Bool, addresses: [String]? = nil, extraNetworks: Int = 0) -> WiFiPanelService {
         let service = WiFiPanelService()

@@ -97,7 +97,7 @@ private struct MenuBarIconSymbolRow: View {
                 cell(selected: name.isEmpty) {
                     savedName = ""
                 } label: {
-                    vorssaintMark
+                    bentoMark
                 }
                 .help(text.menuBarIconReset)
                 .accessibilityLabel(text.menuBarIconReset)
@@ -127,7 +127,7 @@ private struct MenuBarIconSymbolRow: View {
     }
 
     /// The bundled mark even while a symbol replaces it in the menu bar.
-    private var vorssaintMark: some View {
+    private var bentoMark: some View {
         Group {
             if let mark = BlackHoleGlyph.mark(symbolName: "") {
                 Image(nsImage: mark)

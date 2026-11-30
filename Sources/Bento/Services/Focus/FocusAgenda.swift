@@ -33,7 +33,7 @@ final class FocusAgenda: ObservableObject {
         refresh()
     }
 
-    #if VORSSAINT_DEVELOPMENT
+    #if BENTO_DEVELOPMENT
     func useSnapshot(_ events: [NotchCalendarEvent]) {
         self.events = events
         authorized = true

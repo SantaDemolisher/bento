@@ -106,7 +106,7 @@ enum QuickTogglesSupport {
     /// Vorssaint's own identifiers, including the local signing variant. Quitting
     /// ourselves mid-sweep would leave the remaining apps running with no way
     /// to finish the pass from here.
-    static let vorssaintBundleIdentifiers = [
+    static let bentoBundleIdentifiers = [
         "com.sachinmitra.bento",
         "com.sachinmitra.bento.dev",
     ]
@@ -119,7 +119,7 @@ enum QuickTogglesSupport {
     /// Vorssaint is never stored: the quit rules leave it alone by themselves.
     static func sanitizedQuitAllExceptions(_ bundleIDs: [String]) -> [String] {
         Defaults.sanitizedBundleIdentifierList(Defaults.mandatoryAutoQuitExceptionBundleIDs + bundleIDs)
-            .filter { !vorssaintBundleIdentifiers.contains($0) }
+            .filter { !bentoBundleIdentifiers.contains($0) }
     }
 
     /// Whether a running app should receive a soft quit. Only regular GUI apps
@@ -131,7 +131,7 @@ enum QuickTogglesSupport {
         guard !isTerminated else { return false }
         guard activationPolicyRawValue == regularActivationPolicy else { return false }
         guard let bundleIdentifier, !bundleIdentifier.isEmpty,
-              !vorssaintBundleIdentifiers.contains(bundleIdentifier) else { return false }
+              !bentoBundleIdentifiers.contains(bundleIdentifier) else { return false }
         return !exceptions.contains(bundleIdentifier)
     }
 
@@ -143,7 +143,7 @@ enum QuickTogglesSupport {
                          isTerminated: Bool) -> Bool {
         guard let bundleIdentifier, !bundleIdentifier.isEmpty else { return false }
         guard bundleIdentifier != Defaults.finderBundleIdentifier,
-              !vorssaintBundleIdentifiers.contains(bundleIdentifier) else { return false }
+              !bentoBundleIdentifiers.contains(bundleIdentifier) else { return false }
         return !isTerminated && activationPolicyRawValue == regularActivationPolicy
     }
 

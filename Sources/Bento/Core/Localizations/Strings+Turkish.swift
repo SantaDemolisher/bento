@@ -62,7 +62,7 @@ extension Strings {
         keepAwakeMouseJiggleCaption: "Oturum sırasında seçilen aralıkta imleci biraz oynatır.",
         keepAwakeMouseJiggleInterval: "Aralık",
         keepAwakeActiveIconLabel: "Etkin simge",
-        keepAwakeActiveIconVorssaint: "Bento",
+        keepAwakeActiveIconBento: "Bento",
         keepAwakeActiveIconCoffee: "Kahve",
         keepAwakeActiveIconEye: "Göz",
         keepAwakeActiveIconMoon: "Ay",

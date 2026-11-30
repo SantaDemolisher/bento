@@ -4188,7 +4188,7 @@ private final class AirPlayGainEngine: GainEngine {
     }
 }
 
-#if VORSSAINT_DEVELOPMENT
+#if BENTO_DEVELOPMENT
 extension AppVolumeMixer {
     static func soundSnapshot(needsPermission: Bool) -> AppVolumeMixer {
         let mixer = AppVolumeMixer()

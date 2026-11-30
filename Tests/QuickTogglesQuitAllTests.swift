@@ -7,7 +7,7 @@ import Foundation
 enum QuickTogglesQuitAllTests {
     static func run(_ suite: TestSuite) {
         let regular = QuickTogglesSupport.regularActivationPolicy
-        let vorssaint = QuickTogglesSupport.vorssaintBundleIdentifiers
+        let vorssaint = QuickTogglesSupport.bentoBundleIdentifiers
         let (finder, phone) = (Defaults.finderBundleIdentifier, Defaults.phoneBundleIdentifier)
 
         suite.expect(

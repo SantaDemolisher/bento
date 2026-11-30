@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bento contributors
 
-#if VORSSAINT_DEVELOPMENT
+#if BENTO_DEVELOPMENT
 import SwiftUI
 
 /// ws/polish views for `--render-snapshots`: the pages the final design pass

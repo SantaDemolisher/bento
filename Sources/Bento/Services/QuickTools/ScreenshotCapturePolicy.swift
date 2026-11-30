@@ -30,11 +30,11 @@ enum ScreenshotCapturePolicy {
     /// `islandWindowIDs` are the Dynamic Island windows that show in captures.
     /// The island has its own preference for that, so "Hide Vorssaint windows"
     /// leaves them in, but a caller that protects them keeps them out.
-    static func excludedWindowIDs(hideVorssaintWindows: Bool,
+    static func excludedWindowIDs(hideBentoWindows: Bool,
                                   ownWindowIDs: Set<CGWindowID>,
                                   protectedWindowIDs: Set<CGWindowID>,
                                   islandWindowIDs: Set<CGWindowID> = []) -> Set<CGWindowID> {
-        let excluded = hideVorssaintWindows ? ownWindowIDs : ownWindowIDs.intersection(protectedWindowIDs)
+        let excluded = hideBentoWindows ? ownWindowIDs : ownWindowIDs.intersection(protectedWindowIDs)
         return excluded.subtracting(islandWindowIDs.subtracting(protectedWindowIDs))
     }
 
@@ -54,10 +54,10 @@ enum ScreenshotCapturePolicy {
 
     static func canPickWindow(_ windowID: CGWindowID,
                               isOwnWindow: Bool,
-                              hideVorssaintWindows: Bool,
+                              hideBentoWindows: Bool,
                               protectedWindowIDs: Set<CGWindowID>) -> Bool {
         !isOwnWindow
-            || (!hideVorssaintWindows && !protectedWindowIDs.contains(windowID))
+            || (!hideBentoWindows && !protectedWindowIDs.contains(windowID))
     }
 
     /// One on-screen window as the capture decision needs it.

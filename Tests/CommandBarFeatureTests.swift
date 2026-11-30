@@ -60,7 +60,7 @@ enum CommandBarFeatureTests {
             var accepts = true
             var string: String?
             func clearContents() { string = nil }
-            func declareVorssaintSource() {}
+            func declareBentoSource() {}
             func setString(_ value: String, forType: Kind) -> Bool {
                 if accepts { string = value }
                 return accepts

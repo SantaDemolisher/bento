@@ -37,8 +37,8 @@ final class ScreenshotService: ObservableObject {
     private var scrollingFinishSignal: ScreenshotScrollingCapture.FinishSignal?
     private let scrollingRegionGuide = CaptureRegionGuide()
 
-    private var hideVorssaintWindows: Bool {
-        UserDefaults.standard.bool(forKey: DefaultsKey.screenshotHideVorssaintWindows)
+    private var hideBentoWindows: Bool {
+        UserDefaults.standard.bool(forKey: DefaultsKey.screenshotHideBentoWindows)
     }
 
     /// The surfaces that make up the act of capturing. The quick preview is
@@ -241,13 +241,13 @@ final class ScreenshotService: ObservableObject {
         let scale = screen.backingScaleFactor
         let frame = screen.frame
         let includePointer = UserDefaults.standard.bool(forKey: DefaultsKey.screenshotIncludePointer)
-        let hideWindows = hideVorssaintWindows
+        let hideWindows = hideBentoWindows
         let protectedIDs = protectedWindowIDs
         directCaptureTask = Task { @MainActor [weak self] in
             let image = await ScreenshotCaptureEngine.captureDisplay(
                 displayID,
                 includePointer: includePointer,
-                hideVorssaintWindows: hideWindows,
+                hideBentoWindows: hideWindows,
                 protectedWindowIDs: protectedIDs)
             guard let self, !Task.isCancelled else { return }
             self.directCaptureTask = nil
@@ -269,9 +269,9 @@ final class ScreenshotService: ObservableObject {
             Permissions.shared.requestAccessibility()
             return
         }
-        let hideWindows = hideVorssaintWindows
+        let hideWindows = hideBentoWindows
         let scroller = automatic ? ScreenshotAutomaticScroller(
-            region: region, hideVorssaintWindows: hideWindows, protectedWindowIDs: protectedWindowIDs) : nil
+            region: region, hideBentoWindows: hideWindows, protectedWindowIDs: protectedWindowIDs) : nil
         if automatic, scroller == nil {
             QuickToolHUD.show(icon: "rectangle.stack", message: strings.captureFailed)
             return
@@ -296,7 +296,7 @@ final class ScreenshotService: ObservableObject {
             let result = await ScreenshotScrollingCapture.capture(
                 region: region,
                 includePointer: false,
-                hideVorssaintWindows: hideWindows,
+                hideBentoWindows: hideWindows,
                 protectedWindowIDs: protectedIDs,
                 finishSignal: finishSignal,
                 autoScroll: scroller,

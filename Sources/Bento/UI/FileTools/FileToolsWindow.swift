@@ -227,7 +227,7 @@ final class FileToolsWindow: ObservableObject {
         add(urls)
     }
 
-    #if VORSSAINT_DEVELOPMENT
+    #if BENTO_DEVELOPMENT
     func prepareSnapshot(rows: [Row]) {
         tab = .converter
         self.rows = rows

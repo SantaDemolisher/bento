@@ -184,7 +184,7 @@ struct OnboardingView: View {
     }
 }
 
-#if VORSSAINT_DEVELOPMENT
+#if BENTO_DEVELOPMENT
 extension OnboardingView {
     /// Bento: onboarding — a still of one step for the offscreen renderer.
     /// Reads and writes nothing; Continue and Back do nothing useful here.

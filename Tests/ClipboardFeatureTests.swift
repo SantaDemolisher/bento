@@ -2229,7 +2229,7 @@ enum ClipboardPreviewContract {
         suite.expect(service.searchCache.foldCount == foldsAtStart + 4, "only the edited entry refolds")
         overlappingSearches(suite)
         searchFolding(suite)
-        if ProcessInfo.processInfo.environment["VORSSAINT_CLIPBOARD_SEARCH_SMOKE"] == "1" {
+        if ProcessInfo.processInfo.environment["BENTO_CLIPBOARD_SEARCH_SMOKE"] == "1" {
             measureSearch(suite)
         }
         quickSelection(suite)

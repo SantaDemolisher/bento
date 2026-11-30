@@ -61,7 +61,7 @@ final class WiFiDiagnostics: ObservableObject {
         checks = []
     }
 
-#if VORSSAINT_DEVELOPMENT
+#if BENTO_DEVELOPMENT
     static func snapshot() -> WiFiDiagnostics {
         let diagnostics = WiFiDiagnostics()
         diagnostics.checks = [

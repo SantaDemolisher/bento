@@ -273,7 +273,7 @@ final class LauncherChatSession: ObservableObject {
             })
     }
 
-    #if VORSSAINT_DEVELOPMENT
+    #if BENTO_DEVELOPMENT
     /// Snapshot support: a finished conversation, without a network.
     func setTranscriptForSnapshot(_ transcript: [LauncherAIMessage], model: String) {
         messages = transcript

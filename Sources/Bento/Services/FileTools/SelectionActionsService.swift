@@ -216,7 +216,7 @@ final class SelectionActionsService {
         GeneralPasteboardAccess.shared.async {
             let board = NSPasteboard.general
             board.clearContents()
-            board.declareVorssaintSource()
+            board.declareBentoSource()
             board.setString(text, forType: .string)
         }
     }

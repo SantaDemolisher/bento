@@ -251,7 +251,7 @@ final class BluetoothPanelService: NSObject, ObservableObject, CBCentralManagerD
     }
 }
 
-#if VORSSAINT_DEVELOPMENT
+#if BENTO_DEVELOPMENT
 extension BluetoothPanelService {
     static func snapshot(authorized: Bool, devices: [BluetoothPanelDevice]) -> BluetoothPanelService {
         let service = BluetoothPanelService()

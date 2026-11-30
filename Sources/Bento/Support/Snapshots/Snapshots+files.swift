@@ -2,7 +2,7 @@
 
 // Copyright (C) 2026 Bento contributors
 
-#if VORSSAINT_DEVELOPMENT
+#if BENTO_DEVELOPMENT
 import SwiftUI
 
 extension SnapshotCatalog {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bento contributors
 
-#if VORSSAINT_DEVELOPMENT
+#if BENTO_DEVELOPMENT
 import SwiftUI
 
 /// ws/final views for `--render-snapshots`: every panel tab in the real panel

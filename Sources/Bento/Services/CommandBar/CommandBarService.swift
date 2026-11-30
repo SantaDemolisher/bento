@@ -342,7 +342,7 @@ final class CommandBarService: ObservableObject {
     /// `--render-snapshots`; the bar then behaves as open without a panel.
     private var isSnapshotting = false
 
-    #if VORSSAINT_DEVELOPMENT
+    #if BENTO_DEVELOPMENT
     /// Puts the bar in the state an opening would, without a window, waits
     /// for the background loads, then types `text`.
     func prepareSnapshot(query text: String, category: CommandBarSource? = nil, settle: TimeInterval = 1.2) {

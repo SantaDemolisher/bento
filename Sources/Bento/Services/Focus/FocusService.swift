@@ -83,7 +83,7 @@ final class FocusService: ObservableObject {
 
     private init() {}
 
-    #if VORSSAINT_DEVELOPMENT
+    #if BENTO_DEVELOPMENT
     static func snapshot(configuration: FocusConfiguration, history: FocusHistory,
                          events: [NotchCalendarEvent], tab: FocusSettingsTab) -> FocusService {
         let service = FocusService()

@@ -156,7 +156,7 @@ final class FileAutomation: ObservableObject {
             guard clipboardEnabled, board.changeCount == changeCount else { return false }
             board.clearContents()
             guard write(board) else { return false }
-            board.declareVorssaintSource()
+            board.declareBentoSource()
             board.setData(Data(), forType: optimizedType)
             return true
         }) { success in

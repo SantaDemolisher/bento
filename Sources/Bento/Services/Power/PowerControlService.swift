@@ -96,7 +96,7 @@ final class PowerControlService: ObservableObject {
     }
 
     private var canRun: Bool {
-        #if VORSSAINT_DEVELOPMENT
+        #if BENTO_DEVELOPMENT
         if SnapshotRenderer.isRequested(by: CommandLine.arguments) { return false }
         #endif
         return AppFeature.monitorPower.isAvailable && PowerSampler.hasInternalBattery

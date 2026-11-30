@@ -17,7 +17,7 @@ final class NotchTimerService: ObservableObject {
     private let alert = NotchTimerAlert()
     private init() {}
 
-    #if VORSSAINT_DEVELOPMENT
+    #if BENTO_DEVELOPMENT
     static func focusSnapshot() -> NotchTimerService {
         let timer = NotchTimerService()
         timer.session.start(mode: .pomodoro, minutes: 25, now: timer.now - 420, focusOwned: true)

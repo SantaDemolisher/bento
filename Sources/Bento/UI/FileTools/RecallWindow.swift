@@ -235,7 +235,7 @@ final class RecallWindow: ObservableObject {
         }
     }
 
-    #if VORSSAINT_DEVELOPMENT
+    #if BENTO_DEVELOPMENT
     func prepareSnapshot(_ tab: Tab, moments: [RecallMoment]) {
         self.tab = tab
         self.moments = moments
