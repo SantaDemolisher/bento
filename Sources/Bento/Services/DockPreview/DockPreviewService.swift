@@ -842,13 +842,13 @@ final class DockPreviewService: ObservableObject {
                                        pid: pid_t,
                                        request: DockPreviewMinimizeConfirmation,
                                        attempt: Int) {
-        guard isVisible,
-              pendingMinimizeConfirmations[windowID] == request,
-              windows.contains(where: { $0.windowID == windowID && $0.windowOwnerPID == pid })
-        else { return }
+        guard isVisible, pendingMinimizeConfirmations[windowID] == request else { return }
 
-        let observed = WindowActivator.windowMinimizedState(windowID: windowID, pid: pid)
-        switch request.outcome(observed: observed, attempt: attempt) {
+        // Finish even if the window is gone, or the next click would reverse
+        // a request nobody is waiting for.
+        let isListed = windows.contains { $0.windowID == windowID && $0.windowOwnerPID == pid }
+        let observed = isListed ? WindowActivator.windowMinimizedState(windowID: windowID, pid: pid) : nil
+        switch request.outcome(observed: observed, attempt: attempt, isListed: isListed) {
         case .finished(let state):
             pendingMinimizeConfirmations.removeValue(forKey: windowID)
             if let state { applyMinimizedState(windowID: windowID, minimized: state) }
@@ -1621,12 +1621,13 @@ final class DockPreviewPinnedPanel: ObservableObject, Identifiable {
                                        pid: pid_t,
                                        request: DockPreviewMinimizeConfirmation,
                                        attempt: Int) {
-        guard pendingMinimizeConfirmations[windowID] == request,
-              windows.contains(where: { $0.windowID == windowID && $0.windowOwnerPID == pid })
-        else { return }
+        guard pendingMinimizeConfirmations[windowID] == request else { return }
 
-        let observed = WindowActivator.windowMinimizedState(windowID: windowID, pid: pid)
-        switch request.outcome(observed: observed, attempt: attempt) {
+        // Finish even if the window is gone, or the next click would reverse
+        // a request nobody is waiting for.
+        let isListed = windows.contains { $0.windowID == windowID && $0.windowOwnerPID == pid }
+        let observed = isListed ? WindowActivator.windowMinimizedState(windowID: windowID, pid: pid) : nil
+        switch request.outcome(observed: observed, attempt: attempt, isListed: isListed) {
         case .finished(let state):
             pendingMinimizeConfirmations.removeValue(forKey: windowID)
             if let state { applyMinimizedState(windowID: windowID, minimized: state) }

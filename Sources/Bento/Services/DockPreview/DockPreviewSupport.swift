@@ -22,7 +22,8 @@ struct DockPreviewMinimizeConfirmation: Equatable {
 
     static func delay(for attempt: Int) -> TimeInterval { delays[attempt] }
 
-    func outcome(observed: Bool?, attempt: Int) -> Outcome {
+    func outcome(observed: Bool?, attempt: Int, isListed: Bool = true) -> Outcome {
+        guard isListed else { return .finished(nil) }
         if observed == minimized || attempt + 1 == Self.delays.count {
             return .finished(observed)
         }

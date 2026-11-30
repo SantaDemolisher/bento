@@ -6025,6 +6025,9 @@ enum SwitcherModelFeatureTests {
         let minimize = DockPreviewMinimizeConfirmation(current: false)
         let restore = DockPreviewMinimizeConfirmation(current: false, pending: minimize)
         let minimizeAgain = DockPreviewMinimizeConfirmation(current: false, pending: restore)
+        suite.expect(minimize.outcome(observed: nil, attempt: 0, isListed: false) == .finished(nil)
+                     && minimize.outcome(observed: nil, attempt: 0) == .retry,
+                     "a minimize request ends without a state when its window is gone")
         suite.expect(minimize.minimized && !restore.minimized && minimizeAgain.minimized && minimizeAgain != minimize,
                "rapid Dock Preview taps reverse the pending intent and give each confirmation its own identity")
         suite.expect(restore.outcome(observed: nil, attempt: 0) == .retry
