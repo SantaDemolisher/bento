@@ -151,6 +151,8 @@ enum MixerHeadphonesDisconnectContract {
             mixer.restoreLoweredOutputVolume()
             allowLowering.signal()
             mixer.finishOutputRestorationBeforeTermination()
+            suite.expect(mixer.outputRestoration.wait(timeout: .now()) == .success,
+                         "quitting waits for the restore to finish")
             // Join the fake HAL work before reading any fake device state.
             mixer.halQueue.sync {
                 let expected: Float32 = changedByUser ? 0.3 : 0.6
