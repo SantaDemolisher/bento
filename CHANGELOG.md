@@ -4,7 +4,10 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [3.5.4] - 2026-11-30
+
+### Summary
+This update fixes more than 100 bugs across Bento, especially in the clipboard, Shelf, Cleaner, Home, launcher, Homebrew and recordings. Fireplace actions can use a Hue scene you choose, and currency conversions understand decimal commas.
 
 ### Added
 - Fireplace actions in Home routines can use a Hue scene you choose. Without one, they use your saved Fireplace scene, or the first one that supports the off timer.
