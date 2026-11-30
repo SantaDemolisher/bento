@@ -951,6 +951,33 @@ enum UtilitiesFeatureTests {
                 && nowPlayingBuildScript.contains("Resources/now-playing.pl")
                 && nowPlayingBuildScript.contains("Contents/Frameworks/$NOW_PLAYING_ADAPTER"),
                "build.sh compiles the Now Playing adapter and stages the library and its perl loader")
+        // 3.5.0 shipped the library under one name and loaded another, so
+        // nothing playing ever showed. Both sides have to use the same names.
+        let nowPlayingLibrary = nowPlayingBuildScript.components(separatedBy: "\n")
+            .first { $0.hasPrefix("NOW_PLAYING_ADAPTER=") }?
+            .components(separatedBy: "\"").dropFirst().first ?? ""
+        for path in ["Services/Notch/NotchMusicService.swift", "Services/RadialMenu/RadialNowPlayingService.swift"] {
+            let source = (try? String(contentsOfFile: "Sources/Bento/" + path, encoding: .utf8)) ?? ""
+            suite.expect(nowPlayingLibrary.hasSuffix(".dylib")
+                    && source.contains("appendingPathComponent(\"\(nowPlayingLibrary)\")"),
+                   "\(path) loads the Now Playing library build.sh ships (\(nowPlayingLibrary))")
+        }
+        let adapterSource = (try? String(contentsOfFile: "Sources/NowPlayingAdapter/NowPlayingAdapter.swift",
+                                         encoding: .utf8)) ?? ""
+        let adapterLoader = (try? String(contentsOfFile: "Resources/now-playing.pl", encoding: .utf8)) ?? ""
+        suite.expect(adapterLoader.contains("\"bento_now_playing_$_\" } qw(get watch watch_all)")
+                && ["get", "watch", "watch_all"].allSatisfy {
+                    adapterSource.contains("@_cdecl(\"bento_now_playing_\($0)\")")
+                },
+               "now-playing.pl looks up entry points the adapter exports")
+        // The helper version decides whether macOS gets the new fan helper.
+        for (key, path) in [("BentoFanControlHelperVersion", "Services/FanControl/FanControlService.swift"),
+                            ("BentoBuildCommit", "Core/AppInfo.swift")] {
+            let source = (try? String(contentsOfFile: "Sources/Bento/" + path, encoding: .utf8)) ?? ""
+            suite.expect(nowPlayingBuildScript.contains("Add :\(key) string")
+                    && source.contains("forInfoDictionaryKey: \"\(key)\")"),
+                   "\(path) reads the \(key) that build.sh writes")
+        }
         let radialQuickToggle = RadialMenuItem(kind: .quickToggle,
                                                payload: RadialMenuQuickToggle.darkMode.rawValue)
         suite.expect(RadialMenuSupport.sanitized([radialQuickToggle]) == [radialQuickToggle]
