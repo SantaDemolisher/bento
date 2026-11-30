@@ -256,6 +256,17 @@ enum SettingsFileTests {
                 suite.expect(defaults.string(forKey: DefaultsKey.notchDisplay) == "pointer",
                              "an explicit backup from before Dynamic Island preserves the local island")
             } else { suite.expect(false, "old string-version backup remains readable") }
+
+            let mixerKey = AppFeature.mixer.availabilityKey
+            try plist([featureKey: true, mixerKey: false]).write(to: target, options: .atomic)
+            if let imported = Backup.readSettings(at: target) {
+                Backup.apply(settings: imported, in: defaults)
+                FeaturePreset.prepareFirstRunAvailability(in: defaults, domainName: domain)
+                suite.expect(defaults.bool(forKey: featureKey) && !defaults.bool(forKey: mixerKey)
+                             && defaults.bool(forKey: AppFeature.commandBar.availabilityKey),
+                             "first run keeps restored feature choices and fills in missing starting defaults")
+            } else { suite.expect(false, "a backup without an onboarding record is readable") }
+
             try manager.removeItem(at: target)
             suite.expect(launch().isEmpty && !Backup.write(to: link, from: defaults),
                          "a dangling managed link is neither imported nor replaced on export")
