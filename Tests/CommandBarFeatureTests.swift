@@ -557,12 +557,9 @@ enum CommandBarFeatureTests {
         suite.expect(mathValue("max(2,3;1)", decimal: ",", grouping: ".") == 2.3
                      && mathValue("1/2,5", decimal: ",", grouping: ".") == 0.4,
                      "a decimal comma survives function arguments and division")
-        suite.expect(mathValue("min(1,000; 2,000)") == 1_000
-                     && mathValue("max(1,000.5; 2,000)") == 2_000,
-                     "semicolons leave grouped thousands inside each argument")
-        suite.expect(mathValue("max(100,200, 300)") == 300 && mathValue("min(100, 200,300)") == 100
-                     && mathValue("max(100,200,300)") == 300,
-                     "commas separate arguments whether or not a space follows")
+        for input in ["max(100,200, 300)", "max(100, 200,300)", "max(100,200,300)", "max(100,200;300)", "max(100,200; 300)"] {
+            suite.expect(mathValue(input) == 300, "commas and semicolons both separate arguments: " + input)
+        }
         suite.expect(mathValue("log(81,3)") == 4 && mathValue("log(1,000)") == 3,
                      "a compact logarithm accepts a base and still reads grouped thousands")
         for input in ["2026-07-27=", "27/07/2026 =", "２０２６－０７－２７＝", "10:30="] {

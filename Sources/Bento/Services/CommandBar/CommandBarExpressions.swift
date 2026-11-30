@@ -323,7 +323,7 @@ enum CommandBarExpressions {
             if p + 1 < characters.count, characters[p + 1].isWhitespace { return true }
             if p > 0, characters[p - 1].isWhitespace { return true }
             // A comma is part of a number in a decimal-comma locale. Elsewhere
-            // log(1,000) and min(1,000; 2,000) can contain grouped numbers.
+            // it separates arguments, except in log(1,000).
             guard separators.decimal != "," else { return false }
             guard allowsGrouping else { return true }
             let group = characters.dropFirst(p + 1).prefix(while: \.isNumber)
@@ -333,21 +333,6 @@ enum CommandBarExpressions {
             }.reversed()
             let firstGroup = written.prefix { $0 != "," }
             return firstGroup.isEmpty || firstGroup.count > 3 || firstGroup.first == "0" || written.contains(".")
-        }
-
-        func hasSemicolon(after opening: Int) -> Bool {
-            var depth = 0
-            for p in (opening + 1)..<characters.count {
-                switch characters[p] {
-                case "(", "[": depth += 1
-                case ")", "]":
-                    guard depth > 0 else { return false }
-                    depth -= 1
-                case ";" where depth == 0: return true
-                default: break
-                }
-            }
-            return false
         }
 
         /// A run of two or more signs glued to a number that carries a unit
@@ -519,8 +504,7 @@ enum CommandBarExpressions {
             case "(", "[":
                 switch tokens.last {
                 case .function(.log)?: argumentLists.append(true)
-                case .function(.min)?, .function(.max)?:
-                    argumentLists.append(hasSemicolon(after: index - 1))
+                case .function(.min)?, .function(.max)?: argumentLists.append(false)
                 default: argumentLists.append(nil)
                 }
                 tokens.append(.left(character == "(" ? ")" : "]"))
