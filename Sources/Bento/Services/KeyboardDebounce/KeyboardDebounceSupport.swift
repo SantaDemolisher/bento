@@ -102,7 +102,13 @@ struct KeyboardDebounceState {
         }
 
         guard !isAutoRepeat else {
-            if keyState.suppressedDown { return true }
+            if keyState.suppressedDown, let release = keyState.lastAcceptedRelease,
+               timestampNanoseconds >= release,
+               timestampNanoseconds - release < UInt64(config.windowMs(for: keyCode)) * 1_000_000 {
+                return true
+            }
+            // Past the window, the filtered press is a key really being held.
+            keyState.suppressedDown = false
             keyState.isDown = true
             return false
         }

@@ -69,6 +69,15 @@ enum PointerInputFeatureTests {
                "debounce accepts same-key press after the release window")
         suite.expect(!debounceDown(37, at: 10.07, repeat: true, config: debounceConfig),
                "debounce leaves key auto-repeat alone")
+        debounceState.reset()
+        _ = debounceDown(51, at: 20.000, config: debounceConfig)
+        _ = debounceUp(51, at: 20.005, config: debounceConfig)
+        suite.expect(debounceDown(51, at: 20.010, config: debounceConfig),
+               "debounce suppresses the bounce at the start of a held key")
+        suite.expect(!debounceDown(51, at: 20.400, repeat: true, config: debounceConfig)
+                     && !debounceDown(51, at: 20.430, repeat: true, config: debounceConfig)
+                     && !debounceUp(51, at: 20.450, config: debounceConfig),
+               "a key held after a bounce still repeats, and its release passes")
         let fastConfig = KeyboardDebounceConfig(enabled: true,
                                                 globalWindowMs: 10,
                                                 keyWindows: [:])
