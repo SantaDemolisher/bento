@@ -22,41 +22,60 @@ enum MenuBarLayoutSupport {
     struct AccessibilityItem: Equatable {
         let identifier: String
         let title: String
+
+        func hasIdentifier(_ other: String) -> Bool { identifier.caseInsensitiveCompare(other) == .orderedSame }
+        func hasTitle(_ other: String) -> Bool { title.caseInsensitiveCompare(other) == .orderedSame }
     }
 
+    /// An icon as it was measured among its app's icons. What wasn't unique
+    /// then can't identify it later, even if only one match is left.
+    struct MeasuredAccessibilityItem: Equatable {
+        let item: AccessibilityItem
+        let index: Int
+        let identifierIsUnique: Bool
+        let titleIsUnique: Bool
+
+        init(index: Int, among items: [AccessibilityItem]) {
+            let item = items[index]
+            let sameIdentifier = items.filter { $0.hasIdentifier(item.identifier) }
+            self.item = item
+            self.index = index
+            identifierIsUnique = sameIdentifier.count == 1
+            titleIsUnique = sameIdentifier.filter { $0.hasTitle(item.title) }.count == 1
+        }
+    }
+
+    /// Which of the app's icons this is, or nil unless one clearly matches.
+    /// The wrong icon must never be pressed or moved.
     static func accessibilityIndex(itemName: String, owner: String, name: String, isSystemModule: Bool,
-                                   measured: AccessibilityItem?, measuredIndex: Int?,
-                                   children: [AccessibilityItem]) -> Int? {
-        let wanted = (measured?.identifier ?? itemName).lowercased()
-        let appNames = [owner.lowercased(), name.lowercased()]
-        let identifiers = children.map { $0.identifier.lowercased() }
-        let exact = identifiers.indices.filter {
-            identifiers[$0] == wanted || (isSystemModule && identifiers[$0] == "com.apple.menuextra." + wanted)
+                                   measured: MeasuredAccessibilityItem?, children: [AccessibilityItem]) -> Int? {
+        func isDistinctive(_ text: String) -> Bool {
+            !text.isEmpty && [owner, name].allSatisfy { $0.caseInsensitiveCompare(text) != .orderedSame }
+        }
+        func only(_ matches: (AccessibilityItem) -> Bool) -> Int? {
+            let found = children.indices.filter { matches(children[$0]) }
+            return found.count == 1 ? found.first : nil
         }
 
         if let measured {
-            if !wanted.isEmpty, !appNames.contains(wanted), exact.count == 1 { return exact.first }
-            if !measured.title.isEmpty, !appNames.contains(measured.title.lowercased()) {
-                let titleMatches = exact.filter {
-                    children[$0].title.caseInsensitiveCompare(measured.title) == .orderedSame
-                }
-                if titleMatches.count == 1 { return titleMatches.first }
+            let item = measured.item
+            if measured.identifierIsUnique, isDistinctive(item.identifier) {
+                return only { $0.hasIdentifier(item.identifier) }
             }
-            // A measured item without a distinctive ID or title needs both
-            // its original child index and uniquely matching AX metadata.
-            guard exact.count == 1, exact.first == measuredIndex else { return nil }
-            return measuredIndex
+            if measured.titleIsUnique, isDistinctive(item.title) {
+                return only { $0.hasIdentifier(item.identifier) && $0.hasTitle(item.title) }
+            }
+            guard measured.identifierIsUnique,
+                  only({ $0.hasIdentifier(item.identifier) }) == measured.index else { return nil }
+            return measured.index
         }
 
-        if !wanted.isEmpty, isSystemModule || !appNames.contains(wanted) {
-            if !exact.isEmpty { return exact.count == 1 ? exact.first : nil }
-            let titles = children.indices.filter {
-                let title = children[$0].title.lowercased()
-                return title == wanted || (isSystemModule && title == name.lowercased())
-            }
-            if !titles.isEmpty { return titles.count == 1 ? titles.first : nil }
+        guard isSystemModule ? !itemName.isEmpty : isDistinctive(itemName) else { return nil }
+        func hasName(_ child: AccessibilityItem) -> Bool {
+            child.hasIdentifier(itemName) || (isSystemModule && child.hasIdentifier("com.apple.menuextra." + itemName))
         }
-        return !isSystemModule && children.count == 1 ? children.indices.first : nil
+        if children.contains(where: hasName) { return only(hasName) }
+        return only { $0.hasTitle(itemName) || (isSystemModule && $0.hasTitle(name)) }
     }
 
     static func bentoBarFrame(size: CGSize, visibleFrame: CGRect, anchor: CGRect?,

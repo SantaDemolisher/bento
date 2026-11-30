@@ -18,7 +18,7 @@ struct MenuBarItemInfo: Identifiable, Equatable {
     let underNotch: Bool
     let pid: pid_t?
     let isBento: Bool
-    var measuredAXItem: MenuBarLayoutSupport.AccessibilityItem? = nil
+    var measuredAXItem: MenuBarLayoutSupport.MeasuredAccessibilityItem? = nil
 
     var id: String { key }
 
@@ -156,7 +156,12 @@ enum MenuBarInventory {
     static func measuredItems() -> [MenuBarItemInfo]? {
         guard let screen = NSScreen.screens.first else { return nil }
         let own = ProcessInfo.processInfo.processIdentifier
-        struct Found { let app: NSRunningApplication; let index: Int; let frame: CGRect; let title: String; let identifier: String }
+        struct Found {
+            let app: NSRunningApplication, frame: CGRect, measured: MenuBarLayoutSupport.MeasuredAccessibilityItem
+            var index: Int { measured.index }
+            var title: String { measured.item.title }
+            var identifier: String { measured.item.identifier }
+        }
         var found: [Found] = []
         var ownFrames: [String: CGRect] = [:]
         for app in NSWorkspace.shared.runningApplications where !app.isTerminated {
@@ -168,14 +173,14 @@ enum MenuBarInventory {
             var children: CFTypeRef?
             guard AXUIElementCopyAttributeValue(extras as! AXUIElement, kAXChildrenAttribute as CFString, &children) == .success,
                   let elements = children as? [AXUIElement] else { continue }
+            let items = elements.map(accessibilityItem)
             for (index, child) in elements.enumerated() {
                 guard let frame = frame(of: child) else { continue }
-                let identifier = string(child, "AXIdentifier") ?? ""
-                let title = string(child, kAXTitleAttribute) ?? string(child, kAXDescriptionAttribute) ?? ""
+                let item = items[index]
                 if app.processIdentifier == own {
-                    ownFrames[identifier.isEmpty ? title : identifier] = frame
+                    ownFrames[item.identifier.isEmpty ? item.title : item.identifier] = frame
                 }
-                found.append(Found(app: app, index: index, frame: frame, title: title, identifier: identifier))
+                found.append(Found(app: app, frame: frame, measured: .init(index: index, among: items)))
             }
         }
         guard !found.isEmpty else { return nil }
@@ -206,7 +211,7 @@ enum MenuBarInventory {
                                    section: section,
                                    underNotch: underNotch,
                                    pid: item.app.processIdentifier, isBento: false,
-                                   measuredAXItem: .init(identifier: item.identifier, title: item.title))
+                                   measuredAXItem: item.measured)
         }
         .sorted { $0.position < $1.position }
     }
@@ -250,7 +255,7 @@ enum MenuBarInventory {
     static var accessibilityTrusted: Bool { AXIsProcessTrusted() }
 
     /// The item's accessibility element: the app's extras menu bar children,
-    /// resolved by unique AX metadata or a corroborated measured child index.
+    /// or nil unless one clearly matches this item.
     static func element(for item: MenuBarItemInfo) -> AXUIElement? {
         guard accessibilityTrusted, let pid = item.pid else { return nil }
         let app = AXUIElementCreateApplication(pid)
@@ -260,18 +265,15 @@ enum MenuBarInventory {
         var children: CFTypeRef?
         guard AXUIElementCopyAttributeValue(extras as! AXUIElement, kAXChildrenAttribute as CFString, &children) == .success,
               let elements = children as? [AXUIElement], !elements.isEmpty else { return nil }
-        let childrenNames = elements.map { element in
-            MenuBarLayoutSupport.AccessibilityItem(
-                identifier: string(element, "AXIdentifier") ?? "",
-                title: string(element, kAXTitleAttribute) ?? string(element, kAXDescriptionAttribute) ?? ""
-            )
-        }
-        let measuredPrefix = "ax:\(pid):"
-        let measuredIndex = item.key.hasPrefix(measuredPrefix) ? Int(item.key.dropFirst(measuredPrefix.count)) : nil
         return MenuBarLayoutSupport.accessibilityIndex(
             itemName: item.itemName, owner: item.owner, name: item.name, isSystemModule: item.isSystemModule,
-            measured: item.measuredAXItem, measuredIndex: measuredIndex, children: childrenNames
+            measured: item.measuredAXItem, children: elements.map(accessibilityItem)
         ).map { elements[$0] }
+    }
+
+    private static func accessibilityItem(_ element: AXUIElement) -> MenuBarLayoutSupport.AccessibilityItem {
+        .init(identifier: string(element, "AXIdentifier") ?? "",
+              title: string(element, kAXTitleAttribute) ?? string(element, kAXDescriptionAttribute) ?? "")
     }
 
     private static func string(_ element: AXUIElement, _ attribute: String) -> String? {
