@@ -384,6 +384,28 @@ enum SettingsFileTests {
         defaults.set(try encode(changed), forKey: key)
         launch()
         suite.expect(stored()?.scheduled == true, "an unchanged legacy file preserves local rearming")
+        // The same text to Swift, but different bytes to a shell.
+        let composed = "caf\u{e9}", decomposed = "cafe\u{301}"
+        var accented = changed
+        accented.steps[0].argument = composed
+        defaults.set(try encode(accented), forKey: key)
+        accented.steps[0].argument = decomposed
+        suite.expect(composed == decomposed, "the fixture strings look equal to Swift")
+        try writeLegacy(accented)
+        launch()
+        suite.expect(stored()?.scheduled == false && stored()?.steps.first.map { Array($0.argument.utf8) } == Array(decomposed.utf8),
+                     "a command with different bytes can't keep its schedule")
+
+        for damaged in [Data("not json".utf8), "text"] as [Any] {
+            defaults.set(try encode(changed), forKey: key)
+            let values: [String: Any] = [SettingsBackupSupport.formatVersionKey: 1,
+                SettingsBackupSupport.settingsKey: [key: damaged, DefaultsKey.appearance: "dark"]]
+            try PropertyListSerialization.data(fromPropertyList: values, format: .xml, options: 0).write(to: target)
+            suite.expect(Backup.readSettings(at: target) == nil, "a full import refuses damaged routines")
+            launch()
+            suite.expect(stored() == changed, "a settings file with damaged routines leaves the local ones alone")
+        }
+
         suite.expect(Backup.writeConfigFile(to: target, from: defaults), "exports the settings file")
         guard let portable = Backup.readSettings(at: target) else {
             suite.expect(false, "redacted routines are readable")

@@ -281,7 +281,7 @@ enum SettingsBackup {
         if let routines = changed[DefaultsKey.homeRoutines] as? Data,
            let local = local[DefaultsKey.homeRoutines] as? Data,
            let imported = SettingsBackupSupport.importedRoutines(routines, local: local, keepingSchedules: true),
-           HomeRoutine.decode(imported) == HomeRoutine.decode(local) {
+           SettingsBackupSupport.sameRoutines(HomeRoutine.decode(imported), HomeRoutine.decode(local)) {
             changed.removeValue(forKey: DefaultsKey.homeRoutines)
         }
         // Treat mixer values and their units as one declaration. A file that

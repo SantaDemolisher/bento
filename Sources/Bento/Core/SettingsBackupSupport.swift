@@ -313,9 +313,18 @@ enum SettingsBackupSupport {
                 routine.steps[index].body = step.body
             }
             routine.scheduled = match?.scheduled ?? false
-            if !keepingSchedules || routine != match { routine.scheduled = false }
+            if !keepingSchedules || !sameRoutines([routine], match.map { [$0] } ?? []) { routine.scheduled = false }
             return routine
         })
+    }
+
+    /// Compares exact bytes. Swift treats some different strings as equal,
+    /// such as two ways to write "é", but a command isn't the same one then.
+    static func sameRoutines(_ lhs: [HomeRoutine], _ rhs: [HomeRoutine]) -> Bool {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let left = try? encoder.encode(lhs), let right = try? encoder.encode(rhs) else { return false }
+        return left == right
     }
 
     /// Validates an incoming file and returns only the keys this build knows
@@ -444,6 +453,9 @@ enum SettingsBackupSupport {
             case DefaultsKey.textSnippets:
                 guard let data = value as? Data else { return false }
                 return (try? JSONDecoder().decode([TextSnippet].self, from: data)) != nil
+            case DefaultsKey.homeRoutines:
+                guard let data = value as? Data else { return false }
+                return (try? JSONDecoder().decode([HomeRoutine].self, from: data)) != nil
             case DefaultsKey.recorderEditorPresets:
                 guard let data = value as? Data else { return false }
                 return data.isEmpty || (try? JSONDecoder().decode([RecorderEditPreset].self, from: data)) != nil
