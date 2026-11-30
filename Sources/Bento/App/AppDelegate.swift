@@ -285,7 +285,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             guard let self else { return }
             if !defaults.bool(forKey: DefaultsKey.hasOnboarded) {
                 guard !skipStartupWindows else { return }
-                self.showOnboarding(mode: .full)
+                let hasPriorSetup = defaults.string(forKey: DefaultsKey.lastUpdateIntroVersion) != nil
+                self.showOnboarding(mode: hasPriorSetup ? .full : .firstRun)
             } else {
                 let previousVersion = defaults.string(forKey: DefaultsKey.lastUpdateIntroVersion)
                 self.queueBrightnessUpdatePromptIfNeeded(previousVersion: previousVersion)
@@ -442,6 +443,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             ClipboardHistoryService.shared.flushBeforeTermination()
         }
         KeepAwakeManager.shared.deactivate(reason: .quit)
+        AppVolumeMixer.shared.finishOutputRestorationBeforeTermination()
     }
 
     /// The lifeline when the menu bar icon goes missing. Opening the app again

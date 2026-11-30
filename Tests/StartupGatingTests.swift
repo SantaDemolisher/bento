@@ -55,7 +55,8 @@ enum StartupGatingTests {
             guard let self else { return }
             if !defaults.bool(forKey: DefaultsKey.hasOnboarded) {
             guard !skipStartupWindows else { return }
-            self.showOnboarding(mode: .full)
+            let hasPriorSetup = defaults.string(forKey: DefaultsKey.lastUpdateIntroVersion) != nil
+            self.showOnboarding(mode: hasPriorSetup ? .full : .firstRun)
             } else {
             let previousVersion = defaults.string(forKey: DefaultsKey.lastUpdateIntroVersion)
             self.queueBrightnessUpdatePromptIfNeeded(previousVersion: previousVersion)

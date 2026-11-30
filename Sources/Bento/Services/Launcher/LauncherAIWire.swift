@@ -72,13 +72,20 @@ enum LauncherAIWire {
         }
     }
 
-    /// The model names in an /api/tags answer, smallest first: the first is
+    /// The local model names in an /api/tags answer, smallest first: the first is
     /// what "Automatic" uses, and a launcher wants the quickest answer.
     static func ollamaModels(_ data: Data) -> [String] {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let models = object["models"] as? [[String: Any]] else { return [] }
         let named = models.enumerated().compactMap { offset, model -> (String, Int64, Int)? in
-            guard let name = model["name"] as? String else { return nil }
+            // A remote-backed alias may have an ordinary name. Older cloud
+            // entries also use :cloud or a -cloud tag.
+            guard let name = model["name"] as? String, !name.isEmpty,
+                  model["remote_model"] == nil || model["remote_model"] as? String == "",
+                  model["remote_host"] == nil || model["remote_host"] as? String == "",
+                  let modelName = name.lowercased().split(separator: "/").last,
+                  !modelName.split(separator: ":").contains(where: { $0 == "cloud" || $0.hasSuffix("-cloud") })
+            else { return nil }
             return (name, (model["size"] as? NSNumber)?.int64Value ?? .max, offset)
         }
         return named.sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.2 < $1.2 }.map(\.0)

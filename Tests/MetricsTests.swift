@@ -185,6 +185,7 @@ struct MetricsTests {
             }),
             ("software-dimming", { SoftwareDimmingRouteTests.run { suite.expect($0, $1) } }),
             ("home", { HomeWorkstreamTests.run(suite) }),
+            ("routine-settings", { SettingsFileTests.runRoutines(suite) }),
             ("capture", {
                 ScreenshotSelectionRefreshContract.run(suite)
                 ScreenshotCountdownTests.run(suite)
@@ -294,6 +295,7 @@ struct MetricsTests {
             // Bento: focus-fix
             ("cross-feature", { CrossFeatureConflictTests.run(suite) }),
             // Bento: onboarding
+            ("duplicate-menu-bar-review", { DuplicateMenuBarReviewTests.run(suite) }),
             ("onboarding", { OnboardingTests.run(suite) }),
             // Bento: settingslinks
             ("settings-links", { SettingsLinkTests.run(suite) }),

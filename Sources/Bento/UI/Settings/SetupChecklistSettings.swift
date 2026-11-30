@@ -340,7 +340,7 @@ struct SetupChecklistSettings: View {
                 defaultBrowserRow
             }
             Section {
-                menuBarTips
+                Self.menuBarTips(visible: settingsWindow.isVisible)
             } header: {
                 Text("Menu bar")
             }
@@ -706,19 +706,14 @@ struct SetupChecklistSettings: View {
         }
     }
 
-    private var menuBarTips: some View {
+    static func menuBarTips(visible: Bool = true, fixture: DuplicateMenuBarReview? = nil,
+                            fallback: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            tip("eye.slash", .blue, "Hide Apple's Wi-Fi, Bluetooth, Sound, Battery and Focus items in System Settings › Control Center. Bento's panel has a tab for each.")
+            DuplicateMenuBarReviewCard(visible: visible, fixture: fixture, fallbackFixture: fallback)
             tip("hand.point.up.left", .purple, "Hold ⌘ and drag icons to rearrange them. Anything left of Bento's divider hides until you click the chevron.")
             tip("clock", .orange, "Using the Bento clock? Set Apple's clock to analog so there is only one.")
             HStack {
                 Spacer()
-                Button("Control Center Settings…") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-                .controlSize(.small)
                 Button("Arrange Menu Bar…") {
                     SettingsRouter.shared.request(FeatureSettingsDestination(.menuBar))
                 }
@@ -728,7 +723,7 @@ struct SetupChecklistSettings: View {
         .padding(.vertical, 2)
     }
 
-    private func tip(_ symbol: String, _ tint: Color, _ text: String) -> some View {
+    private static func tip(_ symbol: String, _ tint: Color, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             PanelIconChip(symbol: symbol, tint: tint, size: 22)
             Text(text)
@@ -746,16 +741,17 @@ struct SetupChecklistSettings: View {
 }
 
 /// "Allowed" in green, "Not set up" in orange, unknowable states in grey.
-private struct StatusPill: View {
+struct StatusPill: View {
     @Environment(\.colorScheme) private var colorScheme
     let status: SetupChecklistSupport.Status
     var attention = false
+    var label: String?
 
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: symbol)
                 .font(.system(size: 9, weight: .bold))
-            Text(status.title)
+            Text(label ?? status.title)
                 .font(.system(size: 11, weight: .medium))
                 .lineLimit(1)
         }

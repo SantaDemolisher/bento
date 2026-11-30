@@ -138,6 +138,7 @@ extension SnapshotCatalog {
         status.adapter = true
         status.backend = .native
         status.state = .charging
+        status.batteryPower = .charging
         status.canDischarge = true
         status.hasMagSafeLED = true
         status.percent = 76

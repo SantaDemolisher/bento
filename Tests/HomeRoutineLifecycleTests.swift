@@ -31,6 +31,7 @@ enum HomeRoutineLifecycleTests {
         typealias HomeGalaxyKeyboard = HomeRoutineLifecycleTests.HomeGalaxyKeyboard
         typealias BrightnessService = HomeRoutineLifecycleTests.BrightnessService
 
+        var timer: Timer?
         var nextRun: Date?
         var routines: [HomeRoutine] = []
         var pendingScheduled: [UUID: HomeRoutine.PendingRun] = [:]
@@ -54,8 +55,12 @@ enum HomeRoutineLifecycleTests {
         var restoreGeneration = 0
         var actions: [HomeRoutine.Action] = []
         var onStep: ((HomeRoutine.Step) -> Void)?
-        func save(_ items: [HomeRoutine]) { routines = items }
-        func reschedule(after now: Date) { nextRun = routines.compactMap { $0.nextRun(after: now) }.min() }
+        func save(_ items: [HomeRoutine]) {
+            routines = items
+            reschedule()
+        }
+        func scheduleTimer(at fire: Date) { nextRun = fire }
+        func removeClockObservers() {}
         func perform(_ step: HomeRoutine.Step) async throws { actions.append(step.action); onStep?(step) }
         func stopWatchingWake() {}
         func watchForWake() {
@@ -90,6 +95,24 @@ enum HomeRoutineLifecycleTests {
         service.fireScheduled(at: stale.date)
         suite.expect(service.actions == [.wait, .openURL] && !service.routines.contains(where: \.scheduled),
                      "canceling the first queued routine still runs the other one-shot once and in order")
+
+        let reopened = Service()
+        var repeating = once(.script, now)
+        repeating.scheduling = .daily
+        let calendar = Calendar.current
+        let missedMinute = calendar.dateInterval(of: .minute, for: now)!.start
+        repeating.hour = calendar.component(.hour, from: missedMinute)
+        repeating.minute = calendar.component(.minute, from: missedMinute)
+        let reopenedAt = now
+        let timely = once(.wait, reopenedAt.addingTimeInterval(-10))
+        let expired = once(.openURL, reopenedAt.addingTimeInterval(-95))
+        let future = once(.shortcut, reopenedAt.addingTimeInterval(120))
+        reopened.routines = [repeating, timely, expired, future]
+        reopened.reschedule(after: reopenedAt)
+        reopened.drain()
+        suite.expect(reopened.actions == [.wait] && reopened.routines.filter(\.scheduled) == [repeating, future]
+                     && reopened.nextRun == future.date,
+                     "reopening runs a timely one-shot, disarms an expired one and leaves repeats for their next occurrence")
 
         HomeGalaxyKeyboard.restored = []
         HomeDockLight.restored = []

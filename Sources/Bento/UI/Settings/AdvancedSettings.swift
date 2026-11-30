@@ -157,11 +157,10 @@ struct AdvancedSettings: View {
         } message: {
             let body = SettingsBackupSupport.omitsDynamicIslandSettings(pendingImport ?? [:])
                 ? backup.importMissingIslandBody : backup.importConfirmBody
-            if FileManager.default.fileExists(atPath: SettingsBackup.configFileURL.path) {
-                Text(body + "\n\n" + backup.importConfigFileNotice)
-            } else {
-                Text(body)
-            }
+            let routineNotice = pendingImport?[DefaultsKey.homeRoutines] != nil ? backup.importRoutineNotice : nil
+            let configNotice = FileManager.default.fileExists(atPath: SettingsBackup.configFileURL.path)
+                ? backup.importConfigFileNotice : nil
+            Text([body, routineNotice, configNotice].compactMap { $0 }.joined(separator: "\n\n"))
         }
         .alert(backup.configFileConfirmTitle, isPresented: $showConfigFileConfirm) {
             Button(l10n.s.uninstallerCancel, role: .cancel) {}

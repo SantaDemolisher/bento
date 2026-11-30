@@ -669,8 +669,10 @@ def main():
     write("HomeRoutineLifecycle.swift", "import Foundation\nextension HomeRoutineLifecycleTests.Service {\n"
           + "".join(declaration(home, prefix).replace("private func fireScheduled", "func fireScheduled", 1)
                     .replace("private func runPendingSchedules", "func runPendingSchedules", 1)
+                    .replace("private func reschedule", "func reschedule", 1)
                     for prefix in ["    private struct LightingHold", "    private var heldDevices:",
-                                   "    private func fireScheduled(", "    private func runPendingSchedules(",
+                                   "    private func reschedule(", "    private func fireScheduled(",
+                                   "    private func deliverSchedules(", "    private func runPendingSchedules(",
                                    "    func run(_ routine:", "    func restoreLighting()", "    private func restoreDevices("])
           + "}\n")
     wifi_panel = "Sources/Bento/Services/WiFi/WiFiPanelService.swift"
@@ -685,6 +687,7 @@ def main():
           + "}\n")
     today = "Sources/Bento/Services/MenuBar/TodayServices.swift"
     write("MenuBarWeatherRequests.swift", "import Foundation\nextension MenuBarWeatherRequestTests.Weather {\n"
+          + declaration(today, "    var isWanted: Bool")
           + declaration(today, "    func search(_ query:")
           + declaration(today, "    private func guessLocationFromTimeZone(").replace("private func", "func", 1)
           + "}\n")
@@ -703,18 +706,25 @@ def main():
                         "    @objc private func willSleep()", "    @objc private func didWake()",
                         "    private func normalRequest(", "    private func clearOverrides()",
                         "    private func updateOverrideState()", "    private func syncPowerMode()",
-                        "    private func sendLowPowerMode(", "    func update(_ change:"])
+                        "    private func sendLowPowerMode(", "    func update(_ change:",
+                        "    func upsert(_ task:", "    private func runSchedule(",
+                        "    private func executeScheduledTask("])
+          + declaration(power_service, "    private func registerHelper(ticket")
+              .replace("private func registerHelper(", "override func registerHelper(", 1)
+              .replace("SMAppService.openSystemSettingsLoginItems()", "self.approvalsOpened += 1")
           + "}\nfinal class RefreshService: Service {\n"
           + declaration(power_service, "    func refresh()")
               .replace("func refresh()", "override func refresh()", 1)
               .replace("ProcessInfo.processInfo.isLowPowerModeEnabled", "false")
               .replace("            let smc = SMCClient()\n", "")
-              .replace("BatteryTelemetry.read(smc: smc)", "self.testBattery")
+              .replace("PowerSampler(smc: nil).batteryProperties()", "self.testBatteryProperties")
+              .replace("BatteryTelemetry(properties: $0, smc: smc)", "BatteryTelemetry(properties: $0, smc: nil)")
               .replace("ExternalSMCController.active(in: .charging)", "Optional<ExternalSMCController>.none")
               .replace("PowerControlCapabilities.detect(smc: smc, hasBattery: sample != nil)", "PowerControlCapabilities(backend: .native)")
               .replace("DispatchQueue.main.async", "self.enqueueRefreshCompletion")
+          + "".join(declaration(power_service, method).replace("private func", "override func", 1) for method in [
+              "    private func updateAccess()", "    private func readHelperStatus()"])
           + "".join(declaration(power_service, method).replace("private func", "func", 1) for method in [
-              "    private func updateAccess()", "    private func readHelperStatus()",
               "    private func applyHelperStatus(", "    private func verifyPowerProtocol()", "    private func tick()"])
           + "}\n}\n")
     lease = "Sources/FanControlHelper/PowerControlLease.swift"
@@ -757,7 +767,7 @@ def main():
                         "    static func recoverIfNeeded(", "    func syncWithPreferences(",
                         "    func refresh()", "    func panelDidAppear()", "    func panelDidDisappear()",
                         "    private func replaceRegistrationIfNeeded(",
-                        "    private func replaceReservedRegistration(",
+                        "    private func replaceReservedRegistration(", "    private func finishReplacement(",
                         "    func returnToSystem(", "    func forgetResume(", "    private func dismissStop(",
                         "    func resumePreferenceDidChange(",
                         "    private static var resumableConfiguration:", "    private func resume(",
@@ -853,7 +863,8 @@ def main():
           + declaration(clipboard, "    func updateText(")
           + "".join(declaration(clipboard, prefix).replace("private ", "", 1) for prefix in [
               "    func togglePin(", "    func clearRecent(", "    var recentEntries:", "    var recentEntriesSnapshot:",
-              "    func copy(_ entry:", "    func copy(_ selectedEntries:", "    private func touch(",
+              "    func copy(_ entry:", "    func copy(_ selectedEntries:",
+              "    private func copyWithChangeCount(", "    private func touch(",
               "    private var firstRecentIndex:", "    private func normalizeEntryOrder(",
               "    func cancelSearch(", "    func filteredEntries(", "    var filteredQuickEntries:", "    var selectedQuickEntry:",
               "    private func scheduleDeferredSearch(",
@@ -1476,7 +1487,9 @@ def main():
           + "".join(declaration(mixer, prefix).replace("private ", "", 1) for prefix in [
               "    private struct LoweredOutput {", "    private struct LoweredOutputState {",
               "    private static func loweringOutputVolumeIfHeadphonesDisconnected(",
-              "    private static func restoringLoweredOutputVolume("])
+              "    private static func restoringLoweredOutputVolume(",
+              "    private func restoreLoweredOutputVolume(",
+              "    func finishOutputRestorationBeforeTermination("])
           + "}\n")
     write("NotchVolumeRouting.swift", "import Foundation\nimport CoreGraphics\n"
           + "extension NotchVolumeRoutingTests {\nfinal class Service: State {\n"

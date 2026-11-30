@@ -86,6 +86,7 @@ struct PanelOverviewRows: View {
                 PanelPinnedRow(fixed: model.fixedRows != nil ? (model.fixedPins ?? []) : nil)
             }
         }
+        .watchesTodayWeather(when: model.fixedRows == nil)
         .onAppear(perform: startWatching)
         .onDisappear(perform: stopWatching)
     }
@@ -383,7 +384,6 @@ struct PanelOverviewRows: View {
         }
         if AppFeature.menuBarClock.isAvailable {
             calendar.load(month: Date())
-            weather.refresh()
         }
         power.refresh()
     }
