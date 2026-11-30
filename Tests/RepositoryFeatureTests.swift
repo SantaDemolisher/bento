@@ -1995,17 +1995,14 @@ enum RepositoryFeatureTests {
         }
         suite.expect(uninstallScriptSource.contains("Library/Preferences/ByHost"),
                "script uninstall sweeps ByHost preferences")
-        // zsh passes a plain string to a command as one word, so the script
-        // keeps the closed-lid rule names in an array. Every file it always
-        // removes must be one the app removes with Vorssaint installed.
-        func sudoersRuleFiles(_ text: String) -> Set<String> {
-            Set(text.components(separatedBy: CharacterSet(charactersIn: " \n\t\"(),"))
-                .filter { $0.hasPrefix("/etc/sudoers.d/") })
-        }
-        let appRuleFiles = Set(SudoersSupport.removableRulePaths(vorssaintInstalled: true))
-        let scriptRuleFiles = sudoersRuleFiles(uninstallScriptSource.components(separatedBy: "\n")
-            .first { $0.hasPrefix("RULES=(") } ?? "")
-        suite.expect(!appRuleFiles.isEmpty && scriptRuleFiles == appRuleFiles,
+        // The script may remove the same closed-lid rules as the app, and only
+        // those. UninstallScriptTests.sh runs its check for Vorssaint.
+        let scriptRuleFiles = uninstallScriptSource
+            .components(separatedBy: CharacterSet(charactersIn: " \n\t\"(),"))
+            .filter { $0.hasPrefix("/etc/sudoers.d/") }
+        suite.expect(scriptRuleFiles == SudoersSupport.removableRulePaths(vorssaintInstalled: false)
+                && uninstallScriptSource.contains("\nRULE=\"\(SudoersSupport.removableRulePaths(vorssaintInstalled: true)[0])\"\n")
+                && uninstallScriptSource.contains("\nRULES=(\"$RULE\")\n"),
                "script uninstall looks for the same closed-lid rule files as the app: \(scriptRuleFiles.sorted())")
         // Restoring sleep used to be fired and forgotten at both exits. A
         // failure there leaves `pmset disablesleep 1` set system-wide, and
