@@ -31,15 +31,32 @@ struct DisplayPreset: Codable, Equatable, Identifiable {
     let mode: DisplayModeChoice?
 
     static func decode(_ data: Data?) -> [String: [DisplayPreset]] {
-        guard let data, let presets = try? JSONDecoder().decode([String: [DisplayPreset]].self, from: data)
+        guard let data, let presets = try? JSONDecoder().decode([String: SavedPresets].self, from: data)
         else { return [:] }
-        return presets.mapValues { values in
-            var ids = Set<UUID>()
-            return values.prefix(20).filter {
-                !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    && $0.brightness.isFinite && (0...1).contains($0.brightness)
-                    && ids.insert($0.id).inserted
+        return presets.mapValues(\.values)
+    }
+
+    /// A saved record that no longer decodes should leave the other displays'
+    /// presets readable when the settings UI next edits this dictionary.
+    private struct SavedPresets: Decodable {
+        let values: [DisplayPreset]
+
+        init(from decoder: Decoder) {
+            guard var records = try? decoder.unkeyedContainer() else {
+                values = []
+                return
             }
+            var valid: [DisplayPreset] = []
+            var ids = Set<UUID>()
+            while !records.isAtEnd, valid.count < 20 {
+                guard let record = try? records.superDecoder() else { break }
+                guard let preset = try? DisplayPreset(from: record),
+                      !preset.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      preset.brightness.isFinite, (0...1).contains(preset.brightness),
+                      ids.insert(preset.id).inserted else { continue }
+                valid.append(preset)
+            }
+            values = valid
         }
     }
 }

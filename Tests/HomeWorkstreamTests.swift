@@ -508,6 +508,19 @@ enum HomeWorkstreamTests {
         let preset = DisplayPreset(name: "Focus", brightness: 0.42, mode: high)
         let packed = try? JSONEncoder().encode(["display": [preset, preset]])
         suite.expect(DisplayPreset.decode(packed)["display"] == [preset], "a display's presets round-trip with mode and brightness")
+        let brightnessOnly = DisplayPreset(name: "Night", brightness: 0.2, mode: nil)
+        let encoded = try! JSONEncoder().encode(["display": [preset], "second": [brightnessOnly]])
+        var saved = try! JSONSerialization.jsonObject(with: encoded) as! [String: Any]
+        let goodRecords = saved["display"] as! [[String: Any]]
+        var incomplete = goodRecords[0]
+        incomplete["brightness"] = "unreadable"
+        saved["display"] = Array(repeating: incomplete, count: 20) + goodRecords
+        saved["disconnected"] = "unreadable"
+        let mixed = try! JSONSerialization.data(withJSONObject: saved)
+        let recovered = DisplayPreset.decode(mixed)
+        suite.expect(recovered["display"] == [preset] && recovered["second"] == [brightnessOnly]
+                        && recovered["disconnected"]?.isEmpty == true,
+                     "Malformed presets and display groups leave valid saved presets available for editing")
     }
 
     private static func radial(_ suite: TestSuite) {
