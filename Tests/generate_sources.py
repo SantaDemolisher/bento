@@ -627,7 +627,8 @@ def main():
           + "".join(declaration("Sources/Bento/Services/Wallpaper/WallpaperService.swift", prefix)
                     .replace("private func", "func", 1) for prefix in [
                         "    func addImages(", "    func addFolder(", "    private func present(",
-                        "    private func bringForward("])
+                        "    private func bringForward(", "    private func clearSourcePicker(",
+                        "    private func cancelSourcePicker(", "    func removeOwnEntry("])
           + "}\n}\n")
     write("MusicLaunchBlockerLifecycle.swift", "import AppKit\nimport Foundation\n"
           + "extension MusicLaunchBlockerContract {\nfinal class Service: Fixture {\n"

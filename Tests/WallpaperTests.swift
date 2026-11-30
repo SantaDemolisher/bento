@@ -305,6 +305,7 @@ enum WallpaperPickerContract {
             completion = completionHandler
         }
         func makeKeyAndOrderFront(_ sender: Any?) { WallpaperPickerContract.steps.append("front") }
+        func cancel(_ sender: Any?) { WallpaperPickerContract.steps.append("cancel") }
         func finish(_ response: NSApplication.ModalResponse) {
             let callback = completion
             completion = nil
@@ -327,8 +328,19 @@ enum WallpaperPickerContract {
         var NSApp = Application()
         var isAvailable = true
         var openPanel: Panel?
+        var pickerHoldsMenuPanel = false
         var remembered: [[URL]] = []
         func remember(urls: [URL]) { remembered.append(urls) }
+        var entries: [WallpaperSupport.Entry] = []
+        var fileBookmarkByPath: [String: Data] = [:]
+        var ownBookmarks: [Data] = []
+        var excludedOwnPaths: Set<String> = []
+        var savedBookmarks: [Data] = []
+        var savedExclusions: Set<String> = []
+        var scans: [Set<String>] = []
+        func persistBookmarks() { savedBookmarks = ownBookmarks }
+        func persistExclusions() { savedExclusions = excludedOwnPaths }
+        func refresh() { scans.append(excludedOwnPaths) }
     }
 
     static func run(_ suite: TestSuite) {
@@ -380,6 +392,42 @@ enum WallpaperPickerContract {
             suite.expect(service.remembered == [picked] && service.openPanel == nil
                             && !Interaction.shared.isPresentingPopoverModal,
                          "cancelling keeps nothing and frees the buttons")
+        }
+        let service = Service()
+        service.addImages(inNotch: false)
+        let obsolete = Panel.latest
+        obsolete?.urls = picked
+        steps = []
+        service.cancelSourcePicker()
+        suite.expect(steps == ["cancel"] && service.openPanel == nil
+                        && !Interaction.shared.isPresentingPopoverModal,
+                     "Disabling Wallpaper cancels its open picker and releases the menu panel")
+        service.addImages(inNotch: false)
+        let replacement = Panel.latest
+        obsolete?.finish(.OK)
+        suite.expect(service.remembered.isEmpty && service.openPanel === replacement
+                        && Interaction.shared.isPresentingPopoverModal,
+                     "An obsolete picker result cannot add bookmarks or release a replacement picker")
+        replacement?.finish(.cancel)
+
+        let folderBookmark = Data([1])
+        for hasDirectBookmark in [false, true] {
+            let service = Service()
+            let entry = WallpaperSupport.ownEntries(from: picked)[0]
+            let directBookmark = Data([2])
+            service.ownBookmarks = [folderBookmark]
+            service.entries = WallpaperSupport.ownEntries(from: picked)
+            if hasDirectBookmark {
+                service.ownBookmarks.append(directBookmark)
+                service.fileBookmarkByPath[entry.id] = directBookmark
+            }
+            service.removeOwnEntry(entry)
+            suite.expect(service.entries.map(\.imageURL) == [picked[1]]
+                            && service.ownBookmarks == [folderBookmark]
+                            && service.savedExclusions == [entry.id]
+                            && service.scans == [[entry.id]]
+                            && (!hasDirectBookmark || service.savedBookmarks == [folderBookmark]),
+                         "Removing a gallery image hides its folder copy and starts a fresh scan")
         }
         let lone = Service()
         Island.shared.presentationWindow = nil
