@@ -574,6 +574,13 @@ enum CleanerEligibilityTests {
             suite.expect(Set(found.map(\.detail)) == ["com.vendor.localized", "test.editor"]
                          && found.allSatisfy { canRemove($0, installed: installed) },
                          "container metadata protects the actual owner and keeps unrelated leftovers eligible")
+            if let listed = found.first {
+                let metadata = listed.url.appendingPathComponent(".com.apple.containermanagerd.metadata.plist")
+                try PropertyListSerialization.data(fromPropertyList: ["MCMMetadataIdentifier": "editor.test"],
+                                                   format: .xml, options: 0).write(to: metadata)
+                suite.expect(!canRemove(listed, installed: installed),
+                             "a container assigned to an installed app after the scan is protected")
+            }
 
             runScreenshotRules(suite)
             try runScreenshotScan(suite, root: root)

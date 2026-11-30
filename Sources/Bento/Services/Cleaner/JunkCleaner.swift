@@ -286,10 +286,13 @@ final class JunkCleaner: ObservableObject {
         if item.category == .leftovers {
             let apps = installedApps()
             let installed = usesAppOwnersForLeftovers(in: parent) ? apps : apps.union(audioPluginIDs)
-            guard isDirectLeftoverRootChild(url),
-                  CleanerSupport.isAttributableBundleID(item.detail),
-                  !CleanerSupport.isProtectedBundleID(item.detail),
-                  !hasLivingLeftoverOwner(item.detail, at: url, installed: installed) else { return false }
+            guard let root = leftoverRoot(for: url),
+                  let owner = leftoverOwner(entry: url.lastPathComponent, url: url,
+                                            usesContainerMetadata: root.usesContainerMetadata),
+                  owner == item.detail,
+                  CleanerSupport.isAttributableBundleID(owner),
+                  !CleanerSupport.isProtectedBundleID(owner),
+                  !hasLivingLeftoverOwner(owner, at: url, installed: installed) else { return false }
         }
         if item.category == .loginItems {
             // Only move the selected plist. launchd may have loaded another file with the same label.
@@ -455,15 +458,16 @@ final class JunkCleaner: ObservableObject {
         ("Audio/Plug-Ins", false),
     ]
 
-    private static func isDirectLeftoverRootChild(_ url: URL) -> Bool {
-        [NSHomeDirectory() + "/Library", systemLibrary].contains { library in
-            leftoverRoots.contains { root in
+    private static func leftoverRoot(for url: URL) -> (path: String, usesContainerMetadata: Bool)? {
+        for library in [NSHomeDirectory() + "/Library", systemLibrary] {
+            if let match = leftoverRoots.first(where: { root in
                 CleanerSupport.isDirectChild(
                     url,
                     of: URL(fileURLWithPath: library + "/" + root.path, isDirectory: true)
                 )
-            }
+            }) { return match }
         }
+        return nil
     }
 
     /// Plugin caches have a separate exclusion. The user log scanner recommends
