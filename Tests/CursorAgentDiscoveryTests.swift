@@ -6,7 +6,7 @@ import Foundation
 enum CursorAgentDiscoveryTests {
     static func run(_ suite: TestSuite) {
         let fm = FileManager.default
-        let temp = fm.temporaryDirectory.appending(path: "vorss-cursor-discovery-\(UUID().uuidString)")
+        let temp = fm.temporaryDirectory.appending(path: "bento-cursor-discovery-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: temp) }
         do {
             try fm.createDirectory(at: temp, withIntermediateDirectories: true)

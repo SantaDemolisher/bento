@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-#ifndef VORSSAINT_CORE_AUDIO_TAP_COMPAT_H
-#define VORSSAINT_CORE_AUDIO_TAP_COMPAT_H
+#ifndef BENTO_CORE_AUDIO_TAP_COMPAT_H
+#define BENTO_CORE_AUDIO_TAP_COMPAT_H
 
 #import <Foundation/Foundation.h>
 #import <CoreAudio/AudioHardwareTapping.h>
@@ -10,29 +10,29 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-typedef NS_ENUM(NSInteger, VorssaintTapMode) {
-    VorssaintTapModeStereoMixdown,
-    VorssaintTapModeStereoGlobalExcluding,
-    VorssaintTapModeDeviceStream,
+typedef NS_ENUM(NSInteger, BentoTapMode) {
+    BentoTapModeStereoMixdown,
+    BentoTapModeStereoGlobalExcluding,
+    BentoTapModeDeviceStream,
 };
 
 // Early Sonoma lacks the Swift convenience initializers, even though the SDK
 // marks them available in 14.0. Keep the class lookup and its ObjC messages
 // inside the feature's 14.4 path so dyld can still load the executable.
-static inline CATapDescription * _Nullable VorssaintPrivateTapDescription(
-    VorssaintTapMode mode, NSArray<NSNumber *> *processes, NSString * _Nullable deviceUID,
+static inline CATapDescription * _Nullable BentoPrivateTapDescription(
+    BentoTapMode mode, NSArray<NSNumber *> *processes, NSString * _Nullable deviceUID,
     NSString * _Nullable name, CATapMuteBehavior muteBehavior)
     API_AVAILABLE(macos(14.4)) {
     Class tapClass = NSClassFromString(@"CATapDescription");
     CATapDescription *description = nil;
     switch (mode) {
-        case VorssaintTapModeStereoMixdown:
+        case BentoTapModeStereoMixdown:
             description = [[tapClass alloc] initStereoMixdownOfProcesses:processes];
             break;
-        case VorssaintTapModeStereoGlobalExcluding:
+        case BentoTapModeStereoGlobalExcluding:
             description = [[tapClass alloc] initStereoGlobalTapButExcludeProcesses:processes];
             break;
-        case VorssaintTapModeDeviceStream:
+        case BentoTapModeDeviceStream:
             if (!deviceUID) return nil;
             description = [[tapClass alloc] initWithProcesses:processes andDeviceUID:deviceUID withStream:0];
             break;
@@ -44,12 +44,12 @@ static inline CATapDescription * _Nullable VorssaintPrivateTapDescription(
     return description;
 }
 
-static inline NSUUID * _Nullable VorssaintCreatePrivateTap(
-    VorssaintTapMode mode, NSArray<NSNumber *> *processes, NSString * _Nullable deviceUID,
+static inline NSUUID * _Nullable BentoCreatePrivateTap(
+    BentoTapMode mode, NSArray<NSNumber *> *processes, NSString * _Nullable deviceUID,
     NSString * _Nullable name, CATapMuteBehavior muteBehavior, AudioObjectID *tapID)
     NS_SWIFT_NAME(createPrivateAudioTap(_:processes:deviceUID:name:muteBehavior:id:))
     API_AVAILABLE(macos(14.4)) {
-    CATapDescription *description = VorssaintPrivateTapDescription(mode, processes, deviceUID, name, muteBehavior);
+    CATapDescription *description = BentoPrivateTapDescription(mode, processes, deviceUID, name, muteBehavior);
     NSUUID *uuid = description.UUID;
     if (!uuid) return nil;
     AudioObjectID tap = kAudioObjectUnknown;

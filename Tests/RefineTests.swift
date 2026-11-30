@@ -158,7 +158,24 @@ enum RefineTests {
         first.teardownDropdown()
         suite.expect(DropdownPresenter.activeDropdown === second,
                      "late cleanup from the previous presenter leaves the new popover active")
-        second.teardownDropdown()
+        // What the main panel asks for when it opens.
+        let open = DropdownPresenter.Popover()
+        open.onClose = { [weak second] in second?.teardownDropdown() }
+        second.popover = open
+        DropdownPresenter.closeActiveDropdown()
+        suite.expect(open.closeCount == 1 && !open.animates && second.popover == nil
+                     && DropdownPresenter.activeDropdown == nil,
+                     "opening the main panel closes the open dropdown")
+        DropdownPresenter.closeActiveDropdown()
+        suite.expect(open.closeCount == 1, "with no dropdown open there is nothing to close")
+        let windowed = DropdownPresenter()
+        let poppedOut = DropdownPresenter.Popover()
+        windowed.window = poppedOut
+        windowed.replaceActiveDropdown()
+        windowed.teardownDropdown()
+        DropdownPresenter.closeActiveDropdown()
+        suite.expect(poppedOut.closeCount == 0 && windowed.window != nil,
+                     "opening the main panel leaves a surface in its own window open")
 
         let pinned = DropdownPresenter.NSStatusBarButton(), main = DropdownPresenter.NSStatusBarButton()
         let window = DropdownPresenter.Popover()

@@ -24,32 +24,26 @@ sign_installed_bundle() { signed+=("$1"); }
 for DEV in 1 0; do
     stopped=()
     signed=()
-    for name in Vorss 'Vorssaint Utils' Vorssaint 'Vorssaint (Developer)'; do
+    for name in Vorssaint 'Vorssaint (Developer)' 'Vorssaint Utils' Vorss Bento 'Bento (Developer)'; do
         mkdir -p "$install_test_dir/Applications/$name.app"
         print original > "$install_test_dir/Applications/$name.app/content"
     done
     if (( DEV )); then
-        APP_NAME='Vorssaint (Developer)'
-        EXECUTABLE=VorssaintDeveloper
+        APP_NAME='Bento (Developer)'
+        EXECUTABLE=BentoDeveloper
     else
-        APP_NAME=Vorssaint
-        EXECUTABLE=Vorssaint
+        APP_NAME=Bento
+        EXECUTABLE=Bento
     fi
     source "$install_test_dir/install.zsh"
     [[ "$(cat "$install_test_dir/Applications/$APP_NAME.app/content")" == new ]]
     [[ "${signed[*]}" == "$install_test_dir/Applications/$APP_NAME.app" ]]
-    if (( DEV )); then
-        [[ "${stopped[*]}" == VorssaintDeveloper ]]
-        for name in Vorss 'Vorssaint Utils' Vorssaint; do
-            [[ "$(cat "$install_test_dir/Applications/$name.app/content")" == original ]]
-        done
-    else
-        # Bento: the release install only replaces its own bundle; it never
-        # stops or removes another app, including upstream Vorssaint's.
-        [[ "${stopped[*]}" == Vorssaint ]]
-        for name in Vorss 'Vorssaint Utils' 'Vorssaint (Developer)'; do
-            [[ "$(cat "$install_test_dir/Applications/$name.app/content")" == original ]]
-        done
-    fi
+    [[ "${stopped[*]}" == "$EXECUTABLE" ]]
+    # An install only replaces its own bundle. It never stops or removes
+    # another app, including Vorssaint and the other Bento build.
+    for name in Vorssaint 'Vorssaint (Developer)' 'Vorssaint Utils' Vorss Bento 'Bento (Developer)'; do
+        [[ "$name" == "$APP_NAME" ]] && continue
+        [[ "$(cat "$install_test_dir/Applications/$name.app/content")" == original ]]
+    done
 done
 print 'DEVELOPER INSTALL ISOLATION TESTS OK'

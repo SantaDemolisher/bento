@@ -570,7 +570,8 @@ enum SpacesOrderTests {
         hold.syncWithPreferences()
         let noticeDeadline = Date().addingTimeInterval(3)
         // Publication and recovery cleanup run on different queues. Wait for
-        // both before the next case reuses these preferences.
+        // both before the next case reuses these preferences. The watch keeps
+        // reading until then, so a busy Mac can add harmless reads.
         while (defaults.bool(forKey: enabled) || defaults.object(forKey: marker) != nil),
               Date() < noticeDeadline {
             NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.activeSpaceDidChangeNotification,
@@ -578,7 +579,7 @@ enum SpacesOrderTests {
             RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02))
         }
         suite.expect(defaults.object(forKey: marker) == nil && !defaults.bool(forKey: enabled)
-                     && dock.events.isEmpty && dock.value == .on && dock.reads == 2,
+                     && dock.events.isEmpty && dock.value == .on && dock.reads >= 2,
                      "a Space change after rearranging is turned back on turns the feature off")
 
         // Letting go publishes the toggle on main and clears recovery on the service queue.

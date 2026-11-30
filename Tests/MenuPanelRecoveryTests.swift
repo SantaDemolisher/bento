@@ -151,19 +151,34 @@ enum MenuPanelRecoveryTests {
     struct MenuBarMetric { let detailKind: String }
     enum Module { case system }
     enum NotchSupport {
-        static func routesAppPanel() -> Bool { false }
+        static var routesToIsland = false
+        static func routesAppPanel() -> Bool { routesToIsland }
         static func modules() -> [Module] { [] }
     }
     final class NotchService {
         static let shared = NotchService()
         var acceptsSystemFeedback = false
         func showMetric(_ metric: String, toggle: Bool) {}
+        var panelToggles = 0
+        func openAppPanel(toggle: Bool) { panelToggles += 1 }
+    }
+    /// Counts the panel's requests to close an open File Tools, Recall or AI
+    /// Usage dropdown. `RefineTests` runs the real close.
+    enum BentoSurfacePresenter {
+        static var closes = 0
+        static var closedBeforePanelShown = true
+        static var panelIsShown: () -> Bool = { false }
+        static func closeActiveDropdown() {
+            closes += 1
+            if panelIsShown() { closedBeforePanelShown = false }
+        }
     }
     final class MenuPanelFocus {
         static var shared = MenuPanelFocus()
         var activeMetric: String? = "network"
         var request: String?
         func focus(_ metric: String) { activeMetric = metric; request = metric }
+        func showNormalPanel() { activeMetric = nil; request = nil }
         var switching = false
         var popoverIsVisible = false
         func setSwitchingMetricAnchor(_ value: Bool) { switching = value }
@@ -304,7 +319,7 @@ enum MenuPanelRecoveryTests {
             host.popoverWillClose(Notification(name: Notification.Name("willClose")))
             host.popoverDidClose(Notification(name: Notification.Name("closed")))
         }
-        // A close Vorssaint asks for itself, which marks it app requested.
+        // A close Bento asks for itself, which marks it app requested.
         func requestClose(_ host: Host, _ reason: PanelCloseReason) {
             host.closePopoverNow(animated: false, reason: reason, completion: nil)
             host.popoverWillClose(Notification(name: Notification.Name("willClose")))
@@ -322,6 +337,45 @@ enum MenuPanelRecoveryTests {
                 host.popoverWillClose(Notification(name: Notification.Name("willClose")))
                 host.popoverDidClose(Notification(name: Notification.Name("closed")))
             }
+        }
+        do {
+            let host = setup(present: false)
+            notifyCloses(host)
+            BentoSurfacePresenter.closes = 0
+            BentoSurfacePresenter.closedBeforePanelShown = true
+            BentoSurfacePresenter.panelIsShown = { [unowned host] in host.popover.isShown }
+            host.toggleMainPopover()
+            expect(host.popover.isShown && BentoSurfacePresenter.closes == 1
+                       && BentoSurfacePresenter.closedBeforePanelShown,
+                   "clicking Bento's icon closes an open dropdown before the panel opens")
+            host.toggleMainPopover()
+            NSAnimationContext.finish()
+            expect(!host.popover.isShown && BentoSurfacePresenter.closes == 1,
+                   "clicking the icon again closes the panel and asks for nothing else")
+            host.showMetricPanel(for: MenuBarMetric(detailKind: "network"), anchoredTo: host.statusController.button!)
+            expect(host.popover.isShown && BentoSurfacePresenter.closes == 2,
+                   "a panel opened from a menu bar reading closes an open dropdown too")
+            BentoSurfacePresenter.panelIsShown = { false }
+        }
+        do {
+            let host = setup(corrected: true)
+            BentoSurfacePresenter.closes = 0
+            let attempts = host.popover.attempts
+            close(host)
+            expect(host.popover.isShown && host.popover.attempts == attempts + 1 && BentoSurfacePresenter.closes == 0,
+                   "putting back a panel macOS closed leaves an open dropdown alone")
+        }
+        do {
+            let host = setup(present: false)
+            NotchSupport.routesToIsland = true
+            NotchService.shared.acceptsSystemFeedback = true
+            BentoSurfacePresenter.closes = 0
+            NotchService.shared.panelToggles = 0
+            host.toggleMainPopover()
+            NotchSupport.routesToIsland = false
+            NotchService.shared.acceptsSystemFeedback = false
+            expect(!host.popover.isShown && NotchService.shared.panelToggles == 1 && BentoSurfacePresenter.closes == 1,
+                   "opening the panel in the Dynamic Island closes an open dropdown too")
         }
         for corrected in [false, true] {
             let host = setup(corrected: corrected)

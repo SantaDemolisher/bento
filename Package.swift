@@ -5,7 +5,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "Vorssaint",
+    name: "Bento",
     platforms: [.macOS(.v14)],
     targets: [
         .systemLibrary(name: "ArchiveCompat", path: "Sources/ArchiveCompat"),
@@ -27,9 +27,9 @@ let package = Package(
             sources: ["RecorderGIFCodec.c", "vendor/cgif/cgif_raw.c"]
         ),
         .executableTarget(
-            name: "Vorssaint",
+            name: "Bento",
             dependencies: ["ArchiveCompat", "VMStatisticsCompat", "HIDEventSystem", "CoreAudioTapCompat", "RecorderGIFCodec"],
-            path: "Sources/Vorssaint"
+            path: "Sources/Bento"
         )
     ]
 )

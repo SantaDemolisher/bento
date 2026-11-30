@@ -39,7 +39,7 @@ enum ChargeLeaseTests {
             if values[.alternateAdapterCut] == .integer(0), values[.macOSLimit] == .absent { usefulWaits += 1 }
         }
         func values(for request: PowerControlRequest, backend: ChargeBackend) -> [(PowerHardwareSetting, PowerHardwareValue)] {
-            var result = [(PowerHardwareSetting.macOSLimit, VorssaintTests.PowerHardware.macOSLimit(for: request))]
+            var result = [(PowerHardwareSetting.macOSLimit, BentoTests.PowerHardware.macOSLimit(for: request))]
             if request.discharge { result.append((.alternateAdapterCut, .integer(8))) }
             return result
         }

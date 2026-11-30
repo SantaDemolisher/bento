@@ -435,7 +435,7 @@ enum ScreenshotCanvasModelTests {
     static func run(_ suite: TestSuite) {
         historyStopsByBytes(suite)
         closingWithInlineText(suite)
-        if ProcessInfo.processInfo.environment["VORSSAINT_SCREENSHOT_MEMORY_SMOKE"] == "1" {
+        if ProcessInfo.processInfo.environment["BENTO_SCREENSHOT_MEMORY_SMOKE"] == "1" {
             largeCanvasHistory(suite)
         }
         cropOwnsItsPixels(suite)

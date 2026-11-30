@@ -2,16 +2,41 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Vorssaint
 
-# Cleanly removes Vorssaint and every piece of system state it created:
+# Cleanly removes Bento and every piece of system state it created:
 # the fan helper daemon, the login item, TCC permissions, preferences, saved
 # state, the app's own data folder and (if present) the password-free
 # closed-lid sudoers rule. Leaves no dead entries behind.
-# Also clears the pre-rename "Vorssaint Utils.app" if it is still around.
+#
+# It removes only the installed Bento, and only by exact name. Developer builds
+# have their own identifiers and stay. So does Vorssaint, the separate app Bento
+# is based on. Nothing is deleted unless the app in Applications really is Bento
+# (or is already gone), has quit and has removed its fan helper.
 set -uo pipefail
 
-BUNDLE="com.vorssaint.utils"
-APP="/Applications/Vorssaint.app"
-LEGACY_APP="/Applications/Vorssaint Utils.app"
+BUNDLE="com.sachinmitra.bento"
+APP="/Applications/Bento.app"
+RULE="/etc/sudoers.d/bento-clamshell"
+# Bento 3.5.0 saved its rule under this name, and Vorssaint uses the same one.
+EARLIER_RULE="/etc/sudoers.d/vorssaint-clamshell"
+
+# Whether that app may be on this Mac. It can be anywhere, so its saved
+# data counts too. A wrong "yes" only leaves the earlier rule in place.
+vorssaint_may_be_installed() {
+    local name item
+    for name in Vorssaint "Vorssaint (Developer)" "Vorssaint Utils" Vorss; do
+        [[ -e "/Applications/$name.app" || -e "$HOME/Applications/$name.app" ]] && return 0
+    done
+    for name in com.vorssaint.utils com.vorssaint.utils.dev; do
+        for item in "Preferences/$name.plist" "Application Support/$name" "Caches/$name"; do
+            [[ -e "$HOME/Library/$item" ]] && return 0
+        done
+    done
+    return 1
+}
+
+# Only the copy in Applications, matched by its full path. Another app's
+# process can have the same name.
+bento_is_running() { pgrep -f -U "$UID" "^/Applications/Bento[.]app/Contents/MacOS/Bento( |$)" >/dev/null 2>&1 }
 
 # A readable domain with a missing key is different from a failed read. Export
 # the whole domain first, including an empty dictionary when it does not exist.
@@ -112,27 +137,42 @@ spaces_removal_state() {
     spaces_leftover "$owed" "$journal" "$(spaces_dock_preference)" "$(spaces_dock_pid)"
 }
 
-echo "▸ Quitting…"
-pkill -x Vorssaint 2>/dev/null || true
-pkill -x VorssaintUtils 2>/dev/null || true
-sleep 0.5
+if [[ "$HOME" != /* || ! -d "$HOME/Library" ]]; then
+    print -u2 "Your home folder could not be found. Nothing was changed."
+    exit 1
+fi
+if [[ -e "$APP" || -L "$APP" ]]; then
+    app_bundle="$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$APP/Contents/Info.plist" 2>/dev/null)"
+    if [[ "$app_bundle" != "$BUNDLE" ]]; then
+        print -u2 "$APP isn't this Bento. Nothing was changed."
+        exit 1
+    fi
+fi
 
-# Detach from the system from inside whichever bundle still exists: unregisters
+echo "▸ Quitting…"
+pkill -f -U "$UID" "^/Applications/Bento[.]app/Contents/MacOS/Bento( |$)" 2>/dev/null || true
+for _ in {1..20}; do
+    bento_is_running || break
+    sleep 0.5
+done
+if bento_is_running; then
+    print -u2 "Bento is still running. Quit it, then try again. Nothing was removed."
+    exit 1
+fi
+
+# Detach from the system from inside the app if it's still there: unregisters
 # the login item (no BTM tombstone), restores normal sleep and puts back Space
 # rearranging.
 # The fan helper's registration lives in the system, not in the bundle, so
 # deleting the app below cannot reach it. Only the binary can drop it, and the
-# check after the loop settles what its absence or failure left behind.
+# check below settles what its absence or failure left behind.
 detached=1
 ran_app=0
-for candidate in "$APP/Contents/MacOS/Vorssaint" "$LEGACY_APP/Contents/MacOS/VorssaintUtils"; do
-    if [[ -x "$candidate" ]]; then
-        echo "▸ Detaching the fan helper and login item, restoring sleep and Space rearranging…"
-        ran_app=1
-        if "$candidate" --uninstall; then detached=0; fi
-        break
-    fi
-done
+if [[ -x "$APP/Contents/MacOS/Bento" ]]; then
+    echo "▸ Detaching the fan helper and login item, restoring sleep and Space rearranging…"
+    ran_app=1
+    if "$APP/Contents/MacOS/Bento" --uninstall; then detached=0; fi
+fi
 # `detached` cannot tell a failed unregister from no binary having run, and the
 # second is ordinary: an app trashed by hand, then this script for the rest. It
 # also cannot see a daemon that went despite a reported failure. launchctl
@@ -145,10 +185,16 @@ if (( detached )); then
     # side of a check that exists to stop this script claiming what it cannot see.
     (( $? == 113 )) && detached=0
 fi
+# Only the app can remove its helper, so the app stays until that works.
+if (( detached && ran_app )); then
+    print -u2 "The fan helper could not be removed. Bento and its data were kept."
+    print -u2 "Open Bento and use Settings › Advanced to uninstall, or try again."
+    exit 1
+fi
 
 # Whether the closed-lid feature is the reason sleep is off. Read here because
 # the preferences that hold it are deleted a few lines below, and without it a
-# check on the setting alone would blame Vorssaint for a `pmset disablesleep 1`
+# check on the setting alone would blame Bento for a `pmset disablesleep 1`
 # that somebody else, or the user, had set.
 sleep_was_ours=0
 [[ "$(defaults read "$BUNDLE" vorssDisabledSleep 2>/dev/null)" == "1" ]] && sleep_was_ours=1
@@ -181,13 +227,13 @@ fi
 echo "▸ Resetting permissions (Accessibility, Screen Recording)…"
 tccutil reset All "$BUNDLE" >/dev/null 2>&1 || true
 
-echo "▸ Removing app, preferences, saved state and stored data (clipboard history, shelf files, share links)…"
-rm -rf "$APP" "$LEGACY_APP"
+echo "▸ Removing app, preferences, saved state and stored data (clipboard history, shelf files)…"
+rm -rf "$APP"
 defaults delete "$BUNDLE" >/dev/null 2>&1 || true
 rm -f "$HOME/Library/Preferences/$BUNDLE.plist"
 rm -rf "$HOME/Library/Saved Application State/$BUNDLE.savedState"
-# Clipboard history, shelf files, captures and the share delete tokens live
-# here; the in-app uninstall takes them, so this path must not keep them.
+# Clipboard history, shelf files and captures live here; the in-app uninstall
+# takes them, so this path must not keep them.
 rm -rf "$HOME/Library/Application Support/$BUNDLE"
 rm -rf "$HOME/Library/Caches/$BUNDLE"
 # Written by URLSession on the app's behalf, so they exist without the app ever
@@ -195,21 +241,31 @@ rm -rf "$HOME/Library/Caches/$BUNDLE"
 rm -rf "$HOME/Library/HTTPStorages/$BUNDLE" "$HOME/Library/HTTPStorages/$BUNDLE.binarycookies"
 # `defaults delete` does not reach ByHost. The (N) qualifier is load-bearing:
 # without it zsh aborts the command on an unmatched pattern, which is the
-# ordinary case, and prints an error over a successful uninstall.
-rm -f "$HOME/Library/Preferences/ByHost/$BUNDLE".*.plist(N)
+# ordinary case, and prints an error over a successful uninstall. The pattern
+# is this bundle ID and one hardware UUID. A plain * would also match
+# Developer builds, whose identifiers start the same way.
+rm -f "$HOME/Library/Preferences/ByHost/$BUNDLE".????????-????-????-????-????????????.plist(N)
 
-# The closed-lid rule under its current name and the two earlier ones, the
-# same files the app looks for. Each path is checked on its own. zsh passes an
-# unquoted string to a command as a single word, and one `ls` over all three
-# fails as soon as any of them is missing.
-RULES=(/etc/sudoers.d/vorssaint-clamshell /etc/sudoers.d/vorssaint-utils-clamshell /etc/sudoers.d/vorss-clamshell)
+# Bento's closed-lid rule, plus the one 3.5.0 saved if no other app can be using
+# it. The older names were never Bento's. Each path is checked on its
+# own, so a missing one can't hide the other.
+RULES=("$RULE")
+if [[ -e "$EARLIER_RULE" ]]; then
+    if vorssaint_may_be_installed; then
+        echo "▸ Keeping $EARLIER_RULE, because Vorssaint may be using it."
+        echo "  Bento 3.5.0 used the same name. If you no longer use Vorssaint, remove it with:"
+        echo "  sudo rm $EARLIER_RULE"
+    else
+        RULES+=("$EARLIER_RULE")
+    fi
+fi
 found_rules=()
 for rule in "${RULES[@]}"; do
     [[ -e "$rule" ]] && found_rules+=("$rule")
 done
 if (( ${#found_rules} )); then
     echo "▸ Removing closed-lid sudoers rule (asks for your admin password)…"
-    osascript -e "do shell script \"rm -f $found_rules\" with administrator privileges with prompt \"Vorssaint uninstaller\"" || true
+    osascript -e "do shell script \"rm -f $found_rules\" with administrator privileges with prompt \"Bento uninstaller\"" || true
 fi
 
 # `--uninstall` restores sleep, but it runs before the app has an
@@ -246,36 +302,36 @@ case "$(spaces_removal_state "$spaces_owed" "$spaces_journal")" in
 esac
 
 if (( detached == 0 && sleep_stuck == 0 && sleep_unknown == 0 && spaces_stuck == 0 && spaces_unloaded == 0 && spaces_unknown == 0 )); then
-    echo "✓ Vorssaint fully removed."
+    echo "✓ Bento fully removed."
     exit 0
 fi
 if (( detached )); then
-    echo "⚠ Vorssaint removed, but its fan helper is still registered with the system." >&2
-    echo "  Reinstall Vorssaint, then use Settings › Advanced to uninstall from inside the app." >&2
+    echo "⚠ Bento removed, but its fan helper is still registered with the system." >&2
+    echo "  Reinstall Bento, then use Settings › Advanced to uninstall from inside the app." >&2
 fi
 if (( sleep_stuck )); then
-    echo "⚠ Vorssaint removed, but this Mac still has sleep switched off." >&2
+    echo "⚠ Bento removed, but this Mac still has sleep switched off." >&2
     echo "  Closed-lid mode disabled it, and restoring it needed a password this script could not ask for." >&2
     echo "  Put it back with: sudo pmset disablesleep 0" >&2
 fi
 if (( sleep_unknown )); then
-    echo "⚠ Vorssaint removed, but whether sleep came back could not be read." >&2
+    echo "⚠ Bento removed, but whether sleep came back could not be read." >&2
     echo "  Closed-lid mode had switched it off. Check with: pmset -g | grep SleepDisabled" >&2
     echo "  If that reads 1, put it back with: sudo pmset disablesleep 0" >&2
 fi
 if (( spaces_stuck )); then
-    echo "⚠ Vorssaint removed, but Spaces are still kept in a fixed order." >&2
+    echo "⚠ Bento removed, but Spaces are still kept in a fixed order." >&2
     echo "  Fixed Space order had turned rearranging off, and it was not put back." >&2
     echo "  Turn it back on in System Settings › Desktop & Dock with" >&2
     echo "  \"Automatically rearrange Spaces based on most recent use\"." >&2
 fi
 if (( spaces_unloaded )); then
-    echo "⚠ Vorssaint removed, but the Dock still keeps Spaces in a fixed order." >&2
+    echo "⚠ Bento removed, but the Dock still keeps Spaces in a fixed order." >&2
     echo "  Space rearranging was put back on, and the Dock reads it when it restarts." >&2
     echo "  Log out and back in to finish." >&2
 fi
 if (( spaces_unknown )); then
-    print -u2 "Vorssaint removed, but whether Space rearranging was restored could not be confirmed."
+    print -u2 "Bento removed, but whether Space rearranging was restored could not be confirmed."
     print -u2 "Check Automatically rearrange Spaces based on most recent use in System Settings."
 fi
 exit 1

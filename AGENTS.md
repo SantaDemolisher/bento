@@ -13,13 +13,13 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
 - Health check: `./build/BentoDeveloper --selftest` must print `SELFTEST OK`.
 - Tests: `./build.sh --test`, one suite with `./build.sh --test-suite=NAME`,
   list with `./build.sh --list-tests`. The test executable compiles an explicit
-  source list in `build.sh` (search `Sources/Vorssaint/Core/Defaults.swift` there);
+  source list in `build.sh` (search `Sources/Bento/Core/Defaults.swift` there);
   add new pure-logic sources and new test files to it. Tests passing does not
   prove the app builds: build the app too.
 - Add no new compiler warnings (a few pre-existing test warnings are known).
 - Look at what you built. The Mac is locked overnight, so screenshots come back
   black; render views offscreen instead: list your views in
-  `Sources/Vorssaint/Support/Snapshots/Snapshots+<ws>.swift` (only you edit that file),
+  `Sources/Bento/Support/Snapshots/Snapshots+<ws>.swift` (only you edit that file),
   build, then run `./build/BentoDeveloper --render-snapshots /tmp/bento-<ws>-snaps [name-filter]`
   and Read the PNGs (light and dark). Feed views realistic sample data. Materials and
   Liquid Glass draw flat offscreen; judge layout, type, spacing, colour and states as a
@@ -46,8 +46,23 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
 - Permission prompts can't be answered by an agent. Build features so they work
   fully once granted: clear permission UI, graceful degradation, and logic covered
   by unit tests. Never block waiting on a grant.
-- Keep code identifiers (`Vorssaint` module, `VORSSAINT_*` flags, type names). Only
-  user-visible text says Bento.
+- Everything is named Bento: the `Bento` module (`BentoTests` in tests), `BENTO_*`
+  flags, `bento_*` C symbols. `Tests/UpstreamSeparationTests.swift` fails if
+  "vorssaint" comes back in code, build files, tools or paths, except for its short
+  list. Leave what's on that list:
+  - Copyright notices and visible credit. The GPL requires its legal notices to stay.
+  - `/var/run/vorssaint-fan-control.{lock,active}`. Vorssaint's helper uses the same
+    files, so this keeps the two apps from controlling the fans at once.
+  - `VORSSAINT_DEVELOPMENT` in `FanControlXPC.swift`. The reviewed fan helper
+    compiles that file, so Developer builds set this flag as well as
+    `BENTO_DEVELOPMENT`.
+  - Names 3.5.0 saved or documented, which Bento still reads or sets.
+  - Checks for Vorssaint, a separate app people may also have. Never change, remove
+    or take over its app, data or files, or treat it as Bento.
+- To rename something saved or shared, write the new name, keep reading the old one,
+  and test it with data in the old format (`Tests/SavedNamesTests.swift`). Never
+  rename bundle or helper IDs, `UserDefaults` keys, status item names or signing
+  identities. Updates, settings and permissions depend on them.
 - New files start with:
   `// SPDX-License-Identifier: GPL-3.0-or-later` and
   `// Copyright (C) 2026 Bento contributors`.
@@ -61,7 +76,7 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
 
 ## Architecture (inherited from Vorssaint)
 
-- `Sources/Vorssaint/App` lifecycle and status item, `Core` catalogs, strings and
+- `Sources/Bento/App` lifecycle and status item, `Core` catalogs, strings and
   preferences (`Defaults.swift` holds every `DefaultsKey`), `Services` behaviour,
   `UI` views, `Support` diagnostics. Keep decisions out of views so they can be
   tested.

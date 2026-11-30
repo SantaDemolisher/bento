@@ -119,8 +119,8 @@ enum UtilitiesFeatureTests {
 
         // An integer interpolated into Text("…") is formatted for the locale, so
         // port 5173 read "5,173" in English and "5.173" in Portuguese.
-        for path in ["Sources/Vorssaint/UI/PortManager/PortManagerView.swift",
-                     "Sources/Vorssaint/UI/MenuPanel/PanelPortManagerView.swift"] {
+        for path in ["Sources/Bento/UI/PortManager/PortManagerView.swift",
+                     "Sources/Bento/UI/MenuPanel/PanelPortManagerView.swift"] {
             let rowSource = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
             suite.expect(rowSource.contains("Text(String(entry.port))")
                    && !rowSource.contains("\\(entry.port)") && !rowSource.contains("\\(entry.pid)"),
@@ -352,7 +352,7 @@ enum UtilitiesFeatureTests {
         // The service hands each typing path its own swallowed key: none
         // after a delimiter, the key that completed an immediate trigger.
         let snippetServiceCode = ((try? String(
-            contentsOfFile: "Sources/Vorssaint/Services/Snippets/TextSnippetService.swift",
+            contentsOfFile: "Sources/Bento/Services/Snippets/TextSnippetService.swift",
             encoding: .utf8)) ?? "")
             .components(separatedBy: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
@@ -951,6 +951,33 @@ enum UtilitiesFeatureTests {
                 && nowPlayingBuildScript.contains("Resources/now-playing.pl")
                 && nowPlayingBuildScript.contains("Contents/Frameworks/$NOW_PLAYING_ADAPTER"),
                "build.sh compiles the Now Playing adapter and stages the library and its perl loader")
+        // 3.5.0 shipped the library under one name and loaded another, so
+        // nothing playing ever showed. Both sides have to use the same names.
+        let nowPlayingLibrary = nowPlayingBuildScript.components(separatedBy: "\n")
+            .first { $0.hasPrefix("NOW_PLAYING_ADAPTER=") }?
+            .components(separatedBy: "\"").dropFirst().first ?? ""
+        for path in ["Services/Notch/NotchMusicService.swift", "Services/RadialMenu/RadialNowPlayingService.swift"] {
+            let source = (try? String(contentsOfFile: "Sources/Bento/" + path, encoding: .utf8)) ?? ""
+            suite.expect(nowPlayingLibrary.hasSuffix(".dylib")
+                    && source.contains("appendingPathComponent(\"\(nowPlayingLibrary)\")"),
+                   "\(path) loads the Now Playing library build.sh ships (\(nowPlayingLibrary))")
+        }
+        let adapterSource = (try? String(contentsOfFile: "Sources/NowPlayingAdapter/NowPlayingAdapter.swift",
+                                         encoding: .utf8)) ?? ""
+        let adapterLoader = (try? String(contentsOfFile: "Resources/now-playing.pl", encoding: .utf8)) ?? ""
+        suite.expect(adapterLoader.contains("\"bento_now_playing_$_\" } qw(get watch watch_all)")
+                && ["get", "watch", "watch_all"].allSatisfy {
+                    adapterSource.contains("@_cdecl(\"bento_now_playing_\($0)\")")
+                },
+               "now-playing.pl looks up entry points the adapter exports")
+        // The helper version decides whether macOS gets the new fan helper.
+        for (key, path) in [("BentoFanControlHelperVersion", "Services/FanControl/FanControlService.swift"),
+                            ("BentoBuildCommit", "Core/AppInfo.swift")] {
+            let source = (try? String(contentsOfFile: "Sources/Bento/" + path, encoding: .utf8)) ?? ""
+            suite.expect(nowPlayingBuildScript.contains("Add :\(key) string")
+                    && source.contains("forInfoDictionaryKey: \"\(key)\")"),
+                   "\(path) reads the \(key) that build.sh writes")
+        }
         let radialQuickToggle = RadialMenuItem(kind: .quickToggle,
                                                payload: RadialMenuQuickToggle.darkMode.rawValue)
         suite.expect(RadialMenuSupport.sanitized([radialQuickToggle]) == [radialQuickToggle]
@@ -1168,7 +1195,7 @@ enum UtilitiesFeatureTests {
         suite.expect(wheelShortcuts() == [seedShortcut],
                "until a wheel is saved the role key is the shortcut the page lists")
         let shortcutsPageCode = ((try? String(
-            contentsOfFile: "Sources/Vorssaint/UI/Settings/ShortcutsSettings.swift",
+            contentsOfFile: "Sources/Bento/UI/Settings/ShortcutsSettings.swift",
             encoding: .utf8)) ?? "")
             .components(separatedBy: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
@@ -1262,7 +1289,7 @@ enum UtilitiesFeatureTests {
         // the button is claimed, nothing past that point hands an event back,
         // or the down and the up split.
         let radialServiceCode = ((try? String(
-            contentsOfFile: "Sources/Vorssaint/Services/RadialMenu/RadialMenuService.swift",
+            contentsOfFile: "Sources/Bento/Services/RadialMenu/RadialMenuService.swift",
             encoding: .utf8)) ?? "")
             .components(separatedBy: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
@@ -1595,7 +1622,7 @@ enum UtilitiesFeatureTests {
         // the label's cell adds unaccounted for -- the labels have to be the
         // ones asked.
         let quitHUDSource = (try? String(
-            contentsOfFile: "Sources/Vorssaint/UI/QuitProtection/QuitProtectionHUD.swift",
+            contentsOfFile: "Sources/Bento/UI/QuitProtection/QuitProtectionHUD.swift",
             encoding: .utf8)) ?? ""
         suite.expect(quitHUDSource.count > 1_000,
                "the quit protection HUD source is readable (\(quitHUDSource.count) bytes)")
@@ -1631,7 +1658,7 @@ enum UtilitiesFeatureTests {
                                                    excludedVolumes: ["1234-5678-abcd"]),
                "an excluded volume UUID is honoured only when the caller hands the UUID over")
         let diskExclusionsListCode = ((try? String(
-            contentsOfFile: "Sources/Vorssaint/UI/Settings/DiskExclusionsList.swift",
+            contentsOfFile: "Sources/Bento/UI/Settings/DiskExclusionsList.swift",
             encoding: .utf8)) ?? "").components(separatedBy: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")

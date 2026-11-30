@@ -93,6 +93,14 @@ contents before sharing one.
 /Applications/Bento.app/Contents/MacOS/Bento --export-settings ~/.config/bento/settings.plist
 ```
 
+The instructions for 3.5.0 named `~/.config/vorssaint/settings.plist`, but Bento
+has never read that folder. If you saved a file there for Bento, check what's
+in it before you move it. Bento leaves that folder alone because Vorssaint may
+use it.
+
+Backups and settings files from 3.5.0 work in later versions. 3.5.0 can't read
+files saved by 3.5.1 or later.
+
 Keep the backup version and the `settings` dictionary. You can trim the
 dictionary to just the settings you want to manage. Omitted preferences and
 snippets stay local, and the app only reads this file during normal use.
@@ -135,13 +143,13 @@ To wipe Bento's granted permissions and let macOS ask again from scratch, pick o
 
 ## Clean uninstall
 
-The bundled script takes out everything Bento added, the app itself, its preferences and saved state, the login item, its privacy grants, and the optional closed lid `sudoers` rule.
+The bundled script takes out what Bento added: the app itself, its preferences, data and saved state, the login item, the fan helper, its privacy grants, and the optional closed lid `sudoers` rule. Settings files in `~/.config` stay.
 
 ```sh
 ./Tools/uninstall.sh
 ```
 
-Run it from a clone of the repository, or download the single script from the repo. Would you rather do it by hand? Quit Bento, drag it from Applications to the Trash, then clear its permissions.
+Run it from a clone of the repository, or download the single script from the repo. It only removes `Bento.app` from Applications, and only if that app is Bento, has quit and has removed its fan helper. It doesn't change Developer builds or Vorssaint. Bento 3.5.0 and Vorssaint both named their `sudoers` rule `vorssaint-clamshell`. If there's any sign of Vorssaint on your Mac, the script keeps that file and tells you how to remove it. Would you rather do it by hand? Quit Bento, drag it from Applications to the Trash, then clear its permissions.
 
 ```sh
 tccutil reset All com.sachinmitra.bento

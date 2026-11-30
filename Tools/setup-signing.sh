@@ -2,16 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Vorssaint
 
-# Creates a stable, self-signed code-signing identity named "Vorssaint Utils
-# Signing" in a dedicated keychain. build.sh uses it automatically, giving every
+# Creates a stable, self-signed code-signing identity named "Bento Signing"
+# in a dedicated keychain. build.sh uses it automatically, giving every
 # build the same code signature — so macOS keeps granted permissions
 # (Accessibility, Screen Recording) across updates instead of re-prompting.
 #
-# This identity name keeps its original "Vorssaint Utils Signing" on purpose: it
-# is the lookup key build.sh matches, and the released app's designated
-# requirement is pinned to this exact certificate. Renaming it would change that
-# requirement and drop every user's granted permissions. The name lives only in
-# the keychain and codesign output, never in anything the app shows.
+# Don't rename this identity: build.sh finds it by name, and a build signed with
+# it is tied to this exact certificate. A new name means a new certificate, which
+# drops the permissions granted to those builds. The name lives only in the
+# keychain and codesign output, never in anything the app shows.
 #
 # Free, offline, and idempotent (re-running is a no-op once a working identity exists).
 # It does NOT replace Apple notarization: downloaded builds still show Gatekeeper's

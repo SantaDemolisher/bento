@@ -142,7 +142,7 @@ Download monitoring watches only the folder you choose in the system picker. Fol
 
 **If you say no.** Closed lid mode still works. macOS just asks for your administrator password each time you turn it on or off.
 
-**Optional.** Yes, and it is a one time choice. The rule is limited to `pmset disablesleep` and nothing else, and it goes away on its own when you uninstall Bento or reset things from Settings under Advanced.
+**Optional.** Yes, and it is a one time choice. The rule is limited to `pmset disablesleep` and nothing else, and it goes away when you uninstall Bento or reset things from Settings under Advanced, which may ask for your administrator password. Bento 3.5.0 and Vorssaint gave this rule the same name. Bento's is now called `bento-clamshell`. Bento removes the old one only if Vorssaint isn't installed.
 
 ## Automation
 

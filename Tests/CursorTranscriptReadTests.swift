@@ -49,7 +49,7 @@ enum CursorTranscriptReadTests {
     }
 
     static func run(_ suite: TestSuite) {
-        let temp = FileManager.default.temporaryDirectory.appending(path: "vorss-cursor-reads-\(UUID().uuidString)")
+        let temp = FileManager.default.temporaryDirectory.appending(path: "bento-cursor-reads-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: temp) }
         let directory = temp.appending(path: ".cursor/projects/workspace/agent-transcripts")
         do {

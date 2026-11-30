@@ -209,6 +209,18 @@ enum MixerFeatureTests {
         ])
         suite.expect(savedRoutes == ["com.apple.Safari": "BuiltInSpeakerDevice"],
                "app output device routes keep only valid app and device ids")
+        let airPlayRoutes = Defaults.sanitizedAppOutputDevices([
+            "com.apple.Music": "vorssaint.output.airplay",
+            "com.apple.Safari": "BuiltInSpeakerDevice",
+            "com.example.Player": "vorssaint.output.airplay.choose",
+        ])
+        suite.expect(airPlayRoutes == ["com.apple.Music": AirPlayRouteManager.airPlaySentinelUID,
+                                       "com.apple.Safari": "BuiltInSpeakerDevice",
+                                       "com.example.Player": "vorssaint.output.airplay.choose"]
+                && AirPlayRouteManager.airPlaySentinelUID == "bento.output.airplay",
+               "an app 3.5.0 sent to AirPlay still goes there, and only that exact value changes")
+        suite.expect(Defaults.sanitizedAppOutputDevices(airPlayRoutes) == airPlayRoutes,
+               "reading converted routes again changes nothing")
         suite.expect(Defaults.sanitizedSoundOutputSwitcherDeviceUIDs([
             " BuiltInSpeakerDevice ",
             "bad\nuid",
@@ -810,7 +822,7 @@ enum MixerFeatureTests {
         // pool, which is issue #971's exhaustion. Read as source text because
         // the engine lives in a file the test target does not compile.
         let mixerCode = (try? String(
-            contentsOfFile: "Sources/Vorssaint/Services/Audio/AppVolumeMixer.swift",
+            contentsOfFile: "Sources/Bento/Services/Audio/AppVolumeMixer.swift",
             encoding: .utf8)) ?? ""
         let teardownQueueSetup = mixerCode.range(of: "let teardownQueue").flatMap { start in
             mixerCode.range(of: "}()", range: start.upperBound..<mixerCode.endIndex)
@@ -1777,7 +1789,7 @@ enum MixerFeatureTests {
 
         // The panel is not compiled into this target. Pin the three attachment
         // sites for this regression instead of trying to parse arbitrary SwiftUI.
-        let panel = (try? String(contentsOfFile: "Sources/Vorssaint/UI/MenuPanel/MixerSection.swift",
+        let panel = (try? String(contentsOfFile: "Sources/Bento/UI/MenuPanel/MixerSection.swift",
                                  encoding: .utf8)) ?? ""
         func section(from start: String, to end: String) -> String {
             guard let lower = panel.range(of: start),

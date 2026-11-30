@@ -1239,7 +1239,7 @@ enum UpdateFeatureTests {
         // what the service does with the third state is pinned by source. Both
         // needles are public symbols, not a line's spelling.
         let launchAtLoginSource = (try? String(
-            contentsOfFile: "Sources/Vorssaint/Services/LaunchAtLogin.swift",
+            contentsOfFile: "Sources/Bento/Services/LaunchAtLogin.swift",
             encoding: .utf8)) ?? ""
         suite.expect(launchAtLoginSource.contains(".requiresApproval"),
                "an approval-pending login item is read as its own state")
@@ -2096,7 +2096,7 @@ enum UpdateFeatureTests {
         // folder and Simulator in Contents/Developer/Applications. Those count
         // as apps; helpers elsewhere in a bundle do not.
         let bundleFixture = FileManager.default.temporaryDirectory
-            .appendingPathComponent("vorssaint-bundled-apps-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("bento-bundled-apps-\(UUID().uuidString)", isDirectory: true)
         let host = bundleFixture.appendingPathComponent("Host.app", isDirectory: true)
         let tool = host.appendingPathComponent("Contents/Applications/Tool.app", isDirectory: true)
         let simulator = host.appendingPathComponent("Contents/Developer/Applications/Simulator.app",
