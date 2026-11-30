@@ -655,6 +655,19 @@ enum NotchMusicExtrasTests {
             (try? JSONSerialization.data(withJSONObject: reply)).flatMap { NotchLyricsSupport.decode($0, for: identity) }
         }
         suite.expect(decode()?.lines.count == 1, "an exact recording match can provide synchronized lyrics")
+        reply["syncedLyrics"] = "[00:01]Test verse\n[04:00]Different recording's ending"
+        reply["plainLyrics"] = "Complete plain text"
+        suite.expect(decode()?.lines.isEmpty == true && decode()?.plain == "Complete plain text",
+                     "An exact result with out-of-track timing falls back to plain lyrics")
+        reply["plainLyrics"] = ""
+        suite.expect(decode() == nil,
+                     "An exact result with unusable timing and no plain lyrics leaves fallback search available")
+        reply["syncedLyrics"] = "[00:01]Test verse\n[10080:15]Invalid ending"
+        suite.expect(decode() == nil, "The catalog check includes the parser's longest accepted timestamps")
+        reply["syncedLyrics"] = "[00:01]Test verse\n[03:01]Slightly late marker"
+        suite.expect(decode()?.lines.map(\.text) == ["Test verse"],
+                     "A small catalog timing discrepancy still keeps the in-range timeline")
+        reply["syncedLyrics"] = "[00:01]Test verse"
         reply["duration"] = 183.0
         suite.expect(decode() == nil, "a different recording length is not treated as the same synchronized lyric")
         reply["duration"] = 180.0

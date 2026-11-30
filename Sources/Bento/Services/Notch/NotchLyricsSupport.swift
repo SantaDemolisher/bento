@@ -154,7 +154,7 @@ enum NotchLyricsSupport {
               abs(duration - track.duration) <= 2 else { return nil }
         let plain = (object["plainLyrics"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let instrumental = object["instrumental"] as? Bool == true
-        let parsed = parse(object["syncedLyrics"] as? String ?? "", duration: track.duration)
+        let parsed = catalogLines(object["syncedLyrics"] as? String ?? "", duration: track.duration)
         guard instrumental || !plain.isEmpty || !parsed.isEmpty else { return nil }
         return NotchLyrics(lines: instrumental ? [] : parsed, plain: instrumental ? "" : plain,
                            instrumental: instrumental)
@@ -228,8 +228,6 @@ enum NotchLyricsSupport {
                   abs(duration - track.duration) <= durationTolerance,
                   let encoded = try? JSONSerialization.data(withJSONObject: object),
                   encoded.count <= maximumBytes else { return nil }
-            // Reuse the bounded parser and payload validation only after recording
-            // matching. The strict /get decoder remains unchanged.
             let plain = (object["plainLyrics"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let instrumental = object["instrumental"] as? Bool == true
             let lines = catalogLines(object["syncedLyrics"] as? String ?? "", duration: track.duration)
@@ -263,7 +261,7 @@ enum NotchLyricsSupport {
     /// Incorrect catalog durations can accompany a full-length LRC. Keep its
     /// plain text instead of presenting a truncated timeline as synchronized.
     private static func catalogLines(_ source: String, duration: Double) -> [NotchLyricLine] {
-        let lines = parse(source, duration: max(duration, 604_800))
+        let lines = parse(source, duration: .greatestFiniteMagnitude)
         guard (lines.last?.time ?? 0) <= duration + 2 else { return [] }
         return lines.filter { $0.time <= duration }
     }
