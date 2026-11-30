@@ -1315,6 +1315,12 @@ def main():
           + "extension KeyboardDebounceTapTests.Service {\n"
           + declaration("Sources/Bento/Services/KeyboardDebounce/KeyboardDebounceService.swift",
                         "    private func handle(type:").replace("private func", "func", 1)
+          + "}\nextension KeyboardDebounceTapTests.MouseService {\n"
+          + "".join(declaration("Sources/Bento/Services/MouseClickDebounce/MouseClickDebounceService.swift", prefix)
+                    .replace("private func", "func", 1).replace(
+                        "AppFeature.mouseClickDebounce.isAvailable",
+                        "AppFeature.mouseClickDebounce.isAvailable(in: UserDefaults.standard)")
+                    for prefix in ["    func syncWithPreferences()", "    private func handle(type:"])
           + "}\n")
     # Entire input/mute services retain their production control flow. Only
     # visibility, scheduling, defaults and HAL transport are replaced by fixtures.

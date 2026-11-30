@@ -65,8 +65,9 @@ final class MouseClickDebounceService {
             )
         )
         eventLock.withLock {
+            // Changing the window while the tap is running preserves
+            // ownership of clicks that have already started.
             config = nextConfig
-            state.reset()
         }
 
         if shouldRun {
