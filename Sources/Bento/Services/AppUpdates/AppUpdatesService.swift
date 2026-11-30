@@ -864,8 +864,7 @@ final class AppUpdatesService: ObservableObject {
     /// This app never lists itself: it has its own updater, and letting the
     /// package manager replace a running bundle is exactly what that updater
     /// exists to do safely. The identifier alone decides. Bento isn't in
-    /// Homebrew, so no package name stands for it, and a real Vorssaint is
-    /// another app like any other.
+    /// Homebrew, so no package name stands for it.
     private static func isOwnBundle(_ bundleID: String) -> Bool {
         bundleID == Bundle.main.bundleIdentifier || bundleID.hasPrefix("com.sachinmitra.bento")
     }

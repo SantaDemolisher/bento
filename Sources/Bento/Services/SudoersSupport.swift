@@ -25,7 +25,7 @@ enum SudoersSupport {
     /// tell whose it is.
     static let earlierRuleName = "vorssaint-clamshell"
 
-    /// Whether Vorssaint is on this Mac. A wrong "yes" only leaves a file
+    /// Whether that app is on this Mac. A wrong "yes" only leaves a file
     /// behind, so any sign of it counts.
     static func vorssaintIsInstalled(hasApp: (String) -> Bool,
                                      fileExists: (String) -> Bool,
@@ -38,14 +38,14 @@ enum SudoersSupport {
     }
 
     /// The rule files Bento may remove: its own, plus the earlier name only
-    /// while Vorssaint isn't installed. Vorssaint's older names were never
+    /// while that app isn't installed. The app's older names were never
     /// Bento's, so they always stay.
     static func removableRulePaths(vorssaintInstalled: Bool, folder: String = ruleFolder) -> [String] {
         (vorssaintInstalled ? [ruleName] : [ruleName, earlierRuleName]).map { "\(folder)/\($0)" }
     }
 
     /// Whether there's a rule of Bento's to remove. A working rule proves
-    /// nothing by itself, because it may be Vorssaint's. It only counts when
+    /// nothing by itself, because it may be another app's. It only counts when
     /// this user can't look inside the folder to check.
     static func hasRemovableRule(vorssaintInstalled: Bool,
                                  fileExists: (String) -> Bool,

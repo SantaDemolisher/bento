@@ -19,7 +19,7 @@ RULE="/etc/sudoers.d/bento-clamshell"
 # Bento 3.5.0 saved its rule under this name, and Vorssaint uses the same one.
 EARLIER_RULE="/etc/sudoers.d/vorssaint-clamshell"
 
-# Whether Vorssaint may be on this Mac. Its app can be anywhere, so its saved
+# Whether that app may be on this Mac. It can be anywhere, so its saved
 # data counts too. A wrong "yes" only leaves the earlier rule in place.
 vorssaint_may_be_installed() {
     local name item
@@ -246,8 +246,8 @@ rm -rf "$HOME/Library/HTTPStorages/$BUNDLE" "$HOME/Library/HTTPStorages/$BUNDLE.
 # Developer builds, whose identifiers start the same way.
 rm -f "$HOME/Library/Preferences/ByHost/$BUNDLE".????????-????-????-????-????????????.plist(N)
 
-# Bento's closed-lid rule, plus the one 3.5.0 saved if Vorssaint can't be using
-# it. Vorssaint's older names were never Bento's. Each path is checked on its
+# Bento's closed-lid rule, plus the one 3.5.0 saved if no other app can be using
+# it. The older names were never Bento's. Each path is checked on its
 # own, so a missing one can't hide the other.
 RULES=("$RULE")
 if [[ -e "$EARLIER_RULE" ]]; then

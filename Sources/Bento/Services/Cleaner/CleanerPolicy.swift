@@ -61,8 +61,7 @@ enum CleanerPolicy {
     /// each learned the hard way by the cleaners that came before.
     private static let hiddenCachePrefixes = [
         "com.sachinmitra.bento",
-        // Vorssaint is another app. Its cache holds recent captures, so it
-        // stays off the list too.
+        // This is another app's cache, but it holds recent captures too.
         "com.vorssaint",
         "CloudKit", "com.apple.bird",
         "com.apple.coreaudio", "com.apple.audio.", "coreaudiod",

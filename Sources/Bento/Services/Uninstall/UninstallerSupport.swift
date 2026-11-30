@@ -899,8 +899,8 @@ enum UninstallerSupport {
         }
     }
 
-    /// Bento's own identifiers, among the protected ones. Vorssaint is
-    /// another app, so its identifiers are not Bento's.
+    /// Bento's own identifiers, among the protected ones. No other app's
+    /// identifiers are Bento's.
     private static func isOwnBundleID(_ id: String) -> Bool {
         let lowered = id.lowercased()
         return lowered == "com.sachinmitra.bento" || lowered.hasPrefix("com.sachinmitra.bento.")

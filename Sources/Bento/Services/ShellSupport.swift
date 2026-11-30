@@ -147,7 +147,7 @@ enum Sudoers {
     /// reported the rule as ready on Macs where the real call still asked for
     /// a password, which put every toggle behind a prompt (issue #269).
     /// Any rule that allows the call makes this true, including one from 3.5.0
-    /// or Vorssaint. Closed-lid mode works with either, but this never says
+    /// or another app. Closed-lid mode works with either, but this never says
     /// whose rule it is. `hasRemovableRule` decides that.
     static func isConfigured() -> Bool {
         sleepStateQueue.sync {
@@ -160,7 +160,7 @@ enum Sudoers {
 
     /// Whether Bento has a rule to remove. Uninstall asks for the password
     /// based on the files instead of `isConfigured`, so a rule that stopped
-    /// working still gets cleaned up, and Vorssaint's never counts as Bento's.
+    /// working still gets cleaned up, and another app's never counts as Bento's.
     static var hasRemovableRule: Bool {
         SudoersSupport.hasRemovableRule(
             vorssaintInstalled: vorssaintIsInstalled,
