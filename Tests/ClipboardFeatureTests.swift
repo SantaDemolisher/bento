@@ -271,6 +271,7 @@ enum ClipboardFeatureTests {
         ClipboardSensitiveTextPreferenceTests.run(suite)
         ClipboardPreviewContract.run(suite)
         ClipboardCaptureRestoreTests.run(suite)
+        ClipboardPersistenceContract.run(suite)
         let source = SourceHost()
         func sourceCheck(declared: String? = nil, remote: Bool = false,
                          panelIsKey: Bool = false, panelClosing: Bool = false)
@@ -2008,6 +2009,92 @@ enum ClipboardFeatureTests {
     }
 }
 
+/// Runs the history's production load and persist paths with controllable writes.
+enum ClipboardPersistenceContract {
+    class Fixture {
+        final class Preferences {
+            var legacy: Data?
+            func data(forKey key: String) -> Data? { legacy }
+            func object(forKey key: String) -> Any? { legacy }
+            func removeObject(forKey key: String) { legacy = nil }
+            func set(_ data: Data, forKey key: String) { legacy = data }
+        }
+        enum UserDefaults { static let standard = Preferences() }
+        enum PrivateFileStore {
+            static var succeeds = true
+            static var data: Data?
+            static func createDirectory(at url: URL) {}
+            static func write(_ data: Data, to url: URL) -> Bool {
+                guard succeeds else { return false }
+                self.data = data
+                return true
+            }
+        }
+        enum ClipboardImageStore {
+            static var swept: [Set<String>] = []
+            static func cleanup(keeping names: Set<String>, filePaths: Set<String>) { swept.append(names) }
+        }
+        final class PersistQueue {
+            var work: [() -> Void] = []
+            func async(_ block: @escaping () -> Void) { work.append(block) }
+            func runNext() { work.removeFirst()() }
+        }
+        static let persistQueue = PersistQueue()
+        static let storeURL: URL? = URL(fileURLWithPath: "/test/ClipboardHistory.json")
+        static func storedHistoryData(at url: URL) -> Data? { PrivateFileStore.data }
+        var entries: [ClipboardHistoryEntry] = []
+        var persistenceGeneration = 0
+        var migrateLegacyBlob = false
+        var trimOnLoad = false
+        func normalizeEntryOrder() {}
+        func trimToLimit() { if trimOnLoad { entries = []; save() } }
+        func save() { persistenceGeneration += 1 }
+    }
+
+    static func run(_ suite: TestSuite) {
+        let image = ClipboardHistoryEntry(text: "", kind: .image, imageFile: "latest.png")
+        let imageHistory = try? JSONEncoder().encode([image])
+        let defaults = Fixture.UserDefaults.standard
+        let service = Service()
+        Fixture.PrivateFileStore.data = Data("damaged JSON".utf8)
+        defaults.legacy = imageHistory
+        service.load()
+        suite.expect(service.entries == [image] && service.migrateLegacyBlob && defaults.legacy == imageHistory,
+                     "a damaged history file falls back to the legacy blob and keeps it until migration commits")
+        service.persist()
+        Fixture.persistQueue.runNext()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01))
+        suite.expect(ClipboardHistoryEditing.decodeHistory(Fixture.PrivateFileStore.data) == [image]
+                     && defaults.legacy == nil && !service.migrateLegacyBlob,
+                     "migrating the fallback commits a readable history before retiring the blob")
+
+        let trimmed = Service()
+        trimmed.trimOnLoad = true
+        trimmed.load()
+        suite.expect(trimmed.entries.isEmpty && Fixture.ClipboardImageStore.swept.last == ["latest.png"],
+                     "startup trimming retains an image referenced by the persisted list until the trim is saved")
+
+        Fixture.ClipboardImageStore.swept = []
+        service.persist()
+        Fixture.persistQueue.runNext()
+        service.entries = []
+        service.save()
+        service.persist()
+        Fixture.PrivateFileStore.succeeds = false
+        Fixture.persistQueue.runNext()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01))
+        suite.expect(Fixture.ClipboardImageStore.swept.isEmpty
+                     && ClipboardHistoryEditing.decodeHistory(Fixture.PrivateFileStore.data) == [image],
+                     "a stale persist callback cannot sweep an image when the newer list fails to save")
+        Fixture.PrivateFileStore.succeeds = true
+        service.persist()
+        Fixture.persistQueue.runNext()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01))
+        suite.expect(Fixture.ClipboardImageStore.swept == [[]],
+                     "a current persist may sweep the image once the deletion commits")
+    }
+}
+
 /// History mutations run their production observer without touching the system
 /// pasteboard. A saved-text edit must not claim that the clipboard changed.
 enum ClipboardPreviewContract {
@@ -2035,12 +2122,17 @@ enum ClipboardPreviewContract {
         var deferredSearchWork: [ClipboardHistorySearchSurface: Task<Void, Never>] = [:]
         let objectWillChange = PassthroughSubject<Void, Never>()
         var pendingWrite: ((Int?) -> Void)?
+        var requestedWrite: [ClipboardHistoryEntry] = []
         func writeToPasteboard(_ list: [ClipboardHistoryEntry], completion: @escaping (Int?) -> Void) {
+            requestedWrite = list
             pendingWrite = completion
         }
         var encodedHistoryByteLimit = ClipboardHistoryEditing.maxEncodedHistoryBytes
         func trimToLimit() {}
-        func save() {}
+        var trim: ([ClipboardHistoryEntry]) -> [ClipboardHistoryEntry] = { $0 }
+        func retainedEntries(_ entries: [ClipboardHistoryEntry]) -> [ClipboardHistoryEntry] { trim(entries) }
+        var saves = 0
+        func save() { saves += 1 }
         var quickQuery = ""
         var quickSelectionID: UUID?
         var quickSelectionIsVisible = false
@@ -2115,6 +2207,23 @@ enum ClipboardPreviewContract {
         service.togglePin(service.entries.first { $0.id == current.id }!)
         suite.expect(service.latestPasteboardEntry == nil,
                      "pinning after a delayed copy cannot replace its preview with an uncopied edit")
+        service.setEntries([current, other])
+        service.copy(current) { _ in }
+        service.setEntries([other])
+        service.pendingWrite?(43)
+        service.pendingWrite = nil
+        suite.expect(service.latestPasteboardEntry == nil && service.entries == [other],
+                     "completion of a delayed copy cannot republish a deleted entry")
+        var copiedRemoved = true
+        service.copy([other, current]) { copiedRemoved = $0 }
+        suite.expect(!copiedRemoved && service.pendingWrite == nil,
+                     "a stale batch does not paste a removed entry or silently copy only part of the selection")
+        service.setEntries([current, other])
+        suite.expect(service.updateText(current, to: "Live copy"), "the current text is editable")
+        service.copy(current) { _ in }
+        suite.expect(service.requestedWrite.map(\.text) == ["Live copy"],
+                     "copying from a stale row uses the current saved text")
+        service.pendingWrite = nil
         let a = ClipboardHistoryEntry(text: "A"), b = ClipboardHistoryEntry(text: "B")
         let c = ClipboardHistoryEntry(text: "C"), d = ClipboardHistoryEntry(text: "D")
         var orderSeenByCompletion: [String] = []
@@ -2175,6 +2284,15 @@ enum ClipboardPreviewContract {
         suite.expect(!service.updateText(heavy[0], to: String(repeating: "\\", count: 1_500))
                      && service.entries == heavy,
                      "an edit that makes the pinned items too large for the saved file is refused")
+        service.latestPasteboardEntry = heavy[0]
+        let beforeRejectedEdit = service.entriesStamp
+        let beforeRejectedSave = service.saves
+        service.trim = { Array($0.dropLast()) }
+        suite.expect(!service.updateText(heavy[0], to: String(repeating: "\\", count: 1_500))
+                     && service.entriesStamp == beforeRejectedEdit && service.saves == beforeRejectedSave
+                     && service.latestPasteboardEntry == heavy[0],
+                     "rejecting a trimmed edit leaves the preview, published entries, and save state intact")
+        service.trim = { $0 }
         suite.expect(service.updateText(heavy[2], to: String(repeating: "\\", count: 1_500)),
                      "an unpinned item can still grow, since saving trims it instead")
         service.togglePin(heavy[0])

@@ -56,7 +56,7 @@ enum ClipboardHistoryWrite {
         }
 
         let changeCount = pasteboard.changeCount
-        return ClipboardHistoryWriteResult(succeeded: !isExpired() && succeeded,
+        return ClipboardHistoryWriteResult(succeeded: !isExpired() && succeeded && changeCount == ownedChangeCount,
                                            changeCount: changeCount,
                                            ownedChangeCount: ownedChangeCount)
     }

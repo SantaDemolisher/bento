@@ -887,6 +887,11 @@ def main():
               "    private func insertPromoted("])
           + "func setEntries(_ values: [ClipboardHistoryEntry]) { entries = values }\n"
           + "}\n}\n")
+    write("ClipboardPersistence.swift", "import Foundation\nextension ClipboardPersistenceContract {\n"
+          + "final class Service: Fixture {\n"
+          + "".join(declaration(clipboard, prefix).replace("private func", "func", 1) for prefix in [
+              "    private func load()", "    private func persist()"])
+          + "}\n}\n")
     write("CommandBarInputSource.swift", "import Foundation\n"
           + "extension CommandBarInputSourceContract {\nfinal class Service: Fixture {\n"
           + "".join(declaration("Sources/Bento/Services/CommandBar/CommandBarService.swift", prefix)
