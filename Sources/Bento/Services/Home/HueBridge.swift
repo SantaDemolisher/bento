@@ -140,6 +140,12 @@ struct HueSnapshot {
         return matches.count == 1 ? matches.first : nil
     }
 
+    /// The saved default can outlive its scene, so the only Fireplace can stand
+    /// in for it. Nothing stands in for a scene chosen for this action.
+    func fireplace(chosen: String, saved: String?) -> HueResource? {
+        chosen.isEmpty ? fireplace(preferred: saved) ?? fireplace(preferred: nil) : fireplace(preferred: chosen)
+    }
+
     func offTimerGroup(for scene: HueResource) -> String? {
         guard let group = room(for: scene)?.id_v1, HueOperation.isScheduleGroup(group) else { return nil }
         return group

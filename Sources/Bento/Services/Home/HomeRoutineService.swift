@@ -521,8 +521,9 @@ final class HomeRoutineService: ObservableObject {
         case .fireplace:
             let bridge = try hueBridge()
             let snapshot = try await verifiedSnapshot(from: bridge)
-            let preferred = step.argument.isEmpty ? defaults.string(forKey: DefaultsKey.homeFireplaceScene) : step.argument
-            guard let scene = snapshot.fireplace(preferred: preferred), let group = snapshot.offTimerGroup(for: scene)
+            let saved = defaults.string(forKey: DefaultsKey.homeFireplaceScene)
+            guard let scene = snapshot.fireplace(chosen: step.argument, saved: saved),
+                  let group = snapshot.offTimerGroup(for: scene)
             else { throw HomeStepError("Choose a Hue scene with a room off timer for this action.") }
             try Task.checkCancellation()
             try await bridge.send(.scene(id: scene.id, dynamic: scene.auto_dynamic == true, brightness: 20))

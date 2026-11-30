@@ -90,6 +90,11 @@ enum HomeWorkstreamTests {
         let single = HueSnapshot(resources: resources.filter { $0.id != "b" })
         suite.expect(single.fireplace(preferred: nil)?.id == "a" && single.fireplace(preferred: "removed") == nil,
                      "an unconfigured step uses the unique default and a stale selection never targets a different room")
+        suite.expect(single.fireplace(chosen: "", saved: "removed")?.id == "a"
+                     && single.fireplace(chosen: "removed", saved: "a") == nil
+                     && snapshot.fireplace(chosen: "", saved: "removed") == nil
+                     && snapshot.fireplace(chosen: "", saved: "b")?.id == "b",
+                     "only a stale saved default falls back, and only to the one Fireplace scene")
     }
 
     private static func hueDisconnect(_ suite: TestSuite) {
