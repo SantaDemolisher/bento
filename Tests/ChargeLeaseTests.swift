@@ -21,7 +21,7 @@ enum ChargeLeaseTests {
         var awake = false, refuseReconnect = false, refuseLimit = false
         /// Like macOS on this hardware: a limit that is on when the cut-off
         /// ends keeps the adapter disconnected. `slow` delays the reconnect.
-        var macOSSeesAdapter = true, slow = false, waits = 0
+        var macOSSeesAdapter = true, slow = false, waits = 0, usefulWaits = 0
         func sample() -> BatteryTelemetry? { battery }
         func keepAwake(_ value: Bool) throws { awake = value }
         func read(_ setting: PowerHardwareSetting) throws -> PowerHardwareValue { values[setting] ?? .absent }
@@ -32,7 +32,12 @@ enum ChargeLeaseTests {
             if values[.alternateAdapterCut] != .integer(0) { macOSSeesAdapter = false }
             else if values[.macOSLimit] == .absent, !slow { macOSSeesAdapter = true }
         }
-        func waitForAdapter() { if !macOSSeesAdapter { waits += 1 } }
+        /// Only a wait after the cut-off ends can see the adapter come back.
+        func waitForAdapter() {
+            guard !macOSSeesAdapter else { return }
+            waits += 1
+            if values[.alternateAdapterCut] == .integer(0) { usefulWaits += 1 }
+        }
         func values(for request: PowerControlRequest, backend: ChargeBackend) -> [(PowerHardwareSetting, PowerHardwareValue)] {
             var result = [(PowerHardwareSetting.macOSLimit, VorssaintTests.PowerHardware.macOSLimit(for: request))]
             if request.discharge { result.append((.alternateAdapterCut, .integer(8))) }
@@ -193,6 +198,22 @@ enum ChargeLeaseTests {
         lease.watchdog()
         suite.expect(device.values[.alternateAdapterCut] == .integer(0) && device.values[.macOSLimit] == .integer(80),
                      "the watchdog ends the cut-off, then turns on the limit")
+
+        // A retry that ends the cut-off still waits before the limit comes back.
+        for byApp in [false, true] {
+            (lease, device, session) = discharging(.absent)
+            device.slow = true
+            device.refuseReconnect = true
+            if byApp {
+                suite.assertNil(lease.apply(asleep, session: session).failure)
+            } else {
+                lease.systemWillSleep()
+            }
+            device.refuseReconnect = false
+            lease.watchdog()
+            suite.expect(device.waits == 1 && device.usefulWaits == 1 && device.values[.macOSLimit] == .integer(80),
+                         "each retry waits after the cut-off ends, never before")
+        }
 
         // Recovery after the cut-off's journal entry is gone.
         (lease, device, session) = discharging(.integer(90))

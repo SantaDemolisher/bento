@@ -125,7 +125,6 @@ final class PowerControlLease {
             if request.discharge {
                 pendingLimit = limit
             } else if request.holdThroughSleep == true {
-                if pendingLimit != nil { device.waitForAdapter() }
                 // If this fails, the watchdog retries: letting go here could
                 // leave the Mac asleep with no limit.
                 try? finishDischarge(&next, device, force: true)
@@ -158,11 +157,15 @@ final class PowerControlLease {
     /// Bento: turns macOS's limit back on after a discharge, once macOS sees
     /// the adapter. Until then it stays off: a limit that is on when the
     /// cut-off ends can keep the adapter disconnected for minutes, and a
-    /// disconnected Mac can't charge. Sleep can't wait, so it passes `force`.
+    /// disconnected Mac can't charge. Sleep passes `force`: end the cut-off if
+    /// needed, wait up to 1.5 s, then turn the limit on either way.
     private func finishDischarge(_ record: inout PowerControlTransaction, _ device: PowerHardware,
                                  force: Bool) throws {
         guard let limit = pendingLimit, let cut = device.dischargeSetting else { return }
-        if force { try record.release(cut, read: device.read, write: device.write, persist: persist) }
+        if force {
+            try record.release(cut, read: device.read, write: device.write, persist: persist)
+            device.waitForAdapter()
+        }
         guard !record.entries.contains(where: { $0.setting == cut }), force || device.macOSSeesAdapter else { return }
         // Something else turned it on. Leave that to the next request, which
         // counts outside changes.
@@ -177,19 +180,18 @@ final class PowerControlLease {
 
     private func reconnectForSleep(_ device: PowerHardware) {
         guard let cut = device.dischargeSetting else { return }
+        guard pendingLimit == nil else {
+            // Keep the lease if this fails, so the watchdog can retry. Letting
+            // go could leave the Mac asleep without a limit.
+            try? finishDischarge(&transaction, device, force: true)
+            return
+        }
         do {
             try transaction.release(cut, read: device.read, write: device.write, persist: persist)
         } catch {
             // Relinquish the lease. Failed restoration stays locked and the watchdog retries it.
-            // With a limit to turn back on, keep it: letting go could leave the Mac asleep without one.
-            guard pendingLimit != nil else {
-                _ = restore()
-                return
-            }
+            _ = restore()
         }
-        guard pendingLimit != nil else { return }
-        device.waitForAdapter()
-        try? finishDischarge(&transaction, device, force: true) // The watchdog retries.
     }
 
     func systemDidPowerOn() {
