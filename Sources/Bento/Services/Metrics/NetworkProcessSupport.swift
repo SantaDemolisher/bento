@@ -132,6 +132,17 @@ struct NetworkProcessDeltaTracker {
     /// two snapshots showed no traffic from a process seen in both.
     mutating func rates(from samples: [NetworkProcessSample]?,
                         now: TimeInterval) -> [NetworkProcessSample]? {
+        guard let measurement = measure(samples, now: now) else { return nil }
+        return measurement.deltas.map { sample in
+            NetworkProcessSample(pid: sample.pid, name: sample.name,
+                                 bytesIn: sample.bytesIn / measurement.elapsed,
+                                 bytesOut: sample.bytesOut / measurement.elapsed)
+        }
+    }
+
+    /// The byte deltas and the interval from the last successful reading.
+    mutating func measure(_ samples: [NetworkProcessSample]?,
+                          now: TimeInterval) -> (deltas: [NetworkProcessSample], elapsed: TimeInterval)? {
         guard let samples else { return nil }
         defer {
             previousAt = now
@@ -144,20 +155,17 @@ struct NetworkProcessDeltaTracker {
         else { return nil }
 
         let elapsed = now - previousAt
-        return samples.compactMap { sample in
+        let deltas = samples.compactMap { sample -> NetworkProcessSample? in
             guard let previous = previousByPID[sample.pid] else { return nil }
-            let bytesIn = sample.bytesIn >= previous.bytesIn
-                ? (sample.bytesIn - previous.bytesIn) / elapsed
-                : 0
-            let bytesOut = sample.bytesOut >= previous.bytesOut
-                ? (sample.bytesOut - previous.bytesOut) / elapsed
-                : 0
+            let bytesIn = sample.bytesIn >= previous.bytesIn ? sample.bytesIn - previous.bytesIn : 0
+            let bytesOut = sample.bytesOut >= previous.bytesOut ? sample.bytesOut - previous.bytesOut : 0
             guard bytesIn > 0 || bytesOut > 0 else { return nil }
             return NetworkProcessSample(pid: sample.pid,
                                         name: sample.name,
                                         bytesIn: bytesIn,
                                         bytesOut: bytesOut)
         }
+        return (deltas, elapsed)
     }
 
     mutating func reset() {

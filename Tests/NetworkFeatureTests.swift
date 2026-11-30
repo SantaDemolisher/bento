@@ -145,6 +145,21 @@ enum NetworkFeatureTests {
         suite.expect(fallbackProcessIndex == 2,
                "network sampler invokes the process reader only for suspect interface samples")
 
+        var frozenCounters = Array(fallbackCounters.prefix(3))
+        frozenCounters.append(NetworkCounters(received: 1_000, sent: 1_100))
+        var processReads: [[NetworkProcessSample]?] = [
+            fallbackProcessSamples[0], nil, fallbackProcessSamples[1],
+        ]
+        let missedProcessSample = NetworkSampler(counterReader: { frozenCounters.removeFirst() },
+                                                 processReader: { processReads.removeFirst() })
+        _ = missedProcessSample.sample(now: 0)
+        _ = missedProcessSample.sample(now: 2)
+        let missedFallback = missedProcessSample.sample(now: 4)
+        suite.expect(missedFallback.totalDown == 0, "a failed process read contributes no download bytes")
+        let recoveredFallback = missedProcessSample.sample(now: 6)
+        suite.expect(recoveredFallback.downBytesPerSec == 1_000 && recoveredFallback.totalDown == 4_000,
+                     "fallback averages over the actual process interval and counts all bytes across a missed read")
+
         let intermittentCounters: [NetworkCounters?] = [
             nil,
             NetworkCounters(received: 1_000_000, sent: 500_000),
