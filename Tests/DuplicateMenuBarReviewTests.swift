@@ -20,13 +20,13 @@ enum DuplicateMenuBarReviewTests {
                 }
             }
         }
-        suite.expect(Review.showInOnboarding(firstRunMode: true, hasOnboarded: false, eligible: icons), "first setup gets the card")
-        suite.expect(!Review.showInOnboarding(firstRunMode: false, hasOnboarded: false, eligible: icons), "tour replay never gets the card")
-        suite.expect(!Review.showInOnboarding(firstRunMode: true, hasOnboarded: true, eligible: icons), "existing setup never gets the card")
-        suite.expect(!Review.showInOnboarding(firstRunMode: true, hasOnboarded: false, eligible: []), "nothing to offer hides the card")
+        suite.expect(Review.showInOnboarding(firstRunMode: true, hasOnboarded: false), "first setup gets the card")
+        suite.expect(!Review.showInOnboarding(firstRunMode: false, hasOnboarded: false), "tour replay never gets the card")
+        suite.expect(!Review.showInOnboarding(firstRunMode: true, hasOnboarded: true), "existing setup never gets the card")
+        suite.expect(Review().isEmpty, "nothing to offer hides the card")
 
         var review = Review(eligible: icons)
-        suite.expect(review.rows == icons && review.cannotCheck, "without accessibility, list only unverified replacements")
+        suite.expect(review.rows == icons && review.cannotCheck && !review.isEmpty, "without accessibility, list only unverified replacements")
         review.update([.wifi: .showing, .bluetooth: .unknown, .sound: .absent, .battery: .absent])
         suite.expect(review.rows == [.wifi] && review.cannotCheck, "with access, only list exact visible items and acknowledge uncertainty")
         review.update([.wifi: .absent, .bluetooth: .absent, .sound: .absent, .battery: .absent])
@@ -54,9 +54,11 @@ enum DuplicateMenuBarReviewTests {
             suite.expect(check([]) == .unknown, "an empty menu bar couldn't be read, because the clock is always there")
             suite.expect(check([(id, nil)]) == .unknown, "an unreadable position is unknown")
             suite.expect(check([(id, .zero)]) == .unknown, "empty frames are unknown")
-            suite.expect(check([(id, frame.offsetBy(dx: -10, dy: 0))]) == .absent, "notch overlap hides the icon")
-            suite.expect(check([(id, frame.offsetBy(dx: 440, dy: 0))]) == .absent, "partly off screen is not confirmed")
-            suite.expect(check([(id, frame.offsetBy(dx: 0, dy: 40))]) == .absent, "an on-screen item outside the menu bar does not count")
+            suite.expect(check([(id, frame.offsetBy(dx: -10, dy: 0)), (nil, frame), clock]) == .unknown,
+                         "a hidden match proves nothing while another item is unreadable")
+            suite.expect(check([(id, frame.offsetBy(dx: -10, dy: 0)), clock]) == .absent, "notch overlap hides the icon")
+            suite.expect(check([(id, frame.offsetBy(dx: 440, dy: 0)), clock]) == .absent, "partly off screen is not confirmed")
+            suite.expect(check([(id, frame.offsetBy(dx: 0, dy: 40)), clock]) == .absent, "an on-screen item outside the menu bar does not count")
         }
 
         // Measured on macOS 27.2.1: lowercase names, and a 33-point item in a 32-point bar.

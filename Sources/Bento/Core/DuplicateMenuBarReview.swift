@@ -34,8 +34,8 @@ struct DuplicateMenuBarReview {
         installed(icon) && visible(icon) && usable(icon)
     }
 
-    static func showInOnboarding(firstRunMode: Bool, hasOnboarded: Bool, eligible: [Icon]) -> Bool {
-        firstRunMode && !hasOnboarded && !eligible.isEmpty
+    static func showInOnboarding(firstRunMode: Bool, hasOnboarded: Bool) -> Bool {
+        firstRunMode && !hasOnboarded
     }
 
     mutating func update(_ current: [Icon: Visibility]) {
@@ -53,23 +53,24 @@ struct DuplicateMenuBarReview {
 
     var cannotCheck: Bool { eligible.contains { (observation[$0] ?? .unknown) == .unknown } }
     var rows: [Icon] { eligible.filter { observation[$0] == nil || status(for: $0) != nil } }
+    /// Nothing to list: no replacements, or a full check found no duplicates.
+    var isEmpty: Bool { rows.isEmpty && !cannotCheck }
     var hasShowingIcons: Bool { eligible.contains { observation[$0] == .showing } }
 
     /// Only the identifiers of some items are known for every macOS version,
-    /// so an unfamiliar one could be the icon under another name. Without a
-    /// match, the icon is absent only if Bento recognizes everything there.
+    /// so an unfamiliar one could be the icon under another name. An icon is
+    /// absent only if Bento recognizes everything there.
     static func visibility(of identifier: String, items: [(String?, CGRect?)],
                            menuBars: [CGRect], notches: [CGRect]) -> Visibility {
         let items = items.map { ($0.0?.lowercased(), $0.1) }
         let matches = items.filter { $0.0 == identifier }
         guard matches.count <= 1 else { return .unknown }
-        guard let match = matches.first else {
-            let known = otherItems.union(Icon.allCases.map(\.identifier))
-            let complete = items.contains { $0.0 == clock } && items.allSatisfy { item in
-                item.0.map { known.contains($0) || $0.hasPrefix("live-activity-pill-") } ?? false
-            }
-            return complete ? .absent : .unknown
+        let known = otherItems.union(Icon.allCases.map(\.identifier))
+        let complete = items.contains { $0.0 == clock } && items.allSatisfy { item in
+            item.0.map { known.contains($0) || $0.hasPrefix("live-activity-pill-") } ?? false
         }
+        let notShowing = complete ? Visibility.absent : .unknown
+        guard let match = matches.first else { return notShowing }
         guard let frame = match.1, !frame.isEmpty, !frame.isInfinite,
               [frame.minX, frame.minY, frame.width, frame.height].allSatisfy(\.isFinite),
               !menuBars.isEmpty else { return .unknown }
@@ -77,7 +78,7 @@ struct DuplicateMenuBarReview {
         let inBar = menuBars.contains {
             $0.minX <= frame.minX && frame.maxX <= $0.maxX && $0.minY <= frame.midY && frame.midY <= $0.maxY
         }
-        return inBar && !notches.contains { $0.intersects(frame) } ? .showing : .absent
+        return inBar && !notches.contains { $0.intersects(frame) } ? .showing : notShowing
     }
 
     struct SettingsPage {

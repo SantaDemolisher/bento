@@ -15,8 +15,9 @@ extension DuplicateMenuBarReview.Icon {
         }
     }
 
-    @MainActor static func eligibleIcons() -> [Self] {
-        allCases.filter {
+    /// Asking for audio devices can be slow, so that part runs off the main thread.
+    @MainActor static func eligibleIcons() async -> [Self] {
+        let icons = allCases.filter {
             DuplicateMenuBarReview.offers($0, installed: { icon in
                 icon == .sound ? AppFeature.mixer.isAvailable : icon.section.isAvailable
             }, visible: { PanelLayout.isVisibleInPanel($0.section) }, usable: { icon in
@@ -24,11 +25,14 @@ extension DuplicateMenuBarReview.Icon {
                 case .wifi: return WiFiSignalReader.hasInterface
                 case .bluetooth:
                     return CBManager.authorization == .allowedAlways && BluetoothSleepService.controllerIsPowered != nil
-                case .sound: return AppVolumeMixer.hasSystemOutputControls
+                case .sound: return true
                 case .battery: return PowerSampler.hasInternalBattery && UserDefaults.standard.bool(forKey: DefaultsKey.monitorSysBattery)
                 }
             })
         }
+        guard icons.contains(.sound) else { return icons }
+        let hasOutput = await Task.detached(priority: .userInitiated) { AppVolumeMixer.hasSystemOutputControls }.value
+        return hasOutput ? icons : icons.filter { $0 != .sound }
     }
 }
 
@@ -79,9 +83,9 @@ enum DuplicateMenuBarObservation {
         return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 
-    /// macOS 27 wraps each icon in unnamed groups, so look inside them. Their
-    /// images, such as the location arrow, aren't icons. Anything else that
-    /// can't be read stays in the list as unknown.
+    /// macOS 27 wraps each icon in unnamed groups, so look inside them. The
+    /// location arrow there isn't an icon. Anything else that can't be read
+    /// stays in the list as unknown.
     private static func items(in element: AXUIElement, reader: NotchMenuBarAXReader,
                               depth: Int = 0) -> [(String?, CGRect?)] {
         let role = reader.value(element, kAXRoleAttribute) as? String
@@ -89,7 +93,9 @@ enum DuplicateMenuBarObservation {
             let id = reader.value(element, kAXIdentifierAttribute) as? String
             return [(id.flatMap { $0.isEmpty ? nil : $0 }, reader.frame(element))]
         }
-        if role == kAXImageRole { return [] }
+        if role == kAXImageRole {
+            return reader.value(element, kAXIdentifierAttribute) as? String == "location.fill" ? [] : [(nil, nil)]
+        }
         guard depth < 3, let children = reader.children(element), !children.isEmpty else { return [(nil, nil)] }
         return children.flatMap { items(in: $0, reader: reader, depth: depth + 1) }
     }

@@ -122,8 +122,7 @@ struct OnboardingView: View {
             DoneStep(previewLauncherShortcut: previewLauncherShortcut,
                      showsReview: DuplicateMenuBarReview.showInOnboarding(
                         firstRunMode: mode == .firstRun,
-                        hasOnboarded: UserDefaults.standard.bool(forKey: DefaultsKey.hasOnboarded),
-                        eligible: mode == .firstRun ? DuplicateMenuBarReview.Icon.eligibleIcons() : []),
+                        hasOnboarded: UserDefaults.standard.bool(forKey: DefaultsKey.hasOnboarded)),
                      reviewFixture: reviewFixture)
         }
     }
@@ -825,6 +824,8 @@ private struct DoneStep: View {
     var previewLauncherShortcut: String?
     var showsReview: Bool
     var reviewFixture: DuplicateMenuBarReview?
+    @State private var foundReview = false
+    private var makesRoom: Bool { foundReview || reviewFixture != nil }
 
     /// Bento: onboarding — the one shortcut worth learning now, when the
     /// launcher was picked.
@@ -850,7 +851,7 @@ private struct DoneStep: View {
                         .foregroundStyle(.white.opacity(0.85))
                 }
             }
-            .frame(height: showsReview || reviewFixture != nil ? 192 : 300)
+            .frame(height: makesRoom ? 192 : 300)
 
             VStack(spacing: 14) {
                 if let launcherShortcut {
@@ -878,11 +879,11 @@ private struct DoneStep: View {
                         .padding(.horizontal, 60)
                 }
                 if showsReview || reviewFixture != nil {
-                    DuplicateMenuBarReviewCard(compact: true, fixture: reviewFixture)
+                    DuplicateMenuBarReviewCard(compact: true, fixture: reviewFixture) { foundReview = $0 }
                         .padding(.horizontal, 24)
                 }
             }
-            .padding(.top, showsReview || reviewFixture != nil ? 14 : 30)
+            .padding(.top, makesRoom ? 14 : 30)
 
             Spacer(minLength: 10)
         }

@@ -23,22 +23,25 @@ struct DuplicateMenuBarReviewCard: View {
     @State private var review = Review()
     @State private var fallback: String?
     @State private var active = NSApp.isActive
+    /// What was seen is out of date once the person can change it elsewhere.
+    @State private var current = false
 
     var visible = true
     var compact = false
     var fixture: Review? = nil
     var fallbackFixture: String? = nil
-    var observe: @MainActor ([Review.Icon]) async -> [Review.Icon: Review.Visibility] = DuplicateMenuBarObservation.read
-    var open: (URL) -> Bool = { NSWorkspace.shared.open($0) }
+    var onCheck: (_ hasContent: Bool) -> Void = { _ in }
 
     private var text: FeatureStrings.DuplicateMenuBarStrings { FeatureStrings.duplicateMenuBar(l10n.language) }
+    private var isCurrent: Bool { current || fixture != nil }
     private var page: Review.SettingsPage { .init(majorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion) }
 
     var body: some View {
         let state = fixture ?? review
-        Group {
+        // Not a Group: SwiftUI never runs a task on an empty one.
+        VStack(alignment: .leading, spacing: 0) {
             if !state.eligible.isEmpty {
-                if state.rows.isEmpty && !state.cannotCheck {
+                if state.isEmpty {
                     if !compact { Text(text.empty).font(.callout).foregroundStyle(.secondary) }
                 } else if compact {
                     content(state)
@@ -50,12 +53,15 @@ struct DuplicateMenuBarReviewCard: View {
             }
         }
         .task(id: visible && active) {
+            current = false
             guard visible, active, fixture == nil else { return }
-            let eligible = Review.Icon.eligibleIcons()
-            let current = await observe(eligible)
+            let eligible = await Review.Icon.eligibleIcons()
+            let observation = await DuplicateMenuBarObservation.read(eligible)
             guard !Task.isCancelled else { return }
             review.eligible = eligible
-            review.update(current)
+            review.update(observation)
+            current = true
+            onCheck(!review.isEmpty)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in active = true }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in active = false }
@@ -67,7 +73,7 @@ struct DuplicateMenuBarReviewCard: View {
             if state.hasShowingIcons || state.observation.isEmpty {
                 Text(text.detail).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
-            if state.cannotCheck {
+            if isCurrent, state.cannotCheck {
                 note(state.rows.contains { state.status(for: $0) != nil } ? text.cannotCheckAll : text.cannotCheck)
             }
             if compact {
@@ -95,7 +101,7 @@ struct DuplicateMenuBarReviewCard: View {
                     .accessibilityHidden(true)
                 Text(icon.title).font(.callout)
                 Spacer(minLength: 4)
-                if let status = state.status(for: icon) {
+                if isCurrent, let status = state.status(for: icon) {
                     StatusPill(status: status == .showing ? .notAsked : .granted, label: status.rawValue)
                 }
             }
@@ -106,7 +112,7 @@ struct DuplicateMenuBarReviewCard: View {
     private var settingsButton: some View {
         Button(text.openSettings) {
             guard fixture == nil else { return }
-            fallback = page.open(using: open)
+            fallback = page.open { NSWorkspace.shared.open($0) }
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.small)
