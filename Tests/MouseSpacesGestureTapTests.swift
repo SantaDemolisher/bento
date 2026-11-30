@@ -53,6 +53,42 @@ enum MouseSpacesGestureTapTests {
         func recordReplay(_ event: CGEvent) { replayed.append(event) }
     }
 
+    final class Navigation {
+        typealias MouseButtonShortcutService = Service
+        typealias MouseAppExceptions = Exceptions
+        enum NSWorkspace {
+            static let shared = NSWorkspaceFixture()
+        }
+        struct NSWorkspaceFixture {
+            let frontmostApplication: (processIdentifier: pid_t, bundleIdentifier: String)? =
+                (-1, "com.apple.finder")
+        }
+        enum FocusFollowsMouseService {
+            static func receivingWindow(at point: CGPoint) -> CGWindowID? { nil }
+        }
+        enum RadialMenuSupport {
+            static func claimsMouseButton(_ button: Int64) -> Bool {
+                MouseSpacesGestureTapTests.radialClaims(button)
+            }
+        }
+        enum MouseButtonShortcutSupport {
+            static func claimsButton(_ button: Int64) -> Bool {
+                MouseSpacesGestureTapTests.shortcutClaims(button)
+            }
+        }
+        var consumedButtons: Set<Int64> = []
+        let webURLHandlers: Set<String> = []
+        func perform(_ direction: MouseNavigationDirection, press: SwallowedPress?) {}
+    }
+
+    private static func radialClaims(_ button: Int64) -> Bool {
+        RadialMenuSupport.claimsMouseButton(button, defaults: StandardDefaults.standard)
+    }
+
+    private static func shortcutClaims(_ button: Int64) -> Bool {
+        MouseButtonShortcutSupport.claimsButton(button, defaults: StandardDefaults.standard)
+    }
+
     static func run(_ suite: TestSuite) {
         let name = "com.sachinmitra.bento.tests.mouse-spaces-tap.\(UUID().uuidString)"
         let defaults = Foundation.UserDefaults(suiteName: name)!
@@ -170,6 +206,21 @@ enum MouseSpacesGestureTapTests {
                 && passes(.otherMouseUp, through: wheel, button: 3),
                      "the Spaces tap leaves both halves of the radial menu's click alone")
         defaults.set(false, forKey: DefaultsKey.radialMenuEnabled)
+        let navigation = Navigation()
+        func passesNavigation(_ type: CGEventType, button: Int64 = 3) -> Bool {
+            navigation.handleButton(type: type, event: event(type, button: button)) != nil
+        }
+        suite.expect(!passesNavigation(.otherMouseDown), "navigation takes an unclaimed back-button press")
+        Service.isCaptureActive = true
+        suite.expect(!passesNavigation(.otherMouseDragged) && !passesNavigation(.otherMouseUp),
+                     "starting button capture leaves an already swallowed drag and release with navigation")
+        suite.expect(passesNavigation(.otherMouseDown), "navigation gives a new press to active button capture")
+        Service.isCaptureActive = false
+        suite.expect(passesNavigation(.otherMouseDragged) && passesNavigation(.otherMouseUp),
+                     "ending button capture leaves a passed press's drag and release alone")
+        suite.expect(passesNavigation(.otherMouseUp, button: 4),
+                     "navigation passes a release for a button already held when its tap started")
+
         defaults.set(2, forKey: DefaultsKey.mouseSpacesGestureButton)
         defaults.set(false, forKey: DefaultsKey.mouseSpacesGestureEnabled)
         suite.expect(!MouseButtonShortcutSupport.claimsButton(2, defaults: defaults),

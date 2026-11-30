@@ -1283,6 +1283,10 @@ def main():
           + spaces_replay.replace("down.tapPostEvent(proxy)", "recordReplay(down)")
                          .replace("down.post(tap: .cgSessionEventTap)", "recordReplay(down)")
                          .replace("if let proxy {", "if proxy != nil {")
+          + "}\nextension MouseSpacesGestureTapTests.Navigation {\n"
+          + "".join(declaration("Sources/Bento/Services/MouseNavigation/MouseNavigationService.swift", prefix)
+                    .replace("private ", "", 1)
+                    for prefix in ["    private func handleButton(", "    private struct SwallowedPress"])
           + "}\n")
     smooth = "Sources/Bento/Services/SmoothScrollService.swift"
     selection = "Sources/Bento/Services/QuickTools/ScreenshotSelectionController.swift"

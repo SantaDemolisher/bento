@@ -25,11 +25,9 @@ final class MouseNavigationService: ObservableObject {
 
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
-    /// Buttons whose current press started over a pass-through app. The Up
-    /// and Drag of a gesture must follow its Down: splitting the pair would
-    /// leave the target app with an unmatched mouse event. Only touched from
-    /// the tap callback, which runs on the main run loop.
-    private var passThroughButtons: Set<Int64> = []
+    /// Buttons whose current Down this tap swallowed. A release or drag with
+    /// no known Down may belong to a press that predated the tap.
+    private var consumedButtons: Set<Int64> = []
     /// Alive only while the tap is, like every other resource here.
     private var keyboardObserver: NSObjectProtocol?
     /// Registered web handlers that should keep their native side-button events.
@@ -130,7 +128,7 @@ final class MouseNavigationService: ObservableObject {
         webURLHandlers.removeAll()
         tap = nil
         runLoopSource = nil
-        passThroughButtons.removeAll()
+        consumedButtons.removeAll()
         isRunning = false
     }
 
@@ -200,69 +198,52 @@ final class MouseNavigationService: ObservableObject {
             }
             return Unmanaged.passUnretained(event)
         }
+        return handleButton(type: type, event: event)
+    }
+
+    private func handleButton(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         let buttonNumber = event.getIntegerValueField(.mouseEventButtonNumber)
         guard type == .otherMouseDown || type == .otherMouseUp || type == .otherMouseDragged,
               let direction = MouseNavigationSupport.direction(forButtonNumber: buttonNumber) else {
             return Unmanaged.passUnretained(event)
         }
 
-        // A side button claimed as the radial menu's summoner, or carrying a
-        // mouse button shortcut, belongs to that feature. This tap runs at
-        // the HID level, before those session taps, so the whole gesture
-        // passes through untouched for the owner to take downstream; the
-        // other side button keeps navigating. While the shortcut capture row
-        // is listening, every press belongs to it, including a button with no
-        // mapping yet, or the capture could never see the button it is asked
-        // to watch for. Both claims are asked again on every Drag of a held
-        // side button, so both have to stay cheap.
+        // The rest of the gesture follows its Down even when capture starts
+        // or a mapping changes before the button is released.
+        guard type == .otherMouseDown else {
+            let consumed = type == .otherMouseUp
+                ? consumedButtons.remove(buttonNumber) != nil : consumedButtons.contains(buttonNumber)
+            return consumed ? nil : Unmanaged.passUnretained(event)
+        }
+
+        consumedButtons.remove(buttonNumber)
+        // Give mapped buttons and ones being recorded to their session taps.
         if RadialMenuSupport.claimsMouseButton(buttonNumber)
             || MouseButtonShortcutSupport.claimsButton(buttonNumber)
             || MouseButtonShortcutService.isCaptureActive {
             return Unmanaged.passUnretained(event)
         }
 
-        if type == .otherMouseDown {
-            // Apps that consume the side buttons themselves keep the raw
-            // event; replacing it would drop navigation the user already had,
-            // and none of them has a menu command the AX path could press.
-            // The same goes for an app the user put on the exception list.
-            // Checked only on Down (never per Drag), and both answers come
-            // from cached state, so the tap callback stays cheap.
-            // Our Settings window handles raw side buttons without Accessibility.
-            // Do not replace them with an AX command (or swallow them) here.
-            if NSWorkspace.shared.frontmostApplication?.processIdentifier
-                == ProcessInfo.processInfo.processIdentifier
-                || MouseNavigationSupport.shouldPassThrough(
-                bundleIdentifier: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-                webURLHandlers: webURLHandlers)
-                || MouseAppExceptions.shared.excludesActionTarget(.navigation, at: event.location) {
-                passThroughButtons.insert(buttonNumber)
-                return Unmanaged.passUnretained(event)
-            }
-            passThroughButtons.remove(buttonNumber)
-            let pressedFor = NSWorkspace.shared.frontmostApplication?.processIdentifier
-            // The press itself goes to the window under the pointer, which can
-            // belong to an app behind the one in front. One window server
-            // query reads it here, before another window can take its place;
-            // its owner is only looked up if the click goes back.
-            let pressedOn = FocusFollowsMouseService.receivingWindow(at: event.location)
-            let press = event.copy().map {
-                SwallowedPress(down: $0, appPID: pressedFor, windowID: pressedOn)
-            }
-            // Leave the event-tap callback immediately; AX menu traversal can
-            // take a few milliseconds and must never let the tap time out.
-            DispatchQueue.main.async { [weak self] in
-                self?.perform(direction, press: press)
-            }
-            return nil
-        }
-
-        if passThroughButtons.contains(buttonNumber) {
-            if type == .otherMouseUp { passThroughButtons.remove(buttonNumber) }
+        // Native side-button handlers, our Settings window and apps on the
+        // exception list receive the original click.
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        if frontmost?.processIdentifier == ProcessInfo.processInfo.processIdentifier
+            || MouseNavigationSupport.shouldPassThrough(bundleIdentifier: frontmost?.bundleIdentifier,
+                                                        webURLHandlers: webURLHandlers)
+            || MouseAppExceptions.shared.excludesActionTarget(.navigation, at: event.location) {
             return Unmanaged.passUnretained(event)
         }
-        // Swallow the full side-button gesture. Letting its Up or Drag through
-        // after replacing the Down leaves apps with an unmatched mouse event.
+        consumedButtons.insert(buttonNumber)
+        // The click lands on the window under the pointer, which may belong
+        // to another app. Keep that window in case the click is replayed.
+        let pressedOn = FocusFollowsMouseService.receivingWindow(at: event.location)
+        let press = event.copy().map {
+            SwallowedPress(down: $0, appPID: frontmost?.processIdentifier, windowID: pressedOn)
+        }
+        // AX menu traversal runs outside the event-tap callback.
+        DispatchQueue.main.async { [weak self] in
+            self?.perform(direction, press: press)
+        }
         return nil
     }
 
