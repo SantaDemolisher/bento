@@ -198,11 +198,11 @@ enum AppUpdateRulesContract {
                      && source.contains(".accessibilityLabel(\"\\(moreOptions): \\(item.name)\")")
                      && !source.contains(".help(text.excludeApp)"),
                      "the row menu is named for both rule actions and says which app it belongs to")
-        suite.expect(source.contains("private var coveragePartial: Bool { coverageIncomplete || versionsUncompared }")
+        suite.expect(source.contains("private var coveragePartial: Bool { coverageIncomplete || versionsUncompared || updates.lastError != nil }")
                      && source.contains("Label(coveragePartial ? text.partialUpToDate")
                      && source.contains("if versionsUncompared {")
                      && source.contains("Text(updates.uncomparableAppNames.joined(separator: \", \"))"),
-                     "apps named as not compared get their own note and keep an empty list from reading as current")
+                     "an incomplete comparison or failed scan keeps an empty list from reading as current, and uncomparable apps are named")
 
         // Settings hosts the full list and the menu bar panel the compact one,
         // whose rows have no width to spare for the visible menu.
