@@ -4222,3 +4222,11 @@ extension AppVolumeMixer {
     }
 }
 #endif
+
+// Bento: menubar — query the same controls as the Sound tab without starting the mixer.
+extension AppVolumeMixer {
+    static var hasSystemOutputControls: Bool {
+        if let device = defaultOutputDeviceID(), hasSettableOutputVolume(for: device) { return true }
+        return outputDevices(defaultUID: nil).contains(where: \.canBeDefaultOutput)
+    }
+}
