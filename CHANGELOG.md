@@ -13,7 +13,7 @@ The first Bento release. It sets up updates from this repository, adds a first-l
 
 ### Added
 - A first-launch walkthrough that asks what you want Bento for and turns on only that. Recall and anything that relies on large downloads are opt-in.
-- Bento checks this repository for new releases and installs them after checking they're signed by the same developer.
+- Bento checks this repository for new releases and tells you when there's one. When you choose to install it, Bento first checks that it's signed by the same developer.
 - AI Usage opens on an All tab with Claude and Codex side by side.
 - Home routines can run a Shortcut (Apple Home), call a webhook (Home Assistant, IFTTT), run a script, open a link and wait between steps. Steps for a particular keyboard, mouse or dock appear only when it's connected.
 - A "Resume charge limit" schedule action.
@@ -32,8 +32,8 @@ The first Bento release. It sets up updates from this repository, adds a first-l
 - Two shortcuts can no longer end up on the same keys.
 - AI usage no longer shows an expired limit as available; clocks, agenda and weather stay current; °F/°C is respected everywhere.
 - Home routines no longer run twice when clocks change, and cancelling one restores what it changed.
-- Focus no longer leaves sites blocked after an edited hosts file or a missed schedule boundary, and no longer switches off a Do Not Disturb it didn't turn on.
-- Restoring settings validates the backup first, and updates can't leave you without an app.
+- Focus no longer leaves sites blocked after an edited hosts file or a missed schedule boundary, and leaves a Do Not Disturb set by a Home routine alone. If you turned one on yourself, ending a session can still switch it off.
+- Restoring settings validates the backup first, and a failed update puts the previous version back.
 
 ## [3.4.5] - 2026-11-25
 

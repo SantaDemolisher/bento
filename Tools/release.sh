@@ -89,4 +89,4 @@ git push -q origin main "v$next"
 gh release create "v$next" "$DMG" "$DIST/Bento-$next.zip" \
     --repo "$REPOSITORY" --title "Bento $next" --notes "$NOTES"
 trap - ERR
-echo "✓ Released Bento $next. Installed copies pick it up within a day, or from Settings › About › Check for Updates."
+echo "✓ Released Bento $next. Installed copies check hourly and offer it; people click to install."

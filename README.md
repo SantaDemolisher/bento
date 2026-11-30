@@ -46,11 +46,11 @@ It's free, it has no account and no tracking, and it updates itself.
 
 1. Download the **Bento .dmg** from the [latest release](https://github.com/SantaDemolisher/bento/releases/latest).
 2. Open it and drag **Bento** into **Applications**.
-3. The first time, **right-click Bento → Open**, then click **Open**. Bento isn't distributed through the App Store, so macOS asks once. If it still refuses, go to **System Settings → Privacy & Security** and click **Open Anyway**.
+3. Open Bento. macOS blocks it the first time because the app isn't notarized by Apple. Close that message, go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
 
 Bento lives in the menu bar. Open **Settings → Set Up Bento** for a short checklist of the permissions each feature needs. Only grant the ones for features you use.
 
-**Updates** arrive on their own: Bento checks this repository once a day and installs new releases after verifying they're signed by the same developer. You can also check from **Settings → About**.
+**Updates:** Bento checks this repository about once an hour and notifies you when there's a new release. Click the update in Bento to install it. Bento first verifies it's signed by the same developer. You can also check from **Settings → About**.
 
 ## What's inside
 
@@ -214,7 +214,7 @@ cd bento
 ./build.sh --test     # runs the test suite
 ```
 
-Publishing an update is one command, `Tools/release.sh`, which tests, builds, signs, tags and publishes a release that installed copies pick up on their own.
+Publishing an update is one command, `Tools/release.sh`, which tests, builds, signs, tags and publishes a release that installed copies find and offer to install.
 
 ## Uninstall
 
