@@ -118,9 +118,10 @@ final class BrowserRoutingService: ObservableObject {
     }
 
     /// Site rules don't apply to local files, so these use the fallback browser.
+    /// Without one, the file's own default app is Bento, so look up the app for web links.
     func openDocuments(_ files: [URL]) {
-        guard let file = files.first else { return }
-        open(files, using: destination(for: file, source: nil, browsers: Self.installedBrowsers(), enabled: false))
+        guard let link = URL(string: "https://example.com") else { return }
+        open(files, using: destination(for: link, source: nil, browsers: Self.installedBrowsers(), enabled: false))
     }
 
     func pickClipboardLink() {

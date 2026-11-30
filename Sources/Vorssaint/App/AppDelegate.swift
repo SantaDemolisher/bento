@@ -71,7 +71,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     func application(_ application: NSApplication, open urls: [URL]) {
         // macOS also opens web pages with the default browser, so a double-click
-        // lands here. Choosing Bento in Open With still reaches File Tools.
+        // lands here. Choosing Bento in Open With reaches File Tools only when
+        // another app is the file's default.
         let documents = urls.filter { BrowserRules.isDocument($0) && BrowserRoutingService.isDefault(for: $0) }
         if !documents.isEmpty { BrowserRoutingService.shared.openDocuments(documents) }
         let files = urls.filter { $0.isFileURL && !documents.contains($0) }
