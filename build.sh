@@ -691,6 +691,7 @@ if (( TEST )); then
         Sources/Bento/Core/DuplicateMenuBarReview.swift
         # Bento: reporting
         Sources/Bento/Services/SystemInfo.swift
+        Sources/Bento/Services/WiFi/WiFiDiagnostics.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )

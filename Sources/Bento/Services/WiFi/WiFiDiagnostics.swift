@@ -22,13 +22,15 @@ final class WiFiDiagnostics: ObservableObject {
         guard !running else { return }
         checks = []
         running = true
-        let ipv6Only = !link.addresses.isEmpty && link.addresses.allSatisfy { $0.contains(":") }
-        let internet = ipv6Only ? "2606:4700:4700::1111" : "1.1.1.1"
         let resolver = Self.scopedAddress(link.dns.first, interface: link.interface)
         let probes: [(BoundedProcessCancellation) -> Check] = [
             { Self.ping("Router", address: Self.scopedAddress(link.router, interface: link.interface),
                         interface: link.interface, cancellation: $0) },
-            { Self.ping("Internet", address: internet, cancellation: $0) },
+            { cancellation in
+                Self.internetCheck { address in
+                    Self.ping("Internet", address: address, cancellation: cancellation)
+                }
+            },
             { Self.ping("DNS server", address: resolver, cancellation: $0) },
             { Self.dns(server: resolver, cancellation: $0) },
             { Self.portal(cancellation: $0) },
@@ -81,6 +83,22 @@ final class WiFiDiagnostics: ObservableObject {
         return address + "%" + interface
     }
 
+    static func internetCheck(probe: (String) -> Check) -> Check {
+        // These probes follow the Mac's active routes, which may belong to
+        // different interfaces and need not match the Wi-Fi link's addresses.
+        for address in ["1.1.1.1", "2606:4700:4700::1111"] {
+            let check = probe(address)
+            if check.passed == true { return check }
+        }
+        return Check(id: "Internet", result: "No ping reply on IPv4 or IPv6", passed: nil)
+    }
+
+    static func pingLatency(in output: String) -> String? {
+        guard let range = output.range(of: #"time[=<][0-9.]+ ms"#, options: .regularExpression) else { return nil }
+        let value = output[range].dropFirst("time".count)
+        return String(value.hasPrefix("=") ? value.dropFirst() : value)
+    }
+
     private static func ping(_ title: String, address: String?, interface: String? = nil,
                              cancellation: BoundedProcessCancellation) -> Check {
         guard let address else { return Check(id: title, result: "No address found", passed: nil) }
@@ -90,11 +108,10 @@ final class WiFiDiagnostics: ObservableObject {
                                               binding + ["-n", "-c", "1", address], timeout: 2,
                                               maxOutputBytes: 4096, cancellation: cancellation)
         let output = String(decoding: result.output, as: UTF8.self)
-        guard result.status == 0,
-              let latency = output.range(of: #"time[=<][0-9.]+ ms"#, options: .regularExpression) else {
+        guard result.status == 0, let latency = pingLatency(in: output) else {
             return Check(id: title, result: "No ping reply · \(address)", passed: nil)
         }
-        return Check(id: title, result: String(output[latency].dropFirst(5)) + " · " + address, passed: true)
+        return Check(id: title, result: latency + " · " + address, passed: true)
     }
 
     private static func dns(server: String?, cancellation: BoundedProcessCancellation) -> Check {

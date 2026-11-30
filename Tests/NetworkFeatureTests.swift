@@ -32,6 +32,28 @@ enum NetworkFeatureTests {
         radio = .idle
         suite.expect(!radio.timeOutScan() && !radio.isBusy, "the completed radio operation releases the controls")
 
+        var probeAddresses: [String] = []
+        let ipv6Result = WiFiDiagnostics.internetCheck { address in
+            probeAddresses.append(address)
+            return .init(id: "Internet", result: address, passed: address.contains(":") ? true : nil)
+        }
+        suite.expect(probeAddresses == ["1.1.1.1", "2606:4700:4700::1111"]
+                     && ipv6Result.passed == true && ipv6Result.result == "2606:4700:4700::1111",
+                     "Internet diagnostics can succeed over the active IPv6 route when IPv4 does not reply")
+        probeAddresses = []
+        let ipv4Result = WiFiDiagnostics.internetCheck { address in
+            probeAddresses.append(address)
+            return .init(id: "Internet", result: address, passed: true)
+        }
+        suite.expect(probeAddresses == ["1.1.1.1"] && ipv4Result.passed == true,
+                     "a working IPv4 route needs no second probe")
+        let unanswered = WiFiDiagnostics.internetCheck { _ in .init(id: "Internet", result: "", passed: nil) }
+        suite.expect(unanswered.passed == nil && unanswered.result == "No ping reply on IPv4 or IPv6",
+                     "two unanswered probes report inconclusive reachability for both families")
+        suite.expect(WiFiDiagnostics.pingLatency(in: "64 bytes: icmp_seq=0 ttl=64 time<1 ms") == "<1 ms"
+                     && WiFiDiagnostics.pingLatency(in: "64 bytes: icmp_seq=0 ttl=64 time=0.278 ms") == "0.278 ms",
+                     "diagnostics distinguish an upper bound from a measured ping time")
+
         // MARK: Network speed math
 
         let slow = NetworkCounters(received: 1000, sent: 500)
