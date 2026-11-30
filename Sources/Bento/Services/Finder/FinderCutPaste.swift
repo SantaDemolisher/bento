@@ -672,7 +672,7 @@ final class FinderCutPaste: ObservableObject {
     /// matching how Finder de-duplicates.
     private static func uniqueDestination(for name: String, in dir: URL, fm: FileManager) -> URL {
         var candidate = dir.appendingPathComponent(name)
-        guard fm.fileExists(atPath: candidate.path) else { return candidate }
+        guard (try? fm.attributesOfItem(atPath: candidate.path)) != nil else { return candidate }
         let base = (name as NSString).deletingPathExtension
         let ext = (name as NSString).pathExtension
         var n = 2
@@ -680,7 +680,7 @@ final class FinderCutPaste: ObservableObject {
             let next = ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)"
             candidate = dir.appendingPathComponent(next)
             n += 1
-        } while fm.fileExists(atPath: candidate.path)
+        } while (try? fm.attributesOfItem(atPath: candidate.path)) != nil
         return candidate
     }
 

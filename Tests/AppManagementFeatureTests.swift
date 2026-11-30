@@ -33,6 +33,9 @@ enum AppManagementFeatureTests {
         try previous.write(to: staged)
         try previous.write(to: extra)
         try fm.createSymbolicLink(at: original, withDestinationURL: root.appendingPathComponent("missing.pdf"))
+        try Data([3]).write(to: root.appendingPathComponent("download 2.pdf"))
+        suite.expect(uniqueDestination(in: root, preferredName: original.lastPathComponent).lastPathComponent
+                     == "download 3.pdf", "organization skips dangling links and regular name collisions")
 
         let now = Date()
         let undo = UndoTransaction(

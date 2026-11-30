@@ -497,7 +497,7 @@ final class WhatsAppDownloadOrganizer: ObservableObject {
     private static func uniqueDestination(in folder: URL, preferredName: String) -> URL {
         let fm = FileManager.default
         let preferred = folder.appendingPathComponent(preferredName)
-        guard fm.fileExists(atPath: preferred.path) else { return preferred }
+        guard (try? fm.attributesOfItem(atPath: preferred.path)) != nil else { return preferred }
         let source = URL(fileURLWithPath: preferredName)
         let ext = source.pathExtension
         let stem = source.deletingPathExtension().lastPathComponent
@@ -505,7 +505,7 @@ final class WhatsAppDownloadOrganizer: ObservableObject {
         while true {
             let name = ext.isEmpty ? "\(stem) \(counter)" : "\(stem) \(counter).\(ext)"
             let candidate = folder.appendingPathComponent(name)
-            if !fm.fileExists(atPath: candidate.path) { return candidate }
+            if (try? fm.attributesOfItem(atPath: candidate.path)) == nil { return candidate }
             counter += 1
         }
     }

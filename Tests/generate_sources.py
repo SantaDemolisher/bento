@@ -1533,7 +1533,12 @@ def main():
           + declaration(organizer, "    private struct UndoTransaction:").replace("private struct", "struct", 1)
           + "".join(declaration(organizer, "    private static func " + name)
                     .replace("private static func", "static func", 1)
-                    for name in ["firstValidRecordIndex(", "sha256(", "undoPathsAreReady(", "performUndo("])
+                    for name in ["firstValidRecordIndex(", "sha256(", "undoPathsAreReady(", "performUndo(",
+                                 "uniqueDestination("])
+          + "}\n")
+    write("FinderCutPasteFileBodies.swift", "import Foundation\nextension PointerInputFeatureTests {\n"
+          + declaration("Sources/Bento/Services/Finder/FinderCutPaste.swift",
+                        "    private static func uniqueDestination(").replace("private static func", "static func", 1)
           + "}\n")
 
     super_key = "Sources/Bento/Services/SuperKey/SuperKeyService.swift"

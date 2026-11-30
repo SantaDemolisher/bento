@@ -1812,6 +1812,12 @@ enum PointerInputFeatureTests {
             let second = root.appendingPathComponent("second")
             try Data([1]).write(to: first)
             try Data([2]).write(to: second)
+            let linkedName = destination.appendingPathComponent("report.txt")
+            try fm.createSymbolicLink(at: linkedName, withDestinationURL: root.appendingPathComponent("missing"))
+            try Data([3]).write(to: destination.appendingPathComponent("report 2.txt"))
+            suite.expect(uniqueDestination(for: linkedName.lastPathComponent, in: destination, fm: fm)
+                .lastPathComponent == "report 3.txt",
+                         "Finder cut and paste skips dangling links and regular name collisions")
             let canceled = CutPastePrivilegeSupport.reconcile(
                 [first, second], into: destination, canceled: true, fm: fm)
             suite.expect(canceled.moved == 0 && canceled.failed == 0
