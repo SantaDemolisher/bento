@@ -13,7 +13,8 @@ enum NotchTimerRulerScale {
 
     static func moving(_ value: Double, by points: Double) -> Double {
         guard value.isFinite, points.isFinite else { return 1 }
-        return min(180, max(1, value - points / spacing))
+        let range = NotchTimerSupport.minuteRange
+        return min(Double(range.upperBound), max(Double(range.lowerBound), value - points / spacing))
     }
 
     static func minute(_ value: Double) -> Int {
@@ -29,9 +30,9 @@ enum NotchTimerRulerScale {
     static func selectionX(selected: Int, width: Double) -> Double {
         guard width.isFinite, width > 0 else { return 0 }
         let inset = min(24, width / 2)
-        let selected = min(180, max(1, selected))
+        let selected = NotchTimerSupport.timerMinutes(selected)
         let leading = Double(selected - 1) * spacing
-        let trailing = Double(180 - selected) * spacing
+        let trailing = Double(NotchTimerSupport.minuteRange.upperBound - selected) * spacing
         if leading + trailing <= width - 2 * inset {
             return (width - leading - trailing) / 2 + leading
         }
@@ -249,12 +250,13 @@ enum NotchTimerSupport {
         static let padding: CGFloat = 10
     }
 
-    static let timerLimit: TimeInterval = 180 * 60
+    static let minuteRange = 1...180
+    static let timerLimit = TimeInterval(minuteRange.upperBound * 60)
     /// A stopwatch keeps counting; its clock saturates at the widest reading
     /// the surface fits, two hour digits.
     static let stopwatchLimit: TimeInterval = 100 * 3600 - 1
 
-    static func timerMinutes(_ value: Int) -> Int { min(180, max(1, value)) }
+    static func timerMinutes(_ value: Int) -> Int { min(minuteRange.upperBound, max(minuteRange.lowerBound, value)) }
 
     static func savedMode(in defaults: UserDefaults = .standard) -> NotchTimerMode {
         NotchTimerMode(rawValue: defaults.string(forKey: DefaultsKey.notchTimerMode) ?? "") ?? .timer
