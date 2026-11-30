@@ -659,17 +659,9 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
         seek(to: range.lowerBound)
     }
 
-    /// Puts back the cut a seam belongs to, for whoever cut one piece too many.
-    func restoreCut(at time: Double) {
-        guard let index = document.cuts.firstIndex(where: {
-            time >= $0.start - 0.15 && time <= $0.end + 0.15
-        }) else { return }
-        beginInteraction()
-        var next = document
-        next.cuts.remove(at: index)
-        applyDuringInteraction(next)
-        commitZoomEdit()
-        rebuildComposition()
+    /// Puts back the exact cut represented by the clicked seam.
+    func restoreCut(_ cut: RecorderTimeline.Cut) {
+        document = document.restoringCut(cut)
     }
 
     // MARK: - Zooms

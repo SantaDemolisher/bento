@@ -168,6 +168,12 @@ struct RecorderEditDocument: Codable, Equatable {
                                                                           duration: duration))
     }
 
+    func restoringCut(_ cut: RecorderTimeline.Cut) -> RecorderEditDocument {
+        var next = self
+        next.cuts.removeAll { $0 == cut }
+        return next
+    }
+
     func trimming(_ edge: RecorderTimeline.Edge,
                   to time: Double,
                   duration: Double) -> RecorderEditDocument {

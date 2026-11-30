@@ -947,6 +947,10 @@ enum RecorderFeatureTests {
         suite.expect(RecorderTimeline.normalized(cuts: [RecorderTimeline.Cut(start: 3, end: 3.02)],
                                            duration: 20).isEmpty,
                "a cut too short to see is not a cut")
+        let closeCuts = [RecorderTimeline.Cut(start: 1, end: 2), .init(start: 2.1, end: 3)]
+        let cutEdit = RecorderEditDocument(cuts: closeCuts)
+        suite.expect(cutEdit.restoringCut(closeCuts[1]).cuts == [closeCuts[0]],
+               "restoring the second seam leaves the first cut even when they are a tenth of a second apart")
 
         let overlapping = [
             RecorderTimeline.ZoomSegment(start: 1, end: 4, amount: 2),
