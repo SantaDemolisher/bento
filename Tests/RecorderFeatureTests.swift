@@ -898,6 +898,20 @@ enum RecorderFeatureTests {
                "before the cut the two clocks agree")
         suite.expect(abs(RecorderTimeline.sourceTime(forOutput: 6, trim: cutTrim, cuts: oneCut) - 9) < 0.001,
                "after the cut the recording is ahead of the video by the cut's length")
+        suite.expect(RecorderTimeline.sourceTime(forOutput: 5, trim: cutTrim, cuts: oneCut) == 8,
+               "a frame on the splice uses the overlays and pointer from the incoming range")
+        let decimalTrim = RecorderSupport.Trim(start: 0.3, end: 2)
+        let decimalCut = [RecorderTimeline.Cut(start: 0.4, end: 1)]
+        suite.expect(RecorderTimeline.sourceTime(forOutput: 0.1, trim: decimalTrim, cuts: decimalCut) == 1
+                    && RecorderTimeline.sourceTime(forOutput: 0.09999, trim: decimalTrim, cuts: decimalCut) < 0.4,
+               "a frame-aligned splice tolerates binary roundoff without moving the preceding frame")
+        suite.expect(RecorderTimeline.outputTime(forSource: 5.1, trim: cutTrim, cuts: oneCut,
+                                                 clampingToKeptRanges: true) == 5
+                    && RecorderTimeline.outputTime(forSource: 25, trim: cutTrim, cuts: oneCut,
+                                                    clampingToKeptRanges: true) == 17
+                    && RecorderTimeline.outputTime(forSource: -1, trim: cutTrim, cuts: oneCut,
+                                                    clampingToKeptRanges: true) == 0,
+               "scrubbing past kept footage lands on the seam or the matching end of the video")
         suite.expect(RecorderTimeline.outputTime(forSource: 6.5, trim: cutTrim, cuts: oneCut) == nil,
                "a moment that was cut out does not exist in the finished video")
         suite.expect(abs((RecorderTimeline.outputTime(forSource: 12, trim: cutTrim, cuts: oneCut) ?? 0)

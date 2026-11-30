@@ -265,15 +265,11 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
     func seek(to seconds: Double) {
         let trim = document.trim(duration: duration)
         let cuts = RecorderTimeline.normalized(cuts: document.cuts, duration: duration)
-        if let output = RecorderTimeline.outputTime(forSource: seconds, trim: trim, cuts: cuts) {
-            seekOutput(to: output)
-            return
-        }
-        let ranges = RecorderTimeline.keptRanges(trim: trim, cuts: cuts)
-        guard let nearest = ranges.min(by: {
-            abs($0.lowerBound - seconds) < abs($1.lowerBound - seconds)
-        }) else { return }
-        seek(to: nearest.lowerBound)
+        guard let output = RecorderTimeline.outputTime(forSource: seconds,
+                                                       trim: trim,
+                                                       cuts: cuts,
+                                                       clampingToKeptRanges: true) else { return }
+        seekOutput(to: output)
     }
 
     // MARK: - Editing
