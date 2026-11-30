@@ -171,13 +171,13 @@ final class PowerControlService: ObservableObject {
         case .update:
             replaceHelper()
         case .setup:
-            registerHelper()
+            registerHelper(ticket: HelperRegistration.ticket)
         }
     }
 
-    private func registerHelper() {
+    private func registerHelper(ticket: Int) {
         replacingHelper = true
-        HelperRegistration.register({ try PowerHelperClient.service.register() }, canRetry: {
+        HelperRegistration.register({ try PowerHelperClient.service.register() }, ticket: ticket, canRetry: {
             let status = self.readHelperStatus()
             return status == .notRegistered || status == .notFound
         }, completion: { error in
@@ -189,7 +189,7 @@ final class PowerControlService: ObservableObject {
                 self.access = .setup
                 self.verifiedHelper = false
                 self.failure = nil
-            } else {
+            } else if !(error is CancellationError) {
                 self.failure = .writeFailed
             }
             self.updateAccess()
@@ -203,6 +203,7 @@ final class PowerControlService: ObservableObject {
         // handed off. Stop this connection before reserving the daemon.
         replacingHelper = true
         stopControl()
+        let ticket = HelperRegistration.ticket
         FanControlService.reserveHelperForPowerUpdate { result in
             switch result {
             case .busy:
@@ -213,26 +214,26 @@ final class PowerControlService: ObservableObject {
                 if Self.helperProcessIsRunning() {
                     self.replacingHelper = false
                     self.failure = .busy
-                } else { self.reregisterStalledHelper() }
+                } else { self.reregisterStalledHelper(ticket: ticket) }
             case .reserved(let reservation):
                 PowerHelperClient.service.unregister { error in
                     DispatchQueue.main.async {
                         reservation.invalidate()
                         self.replacingHelper = false
                         guard error == nil else { self.failure = .writeFailed; return }
-                        self.registerHelper()
+                        self.registerHelper(ticket: ticket)
                     }
                 }
             }
         }
     }
 
-    private func reregisterStalledHelper() {
+    private func reregisterStalledHelper(ticket: Int) {
         PowerHelperClient.service.unregister { error in
             DispatchQueue.main.async {
                 self.replacingHelper = false
                 guard error == nil else { self.failure = .writeFailed; return }
-                self.registerHelper()
+                self.registerHelper(ticket: ticket)
             }
         }
     }

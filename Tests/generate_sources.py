@@ -709,8 +709,8 @@ def main():
                         "    private func sendLowPowerMode(", "    func update(_ change:",
                         "    func upsert(_ task:", "    private func runSchedule(",
                         "    private func executeScheduledTask("])
-          + declaration(power_service, "    private func registerHelper()")
-              .replace("private func registerHelper()", "override func registerHelper()", 1)
+          + declaration(power_service, "    private func registerHelper(ticket")
+              .replace("private func registerHelper(", "override func registerHelper(", 1)
               .replace("SMAppService.openSystemSettingsLoginItems()", "self.approvalsOpened += 1")
           + "}\nfinal class RefreshService: Service {\n"
           + declaration(power_service, "    func refresh()")

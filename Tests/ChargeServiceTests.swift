@@ -39,11 +39,15 @@ enum ChargeServiceTests {
     enum PowerHelperClient {
         struct Registration {
             var status: SMAppService.Status { PowerHelperClient.readStatus() }
-            func unregister(_ reply: @escaping (Error?) -> Void) { reply(nil) }
+            func unregister(_ reply: @escaping (Error?) -> Void) {
+                PowerHelperClient.onUnregister()
+                reply(nil)
+            }
             func register() throws { try PowerHelperClient.onRegister() }
         }
         static var readStatus: () -> SMAppService.Status = { .enabled }
         static var onRegister: () throws -> Void = {}
+        static var onUnregister: () -> Void = {}
         static let service = Registration()
     }
 
@@ -89,8 +93,8 @@ enum ChargeServiceTests {
         func calibrationRequest(percent: Int, full: Bool) -> (PowerControlRequest, ChargeEngineState)? { nil }
         var replacingHelper = false, registrationRetries = 0
         static func helperProcessIsRunning() -> Bool { false }
-        func reregisterStalledHelper() { registrationRetries += 1 }
-        func registerHelper() {}
+        func reregisterStalledHelper(ticket: Int) { registrationRetries += 1 }
+        func registerHelper(ticket: Int) {}
         let helper = Link(), modeHelper = Link()
         var writing = false, writingMode = false, sleeping = false, suspendedForRemoval = false
         var verifiedHelper = true, enabled = true, canUseAdapterActions = true
@@ -130,6 +134,7 @@ enum ChargeServiceTests {
             HelperRegistration.retryDelays = delays
             PowerHelperClient.readStatus = { .enabled }
             PowerHelperClient.onRegister = {}
+            PowerHelperClient.onUnregister = {}
         }
         func update(refusals: Int, refusedStatus: SMAppService.Status = .notRegistered,
                     during: @escaping (Service) -> Void = { _ in }) -> (service: Service, attempts: Int) {
@@ -170,10 +175,16 @@ enum ChargeServiceTests {
                         && approval.service.approvalsOpened == 1 && store.version == "bundled",
                      "a helper waiting for approval isn't retried or shown as a failure")
         HelperRegistration.retryDelays = [0.1, 0, 0]
-        let removed = update(refusals: 1) { _ in HelperRegistration.cancelRetries() }
+        let removed = update(refusals: 1) { _ in HelperRegistration.cancelPending() }
         suite.expect(removed.attempts == 1 && removed.service.access == .setup && !removed.service.replacingHelper
-                        && store.version == nil,
+                        && removed.service.failure == nil && store.version == nil,
                      "removing the helper cancels a retry that would put it back")
+        // Removal can finish while macOS is still removing the old helper.
+        PowerHelperClient.onUnregister = { HelperRegistration.cancelPending() }
+        let replaced = update(refusals: 0)
+        suite.expect(replaced.attempts == 0 && replaced.service.access == .setup && !replaced.service.replacingHelper
+                        && replaced.service.failure == nil && store.version == nil,
+                     "removing the helper during a replacement stops the first registration too")
     }
 
     static func run(_ suite: TestSuite) {

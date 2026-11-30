@@ -954,6 +954,7 @@ final class FanControlService: ObservableObject {
         // Service Management finishes terminating the old daemon.
         connection = nil
         let generation = beginRequest(.replaceRegistration)
+        let ticket = HelperRegistration.ticket
         isWorking = true
         Self.appService.unregister { error in
             DispatchQueue.main.async {
@@ -966,7 +967,7 @@ final class FanControlService: ObservableObject {
                     self.finishReplacement(error: error, version: current)
                     return
                 }
-                HelperRegistration.register({ try Self.appService.register() }, canRetry: {
+                HelperRegistration.register({ try Self.appService.register() }, ticket: ticket, canRetry: {
                     self.refreshAccessState()
                     return generation == self.requestGeneration && AppFeature.fanControl.isAvailable
                         && self.accessState == .notRegistered
@@ -1085,6 +1086,8 @@ final class FanControlService: ObservableObject {
         guard requestInFlight != .replaceRegistration else { return }
         refreshAccessState()
         guard accessState != .notRegistered else {
+            // Power may be replacing the helper that nothing needs anymore.
+            HelperRegistration.cancelPending()
             UserDefaults.standard.removeObject(forKey: DefaultsKey.fanControlHelperVersion)
             finishUnregisterCheck(reserved: false, controlConfirmed: false)
             return

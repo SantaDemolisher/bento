@@ -202,7 +202,7 @@ enum SelfUninstall {
         // Bento's own charging loop renews a helper lease every few seconds,
         // and the helper refuses to be unregistered while one is held.
         onMain {
-            HelperRegistration.cancelRetries()
+            HelperRegistration.cancelPending()
             PowerControlService.shared.suspendForRemoval()
         }
         var detached = FanControlService.restoreAndUnregisterForRemoval()

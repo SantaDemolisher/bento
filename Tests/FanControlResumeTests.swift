@@ -854,9 +854,13 @@ enum FanControlResumeContract {
             checkSwapInterleaving(suite, event: event)
         }
         for outcome in [SwapOutcome.success, .unregisterFailed, .registerFailed, .registerRefusedOnce, .disabledBeforeRetry,
-                        .panelClosed, .featureDisabled, .reenabled] {
+                        .removedDuringUnregister, .panelClosed, .featureDisabled, .reenabled] {
             reset(stored: nil)
             checkIdleSwap(suite, outcome: outcome)
+        }
+        for retained in [false, true] {
+            reset(stored: nil)
+            checkPendingRegistrationGivenUp(suite, retained: retained)
         }
         for panelOpen in [false, true] {
             reset(resume: panelOpen, stored: nil)
@@ -1507,9 +1511,20 @@ enum FanControlResumeContract {
         }
     }
 
+    /// Power can be replacing the shared helper when the last feature using it is turned off.
+    private static func checkPendingRegistrationGivenUp(_ suite: TestSuite, retained: Bool) {
+        Service.retainHelperForPowerUse = retained
+        Service.appService.status = .notRegistered
+        Environment.available = false
+        let ticket = HelperRegistration.ticket
+        Service.shared.syncWithPreferences()
+        suite.expect((HelperRegistration.ticket == ticket) == retained,
+                     "giving up the helper cancels a pending registration only when Power isn't using it (\(retained))")
+    }
+
     private enum SwapOutcome {
         case success, unregisterFailed, registerFailed, registerRefusedOnce, disabledBeforeRetry
-        case panelClosed, featureDisabled, reenabled
+        case removedDuringUnregister, panelClosed, featureDisabled, reenabled
     }
 
     private static func checkIdleSwap(_ suite: TestSuite, outcome: SwapOutcome) {
@@ -1546,6 +1561,7 @@ enum FanControlResumeContract {
         suite.expect(registration.heldUnregister != nil && registration.registerAttempts == 0
                         && helper.unregisterSession == requester,
                      "registration waits for the OS to finish unregistering the reserved daemon (\(outcome))")
+        if outcome == .removedDuringUnregister { HelperRegistration.cancelPending() }
         registration.heldUnregister?()
         registration.heldUnregister = nil
         deliverRegistrationCallbacks()
@@ -1556,6 +1572,7 @@ enum FanControlResumeContract {
         let deadline = Date().addingTimeInterval(2)
         while client.isWorking, Date() < deadline { deliverRegistrationCallbacks() }
         let shouldRegister = outcome != .unregisterFailed && outcome != .featureDisabled
+            && outcome != .removedDuringUnregister
         let registered = shouldRegister && outcome != .registerFailed && outcome != .disabledBeforeRetry
         // One try and three retries, unless one works or the feature is turned off.
         let attempts = !shouldRegister ? 0 : outcome == .registerFailed ? 4 : outcome == .registerRefusedOnce ? 2 : 1
