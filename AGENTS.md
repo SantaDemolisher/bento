@@ -29,10 +29,12 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
 ## Shipping updates
 
 - The public repo is github.com/SantaDemolisher/bento (`origin`, branch `main`).
-  Installed copies check its GitHub Releases and install updates signed by team
-  QGS5WC3XA6. To ship: commit on `main`, then `Tools/release.sh` (patch bump; or
-  `minor`, `major`, an exact version, plus optional notes). It tests, builds,
-  signs a DMG, tags, pushes and publishes the release.
+  Installed copies check its GitHub Releases and offer new ones. Nothing installs
+  until someone clicks, and only updates signed by team QGS5WC3XA6 are accepted.
+  To ship: commit on `main`, then `Tools/release.sh` (patch bump; or `minor`,
+  `major`, an exact version, plus optional notes). It tests, builds, signs a DMG,
+  tags, pushes and publishes the release. Any test failure stops it, so keep the
+  screen unlocked and awake while it runs.
 - Never publish personal data: no emails, keys, IP addresses or account names in
   code, docs or commit metadata (commits use the GitHub no-reply address).
 
