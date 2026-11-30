@@ -19,6 +19,9 @@ enum ChargeConflictTests {
         suite.assertEqual(PowerHardware.macOSLimit(for: 100), .absent, "100% turns macOS's limit off")
         suite.assertEqual(PowerHardware.macOSLimit(for: 47), .integer(80), "a pause below 80 holds at macOS's floor")
         suite.assertEqual(PowerHardware.macOSLimit(for: 89), .integer(89))
+        suite.assertEqual(PowerHardware.macOSLimit(for: PowerControlRequest(
+            ceiling: 89, inhibitCharging: true, discharge: true, keepAwake: true)), .absent,
+                          "macOS's limit is off during a discharge so it can't hold the adapter off afterwards")
 
         // Calibration asks for 100%, whatever the limit is.
         let charging = CalibrationMachine.step(CalibrationInput(phase: .chargingToFull, percent: 90, restoreLimit: 90))
