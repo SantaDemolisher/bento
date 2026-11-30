@@ -35,6 +35,11 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
   `major`, an exact version, plus optional notes). It tests, builds, signs a DMG,
   tags, pushes and publishes the release. Any test failure stops it, so keep the
   screen unlocked and awake while it runs.
+- Release symbols are private unstripped executables kept under
+  `~/Library/Application Support/Bento/Release Symbols/<version>/<build>/<UUID>/Bento`
+  (override the root with `BENTO_RELEASE_SYMBOLS_DIR`). Match the crash report's
+  Bento image UUID, then run `atos -arch arm64 -o "<saved Bento>" -l <load address> <crash address>`
+  to recover function names.
 - Never publish personal data: no emails, keys, IP addresses or account names in
   code, docs or commit metadata (commits use the GitHub no-reply address).
 
