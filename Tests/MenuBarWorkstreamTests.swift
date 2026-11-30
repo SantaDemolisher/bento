@@ -421,6 +421,28 @@ enum MenuBarWorkstreamTests {
 
         suite.expect(parse("   ") == nil, "blank is nothing")
         suite.expect(parse("tomorrow 3pm") == nil, "no title is nothing")
+        suite.expect(parse("Budget for Monday friends")?.title == "Budget for friends", "a weekday is a complete word")
+        suite.expect(parse("Save money")?.title == "Save money", "ordinary words starting with mon stay in the title")
+        suite.expect(parse("Review 3 marketing plans")?.title == "Review 3 marketing plans", "a month prefix in a title is not a date")
+        let email = parse("Email editor@example.com tomorrow at noon @ Office")
+        suite.expect(email?.title == "Email editor@example.com" && email?.location == "Office", "an email address stays in the title")
+        suite.expect(parse("Dinner tonight").map { parts($0.start) } == [11, 26, 20, 0], "tonight is a timed evening event")
+        suite.expect(parse("Dinner tonight at 7pm").map { parts($0.start) } == [11, 26, 19, 0], "an explicit time takes priority tonight")
+        let middayRange = parse("Lunch tomorrow 11-1pm")
+        suite.expect(middayRange.map { parts($0.start) } == [11, 27, 11, 0]
+                     && middayRange.map { parts($0.end) } == [11, 27, 13, 0], "implicit AM before an explicit PM end")
+        for invalid in ["Meeting 2026-02-30", "Meeting 2/30", "Meeting tomorrow 10:78", "Meeting 25pm", "Meeting 9am-55pm"] {
+            suite.expect(parse(invalid) == nil, "an invalid date or time cannot turn into a different appointment: " + invalid)
+        }
+        suite.expect(parse("Meeting tomorrow for 0m") == nil, "a zero-length duration does not create a full-day event")
+        suite.expect(parse("Meeting tomorrow for 100000000000000000000000000 hours") == nil,
+                     "a duration that cannot be represented in whole days cannot create an event")
+        let leapDay = parse("Party Feb 29")
+        suite.expect(leapDay.map { calendar.component(.year, from: $0.start) } == 2028
+                     && leapDay.map { parts($0.start) } == [2, 29, 0, 0], "a yearless leap day uses the next real occurrence")
+        let spring = calendar.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 12, minute: 30))!
+        let dst = QuickEventParser.parse("Lunch 11am", now: spring, calendar: calendar)
+        suite.expect(dst.map { parts($0.start) } == [3, 9, 11, 0], "rollover compares the local wall-clock time on a DST change")
         let overnight = parse("Party sat 10pm-1am")
         suite.expect(overnight.map { parts($0.end) } == [11, 29, 1, 0], "ranges past midnight end the next day")
     }
