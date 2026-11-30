@@ -2089,6 +2089,22 @@ enum AppManagementFeatureTests {
         }
         suite.expect(missingCloseCheckOffsetCode.isEmpty,
                "AutoQuit close checks remain offsets from one origin: missing \(missingCloseCheckOffsetCode)")
+        let scopedAutoQuitCallbacks = [
+            "self?.checkWindows(pid: pid, observer: observer)",
+            "self?.checkWindows(pid: pid, observer: observer, confirm: false)",
+            "guard running, let currentObserver = observers[pid], currentObserver === observer,",
+            "currentObserver === observer, self.pendingRefreshes.remove(pid) != nil",
+            "self.attachRetries[pid] == retryID",
+            "attachRetries[pid] = nil",
+            "attachRetries.removeAll()",
+            "last.duration(to: now) < .milliseconds(250)",
+            "request.duration(to: .now) <= closeRequestGrace",
+        ]
+        let missingScopedCallbacks = scopedAutoQuitCallbacks.filter {
+            autoQuitServiceCodeLines(containing: $0).isEmpty
+        }
+        suite.expect(missingScopedCallbacks.isEmpty,
+               "AutoQuit expires close intent on a continuous clock and drops work from a replaced observer or attach retry: missing \(missingScopedCallbacks)")
         // The check before a quit counts everything the app and the helpers
         // drawing for it show on screen, while the refresh that makes an app
         // eligible keeps reading normal windows only (pinned above). The

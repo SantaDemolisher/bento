@@ -57,10 +57,10 @@ final class AutoQuitService: ObservableObject {
     private var spaceChangeToken: NSObjectProtocol?
     private var closeRequestTap: CFMachPort?
     private var closeRequestRunLoopSource: CFRunLoopSource?
-    private var recentCloseButtonRequests: [pid_t: Date] = [:]
-    private var lastScheduledChecks: [pid_t: Date] = [:]
+    private var recentCloseButtonRequests: [pid_t: ContinuousClock.Instant] = [:]
+    private var lastScheduledChecks: [pid_t: ContinuousClock.Instant] = [:]
     /// Apps whose attach is waiting on a retry, so a second round never starts.
-    private var retryingApps = Set<pid_t>()
+    private var attachRetries: [pid_t: UUID] = [:]
     private var minimizedWindows: [pid_t: Set<CGWindowID>] = [:]
     /// Apps with a refresh already waiting for the next run loop turn.
     private var pendingRefreshes = Set<pid_t>()
@@ -73,7 +73,7 @@ final class AutoQuitService: ObservableObject {
     private var windowWatchRetries: [pid_t: WindowWatchRetryState] = [:]
     private var appsWithUnresolvedMinimizedWindows = Set<pid_t>()
 
-    private let closeRequestGrace: TimeInterval = 5
+    private let closeRequestGrace: Duration = .seconds(5)
 
     private init() {
         reloadExceptions()
@@ -157,7 +157,7 @@ final class AutoQuitService: ObservableObject {
         hadWindows.removeAll()
         recentCloseButtonRequests.removeAll()
         lastScheduledChecks.removeAll()
-        retryingApps.removeAll()
+        attachRetries.removeAll()
         minimizedWindows.removeAll()
         pendingRefreshes.removeAll()
         appsWithUnresolvedMinimizedWindows.removeAll()
@@ -173,7 +173,7 @@ final class AutoQuitService: ObservableObject {
         if observers[pid] != nil {
             scheduleRefresh(pid: pid)
         } else {
-            retryingApps.remove(pid)
+            attachRetries[pid] = nil
             attach(app)
         }
     }
@@ -183,13 +183,13 @@ final class AutoQuitService: ObservableObject {
     }
 
     private func attach(_ app: NSRunningApplication, attempt: Int) {
-        guard running, app.activationPolicy == .regular else { return }
+        guard running, !app.isTerminated, app.activationPolicy == .regular else { return }
         let pid = app.processIdentifier
         guard pid != getpid(), observers[pid] == nil else { return }
         // An app that never answers is retried on a growing delay below. Since
         // switching to an app also brings us here, a fresh round would start
         // every time the user came back to it; one round at a time is enough.
-        if attempt == 0, retryingApps.contains(pid) { return }
+        if attempt == 0, attachRetries[pid] != nil { return }
 
         let appElement = AXUIElementCreateApplication(pid)
         // A launching app that is busy (say, blocked on a Keychain prompt)
@@ -209,18 +209,18 @@ final class AutoQuitService: ObservableObject {
         // that mode alone; WindowEnumerator probes the same way.
         var windows: CFTypeRef?
         if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windows) == .cannotComplete {
-            guard attempt < 6 else { retryingApps.remove(pid); return }
-            retryingApps.insert(pid)
+            guard attempt < 6 else { return }
+            let retryID = UUID()
+            attachRetries[pid] = retryID
             let delays = [0.15, 0.4, 1.0, 2.5, 5.0, 10.0]
             let delay = attempt < delays.count ? delays[attempt] : 5.0 * pow(2.0, Double(attempt))
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self, self.running, !app.isTerminated else { return }
+                guard let self, self.attachRetries[pid] == retryID else { return }
+                self.attachRetries[pid] = nil
                 self.attach(app, attempt: attempt + 1)
             }
             return
         }
-        retryingApps.remove(pid)
-
         var observerRef: AXObserver?
         guard AXObserverCreate(pid, autoQuitAXCallback, &observerRef) == .success,
               let observer = observerRef else { return }
@@ -244,7 +244,7 @@ final class AutoQuitService: ObservableObject {
         hadWindows[pid] = nil
         recentCloseButtonRequests[pid] = nil
         lastScheduledChecks[pid] = nil
-        retryingApps.remove(pid)
+        attachRetries[pid] = nil
         minimizedWindows[pid] = nil
         pendingRefreshes.remove(pid)
         appsWithUnresolvedMinimizedWindows.remove(pid)
@@ -258,7 +258,7 @@ final class AutoQuitService: ObservableObject {
         if pid == 0, let observerPID = pidForObserver(observer) {
             pid = observerPID
         }
-        guard pid != 0 else { return }
+        guard let currentObserver = observers[pid], currentObserver === observer else { return }
 
         if notification == (kAXWindowMiniaturizedNotification as String) {
             markMinimizedWindow(pid: pid, element: element)
@@ -335,19 +335,21 @@ final class AutoQuitService: ObservableObject {
         // Closing several windows at once (or a click plus the window going
         // away right after it) would otherwise pile up a round of checks per
         // window. One round covers them all.
-        let now = Date()
-        if let last = lastScheduledChecks[pid], now.timeIntervalSince(last) < 0.25 { return }
+        guard let observer = observers[pid] else { return }
+        let now = ContinuousClock.now
+        if let last = lastScheduledChecks[pid], last.duration(to: now) < .milliseconds(250) { return }
         lastScheduledChecks[pid] = now
         let origin = DispatchTime.now()
         for offset in Self.closeCheckOffsets {
             DispatchQueue.main.asyncAfter(deadline: origin + offset) { [weak self] in
-                self?.checkWindows(pid: pid)
+                self?.checkWindows(pid: pid, observer: observer)
             }
         }
     }
 
-    private func checkWindows(pid: pid_t, confirm: Bool = true) {
-        guard running, hadWindows[pid] == true,
+    private func checkWindows(pid: pid_t, observer: AXObserver, confirm: Bool = true) {
+        guard running, let currentObserver = observers[pid], currentObserver === observer,
+              hadWindows[pid] == true,
               let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return }
         let appIsExcepted = AutoQuitSupport.isQuitExempt(bundleIdentifier: app.bundleIdentifier,
                                                         bundleURL: app.bundleURL,
@@ -384,7 +386,7 @@ final class AutoQuitService: ObservableObject {
         // transition has settled, and only quit if the app is still window-less.
         if confirm {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                self?.checkWindows(pid: pid, confirm: false)
+                self?.checkWindows(pid: pid, observer: observer, confirm: false)
             }
             return
         }
@@ -429,10 +431,11 @@ final class AutoQuitService: ObservableObject {
     /// what marks an app as having had a window, and the close that quits it
     /// can follow immediately.
     private func scheduleRefresh(pid: pid_t) {
+        guard let observer = observers[pid] else { return }
         guard pendingRefreshes.insert(pid).inserted else { return }
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.pendingRefreshes.remove(pid) != nil, self.running,
-                  let observer = self.observers[pid] else { return }
+            guard let self, self.running, let currentObserver = self.observers[pid],
+                  currentObserver === observer, self.pendingRefreshes.remove(pid) != nil else { return }
             self.refreshWindows(pid: pid, observer: observer)
         }
     }
@@ -764,7 +767,7 @@ final class AutoQuitService: ObservableObject {
     }
 
     private func markCloseButtonRequest(pid: pid_t) {
-        recentCloseButtonRequests[pid] = Date()
+        recentCloseButtonRequests[pid] = .now
         // The click landed on the close button of a real window of this app,
         // which is exactly the proof of "this app had a window" the quit path
         // asks for. Without it an app whose window we never heard about
@@ -779,8 +782,8 @@ final class AutoQuitService: ObservableObject {
     }
 
     private func hasRecentCloseButtonRequest(pid: pid_t) -> Bool {
-        guard let date = recentCloseButtonRequests[pid] else { return false }
-        if Date().timeIntervalSince(date) <= closeRequestGrace {
+        guard let request = recentCloseButtonRequests[pid] else { return false }
+        if request.duration(to: .now) <= closeRequestGrace {
             return true
         }
         recentCloseButtonRequests[pid] = nil
