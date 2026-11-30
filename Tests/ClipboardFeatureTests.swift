@@ -50,9 +50,12 @@ enum ClipboardFeatureTests {
     /// Accessibility grant, the beep and the paste all recorded as events.
     final class QuickPasteHost {
         final class App {
-            let isTerminated: Bool
+            var isTerminated: Bool
+            let processIdentifier: Int
             let bundleIdentifier: String?
-            init(isTerminated: Bool, bundleIdentifier: String? = "com.example.writer") {
+            init(isTerminated: Bool, bundleIdentifier: String? = "com.example.writer",
+                 processIdentifier: Int = 42) {
+                self.processIdentifier = processIdentifier
                 self.isTerminated = isTerminated
                 self.bundleIdentifier = bundleIdentifier
             }
@@ -70,10 +73,30 @@ enum ClipboardFeatureTests {
         typealias Permissions = Access
         final class Queue {
             static let main = Queue()
-            func asyncAfter(deadline: DispatchTime, execute work: @escaping () -> Void) { work() }
+            func asyncAfter(deadline: DispatchTime, execute work: @escaping () -> Void) {
+                host?.beforeDeadline?()
+                work()
+            }
         }
         typealias DispatchQueue = Queue
+        enum NSPasteboard { static var general: QuickPasteHost { host! } }
+        enum NSWorkspace { static var shared: QuickPasteHost { host! } }
+        final class GeneralPasteboardAccess {
+            static let shared = GeneralPasteboardAccess()
+            func async<T>(timeout: TimeInterval, _ read: (() -> Bool) -> T?,
+                          then: (T?) -> Void) {
+                let result = host?.readTimedOut == true ? nil : read { false }
+                host?.beforeReadCompletes?()
+                then(result)
+            }
+        }
+        static let pasteboardTimeout: TimeInterval = 5
         static var host: QuickPasteHost?
+        var changeCount = 7
+        var frontmostApplication: App? = App(isTerminated: false)
+        var beforeDeadline: (() -> Void)?
+        var beforeReadCompletes: (() -> Void)?
+        var readTimedOut = false
         var events: [String] = []
         var trusted = true
         var promptedForAccessibility = false
@@ -1932,25 +1955,52 @@ enum ClipboardFeatureTests {
             let host = QuickPasteHost()
             host.trusted = trusted
             let app = QuickPasteHost.App(isTerminated: terminated)
-            host.pasteIntoPreviousApp(app)
-            if !trusted { host.pasteIntoPreviousApp(app) }
+            host.pasteIntoPreviousApp(app, expectedChangeCount: 7)
+            if !trusted { host.pasteIntoPreviousApp(app, expectedChangeCount: 7) }
             suite.expect(host.events == expected,
                    "quick paste beeps or asks for Accessibility when it cannot paste, found \(host.events)")
         }
+        let delayedChanges: [(String, (QuickPasteHost, QuickPasteHost.App) -> Void)] = [
+            ("a newer copy", { host, _ in host.changeCount += 1 }),
+            ("revoked Accessibility", { host, _ in host.trusted = false }),
+            ("a terminated target", { _, app in app.isTerminated = true }),
+            ("a switch to another process with the same bundle ID", { host, _ in
+                host.frontmostApplication = QuickPasteHost.App(isTerminated: false, processIdentifier: 43)
+            }),
+            ("a timed-out pasteboard check", { host, _ in host.readTimedOut = true }),
+        ]
+        for (reason, change) in delayedChanges {
+            let host = QuickPasteHost()
+            let app = QuickPasteHost.App(isTerminated: false)
+            host.beforeDeadline = { [weak host] in
+                if let host { change(host, app) }
+            }
+            host.pasteIntoPreviousApp(app, expectedChangeCount: 7)
+            suite.expect(host.events == ["activate", "beep"],
+                         "quick paste cancels after \(reason), found \(host.events)")
+        }
+        let switchedWhileReading = QuickPasteHost()
+        switchedWhileReading.beforeReadCompletes = { [weak switchedWhileReading] in
+            switchedWhileReading?.frontmostApplication = nil
+        }
+        switchedWhileReading.pasteIntoPreviousApp(QuickPasteHost.App(isTerminated: false),
+                                                  expectedChangeCount: 7)
+        suite.expect(switchedWhileReading.events == ["activate", "beep"],
+                     "quick paste checks focus after the pasteboard lane answers")
         for bundleID in ["com.microsoft.rdc.macos", "com.microsoft.rdc.mac"] {
             let host = QuickPasteHost()
-            host.pasteIntoPreviousApp(QuickPasteHost.App(isTerminated: false, bundleIdentifier: bundleID))
+            host.pasteIntoPreviousApp(QuickPasteHost.App(isTerminated: false, bundleIdentifier: bundleID), expectedChangeCount: 7)
             suite.expect(host.events == ["activate"],
                    "quick paste into a remote desktop session leaves the pick on the clipboard, found \(host.events)")
         }
         let unnamed = QuickPasteHost()
-        unnamed.pasteIntoPreviousApp(QuickPasteHost.App(isTerminated: false, bundleIdentifier: nil))
+        unnamed.pasteIntoPreviousApp(QuickPasteHost.App(isTerminated: false, bundleIdentifier: nil), expectedChangeCount: 7)
         suite.expect(unnamed.events == ["activate", "paste"],
                "quick paste still pastes into an app without a bundle identifier, found \(unnamed.events)")
         for trusted in [true, false] {
             let host = QuickPasteHost()
             host.trusted = trusted
-            host.pasteIntoPreviousApp(nil)
+            host.pasteIntoPreviousApp(nil, expectedChangeCount: 7)
             suite.expect(host.events.isEmpty,
                    "quick paste with no target app stays a silent copy, found \(host.events)")
         }
@@ -1984,8 +2034,8 @@ enum ClipboardPreviewContract {
         var filterCache: [ClipboardHistorySearchSurface: ClipboardHistorySearchResults] = [:]
         var deferredSearchWork: [ClipboardHistorySearchSurface: Task<Void, Never>] = [:]
         let objectWillChange = PassthroughSubject<Void, Never>()
-        var pendingWrite: ((Bool) -> Void)?
-        func writeToPasteboard(_ list: [ClipboardHistoryEntry], completion: @escaping (Bool) -> Void) {
+        var pendingWrite: ((Int?) -> Void)?
+        func writeToPasteboard(_ list: [ClipboardHistoryEntry], completion: @escaping (Int?) -> Void) {
             pendingWrite = completion
         }
         var encodedHistoryByteLimit = ClipboardHistoryEditing.maxEncodedHistoryBytes
@@ -2057,7 +2107,7 @@ enum ClipboardPreviewContract {
         service.copy(current) { _ in }
         suite.expect(service.updateText(current, to: "Edited while copy was pending"),
                      "history can be edited while a pasteboard write awaits completion")
-        service.pendingWrite?(true)
+        service.pendingWrite?(42)
         service.pendingWrite = nil
         suite.expect(service.latestPasteboardEntry?.text == current.text
                      && service.entries.first { $0.id == current.id }?.text == "Edited while copy was pending",
@@ -2071,7 +2121,7 @@ enum ClipboardPreviewContract {
         func reuse(_ entries: [ClipboardHistoryEntry], copied: Bool) {
             let done: (Bool) -> Void = { _ in orderSeenByCompletion = service.entries.map(\.text) }
             if entries.count == 1 { service.copy(entries[0], completion: done) } else { service.copy(entries, completion: done) }
-            service.pendingWrite?(copied)
+            service.pendingWrite?(copied ? 42 : nil)
             service.pendingWrite = nil
         }
         service.setEntries([a, b, c, d])

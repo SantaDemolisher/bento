@@ -71,7 +71,10 @@ struct ClipboardHistoryWriteTests {
         }
 
         let textPasteboard = FakeHistoryPasteboard()
-        _ = ClipboardHistoryWrite.text("exact saved text").write(to: textPasteboard, isExpired: { false })
+        let textResult = ClipboardHistoryWrite.text("exact saved text").write(to: textPasteboard, isExpired: { false })
+        // The fake counts every write, so its final count looks like another app's copy.
+        suite.expect(textResult?.ownedChangeCount == 11 && textResult?.changeCount == 12,
+                     "a copy by another app after Bento takes over isn't counted as Bento's")
         suite.expect(textPasteboard.strings == ["exact saved text"], "text write preserves saved text")
         let imagePasteboard = FakeHistoryPasteboard()
         _ = ClipboardHistoryWrite.image(png: png, tiff: tiff).write(to: imagePasteboard, isExpired: { false })

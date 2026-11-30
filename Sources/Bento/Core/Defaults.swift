@@ -1106,6 +1106,8 @@ enum DefaultsKey {
     static let agentUsageOpenAs = "agentUsage.openAs"
     static let fileToolsOpenAs = "fileTools.openAs"
     static let recallOpenAs = "recall.openAs"
+    // Bento: fixd
+    static let shelfRecoveryItems = "shelfRecoveryItems" // Local snapshot of a damaged Shelf
 }
 
 /// Bump `currentFeatureSet` when first-run feature defaults need a quiet marker.

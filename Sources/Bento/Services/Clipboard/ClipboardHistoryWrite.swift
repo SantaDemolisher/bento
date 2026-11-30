@@ -16,6 +16,9 @@ extension NSPasteboard: ClipboardHistoryPasteboard {}
 struct ClipboardHistoryWriteResult {
     let succeeded: Bool
     let changeCount: Int
+    /// The count from when Bento took over the pasteboard. It differs from
+    /// `changeCount` if another app has copied something since.
+    let ownedChangeCount: Int
 }
 
 enum ClipboardHistoryWrite {
@@ -30,7 +33,7 @@ enum ClipboardHistoryWrite {
     func write(to pasteboard: any ClipboardHistoryPasteboard,
                isExpired: () -> Bool) -> ClipboardHistoryWriteResult? {
         guard !isExpired() else { return nil }
-        _ = pasteboard.clearContents()
+        let ownedChangeCount = pasteboard.clearContents()
 
         var succeeded = false
         if !isExpired() {
@@ -54,6 +57,7 @@ enum ClipboardHistoryWrite {
 
         let changeCount = pasteboard.changeCount
         return ClipboardHistoryWriteResult(succeeded: !isExpired() && succeeded,
-                                           changeCount: changeCount)
+                                           changeCount: changeCount,
+                                           ownedChangeCount: ownedChangeCount)
     }
 }

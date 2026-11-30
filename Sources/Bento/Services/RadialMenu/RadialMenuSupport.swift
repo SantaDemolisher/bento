@@ -30,23 +30,6 @@ enum RadialMenuColor: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var baseColor: Color {
-        switch self {
-        case .accent: return .accentColor
-        case .blue: return .blue
-        case .purple: return .purple
-        case .pink: return .pink
-        case .red: return .red
-        case .orange: return .orange
-        case .yellow: return .yellow
-        case .green: return .green
-        case .mint: return .mint
-        case .cyan: return .cyan
-        case .indigo: return .indigo
-        case .graphite: return .gray
-        }
-    }
-
     func title(_ strings: RadialMenuFeatureStrings) -> String {
         switch self {
         case .accent: return strings.colorAccent

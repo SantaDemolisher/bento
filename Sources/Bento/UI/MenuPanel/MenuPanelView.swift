@@ -130,6 +130,8 @@ struct MenuPanelView: View {
                 navigablePanel
             }
         }
+        // Bento: fixb
+        .environment(\.todayWeatherSurfaceVisible, overviewFixture == nil && (notchSize != nil || panelFocus.popoverIsVisible))
         .onAppear {
             applyFocus(panelFocus.request)
             KeepAwakeManager.shared.refreshPasswordlessStatus()

@@ -16,18 +16,18 @@ enum LocalRewrite {
         }
     }
 
-    private static let base = URL(string: "http://127.0.0.1:11434/api")!
+    static let noLocalModelMessage = "No local Ollama model is available. Install a local model or choose another one."
 
     static func models() async throws -> [String] {
-        struct List: Decodable {
-            struct Model: Decodable { let name: String }
-            let models: [Model]
-        }
-        let data = try await data(for: URLRequest(url: base.appendingPathComponent("tags")))
-        return try JSONDecoder().decode(List.self, from: data).models.map(\.name).sorted()
+        let url = LauncherAIWire.ollamaBase.appendingPathComponent("api/tags")
+        let data = try await data(for: URLRequest(url: url))
+        return LauncherAIWire.ollamaModels(data).sorted()
     }
 
     static func rewrite(_ text: String, style: Style, model: String) async throws -> String {
+        guard try await models().contains(model) else {
+            throw FileToolError.message(noLocalModelMessage)
+        }
         struct Message: Encodable { let role: String; let content: String }
         struct Request: Encodable { let model: String; let messages: [Message]; let stream: Bool }
         struct Response: Decodable {
@@ -35,7 +35,7 @@ enum LocalRewrite {
             let message: Message
         }
         let instruction = "\(style.instruction) Preserve the meaning and language. Return only the edited text."
-        var request = URLRequest(url: base.appendingPathComponent("chat"))
+        var request = URLRequest(url: LauncherAIWire.ollamaBase.appendingPathComponent("api/chat"))
         request.httpMethod = "POST"
         request.timeoutInterval = 140
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -51,7 +51,7 @@ enum LocalRewrite {
     private static func data(for request: URLRequest) async throws -> Data {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 10
-        let session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
+        let session = URLSession(configuration: config, delegate: OllamaNoRedirects(), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         let result: (Data, URLResponse)
         do {
@@ -64,12 +64,5 @@ enum LocalRewrite {
             throw FileToolError.message("Ollama couldn’t complete this request. Verify the selected model is available.")
         }
         return result.0
-    }
-
-    private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-            completionHandler(nil)
-        }
     }
 }

@@ -33,27 +33,53 @@ enum ChargeServiceTests {
         enum Reservation { case reserved(Link), busy, unavailable }
         static var result = Reservation.busy
         static let helperAwaitsRegistration = false
+        static let helperVersion = "bundled"
         static func reserveHelperForPowerUpdate(_ completion: (Reservation) -> Void) { completion(result) }
     }
     enum PowerHelperClient {
         struct Registration {
             var status: SMAppService.Status { PowerHelperClient.readStatus() }
-            func unregister(_ reply: @escaping (Error?) -> Void) { reply(nil) }
+            func unregister(_ reply: @escaping (Error?) -> Void) {
+                PowerHelperClient.onUnregister()
+                reply(nil)
+            }
+            func register() throws { try PowerHelperClient.onRegister() }
         }
         static var readStatus: () -> SMAppService.Status = { .enabled }
+        static var onRegister: () throws -> Void = {}
+        static var onUnregister: () -> Void = {}
         static let service = Registration()
+    }
+
+    /// Keeps the registered helper's version out of the real preferences.
+    enum UserDefaults {
+        final class Store {
+            var version: String?
+            func set(_ value: String, forKey key: String) { version = value }
+        }
+        static let standard = Store()
     }
 
     class Fixture {
         enum Access { case setup, approval, ready, update }
+        var approvalsOpened = 0
+        func readHelperStatus() -> SMAppService.Status { PowerHelperClient.readStatus() }
+        func updateAccess() {
+            switch readHelperStatus() {
+            case .enabled: access = .ready
+            case .requiresApproval: access = .approval
+            default: access = .setup
+            }
+        }
         var access = Access.ready, accessRevision = 0
         let worker = DispatchQueue(label: "charge-service-tests")
         var reading = false, canRun = true, verifyingHelper = false, canControl = true
         let probeHelper = Link()
         var battery: BatteryTelemetry?
-        let testBattery = BatteryTelemetry(properties: [
+        var batteryPower = BatteryPowerSupport.State.unavailable
+        let testBatteryProperties: [String: Any]? = [
             "CurrentCapacity": 85, "MaxCapacity": 100, "ExternalConnected": true,
-        ], smc: nil)
+        ]
         private var refreshCompletion: (() -> Void)?
         func enqueueRefreshCompletion(_ completion: @escaping () -> Void) { refreshCompletion = completion }
         func completeRefresh() {
@@ -64,12 +90,11 @@ enum ChargeServiceTests {
             }
             completion?()
         }
-        func runSchedule() {}
         func calibrationRequest(percent: Int, full: Bool) -> (PowerControlRequest, ChargeEngineState)? { nil }
         var replacingHelper = false, registrationRetries = 0
         static func helperProcessIsRunning() -> Bool { false }
-        func reregisterStalledHelper() { registrationRetries += 1 }
-        func registerHelper() {}
+        func reregisterStalledHelper(ticket: Int) { registrationRetries += 1 }
+        func registerHelper(ticket: Int) {}
         let helper = Link(), modeHelper = Link()
         var writing = false, writingMode = false, sleeping = false, suspendedForRemoval = false
         var verifiedHelper = true, enabled = true, canUseAdapterActions = true
@@ -85,17 +110,102 @@ enum ChargeServiceTests {
         var currentPowerModeScope: PowerModeScope? = .adapter
         var physicalPowerModeScope: PowerModeScope? = .adapter
         var manualModeSource: PowerModeScope?
-        var lastScheduledPowerMode: (PowerModeScope, Bool)?, scheduledPowerMode: (PowerModeScope, Bool)?
+        var lastScheduledPowerMode: (PowerModeScope, Bool)?
+        var scheduledPowerMode: (scope: PowerModeScope, enabled: Bool, logID: UUID)?
+        var lastScheduleCheck: Date?
+        var schedule: [ScheduledTask] = []
+        var scheduleLog: [ScheduleLogEntry] = []
+        func perform(_ action: ScheduledActionKind) -> Bool { false }
         func led(for state: ChargeEngineState) -> MagSafeLED? { nil }
         func setCalibration(_ value: CalibrationPhase?) { calibration = value }
         func updateConflict(_ conflict: ExternalSMCController?) {}
         func setEnabled(_ value: Bool) { enabled = value }
         func refresh() { refreshes += 1 }
-        func save(_ preferences: ChargingPreferences, to key: String) {}
+        func save<T: Encodable>(_ value: T, to key: String) {}
+    }
+
+    /// macOS refuses the first attempts after the old helper is removed.
+    private static func testRegistration(_ suite: TestSuite) {
+        struct Refused: Error {}
+        let delays = HelperRegistration.retryDelays
+        let store = UserDefaults.standard
+        HelperRegistration.retryDelays = [0, 0, 0]
+        defer {
+            HelperRegistration.retryDelays = delays
+            PowerHelperClient.readStatus = { .enabled }
+            PowerHelperClient.onRegister = {}
+            PowerHelperClient.onUnregister = {}
+        }
+        func update(refusals: Int, refusedStatus: SMAppService.Status = .notRegistered,
+                    during: @escaping (Service) -> Void = { _ in }) -> (service: Service, attempts: Int) {
+            let service = Service()
+            var attempts = 0
+            var status = SMAppService.Status.notRegistered
+            store.version = nil
+            service.access = .update
+            service.verifiedHelper = false
+            PowerHelperClient.readStatus = { status }
+            PowerHelperClient.onRegister = {
+                attempts += 1
+                if attempts <= refusals { status = refusedStatus; throw Refused() }
+                status = .enabled
+            }
+            FanControlService.result = .reserved(Link())
+            service.replaceHelper()
+            let deadline = Date().addingTimeInterval(2)
+            var told = false
+            while service.replacingHelper, Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+                if attempts > 0, !told { told = true; during(service) }
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            return (service, attempts)
+        }
+
+        let once = update(refusals: 1)
+        suite.expect(once.attempts == 2 && once.service.access == .ready && once.service.failure == nil
+                        && !once.service.replacingHelper && store.version == "bundled",
+                     "one click updates the helper even when macOS refuses the first registration")
+        let always = update(refusals: .max)
+        suite.expect(always.attempts == 4 && always.service.access == .setup && always.service.failure == .writeFailed
+                        && !always.service.replacingHelper && store.version == nil,
+                     "a helper macOS keeps refusing stops after three retries and says so")
+        let approval = update(refusals: .max, refusedStatus: .requiresApproval)
+        suite.expect(approval.attempts == 1 && approval.service.access == .approval && approval.service.failure == nil
+                        && approval.service.approvalsOpened == 1 && store.version == "bundled",
+                     "a helper waiting for approval isn't retried or shown as a failure")
+        HelperRegistration.retryDelays = [0.1, 0, 0]
+        let removed = update(refusals: 1) { _ in HelperRegistration.cancelPending() }
+        suite.expect(removed.attempts == 1 && removed.service.access == .setup && !removed.service.replacingHelper
+                        && removed.service.failure == nil && store.version == nil,
+                     "removing the helper cancels a retry that would put it back")
+        // Removal can finish while macOS is still removing the old helper.
+        PowerHelperClient.onUnregister = { HelperRegistration.cancelPending() }
+        let replaced = update(refusals: 0)
+        suite.expect(replaced.attempts == 0 && replaced.service.access == .setup && !replaced.service.replacingHelper
+                        && replaced.service.failure == nil && store.version == nil,
+                     "removing the helper during a replacement stops the first registration too")
     }
 
     static func run(_ suite: TestSuite) {
+        testRegistration(suite)
         testRefresh(suite)
+        for (properties, policy, full, expected) in [
+            (["ExternalConnected": true, "IsCharging": true], ChargeEngineState.charging, false, "Charging"),
+            (["ExternalConnected": true, "IsCharging": false], .charging, false, "Power adapter"),
+            (["ExternalConnected": false, "AppleRawExternalConnected": true], .charging, false, "On battery"),
+            (["ExternalConnected": true, "IsCharging": false], .charging, true, "Fully charged"),
+            (["ExternalConnected": true, "IsCharging": false], .pause, false, "Holding at limit"),
+            (["ExternalConnected": false, "AppleRawExternalConnected": true], .discharging, false, "Discharging"),
+            (["ExternalConnected": false], .exit, false, "On battery"),
+            (["ExternalConnected": true], .charging, false, "Waiting for reliable battery or adapter readings."),
+            (["IsCharging": false], .charging, false, "Waiting for reliable battery or adapter readings."),
+        ] {
+            let power = BatteryPowerSupport.state(properties: properties, hasBattery: true)
+            suite.assertEqual(BatteryPowerSupport.chargeControlLabel(power: power, policy: policy,
+                                                                    full: full, calibration: nil),
+                              expected, "charge control describes observed power during \(policy)")
+        }
         let update = Service()
         FanControlService.result = .busy
         update.replaceHelper()
@@ -152,11 +262,32 @@ enum ChargeServiceTests {
         suite.expect(service.helper.disconnects == disconnects && service.lastScheduledPowerMode == nil
                      && service.lowPowerModeFailed && service.failure == .telemetry,
                      "a pmset failure retries independently of the charging lease")
-        service.scheduledPowerMode = (.adapter, true)
+        let now = Date()
+        service.upsert(ScheduledTask(name: "Power mode", action: .enableLowPowerMode,
+                                     fireDate: now, repeatRule: .once))
+        service.runSchedule(now: now)
         service.physicalPowerModeScope = .battery
         service.currentPowerModeScope = .battery
         service.syncPowerMode()
         suite.assertEqual(service.modeHelper.modes.last, .adapter, "a delayed scheduled write keeps its intended profile")
+        suite.expect(service.scheduleLog.map(\.outcome) == ["Started"] && service.schedule.first?.enabled == false,
+                     "a once-only occurrence is logged at once, so quitting can't lose it")
+        service.modeHelper.reply?(PowerControlReply(failure: .writeFailed))
+        suite.assertEqual(service.scheduleLog.map(\.outcome), ["Failed"], "helper refusal fails the scheduled occurrence")
+        service.runSchedule(now: now.addingTimeInterval(5))
+        service.syncPowerMode()
+        suite.assertEqual(service.modeHelper.modes, [.adapter, .adapter], "a failed once-only occurrence is never retried")
+
+        service.preferences.catchUp = true
+        service.upsert(ScheduledTask(name: "Later power mode", action: .disableLowPowerMode,
+                                     fireDate: now.addingTimeInterval(10), repeatRule: .daily))
+        service.runSchedule(now: now.addingTimeInterval(920))
+        service.syncPowerMode()
+        service.modeHelper.reply?(PowerControlReply())
+        suite.assertEqual(service.scheduleLog.map(\.outcome), ["Failed", "Caught up"],
+                          "a successful catch-up records its own outcome and preserves the earlier failure")
+        suite.expect(service.schedule.last?.enabled == true && (service.schedule.last?.fireDate ?? now) > now,
+                     "a recurring occurrence advances to its next date")
     }
 
     private static func testRefresh(_ suite: TestSuite) {

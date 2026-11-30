@@ -635,6 +635,9 @@ struct HomebrewSettings: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 360)
+            Text("Its installer comes from raw.githubusercontent.com.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             if let error = homebrew.errorMessage, !error.isEmpty {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)

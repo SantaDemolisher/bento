@@ -26,6 +26,7 @@ You can review or change every grant in System Settings, under Privacy and Secur
 
 **What uses it.**
 
+- **Duplicate menu bar review**, which checks whether matching Apple icons are showing when Accessibility is already allowed. The review never requests access and still lists what Bento can replace without it.
 - **Notch**, for optional mirroring of new visible notifications, opening their original native action and optionally hiding the original banner, plus system key feedback. Scrolling gestures inside the notch window need no global input permission.
 - **Scroll direction inverter**, which flips the mouse wheel.
 - **Window Layout**, which moves or resizes windows when you use a layout action, shortcut or optional trackpad or mouse gesture.

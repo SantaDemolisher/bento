@@ -58,6 +58,7 @@ final class ClockStatusController: NSObject, ObservableObject, NSPopoverDelegate
                     self.syncWithPreferences()
                 } else {
                     self.render()
+                    WeatherService.shared.syncIfDemandChanged()
                     if self.item != nil, self.scheduledShowsSeconds != ClockCalendarSupport.showsSeconds(self.lastPattern) {
                         self.scheduleTick()
                     }
@@ -166,7 +167,6 @@ final class ClockStatusController: NSObject, ObservableObject, NSPopoverDelegate
         self.popover = popover
         NSApp.activate(ignoringOtherApps: true)
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
-        WeatherService.shared.refresh()
     }
 
     func popoverDidClose(_ notification: Notification) {

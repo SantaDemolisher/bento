@@ -954,33 +954,44 @@ final class FanControlService: ObservableObject {
         // Service Management finishes terminating the old daemon.
         connection = nil
         let generation = beginRequest(.replaceRegistration)
+        let ticket = HelperRegistration.ticket
         isWorking = true
         Self.appService.unregister { error in
             DispatchQueue.main.async {
                 reservation.invalidate()
                 guard generation == self.requestGeneration else { return }
-                self.requestInFlight = nil
-                self.isWorking = false
                 if error == nil {
                     UserDefaults.standard.removeObject(forKey: DefaultsKey.fanControlHelperVersion)
                 }
-                self.refreshAccessState()
-                guard AppFeature.fanControl.isAvailable else {
-                    self.restoreThenUnregister()
+                guard error == nil, AppFeature.fanControl.isAvailable else {
+                    self.finishReplacement(error: error, version: current)
                     return
                 }
-                guard error == nil else { self.error = .helperUnavailable; return }
-                do {
-                    try Self.appService.register()
-                    UserDefaults.standard.set(current, forKey: DefaultsKey.fanControlHelperVersion)
+                HelperRegistration.register({ try Self.appService.register() }, ticket: ticket, canRetry: {
                     self.refreshAccessState()
-                    if self.panelIsVisible, self.accessState == .enabled { self.requestStatus() }
-                } catch {
+                    return generation == self.requestGeneration && AppFeature.fanControl.isAvailable
+                        && self.accessState == .notRegistered
+                }, completion: { error in
+                    guard generation == self.requestGeneration else { return }
+                    // Power or Focus may have registered it during the wait.
                     self.refreshAccessState()
-                    self.error = .helperUnavailable
-                }
+                    self.finishReplacement(error: self.accessState == .notRegistered ? error : nil, version: current)
+                })
             }
         }
+    }
+
+    private func finishReplacement(error: Error?, version: String) {
+        requestInFlight = nil
+        isWorking = false
+        refreshAccessState()
+        guard AppFeature.fanControl.isAvailable else {
+            restoreThenUnregister()
+            return
+        }
+        guard error == nil else { self.error = .helperUnavailable; return }
+        UserDefaults.standard.set(version, forKey: DefaultsKey.fanControlHelperVersion)
+        if panelIsVisible, accessState == .enabled { requestStatus() }
     }
 
     /// Bento: livefix — fan RPM and temperatures need no privileges; read
@@ -1075,6 +1086,8 @@ final class FanControlService: ObservableObject {
         guard requestInFlight != .replaceRegistration else { return }
         refreshAccessState()
         guard accessState != .notRegistered else {
+            // Power may be replacing the helper that nothing needs anymore.
+            HelperRegistration.cancelPending()
             UserDefaults.standard.removeObject(forKey: DefaultsKey.fanControlHelperVersion)
             finishUnregisterCheck(reserved: false, controlConfirmed: false)
             return

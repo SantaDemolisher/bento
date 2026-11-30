@@ -4,6 +4,33 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- First-time setup and Set Up Bento can help you turn off Apple's Wi-Fi, Bluetooth, Sound and Battery menu bar icons when Bento replaces them. You turn them off in System Settings; Bento doesn't change them. If Accessibility is already allowed, Bento checks which icons are showing. It doesn't ask for any permission.
+
+### Changed
+- Imported routine schedules start off. A settings file can't turn a routine's schedule on. If it changes a routine, that schedule turns off. Review the routine before turning it back on.
+- Settings exports no longer include the addresses and bodies of Home routine webhooks, and they save every routine schedule as off. After importing on another Mac, enter them again. The same Mac keeps the ones it has.
+- Weather is only requested while it's showing in Today or the menu bar clock.
+- The privacy page and settings explain that the Online update source runs `brew info` even when the Homebrew source is off. The privacy page also covers the download for the Homebrew installer and the launcher settings' request for Ollama's model list.
+
+### Fixed
+- Local AI in the launcher and Rewrite never uses Ollama's cloud models. Automatic could pick one and send your text to Ollama's cloud. Neither follows redirects now.
+- Webhooks in Home routines don't follow redirects, which could send their contents to another site.
+- Settings imports reject damaged routines, and a settings file skips them. They could erase the routines you already had.
+- If Bento was closed when a one-time routine was due, the routine runs if you reopen Bento within 90 seconds. Otherwise, its schedule turns off. It used to stay on without running.
+- If part of the saved Shelf can't be read, Bento leaves that data and its files alone and saves your changes separately. It could overwrite the data and later delete the files.
+- Quick paste checks that the right app is in front, that your clipboard item hasn't changed and that Accessibility is allowed just before it pastes. If you switched apps quickly, it could paste into the wrong one.
+- If the sound mixer is turned off or Bento quits just as it lowers or mutes the speakers for unplugged headphones, the speakers go back to how they were. They could stay muted.
+- If Bento crashes during closed-lid mode and reopens with the lid still closed, the Mac can go to sleep once normal sleep is back on, unless something else should keep it awake. It could stay awake and use up the battery.
+- The charging card shows what macOS reports. It could say "Charging" when the Mac wasn't charging.
+- Updating Bento's helper works on the first click. macOS could refuse to start the new helper right after the old one was removed, so charging control stayed off until you set it up again. Bento now tries again for a few seconds. Fan Control does the same when it updates the helper.
+- If a scheduled Low Power Mode change fails, its log entry says so. It used to say it had started or caught up.
+
+### Removed
+- Two unused parts of the code Bento inherited. Nothing changes in the app.
+
 ## [3.5.2] - 2026-11-30
 
 ### Summary
