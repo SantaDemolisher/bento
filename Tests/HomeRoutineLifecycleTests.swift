@@ -130,6 +130,14 @@ enum HomeRoutineLifecycleTests {
         confirmation.routines = [updated]
         confirmation.runSaved(first)
         suite.expect(confirmation.routineTask == nil, "a confirmation for old action settings cannot run the edited routine")
+        var approvedScript = first
+        approvedScript.steps[0].action = .script
+        approvedScript.steps[0].argument = "fixture \u{00e9}"
+        updated = approvedScript
+        updated.steps[0].argument = "fixture e\u{0301}"
+        confirmation.routines = [updated]
+        confirmation.runSaved(approvedScript)
+        suite.expect(confirmation.routineTask == nil, "the exact command bytes must match the confirmed action")
         updated = first
         updated.scheduled = false
         confirmation.routines = [updated]

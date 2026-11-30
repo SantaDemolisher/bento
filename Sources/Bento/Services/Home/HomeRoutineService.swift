@@ -241,12 +241,18 @@ final class HomeRoutineService: ObservableObject {
     }
 
     func runSaved(_ shown: HomeRoutine) {
-        guard let current = routines.first(where: { $0.id == shown.id }),
-              current.title == shown.title, current.steps == shown.steps else {
-            status = "This routine changed. Choose it again to run the current version."
-            return
+        // A timer can consume a one-shot while its confirmation is open.
+        // Compare what the user approved, including the exact action text.
+        if let current = routines.first(where: { $0.id == shown.id }) {
+            var confirmed = current
+            confirmed.title = shown.title
+            confirmed.steps = shown.steps
+            if SettingsBackupSupport.sameRoutines([current], [confirmed]) {
+                run(current)
+                return
+            }
         }
-        run(current)
+        status = "This routine changed. Choose it again to run the current version."
     }
 
     private func run(_ routine: HomeRoutine) {
