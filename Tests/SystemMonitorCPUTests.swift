@@ -7,7 +7,7 @@ import Foundation
 /// Runs the production CPU reader against scripted host tick counters.
 enum SystemMonitorCPUTests {
     class Fixture {
-        var previousCPUTicks: (busy: UInt64, total: UInt64, time: TimeInterval)?
+        var previousCPUTicks: (ticks: CPUCoreTicks, time: TimeInterval)?
         var lastCPUUsage: Double?
         var lastCPUUsageReadAt: TimeInterval?
         var ticks: (user: UInt32, system: UInt32, idle: UInt32, nice: UInt32) = (0, 0, 0, 0)
@@ -35,5 +35,15 @@ enum SystemMonitorCPUTests {
                      "a CPU read after a long gap drops the value and read time held from before the gap")
         monitor.ticks = (1_300, 1_300, 1_800, 0)
         suite.expect(monitor.readCPUUsage(now: 70) == 0.5, "sampling resumes from the reset baseline")
+
+        let rolling = Monitor()
+        rolling.ticks = (UInt32.max - 4, 100, 800, 0)
+        _ = rolling.readCPUUsage(now: 0)
+        rolling.ticks = (5, 100, 810, 0)
+        suite.expect(rolling.readCPUUsage(now: 2) == 0.5,
+                     "aggregate CPU usage survives a busy counter wrapping independently of idle")
+        rolling.ticks = (4, 100, 830, 0)
+        suite.expect(rolling.readCPUUsage(now: 4) == nil,
+                     "aggregate CPU usage rejects a reset even when the sum of ticks increased")
     }
 }
