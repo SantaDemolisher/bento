@@ -1297,7 +1297,8 @@ enum SwitcherModelFeatureTests {
         let minimizedHiddenSpaceWindow = hiddenSpaceWindow.withMinimized(true)
         suite.expect(hiddenSpaceWindow.isOnHiddenSpace
                && minimizedHiddenSpaceWindow.windowOwnerPID == 202
-               && minimizedHiddenSpaceWindow.isOnHiddenSpace,
+               && minimizedHiddenSpaceWindow.isOnHiddenSpace
+               && !minimizedHiddenSpaceWindow.withMinimized(false).isOnScreen,
                "App Switcher preserves window ownership and other-desktop state across updates")
 
         // MARK: Hidden app windows (issue #656)
@@ -1310,6 +1311,7 @@ enum SwitcherModelFeatureTests {
                                                   frame: CGRect(x: 20, y: 20, width: 900, height: 600))
         suite.expect(hiddenAppWindow.isAppHidden
                && hiddenAppWindow.withMinimized(true).isAppHidden
+               && !hiddenAppWindow.withMinimized(true).withMinimized(false).isOnScreen
                && SwitcherItem.appOnly(appName: "Primary", pid: 101,
                                        isAppHidden: true).isAppHidden,
                "App Switcher carries a hidden app's state through every entry shape")
@@ -6002,6 +6004,20 @@ enum SwitcherModelFeatureTests {
                && !restoredDockPreviewWindow.isMinimized
                && restoredDockPreviewWindow.isOnScreen,
                "Dock Preview restore clears the minimized state without changing identity")
+        let minimize = DockPreviewMinimizeConfirmation(current: false)
+        let restore = DockPreviewMinimizeConfirmation(current: false, pending: minimize)
+        let minimizeAgain = DockPreviewMinimizeConfirmation(current: false, pending: restore)
+        suite.expect(minimize.minimized && !restore.minimized && minimizeAgain.minimized && minimizeAgain != minimize,
+               "rapid Dock Preview taps reverse the pending intent and give each confirmation its own identity")
+        suite.expect(restore.outcome(observed: nil, attempt: 0) == .retry
+               && restore.outcome(observed: nil, attempt: 3) == .finished(nil)
+               && restore.outcome(observed: false, attempt: 0) == .finished(false)
+               && restore.outcome(observed: true, attempt: 3) == .finished(true),
+               "Dock Preview distinguishes an unreadable minimize state from a confirmed restoration")
+        suite.expect(DockPreviewMinimizeConfirmation.selection(afterUpdating: 77, minimized: true, selected: 78) == 78
+               && DockPreviewMinimizeConfirmation.selection(afterUpdating: 77, minimized: false, selected: 78) == 78
+               && DockPreviewMinimizeConfirmation.selection(afterUpdating: 77, minimized: true, selected: 77) == nil,
+               "a delayed Dock Preview confirmation preserves a newer selection on another window")
         suite.expect(SwitcherSupport.activationPlan(targetsSpecificWindow: true)
                == SwitcherActivationPlan(activateAllWindows: false,
                                          makeAppFrontmostAfterActivation: false,
