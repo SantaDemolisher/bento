@@ -71,7 +71,7 @@ private struct HomePanelRoutines: View {
                             if service.runningID == routine.id {
                                 Button("Cancel") { service.cancel() }
                             } else {
-                                Button("Run") { service.run(routine) }.disabled(service.runningID != nil)
+                                Button("Run") { service.runSaved(routine) }.disabled(service.runningID != nil)
                             }
                         }
                         .controlSize(.small)

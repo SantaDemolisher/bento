@@ -122,6 +122,21 @@ enum HomeRoutineLifecycleTests {
                      && adjustedClock.pendingScheduled.isEmpty && adjustedClock.routineTask == nil,
                      "a queued one-shot remains armed at its deadline if the wall clock moves back")
 
+        let confirmation = Service()
+        confirmation.runSaved(first)
+        suite.expect(confirmation.routineTask == nil, "a launcher row cannot run a deleted routine")
+        var updated = first
+        updated.steps[0].count += 1
+        confirmation.routines = [updated]
+        confirmation.runSaved(first)
+        suite.expect(confirmation.routineTask == nil, "a confirmation for old action settings cannot run the edited routine")
+        updated = first
+        updated.scheduled = false
+        confirmation.routines = [updated]
+        confirmation.runSaved(first)
+        confirmation.drain()
+        suite.expect(confirmation.actions == [.wait], "consuming the schedule leaves the same routine available to run manually")
+
         HomeGalaxyKeyboard.restored = []
         HomeDockLight.restored = []
         let original = HomeMouseColor(red: 2, green: 3, blue: 4)

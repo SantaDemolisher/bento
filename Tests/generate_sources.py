@@ -670,10 +670,12 @@ def main():
           + "".join(declaration(home, prefix).replace("private func fireScheduled", "func fireScheduled", 1)
                     .replace("private func runPendingSchedules", "func runPendingSchedules", 1)
                     .replace("private func reschedule", "func reschedule", 1)
+                    .replace("private func run(", "func run(", 1)
                     for prefix in ["    private struct LightingHold", "    private var heldDevices:",
                                    "    private func reschedule(", "    private func fireScheduled(",
                                    "    private func deliverSchedules(", "    private func runPendingSchedules(",
-                                   "    func run(_ routine:", "    func restoreLighting()", "    private func restoreDevices("])
+                                   "    func runSaved(", "    private func run(_ routine:",
+                                   "    func restoreLighting()", "    private func restoreDevices("])
           + "}\n")
     wifi_panel = "Sources/Bento/Services/WiFi/WiFiPanelService.swift"
     write("WiFiNetworks.swift", "import Foundation\nimport CoreWLAN\n"

@@ -30,7 +30,7 @@ struct HomeRoutineSettings: View {
         .confirmationDialog("Run \(confirmingRun?.title ?? "routine")?",
                             isPresented: Binding(get: { confirmingRun != nil }, set: { if !$0 { confirmingRun = nil } }),
                             presenting: confirmingRun) { item in
-            Button("Run Now") { service.run(item) }
+            Button("Run Now") { service.runSaved(item) }
         } message: { item in
             Text(item.steps.map { $0.action.title }.joined(separator: " · "))
         }

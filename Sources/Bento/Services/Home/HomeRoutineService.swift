@@ -240,7 +240,16 @@ final class HomeRoutineService: ObservableObject {
         }
     }
 
-    func run(_ routine: HomeRoutine) {
+    func runSaved(_ shown: HomeRoutine) {
+        guard let current = routines.first(where: { $0.id == shown.id }),
+              current.title == shown.title, current.steps == shown.steps else {
+            status = "This routine changed. Choose it again to run the current version."
+            return
+        }
+        run(current)
+    }
+
+    private func run(_ routine: HomeRoutine) {
         guard AppFeature.homeRoutines.isAvailable, !shuttingDown, !routine.steps.isEmpty else { return }
         guard routineTask == nil, hardwareTask == nil, !connecting else {
             status = "Bento is already running a routine or a lighting operation."
