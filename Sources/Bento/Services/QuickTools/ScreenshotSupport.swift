@@ -2052,6 +2052,16 @@ enum ScreenshotSupport {
             self.imageAsset = imageAsset
             self.renderReferenceSize = renderReferenceSize
         }
+
+        func translatedForCanvasChange(by offset: CGPoint, previousSize: CGSize) -> Annotation {
+            var moved = self
+            moved.rect = rect.offsetBy(dx: offset.x, dy: offset.y)
+            moved.points = points.map { CGPoint(x: $0.x + offset.x, y: $0.y + offset.y) }
+            if tool == .counter || tool == .pixelate {
+                moved.renderReferenceSize = renderReferenceSize ?? previousSize
+            }
+            return moved
+        }
     }
 
     /// The style values the editor controls should show for a picked mark.
