@@ -32,7 +32,7 @@ enum ChargeLeaseTests {
             if values[.alternateAdapterCut] != .integer(0) { macOSSeesAdapter = false }
             else if values[.macOSLimit] == .absent, !slow { macOSSeesAdapter = true }
         }
-        func waitForAdapter() { waits += 1 }
+        func waitForAdapter() { if !macOSSeesAdapter { waits += 1 } }
         func values(for request: PowerControlRequest, backend: ChargeBackend) -> [(PowerHardwareSetting, PowerHardwareValue)] {
             var result = [(PowerHardwareSetting.macOSLimit, VorssaintTests.PowerHardware.macOSLimit(for: request))]
             if request.discharge { result.append((.alternateAdapterCut, .integer(8))) }
@@ -72,11 +72,13 @@ enum ChargeLeaseTests {
 
         device.refuseReconnect = true
         lease.systemWillSleep()
-        suite.expect(!device.awake && !lease.isIdle && lease.owner == nil && !lease.record.entries.isEmpty,
-                     "a failed sleep reconnect releases keep-awake and preserves the pending recovery record")
+        suite.expect(!device.awake && !lease.isIdle && lease.owner == session && !lease.record.entries.isEmpty
+                        && device.values[.macOSLimit] == .absent,
+                     "a failed sleep reconnect releases keep-awake and keeps its lease and recovery record")
         device.refuseReconnect = false
         lease.watchdog()
-        suite.expect(lease.isIdle && device.values[.alternateAdapterCut] == .integer(0), "watchdog retries the refused reconnect")
+        suite.expect(device.values[.alternateAdapterCut] == .integer(0) && device.values[.macOSLimit] == .integer(80),
+                     "watchdog retries the refused reconnect, then turns on the limit for sleep")
         suite.assertNil(lease.apply(drain, session: session).failure)
         suite.expect(!device.awake && device.values[.alternateAdapterCut] == .integer(0),
                      "a queued discharge after recovery remains a sleep hold")
@@ -178,6 +180,50 @@ enum ChargeLeaseTests {
         device.refuseLimit = false
         lease.watchdog()
         suite.expect(lease.isIdle && device.values[.macOSLimit] == .integer(90), "recovery turns the limit back on")
+
+        // The app's own sleep request gets the same protection.
+        (lease, device, session) = discharging(.absent)
+        device.refuseReconnect = true
+        var asleep = hold
+        asleep.holdThroughSleep = true
+        suite.assertNil(lease.apply(asleep, session: session).failure)
+        suite.expect(lease.owner == session && device.values[.macOSLimit] == .absent,
+                     "the limit stays off while the cut-off is stuck on")
+        device.refuseReconnect = false
+        lease.watchdog()
+        suite.expect(device.values[.alternateAdapterCut] == .integer(0) && device.values[.macOSLimit] == .integer(80),
+                     "the watchdog ends the cut-off, then turns on the limit")
+
+        // Recovery after the cut-off's journal entry is gone.
+        (lease, device, session) = discharging(.integer(90))
+        device.slow = true
+        suite.assertNil(lease.apply(hold, session: session).failure)
+        suite.expect(lease.release(session: session) && device.waits == 1 && device.values[.macOSLimit] == .integer(90),
+                     "recovery with only the limit left still waits for the adapter")
+        (lease, device, session) = discharging(.integer(90))
+        device.refuseReconnect = true
+        suite.expect(!lease.release(session: session) && device.values[.macOSLimit] == .absent,
+                     "recovery leaves the limit off until the cut-off ends")
+        device.refuseReconnect = false
+        lease.watchdog()
+        suite.expect(lease.isIdle && device.values[.alternateAdapterCut] == .integer(0)
+                        && device.values[.macOSLimit] == .integer(90), "recovery then restores both")
+
+        // A limit the user picks while the adapter reconnects.
+        (lease, device, session) = discharging(.integer(90))
+        device.slow = true
+        suite.assertNil(lease.apply(hold, session: session).failure)
+        device.values[.macOSLimit] = .integer(85)
+        device.macOSSeesAdapter = true
+        lease.watchdog()
+        suite.expect(lease.release(session: session) && device.values[.macOSLimit] == .integer(85),
+                     "finishing a discharge keeps a limit the user just picked")
+
+        // Nothing to turn on, so nothing to wait for.
+        (lease, device, session) = discharging(.integer(90))
+        device.slow = true
+        suite.assertNil(lease.apply(full, session: session).failure)
+        suite.expect(lease.pendingLimit == nil && device.waits == 0, "a top-up doesn't wait for the adapter")
 
         // Turning macOS's limit on sets 80 first. A crash there isn't the user's choice.
         (lease, device, session) = discharging(.integer(90))

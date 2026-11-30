@@ -56,9 +56,11 @@ struct PowerControlTransaction: Codable {
 
     mutating func restore(only setting: PowerHardwareSetting? = nil,
                           read: (PowerHardwareSetting) throws -> PowerHardwareValue,
-                          write: (PowerHardwareValue, PowerHardwareSetting) throws -> Void) -> Bool {
+                          write: (PowerHardwareValue, PowerHardwareSetting) throws -> Void,
+                          beforeLimit: () -> Void = {}) -> Bool {
         // Reconnect adapter input before re-enabling charging. Other targets
-        // can recover in any order and are attempted even if one read fails.
+        // can recover in any order and are attempted even if one read fails,
+        // except macOS's limit, which stays off until the cut-off ends.
         let selected = entries.filter { setting == nil || $0.setting == setting }
         let adapterEntries = selected.filter { [.adapterCut, .alternateAdapterCut].contains($0.setting) }
         let otherEntries = selected.filter { ![.adapterCut, .alternateAdapterCut].contains($0.setting) }
@@ -66,6 +68,12 @@ struct PowerControlTransaction: Codable {
         for entry in adapterEntries + otherEntries {
             do {
                 let current = try read(entry.setting)
+                if entry.setting == .macOSLimit, current == .absent, entry.original != .absent {
+                    guard !pending.contains(where: { [.adapterCut, .alternateAdapterCut].contains($0.setting) }) else {
+                        throw PowerControlFailure.restoreFailed
+                    }
+                    beforeLimit()
+                }
                 // Bento: turning macOS's limit on from off briefly sets 80.
                 let turningOn = entry.setting == .macOSLimit && current == .integer(80)
                     && entry.expected.contains(.absent)
