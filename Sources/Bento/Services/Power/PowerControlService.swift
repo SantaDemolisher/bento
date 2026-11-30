@@ -50,6 +50,7 @@ final class PowerControlService: ObservableObject {
     private var verifyingHelper = false
     private var replacingHelper = false
     private var generation = 0
+    private var accessRevision = 0
     private var sleeping = false
     private var lastScheduleCheck: Date?
     private var lastScheduledPowerMode: (PowerModeScope, Bool)?
@@ -250,7 +251,16 @@ final class PowerControlService: ObservableObject {
     func refreshHelperStatus() { updateAccess() }
 
     private func updateAccess() {
-        let status = PowerHelperClient.service.status
+        applyHelperStatus(readHelperStatus())
+    }
+
+    /// A synchronous check supersedes any automatic read already in flight.
+    private func readHelperStatus() -> SMAppService.Status {
+        accessRevision += 1
+        return PowerHelperClient.service.status
+    }
+
+    private func applyHelperStatus(_ status: SMAppService.Status) {
         if status == .enabled {
             if FanControlService.helperAwaitsRegistration {
                 verifiedHelper = false
@@ -264,20 +274,28 @@ final class PowerControlService: ObservableObject {
 
     func refresh() {
         guard canRun, !reading, !sleeping, !suspendedForRemoval, !replacingHelper else { return }
-        updateAccess()
         lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
         reading = true
+        let accessRevision = self.accessRevision
+        let controlGeneration = generation
         worker.async {
             let smc = SMCClient()
             let sample = BatteryTelemetry.read(smc: smc)
             let detected = ExternalSMCController.active(in: .charging)
             let available = PowerControlCapabilities.detect(smc: smc, hasBattery: sample != nil)
+            let status = PowerHelperClient.service.status
             DispatchQueue.main.async {
                 self.reading = false
+                if controlGeneration == self.generation, accessRevision == self.accessRevision {
+                    self.applyHelperStatus(status)
+                }
                 self.battery = sample
                 self.updateConflict(detected)
                 self.capabilities = available
                 guard self.canRun, !self.sleeping, !self.replacingHelper, !self.suspendedForRemoval else { return }
+                // Control may have stopped for a helper replacement or removal
+                // that has already finished. Read again after that transition.
+                guard controlGeneration == self.generation else { self.refresh(); return }
                 if (self.access == .ready || self.access == .update), !FanControlService.helperAwaitsRegistration,
                    !self.verifiedHelper {
                     self.verifyPowerProtocol()
@@ -295,7 +313,7 @@ final class PowerControlService: ObservableObject {
             guard let self else { return }
             self.verifyingHelper = false
             self.probeHelper.disconnect()
-            guard !self.replacingHelper, !self.suspendedForRemoval, PowerHelperClient.service.status == .enabled,
+            guard !self.replacingHelper, !self.suspendedForRemoval, self.readHelperStatus() == .enabled,
                   !FanControlService.helperAwaitsRegistration else { self.updateAccess(); return }
             self.verifiedHelper = reply != nil
             if reply == nil {
