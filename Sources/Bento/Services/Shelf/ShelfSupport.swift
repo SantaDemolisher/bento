@@ -886,6 +886,10 @@ enum ShelfPersistenceSupport {
         Set(candidatePaths).subtracting(referencedPaths)
     }
 
+    static func needsPersistAfterRestore(restoredIsEmpty: Bool, liveItemCount: Int) -> Bool {
+        restoredIsEmpty || liveItemCount > 0
+    }
+
     /// Drops entries that can no longer be honored (missing files, empty text,
     /// invalid links) and mirrors the live shelf's batch rules: an emptied
     /// batch disappears and a single-child batch collapses to its child, the

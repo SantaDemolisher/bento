@@ -2423,7 +2423,9 @@ final class ShelfService: ObservableObject {
                     self.startContentThumbnails(for: keptRestored)
                 }
                 self.storeSession = store
-                if store.canDeletePayloads || liveItemCount > 0 {
+                if ShelfPersistenceSupport.needsPersistAfterRestore(
+                    restoredIsEmpty: store.canDeletePayloads && restored.isEmpty,
+                    liveItemCount: liveItemCount) {
                     self.schedulePersist()
                 }
                 guard store.canDeletePayloads else { return }

@@ -730,6 +730,14 @@ enum ShelfFeatureTests {
             candidatePaths: ["/owned/current.png", "/owned/new.png"],
             referencedPaths: ["/owned/current.png"]) == ["/owned/new.png"],
                "a rejected shelf drop never deletes a payload still referenced by a live item")
+        suite.expect(ShelfPersistenceSupport.needsPersistAfterRestore(
+            restoredIsEmpty: false, liveItemCount: 1)
+                && ShelfPersistenceSupport.needsPersistAfterRestore(
+                    restoredIsEmpty: true, liveItemCount: 0)
+                && !ShelfPersistenceSupport.needsPersistAfterRestore(
+                    restoredIsEmpty: false, liveItemCount: 0),
+               "shelf additions made during restore schedule the merged state for persistence")
+
         suite.expect(ClipboardHistoryBatch.listOwnsCopyShortcut(batchCount: 2)
                    && !ClipboardHistoryBatch.listOwnsCopyShortcut(batchCount: 0),
                "the list only claims command-C over an explicit selection")

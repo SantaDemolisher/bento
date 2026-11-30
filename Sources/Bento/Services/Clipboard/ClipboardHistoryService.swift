@@ -189,7 +189,7 @@ final class ClipboardHistoryService: ObservableObject {
         GeneralPasteboardAccess.shared.async(timeout: Self.pasteboardTimeout, { isExpired in
             write.write(to: NSPasteboard.general, isExpired: isExpired)
         }, then: { result in
-            completion(result?.succeeded == true ? result?.changeCount : nil)
+            completion(result?.succeeded == true ? result?.ownedChangeCount : nil)
         }, didFinish: { [weak self] result in
             guard let self else { return }
             self.copyInFlight = false
