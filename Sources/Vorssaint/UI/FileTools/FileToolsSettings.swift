@@ -14,7 +14,7 @@ struct FileToolsSettings: View {
                 Button("Open Converter…") { FileToolsWindow.shared.show() }
                 Button("Open Archives…") { FileToolsWindow.shared.show(tab: .archives) }
                 BentoSurfaceStylePicker(key: DefaultsKey.fileToolsOpenAs) // Bento: aiusage
-                Text("Drop files on the Shelf’s Convert Files button, or open the converter from Finder’s Services menu or the Command Bar.")
+                Text("Drop files on Bento’s menu bar icon or the Shelf’s Convert Files button, or open the converter from Finder’s Services menu or the Command Bar.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("AirDrop") {

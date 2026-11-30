@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Foundation
+import UniformTypeIdentifiers
 
 struct BrowserRule: Identifiable, Codable, Equatable {
     var id = UUID()
@@ -52,6 +53,12 @@ enum BrowserRules {
               ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
               let host = url.host, !host.isEmpty else { return nil }
         return url
+    }
+
+    /// A local file that belongs in a browser when it's opened, not in File Tools.
+    static func isDocument(_ url: URL) -> Bool {
+        guard url.isFileURL, let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        return type.conforms(to: .html) || type.conforms(to: .pdf)
     }
 
     static func destination(for url: URL, source: String?, rules: [BrowserRule],

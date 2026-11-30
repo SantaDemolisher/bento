@@ -70,11 +70,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     // MARK: - Lifecycle
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        let files = urls.filter(\.isFileURL)
+        // macOS also opens web pages with the default browser, so a double-click
+        // lands here. Choosing Bento in Open With still reaches File Tools.
+        let documents = urls.filter { BrowserRules.isDocument($0) && BrowserRoutingService.isDefault(for: $0) }
+        if !documents.isEmpty { BrowserRoutingService.shared.openDocuments(documents) }
+        let files = urls.filter { $0.isFileURL && !documents.contains($0) }
         if !files.isEmpty {
             if AppFeature.fileTools.isAvailable {
-                let tab: FileToolsWindow.Tab = files.count == 1 && FileArchive.supports(files[0]) ? .archives : .converter
-                FileToolsWindow.shared.show(tab: tab, inputs: files)
+                openInFileTools(files)
             } else {
                 QuickToolHUD.show(icon: "folder", message: "Install File Tools in Bento’s Features settings to open these files.")
             }
@@ -86,6 +89,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             let source = sender ?? front
             BrowserRoutingService.shared.handle(links, source: source == Bundle.main.bundleIdentifier ? nil : source)
         }
+    }
+
+    private func openInFileTools(_ files: [URL]) {
+        let tab: FileToolsWindow.Tab = files.count == 1 && FileArchive.supports(files[0]) ? .archives : .converter
+        FileToolsWindow.shared.show(tab: tab, inputs: files)
     }
 
     @objc func convertFilesInBento(_ pasteboard: NSPasteboard, userData: String?,
@@ -181,6 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 self?.showContextMenu(from: button)
             }
         }
+        statusController.onFileDrop = { [weak self] in self?.openInFileTools($0) }
         statusController.onMetricClick = { [weak self] metric, button in
             self?.captureStatusClick()
             // Bento: refine — the Wi-Fi glyph opens the Wi-Fi tab, like Apple's item.
