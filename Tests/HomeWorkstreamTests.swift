@@ -370,7 +370,8 @@ enum HomeWorkstreamTests {
         suite.expect((try? HomeWebhook.request(url: "https://example.com/", method: "PATCH", body: "x",
                                                contentType: nil)) == nil,
                      "an unsupported saved method cannot silently send a POST")
-        for bad in ["", "ftp://x.example/hook", "file:///etc/hosts", "javascript:alert(1)", "homeassistant.local/hook", "https://"] {
+        for bad in ["", "ftp://x.example/hook", "file:///etc/hosts", "javascript:alert(1)", "homeassistant.local/hook",
+                    "https://", "https://fixture.invalid:65536/hook"] {
             suite.expect((try? HomeWebhook.request(url: bad, method: "POST", body: nil, contentType: nil)) == nil,
                          "webhook rejects \(bad.isEmpty ? "an empty address" : bad)")
         }
@@ -399,7 +400,12 @@ enum HomeWorkstreamTests {
         suite.expect((try? HomeLink.url(from: "home://"))?.scheme == "home"
                      && (try? HomeLink.url(from: "shortcuts://run-shortcut?name=Night"))?.scheme == "shortcuts"
                      && (try? HomeLink.url(from: "example.com")) == nil && (try? HomeLink.url(from: " ")) == nil,
-                     "links need a scheme, any scheme")
+                     "links accept app schemes and require a scheme")
+        suite.expect((try? HomeLink.url(from: "https://")) == nil
+                     && (try? HomeLink.url(from: "http:fixture.invalid")) == nil
+                     && (try? HomeLink.url(from: "https://fixture.invalid:65536/")) == nil
+                     && (try? HomeLink.url(from: "https://fixture.invalid:8123/"))?.port == 8123,
+                     "web links require a host and a valid port before Open URL can run")
         suite.expect(HomeWait.seconds(0) == 1 && HomeWait.seconds(90) == 90 && HomeWait.seconds(99_999) == 3_600,
                      "waits are clamped to one second through an hour")
 
