@@ -173,8 +173,8 @@ struct HuePanelRoomCard: View {
                 }
                 Spacer(minLength: 6)
                 if !scenes.isEmpty { scenesMenu }
-                if let light {
-                    Toggle(room.name, isOn: Binding(get: { isOn }, set: { value in
+                if let light, let on = light.on?.on {
+                    Toggle(room.name, isOn: Binding(get: { on }, set: { value in
                         change(.room(id: light.id, on: value))
                     }))
                     .labelsHidden()
@@ -239,11 +239,10 @@ struct HuePanelRoomCard: View {
             }
         }
         .panelHeroCard(tint: tint, active: isOn)
-        .onChange(of: light?.dimming?.brightness, initial: true) { old, value in
-            guard !editingBrightness, let value, value.isFinite else { return }
-            let level = min(max(value, 1), 100)
+        .onChange(of: light?.dimming?.displayBrightness, initial: true) { old, level in
+            guard !editingBrightness, let level else { return }
             // The first reading lands as is; later bridge updates glide.
-            if old == value { brightness = level } else { withAnimation(.snappy) { brightness = level } }
+            if old == level { brightness = level } else { withAnimation(.snappy) { brightness = level } }
         }
         .disabled(service.connecting && interactive)
     }
@@ -251,7 +250,7 @@ struct HuePanelRoomCard: View {
     private var stateLine: String {
         guard let light else { return scenes.isEmpty ? "No lights" : "\(scenes.count) scenes" }
         guard light.on?.on == true else { return "Off" }
-        let level = light.dimming.map { "\(Int($0.brightness.rounded()))%" }
+        let level = light.dimming?.displayBrightness.map { "\(Int($0.rounded()))%" }
         return ["On", level].compactMap { $0 }.joined(separator: " · ")
     }
 

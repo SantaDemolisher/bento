@@ -52,7 +52,14 @@ struct HueResource: Decodable, Identifiable {
     struct Metadata: Decodable { let name: String? }
     struct Reference: Decodable { let rid: String; let rtype: String }
     struct On: Decodable { let on: Bool }
-    struct Dimming: Decodable { let brightness: Double }
+    struct Dimming: Decodable {
+        let brightness: Double
+
+        var displayBrightness: Double? {
+            guard brightness.isFinite else { return nil }
+            return min(max(brightness, 1), 100)
+        }
+    }
     struct XY: Codable {
         let x: Double
         let y: Double
@@ -134,6 +141,12 @@ enum HueOperation {
     case brightness(id: String, percent: Double)
     case color(id: String, xy: HueResource.XY)
     case scene(id: String, dynamic: Bool, brightness: Double?)
+
+    static func roomColor(id: String, red: Double, green: Double, blue: Double) -> Self? {
+        if red == 0, green == 0, blue == 0 { return .room(id: id, on: false) }
+        guard let xy = HueResource.XY.sRGB(red: red, green: green, blue: blue) else { return nil }
+        return .color(id: id, xy: xy)
+    }
 
     func request(pairing: HuePairing) throws -> URLRequest {
         let resource: String

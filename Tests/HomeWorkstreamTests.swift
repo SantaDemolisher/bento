@@ -133,6 +133,19 @@ enum HomeWorkstreamTests {
         let red = HueResource.XY.sRGB(red: 1, green: 0, blue: 0)
         suite.expectClose(red?.x ?? 0, 0.7006, "Hue sRGB red converts to the expected CIE x", tol: 0.001)
         suite.expect(HueResource.XY.sRGB(red: 0, green: 0, blue: 0) == nil, "black has no hue")
+        let black = try? HueOperation.roomColor(id: roomID, red: 0, green: 0, blue: 0)?.request(pairing: pairing)
+        let pickedRed = try? HueOperation.roomColor(id: roomID, red: 1, green: 0, blue: 0)?.request(pairing: pairing)
+        let blackBody = body(of: black)
+        let redBody = body(of: pickedRed)
+        suite.expect((blackBody["on"] as? [String: Bool])?["on"] == false && blackBody["color"] == nil,
+                     "applying black from the Hue color picker switches the selected group off")
+        suite.expect((redBody["on"] as? [String: Bool])?["on"] == true && redBody["color"] != nil
+                     && HueOperation.roomColor(id: roomID, red: .infinity, green: 0, blue: 0) == nil,
+                     "other picked colors use Hue chromaticity and invalid colors are rejected")
+        suite.expect(HueResource.Dimming(brightness: 1e20).displayBrightness == 100
+                     && HueResource.Dimming(brightness: 42.5).displayBrightness == 42.5
+                     && HueResource.Dimming(brightness: .nan).displayBrightness == nil,
+                     "Hue control labels only convert bounded finite brightness to an integer")
         suite.expect((try? HueOperation.color(id: roomID, xy: .init(x: 0.9, y: 0.9)).request(pairing: pairing)) == nil,
                      "Hue color rejects malformed chromaticity")
 
