@@ -1564,12 +1564,12 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
     }
 
     private func finishClipboardPublication(_ published: Bool, deletesRecording: Bool) {
-        if deletesRecording { exported = true }
         guard published else {
             NSSound.beep()
             QuickToolHUD.show(icon: "record.circle", message: strings.exportFailed)
             return
         }
+        exported = true
         QuickToolHUD.show(icon: "doc.on.doc", message: strings.copiedHUD)
         if deletesRecording {
             confirmedClose = true
