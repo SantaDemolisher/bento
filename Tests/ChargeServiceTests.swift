@@ -65,7 +65,6 @@ enum ChargeServiceTests {
             }
             completion?()
         }
-        func runSchedule() {}
         func calibrationRequest(percent: Int, full: Bool) -> (PowerControlRequest, ChargeEngineState)? { nil }
         var replacingHelper = false, registrationRetries = 0
         static func helperProcessIsRunning() -> Bool { false }
@@ -86,13 +85,18 @@ enum ChargeServiceTests {
         var currentPowerModeScope: PowerModeScope? = .adapter
         var physicalPowerModeScope: PowerModeScope? = .adapter
         var manualModeSource: PowerModeScope?
-        var lastScheduledPowerMode: (PowerModeScope, Bool)?, scheduledPowerMode: (PowerModeScope, Bool)?
+        var lastScheduledPowerMode: (PowerModeScope, Bool)?
+        var scheduledPowerMode: (scope: PowerModeScope, enabled: Bool, log: ScheduleLogEntry)?
+        var lastScheduleCheck: Date?
+        var schedule: [ScheduledTask] = []
+        var scheduleLog: [ScheduleLogEntry] = []
+        func perform(_ action: ScheduledActionKind) -> Bool { false }
         func led(for state: ChargeEngineState) -> MagSafeLED? { nil }
         func setCalibration(_ value: CalibrationPhase?) { calibration = value }
         func updateConflict(_ conflict: ExternalSMCController?) {}
         func setEnabled(_ value: Bool) { enabled = value }
         func refresh() { refreshes += 1 }
-        func save(_ preferences: ChargingPreferences, to key: String) {}
+        func save<T: Encodable>(_ value: T, to key: String) {}
     }
 
     static func run(_ suite: TestSuite) {
@@ -167,11 +171,32 @@ enum ChargeServiceTests {
         suite.expect(service.helper.disconnects == disconnects && service.lastScheduledPowerMode == nil
                      && service.lowPowerModeFailed && service.failure == .telemetry,
                      "a pmset failure retries independently of the charging lease")
-        service.scheduledPowerMode = (.adapter, true)
+        let now = Date()
+        service.upsert(ScheduledTask(name: "Power mode", action: .enableLowPowerMode,
+                                     fireDate: now, repeatRule: .once))
+        service.runSchedule(now: now)
         service.physicalPowerModeScope = .battery
         service.currentPowerModeScope = .battery
         service.syncPowerMode()
         suite.assertEqual(service.modeHelper.modes.last, .adapter, "a delayed scheduled write keeps its intended profile")
+        suite.expect(service.scheduleLog.isEmpty && service.schedule.first?.enabled == false,
+                     "saving a once-only occurrence consumes it without reporting success before the reply")
+        service.modeHelper.reply?(PowerControlReply(failure: .writeFailed))
+        suite.assertEqual(service.scheduleLog.map(\.outcome), ["Failed"], "helper refusal fails the scheduled occurrence")
+        service.runSchedule(now: now.addingTimeInterval(5))
+        service.syncPowerMode()
+        suite.assertEqual(service.modeHelper.modes, [.adapter, .adapter], "a failed once-only occurrence is never retried")
+
+        service.preferences.catchUp = true
+        service.upsert(ScheduledTask(name: "Later power mode", action: .disableLowPowerMode,
+                                     fireDate: now.addingTimeInterval(10), repeatRule: .daily))
+        service.runSchedule(now: now.addingTimeInterval(920))
+        service.syncPowerMode()
+        service.modeHelper.reply?(PowerControlReply())
+        suite.assertEqual(service.scheduleLog.map(\.outcome), ["Failed", "Caught up"],
+                          "a successful catch-up records its own outcome and preserves the earlier failure")
+        suite.expect(service.schedule.last?.enabled == true && (service.schedule.last?.fireDate ?? now) > now,
+                     "a recurring occurrence advances to its next date")
     }
 
     private static func testRefresh(_ suite: TestSuite) {

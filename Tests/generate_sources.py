@@ -703,7 +703,10 @@ def main():
                         "    @objc private func willSleep()", "    @objc private func didWake()",
                         "    private func normalRequest(", "    private func clearOverrides()",
                         "    private func updateOverrideState()", "    private func syncPowerMode()",
-                        "    private func sendLowPowerMode(", "    func update(_ change:"])
+                        "    private func sendLowPowerMode(", "    func update(_ change:",
+                        "    func upsert(_ task:", "    private func runSchedule(",
+                        "    private func executeScheduledTask(", "    private func appendScheduleLog(",
+                        "    private func discardScheduledPowerMode("])
           + "}\nfinal class RefreshService: Service {\n"
           + declaration(power_service, "    func refresh()")
               .replace("func refresh()", "override func refresh()", 1)
