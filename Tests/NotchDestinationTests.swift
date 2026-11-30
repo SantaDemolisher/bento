@@ -335,6 +335,10 @@ enum NotchDestinationContract {
         toggled.openAppPanel(toggle: true)
         suite.expect(closesOnOpen == 1 && !toggled.expanded && BentoSurfacePresenter.closes == 1,
                      "only opening the app panel in the island closes an open dropdown")
+        let page = Service()
+        BentoSurfacePresenter.closes = 0
+        page.open(.system)
+        suite.expect(page.expanded && BentoSurfacePresenter.closes == 0, "opening an island page leaves a dropdown open")
 
         for route in ["a metric", "the app panel"] {
             let menuBar = Service()
@@ -568,7 +572,14 @@ enum NotchDestinationContract {
             service.open(.files)
             service.expanded = false
             let focusRequests = MenuPanelFocus.shared.normalRequests
+            let hovered = Service()
+            BentoSurfacePresenter.closes = 0
+            hovered.open(takeFocus: false)
+            let hoverCloses = BentoSurfacePresenter.closes
+            MenuPanelFocus.shared.normalRequests = focusRequests
             service.open()
+            suite.expect(hoverCloses == 0 && BentoSurfacePresenter.closes == (destination == .appPanel ? 1 : 0),
+                   "reopening on the app panel closes an open dropdown, but hovering over the island doesn't")
             suite.expect(service.showingAppPanel == (destination == .appPanel)
                    && service.showingSections == (destination == .explore),
                    "reopening shows the selected app panel or Explore destination")
