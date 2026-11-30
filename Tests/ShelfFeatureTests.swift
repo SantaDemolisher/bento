@@ -1058,9 +1058,9 @@ enum ShelfFeatureTests {
         suite.expect(thumbnailBody.contains("self.changesDisplayOnly = true")
                      && shelfServiceSource.contains("if !changesDisplayOnly { schedulePersist() }"),
                      "a late thumbnail doesn't save the Shelf")
-        for method in ["retireOwnedPayloads", "discardOwnedPayloads"] {
+        for method in ["retireOwnedPayloads(in removed: [Item])", "discardOwnedPayloads(at candidates: [URL])"] {
             suite.expect(shelfServiceSource.contains(
-                "private func \(method)(in removed: [Item]) {\n"
+                "private func \(method) {\n"
                 + "        guard storeSession?.canDeletePayloads == true else { return }"),
                 "Shelf \(method) protects payloads before restore and in damaged sessions")
         }
