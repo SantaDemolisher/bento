@@ -73,7 +73,7 @@ body:
       description: Add screenshots or recordings if applicable.
 
   - type: input
-    id: vorssaint_version
+    id: bento_version
     attributes:
       label: Bento Version
       description: The number shown in Settings, on the About page.
