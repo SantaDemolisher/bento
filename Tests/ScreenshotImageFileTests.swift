@@ -32,6 +32,16 @@ enum ScreenshotImageFileTests {
             context.fill(CGRect(x: 0, y: 0, width: 128, height: 96))
             let opaque = context.makeImage()!
             let export = ScreenshotRenderer.Export(image: opaque, scale: 2)
+            let crop = CGRect(x: 0, y: 90, width: 8, height: 6)
+            let opaqueCrop = opaque.cropping(to: crop)!
+            suite.expect(ScreenshotImageFile.encode(.init(image: opaqueCrop, scale: 1),
+                        preferredFormat: .jpeg)?.format == .jpeg,
+                         "an opaque crop with a padded row stride can export as JPEG")
+            context.clear(CGRect(x: 0, y: 0, width: 1, height: 1))
+            let transparentCrop = context.makeImage()!.cropping(to: crop)!
+            suite.expect(ScreenshotImageFile.encode(.init(image: transparentCrop, scale: 1),
+                        preferredFormat: .jpeg)?.format == .png,
+                         "a crop with a transparent pixel in its last row still exports as PNG")
             for preferred in [MediaImageFormat.jpeg, .png, .heic, .pdf] {
                 guard let file = ScreenshotImageFile.encode(export, preferredFormat: preferred),
                       let source = CGImageSourceCreateWithData(file.data as CFData, nil) else {
