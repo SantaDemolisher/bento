@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.5.1] - 2026-11-29
+
+### Summary
+Web pages and PDFs open in your browser instead of the file converter when Bento is their default app. You can also drop files on Bento's menu bar icon to open them in File Tools.
+
+### Added
+- Drop files on Bento's menu bar icon to open them in File Tools. A single archive opens in Archives.
+
+### Changed
+- If Bento is the default app for HTML or PDF files, choosing Bento in Open With opens them in your browser too. To convert one, drop it on Bento's menu bar icon or use Finder's Services menu.
+- The window switcher's app matching and the volume boost limiter use less CPU and give the same results. The change to Bento's total CPU use hasn't been measured and is likely small.
+
+### Fixed
+- Opening an HTML or PDF file no longer opens File Tools when Bento is the default app for that type. It opens in your fallback browser, or in the browser your Mac uses for web links if you haven't chosen one. If neither is available, it opens in Safari or another installed browser.
+
 ## [3.5.0] - 2026-11-29
 
 ### Summary
