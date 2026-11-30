@@ -874,6 +874,20 @@ enum CommandBarFeatureTests {
             returnOnScript(copyPath, typed: "co", saved: [copyPath], sameOpening: true)
             suite.expect(ScriptRunHost.copied == ["/tmp/notes"] && bar.hidden == 1 && runs(copyPath) == 1,
                    "a script that already answered copies the answer and closes the bar")
+            let silent = script("Toggle Dark Mode", printing: "")
+            returnOnScript(silent, typed: silent.name, saved: [silent])
+            suite.expect(runs(silent) == 1 && !bar.scriptRunner.isAwaiting && ScriptRunHost.copied.isEmpty,
+                         "a silent script named in the field settles without rerunning on refresh")
+            bar.query = ""
+            bar.scriptRunner.reset()
+            let slow = script("First", printing: "first", slow: true)
+            let abandoned = script("Second", printing: "second")
+            bar.scriptRunner.runNow(link: slow, argument: "")
+            bar.scriptRunner.schedule(link: abandoned, argument: "")
+            bar.scriptRunner.schedule(link: slow, argument: "")
+            settle()
+            suite.expect(runs(slow) == 1 && runs(abandoned) == 0,
+                         "returning to a query already running cancels the abandoned script")
             var needsInput = script("Copy Path", printing: "/tmp/notes")
             needsInput.runsWithoutArgument = false
             returnOnScript(needsInput, typed: "co", saved: [needsInput])
