@@ -2,6 +2,7 @@
 
 import Carbon.HIToolbox
 import Foundation
+import os
 
 enum HomeWorkstreamTests {
     static func run(_ suite: TestSuite) {
@@ -246,6 +247,20 @@ enum HomeWorkstreamTests {
 
     // Bento: automation — device-gated steps, old routines and the new step types.
     private static func automation(_ suite: TestSuite) {
+        let session = HomeWebhook.makeSession()
+        defer { session.invalidateAndCancel() }
+        let original = URL(string: "https://fixture.invalid/webhook")!
+        let response = HTTPURLResponse(url: original, statusCode: 307, httpVersion: nil, headerFields: nil)!
+        var redirect = URLRequest(url: URL(string: "https://elsewhere.invalid/webhook")!)
+        redirect.httpMethod = "POST"
+        redirect.httpBody = Data("fixture body".utf8)
+        // An unresumed task lets us exercise the production delegate without a server.
+        let task = session.dataTask(with: original)
+        let delegate = session.delegate as? URLSessionTaskDelegate
+        let refused = OSAllocatedUnfairLock(initialState: false)
+        delegate?.urlSession?(session, task: task, willPerformHTTPRedirection: response,
+                             newRequest: redirect) { request in refused.withLock { $0 = request == nil } }
+        suite.expect(refused.withLock { $0 }, "the webhook session refuses a redirect that would resend the POST body")
         let old = Data(#"""
         [{"id":"6A0E3C3B-2D1F-4B7E-9C55-0F4B1E3A7C11","title":"Lights Out","scheduling":"daily","scheduled":true,
           "date":786000000,"hour":23,"minute":15,

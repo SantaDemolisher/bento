@@ -591,10 +591,7 @@ final class HomeRoutineService: ObservableObject {
         case .webhook:
             let request = try HomeWebhook.request(url: step.argument, method: step.method, body: step.body,
                                                   contentType: step.contentType)
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = HomeWebhook.timeout
-            configuration.timeoutIntervalForResource = HomeWebhook.timeout
-            let session = URLSession(configuration: configuration)
+            let session = HomeWebhook.makeSession()
             defer { session.finishTasksAndInvalidate() }
             let response: URLResponse
             do {
