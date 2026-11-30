@@ -297,7 +297,11 @@ final class JunkCleaner: ObservableObject {
             guard orphanedLaunchPlistDetail(at: url, installed: installed) == item.detail else { return false }
         }
         if item.category == .screenshots {
-            guard isScreenshotFolderChild(url), isScreenCapture(url) else { return false }
+            // A URL from the scan can still hold prefetched resource values.
+            let current = URL(fileURLWithPath: url.path, isDirectory: false)
+            guard let search = screenshotSearch(),
+                  search.folders.contains(where: { CleanerSupport.isDirectChild(current, of: $0) }),
+                  forgottenScreenshotDate(current, days: search.days, now: Date()) != nil else { return false }
         }
         // Depth guard: anything this shallow is a root of some kind, never junk.
         return url.pathComponents.count >= 4
@@ -701,9 +705,9 @@ final class JunkCleaner: ObservableObject {
             .filter { seen.insert($0.path).inserted }
     }
 
-    private static func isScreenshotFolderChild(_ url: URL) -> Bool {
-        screenshotFolders().contains { CleanerSupport.isDirectChild(url, of: $0) }
-    }
+    private static let screenshotResourceKeys: Set<URLResourceKey> = [
+        .isRegularFileKey, .isSymbolicLinkKey, .creationDateKey, .contentModificationDateKey,
+    ]
 
     /// Screenshots nobody touched for `days`: only the top level of the
     /// screenshot folders, only files macOS itself marked as captures, and
@@ -712,27 +716,14 @@ final class JunkCleaner: ObservableObject {
     /// access to a folder nothing from it is offered.
     private static func scanScreenshots(in folders: [URL], days: Int) -> [Item] {
         let fm = FileManager.default
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey,
-                                         .creationDateKey, .contentModificationDateKey]
         let now = Date()
         var found: [Item] = []
         for folder in folders {
             guard let entries = try? fm.contentsOfDirectory(at: folder,
-                                                            includingPropertiesForKeys: Array(keys),
+                                                            includingPropertiesForKeys: Array(screenshotResourceKeys),
                                                             options: [.skipsHiddenFiles]) else { continue }
             for url in entries {
-                guard let values = try? url.resourceValues(forKeys: keys),
-                      values.isRegularFile == true, values.isSymbolicLink != true,
-                      let created = values.creationDate,
-                      isScreenCapture(url),
-                      CleanerSupport.screenshotKeepsDefaultName(url.lastPathComponent,
-                                                                created: created) else { continue }
-                let lastUsed = extendedAttribute(CleanerSupport.lastUsedDateAttribute, of: url)
-                    .flatMap(CleanerSupport.lastUsedDate(fromAttribute:))
-                guard CleanerSupport.isForgottenScreenshot(created: created,
-                                                           modified: values.contentModificationDate,
-                                                           lastUsed: lastUsed,
-                                                           now: now, days: days) else { continue }
+                guard let created = forgottenScreenshotDate(url, days: days, now: now) else { continue }
                 let size = fileSize(url)
                 guard size > 0 else { continue }
                 found.append(Item(url: url, category: .screenshots, size: size,
@@ -743,6 +734,22 @@ final class JunkCleaner: ObservableObject {
             }
         }
         return sorted(found)
+    }
+
+    private static func forgottenScreenshotDate(_ url: URL, days: Int, now: Date) -> Date? {
+        guard let values = try? url.resourceValues(forKeys: screenshotResourceKeys),
+              values.isRegularFile == true, values.isSymbolicLink != true,
+              let created = values.creationDate,
+              isScreenCapture(url),
+              CleanerSupport.screenshotKeepsDefaultName(url.lastPathComponent,
+                                                        created: created) else { return nil }
+        let lastUsed = extendedAttribute(CleanerSupport.lastUsedDateAttribute, of: url)
+            .flatMap(CleanerSupport.lastUsedDate(fromAttribute:))
+        guard CleanerSupport.isForgottenScreenshot(created: created,
+                                                   modified: values.contentModificationDate,
+                                                   lastUsed: lastUsed,
+                                                   now: now, days: days) else { return nil }
+        return created
     }
 
     private static func isScreenCapture(_ url: URL) -> Bool {
