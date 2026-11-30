@@ -863,8 +863,8 @@ enum RepositoryFeatureTests {
                                       displayName: "jq", desc: nil,
                                       installedVersion: "1.8.1", stableVersion: nil, homepage: nil)
         suite.expect(HomebrewCommandBuilder.upgrade(brewPath: brewPath, package: formula).arguments
-               == ["upgrade", "jq"],
-               "formula upgrade command uses separated arguments")
+               == ["upgrade", "--formula", "jq"],
+               "formula upgrades disambiguate the kind and pass the package as a separate argument")
         suite.expect(HomebrewCommandBuilder.upgradeAll(brewPath: brewPath).arguments
                == ["upgrade"],
                "Homebrew update all command upgrades all outdated packages")

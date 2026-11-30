@@ -26,9 +26,9 @@ enum FeaturePreset: String, CaseIterable, Identifiable {
         let selected = OnboardingStartingPoint.defaultFeatures
         let saved = domainName.flatMap { defaults.persistentDomain(forName: $0) } ?? [:]
         for feature in AppFeature.allCases {
-            let key = feature.availabilityKey
-            guard !configuredKeys.contains(key), saved[key] == nil else { continue }
-            defaults.set(selected.contains(feature), forKey: key)
+            guard !configuredKeys.contains(feature.availabilityKey),
+                  saved[feature.availabilityKey] == nil else { continue }
+            defaults.set(selected.contains(feature), forKey: feature.availabilityKey)
         }
     }
 

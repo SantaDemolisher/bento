@@ -2120,7 +2120,8 @@ enum UpdateFeatureTests {
         let linkedRoot = bundleFixture.deletingLastPathComponent()
             .appendingPathComponent("bento-bundled-apps-link-\(UUID().uuidString)")
         try? FileManager.default.createSymbolicLink(at: linkedRoot, withDestinationURL: bundleFixture)
-        let linkedPaths = InstalledApps.applicationBundleURLs(in: linkedRoot).map(\.path)
+        let linkedPaths = InstalledApps.applicationBundleURLs(in: linkedRoot)
+            .map { $0.resolvingSymlinksInPath().standardizedFileURL.path }
         suite.expect(Set(linkedPaths) == wholeApps,
                "App Updates shares the bundle walker and scans a symlinked Applications folder")
         let linkedRecord = HomebrewCaskRecord(
