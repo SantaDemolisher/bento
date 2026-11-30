@@ -89,7 +89,12 @@ enum QuickEventParser {
         // Time or time range.
         var startMinutes: Int?
         var endMinutes: Int?
-        if let match = take(#"\b(?:from\s+)?"# + timeRange + #"\b"#, from: &text) {
+        // "pages 30-45" can't be a time, so it stays in the title. "9am-55pm"
+        // is a mistyped time.
+        if let match = take(#"\b(?:from\s+)?"# + timeRange + #"\b"#, from: &text, where: { groups in
+            [2, 3, 5, 6].contains { !groups[$0].isEmpty }
+                || [1, 4].allSatisfy { minutes(hour: groups[$0], minute: "", meridiem: "") != nil }
+        }) {
             let endMeridiem = match[6]
             let startMeridiem = match[3].isEmpty ? endMeridiem : match[3]
             guard var s = minutes(hour: match[1], minute: match[2], meridiem: startMeridiem),
@@ -109,9 +114,9 @@ enum QuickEventParser {
         } else if let match = take(#"\b(?:at\s+)?"# + meridiemTime + #"\b"#, from: &text) {
             startMinutes = minutes(hour: match[1], minute: "", meridiem: match[2])
             guard startMinutes != nil else { return nil }
-        } else if let match = take(#"\bat\s+(\d{1,2})\b"#, from: &text) {
+        } else if let match = take(#"\bat\s+(\d{1,2})\b"#, from: &text, where: { (Int($0[1]) ?? 24) <= 23 }),
+                  let hour = Int(match[1]) {
             // "at 3" means the afternoon for small hours, like people say it.
-            guard let hour = Int(match[1]), hour <= 23 else { return nil }
             startMinutes = (hour >= 1 && hour <= 7 ? hour + 12 : hour) * 60
         }
         if tonight && startMinutes == nil { startMinutes = 20 * 60 }
@@ -173,23 +178,23 @@ enum QuickEventParser {
     /// Finds the first case-insensitive match, blanks it out of `text`, and
     /// returns its capture groups (index 0 is the whole match; missing
     /// groups are empty strings, everything lowercased).
-    private static func take(_ pattern: String, from text: inout String) -> [String]? {
+    private static func take(_ pattern: String, from text: inout String,
+                             where accepts: ([String]) -> Bool = { _ in true }) -> [String]? {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
         let range = NSRange(text.startIndex..., in: text)
         let protected = emailRanges(in: text)
-        let match = protected.isEmpty ? regex.firstMatch(in: text, range: range)
-            : regex.matches(in: text, range: range).first { candidate in
-                guard let span = Range(candidate.range, in: text) else { return false }
-                return !protected.contains { $0.overlaps(span) }
+        for match in regex.matches(in: text, range: range) {
+            guard let whole = Range(match.range, in: text),
+                  !protected.contains(where: { $0.overlaps(whole) }) else { continue }
+            let groups = (0..<match.numberOfRanges).map { index -> String in
+                guard let r = Range(match.range(at: index), in: text) else { return "" }
+                return text[r].lowercased()
             }
-        guard let match,
-              let whole = Range(match.range, in: text) else { return nil }
-        let groups = (0..<match.numberOfRanges).map { index -> String in
-            guard let r = Range(match.range(at: index), in: text) else { return "" }
-            return text[r].lowercased()
+            guard accepts(groups) else { continue }
+            text.replaceSubrange(whole, with: " ")
+            return groups
         }
-        text.replaceSubrange(whole, with: " ")
-        return groups
+        return nil
     }
 
     private static func minutes(hour: String, minute: String, meridiem: String) -> Int? {

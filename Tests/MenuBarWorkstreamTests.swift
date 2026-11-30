@@ -527,6 +527,13 @@ enum MenuBarWorkstreamTests {
         let middayRange = parse("Lunch tomorrow 11-1pm")
         suite.expect(middayRange.map { parts($0.start) } == [11, 27, 11, 0]
                      && middayRange.map { parts($0.end) } == [11, 27, 13, 0], "implicit AM before an explicit PM end")
+        for (text, title) in [("Read pages 30-45 tomorrow", "Read pages 30-45"), ("Review invoices 30-60 tomorrow", "Review invoices 30-60"),
+                              ("Meet at 45 Main St", "Meet at 45 Main St")] {
+            suite.expect(parse(text)?.title == title, "numbers that can't be times stay in the title: " + text)
+        }
+        suite.expect(parse("Study 25-30 problems at 3pm")?.title == "Study 25-30 problems"
+                     && parse("Study 25-30 problems at 3pm").map { parts($0.start)[2] } == 15,
+                     "a real time after numbers that can't be one still counts")
         for invalid in ["Meeting 2026-02-30", "Meeting 2/30", "Meeting tomorrow 10:78", "Meeting 25pm", "Meeting 9am-55pm"] {
             suite.expect(parse(invalid) == nil, "an invalid date or time cannot turn into a different appointment: " + invalid)
         }
