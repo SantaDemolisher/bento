@@ -128,11 +128,28 @@ final class HomeRoutineService: ObservableObject {
         timer?.invalidate()
         timer = nil
         nextRun = nil
-        guard AppFeature.homeRoutines.isAvailable, !shuttingDown,
-              let fire = routines.compactMap({ $0.nextRun(after: now) }).min() else {
+        guard AppFeature.homeRoutines.isAvailable, !shuttingDown else {
             removeClockObservers()
             return
         }
+        // Without an active timer, only one-shots have a specific missed
+        // deadline. Repeating schedules start at their next occurrence.
+        let overdue = routines.filter {
+            $0.scheduling == .once && $0.scheduled && !$0.steps.isEmpty
+                && $0.date <= now && pendingScheduled[$0.id] == nil
+        }
+        if !overdue.isEmpty {
+            deliverSchedules(overdue.map { ($0, $0.date) }, now: now)
+            return
+        }
+        guard let fire = routines.compactMap({ $0.nextRun(after: now) }).min() else {
+            removeClockObservers()
+            return
+        }
+        scheduleTimer(at: fire)
+    }
+
+    private func scheduleTimer(at fire: Date) {
         nextRun = fire
         let timer = Timer(fire: fire, interval: 0, repeats: false) { [weak self] _ in
             Task { @MainActor in self?.fireScheduled(at: fire) }
@@ -159,9 +176,15 @@ final class HomeRoutineService: ObservableObject {
         guard nextRun == fire else { return }
         nextRun = nil
         let now = Date()
+        let due = routines.compactMap { routine in
+            routine.dueRun(from: fire, through: now).map { (routine, $0) }
+        }
+        deliverSchedules(due, now: now)
+    }
+
+    private func deliverSchedules(_ due: [(HomeRoutine, Date)], now: Date) {
         var expired = Set<UUID>()
-        for routine in routines {
-            guard let deadline = routine.dueRun(from: fire, through: now) else { continue }
+        for (routine, deadline) in due {
             if HomeRoutine.isTimely(deadline, now: now) {
                 pendingScheduled[routine.id] = .init(deadline: deadline, receivedAtUptime: ProcessInfo.processInfo.systemUptime)
             } else if routine.scheduling == .once {
