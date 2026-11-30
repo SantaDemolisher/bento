@@ -107,6 +107,13 @@ enum FileToolsTests {
         suite.expect(BrowserRules.decode(BrowserRules.encode(rules)) == rules, "routing rule order round-trips")
         suite.expect(BrowserRules.webURL("file:///tmp/example") == nil && BrowserRules.webURL("https://") == nil,
                      "routing accepts only web links with a host")
+        suite.expect(["page.html", "PAGE.HTM", "report.pdf"].allSatisfy {
+            BrowserRules.isDocument(URL(fileURLWithPath: "/tmp/" + $0))
+        }, "web pages and PDFs open in the browser")
+        suite.expect(!["photo.png", "archive.zip", "letter.docx", "html"].contains {
+            BrowserRules.isDocument(URL(fileURLWithPath: "/tmp/" + $0))
+        } && !BrowserRules.isDocument(URL(string: "https://example.org/page.html")!),
+                     "other files and web links aren't browser documents")
         suite.expect(BrowserRules.fallbackToKeep(existing: "", previousDefault: "zen", bento: "bento") == "zen",
                      "becoming the default keeps the previous browser as the fallback")
         suite.expect(BrowserRules.fallbackToKeep(existing: "arc", previousDefault: "zen", bento: "bento") == nil,

@@ -76,9 +76,12 @@ final class BrowserRoutingService: ObservableObject {
     }
 
     private static func isDefault(for scheme: String) -> Bool {
-        guard let probe = URL(string: "\(scheme)://example.com"),
-              let url = NSWorkspace.shared.urlForApplication(toOpen: probe) else { return false }
-        return Bundle(url: url)?.bundleIdentifier == Bundle.main.bundleIdentifier
+        URL(string: "\(scheme)://example.com").map(isDefault(for:)) ?? false
+    }
+
+    static func isDefault(for url: URL) -> Bool {
+        guard let app = NSWorkspace.shared.urlForApplication(toOpen: url) else { return false }
+        return Bundle(url: app)?.bundleIdentifier == Bundle.main.bundleIdentifier
     }
 
     @MainActor static func requestDefault() async throws {
@@ -112,6 +115,13 @@ final class BrowserRoutingService: ObservableObject {
             let browser = destination(for: url, source: source, browsers: browsers, enabled: enabled)
             open([url], using: browser)
         }
+    }
+
+    /// Site rules don't apply to local files, so these use the fallback browser.
+    /// Without one, the file's own default app is Bento, so look up the app for web links.
+    func openDocuments(_ files: [URL]) {
+        guard let link = URL(string: "https://example.com") else { return }
+        open(files, using: destination(for: link, source: nil, browsers: Self.installedBrowsers(), enabled: false))
     }
 
     func pickClipboardLink() {

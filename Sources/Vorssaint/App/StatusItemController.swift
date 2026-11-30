@@ -13,6 +13,7 @@ final class StatusItemController {
     var onRightClick: ((NSStatusBarButton?) -> Void)?
     var onMetricClick: ((MenuBarMetric, NSStatusBarButton) -> Void)?
     var onClipboardPreviewClick: (() -> Void)?
+    var onFileDrop: (([URL]) -> Void)?
 
     private(set) var statusItem: NSStatusItem!
     /// The optional "show latest copy" item: same shape as a metric item —
@@ -135,6 +136,10 @@ final class StatusItemController {
             button.target = self
             button.action = #selector(clicked)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            let dropTarget = StatusItemDropTarget(frame: button.bounds)
+            dropTarget.autoresizingMask = [.width, .height]
+            dropTarget.onDrop = { [weak self] in self?.onFileDrop?($0) }
+            button.addSubview(dropTarget)
         }
         refresh()
         syncMonitorMode()
