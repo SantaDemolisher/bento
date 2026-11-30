@@ -795,18 +795,15 @@ enum FinderBridge {
             : Permissions.automationStatus(for: .finder) == .granted
         guard allowed else { return [] }
         let script = """
+        set paths to {}
         tell application "Finder"
-            set out to ""
             repeat with f in (get selection)
-                set out to out & (POSIX path of (f as alias)) & linefeed
+                set end of paths to (POSIX path of (f as alias))
             end repeat
-            return out
         end tell
+        return paths
         """
-        let result = AppleScriptRunner.run(script)
-        guard result.ok else { return [] }
-        return result.output.split(whereSeparator: \.isNewline)
-            .map { URL(fileURLWithPath: String($0)) }
+        return (AppleScriptRunner.runList(script) ?? []).map { URL(fileURLWithPath: $0) }
     }
 
     static func move(_ urls: [URL], into dir: URL) -> (ok: Bool, canceled: Bool) {
@@ -837,8 +834,6 @@ enum FinderBridge {
         end tell
         """
         let result = AppleScriptRunner.run(script)
-        guard result.ok else { return nil }
-        let path = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
-        return path.isEmpty ? nil : path
+        return result.ok && !result.output.isEmpty ? result.output : nil
     }
 }

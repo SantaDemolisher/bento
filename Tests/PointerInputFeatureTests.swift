@@ -1753,6 +1753,13 @@ enum PointerInputFeatureTests {
 
         // MARK: Cut and paste move progress (issue #168)
 
+        let finderPaths = ["/fixture/first\nsecond.txt", "/fixture/ trailing space ", "/fixture/split\rname/"]
+        let finderList = finderPaths.map(AppleScriptRunner.literal).joined(separator: ", ")
+        suite.expect(AppleScriptRunner.runList("return {\(finderList)}") == finderPaths
+                     && AppleScriptRunner.runList("return {}") == []
+                     && AppleScriptRunner.runList("return 1") == nil,
+                     "Finder selection paths retain whitespace and line breaks within each item")
+
         suite.expect(!CutPasteProgressSupport.isCrossVolume(source: NSNumber(value: 1),
                                                       destination: NSNumber(value: 1)),
                "a move inside one volume never shows progress")

@@ -273,16 +273,32 @@ enum AppleScriptRunner {
     /// a declined Automation consent (-1743/-1744) apart from a real failure.
     @discardableResult
     static func runDetailed(_ source: String) -> (ok: Bool, errorNumber: Int?, message: String, output: String) {
-        guard let script = NSAppleScript(source: source) else { return (false, nil, "", "") }
-        var error: NSDictionary?
-        let result = script.executeAndReturnError(&error)
+        let (result, error) = execute(source)
         if let error {
             return (false,
                     error[NSAppleScript.errorNumber] as? Int,
                     (error[NSAppleScript.errorMessage] as? String) ?? "",
                     "")
         }
+        guard let result else { return (false, nil, "", "") }
         return (true, nil, "", result.stringValue ?? "")
+    }
+
+    /// Preserve individual strings, including any line breaks they contain.
+    static func runList(_ source: String) -> [String]? {
+        let (descriptor, error) = execute(source)
+        guard error == nil, let descriptor, descriptor.descriptorType == typeAEList else { return nil }
+        let items = (0..<descriptor.numberOfItems).compactMap {
+            descriptor.atIndex($0 + 1)?.stringValue
+        }
+        return items.count == descriptor.numberOfItems ? items : nil
+    }
+
+    private static func execute(_ source: String) -> (NSAppleEventDescriptor?, NSDictionary?) {
+        guard let script = NSAppleScript(source: source) else { return (nil, nil) }
+        var error: NSDictionary?
+        let result = script.executeAndReturnError(&error)
+        return (result, error)
     }
 
     /// Escapes a value for embedding inside an AppleScript double-quoted string.
