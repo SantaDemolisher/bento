@@ -1328,6 +1328,9 @@ enum ScreenshotFeatureTests {
                "only the preview of the latest capture names it, so one reopened from history leaves the shelf alone")
         let previewDiscard = screenshotServiceCode.components(separatedBy: "case .discard:")
             .dropFirst().first?.components(separatedBy: "return [.discard]").first ?? ""
+        suite.expect(previewDiscard.contains("RecentCaptureService.shared.remove(id: captureID)")
+                     && previewDiscard.contains("ScreenshotLastCaptureStore.clear(matching: captureID)"),
+                     "Discard removes the same capture from history and from Edit latest screenshot")
         let routeBody = serviceBody("    private func route(_ capture:")
         suite.expect(previewDiscard.contains("unshelve(latestCapture)")
                 && routeBody.components(separatedBy: "autoShelve(").count == 2

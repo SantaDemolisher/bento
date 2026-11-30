@@ -218,8 +218,7 @@ final class RecentCaptureService: ObservableObject {
         }
     }
 
-    func recordScreenshot(_ capture: ScreenshotSelectionController.Capture) {
-        let id = UUID()
+    func recordScreenshot(_ capture: ScreenshotSelectionController.Capture, id: UUID) {
         let screenshotName = "\(id.uuidString).png"
         let thumbnailName = "\(id.uuidString)-thumbnail.png"
         let entry = RecentCaptureEntry(
@@ -336,12 +335,16 @@ final class RecentCaptureService: ObservableObject {
     }
 
     func remove(_ entry: RecentCaptureEntry) {
+        remove(id: entry.id)
+    }
+
+    func remove(id: UUID) {
+        // This runs on the same queue as screenshot encoding and insertion.
+        // Discard can arrive before the new entry is visible on the main thread.
         queue.async { [weak self] in
             guard let self else { return }
             guard self.store.loadIfNeeded() else { return }
-            guard self.store.entries.contains(where: { $0.id == entry.id }) else { return }
-            self.store.entries.removeAll { $0.id == entry.id }
-            self.store.persist()
+            guard self.store.remove(id: id) else { return }
             self.publish()
         }
     }
@@ -399,7 +402,7 @@ final class RecentCaptureService: ObservableObject {
             DispatchQueue.main.async {
                 appDelegate()?.closePopover()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                    ScreenshotService.shared.restorePreview(capture)
+                    ScreenshotService.shared.restorePreview(capture, captureID: entry.id)
                 }
             }
         }

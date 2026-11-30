@@ -355,7 +355,7 @@ final class ScreenshotService: ObservableObject {
         // The island's companion blinks hard, as a flash, if it is there to see.
         NotchService.shared.reactMascot(.flash, patience: 1)
         preview?.close()
-        RecentCaptureService.shared.recordScreenshot(capture)
+        RecentCaptureService.shared.recordScreenshot(capture, id: latestCaptureToken)
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: DefaultsKey.screenshotCopyToClipboard) {
             autoCopy(capture)
@@ -380,6 +380,7 @@ final class ScreenshotService: ObservableObject {
                        initialSaved: result.saved,
                        completedActions: result.performed,
                        dismissInterval: dismissInterval,
+                       captureID: latestCaptureToken,
                        latestCapture: latestCaptureToken)
     }
 
@@ -412,19 +413,20 @@ final class ScreenshotService: ObservableObject {
     private func beginLatestCapture(_ capture: ScreenshotSelectionController.Capture) {
         latestCaptureToken = UUID()
         if ScreenshotSupport.retainsLatestCapture() {
-            ScreenshotLastCaptureStore.save(capture)
+            ScreenshotLastCaptureStore.save(capture, id: latestCaptureToken)
         }
     }
 
     /// A history item returns to the same floating preview without repeating
     /// automatic copy or save actions that already ran when it was captured.
-    func restorePreview(_ capture: ScreenshotSelectionController.Capture) {
+    func restorePreview(_ capture: ScreenshotSelectionController.Capture, captureID: UUID) {
         preview?.close()
         presentPreview(capture,
                        defaultAction: .none,
                        initialSaved: nil,
                        completedActions: [],
                        dismissInterval: ScreenshotSupport.recoveryPreviewDismissInterval,
+                       captureID: captureID,
                        latestCapture: nil)
     }
 
@@ -433,6 +435,7 @@ final class ScreenshotService: ObservableObject {
                                 initialSaved: SaveOutcome?,
                                 completedActions: Set<ScreenshotQuickPreviewController.Action>,
                                 dismissInterval: TimeInterval?,
+                                captureID: UUID,
                                 latestCapture: UUID?) {
         var saved = initialSaved
         let controller = ScreenshotQuickPreviewController(
@@ -474,6 +477,8 @@ final class ScreenshotService: ObservableObject {
                         }
                     }
                     self.unshelve(latestCapture)
+                    RecentCaptureService.shared.remove(id: captureID)
+                    ScreenshotLastCaptureStore.clear(matching: captureID)
                     return [.discard]
                 }
             },
@@ -964,7 +969,7 @@ enum ScreenshotLastCaptureStore {
         label: "com.sachinmitra.bento.latest-screenshot",
         qos: .utility)
     private static let stateLock = NSLock()
-    private static var generation = 0
+    private static var latestID: UUID?
     private static var pendingCapture: ScreenshotSelectionController.Capture?
 
     private static var fileURL: URL? {
@@ -977,34 +982,28 @@ enum ScreenshotLastCaptureStore {
             .appendingPathComponent("LatestScreenshot.png")
     }
 
-    static func save(_ capture: ScreenshotSelectionController.Capture) {
+    static func save(_ capture: ScreenshotSelectionController.Capture, id: UUID) {
         guard let fileURL else { return }
         stateLock.lock()
-        generation += 1
-        let operation = generation
+        latestID = id
         pendingCapture = capture
         stateLock.unlock()
 
         writeQueue.async {
-            guard let data = ScreenshotRenderer.pngData(
-                from: capture.image, scale: capture.scale)
-            else {
-                finish(operation, fileURL: fileURL, removeFile: true)
-                return
-            }
-            guard isCurrent(operation) else { return }
+            let data = ScreenshotRenderer.pngData(from: capture.image, scale: capture.scale,
+                                                  description: id.uuidString)
+            stateLock.lock()
+            defer { stateLock.unlock() }
+            guard latestID == id else { return }
+            pendingCapture = nil
             do {
+                guard let data else { throw CocoaError(.fileWriteUnknown) }
                 try FileManager.default.createDirectory(
                     at: fileURL.deletingLastPathComponent(),
                     withIntermediateDirectories: true)
                 try data.write(to: fileURL, options: .atomic)
-                guard isCurrent(operation) else {
-                    try? FileManager.default.removeItem(at: fileURL)
-                    return
-                }
-                finish(operation, fileURL: fileURL, removeFile: false)
             } catch {
-                finish(operation, fileURL: fileURL, removeFile: true)
+                try? FileManager.default.removeItem(at: fileURL)
             }
         }
     }
@@ -1027,30 +1026,23 @@ enum ScreenshotLastCaptureStore {
         return ScreenshotSelectionController.Capture(image: image, scale: scale, anchorRect: .zero)
     }
 
-    static func clear() {
+    static func clear(matching id: UUID? = nil) {
         stateLock.lock()
-        generation += 1
-        pendingCapture = nil
-        stateLock.unlock()
+        defer { stateLock.unlock() }
         guard let fileURL else { return }
+        if let id, id != (latestID ?? storedID(at: fileURL)) { return }
+        latestID = nil
+        pendingCapture = nil
         try? FileManager.default.removeItem(at: fileURL)
     }
 
-    private static func isCurrent(_ operation: Int) -> Bool {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return generation == operation
-    }
-
-    private static func finish(_ operation: Int, fileURL: URL, removeFile: Bool) {
-        guard isCurrent(operation) else { return }
-        if removeFile {
-            try? FileManager.default.removeItem(at: fileURL)
-        }
-        stateLock.lock()
-        if generation == operation {
-            pendingCapture = nil
-        }
-        stateLock.unlock()
+    private static func storedID(at url: URL) -> UUID? {
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, options),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as NSDictionary?,
+              let png = properties[kCGImagePropertyPNGDictionary] as? NSDictionary,
+              let description = png[kCGImagePropertyPNGDescription] as? String
+        else { return nil }
+        return UUID(uuidString: description)
     }
 }

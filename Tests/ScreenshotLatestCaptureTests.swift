@@ -40,7 +40,7 @@ enum ScreenshotLatestCaptureTests {
 
     enum ScreenshotLastCaptureStore {
         static var stored: Int?
-        static func save(_ capture: Int) { stored = capture }
+        static func save(_ capture: Int, id: UUID) { stored = capture }
         static func clear() { stored = nil }
     }
 
