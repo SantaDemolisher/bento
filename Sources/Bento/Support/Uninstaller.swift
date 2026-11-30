@@ -10,7 +10,8 @@ import ServiceManagement
 /// Items — restores normal sleep if a closed-lid session left it disabled, and
 /// puts back the Space rearranging setting.
 ///
-/// Used by `Tools/uninstall.sh`. Must run from the installed bundle, since
+/// For removing Bento from Terminal. Settings › Advanced does the whole
+/// uninstall instead. Must run from the installed bundle, since
 /// `SMAppService.mainApp` is scoped to the running app's bundle identifier.
 enum Uninstaller {
     static func runAndExit() -> Never {
@@ -24,8 +25,7 @@ enum Uninstaller {
         // This runs before `NSApplication.shared` exists, so the password
         // dialog the in-app uninstall falls back to is not available here: it
         // brings the app forward through `NSApp`, which is still nil. Reporting
-        // is all this path can do, and `Tools/uninstall.sh` reads the setting
-        // back itself rather than trusting the line below.
+        // is all this path can do.
         if UserDefaults.standard.bool(forKey: DefaultsKey.sleepDisabledFlag) {
             // A probe that did not answer proves nothing. Only a reading
             // that came back, and came back off, clears the restore.

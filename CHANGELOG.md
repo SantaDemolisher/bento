@@ -28,6 +28,7 @@ Web pages and PDFs open in your browser instead of the file converter when Bento
 - The privacy page now lists everything Bento connects to, including weather, currency rates, the launcher's AI, Wi-Fi diagnostics and Home routines.
 
 ### Removed
+- The `Tools/uninstall.sh` script. It still removed Vorssaint's app, settings and data instead of Bento's. Use **Uninstall Bento completely** in Settings under Advanced.
 - Temporary screenshot and recording links, including their settings and the shortcut that uploaded the latest screenshot. They used Vorssaint's server, not one run by Bento, although the app and the privacy page called it a Bento service. Saving, copying, pinning, dragging, the macOS Share menu and Edit latest screenshot still work. Bento can no longer delete links you already made. They were set to expire after 24 hours at most, or 6 hours for recordings.
 - Vorssaint's unused release tour, showcase video, donation invitation and logo images, and its website, Discord, Buy Me a Coffee and X links. Bento never showed these. Bento's own updates work as before.
 
@@ -39,7 +40,6 @@ Web pages and PDFs open in your browser instead of the file converter when Bento
 - The uninstaller recognizes Bento itself. It could say that Bento shares files with macOS or other apps instead.
 - The Dynamic Island and the radial menu can load the part of Bento that reads what's playing in other apps. 3.5.0 included it under the wrong name, so it never loaded.
 - Opening the main panel closes an open File Tools, Recall or AI Usage dropdown. If the dropdown was under Bento's own icon, both could stay open. Windows aren't affected.
-- The `Tools/uninstall.sh` script removes Bento. It was still removing Vorssaint's app, settings, permissions and data. It now leaves Vorssaint alone, and deletes nothing if the app in Applications isn't Bento, Bento is still running or its fan helper can't be removed.
 - Bento no longer moves or deletes Vorssaint's backup of your wallpaper settings.
 
 ## [3.5.0] - 2026-11-29
