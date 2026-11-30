@@ -61,6 +61,19 @@ enum AppManagementFeatureTests {
                      && (try? Data(contentsOf: extraOriginal)) == previous,
                      "clearing the collision lets ordered undo restore all paths")
 
+        let partial = UndoTransaction(id: UUID(), actions: [
+            .init(kind: .move, currentPath: extra.path, restorePath: extraOriginal.path),
+            .init(kind: .move, currentPath: stored.path, restorePath: extra.path)
+        ], recordsBefore: [], recordsAfter: [
+            Record(digest: try sha256(of: extraOriginal), destinationPath: extra.path,
+                   originalName: extraOriginal.lastPathComponent, size: 1, organizedAt: now)
+        ], createdAt: now)
+        try changed.write(to: extraOriginal)
+        suite.expect(!performUndo(partial), "a substitute at an already-restored path cannot authorize the remaining moves")
+        try previous.write(to: extraOriginal)
+        suite.expect(performUndo(partial) && fm.fileExists(atPath: extra.path), "verified legacy partial undo resumes the remaining moves")
+        try fm.moveItem(at: extra, to: stored)
+
         let link = root.appendingPathComponent("old-record.pdf")
         try fm.createSymbolicLink(at: link, withDestinationURL: stored)
         let digest = try sha256(of: stored)

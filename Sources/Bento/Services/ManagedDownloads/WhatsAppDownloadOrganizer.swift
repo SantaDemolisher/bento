@@ -672,30 +672,41 @@ final class WhatsAppDownloadOrganizer: ObservableObject {
         return result.values.sorted { $0.organizedAt < $1.organizedAt }
     }
 
-    private static func undoPathsAreReady(_ actions: [UndoTransaction.Action], fm: FileManager) -> Bool {
+    private static func pendingUndoActions(_ transaction: UndoTransaction, fm: FileManager) -> [UndoTransaction.Action]? {
         var occupied: [String: Bool] = [:]
+        var pending: [UndoTransaction.Action] = []
         func exists(_ path: String) -> Bool {
-            if let state = occupied[path] { return state }
-            // A dangling symbolic link still occupies its directory entry.
-            return (try? fm.attributesOfItem(atPath: path)) != nil
+            occupied[path] ?? ((try? fm.attributesOfItem(atPath: path)) != nil)
         }
-        for action in actions {
-            guard exists(action.currentPath) else { return false }
+        for action in transaction.actions {
+            if !exists(action.currentPath) {
+                // An older Undo may already have moved this file before a later
+                // collision. Only a recorded payload at its restore path proves it.
+                guard occupied[action.currentPath] == nil else { return nil }
+                if action.kind == .trash { continue }
+                guard let path = action.restorePath, occupied[path] == nil,
+                      let attributes = try? fm.attributesOfItem(atPath: path),
+                      attributes[.type] as? FileAttributeType == .typeRegular,
+                      let digest = try? sha256(of: URL(fileURLWithPath: path)),
+                      transaction.recordsAfter.contains(where: { $0.destinationPath == action.currentPath && $0.digest == digest })
+                        || transaction.recordsBefore.contains(where: { $0.destinationPath == path && $0.digest == digest })
+                else { return nil }
+                continue
+            }
             if action.kind == .move {
-                guard let restorePath = action.restorePath, !exists(restorePath) else { return false }
+                guard let restorePath = action.restorePath, !exists(restorePath) else { return nil }
                 occupied[restorePath] = true
             }
             occupied[action.currentPath] = false
+            pending.append(action)
         }
-        return true
+        return pending
     }
 
     private static func performUndo(_ transaction: UndoTransaction) -> Bool {
         let fm = FileManager.default
-        // A replacement can have several dependent moves. Check the whole
-        // sequence before changing any path so a collision can be cleared and retried.
-        guard undoPathsAreReady(transaction.actions, fm: fm) else { return false }
-        for action in transaction.actions {
+        guard let actions = pendingUndoActions(transaction, fm: fm) else { return false }
+        for action in actions {
             let current = URL(fileURLWithPath: action.currentPath)
             do {
                 switch action.kind {
