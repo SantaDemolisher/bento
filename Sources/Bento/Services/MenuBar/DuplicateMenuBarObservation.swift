@@ -38,8 +38,9 @@ enum DuplicateMenuBarObservation {
 
     @MainActor static func read(_ icons: [Icon]) async -> [Icon: Visibility] {
         guard !icons.isEmpty, MenuBarInventory.accessibilityTrusted else { return [:] }
+        let unknown = Dictionary(uniqueKeysWithValues: icons.map { ($0, Visibility.unknown) })
         let screens = NSScreen.screens
-        guard let primary = screens.first else { return [:] }
+        guard let primary = screens.first else { return unknown }
         let thickness = NSStatusBar.system.thickness
         let bars = screens.map {
             CGRect(x: $0.frame.minX, y: primary.frame.maxY - $0.frame.maxY,
@@ -51,13 +52,16 @@ enum DuplicateMenuBarObservation {
             return CGRect(x: left.maxX, y: bar.minY, width: right.minX - left.maxX,
                           height: screen.safeAreaInsets.top)
         }
+        guard notches.count == screens.filter({ $0.safeAreaInsets.top > 0 }).count else { return unknown }
+
         let task = Task.detached(priority: .userInitiated) {
-            guard let pid = MenuBarInventory.controlCenterPID(), MenuBarInventory.accessibilityTrusted else { return [:] as [Icon: Visibility] }
+            guard MenuBarInventory.accessibilityTrusted else { return [:] as [Icon: Visibility] }
+            guard let pid = MenuBarInventory.controlCenterPID() else { return unknown }
             let app = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(app, 0.15)
             guard let extras = attribute(app, "AXExtrasMenuBar"), CFGetTypeID(extras) == AXUIElementGetTypeID(),
                   let children = attribute(extras as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement],
-                  !children.isEmpty else { return [:] }
+                  !children.isEmpty else { return unknown }
             var items: [(String?, CGRect?)] = []
             for child in children {
                 guard !Task.isCancelled else { return [:] }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bento contributors
 
+import CoreGraphics
 import Foundation
 
 struct DuplicateMenuBarReview {
@@ -16,9 +17,11 @@ struct DuplicateMenuBarReview {
         case showing = "Showing", disappeared = "No longer showing"
     }
 
-    var eligible: [Icon] = []
-    var observation: [Icon: Visibility] = [:]
+    var eligible: [Icon]
+    private(set) var observation: [Icon: Visibility] = [:]
     private var seen: Set<Icon> = []
+
+    init(eligible: [Icon] = []) { self.eligible = eligible }
 
     static func offers(_ icon: Icon, installed: (Icon) -> Bool, visible: (Icon) -> Bool,
                        usable: (Icon) -> Bool) -> Bool {

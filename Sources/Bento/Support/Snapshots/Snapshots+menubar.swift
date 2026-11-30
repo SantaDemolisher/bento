@@ -8,7 +8,15 @@ import SwiftUI
 /// ws/menubar views for `--render-snapshots`. Only ws/menubar edits this file.
 extension SnapshotCatalog {
     @MainActor static var menubar: [Entry] {
-        [
+        let eligible = DuplicateMenuBarReview.Icon.allCases
+        var confirmed = DuplicateMenuBarReview(eligible: eligible)
+        confirmed.update(Dictionary(uniqueKeysWithValues: eligible.map { ($0, .showing) }))
+        var disappeared = confirmed
+        disappeared.update([.wifi: .absent, .bluetooth: .unknown, .sound: .showing, .battery: .showing])
+        var none = DuplicateMenuBarReview(eligible: eligible)
+        none.update(Dictionary(uniqueKeysWithValues: eligible.map { ($0, .absent) }))
+        let unchecked = DuplicateMenuBarReview(eligible: eligible)
+        return [
             Entry("menubar-today-dropdown", width: 344, height: 860) {
                 AnyView(MenubarSnapshotFixtures.today(context: .dropdown, access: .granted).padding(12))
             },
@@ -27,7 +35,24 @@ extension SnapshotCatalog {
             Entry("menubar-panel", width: 340, height: 820) {
                 AnyView(MenuPanelView())
             },
-        ]
+            Entry("menubar-review-done", width: 540, height: 600) {
+                AnyView(OnboardingView(previewStep: .done, reviewFixture: unchecked))
+            },
+        ] + [
+            ("confirmed", confirmed, nil),
+            ("access-off", unchecked, nil),
+            ("disappeared", disappeared, nil),
+            ("open-failed", unchecked, "Open System Settings › Control Center."),
+            ("none", none, nil),
+        ].map { name, review, fallback in
+            Entry("menubar-review-\(name)", width: 540, height: 365) {
+                AnyView(Form {
+                    Section("Menu bar") {
+                        SetupChecklistSettings.menuBarTips(fixture: review, fallback: fallback)
+                    }
+                }.formStyle(.grouped))
+            }
+        }
     }
 }
 

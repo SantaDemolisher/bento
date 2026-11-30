@@ -7,7 +7,7 @@ import SwiftUI
 /// The person chooses what they want first; only then does the app explain and
 /// request the permissions that choice actually needs.
 enum OnboardingMode {
-    case full
+    case full, firstRun
 
     func title(_ strings: Strings) -> String {
         strings.obStepWelcomeTitle
@@ -37,6 +37,7 @@ struct OnboardingView: View {
     private var previewStep: OnboardingStep?
     private var previewShowsExactList = false
     private var previewLauncherShortcut: String?
+    private var reviewFixture: DuplicateMenuBarReview?
     private var height: CGFloat = 600
 
     /// The same rule as the hub's gate: installed, or this Mac can run it.
@@ -116,7 +117,14 @@ struct OnboardingView: View {
                                    showsExactList: previewShowsExactList)
         case .permissions: SelectedPermissionsStep(features: selectedFeatures,
                                                    permissions: setupPermissions)
-        case .done: DoneStep(previewLauncherShortcut: previewLauncherShortcut)
+        case .done:
+            // The startup mode is distinct from the tour replayed from About.
+            DoneStep(previewLauncherShortcut: previewLauncherShortcut,
+                     showsReview: DuplicateMenuBarReview.showInOnboarding(
+                        firstRunMode: mode == .firstRun,
+                        hasOnboarded: UserDefaults.standard.bool(forKey: DefaultsKey.hasOnboarded),
+                        eligible: mode == .firstRun ? DuplicateMenuBarReview.Icon.eligibleIcons() : []),
+                     reviewFixture: reviewFixture)
         }
     }
 
@@ -192,7 +200,9 @@ extension OnboardingView {
          features: Set<AppFeature> = OnboardingStartingPoint.defaultFeatures,
          shortcut: OnboardingLauncherShortcut = .optionSpace,
          showsExactList: Bool = false,
-         height: CGFloat = 600) {
+         height: CGFloat = 600,
+         reviewFixture: DuplicateMenuBarReview? = nil) {
+        self.reviewFixture = reviewFixture
         self.onFinish = {}
         _selectedFeatures = State(initialValue: features)
         _appliedPoints = State(initialValue: [])
@@ -813,6 +823,8 @@ private struct DoneStep: View {
     @ObservedObject private var l10n = L10n.shared
     private var text: OnboardingStrings { FeatureStrings.onboarding(l10n.language) }
     var previewLauncherShortcut: String?
+    var showsReview: Bool
+    var reviewFixture: DuplicateMenuBarReview?
 
     /// Bento: onboarding — the one shortcut worth learning now, when the
     /// launcher was picked.
@@ -838,7 +850,7 @@ private struct DoneStep: View {
                         .foregroundStyle(.white.opacity(0.85))
                 }
             }
-            .frame(height: 300)
+            .frame(height: showsReview || reviewFixture != nil ? 192 : 300)
 
             VStack(spacing: 14) {
                 if let launcherShortcut {
@@ -865,10 +877,14 @@ private struct DoneStep: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 60)
                 }
+                if showsReview || reviewFixture != nil {
+                    DuplicateMenuBarReviewCard(compact: true, fixture: reviewFixture)
+                        .padding(.horizontal, 24)
+                }
             }
-            .padding(.top, 30)
+            .padding(.top, showsReview || reviewFixture != nil ? 14 : 30)
 
-            Spacer()
+            Spacer(minLength: 10)
         }
     }
 }
