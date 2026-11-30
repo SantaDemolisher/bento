@@ -339,11 +339,12 @@ enum SettingsBackupSupport {
         let allowed = exportKeys()
         let known = settings.filter { allowed.contains($0.key) }
         let filtered = validatedSettings(known.filter { valueLooksRight($0.key, $0.value) })
+        let portable = portableNotchDisplay(portableThumbnailPauseLists(portableWindowLayoutIgnoredApps(
+            portableMouseExceptions(portableMediaSettings(renamedValues(filtered))))))
         // A full restore clears absent keys. A damaged value cannot be treated
         // as an intentional omission, especially for collections like snippets.
-        guard !rejectingInvalid || filtered.count == known.count else { return nil }
-        return portableNotchDisplay(portableThumbnailPauseLists(portableWindowLayoutIgnoredApps(
-            portableMouseExceptions(portableMediaSettings(renamedValues(filtered))))))
+        guard !rejectingInvalid || portable.count == known.count else { return nil }
+        return portable
     }
 
     /// Saved values that were renamed after 3.5.0. They're converted both when
@@ -462,6 +463,14 @@ enum SettingsBackupSupport {
             case DefaultsKey.recorderEditorPresets:
                 guard let data = value as? Data else { return false }
                 return data.isEmpty || (try? JSONDecoder().decode([RecorderEditPreset].self, from: data)) != nil
+            case DefaultsKey.screenshotWatermarkStyle:
+                guard let raw = value as? String else { return false }
+                return raw.isEmpty
+                    || (try? JSONDecoder().decode(ScreenshotSupport.WatermarkStyle.self, from: Data(raw.utf8))) != nil
+            case DefaultsKey.screenshotWatermarkPresets:
+                guard let raw = value as? String else { return false }
+                return raw.isEmpty
+                    || (try? JSONDecoder().decode([ScreenshotSupport.WatermarkStyle].self, from: Data(raw.utf8))) != nil
             case DefaultsKey.appVolumesArePositions:
                 return isBoolean(value)
             case DefaultsKey.appVolumes:

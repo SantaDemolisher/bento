@@ -215,6 +215,23 @@ enum SettingsFileTests {
             suite.expect(Backup.readSettings(at: target)?[DefaultsKey.commandBarLinks] as? Data == Data(),
                          "an empty launcher library in a backup is still valid")
 
+            let mediaValues = [
+                DefaultsKey.mediaImageProfiles: defaults.string(forKey: DefaultsKey.mediaImageProfiles) ?? "",
+                DefaultsKey.screenshotWatermarkStyle: ScreenshotSupport.WatermarkStyle(kind: .text, text: "Work").encoded(),
+                DefaultsKey.screenshotWatermarkPresets: savedPresets,
+            ]
+            for (key, value) in mediaValues {
+                defaults.set(value, forKey: key)
+                defaults.set("light", forKey: DefaultsKey.appearance)
+                try plist([key: "{", DefaultsKey.appearance: "dark"]).write(to: target, options: .atomic)
+                suite.expect(Backup.readSettings(at: target) == nil,
+                             "a malformed media value blocks a full restore (\(key))")
+                _ = launch()
+                suite.expect(defaults.string(forKey: key) == value
+                             && defaults.string(forKey: DefaultsKey.appearance) == "dark",
+                             "a partial file keeps the saved media value and applies its valid appearance (\(key))")
+            }
+
             let localPresets = try JSONEncoder().encode([RecorderEditPreset(name: "Work", document: RecorderEditDocument())])
             defaults.set(localPresets, forKey: DefaultsKey.recorderEditorPresets)
             let malformedPresets: [Any] = ["broken", Data("broken".utf8)]
