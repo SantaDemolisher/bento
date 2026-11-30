@@ -1476,6 +1476,9 @@ final class NotchService: ObservableObject {
             QuickLauncherService.shared.prepareForPresentation()
         }
         (NSApp.delegate as? AppDelegate)?.closePopover(preservingNotch: true)
+        // Hovering can open the island too, but doesn't mean anyone is done
+        // with a dropdown.
+        if appPanel, takeFocus { BentoSurfacePresenter.closeActiveDropdown() }
         if !expanded, modules.contains(.clipboard) { ClipboardHistoryService.shared.rememberPasteTarget() }
         panel.acceptsKeyFocus = true
         hoverState.open()
@@ -1967,7 +1970,6 @@ final class NotchService: ObservableObject {
 
     func openAppPanel(toggle: Bool = false) {
         if toggle, expanded, showingAppPanel, !showingSections, !showingCommandBar { collapse(); return }
-        BentoSurfacePresenter.closeActiveDropdown()
         MenuPanelFocus.shared.showNormalPanel()
         open(.controls, appPanel: true)
         // The toggling route is the menu bar's. Opened from there, the panel
