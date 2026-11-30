@@ -2611,6 +2611,7 @@ def main():
                     for prefix in refresh_methods)
           + "}\nextension ScreenshotSelectionRefreshContract.View {\n"
           + declaration(selection, "    func captureToolDidChange()")
+          + declaration(selection, "    override func mouseDragged(").replace("override func", "func", 1)
           + declaration(selection, "    func setNotchCaptureControlsHeight(")
           + declaration(selection, "    func refreshFullScreenControlVisibility()")
           + declaration(selection, "    private func pointerIsOverFullScreenControl(").replace("private func", "func", 1)
