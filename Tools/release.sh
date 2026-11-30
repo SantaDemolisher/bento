@@ -3,8 +3,9 @@
 # Copyright (C) 2026 Bento contributors
 #
 # Publishes a Bento update. Every installed copy checks
-# github.com/SantaDemolisher/bento for new releases and installs one signed by
-# the same Apple team, so running this is how a change reaches everyone.
+# github.com/SantaDemolisher/bento for new releases and offers them. People
+# click to install, and only a release signed by the same Apple team is
+# accepted, so running this is how a change reaches everyone.
 #
 #   Tools/release.sh                 # next patch version (3.5.0 -> 3.5.1)
 #   Tools/release.sh minor           # 3.5.1 -> 3.6.0
@@ -46,18 +47,12 @@ trap restore_plist ERR
 echo "▸ Testing…"
 LOG="$(mktemp)"
 if ! ./build.sh --test >"$LOG" 2>&1; then
-    # Three offscreen scrolling suites measure real window geometry and fail
-    # while the screen is locked or asleep; anything else stops the release.
-    failures="$(grep -E '^  - Tests/' "$LOG" || true)"
-    unexpected="$(print -r -- "$failures" | grep -v -E 'Tests/(SwitcherScrollTests|DockPreviewScrollTests|NotchCompactTests)\.swift:' || true)"
-    if [[ -n "$failures" && -z "$unexpected" ]] && grep -q "TESTS FAILED" "$LOG"; then
-        echo "  ⚠ Only the screen-dependent scrolling tests failed ($(print -r -- "$failures" | wc -l | tr -d ' ')); continuing."
-    else
-        grep -A12 "TESTS FAILED" "$LOG" || tail -30 "$LOG"
-        echo "✗ Tests failed (full log: $LOG). A known timing flake can pass on a second run."
-        restore_plist
-        exit 1
-    fi
+    # Any failure stops the release. Some tests measure real windows, so run
+    # this with the screen unlocked and awake.
+    grep -A12 "TESTS FAILED" "$LOG" || tail -30 "$LOG"
+    echo "✗ Tests failed (full log: $LOG). Check that the screen is unlocked and awake."
+    restore_plist
+    exit 1
 fi
 echo "▸ Building…"
 ./build.sh >/dev/null
