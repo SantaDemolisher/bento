@@ -46,8 +46,23 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
 - Permission prompts can't be answered by an agent. Build features so they work
   fully once granted: clear permission UI, graceful degradation, and logic covered
   by unit tests. Never block waiting on a grant.
-- Keep code identifiers (`Vorssaint` module, `VORSSAINT_*` flags, type names). Only
-  user-visible text says Bento.
+- Everything is named Bento: the `Bento` module (`BentoTests` in tests), `BENTO_*`
+  flags, `bento_*` C symbols. `Tests/UpstreamSeparationTests.swift` fails if
+  "vorssaint" comes back in code, build files, tools or paths, except for its short
+  list. Leave what's on that list:
+  - Copyright notices and visible credit. The GPL requires its legal notices to stay.
+  - `/var/run/vorssaint-fan-control.{lock,active}`. Vorssaint's helper uses the same
+    files, so this keeps the two apps from controlling the fans at once.
+  - `VORSSAINT_DEVELOPMENT` in `FanControlXPC.swift`. The reviewed fan helper
+    compiles that file, so Developer builds set this flag as well as
+    `BENTO_DEVELOPMENT`.
+  - Names 3.5.0 saved or documented, which Bento still reads or sets.
+  - Checks for Vorssaint, a separate app people may also have. Never change, remove
+    or take over its app, data or files, or treat it as Bento.
+- To rename something saved or shared, write the new name, keep reading the old one,
+  and test it with data in the old format (`Tests/SavedNamesTests.swift`). Never
+  rename bundle or helper IDs, `UserDefaults` keys, status item names or signing
+  identities. Updates, settings and permissions depend on them.
 - New files start with:
   `// SPDX-License-Identifier: GPL-3.0-or-later` and
   `// Copyright (C) 2026 Bento contributors`.

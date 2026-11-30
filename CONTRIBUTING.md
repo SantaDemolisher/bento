@@ -1,6 +1,6 @@
 # Contributing to Bento
 
-Bento aims to stay small, native and readable. It is built on Vorssaint, so much of the code (and the `Vorssaint` module name) comes from there. Contributions are accepted
+Bento aims to stay small, native and readable. It is built on Vorssaint, so much of the code comes from there. Contributions are accepted
 under GPL-3.0-or-later unless stated otherwise.
 
 ## Getting started

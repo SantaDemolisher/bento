@@ -21,6 +21,10 @@ Web pages and PDFs open in your browser instead of the file converter when Bento
 - The AI price list comes from Bento's own GitHub repository. It used to come from Vorssaint's.
 - Bento now gives its own name to Codex, and its lyrics lookups link to its own repository. Shell startup files can check `BENTO_RESOLVING_ENVIRONMENT`. The old name, `VORSSAINT_RESOLVING_ENVIRONMENT`, still works.
 - If you also have Vorssaint installed, Bento treats it as a separate app: App updates can list it, and Kill Process can quit it.
+- Bento's code, build tools and saved names now say Bento instead of Vorssaint. Your settings, permissions and updates carry over, and copyright notices and the "Based on Vorssaint" credit stay.
+- Settings backups and settings files use Bento's own names. Ones from 3.5.0 still work, but 3.5.0 can't read new ones. The docs for 3.5.0 named `~/.config/vorssaint/settings.plist`, but Bento has only ever read `~/.config/bento/settings.plist`.
+- Closed-lid mode's admin rule is now called `bento-clamshell`. 3.5.0 used the same name as Vorssaint's rule. A rule from 3.5.0 keeps working, and Bento only removes it if Vorssaint isn't installed.
+- To stop Bento offering to install apps from disk images in a folder, add a `.bento-no-install` file. `.vorssaint-no-install` still works.
 - The privacy page now lists everything Bento connects to, including weather, currency rates, the launcher's AI, Wi-Fi diagnostics and Home routines.
 
 ### Removed
@@ -33,6 +37,10 @@ Web pages and PDFs open in your browser instead of the file converter when Bento
 - On those Macs, setting the charge limit to 100% no longer makes Bento keep retrying the change.
 - The cleaner no longer lists Bento's own cache, which holds your recent screenshots. It could list that cache and select it for you, because only Vorssaint's cache was left out. That one is still left out.
 - The uninstaller recognizes Bento itself. It could say that Bento shares files with macOS or other apps instead.
+- The Dynamic Island and the radial menu can load the part of Bento that reads what's playing in other apps. 3.5.0 included it under the wrong name, so it never loaded.
+- Opening the main panel closes an open File Tools, Recall or AI Usage dropdown. If the dropdown was under Bento's own icon, both could stay open. Windows aren't affected.
+- The `Tools/uninstall.sh` script removes Bento. It was still removing Vorssaint's app, settings, permissions and data. It now leaves Vorssaint alone, and deletes nothing if the app in Applications isn't Bento, Bento is still running or its fan helper can't be removed.
+- Bento no longer moves or deletes Vorssaint's backup of your wallpaper settings.
 
 ## [3.5.0] - 2026-11-29
 
