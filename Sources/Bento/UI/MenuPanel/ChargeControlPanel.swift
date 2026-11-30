@@ -49,6 +49,8 @@ struct ChargeControlStatus {
     var failure: PowerControlFailure?
     var backend: ChargeBackend?
     var adapter = false
+    var batteryPower = BatteryPowerSupport.State.unavailable
+    var batteryFull = false
     var percent: Int?
     var canDischarge = false
     var hasMagSafeLED = false
@@ -68,6 +70,8 @@ struct ChargeControlStatus {
         failure = service.failure
         backend = service.capabilities.backend
         adapter = service.battery?.adapterPresent == true
+        batteryPower = service.batteryPower
+        batteryFull = service.battery?.isFull == true
         percent = service.percent
         canDischarge = service.capabilities.canDischarge
         hasMagSafeLED = service.capabilities.magSafeLED
@@ -98,15 +102,19 @@ struct ChargeControlStatus {
         if access == .update { return "Update the shared Bento helper to enable charging features." }
         if !verifiedHelper { return "Connecting to the Bento helper…" }
         if !enabled { return "macOS is managing charging." }
-        if !adapter { return "Connect a power adapter to apply your limit." }
         if state == .heatProtect {
             if backend == .native, let percent, percent < 80 {
                 return "Heat protection set the macOS limit to 80%. Charging can continue below it."
             }
             return state.label
         }
-        if let calibration, state == .calibration { return calibration.phase.label }
-        return state == .exit ? "Waiting for the charge controller" : state.label
+        if state == .calibration, let calibration,
+           calibration.phase == .holdingAtFull || calibration.phase == .waitingAtLow
+            || calibration.phase == .returningToLimit {
+            return calibration.phase.label
+        }
+        return BatteryPowerSupport.chargeControlLabel(power: batteryPower, policy: state,
+                                                      full: batteryFull, calibration: calibration?.phase)
     }
 }
 

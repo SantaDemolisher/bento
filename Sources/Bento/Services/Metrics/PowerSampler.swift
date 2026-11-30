@@ -163,7 +163,7 @@ final class PowerSampler {
         return watts
     }
 
-    private func batteryProperties() -> [String: Any]? {
+    func batteryProperties() -> [String: Any]? {
         let service = resolvedBatteryService()
         guard service != 0 else { return nil }
 

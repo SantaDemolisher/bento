@@ -51,9 +51,10 @@ enum ChargeServiceTests {
         var reading = false, canRun = true, verifyingHelper = false, canControl = true
         let probeHelper = Link()
         var battery: BatteryTelemetry?
-        let testBattery = BatteryTelemetry(properties: [
+        var batteryPower = BatteryPowerSupport.State.unavailable
+        let testBatteryProperties: [String: Any]? = [
             "CurrentCapacity": 85, "MaxCapacity": 100, "ExternalConnected": true,
-        ], smc: nil)
+        ]
         private var refreshCompletion: (() -> Void)?
         func enqueueRefreshCompletion(_ completion: @escaping () -> Void) { refreshCompletion = completion }
         func completeRefresh() {
@@ -96,6 +97,20 @@ enum ChargeServiceTests {
 
     static func run(_ suite: TestSuite) {
         testRefresh(suite)
+        for (properties, policy, full, expected) in [
+            (["ExternalConnected": true, "IsCharging": true], ChargeEngineState.charging, false, "Charging"),
+            (["ExternalConnected": true, "IsCharging": false], .charging, false, "Power adapter"),
+            (["ExternalConnected": false, "AppleRawExternalConnected": true], .charging, false, "On battery"),
+            (["ExternalConnected": true, "IsCharging": false], .charging, true, "Fully charged"),
+            (["ExternalConnected": true, "IsCharging": false], .pause, false, "Holding at limit"),
+            (["ExternalConnected": false, "AppleRawExternalConnected": true], .discharging, false, "Discharging"),
+            (["ExternalConnected": false], .exit, false, "On battery"),
+        ] {
+            let power = BatteryPowerSupport.state(properties: properties, hasBattery: true)
+            suite.assertEqual(BatteryPowerSupport.chargeControlLabel(power: power, policy: policy,
+                                                                    full: full, calibration: nil),
+                              expected, "charge control describes observed power during \(policy)")
+        }
         let update = Service()
         FanControlService.result = .busy
         update.replaceHelper()

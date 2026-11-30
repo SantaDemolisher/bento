@@ -30,6 +30,7 @@ final class PowerControlService: ObservableObject {
     @Published private(set) var failure: PowerControlFailure?
     @Published private(set) var verifiedHelper = false
     @Published private(set) var battery: BatteryTelemetry?
+    @Published private(set) var batteryPower = BatteryPowerSupport.State.unavailable
     @Published private(set) var schedule: [ScheduledTask]
     @Published private(set) var scheduleLog: [ScheduleLogEntry]
     @Published private(set) var calibration: Calibration?
@@ -280,7 +281,11 @@ final class PowerControlService: ObservableObject {
         let controlGeneration = generation
         worker.async {
             let smc = SMCClient()
-            let sample = BatteryTelemetry.read(smc: smc)
+            let properties = PowerSampler(smc: nil).batteryProperties()
+            let sample = properties.flatMap {
+                $0["BatteryInstalled"] as? Bool == false ? nil : BatteryTelemetry(properties: $0, smc: smc)
+            }
+            let power = BatteryPowerSupport.state(properties: properties, hasBattery: sample != nil)
             let detected = ExternalSMCController.active(in: .charging)
             let available = PowerControlCapabilities.detect(smc: smc, hasBattery: sample != nil)
             let status = PowerHelperClient.service.status
@@ -289,6 +294,7 @@ final class PowerControlService: ObservableObject {
                 if controlGeneration == self.generation, accessRevision == self.accessRevision {
                     self.applyHelperStatus(status)
                 }
+                self.batteryPower = power
                 self.battery = sample
                 self.updateConflict(detected)
                 self.capabilities = available
