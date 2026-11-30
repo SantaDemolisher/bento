@@ -119,7 +119,7 @@ final class ShelfService: ObservableObject {
         didSet {
             contentRevision &+= 1
             scheduleRefit()
-            schedulePersist()
+            if !changesDisplayOnly { schedulePersist() }
             // Emptying the shelf (removing or dragging out the last item) always
             // dismisses the docked shelf; only an explicit open holds an empty
             // one, and that never runs through here.
@@ -127,6 +127,9 @@ final class ShelfService: ObservableObject {
             scheduleDockedSync()
         }
     }
+    /// Set while a thumbnail is swapped in. It changes nothing that's saved,
+    /// and saving then could drop an item whose file is only out of reach.
+    private var changesDisplayOnly = false
     /// Ids of tiles the user has selected; a drag of any selected tile drags
     /// the whole selection out together.
     @Published private(set) var selection: Set<UUID> = []
@@ -1864,6 +1867,8 @@ final class ShelfService: ObservableObject {
             case .video: decoded = await VideoThumbnailer.thumbnail(for: url, pointSize: size)
             }
             guard let decoded, let self, let current = self.item(withID: id) else { return }
+            self.changesDisplayOnly = true
+            defer { self.changesDisplayOnly = false }
             self.replaceItem(Item(id: current.id, payload: current.payload,
                                   title: current.title, icon: decoded,
                                   isImage: current.isImage, hasContentThumbnail: true,

@@ -1006,6 +1006,11 @@ enum ShelfFeatureTests {
                 && !pastRestoreGuard[0].contains("sweepOwnedFiles(")
                 && pastRestoreGuard[1].contains("sweepOwnedFiles("),
                "restore sweeps payload files only after checking the primary is healthy")
+        let thumbnailBody = shelfServiceSource.components(separatedBy: "private func patchContentThumbnail(")
+            .dropFirst().first?.components(separatedBy: "self.replaceItem(").first ?? ""
+        suite.expect(thumbnailBody.contains("self.changesDisplayOnly = true")
+                     && shelfServiceSource.contains("if !changesDisplayOnly { schedulePersist() }"),
+                     "a late thumbnail doesn't save the Shelf")
         for method in ["retireOwnedPayloads", "discardOwnedPayloads"] {
             suite.expect(shelfServiceSource.contains(
                 "private func \(method)(in removed: [Item]) {\n"
