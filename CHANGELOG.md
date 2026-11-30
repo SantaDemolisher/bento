@@ -4,6 +4,39 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Fireplace actions in Home routines can use a Hue scene you choose. Without one, they use your saved Fireplace scene, or the first one that supports the off timer.
+
+### Changed
+- "Tonight" in a new calendar event means 8 PM unless you give a time. It used to make an all-day event.
+- Calendar entry doesn't create an event from a date or time that can't exist, such as February 30 or 25:00. It could pick a different date or time. Numbers that can't be times, such as "pages 30-45", stay in the title.
+- The launcher only offers countdowns the timer can run, up to 3 hours. Longer ones were cut short without saying so.
+- Homebrew and App Updates say when they can't read Homebrew's data. They could look as if there were no updates.
+- Paste as plain text and snippets stop if you switch apps before they paste. Paste as plain text also stops if your clipboard changes. If you keep holding a modifier key, paste as plain text and multi-line snippets stop instead of sending the wrong shortcut.
+
+### Fixed
+- Clipboard: images still in your history could be deleted, a delayed copy could use old or deleted text, and the preview could show sensitive text when Bento started.
+- Shelf: grouping items could mix up pins and thumbnails or delete a file that was still in use. Items in very deep piles could be lost.
+- Snippets could use an old version or go to a different app. Reading the clipboard from the snippet library could pause Bento.
+- The Cleaner checks again before it moves a screenshot or leftover, in case you've used it since the scan. If the Mac sleeps through the first scheduled cleanup, it runs after the Mac wakes.
+- Undo in the WhatsApp organizer checks every file before it moves any. It could stop partway.
+- Files with line breaks or unusual spaces in their names work with Bento's Finder tools, and Bento doesn't reuse the name of a broken link.
+- Converting an archive stops if two different names would become the same file.
+- Home: a routine that changed while you were confirming it doesn't run. Choosing black turns the room off, Room Off only lists rooms it can switch off, and disconnecting a bridge keeps it disconnected. Pair Again appears if the bridge's key is missing or its certificate changed.
+- Settings backups with damaged settings can't replace the ones you have, and first-time setup keeps features you've already chosen. One damaged display preset doesn't hide the others.
+- Launcher: currency understands a decimal comma ("250,00 EUR" was 25,000), log accepts a base in log(8,2), and tiny results don't show as 0. Saved scripts don't run again just because the list refreshed, and saved links keep the spacing you type. App initials and file searches are more reliable.
+- Homebrew and App Updates keep packages from different sources apart, and a release candidate doesn't count as newer than its final version.
+- Windows: directional shortcuts pick the display in that direction, moving a window between displays keeps its size, and the green button remembers the original size after quick clicks. The switcher and Dock Preview keep your selection.
+- Keyboard and mouse: ignored key presses don't leave extra repeats or releases. Side-button clicks and drags stay together if their shortcuts change, and recording a shortcut doesn't trigger a Bluetooth shortcut. A key held after a double press still repeats.
+- Focus: a daily limit prompt goes away once the limit no longer applies. Keep Awake's Until time is right when clocks change, and a Notch timer paused just as it ends still alerts you. Charging tasks saved for the current minute run.
+- Recordings: trim handles don't move each other, restoring a cut restores the one you clicked, and GIFs don't drop a frame. Crops on odd-sized videos stay centered.
+- Screenshots: moving a selection against the edge doesn't shrink it, a second confirmation doesn't replace a capture, and cropping keeps counters and blurs the same size. Text from the previous image doesn't stay after undo. Text and QR codes stay in reading order.
+- Battery readings come from the Mac, not a connected UPS. Wi-Fi diagnostics work on networks that only use IPv6. CPU, network, agent usage and port readings are more accurate.
+- Synced lyrics longer than the track aren't used. Wallpapers you remove stay removed, unless you add them again.
+- Site rules in the URL Cleaner use the right site, including for IPv6 addresses. Cleaning a copied link keeps its destination.
+
 ## [3.5.3] - 2026-11-30
 
 ### Summary
