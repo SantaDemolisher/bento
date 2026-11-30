@@ -1040,11 +1040,12 @@ final class KeepAwakeManager: ObservableObject {
     /// `pmset` returns before powerd has handed the cleared flag to the
     /// kernel, which refuses sleep until it has, so a refusal is retried.
     private func sleepIfLidAlreadyClosed(attemptsLeft: Int = 10, synchronous: Bool = false,
-                                          generation: Int? = nil) {
+                                          generation: Int? = nil, requireInactiveSession: Bool = false) {
         let generation = generation ?? lidSleepGeneration
         guard generation == lidSleepGeneration else { return }
         lidSleepAttemptsRemaining = 0
-        guard !isActive || sessionPausedForScreenLock, !clamshellActive else { return }
+        guard !isActive || (!requireInactiveSession && sessionPausedForScreenLock),
+              !clamshellActive else { return }
         guard BrightnessService.lidClosed() == true, Self.lidSleepIsAllowed() else { return }
         let rootDomain = IOPMFindPowerManagement(kIOMainPortDefault)
         guard rootDomain != 0 else { return }
@@ -1056,12 +1057,13 @@ final class KeepAwakeManager: ObservableObject {
             // Re-read the lid and external protections after every refusal.
             Thread.sleep(forTimeInterval: 0.5)
             sleepIfLidAlreadyClosed(attemptsLeft: attemptsLeft - 1, synchronous: true,
-                                    generation: generation)
+                                    generation: generation, requireInactiveSession: requireInactiveSession)
         } else {
             lidSleepAttemptsRemaining = attemptsLeft - 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self, !self.isTerminating else { return }
-                self.sleepIfLidAlreadyClosed(attemptsLeft: attemptsLeft - 1, generation: generation)
+                self.sleepIfLidAlreadyClosed(attemptsLeft: attemptsLeft - 1, generation: generation,
+                                             requireInactiveSession: requireInactiveSession)
             }
         }
     }
@@ -1111,8 +1113,11 @@ final class KeepAwakeManager: ObservableObject {
             self.clamshellRestorePending = false
             if ok { UserDefaults.standard.set(false, forKey: DefaultsKey.sleepDisabledFlag) }
             self.finishRecovery(completion)
-            if ok, self.isActive, self.clamshellPreferred, !self.sessionPausedForScreenLock {
+            guard ok, !self.isTerminating, self.clamshellOperationGeneration == generation else { return }
+            if self.isActive, self.clamshellPreferred, !self.sessionPausedForScreenLock {
                 self.enableClamshell()
+            } else if !self.isActive, !self.clamshellRestorePending, !self.clamshellSetupInProgress {
+                self.sleepIfLidAlreadyClosed(requireInactiveSession: true)
             }
         }
         DispatchQueue.global(qos: .utility).async {

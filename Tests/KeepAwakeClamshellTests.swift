@@ -551,6 +551,30 @@ enum KeepAwakeClamshellTests {
         C.drain()
         expect(C.Sudoers.installCompletions.isEmpty, "a setup probe returning after quit cannot open an authorization prompt")
 
+        for scenario in 0..<8 {
+            let service = C.reset()
+            C.UserDefaults.standard.set(scenario != 7, forKey: C.DefaultsKey.sleepDisabledFlag)
+            C.Sudoers.disabled = true
+            switch scenario {
+            case 1: C.BrightnessService.lid = false
+            case 2: C.BrightnessService.lid = nil
+            case 3: C.externalDisplay = true
+            case 4: C.assertions = [["AssertType": "PreventSystemSleep", "AssertLevel": 1, "AppliesOnLidClose": true]]
+            case 5: C.Sudoers.results = [false]
+            default: break
+            }
+            service.recoverIfNeeded {
+                if scenario == 6 {
+                    service.clamshellPreferred = false
+                    service.activate(end: nil, trigger: .manual)
+                }
+            }
+            C.drain()
+            if scenario == 5 { C.AdminShell.answer(false); C.drain() }
+            expect(C.calls == (scenario == 0 ? 1 : 0),
+                   "crash recovery requests lid sleep only after success with no resumed session or protection (case \(scenario))")
+        }
+
         let recovering = C.reset(); C.UserDefaults.standard.set(true, forKey: C.DefaultsKey.sleepDisabledFlag)
         C.Sudoers.disabled = true; C.Sudoers.results = [false, true]
         recovering.recoverIfNeeded()
