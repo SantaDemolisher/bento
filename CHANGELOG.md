@@ -3063,8 +3063,6 @@ Vorssaint 3.1.0 adds three optional tools: Clipboard History for saving and reus
   default, with a setting to split them into separate CPU°C, GPU°C and BAT°C
   blocks.
 
-![Menu bar temperature metrics](https://raw.githubusercontent.com/vorssaint/vorssaint-utils/main/Resources/Images/menu-bar-temperature-metrics.png)
-
 ## [3.0.7] - 2026-06-20
 
 ### Added
@@ -3222,11 +3220,11 @@ Vorssaint 3.1.0 adds three optional tools: Clipboard History for saving and reus
 ## [2.17.3] - 2026-06-17
 
 ### Website
-- Official site: [vorssaint.com](https://vorssaint.com).
+- Vorssaint's official site.
 
 ### Added
 - Every update now opens a What's New window with the latest release notes and a
-  discreet vorssaint.com link.
+  discreet link to Vorssaint's site.
 - The Uninstaller is now available directly in the menu panel's Utilities
   section, with drag-and-drop and Choose app support.
 - The menu panel header now includes a Buy Me a Coffee shortcut.

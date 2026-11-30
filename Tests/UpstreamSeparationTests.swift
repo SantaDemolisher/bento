@@ -9,7 +9,8 @@ import Foundation
 enum UpstreamSeparationTests {
     private static let addresses = [
         "vorssaint.com", "vorssaint-utils", "github.com/vorssaint", "githubusercontent.com/vorssaint",
-        "discord.gg/", "discord.com/invite", "buymeacoffee.com", "x.com/vorssaint", "twitter.com/vorssaint",
+        "discord.gg/m6bwwh4bjp", "discord.com/invite/m6bwwh4bjp", "buymeacoffee.com/vorssaint",
+        "x.com/vorssaint", "twitter.com/vorssaint",
     ]
 
     /// A use of the name that has to stay: the exact text, in one file, and
@@ -98,10 +99,12 @@ enum UpstreamSeparationTests {
 
     static func run(_ suite: TestSuite) {
         for sample in ["https://screenshots.Vorssaint.com/v1", "https://github.com/vorssaint/vorssaint-utils",
-                       "https://discord.gg/abc", "https://buymeacoffee.com/vorssaint", "https://x.com/vorssaint"] {
+                       "https://discord.gg/M6BwWH4BJp", "https://buymeacoffee.com/vorssaint", "https://x.com/vorssaint"] {
             suite.expect(address(in: sample) != nil, "the address scan recognizes \(sample)")
         }
-        suite.expect(address(in: "// Copyright (C) 2026 Vorssaint") == nil, "copyright notices are not addresses")
+        for sample in ["// Copyright (C) 2026 Vorssaint", "https://discord.gg/abc", "https://buymeacoffee.com/abc"] {
+            suite.expect(address(in: sample) == nil, "\(sample) is not a Vorssaint address")
+        }
         for sample in ["let VORSSAINT_FLAG = 1", "// Copyright (C) 2027 Vorssaint",
                        "let x = 1 // Copyright (C) 2026 Vorssaint", "Sources/Vorssaint/main.swift"] {
             suite.expect(namesVorssaint(withoutAllowedUses(sample, file: "Sources/Bento/Core/AppInfo.swift").text),
@@ -141,6 +144,19 @@ enum UpstreamSeparationTests {
                 suite.expect(miscounted.isEmpty, "\(path) has each allowed use as listed: \(miscounted)")
             }
             suite.expect(files >= minimum, "the separation scan reads \(root) (\(files) files)")
+        }
+        // Pages people read can name Vorssaint, but can't load or link to its
+        // addresses. README is left out because its link is the credit.
+        let pages = ["CHANGELOG.md", "AGENTS.md", "CONTRIBUTING.md", "SUPPORT.md", "SECURITY.md"]
+            + ["docs", ".github"].flatMap { root in
+                ((try? FileManager.default.subpathsOfDirectory(atPath: root)) ?? [])
+                    .filter { [".md", ".yml"].contains(where: $0.hasSuffix) }.map { "\(root)/\($0)" }
+            }
+        suite.expect(pages.contains("docs/PRIVACY.md") && pages.contains(".github/ISSUE_TEMPLATE/bug_report.yml"),
+                     "the address scan finds the docs and GitHub templates")
+        for page in pages {
+            let found = FileManager.default.contents(atPath: page).map { address(in: String(decoding: $0, as: UTF8.self)) ?? "" }
+            suite.expect(found == "", "\(page) has no Vorssaint address (found \(found ?? "no file"))")
         }
         let missing = Set(allowed.map(\.file)).subtracting(scanned).sorted()
         suite.expect(missing.isEmpty, "every file with an allowed use is scanned (missing \(missing))")
