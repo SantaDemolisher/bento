@@ -1857,10 +1857,11 @@ enum SwitcherSupport {
                                          frontmostPID: pid_t?,
                                          reversed: Bool) -> Int {
         guard !pids.isEmpty else { return 0 }
-        if reversed { return pids.count - 1 }
         guard hasForegroundEntry else {
+            if reversed { return pids.lastIndex { $0 != frontmostPID } ?? (pids.count - 1) }
             return pids.firstIndex { $0 != frontmostPID } ?? 0
         }
+        if reversed { return pids.count - 1 }
         return pids.count > 1 ? 1 : 0
     }
 
@@ -1944,8 +1945,8 @@ enum SwitcherSupport {
         let selectedID = items[selectedIndex].id
         let currentGroupIndex = groups.firstIndex { $0.itemIDs.contains(selectedID) } ?? 0
         let unwrapped = currentGroupIndex + delta
-        if !wrapping, !groups.indices.contains(unwrapped) {
-            return groups[currentGroupIndex].representativeIndex
+        if groups.count == 1 || (!wrapping && !groups.indices.contains(unwrapped)) {
+            return selectedIndex
         }
         let targetGroupIndex = (unwrapped + groups.count) % groups.count
         return groups[targetGroupIndex].representativeIndex

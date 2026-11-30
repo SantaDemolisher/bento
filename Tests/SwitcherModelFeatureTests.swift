@@ -1582,6 +1582,12 @@ enum SwitcherModelFeatureTests {
                                                         frontmostPID: 101,
                                                         reversed: false) == 2,
                "App Switcher skips the windows the app in front left minimized or on another Space")
+        suite.expect(SwitcherSupport.initialSelectionPosition(pids: [202, 303, 101, 101],
+                                                              hasForegroundEntry: false,
+                                                              frontmostPID: 101, reversed: true) == 1
+               && SwitcherSupport.initialSelectionPosition(pids: [101, 101], hasForegroundEntry: false,
+                                                           frontmostPID: 101, reversed: true) == 1,
+               "reverse opening skips the front app's inactive entries when another app is available")
         suite.expect(SwitcherSupport.initialSelectionPosition(pids: [101, 101],
                                                         hasForegroundEntry: false,
                                                         frontmostPID: 101,
@@ -5536,6 +5542,11 @@ enum SwitcherModelFeatureTests {
                                                      delta: -1,
                                                      wrapping: false) == 0,
                "held key stops at the first app when navigating backward")
+        suite.expect(SwitcherSupport.nextAppSelectionIndex(items: groupedSwitcherItems, selectedIndex: 1,
+                                                           delta: -1, wrapping: false) == 1
+               && SwitcherSupport.nextAppSelectionIndex(items: Array(groupedSwitcherItems.prefix(2)),
+                                                        selectedIndex: 1, delta: 1) == 1,
+               "app stepping preserves the precise window when no different app can be selected")
         suite.expect(SwitcherSupport.nextAppSelectionIndex(items: groupedSwitcherItems,
                                                      selectedIndex: 0,
                                                      delta: 1,
