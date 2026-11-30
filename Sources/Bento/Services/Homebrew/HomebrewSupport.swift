@@ -892,11 +892,10 @@ enum HomebrewParser {
         for artifact in (item["artifacts"] as? [Any] ?? []) {
             guard let entry = artifact as? [String: Any],
                   let apps = entry["app"] as? [Any] else { continue }
-            // A package can rename the bundle it installs. Prefer that target
-            // name, then keep the source name as a fallback for older output.
+            // The resolved target is the installed location. A source path is
+            // only useful as a name fallback for older output.
             var targets: [String] = []
             var sources: [String] = []
-            if let target = entry["target"] as? String { targets.append(target) }
             for app in apps {
                 if let source = app as? String {
                     sources.append(source)
@@ -905,15 +904,18 @@ enum HomebrewParser {
                     targets.append(target)
                 }
             }
+            if let target = entry["target"] as? String, !target.isEmpty {
+                targets = [target]
+            }
             for candidate in targets.isEmpty ? sources : targets {
                 let fileName = URL(fileURLWithPath: candidate).lastPathComponent
-                if fileName.hasSuffix(".app"), !appFileNames.contains(fileName) {
+                if fileName.lowercased().hasSuffix(".app"), !appFileNames.contains(fileName) {
                     appFileNames.append(fileName)
                 }
             }
-            for candidate in targets + sources where candidate.hasPrefix("/") {
+            for candidate in targets where candidate.hasPrefix("/") {
                 let path = URL(fileURLWithPath: candidate).standardizedFileURL.path
-                if path.hasSuffix(".app"), !appPaths.contains(path) {
+                if path.lowercased().hasSuffix(".app"), !appPaths.contains(path) {
                     appPaths.append(path)
                 }
             }

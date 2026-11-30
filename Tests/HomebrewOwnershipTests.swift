@@ -110,6 +110,15 @@ enum HomebrewOwnershipTests {
         suite.expect(packageName(HomebrewOwnershipSupport.packageManagingApplication(
             atPath: "/Users/test/Applications/Renamed.app", installed: [custom])) == "editor",
                      "exact ownership supports a renamed app in a custom app directory")
+        let renamedInventory = #"{"casks":[{"token":"editor","installed":"1","artifacts":[{"app":["/Volumes/Setup/Source.app",{"target":"Editor.app"}],"target":"/Applications/Renamed.APP"}]}]}"#
+        let renamedRecords = (try? HomebrewParser.parseInstalledCaskRecords(renamedInventory)) ?? []
+        suite.expect(renamedRecords.first?.appFileNames == ["Renamed.APP"]
+                     && renamedRecords.first?.appPaths == ["/Applications/Renamed.APP"]
+                     && packageName(HomebrewOwnershipSupport.packageManagingApplication(
+                        atPath: "/Applications/Renamed.APP", installed: renamedRecords)) == "editor"
+                     && isUnmanaged(HomebrewOwnershipSupport.packageManagingApplication(
+                        atPath: "/Volumes/Setup/Source.app", installed: renamedRecords)),
+                     "only the resolved cask destination establishes ownership of a renamed app")
 
         if let package = try? HomebrewOwnershipSupport.packageManagingApplication(atPath: app.path, installed: records).get() {
             suite.expect(HomebrewCommandBuilder.uninstall(brewPath: "/opt/homebrew/bin/brew", package: package).arguments

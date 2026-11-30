@@ -323,19 +323,21 @@ enum AppUpdatesSupport {
                               homeDirectory: String = NSHomeDirectory()) -> InstalledApp? {
         if !record.appPaths.isEmpty {
             let managedPaths = Set(record.appPaths.map {
-                URL(fileURLWithPath: $0).standardizedFileURL.path
+                URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path
             })
             let exact = apps.filter {
-                managedPaths.contains(URL(fileURLWithPath: $0.path).standardizedFileURL.path)
+                managedPaths.contains(URL(fileURLWithPath: $0.path)
+                    .resolvingSymlinksInPath().standardizedFileURL.path)
             }
             return exact.count == 1 ? exact[0] : nil
         }
         let names = Set(candidateBundleNames(for: record))
         let standardDirectories = Set([
-            URL(fileURLWithPath: "/Applications", isDirectory: true).standardizedFileURL.path,
+            URL(fileURLWithPath: "/Applications", isDirectory: true)
+                .resolvingSymlinksInPath().standardizedFileURL.path,
             URL(fileURLWithPath: homeDirectory, isDirectory: true)
                 .appendingPathComponent("Applications", isDirectory: true)
-                .standardizedFileURL.path,
+                .resolvingSymlinksInPath().standardizedFileURL.path,
         ])
         let candidates = apps.filter {
             let url = URL(fileURLWithPath: $0.path).standardizedFileURL

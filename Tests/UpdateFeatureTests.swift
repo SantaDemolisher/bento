@@ -2123,6 +2123,14 @@ enum UpdateFeatureTests {
         let linkedPaths = InstalledApps.applicationBundleURLs(in: linkedRoot).map(\.path)
         suite.expect(Set(linkedPaths) == wholeApps,
                "App Updates shares the bundle walker and scans a symlinked Applications folder")
+        let linkedRecord = HomebrewCaskRecord(
+            token: "uppercase", displayName: "Uppercase", installedVersion: "1",
+            appFileNames: ["Uppercase.APP"], appPaths: [linkedRoot.appendingPathComponent("Uppercase.APP").path])
+        let linkedApp = AppUpdatesSupport.InstalledApp(
+            name: "Uppercase", bundleID: "com.example.uppercase",
+            path: uppercase.resolvingSymlinksInPath().path, version: "1", isFromAppStore: false)
+        suite.expect(AppUpdatesSupport.packageBundle(for: linkedRecord, apps: [linkedApp]) == linkedApp,
+               "a cask's symlinked installation path matches the resolved app in the inventory")
         try? FileManager.default.removeItem(at: linkedRoot)
         try? FileManager.default.removeItem(at: bundleFixture)
 
