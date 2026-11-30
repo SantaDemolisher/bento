@@ -127,6 +127,20 @@ final class PowerHardware {
         min(MacOSChargeLimit.range.upperBound, max(MacOSChargeLimit.range.lowerBound, ceiling))
     }
 
+    /// Bento: gives macOS a moment to reconnect after a discharge. This reads
+    /// macOS's own view: `adapterPresent` stays true during the cut-off. Kept
+    /// well under the app's 4-second reply timeout.
+    func waitForAdapter() {
+        for _ in 0..<15 {
+            let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+            let connected = IORegistryEntryCreateCFProperty(service, "ExternalConnected" as CFString,
+                                                            kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool
+            IOObjectRelease(service)
+            if connected == true { return }
+            usleep(100_000)
+        }
+    }
+
     func keepAwake(_ enabled: Bool) throws {
         if !enabled, assertion != 0 {
             IOPMAssertionRelease(assertion)

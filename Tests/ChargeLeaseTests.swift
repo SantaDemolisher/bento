@@ -18,14 +18,21 @@ enum ChargeLeaseTests {
         var battery: BatteryTelemetry? = .init(properties: ["CurrentCapacity": 90, "MaxCapacity": 100,
                                                              "ExternalConnected": true], smc: nil)
         var values: [PowerHardwareSetting: PowerHardwareValue] = [.macOSLimit: .absent, .alternateAdapterCut: .integer(0)]
-        var awake = false, refuseReconnect = false
+        var awake = false, refuseReconnect = false, refuseLimit = false
+        /// Like macOS on this hardware: ending the cut-off reconnects the
+        /// adapter only once macOS's own limit is off.
+        var connected = true, waits = 0
         func sample() -> BatteryTelemetry? { battery }
         func keepAwake(_ value: Bool) throws { awake = value }
         func read(_ setting: PowerHardwareSetting) throws -> PowerHardwareValue { values[setting] ?? .absent }
         func write(_ value: PowerHardwareValue, to setting: PowerHardwareSetting) throws {
             if refuseReconnect, setting == dischargeSetting, value == .integer(0) { throw PowerControlFailure.writeFailed }
+            if refuseLimit, setting == .macOSLimit, value != .absent { throw PowerControlFailure.writeFailed }
             values[setting] = value
+            if values[.alternateAdapterCut] != .integer(0) { connected = false }
+            else if values[.macOSLimit] == .absent { connected = true }
         }
+        func waitForAdapter() { waits += 1 }
         func values(for request: PowerControlRequest, backend: ChargeBackend) -> [(PowerHardwareSetting, PowerHardwareValue)] {
             var result: [(PowerHardwareSetting, PowerHardwareValue)] = [(.macOSLimit, .integer(request.ceiling))]
             if request.discharge { result.append((.alternateAdapterCut, .integer(8))) }
@@ -83,5 +90,61 @@ enum ChargeLeaseTests {
         ProcessInfo.processInfo.systemUptime += 30
         lease.watchdog()
         suite.expect(lease.isIdle && device.values[.macOSLimit] == .absent, "an awake heartbeat timeout restores the original limit")
+        reconnects(suite, drain: drain, hold: hold)
+    }
+
+    /// Every way a discharge ends must bring the adapter back with the limit on.
+    private static func reconnects(_ suite: TestSuite, drain: PowerControlRequest, hold: PowerControlRequest) {
+        func discharging(limit: Int) -> (Lease, PowerHardware, UUID) {
+            let lease = Lease(), session = UUID()
+            let device = lease.hardware!
+            device.values[.macOSLimit] = .integer(limit)
+            suite.assertNil(lease.apply(drain, session: session).failure)
+            suite.assertFalse(device.connected, "a discharge disconnects the adapter")
+            return (lease, device, session)
+        }
+
+        for limit in [80, 90] {
+            let (lease, device, session) = discharging(limit: limit)
+            suite.assertNil(lease.apply(hold, session: session).failure)
+            suite.expect(device.connected && device.waits == 1 && device.values[.macOSLimit] == .integer(80),
+                         "ending a discharge reconnects the adapter and keeps the limit")
+            suite.assertEqual(lease.record.entries.contains { $0.setting == .macOSLimit }, limit != 80,
+                              "reconnecting doesn't claim a limit Bento never changed")
+            suite.assertNil(lease.apply(hold, session: session).failure)
+            suite.assertEqual(device.waits, 1, "only the end of a discharge turns the limit off")
+            suite.expect(lease.release(session: session) && device.values[.macOSLimit] == .integer(limit),
+                         "letting go restores the limit from before")
+        }
+
+        var (lease, device, session) = discharging(limit: 90)
+        lease.systemWillSleep()
+        suite.expect(device.connected && device.values[.macOSLimit] == .integer(80),
+                     "sleep reconnects the adapter with the limit on")
+
+        (lease, device, session) = discharging(limit: 90)
+        suite.expect(lease.release(session: session) && device.connected && device.values[.macOSLimit] == .integer(90),
+                     "quitting mid-discharge reconnects the adapter and restores the limit")
+
+        (lease, device, session) = discharging(limit: 90)
+        ProcessInfo.processInfo.systemUptime += 30
+        lease.watchdog()
+        suite.expect(lease.isIdle && device.connected && device.values[.macOSLimit] == .integer(90),
+                     "the watchdog reconnects the adapter and restores the limit")
+
+        (lease, device, session) = discharging(limit: 90)
+        device.refuseLimit = true
+        suite.assertEqual(lease.apply(hold, session: session).failure, .restoreFailed)
+        suite.expect(!lease.isIdle && lease.record.entries.contains { $0.original == .integer(90) },
+                     "a limit that won't turn back on stays in the recovery record")
+        device.refuseLimit = false
+        lease.watchdog()
+        suite.expect(lease.isIdle && device.values[.macOSLimit] == .integer(90), "the watchdog turns the limit back on")
+
+        (lease, device, session) = discharging(limit: 90)
+        device.battery?.adapterPresent = false
+        lease.watchdog()
+        suite.expect(lease.isIdle && device.waits == 0 && device.values[.macOSLimit] == .integer(90),
+                     "a real unplug restores the limit without waiting for an adapter")
     }
 }
