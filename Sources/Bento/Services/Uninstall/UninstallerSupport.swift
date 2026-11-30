@@ -45,7 +45,7 @@ enum UninstallerSupport {
         case sharedIdentifier
         /// Shipped inside another app, which needs it.
         case insideAnotherApp
-        /// Vorssaint itself, which removes itself from Advanced settings.
+        /// Bento itself, which removes itself from Advanced settings.
         case thisApp
         /// A link to an app kept somewhere else, never its destination.
         case link

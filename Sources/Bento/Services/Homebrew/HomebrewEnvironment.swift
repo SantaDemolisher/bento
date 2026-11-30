@@ -37,7 +37,7 @@ enum HomebrewEnvironment {
     /// can be told from it. Startup writes no trailing NUL, so without this the
     /// greeting and the first entry arrive as one NUL-terminated run and that
     /// entry is lost, and the first entry can be the proxy or mirror setting.
-    static let dumpMarker = "__VORSSAINT_ENV_DUMP__"
+    static let dumpMarker = "__BENTO_ENV_DUMP__"
 
     /// Set for both runs so a startup file can tell it is only being read for
     /// its exports and skip slow or interactive work, the way editors that read

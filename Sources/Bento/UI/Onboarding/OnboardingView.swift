@@ -242,7 +242,7 @@ private struct WelcomeStep: View {
                 // would overflow, and several names are in their own script.
                 .pickerStyle(.menu)
 
-                // Bento: onboarding — what Bento is for, not the Vorssaint tour.
+                // Bento: onboarding — what Bento is for.
                 featureRow(icon: "command",
                            title: text.welcomeLauncherTitle,
                            text: text.welcomeLauncherBody)

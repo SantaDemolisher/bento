@@ -2900,7 +2900,7 @@ def main():
           # the fixture's own class instead of leaving it undefined.
           + "typealias KeepAwakeManager = Service\n"
           + "final class Service {\n"
-          + "static let log = Logger(subsystem: \"vorssaint.tests\", category: \"keep-awake\")\n"
+          + "static let log = Logger(subsystem: \"bento.tests\", category: \"keep-awake\")\n"
           + "var isActive = false\nvar sessionPausedForScreenLock = false\n"
           + "var isTerminating = false\nvar clamshellEnablePending = false\nvar clamshellRestorePending = false\n"
           + "var clamshellOperationGeneration = 0\nvar clamshellSetupID: UUID?\n"

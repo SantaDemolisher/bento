@@ -53,7 +53,7 @@ enum DiskImageHomebrewTests {
     static func run(_ suite: TestSuite) {
         let fm = FileManager.default
         let root = Foundation.FileManager.default.temporaryDirectory
-            .appendingPathComponent("vorss-dmg-homebrew-\(UUID())", isDirectory: true)
+            .appendingPathComponent("bento-dmg-homebrew-\(UUID())", isDirectory: true)
         fm.root = root
         defer {
             try? fm.removeItem(at: root)

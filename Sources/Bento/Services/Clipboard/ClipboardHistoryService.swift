@@ -1384,7 +1384,7 @@ final class ClipboardHistoryService: ObservableObject {
 
     /// The entry is already on the clipboard, so a paste that cannot follow
     /// says so the way Paste as Plain Text does (#186) instead of doing nothing.
-    /// No target means the window opened over Vorssaint itself or an app
+    /// No target means the window opened over Bento itself or an app
     /// without a Dock icon, where a pick is only a copy and stays silent.
     private func pasteIntoPreviousApp(_ app: NSRunningApplication?) {
         guard let app else { return }

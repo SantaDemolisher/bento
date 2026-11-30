@@ -26,14 +26,14 @@ MUTATIONS = [
      "Sources/Bento/Services/Audio/AppVolumeMixer.swift",
      "        builds.invalidate(app.id)\n", "",
      "com.hnc.Discord rejects late reads and builds without cancelling another app's build"),
-    ("Vorssaint named as the secure input lead", "repository",
+    ("Bento named as the secure input lead", "repository",
      "Sources/Bento/Core/SecureInputSupport.swift",
      "                guard app.pid != ownPid else { return .unknown }\n", "",
-     "Vorssaint recorded as the active app is never named as holding secure input"),
+     "Bento recorded as the active app is never named as holding secure input"),
     ("the secure input monitor forgets its own pid", "repository",
      "Sources/Bento/Core/SecureInputMonitor.swift",
      "            ownPid: getpid(),\n", "            ownPid: -1,\n",
-     "the secure input monitor passes its own pid, so the row never names Vorssaint"),
+     "the secure input monitor passes its own pid, so the row never names Bento"),
     ("the switcher page names the secure input holder", "localization",
      "Sources/Bento/Core/Localization.swift",
      'secureInputSwitcherHeldFormat: "%@ was the active app when it turned on and may be holding it. ',
@@ -164,7 +164,7 @@ MUTATIONS = [
      "Sources/Bento/Services/Notch/NotchService.swift",
      "        else { return }\n        next.makeKey()\n",
      "        else { return }\n        _ = next\n",
-     "closing the island hands the keyboard back to Settings while Vorssaint stays active"),
+     "closing the island hands the keyboard back to Settings while Bento stays active"),
     ("closing the island takes the keyboard from the app in front", "notch",
      "Sources/Bento/Services/Notch/NotchService.swift",
      "              NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier,\n",
@@ -1664,7 +1664,7 @@ def run(directory, arguments):
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="vorss-mutation-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="bento-mutation-") as temporary:
         directory = Path(temporary)
         # APFS clones keep the snapshot cheap and preserve timestamps so the
         # compiler can reuse unaffected objects after the baseline build.

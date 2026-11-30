@@ -19,7 +19,7 @@ final class RecorderWriter {
 
     private static let preparationQueue = DispatchQueue(label: "com.sachinmitra.bento.recorder.prepare",
                                                          qos: .userInitiated)
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "vorssaint",
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "bento",
                                     category: "recorder")
 
     /// Encoder discovery can wait for VideoToolbox. Keep it off the UI thread

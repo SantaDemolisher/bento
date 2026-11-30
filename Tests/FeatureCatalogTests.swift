@@ -942,7 +942,7 @@ enum FeatureCatalogTests {
             applicationsURLs: []) == nil,
             "missing application-domain resolutions fail closed")
         let installerFixture = FileManager.default.temporaryDirectory
-            .appendingPathComponent("vorss-installer-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("bento-installer-\(UUID().uuidString)", isDirectory: true)
         do {
             let fm = FileManager.default
             defer { try? fm.removeItem(at: installerFixture) }

@@ -210,7 +210,7 @@ extension SpacesOrderSystem {
 final class SpacesOrderHold {
     static let shared = SpacesOrderHold(defaults: .standard, system: .live)
 
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "vorssaint",
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "bento",
                                     category: "spaces-order")
     private let defaults: UserDefaults
     private let system: SpacesOrderSystem

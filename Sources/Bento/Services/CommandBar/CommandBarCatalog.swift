@@ -1289,7 +1289,7 @@ enum CommandBarCatalog {
     // MARK: - Running apps and their windows
 
     /// Menu commands of the app in front, each one runnable and each one
-    /// showing its own shortcut. This is how the bar reaches past Vorssaint
+    /// showing its own shortcut. This is how the bar reaches past Bento
     /// without searching files or the internet.
     static func menuEntries(_ items: [CommandBarMenuItem],
                             appName: String,
@@ -1653,7 +1653,7 @@ enum CommandBarCatalog {
 
     /// Rows for the links, folders and searches the person saved themselves.
     /// A saved search reads whatever was typed after its name at the moment it
-    /// runs, so one row serves both "gh" and "gh vorssaint".
+    /// runs, so one row serves both "gh" and "gh bento".
     static func linkEntries(_ links: [CommandBarLink],
                             bar: CommandBarFeatureStrings) -> [CommandBarEntry] {
         links.map { link in

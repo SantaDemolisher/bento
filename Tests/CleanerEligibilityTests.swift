@@ -483,7 +483,7 @@ enum CleanerEligibilityTests {
         }
         let manager = FileManager.default
         let sandbox = manager.temporaryDirectory.resolvingSymlinksInPath()
-            .appendingPathComponent("vorssaint-cleaner-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("bento-cleaner-\(UUID().uuidString)", isDirectory: true)
         let root = sandbox.appendingPathComponent("user", isDirectory: true)
         fixtureRoot = root
         defer { fixtureRoot = nil; try? manager.removeItem(at: sandbox) }

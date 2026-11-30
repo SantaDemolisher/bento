@@ -44,8 +44,8 @@ enum QuickLauncherItem: String, PanelOrderItem, Identifiable {
 
 /// The floating quick panel: a small, pretty launcher with the user's
 /// favorite tools, summoned from anywhere with a global shortcut (⌃⌘V by
-/// default; V for Vorssaint). Fully customizable in place: items can be
-/// hidden, brought back and reordered by dragging.
+/// default). Fully customizable in place: items can be hidden,
+/// brought back and reordered by dragging.
 final class QuickLauncherService: ObservableObject {
     static let shared = QuickLauncherService()
 

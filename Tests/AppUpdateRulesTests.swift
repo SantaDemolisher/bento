@@ -112,7 +112,7 @@ enum AppUpdateRulesContract {
     /// the scan takes its own release from the product file beside its code.
     private static func productVersions(_ suite: TestSuite) {
         let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("vorss-app-update-products-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("bento-app-update-products-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         func scanned(_ name: String, product: String?) -> Support.InstalledApp? {
             let url = folder.appendingPathComponent("\(name).app", isDirectory: true)
@@ -139,7 +139,7 @@ enum AppUpdateRulesContract {
     /// date or never matched by a source can still be left out.
     private static func pickedExclusions(_ suite: TestSuite) {
         let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("vorss-app-update-rules-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("bento-app-update-rules-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         func bundle(_ name: String, _ info: [String: Any]) -> URL {
             let url = folder.appendingPathComponent("\(name).app", isDirectory: true)

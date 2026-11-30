@@ -726,7 +726,7 @@ enum CommandBarFeatureTests {
             // Scripts that note each run in a file of their own, for the
             // production runner to run the way the bar does (issue #3094).
             let folder = FileManager.default.temporaryDirectory
-                .appending(path: "vorss-script-runs-\(UUID().uuidString)")
+                .appending(path: "bento-script-runs-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: folder) }
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             // A slow one waits before it prints, so a run started after it
@@ -2626,8 +2626,8 @@ enum CommandBarFeatureTests {
         suite.expect(CommandBarLinks.expand("https://x.com/{clipboard}", kind: .link,
                                       clipboard: "a+b") == "https://x.com/a%2Bb",
                "a plus sign inside a search is escaped, not read as a space")
-        suite.expect(CommandBarLinks.trailingArgument(query: "gh vorssaint utils", name: "gh")
-                == "vorssaint utils",
+        suite.expect(CommandBarLinks.trailingArgument(query: "gh bento utils", name: "gh")
+                == "bento utils",
                "what comes after the name is what the saved search opens with")
         suite.expect(CommandBarLinks.trailingArgument(query: "GH Bento", name: "gh") == "Bento",
                "the name is matched without case; the argument keeps its own")
@@ -2678,8 +2678,8 @@ enum CommandBarFeatureTests {
         suite.expect(CommandBarLinks.revealPath(for: CommandBarLink(name: "day", kind: .place,
                                                               destination: "~/Notes/{date}.md")) == nil,
                "a place still holding a placeholder is a different file every time it runs")
-        suite.expect(CommandBarLinks.rankingTitle(name: "gh", query: "gh vorssaint utils")
-                == "gh vorssaint utils",
+        suite.expect(CommandBarLinks.rankingTitle(name: "gh", query: "gh bento utils")
+                == "gh bento utils",
                "once an argument follows the name, the row is scored against the whole query")
         suite.expect(CommandBarLinks.rankingTitle(name: "gh", query: "gh") == "gh",
                "the name alone still scores against its own name")
@@ -2689,10 +2689,10 @@ enum CommandBarFeatureTests {
         // the list on the first word of the argument, which is the moment it
         // was about to run.
         suite.expect(CommandBarSearch.score(title: "gh", keywords: "Link",
-                                      query: "gh vorssaint utils") == nil
+                                      query: "gh bento utils") == nil
                 && CommandBarSearch.score(
-                    title: CommandBarLinks.rankingTitle(name: "gh", query: "gh vorssaint utils"),
-                    keywords: "Link", query: "gh vorssaint utils") != nil,
+                    title: CommandBarLinks.rankingTitle(name: "gh", query: "gh bento utils"),
+                    keywords: "Link", query: "gh bento utils") != nil,
                "a saved search stays in the list while what to look for is typed")
 
         suite.expect(CommandBarLink.Kind.script.symbolName == "terminal",

@@ -2096,7 +2096,7 @@ enum UpdateFeatureTests {
         // folder and Simulator in Contents/Developer/Applications. Those count
         // as apps; helpers elsewhere in a bundle do not.
         let bundleFixture = FileManager.default.temporaryDirectory
-            .appendingPathComponent("vorssaint-bundled-apps-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("bento-bundled-apps-\(UUID().uuidString)", isDirectory: true)
         let host = bundleFixture.appendingPathComponent("Host.app", isDirectory: true)
         let tool = host.appendingPathComponent("Contents/Applications/Tool.app", isDirectory: true)
         let simulator = host.appendingPathComponent("Contents/Developer/Applications/Simulator.app",

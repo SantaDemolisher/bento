@@ -23,7 +23,7 @@ enum AppInfo {
     /// (`checksForUpdates`) doesn't depend on it.
     static let hasUpdateFeed = false
     /// Bento: Bento checks and installs its own releases, published on
-    /// GitHub by `Tools/release.sh`. Never upstream Vorssaint's.
+    /// GitHub by `Tools/release.sh`. Never the upstream project's.
     static let checksForUpdates = true
     static let updateRepository = "SantaDemolisher/bento"
     /// The Apple team whose signature an update must carry to be installed.
@@ -36,7 +36,7 @@ enum AppInfo {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
     }
 
-    /// True for the local "Vorssaint (Developer)" build (bundle id ends in `.dev`).
+    /// True for the local "Bento (Developer)" build (bundle id ends in `.dev`).
     /// It is never published and never auto-updates; all work is tested here first.
     static var isDeveloperBuild: Bool {
         let id = Bundle.main.bundleIdentifier ?? ""

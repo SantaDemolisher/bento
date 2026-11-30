@@ -12,7 +12,7 @@ enum Notifier {
         "com.sachinmitra.bento.notification.whatsapp-organizer.transaction"
     private static let whatsAppOrganizerCategoryIdentifier =
         "com.sachinmitra.bento.notification.whatsapp-organizer"
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "vorssaint",
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "bento",
                                     category: "notifications")
 
     static func requestPermission() {

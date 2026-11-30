@@ -12,7 +12,7 @@ import os
 /// and the battery protection watchdog.
 final class KeepAwakeManager: ObservableObject {
     static let shared = KeepAwakeManager()
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "vorssaint",
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "bento",
                                     category: "keep-awake")
 
     enum EndReason { case manual, timer, battery, quit }

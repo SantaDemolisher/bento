@@ -906,7 +906,7 @@ enum RepositoryFeatureTests {
         // their own shell, leaving nothing behind (issue #598).
         do {
             let folder = FileManager.default.temporaryDirectory
-                .appendingPathComponent("vorssaint-terminal-script-\(UUID().uuidString)")
+                .appendingPathComponent("bento-terminal-script-\(UUID().uuidString)")
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: folder) }
             // A stand-in login shell that writes down the arguments it was given.
@@ -1085,7 +1085,7 @@ enum RepositoryFeatureTests {
                "Homebrew runs the login shell with BENTO_RESOLVING_ENVIRONMENT=1, and its earlier name, on top of the app's environment")
         // A real zsh reading startup files from a scratch ZDOTDIR, so the user's own are never touched.
         let zdotdir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("vorssaint-login-shell-\(UUID().uuidString)")
+            .appendingPathComponent("bento-login-shell-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: zdotdir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: zdotdir) }
         func startupExports(zshrc: String) -> [String: String] {
@@ -2069,7 +2069,7 @@ enum RepositoryFeatureTests {
 
         // The session records the app that was active when secure input
         // turned on, not the process holding it, and Settings makes
-        // Vorssaint that app.
+        // Bento that app.
         let secureInputOwnPid: pid_t = 77
         suite.expect(SecureInputSupport.holder(isEnabled: false,
                                          read: .noHolder,

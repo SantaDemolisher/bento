@@ -29,7 +29,7 @@ final class FanControlService: ObservableObject {
             .flatMap(FanControlInterruption.init(storedStop:))
     }()
 
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "vorssaint",
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "bento",
                                     category: "FanControl")
     private let probeQueue = DispatchQueue(label: "com.sachinmitra.bento.fan-control.probe",
                                            qos: .utility)

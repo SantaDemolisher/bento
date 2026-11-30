@@ -48,7 +48,7 @@ final class WindowServerCaptureQueue: @unchecked Sendable {
         return { _ = preflight("kTCCServiceScreenCapture" as CFString, nil) }
     }()
 
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "vorssaint",
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "bento",
                                     category: "window-capture")
 
     private let queue = DispatchQueue(label: "com.sachinmitra.bento.window-capture", qos: .userInitiated)

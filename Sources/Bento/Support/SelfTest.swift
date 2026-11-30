@@ -4,7 +4,7 @@
 import AppKit
 import IOKit.pwr_mgt
 
-/// Quick subsystem check, run with `Vorssaint --selftest`.
+/// Quick subsystem check, run with `Bento --selftest`.
 /// Core capabilities fail the test; hardware-dependent readings only warn.
 enum SelfTest {
     static func runAndExit() -> Never {
@@ -127,7 +127,7 @@ enum SelfTest {
                 failures.append("menu bar gallery symbol \(name) does not fit its canvas")
             }
         }
-        let missingSymbol = "vorssaint.missing.symbol"
+        let missingSymbol = "bento.missing.symbol"
         if BlackHoleGlyph.customMark(named: missingSymbol) != nil
             || BlackHoleGlyph.mark(symbolName: missingSymbol) !== BlackHoleGlyph.mark(symbolName: "") {
             failures.append("unknown menu bar symbol does not fall back to the glyph")
@@ -192,7 +192,7 @@ enum SelfTest {
 }
 
 /// Prints every temperature sensor the monitor would consider, with its
-/// classification. Run with `Vorssaint --sensors`; handy when porting
+/// classification. Run with `Bento --sensors`; handy when porting
 /// the sensor mapping to a new chip generation.
 enum SensorDump {
     static func runAndExit() -> Never {

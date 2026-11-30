@@ -1244,7 +1244,7 @@ enum SwitcherModelFeatureTests {
                && windowlessEntry.windowLabel(noOpenWindow: "No open window") == "No open window",
                "App Switcher preview labels name a window or explain that there is none")
         let dockIconBundle = FileManager.default.temporaryDirectory
-            .appendingPathComponent("vorssaint-dock-icon-\(UUID().uuidString).app")
+            .appendingPathComponent("bento-dock-icon-\(UUID().uuidString).app")
         let dockIconResources = dockIconBundle.appendingPathComponent("Contents/Resources")
         try? FileManager.default.createDirectory(at: dockIconResources,
                                                  withIntermediateDirectories: true)
@@ -4585,7 +4585,7 @@ enum SwitcherModelFeatureTests {
                 && handoffStamp!.lowerBound < selfActivation!.lowerBound,
                "the activation handoff stamps the self-activation before asking for it")
         // Only the activation the handoff caused stays out of the history; the
-        // Dock icon, Settings and Vorssaint's own windows are real uses.
+        // Dock icon, Settings and Bento's own windows are real uses.
         let useTrackerSource = (try? String(
             contentsOfFile: "Sources/Bento/Services/Switcher/WindowUseTracker.swift",
             encoding: .utf8)) ?? ""
