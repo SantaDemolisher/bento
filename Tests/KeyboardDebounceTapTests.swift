@@ -27,9 +27,10 @@ enum KeyboardDebounceTapTests {
         // Stamped in mach ticks like hardware keys at the HID tap, shortly
         // before now so every reading stays near the current uptime.
         let pressed = mach_absolute_time() - ticks(milliseconds: 500)
-        func key(down: Bool, at timestamp: UInt64) -> CGEvent? {
+        func key(down: Bool, at timestamp: UInt64, repeating: Bool = false) -> CGEvent? {
             let event = CGEvent(keyboardEventSource: nil, virtualKey: 13, keyDown: down)
             event?.setIntegerValueField(.eventSourceUnixProcessID, value: 0)
+            event?.setIntegerValueField(.keyboardEventAutorepeat, value: repeating ? 1 : 0)
             event?.timestamp = timestamp
             return event
         }
@@ -53,7 +54,15 @@ enum KeyboardDebounceTapTests {
         suite.expect(passes(key(down: false, at: released)), "releasing the key passes")
         suite.expect(!passes(key(down: true, at: released + ticks(milliseconds: 20))),
                      "a new press 20 ms after the release is dropped")
+        suite.expect(!passes(key(down: true, at: released + ticks(milliseconds: 40), repeating: true)),
+                     "auto-repeat from the filtered press is dropped")
+        suite.expect(!passes(key(down: false, at: released + ticks(milliseconds: 45))),
+                     "the release of the filtered press is dropped")
         suite.expect(passes(key(down: true, at: released + ticks(milliseconds: 55))),
                      "a press 55 ms after the release, just past the 50 ms window, passes")
+        suite.expect(passes(key(down: true, at: released + ticks(milliseconds: 70), repeating: true)),
+                     "auto-repeat from the accepted press still passes")
+        suite.expect(passes(key(down: false, at: released + ticks(milliseconds: 75))),
+                     "the release of the accepted press still passes")
     }
 }
