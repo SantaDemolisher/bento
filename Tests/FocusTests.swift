@@ -3,7 +3,47 @@
 import Foundation
 
 enum FocusTests {
+    /// The real refresh(), with a stand-in for the helper's registration.
+    final class HardBlock {
+        enum Status { case enabled, requiresApproval }
+        final class Service { var status = Status.enabled }
+        final class Timer { var cancels = 0; func cancel() { cancels += 1 } }
+        let service = Service()
+        var state = Status.enabled
+        var isWorking = false
+        var endsAt: Date?
+        var message: String?
+        var expiry: Timer? = Timer()
+        var delays: [TimeInterval] = []
+        var sends = 0
+        func scheduleRefresh(after delay: TimeInterval) { delays.append(delay) }
+    }
+
+    private static func testLostHelper(_ suite: TestSuite) {
+        let lock = HardBlock()
+        lock.service.status = .requiresApproval
+        lock.endsAt = Date().addingTimeInterval(60)
+        lock.refresh()
+        suite.expect(lock.endsAt != nil && lock.delays.count == 1 && abs((lock.delays.first ?? 0) - 60.5) < 1
+                     && lock.expiry?.cancels == 1 && lock.message == nil,
+                     "losing the helper keeps an active lock and checks again when it ends")
+        lock.endsAt = Date().addingTimeInterval(-1)
+        lock.refresh()
+        suite.expect(lock.endsAt == nil && lock.delays.count == 1
+                     && lock.message?.contains("may stay blocked") == true && lock.sends == 0,
+                     "a finished lock lets go without saying its sites are unblocked")
+        lock.service.status = .enabled
+        lock.refresh()
+        suite.expect(lock.sends == 1 && lock.state == .enabled, "the helper is asked again once it's back")
+        lock.isWorking = true
+        lock.service.status = .requiresApproval
+        lock.endsAt = Date().addingTimeInterval(-1)
+        lock.refresh()
+        suite.expect(lock.endsAt != nil && lock.delays.count == 1, "a request in progress finishes first")
+    }
+
     static func run(_ suite: TestSuite) {
+        testLostHelper(suite)
         rules(suite)
         schedule(suite)
         screenTime(suite)

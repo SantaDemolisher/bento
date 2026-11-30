@@ -21,7 +21,21 @@ final class FocusHardBlockClient: ObservableObject {
 
     func refresh() {
         state = service.status
-        guard state == .enabled, !isWorking else { return }
+        guard !isWorking else { return }
+        guard state == .enabled else {
+            // Only the helper can unblock sites. Without it, a finished lock
+            // must still let go of Focus and offer to set the helper up again.
+            guard let endsAt else { return }
+            expiry?.cancel()
+            let remaining = endsAt.timeIntervalSinceNow
+            if remaining > 0 {
+                scheduleRefresh(after: remaining + 0.5)
+            } else {
+                self.endsAt = nil
+                message = "The lock ended, but some sites may stay blocked until the system helper is on again."
+            }
+            return
+        }
         send { $0.focusBlockStatus(withReply: $1) }
     }
 

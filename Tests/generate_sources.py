@@ -683,6 +683,10 @@ def main():
           + "".join(declaration(manager, prefix).replace("private func", "func", 1) for prefix in [
               "    private func handleGlobal(", "    private func scheduleRehideTimer(", "    private func rehideTick("])
           + "}\n")
+    write("FocusHardBlockRefresh.swift", "import Foundation\nextension FocusTests.HardBlock {\n"
+          + declaration("Sources/Bento/Services/Focus/FocusHardBlockClient.swift", "    func refresh()")
+              .replace("send { $0.focusBlockStatus(withReply: $1) }", "sends += 1")
+          + "}\n")
     today = "Sources/Bento/Services/MenuBar/TodayServices.swift"
     write("MenuBarWeatherRequests.swift", "import Foundation\nextension MenuBarWeatherRequestTests.Weather {\n"
           + declaration(today, "    func search(_ query:")
