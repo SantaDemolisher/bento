@@ -1196,6 +1196,23 @@ enum SwitcherModelFeatureTests {
             regularBundlePaths: regularBundlePaths
         ) == nil,
                "App Switcher leaves unrelated accessory apps independent")
+        // One scan looks up every background app against the same hosts.
+        let scanHosts = SwitcherSupport.EmbeddedHosts(regularBundlePaths: [
+            101: "/Applications/Primary.app",
+            102: "/Applications/Primary.app/Contents/Applications/Nested.app",
+            103: "/Applications/Folder/../Moved.app/"
+        ])
+        let nestedHelper = "/Applications/Primary.app/Contents/Applications/Nested.app/Contents/Helper.app"
+        suite.expect(scanHosts.pid(forHelper: "/Applications/Primary.app/Contents/Helper.app") == 101
+                && scanHosts.pid(forHelper: nestedHelper) == 102
+                && scanHosts.pid(forHelper: "/Applications/Primary.app/Contents/Helper.app") == 101,
+               "one set of hosts answers every helper with its innermost host")
+        suite.expect(scanHosts.pid(forHelper: "/Applications/Moved.app/Contents/./Helper.app") == 103,
+               "host and helper paths are compared in their normalized form")
+        suite.expect(scanHosts.pid(forHelper: "/Applications/Primary.app") == nil
+                && scanHosts.pid(forHelper: "/Applications/Primary Tools.app/Contents/Helper.app") == nil
+                && SwitcherSupport.EmbeddedHosts(regularBundlePaths: [:]).pid(forHelper: nestedHelper) == nil,
+               "a host itself, a shared name prefix and an empty set match nothing")
         let embeddedHostPIDs: [pid_t: pid_t] = [202: 101, 203: 101, 302: 301]
         suite.expect(SwitcherSupport.accessibilityPIDs(
             regularAppPIDs: Set<pid_t>([101, 301, 999]),
