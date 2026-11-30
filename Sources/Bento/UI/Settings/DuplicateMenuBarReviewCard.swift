@@ -8,6 +8,7 @@ extension FeatureStrings {
         let title = "Remove duplicate menu bar icons?"
         let detail = "Bento can replace these Apple icons. You can turn them off in System Settings."
         let cannotCheck = "Bento can’t check which icons are showing."
+        let cannotCheckAll = "Bento can’t check every icon."
         let empty = "No duplicate Apple icons are showing."
         let restore = "You can turn them back on in the same place."
         let openSettings = "Open System Settings"
@@ -66,7 +67,9 @@ struct DuplicateMenuBarReviewCard: View {
             if state.hasShowingIcons || state.observation.isEmpty {
                 Text(text.detail).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
-            if state.cannotCheck { note(text.cannotCheck) }
+            if state.cannotCheck {
+                note(state.rows.contains { state.status(for: $0) != nil } ? text.cannotCheckAll : text.cannotCheck)
+            }
             if compact {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
                     rows(state)
