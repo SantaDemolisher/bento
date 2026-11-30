@@ -20,6 +20,8 @@ Web pages and PDFs open in your browser instead of the file converter when Bento
 
 ### Fixed
 - Opening an HTML or PDF file no longer opens File Tools when Bento is the default app for that type. It opens in your fallback browser, or in the browser your Mac uses for web links if you haven't chosen one. If neither is available, it opens in Safari or another installed browser.
+- On Macs where Bento uses macOS's own charge limit, your Mac goes back to its charger soon after a discharge ends. It could stay on battery for about three minutes.
+- On those Macs, setting the charge limit to 100% no longer makes Bento keep retrying the change.
 
 ## [3.5.0] - 2026-11-29
 
