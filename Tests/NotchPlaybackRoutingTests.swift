@@ -331,8 +331,9 @@ enum NotchPlaybackRoutingTests {
         var changed = delayed
         changed["kMRMediaRemoteNowPlayingInfoTitle"] = "Another station"
         Adapter.metadata[ObjectIdentifier(path)] = changed
+        let currentRead = Adapter.beginRead()
         let changedContext = Adapter.publish(radio, info: changed)!
-        Adapter.updatePlayPauseCommand(for: radio, info: late, read: read)
+        Adapter.updatePlayPauseCommand(for: radio, info: late, read: currentRead)
         Adapter.sendPlaybackCommand(NotchPlaybackRequest(command: .toggle, context: changedContext))
         suite.expect(Adapter.reply["sent"] as? Bool == true && Adapter.command == 2,
                      "an old capability reply cannot change another recording on the same path")
@@ -341,7 +342,7 @@ enum NotchPlaybackRoutingTests {
         replacement.requiresCurrentPlayer = true
         Adapter.metadata[ObjectIdentifier(replacement.path)] = delayed
         let replacedContext = Adapter.publish(replacement, info: delayed)!
-        Adapter.updatePlayPauseCommand(for: radio, info: late, read: read)
+        Adapter.updatePlayPauseCommand(for: radio, info: late, read: currentRead)
         Adapter.sendPlaybackCommand(NotchPlaybackRequest(command: .toggle, context: replacedContext))
         suite.expect(Adapter.reply["sent"] as? Bool == true && Adapter.command == 2,
                      "an old capability reply cannot change a newly selected path")
