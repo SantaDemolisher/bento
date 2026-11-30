@@ -68,10 +68,6 @@ enum NetworkProcessSupport {
         return currentSection
     }
 
-    static func sample(fromCSVLine line: String) -> NetworkProcessSample? {
-        sample(fromCSVColumns: csvColumns(in: line))
-    }
-
     static func csvColumns(in line: String) -> [String] {
         line.split(separator: ",", omittingEmptySubsequences: false)
             .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -167,45 +163,5 @@ struct NetworkProcessDeltaTracker {
     mutating func reset() {
         previousAt = nil
         previousByPID = [:]
-    }
-}
-
-struct NetworkProcessDeltaStreamParser {
-    private var hasOpenSection = false
-    private var didSkipInitialCumulativeSection = false
-    private var currentSection: [NetworkProcessSample] = []
-
-    mutating func consumeCSVLine(_ line: String) -> [NetworkProcessSample]? {
-        let columns = NetworkProcessSupport.csvColumns(in: line)
-        guard !columns.isEmpty else { return nil }
-
-        if columns[0] == "time" {
-            return finishSection()
-        }
-
-        guard hasOpenSection else { return nil }
-        if let sample = NetworkProcessSupport.sample(fromCSVColumns: columns) {
-            currentSection.append(sample)
-        }
-        return nil
-    }
-
-    mutating func reset() {
-        hasOpenSection = false
-        didSkipInitialCumulativeSection = false
-        currentSection = []
-    }
-
-    private mutating func finishSection() -> [NetworkProcessSample]? {
-        defer { currentSection.removeAll() }
-        guard hasOpenSection else {
-            hasOpenSection = true
-            return nil
-        }
-        guard didSkipInitialCumulativeSection else {
-            didSkipInitialCumulativeSection = true
-            return nil
-        }
-        return currentSection
     }
 }
