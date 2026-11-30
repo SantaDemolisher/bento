@@ -26,6 +26,11 @@ All notable changes to this project are documented here. The format follows
 - If Bento crashes during closed-lid mode and reopens with the lid still closed, the Mac can go to sleep once normal sleep is back on, unless something else should keep it awake. It could stay awake and use up the battery.
 - The charging card shows what macOS reports. It could say "Charging" when the Mac wasn't charging.
 - Updating Bento's helper works on the first click. macOS could refuse to start the new helper right after the old one was removed, so charging control stayed off until you set it up again. Bento now tries again for a few seconds. Fan Control does the same when it updates the helper.
+- Bento no longer stops the Mac from logging out, restarting or shutting down while a Home routine finishes. macOS now waits for it, for up to 15 seconds.
+- If you quit Bento, log out, restart or shut down while recording, Bento saves the recording first, waiting up to 15 seconds. The recording could be lost. If saving takes longer, Bento keeps the original.
+- Copy and Delete saves the exported recording in your recordings folder before deleting the original. The only copy was in a temporary folder and could be deleted after a day.
+- Turning off Screen Recorder asks before discarding a recording you haven't saved to a file. It used to delete it without asking.
+- Discarding a screenshot also removes it from Recent Captures and Edit latest screenshot, and leaves other screenshots alone.
 - If Bento's helper is turned off during a hard Focus lock, Focus lets go when the lock ends, even if the Mac's clock has changed. It could stay locked. Some sites can stay blocked until the helper is back on, so Bento says so until the helper confirms they're unblocked.
 - Opening or moving a menu bar icon from Bento only acts on that exact icon. Bento could pick another icon from the same app. If it can't tell which icon is right, opening one shows the hidden icons or opens the app.
 - If a scheduled Low Power Mode change fails, its log entry says so. It used to say it had started or caught up.
