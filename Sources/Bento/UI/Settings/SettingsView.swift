@@ -558,20 +558,8 @@ struct SettingsView: View {
             router.page = .features
             return
         }
-        guard router.destination.sectionAnchor != nil,
-              !sidebarItems.contains(where: { $0.destination == router.destination }) else { return }
-        switch router.page {
-        case .general:
-            // General stays visible when one of its tools is uninstalled.
-            router.request(FeatureSettingsDestination(.general), replacingVisit: true)
-        case .energy:
-            // Energy has no overview row. A history visit to an uninstalled
-            // tool should show another available tool, not an empty detail.
-            if let available = sidebarItems.first(where: { $0.destination.page == .energy }) {
-                router.request(available.destination, replacingVisit: true)
-            }
-        default:
-            break
+        if let fallback = SettingsSidebarSupport.fallbackDestination(for: router.destination, in: sidebarItems) {
+            router.request(fallback, replacingVisit: true)
         }
     }
 

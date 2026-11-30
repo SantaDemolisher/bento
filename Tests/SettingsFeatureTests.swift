@@ -115,6 +115,23 @@ enum SettingsFeatureTests {
         captureRouter.goForward()
         suite.expect(captureRouter.destination == ScreenCaptureTool.scrolling.settingsDestination,
                      "Forward restores scrolling screenshot and its sidebar selection")
+        captureRouter.request(FeatureSettingsDestination(.about))
+        captureRouter.goBack()
+        let installedCaptureRows = SettingsSidebarSupport.items(
+            page: .screenshot, title: "Screen capture", icon: "camera.viewfinder",
+            preferredFeatures: [.screenRecorder, .screenOCR], includePage: false,
+            isAvailable: { $0 == .screenRecorder || $0 == .screenOCR }, featureTitle: { $0.rawValue })
+        let fallback = SettingsSidebarSupport.fallbackDestination(for: captureRouter.destination, in: installedCaptureRows)
+        if let fallback { captureRouter.request(fallback, replacingVisit: true) }
+        suite.expect(fallback == ScreenCaptureTool.recording.settingsDestination
+                     && captureRouter.destination == fallback
+                     && SettingsSidebarSupport.selection(for: captureRouter.destination, in: installedCaptureRows)
+                        == .feature(.screenRecorder),
+                     "Back to an uninstalled scrolling screenshot selects the available recorder")
+        captureRouter.goForward()
+        suite.expect(captureRouter.page == .about,
+                     "replacing an uninstalled capture tool preserves Forward history")
+
         func directory(battery: Bool) -> [SettingsSearchItem] {
             SettingsDirectory.searchItems(.enUS, language: .enUS, state: state(battery: battery))
         }
