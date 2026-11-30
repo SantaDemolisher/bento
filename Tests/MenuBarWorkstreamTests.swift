@@ -10,12 +10,86 @@ enum MenuBarWorkstreamTests {
     static func run(_ suite: TestSuite) {
         setupChecklist(suite)
         layout(suite)
+        accessibilityMatching(suite)
         reveal(suite)
         revealTimers(suite)
         clock(suite)
         quickEvents(suite)
         weather(suite)
         MenuBarWeatherRequestTests.run(suite)
+    }
+
+    private static func accessibilityMatching(_ suite: TestSuite) {
+        typealias Item = MenuBarLayoutSupport.AccessibilityItem
+        let owner = "com.example.app"
+        let primary = Item(identifier: owner + ".primary", title: "Example")
+        let secondary = Item(identifier: owner + ".secondary", title: "Example")
+        let anonymous = Item(identifier: "", title: "")
+        let generic = Item(identifier: owner, title: "Example")
+        let network = Item(identifier: owner, title: "Network")
+        /// `at` is where the same element is now, or nil if it's gone.
+        func measured(_ index: Int, of before: [Item], now: [Item], at sameElement: Int? = nil) -> Int? {
+            MenuBarLayoutSupport.accessibilityIndex(
+                itemName: before[index].identifier, owner: owner, name: "Example", isSystemModule: false,
+                measured: .init(index: index, among: before), sameElement: sameElement, children: now)
+        }
+        func remembered(_ itemName: String, now: [Item]) -> Int? {
+            MenuBarLayoutSupport.accessibilityIndex(itemName: itemName, owner: owner, name: "Example",
+                                                    isSystemModule: false, measured: nil, sameElement: nil, children: now)
+        }
+
+        suite.expect(measured(1, of: [primary, secondary], now: [primary, secondary]) == 1
+                     && measured(1, of: [primary, secondary], now: [secondary, primary]) == 0,
+                     "a unique identifier finds the icon in any order")
+        suite.expect(measured(1, of: [primary, secondary], now: [primary]) == nil,
+                     "an icon that's gone doesn't match another one")
+        suite.expect(measured(0, of: [secondary, secondary], now: [secondary]) == nil
+                     && measured(1, of: [secondary, secondary], now: [secondary]) == nil
+                     && measured(0, of: [generic, generic], now: [generic]) == nil
+                     && measured(0, of: [anonymous, anonymous], now: [anonymous]) == nil,
+                     "when one of two identical icons is gone, the other isn't taken for it")
+        suite.expect(measured(1, of: [generic, network], now: [network, generic]) == 0
+                     && measured(1, of: [generic, network], now: [generic]) == nil,
+                     "a unique title tells apart icons that share an identifier")
+        suite.expect(measured(0, of: [network, network], now: [network]) == nil,
+                     "a title that wasn't unique can't identify an icon later")
+        suite.expect(measured(0, of: [generic, network], now: [generic]) == nil,
+                     "a generic title can't tell apart icons that share an identifier")
+        suite.expect(measured(0, of: [anonymous], now: [anonymous], at: 0) == 0
+                     && measured(0, of: [generic, network], now: [network, generic], at: 1) == 1
+                     && measured(1, of: [secondary, secondary], now: [secondary, secondary], at: 1) == 1
+                     && measured(0, of: [network], now: [Item(identifier: owner, title: "Updated")], at: 0) == 0,
+                     "the same element is the same icon, even if it's unnamed, moved, renamed or has a copy")
+        suite.expect(measured(0, of: [generic], now: [network]) == nil
+                     && measured(0, of: [anonymous], now: [anonymous]) == nil
+                     && measured(0, of: [generic], now: [generic]) == nil
+                     && measured(1, of: [generic, anonymous], now: [generic, anonymous]) == nil,
+                     "a new icon in the same place isn't taken for one that's gone")
+        suite.expect(measured(0, of: [primary], now: [secondary], at: 0) == nil
+                     && measured(0, of: [primary], now: [secondary, primary], at: 0) == 1,
+                     "an element reused for another icon isn't trusted")
+        suite.expect(MenuBarLayoutSupport.accessibilityIndex(
+            itemName: "Item-0", owner: "", name: "Focus", isSystemModule: false,
+            measured: .init(index: 0, among: [Item(identifier: "", title: "Focus")]), sameElement: 0,
+            children: [Item(identifier: "", title: "Focus")]
+        ) == 0, "an icon listed by its own title still matches")
+        suite.expect(measured(0, of: [primary], now: [Item(identifier: primary.identifier.uppercased(), title: "")]) == 0,
+                     "identifiers match regardless of case")
+
+        suite.expect(remembered(secondary.identifier, now: [primary, secondary]) == 1
+                     && remembered(secondary.identifier, now: [secondary, secondary]) == nil,
+                     "a remembered icon needs one exact identifier")
+        suite.expect(remembered("Network", now: [generic, network]) == 1
+                     && remembered("Network", now: [network, network]) == nil,
+                     "or one exact title")
+        suite.expect(remembered("Item-0", now: [anonymous]) == nil && remembered("Item-1", now: [primary, secondary]) == nil
+                     && remembered("Missing", now: [primary]) == nil && remembered(owner, now: [generic]) == nil,
+                     "a remembered icon is never matched by position, by its app or because it's the only one left")
+        suite.expect(MenuBarLayoutSupport.accessibilityIndex(
+            itemName: "WiFi", owner: "WiFi", name: "Wi-Fi", isSystemModule: true, measured: nil, sameElement: nil,
+            children: [Item(identifier: "com.apple.menuextra.sound", title: "Sound"),
+                       Item(identifier: "com.apple.menuextra.wifi", title: "Wi-Fi")]
+        ) == 1, "Control Center modules can use their exact prefixed identifier")
     }
 
     // MARK: Layout

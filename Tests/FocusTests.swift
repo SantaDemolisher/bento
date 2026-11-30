@@ -3,7 +3,84 @@
 import Foundation
 
 enum FocusTests {
+    /// The real refresh(), with a stand-in for the helper's registration.
+    final class HardBlock {
+        enum Status { case enabled, requiresApproval }
+        final class Service { var status = Status.enabled }
+        final class Timer { var cancels = 0; func cancel() { cancels += 1 } }
+        let service = Service()
+        var state = Status.enabled
+        var isWorking = false
+        var endsAt: Date?
+        var message: String?
+        var cleanupUnconfirmed = false
+        var lockDeadline: ContinuousClock.Instant?
+        var expiry: Timer? = Timer()
+        var delays: [TimeInterval] = []
+        var sends = 0
+        func scheduleRefresh(after delay: TimeInterval) { delays.append(delay) }
+    }
+
+    private static func testLostHelper(_ suite: TestSuite) {
+        func near(_ delay: TimeInterval?, _ expected: TimeInterval) -> Bool {
+            delay.map { abs($0 - expected) < 1 } ?? false
+        }
+        let lock = HardBlock()
+        var started: [TimeInterval] = []
+        lock.requestEnded(.init(remaining: 60)) { started.append($0) }
+        suite.expect(lock.endsAt != nil && lock.lockDeadline != nil && started == [60] && near(lock.delays.last, 60.5),
+                     "a new lock is remembered and checked when it ends")
+        lock.service.status = .requiresApproval
+        lock.refresh()
+        suite.expect(lock.endsAt != nil && lock.delays.count == 2 && near(lock.delays.last, 60.5)
+                     && !lock.cleanupUnconfirmed,
+                     "losing the helper keeps an active lock and checks again when it ends")
+        lock.endsAt = Date().addingTimeInterval(-3600)
+        lock.refresh()
+        suite.expect(lock.endsAt != nil && lock.delays.count == 3 && !lock.cleanupUnconfirmed,
+                     "moving the clock forward doesn't end the lock early")
+        lock.endsAt = Date().addingTimeInterval(3600)
+        lock.lockDeadline = .now - .seconds(1)
+        lock.refresh()
+        suite.expect(lock.endsAt == nil && lock.lockDeadline == nil && lock.delays.count == 3
+                     && lock.cleanupUnconfirmed && lock.sends == 0,
+                     "a finished lock lets go, even if the clock moved back, and warns that sites may stay blocked")
+        lock.refresh()
+        suite.expect(lock.cleanupUnconfirmed, "the warning stays while the helper is off")
+        lock.service.status = .enabled
+        lock.refresh()
+        suite.expect(lock.sends == 1 && lock.state == .enabled && lock.cleanupUnconfirmed,
+                     "asking the helper again doesn't clear the warning")
+        lock.requestEnded(nil, completion: nil)
+        suite.expect(lock.cleanupUnconfirmed, "a lost reply doesn't clear the warning")
+        for error in [FocusHardBlockReply.Failure.hostsUnavailable, .serviceUpdating] {
+            lock.requestEnded(.init(error: error), completion: nil)
+            suite.expect(lock.cleanupUnconfirmed, "a failed reply doesn't clear the warning (\(error))")
+        }
+        lock.requestEnded(.init(), completion: nil)
+        suite.expect(!lock.cleanupUnconfirmed, "the warning clears once the helper confirms the cleanup")
+
+        let working = HardBlock()
+        working.isWorking = true
+        working.lockDeadline = .now - .seconds(1)
+        working.endsAt = Date()
+        working.service.status = .requiresApproval
+        working.refresh()
+        suite.expect(working.endsAt != nil && working.delays.isEmpty, "a request in progress finishes first")
+        working.requestEnded(nil, completion: nil)
+        suite.expect(working.state == .requiresApproval && working.endsAt == nil && working.delays.isEmpty
+                     && working.cleanupUnconfirmed,
+                     "a helper turned off during a request is noticed as soon as the request ends")
+
+        let unanswered = HardBlock()
+        unanswered.requestEnded(.init(remaining: 60), completion: nil)
+        unanswered.requestEnded(nil, completion: nil)
+        suite.expect(unanswered.endsAt != nil && unanswered.delays.last == 30,
+                     "a helper that's still on but doesn't answer is asked again in 30 seconds")
+    }
+
     static func run(_ suite: TestSuite) {
+        testLostHelper(suite)
         rules(suite)
         schedule(suite)
         screenTime(suite)

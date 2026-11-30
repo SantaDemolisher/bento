@@ -19,6 +19,66 @@ import Foundation
 ///   per-app on/off switch, stored by Control Center in its (TCC-protected)
 ///   group container; see `MenuBarAllowanceSupport`.
 enum MenuBarLayoutSupport {
+    struct AccessibilityItem: Equatable {
+        let identifier: String
+        let title: String
+
+        func hasIdentifier(_ other: String) -> Bool { identifier.caseInsensitiveCompare(other) == .orderedSame }
+        func hasTitle(_ other: String) -> Bool { title.caseInsensitiveCompare(other) == .orderedSame }
+    }
+
+    /// An icon as it was measured among its app's icons. What wasn't unique
+    /// then can't identify it later, even if only one match is left.
+    struct MeasuredAccessibilityItem: Equatable {
+        let item: AccessibilityItem
+        let identifierIsUnique: Bool
+        let titleIsUnique: Bool
+
+        init(index: Int, among items: [AccessibilityItem]) {
+            let item = items[index]
+            let sameIdentifier = items.filter { $0.hasIdentifier(item.identifier) }
+            self.item = item
+            identifierIsUnique = sameIdentifier.count == 1
+            titleIsUnique = sameIdentifier.filter { $0.hasTitle(item.title) }.count == 1
+        }
+    }
+
+    /// Which of the app's icons this is, or nil unless one clearly matches.
+    /// The wrong icon must never be pressed or moved. `sameElement` is where
+    /// the measured icon's own element is now.
+    static func accessibilityIndex(itemName: String, owner: String, name: String, isSystemModule: Bool,
+                                   measured: MeasuredAccessibilityItem?, sameElement: Int?,
+                                   children: [AccessibilityItem]) -> Int? {
+        func isDistinctive(_ text: String) -> Bool {
+            !text.isEmpty && [owner, name].allSatisfy { $0.caseInsensitiveCompare(text) != .orderedSame }
+        }
+        func only(_ matches: (AccessibilityItem) -> Bool) -> Int? {
+            let found = children.indices.filter { matches(children[$0]) }
+            return found.count == 1 ? found.first : nil
+        }
+
+        if let measured {
+            let item = measured.item
+            // An element reused for another icon could have a new identifier.
+            if let sameElement, children[sameElement].hasIdentifier(item.identifier) { return sameElement }
+            // The app may have replaced the icon.
+            if measured.identifierIsUnique, isDistinctive(item.identifier) {
+                return only { $0.hasIdentifier(item.identifier) }
+            }
+            if measured.titleIsUnique, isDistinctive(item.title) {
+                return only { $0.hasIdentifier(item.identifier) && $0.hasTitle(item.title) }
+            }
+            return nil
+        }
+
+        guard isSystemModule ? !itemName.isEmpty : isDistinctive(itemName) else { return nil }
+        func hasName(_ child: AccessibilityItem) -> Bool {
+            child.hasIdentifier(itemName) || (isSystemModule && child.hasIdentifier("com.apple.menuextra." + itemName))
+        }
+        if children.contains(where: hasName) { return only(hasName) }
+        return only { $0.hasTitle(itemName) || (isSystemModule && $0.hasTitle(name)) }
+    }
+
     static func bentoBarFrame(size: CGSize, visibleFrame: CGRect, anchor: CGRect?,
                               screen: CGRect, pointer: CGPoint) -> CGRect {
         let width = min(size.width, max(1, visibleFrame.width - 16))

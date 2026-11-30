@@ -19,11 +19,12 @@ struct FocusHardBlockSettings: View {
             if let endsAt = hard.endsAt {
                 Label("Locked until \(endsAt.formatted(.dateTime.hour().minute()))", systemImage: "lock.shield.fill")
                     .foregroundStyle(.indigo)
-            } else if hard.state != .enabled {
+            }
+            if hard.state != .enabled {
                 Button(hard.state == .requiresApproval ? "Open Login Items" : "Set Up System Helper…") { hard.enable() }
                 Text("An administrator must approve the system helper.")
                     .font(.caption).foregroundStyle(.secondary)
-            } else {
+            } else if hard.endsAt == nil {
                 if service.configuration.hardDomains.isEmpty {
                     Text("Add a website rule to choose sites for a hard lock.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -33,6 +34,10 @@ struct FocusHardBlockSettings: View {
                               || (timer.session.hasSession && !timer.session.completed))
             }
             if hard.isWorking { ProgressView().controlSize(.small) }
+            if hard.cleanupUnconfirmed {
+                Text("The lock ended, but some sites may stay blocked until the system helper is on again.")
+                    .font(.caption).foregroundStyle(.orange)
+            }
             if let message = hard.message { Text(message).font(.caption).foregroundStyle(.secondary) }
             if hard.state == .enabled, !hard.isWorking {
                 Button("Refresh Helper Status") { hard.refresh() }.buttonStyle(.link)
