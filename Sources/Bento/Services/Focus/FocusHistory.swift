@@ -135,3 +135,12 @@ struct FocusEyeBreakClock {
         activeSince = nil
     }
 }
+
+/// The helper compiles FocusRules.swift. Keeping this out of it means a change
+/// here doesn't make everyone update the helper.
+extension FocusConfiguration {
+    func dailyLimitReached(for bundleID: String, trackedSeconds: @autoclosure () -> TimeInterval) -> Bool {
+        guard tracksApps, let limit = dailyLimitMinutes[bundleID] else { return false }
+        return trackedSeconds() >= Double(limit) * 60
+    }
+}
