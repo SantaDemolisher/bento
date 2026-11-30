@@ -61,6 +61,16 @@ codesign -v --deep --strict \
     -R='identifier "com.sachinmitra.bento" and anchor apple generic and certificate leaf[subject.OU] = "QGS5WC3XA6"' \
     "$APP" || { echo "✗ The build isn't signed by the Bento team; installed copies would refuse it."; restore_plist; exit 1; }
 
+# build/Bento is this app's executable before build.sh stripped it. Keep a
+# private copy, so crash reports can be matched to function names.
+macho_uuid() { xcrun dwarfdump --uuid "$1" | awk '{ print $2 }'; }
+UUID="$(macho_uuid "$APP/Contents/MacOS/Bento")"
+SYMBOLS="$HOME/Library/Application Support/Bento/Release Symbols/$next/$((build + 1))/$UUID"
+[[ -n "$UUID" && "$(macho_uuid build/Bento)" == "$UUID" ]] \
+    && (umask 077 && mkdir -p "$SYMBOLS" && cp build/Bento "$SYMBOLS/.Bento" && mv -f "$SYMBOLS/.Bento" "$SYMBOLS/Bento") \
+    || { echo "✗ Couldn't save this build's crash symbols."; restore_plist; exit 1; }
+echo "▸ Saved crash symbols in $SYMBOLS"
+
 IDENTITY="$(security find-identity -v -p codesigning | grep 'Apple Development' | head -1 | awk '{print $2}')"
 DIST="build/release"
 STAGE="$(mktemp -d)"

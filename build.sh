@@ -811,6 +811,12 @@ STAGE="$STAGE_TMP/$APP_NAME.app"
 mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources" \
     "$STAGE/Contents/Library/LaunchDaemons" "$STAGE/Contents/Library/LaunchServices"
 cp "build/$EXECUTABLE" "$STAGE/Contents/MacOS/$EXECUTABLE"
+if (( ! DEV )); then
+    # Symbols are more than half of the executable and it doesn't need them to
+    # run. build/$EXECUTABLE keeps them, and release.sh saves that copy. Strip
+    # before signing.
+    /usr/bin/strip -x "$STAGE/Contents/MacOS/$EXECUTABLE"
+fi
 cp "build/$FAN_HELPER_ID" "$STAGE/Contents/Library/LaunchServices/$FAN_HELPER_ID"
 mkdir -p "$STAGE/Contents/Frameworks"
 cp "build/$NOW_PLAYING_ADAPTER" "$STAGE/Contents/Frameworks/$NOW_PLAYING_ADAPTER"

@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Bento releases take up less disk space by keeping crash symbols out of the shipped app.
+
 ## [3.5.1] - 2026-11-30
 
 ### Summary
