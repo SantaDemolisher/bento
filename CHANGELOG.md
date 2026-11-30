@@ -7,7 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
-- Bento releases take up less disk space by keeping crash symbols out of the shipped app.
+- Bento takes up less than half as much disk space. Releases leave out symbol names the app doesn't need to run; they're kept privately for reading crash reports.
+
+### Removed
+- The "What's New after an update" switch in Settings under About. It didn't do anything. Bento can still show release notes before an update.
 
 ## [3.5.1] - 2026-11-30
 

@@ -118,7 +118,6 @@ extension Strings {
         tabAdvanced: "Erweitert",
         tabAbout: "Über",
         tabReleaseNotes: "Neues",
-        releaseNotesOnUpdateToggle: "Neuigkeiten nach Update anzeigen",
         minimalWindowPreviews: "Schlichte Vorschauen",
         minimalWindowPreviewsCaption: "Blendet Titel, Tasten und Verzierungen in den Vorschauen von Dock und Umschalter aus. Die Auswahl bleibt sichtbar.",
         previewSizeLabel: "Vorschaugröße",

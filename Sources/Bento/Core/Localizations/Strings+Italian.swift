@@ -118,7 +118,6 @@ extension Strings {
         tabAdvanced: "Avanzate",
         tabAbout: "Informazioni",
         tabReleaseNotes: "Novità",
-        releaseNotesOnUpdateToggle: "Mostra le novità dopo l’aggiornamento",
         minimalWindowPreviews: "Anteprime minimaliste",
         minimalWindowPreviewsCaption: "Nasconde titoli, pulsanti e decorazioni nelle anteprime del Dock e del selettore. La selezione resta visibile.",
         previewSizeLabel: "Dimensione anteprime",

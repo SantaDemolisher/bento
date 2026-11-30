@@ -118,7 +118,6 @@ extension Strings {
         tabAdvanced: "詳細",
         tabAbout: "情報",
         tabReleaseNotes: "新機能",
-        releaseNotesOnUpdateToggle: "アップデート後に新機能を表示",
         minimalWindowPreviews: "シンプルなプレビュー",
         minimalWindowPreviewsCaption: "Dockとスイッチャーのプレビューで、タイトル、ボタン、装飾を非表示にします。選択表示は残ります。",
         previewSizeLabel: "プレビューのサイズ",

@@ -2513,10 +2513,10 @@ enum SwitcherModelFeatureTests {
         let plistBuild = (releasePlist?["CFBundleVersion"] as? String) ?? ""
         suite.expect((Int(plistBuild) ?? 0) >= 107,
                "the bundle build only moves forward")
-        suite.expect(!AppInfo.hasUpdateFeed && AppInfo.checksForUpdates
+        suite.expect(AppInfo.checksForUpdates
                      && AppInfo.updateRepository == "SantaDemolisher/bento"
                      && AppInfo.repositoryURL.absoluteString == "https://github.com/SantaDemolisher/bento",
-               "What's New stays off, and Bento still checks its own releases")
+               "Bento still checks its own releases")
         suite.expect(registeredDefaults[DefaultsKey.mixerLowerVolumeOnHeadphonesDisconnect] as? Bool == false,
                "headphone disconnect volume lowering is opt-in")
         suite.expect(registeredDefaults[DefaultsKey.mixerHeadphonesDisconnectVolumePercent] as? Int

@@ -49,6 +49,26 @@ enum StartupGatingTests {
         suite.expect(launchStatements.contains(repair),
                      "launch recovers a saved display even when brightness is uninstalled")
 
+        let updateStartup = """
+            let skipStartupWindows = startupOfPreviousRunDidNotFinish
+            DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if !defaults.bool(forKey: DefaultsKey.hasOnboarded) {
+            guard !skipStartupWindows else { return }
+            self.showOnboarding(mode: .full)
+            } else {
+            let previousVersion = defaults.string(forKey: DefaultsKey.lastUpdateIntroVersion)
+            self.queueBrightnessUpdatePromptIfNeeded(previousVersion: previousVersion)
+            defaults.set(OnboardingInfo.currentFeatureSet, forKey: DefaultsKey.featuresOnboardingVersion)
+            defaults.set(AppInfo.version, forKey: DefaultsKey.lastUpdateIntroVersion)
+            guard !skipStartupWindows else { return }
+            self.recoverStatusItemAfterUpdate(previousVersion: previousVersion)
+            self.showBrightnessUpdatePromptIfNeeded()
+            self.offerSetupChecklistIfNeeded()
+            """
+        suite.expect(launchStatements.contains(updateStartup),
+                     "startup records the update before the recovery guard, then recovers the icon before prompting")
+
         // MARK: Shelf anchor registered without the service
 
         let shelfAnchorLine = line(in: appDelegate, containing: "statusItemFrameProvider =")

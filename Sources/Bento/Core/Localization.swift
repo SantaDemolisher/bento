@@ -277,7 +277,6 @@ struct Strings {
     let tabAdvanced: String
     let tabAbout: String
     let tabReleaseNotes: String
-    let releaseNotesOnUpdateToggle: String
     let minimalWindowPreviews: String
     let minimalWindowPreviewsCaption: String
     let previewSizeLabel: String
@@ -1411,7 +1410,6 @@ extension Strings {
         tabAdvanced: "Avançado",
         tabAbout: "Sobre",
         tabReleaseNotes: "Novidades",
-        releaseNotesOnUpdateToggle: "Mostrar novidades depois de atualizar",
         minimalWindowPreviews: "Prévias minimalistas",
         minimalWindowPreviewsCaption: "Oculta títulos, botões e detalhes decorativos nas prévias do Dock e do alternador. A seleção continua visível.",
         previewSizeLabel: "Tamanho dos previews",
@@ -2502,7 +2500,6 @@ extension Strings {
         tabAdvanced: "Advanced",
         tabAbout: "About",
         tabReleaseNotes: "What’s New",
-        releaseNotesOnUpdateToggle: "Show what’s new after updating",
         minimalWindowPreviews: "Minimal previews",
         minimalWindowPreviewsCaption: "Hide titles, buttons and decorative details in Dock and switcher previews. The selection stays visible.",
         previewSizeLabel: "Preview size",

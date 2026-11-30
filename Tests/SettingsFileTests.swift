@@ -232,6 +232,34 @@ enum SettingsFileTests {
             let danglingTarget = try manager.destinationOfSymbolicLink(atPath: link.path)
             suite.expect(danglingTarget == target.path && !manager.fileExists(atPath: target.path),
                          "an external deletion remains a deletion")
+
+            let removedKeys: [String: Any] = [
+                "releaseNotesOnUpdate": false,
+                "whatsNewPendingVersion": "3.5.0",
+                "whatsNewSeenVersion": "3.5.0",
+                "whatsNewKnownFeatures": "brightness",
+            ]
+            let legacySettings = removedKeys.merging([DefaultsKey.appearance: "dark"]) { _, incoming in incoming }
+            let legacyPayload: [String: Any] = [
+                SettingsBackupSupport.formatVersionKey: SettingsBackupSupport.formatVersion,
+                SettingsBackupSupport.appVersionKey: "3.5.1",
+                SettingsBackupSupport.settingsKey: legacySettings,
+            ]
+            try PropertyListSerialization.data(fromPropertyList: legacyPayload, format: .xml, options: 0)
+                .write(to: target, options: .atomic)
+            for key in removedKeys.keys { defaults.set("existing value", forKey: key) }
+            defaults.set("light", forKey: DefaultsKey.appearance)
+            _ = launch()
+            let appliedLegacySetting = defaults.string(forKey: DefaultsKey.appearance) == "dark"
+            let legacyBackup = Backup.readSettings(at: target)
+            defaults.set("light", forKey: DefaultsKey.appearance)
+            if let legacyBackup { Backup.apply(settings: legacyBackup, in: defaults) }
+            suite.expect(appliedLegacySetting && defaults.string(forKey: DefaultsKey.appearance) == "dark"
+                         && legacyBackup?[DefaultsKey.appearance] as? String == "dark"
+                         && removedKeys.keys.allSatisfy {
+                             legacyBackup?[$0] == nil && defaults.string(forKey: $0) == "existing value"
+                         },
+                         "3.5.1 settings files and backups ignore the retired preview keys and preserve existing values")
         } catch { suite.expect(false, "settings file fixture failed: \(error)") }
     }
 
