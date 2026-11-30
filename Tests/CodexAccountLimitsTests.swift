@@ -227,9 +227,13 @@ enum CodexAccountLimitsTests {
                      "two Codex homes keep their own plans and limits, with no reset count needed")
         for profile in profiles {
             let log = try String(contentsOf: URL(fileURLWithPath: profile.directory).appendingPathComponent("rpc.log"), encoding: .utf8)
-            let methods = log.split(separator: "\n").compactMap {
-                ((try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any])?["method"] as? String
+            let messages = log.split(separator: "\n").compactMap {
+                (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any]
             }
+            let methods = messages.compactMap { $0["method"] as? String }
+            let client = (messages.first?["params"] as? [String: Any])?["clientInfo"] as? [String: Any]
+            suite.expect(client?["name"] as? String == "bento" && client?["title"] as? String == "Bento",
+                         "Codex is told that Bento is asking")
             suite.expect(methods == ["initialize", "initialized", "account/read", "account/rateLimits/read"],
                          "an account check asks only for the account and its limits, never for a prompt or a reset")
         }

@@ -978,15 +978,15 @@ enum CommandBarCatalog {
         entries.append(CommandBarEntry(
             id: "action.feedback.bug",
             title: feedback.commandBug,
-            subtitle: feedback.commandSubtitle,
+            subtitle: feedback.publicNote,
             icon: .symbol("ladybug"),
-            run: { _ in afterBeat { appDelegate()?.openFeedbackWindow(kind: .bug) } }))
+            run: { _ in afterBeat { appDelegate()?.openIssueForm(.bug) } }))
         entries.append(CommandBarEntry(
             id: "action.feedback.feature",
             title: feedback.commandFeature,
-            subtitle: feedback.commandSubtitle,
+            subtitle: feedback.publicNote,
             icon: .symbol("lightbulb"),
-            run: { _ in afterBeat { appDelegate()?.openFeedbackWindow(kind: .feature) } }))
+            run: { _ in afterBeat { appDelegate()?.openIssueForm(.feature) } }))
         entries.append(CommandBarEntry(
             id: "action.restartApp",
             title: String(format: bar.restartAppFormat, AppInfo.name),

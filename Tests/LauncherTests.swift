@@ -371,7 +371,7 @@ enum LauncherTests {
                      "unique legacy bookmarks retain their pins and ambiguous keys never run another page")
         suite.expect(LauncherBrowserData.normalizedURL("HTTPS://www.Example.com/x/#y") == "example.com/x",
                      "URL normalization")
-        suite.expect(LauncherBrowserData.keywords(for: "https://github.com/vorssaint/utils").contains("github"),
+        suite.expect(LauncherBrowserData.keywords(for: "https://github.com/SantaDemolisher/bento").contains("github"),
                      "a page answers to its site's name")
         suite.expect(!LauncherBrowserData.keywords(for: "https://youtube.com/channel/UCrDwWp7EBBv4NwvScIpBDOA")
                         .lowercased().contains("vsc"),

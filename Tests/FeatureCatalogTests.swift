@@ -2030,6 +2030,9 @@ enum FeatureCatalogTests {
                "current app PID is protected")
         suite.expect(!KillProcessSupport.isProtected(pid: 12345, name: "Safari", path: "/Applications/Safari.app/Contents/MacOS/Safari"),
                "ordinary user app is not protected")
+        suite.expect(!KillProcessSupport.isProtected(pid: 12345, name: "Vorssaint",
+                                                     path: "/Applications/Vorssaint.app/Contents/MacOS/Vorssaint"),
+               "a real Vorssaint is another app, not Bento's own process")
         suite.expect(KillProcessSupport.numberComesBefore(90, 10, lhsPID: 2, rhsPID: 1,
                                                     ascending: false)
                && KillProcessSupport.numberComesBefore(10, 90, lhsPID: 2, rhsPID: 1,
@@ -2084,8 +2087,6 @@ enum FeatureCatalogTests {
             suite.expect(shortcutValues.allSatisfy { !$0.contains("—") }
                     && FeatureStrings.shortcuts(language).superKeyAlternativeFormat.contains("%@"),
                    "shortcut editor strings keep their format and avoid em-dashes (\(language.rawValue))")
-            suite.expect(FeatureStrings.feedback(language).charactersFormat.contains("%d"),
-                   "feedback character format keeps its placeholder (\(language.rawValue))")
             suite.expect(FeatureStrings.radialMenu(language).mediaOpenAppFormat.contains("%@"),
                    "Now Playing keeps the app-name placeholder (\(language.rawValue))")
             suite.expect(FeatureStrings.scratchpad(language).deletePadMessageFormat.contains("%@")

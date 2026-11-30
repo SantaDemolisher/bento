@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format follows
 ## [3.5.1] - 2026-11-29
 
 ### Summary
-Web pages and PDFs open in your browser instead of the file converter when Bento is their default app. You can also drop files on Bento's menu bar icon to open them in File Tools.
+Web pages and PDFs open in your browser instead of the file converter when Bento is their default app. You can also drop files on Bento's menu bar icon to open them in File Tools. Bento no longer uses Vorssaint's server, so temporary screenshot and recording links are gone, and feedback opens GitHub instead.
 
 ### Added
 - Drop files on Bento's menu bar icon to open them in File Tools. A single archive opens in Archives.
@@ -17,11 +17,22 @@ Web pages and PDFs open in your browser instead of the file converter when Bento
 ### Changed
 - If Bento is the default app for HTML or PDF files, choosing Bento in Open With opens them in your browser too. To convert one, drop it on Bento's menu bar icon or use Finder's Services menu.
 - The window switcher's app matching and the volume boost limiter use less CPU and give the same results. The change to Bento's total CPU use hasn't been measured and is likely small.
+- Feedback opens a bug report or feature request form in Bento's GitHub repository. Before you choose one, Bento says that it opens GitHub and that reports are public. Feedback used to go to Vorssaint's server, not to Bento.
+- The AI price list comes from Bento's own GitHub repository. It used to come from Vorssaint's.
+- Bento now gives its own name to Codex, and its lyrics lookups link to its own repository. Shell startup files can check `BENTO_RESOLVING_ENVIRONMENT`. The old name, `VORSSAINT_RESOLVING_ENVIRONMENT`, still works.
+- If you also have Vorssaint installed, Bento treats it as a separate app: App updates can list it, and Kill Process can quit it.
+- The privacy page now lists everything Bento connects to, including weather, currency rates, the launcher's AI, Wi-Fi diagnostics and Home routines.
+
+### Removed
+- Temporary screenshot and recording links, including their settings and the shortcut that uploaded the latest screenshot. They used Vorssaint's server, not one run by Bento, although the app and the privacy page called it a Bento service. Saving, copying, pinning, dragging, the macOS Share menu and Edit latest screenshot still work. Bento can no longer delete links you already made. They were set to expire after 24 hours at most, or 6 hours for recordings.
+- Vorssaint's unused release tour, showcase video, donation invitation and logo images, and its website, Discord, Buy Me a Coffee and X links. Bento never showed these. Bento's own updates work as before.
 
 ### Fixed
 - Opening an HTML or PDF file no longer opens File Tools when Bento is the default app for that type. It opens in your fallback browser, or in the browser your Mac uses for web links if you haven't chosen one. If neither is available, it opens in Safari or another installed browser.
 - On Macs where Bento uses macOS's own charge limit, your Mac goes back to its charger soon after a discharge ends. It could stay on battery for about three minutes.
 - On those Macs, setting the charge limit to 100% no longer makes Bento keep retrying the change.
+- The cleaner no longer lists Bento's own cache, which holds your recent screenshots. It could list that cache and select it for you, because only Vorssaint's cache was left out. That one is still left out.
+- The uninstaller recognizes Bento itself. It could say that Bento shares files with macOS or other apps instead.
 
 ## [3.5.0] - 2026-11-29
 

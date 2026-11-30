@@ -52,7 +52,7 @@ You can review or change every grant in System Settings, under Privacy and Secur
 
 The color picker also uses this permission for Bento's magnifier and keyboard controls. Arrow keys select a pixel; Return or keypad Enter copies its color and closes the picker. C copies without closing. Without this permission, the native macOS color picker remains available.
 
-**If you say no.** The switcher falls back to app icons. Dock Preview, screenshots, copy text from screen and screen recording stay unavailable. Previews and text recognition remain local. A screenshot or recording is written only when you ask, and leaves your Mac only if you explicitly create a temporary link.
+**If you say no.** The switcher falls back to app icons. Dock Preview, screenshots, copy text from screen and screen recording stay unavailable. Previews and text recognition remain local. A screenshot or recording is written only when you ask. Bento never uploads it, so it leaves your Mac only if you share it yourself.
 
 **Optional.** Yes.
 
@@ -74,7 +74,7 @@ The color picker also uses this permission for Bento's magnifier and keyboard co
 
 **If you say no.** Screen recording still works without your microphone. System audio remains a separate choice.
 
-**Optional.** Yes. Microphone audio stays in the recording on your Mac unless you explicitly create a temporary link for the finished video.
+**Optional.** Yes. Microphone audio stays in the recording on your Mac unless you share the finished video yourself.
 
 ## Camera
 

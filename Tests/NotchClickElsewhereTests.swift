@@ -32,12 +32,6 @@ enum NotchClickElsewhereTests {
         lazy var captureDismiss: (() -> Void)? = { [unowned self] in self.dismissals += 1 }
         func collapse() { collapses += 1 }
     }
-    final class Model { var sharing = false }
-    class PreviewState {
-        let model = Model()
-        var closes = 0
-        func close() { closes += 1 }
-    }
 
     static func run(_ suite: TestSuite) {
         func clicked(_ change: (Service) -> Void = { _ in }) -> Service {
@@ -79,12 +73,12 @@ enum NotchClickElsewhereTests {
         let outsideCopy = clicked { $0.showsCapturePreview = true; $0.mirrors[1] = mirror }
         suite.expect(outsideCopy.dismissals == 1, "a click outside every visible island dismisses the preview")
 
-        let controller = Preview()
-        controller.model.sharing = true
-        controller.dismissForClickElsewhere()
-        suite.expect(controller.closes == 0, "a click elsewhere keeps a preview whose share link is still being made")
-        controller.model.sharing = false
-        controller.dismissForClickElsewhere()
-        suite.expect(controller.closes == 1, "a click elsewhere closes an idle screenshot preview")
+        let previewController = (try? String(
+            contentsOfFile: "Sources/Vorssaint/Services/QuickTools/ScreenshotQuickPreviewController.swift",
+            encoding: .utf8)) ?? ""
+        let presentation = previewController.components(separatedBy: "NotchService.shared.presentCapture(")
+            .dropFirst().first?.components(separatedBy: "shownInNotch = true").first ?? ""
+        suite.expect(presentation.contains("dismiss: { [weak self] in self?.close() },"),
+                     "a click elsewhere closes the screenshot preview")
     }
 }

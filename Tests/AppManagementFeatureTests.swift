@@ -617,6 +617,10 @@ enum AppManagementFeatureTests {
             return nil
         }
         let ownApp = selectionBundle("Copy.app", bundleID: "com.sachinmitra.bento.dev")
+        let releaseApp = selectionBundle("Bento.app", bundleID: "com.sachinmitra.bento")
+        let vorssaintApp = selectionBundle("Vorssaint.app", bundleID: "com.vorssaint.utils")
+        suite.expect(UninstallerSupport.selection(for: vorssaintApp)?.bundleID == "com.vorssaint.utils",
+               "a real Vorssaint can be uninstalled like any other app")
         let plainFolder = selectionFixture.appendingPathComponent("Folder", isDirectory: true)
         try? FileManager.default.createDirectory(at: plainFolder, withIntermediateDirectories: true)
         let document = selectionFixture.appendingPathComponent("Notes.txt")
@@ -626,6 +630,7 @@ enum AppManagementFeatureTests {
                && refusal(plainFolder) == .notAnApp
                && refusal(appleEditorApp) == .sharedIdentifier
                && refusal(ownApp) == .thisApp
+               && refusal(releaseApp) == .thisApp
                && refusal(aliasApp) == .link
                && refusal(bareApp) == .unidentified
                && refusal(flatApp) == .unidentified
@@ -1199,6 +1204,10 @@ enum AppManagementFeatureTests {
                && CleanerPolicy.isExcludedCacheEntry("COM.SPOTIFY.CLIENT")
                && CleanerPolicy.isExcludedCacheEntry("com.spotify.client.helper"),
                "caches holding installed customizations are excluded even when all caches are selected")
+        suite.expect(CleanerPolicy.isExcludedCacheEntry("com.sachinmitra.bento")
+               && CleanerPolicy.isExcludedCacheEntry("com.sachinmitra.bento.dev.test")
+               && CleanerPolicy.isExcludedCacheEntry("com.vorssaint.utils"),
+               "Bento's own cache, and Vorssaint's, never appear in the cleaner")
         suite.expect(!CleanerPolicy.isExcludedCacheEntry("com.vendor.editor")
                && !CleanerPolicy.isExcludedCacheEntry("ms-playwright"),
                "ordinary and downloadable sensitive caches remain available for review")

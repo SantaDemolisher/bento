@@ -65,19 +65,22 @@ starts your login shell once per launch, the way Terminal does, which reads
 `~/.zprofile` and `~/.zshrc`. Because Bento starts it, a startup file that
 reads a protected folder asks for access in Bento's name.
 
-During that run `VORSSAINT_RESOLVING_ENVIRONMENT` is set to `1`. A startup file
+During that run `BENTO_RESOLVING_ENVIRONMENT` is set to `1`. A startup file
 can check it to skip work that only makes sense in a terminal window, such as
 starting a multiplexer or a slow prompt:
 
 ```sh
-[[ -n $VORSSAINT_RESOLVING_ENVIRONMENT ]] && return
+[[ -n $BENTO_RESOLVING_ENVIRONMENT ]] && return
 ```
+
+The name used before 3.5.1, `VORSSAINT_RESOLVING_ENVIRONMENT`, is still set
+too, so existing checks keep working.
 
 ## Keeping settings in your dotfiles
 
-At each normal launch, Bento reads `~/.config/vorssaint/settings.plist`.
-An absolute `XDG_CONFIG_HOME` selects the parent of `vorssaint/`. The Developer
-build uses `vorssaint-dev/`. Git, Stow or Home Manager can own the file,
+At each normal launch, Bento reads `~/.config/bento/settings.plist`.
+An absolute `XDG_CONFIG_HOME` selects the parent of `bento/`. The Developer
+build uses `bento-dev/`. Git, Stow or Home Manager can own the file,
 including a symlink to a read-only target. Edits made during a session take
 effect the next time you launch the app.
 
@@ -87,7 +90,7 @@ from the command line. Backups include your text snippets, so review the
 contents before sharing one.
 
 ```sh
-/Applications/Bento.app/Contents/MacOS/Bento --export-settings ~/.config/vorssaint/settings.plist
+/Applications/Bento.app/Contents/MacOS/Bento --export-settings ~/.config/bento/settings.plist
 ```
 
 Keep the backup version and the `settings` dictionary. You can trim the

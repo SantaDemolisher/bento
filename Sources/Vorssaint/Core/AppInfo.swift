@@ -3,12 +3,24 @@
 
 import Foundation
 
+/// The issue forms in Bento's GitHub repository. Each raw value is a file in
+/// `.github/ISSUE_TEMPLATE`.
+enum IssueForm: String, CaseIterable {
+    case bug = "bug_report.yml"
+    case feature = "feature_request.yml"
+
+    var url: URL {
+        AppInfo.repositoryURL.appending(path: "issues/new")
+            .appending(queryItems: [URLQueryItem(name: "template", value: rawValue)])
+    }
+}
+
 /// Static identity of the app, shared by UI, notifications and tooling.
 enum AppInfo {
     static let name = "Bento"
     static let copyright = "Bento · based on Vorssaint (GPL-3.0-or-later)"
-    /// Vorssaint's release tours, What's New, media and donation invitations
-    /// stay off: they describe upstream releases, not Bento's.
+    /// The What's New window after an update stays off. Bento's own updater
+    /// (`checksForUpdates`) doesn't depend on it.
     static let hasUpdateFeed = false
     /// Bento: Bento checks and installs its own releases, published on
     /// GitHub by `Tools/release.sh`. Never upstream Vorssaint's.
@@ -16,11 +28,7 @@ enum AppInfo {
     static let updateRepository = "SantaDemolisher/bento"
     /// The Apple team whose signature an update must carry to be installed.
     static let updateSigningTeam = "QGS5WC3XA6"
-    static let websiteURL = URL(string: "https://vorssaint.com")!
     static let repositoryURL = URL(string: "https://github.com/SantaDemolisher/bento")!
-    static let coffeeURL = URL(string: "https://buymeacoffee.com/vorssaint")!
-    static let discordURL = URL(string: "https://discord.gg/M6BwWH4BJp")!
-    static let socialURL = URL(string: "https://x.com/vorssaint")!
 
     /// The bundle version. The fallback only applies to the bare binary
     /// (e.g. `--selftest`), never the shipped app, which reads its Info.plist.

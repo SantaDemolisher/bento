@@ -258,20 +258,6 @@ enum UpdateFeatureTests {
                                                        expectedBytes: nil),
                "a plausible body with no advertised size is accepted")
 
-        // The showcase loader is a @StateObject, so it can be released without
-        // `.onDisappear` running. Its session holds the download delegate, and
-        // that delegate's deinit is what deletes the scratch file, so the
-        // release path has to invalidate the session too.
-        let showcaseSource = (try? String(
-            contentsOfFile: "Sources/Vorssaint/Services/Update/UpdateShowcaseMedia.swift",
-            encoding: .utf8)) ?? ""
-        let showcaseDeinitBody = (showcaseSource.components(separatedBy: "\n    deinit {")
-            .dropFirst().first ?? "").components(separatedBy: "\n    }").first ?? ""
-        suite.expect(showcaseDeinitBody.contains("session?.invalidateAndCancel()"),
-               "a released showcase loader invalidates its session, freeing the delegate and its scratch file")
-        suite.expect(!showcaseDeinitBody.contains("finishTasksAndInvalidate"),
-               "a released showcase loader cancels its download instead of letting it finish")
-
         suite.expect(SettingsSearchSupport.matches(query: "", title: "Monitor"),
                "a blank settings search matches everything")
         suite.expect(SettingsSearchSupport.matches(query: "moni", title: "Monitor"),
@@ -1158,8 +1144,8 @@ enum UpdateFeatureTests {
                "the beta channel offers the hotfix while the stable channel ignores it")
 
         // Release candidate selection
-        let dummyDMG = URL(string: "https://github.com/vorssaint/vorssaint-utils/releases/download/v3.3.4/Bento.dmg")!
-        let dummyBetaDMG = URL(string: "https://github.com/vorssaint/vorssaint-utils/releases/download/v3.3.4-beta.1/Bento.dmg")!
+        let dummyDMG = URL(string: "https://github.com/SantaDemolisher/bento/releases/download/v3.3.4/Bento.dmg")!
+        let dummyBetaDMG = URL(string: "https://github.com/SantaDemolisher/bento/releases/download/v3.3.4-beta.1/Bento.dmg")!
 
         let candidateList = [
             UpdateServiceSupport.ReleaseCandidate(tagName: "v3.3.4-beta.1", isPrerelease: true, isDraft: false, dmgURL: dummyBetaDMG, dmgExpectedBytes: 1000, body: "Beta notes"),
@@ -1181,14 +1167,6 @@ enum UpdateFeatureTests {
 
         let selectedFromHigherBeta = UpdateServiceSupport.selectUpdate(from: candidateList, currentVersion: "3.3.4-beta.1", includeBetas: false)
         suite.expect(selectedFromHigherBeta == nil, "user on beta turning off betas does not downgrade to older stable")
-
-        let knownDigest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        suite.expect(UpdateServiceSupport.sha256Matches(Data("abc".utf8), expectedHex: knownDigest),
-               "update media accepts its pinned SHA-256 digest")
-        suite.expect(!UpdateServiceSupport.sha256Matches(Data("altered".utf8), expectedHex: knownDigest),
-               "update media rejects content that does not match its pinned digest")
-        suite.expect(!UpdateServiceSupport.sha256Matches(Data("abc".utf8), expectedHex: "invalid"),
-               "update media rejects a malformed pinned digest")
 
         // Defaults registered
         suite.expect(Defaults.registeredDefaults[DefaultsKey.includeBetaUpdates] as? Bool == false,
@@ -1289,7 +1267,7 @@ enum UpdateFeatureTests {
         ![Menu bar temperature metrics](Resources/Images/menu-bar-temperature-metrics.png)
 
         ### Website
-        - Official site: [vorssaint.com](https://vorssaint.com).
+        - Official site: [example.com](https://example.com).
 
         ## [2.17.1] - 2026-06-17
 
@@ -1504,13 +1482,26 @@ enum UpdateFeatureTests {
                "pinned packages and packages without a version stay out")
         suite.expect(packageRows.allSatisfy { $0.canInstallInPlace },
                "package rows can be installed on the spot")
-        let ownPackageRows = AppUpdatesSupport.packageUpdates(
-            outdated: [caskUpdate("vorssaint", installed: "3.1.12", current: "3.2.0")],
-            installed: [],
-            ignoredTokens: ["vorssaint"],
-            apps: [])
-        suite.expect(ownPackageRows.isEmpty,
-               "the app update list never offers to replace Bento through its own package")
+        // A real Vorssaint on the same Mac is another app, not Bento.
+        let vorssaintApp = AppUpdatesSupport.InstalledApp(
+            name: "Vorssaint", bundleID: "com.vorssaint.utils", path: "/Applications/Vorssaint.app",
+            version: "3.1.12", isFromAppStore: false)
+        for token in ["vorssaint", "vorssaint@beta"] {
+            let rows = AppUpdatesSupport.packageUpdates(
+                outdated: [caskUpdate(token, installed: "3.1.12", current: "3.2.0")],
+                installed: [HomebrewCaskRecord(token: token, displayName: "Vorssaint",
+                                               installedVersion: "3.1.12", appFileNames: ["Vorssaint.app"])],
+                apps: [vorssaintApp])
+            suite.expect(rows.map(\.bundleID) == ["com.vorssaint.utils"] && rows.first?.latestVersion == "3.2.0",
+                   "an installed Vorssaint gets its own Homebrew update (\(token))")
+        }
+        let vorssaintCatalog = AppUpdatesSupport.CatalogEntry(
+            token: "vorssaint", version: "3.2.0", appNames: ["Vorssaint.app"], bundleIDs: ["com.vorssaint.utils"],
+            minimumOSVersions: [], exactOSVersions: [], hasUnsupportedOSConstraint: false)
+        suite.expect(AppUpdatesSupport.onlineCatalogFindings(
+            apps: [vorssaintApp], catalog: [vorssaintCatalog], operatingSystemVersion: "15.7")
+            .items.map(\.bundleID) == ["com.vorssaint.utils"],
+               "an installed Vorssaint gets its own online update")
 
         let storeApps = [
             AppUpdatesSupport.InstalledApp(name: "Blocker", bundleID: "net.example.blocker",
@@ -1819,17 +1810,16 @@ enum UpdateFeatureTests {
           {"token":"exact","version":"5.0","artifacts":[{"app":["Exact.app"]}],"depends_on":{"macos":{"==":["15"]}}},
           {"token":"rolling","version":"latest","artifacts":[{"app":["Rolling.app"]}]},
           {"token":"case-sensitive","version":"2.0","artifacts":[{"app":["Case.app"]}]},
-          {"token":"older","version":"1.0","artifacts":[{"app":["Older.app"]}]},
-          {"token":"own-tool","version":"9.0","artifacts":[{"app":["Own.app"]}]}
+          {"token":"older","version":"1.0","artifacts":[{"app":["Older.app"]}]}
         ]
         """#.utf8)
         let onlineCatalog = AppUpdatesSupport.parseOnlineCatalog(onlineCatalogBody) ?? []
-        suite.expect(onlineCatalog.count == 11
+        suite.expect(onlineCatalog.count == 10
                 && onlineCatalog.first?.bundleIDs == ["com.example.notes"]
                 && onlineCatalog.first?.minimumOSVersions == ["14"]
                 && onlineCatalog.first { $0.token == "writer" }?.appNames == ["Writer.app"],
                "the online catalog keeps final app names, explicit bundle identifiers and OS rules")
-        suite.expect(AppUpdatesSupport.parseOnlineCatalogResponse(onlineCatalogBody, statusCode: 200)?.count == 11
+        suite.expect(AppUpdatesSupport.parseOnlineCatalogResponse(onlineCatalogBody, statusCode: 200)?.count == 10
                 && AppUpdatesSupport.parseOnlineCatalogResponse(nil, statusCode: 200) == nil
                 && AppUpdatesSupport.parseOnlineCatalogResponse(onlineCatalogBody, statusCode: 500) == nil
                 && AppUpdatesSupport.parseOnlineCatalogResponse(Data("broken".utf8), statusCode: 200) == nil,
@@ -1860,13 +1850,9 @@ enum UpdateFeatureTests {
             AppUpdatesSupport.InstalledApp(name: "Older", bundleID: "com.example.older",
                                            path: "/Applications/Older.app", version: "2.0",
                                            isFromAppStore: false),
-            AppUpdatesSupport.InstalledApp(name: "Own", bundleID: "com.example.own",
-                                           path: "/Applications/Own.app", version: "1.0",
-                                           isFromAppStore: false),
         ]
         let onlineRows = AppUpdatesSupport.onlineCatalogFindings(
-            apps: onlineApps, catalog: onlineCatalog, operatingSystemVersion: "15.7",
-            ignoredTokens: ["own-tool"]).items
+            apps: onlineApps, catalog: onlineCatalog, operatingSystemVersion: "15.7").items
         suite.expect(Set(onlineRows.map(\.name)) == ["Notes", "Writer", "Exact"]
                 && onlineRows.allSatisfy { $0.source == .onlineCatalog && !$0.isSelectable },
                "online matching requires an exact unique bundle name, uses an explicit ID to resolve ambiguity and keeps rows action-only")

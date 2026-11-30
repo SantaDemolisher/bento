@@ -198,7 +198,7 @@ Bento is open source. If you want a feature that isn't here, the [contributing g
 Bento runs on your Mac and keeps your data there.
 
 - No account, no analytics, no tracking.
-- It goes online only for what you ask for: weather, currency rates, update checks against this repository, the AI usage of tools you've signed into, and anything you point a routine at.
+- It goes online only for what you ask for: weather, currency rates, updates and AI model prices from this repository, the AI usage of tools you've signed into, and anything you point a routine at.
 - Permissions are requested one at a time, from the feature that needs them. The full list and what each is for is in [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
 
 More detail in [docs/PRIVACY.md](docs/PRIVACY.md).

@@ -287,10 +287,6 @@ enum ScreenshotSupport {
         return duration == 0 ? nil : TimeInterval(duration)
     }
 
-    static func sharedPreviewDismissInterval(base: TimeInterval?) -> TimeInterval? {
-        base == nil ? nil : 30
-    }
-
     static func confirmationPreviewPresentationPolicy(
         dismissInterval: TimeInterval?,
         prefersFocus: Bool
@@ -362,6 +358,12 @@ enum ScreenshotSupport {
         let duration = (defaults.object(forKey: DefaultsKey.screenshotPreviewDuration) as? NSNumber)?
             .intValue ?? defaultConfirmationPreviewDuration
         return .shown(dismissInterval: confirmationPreviewDismissInterval(duration))
+    }
+
+    /// The latest capture stays on disk only while "Edit latest screenshot"
+    /// has a shortcut that can reopen it.
+    static func retainsLatestCapture(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: DefaultsKey.screenshotLastCaptureShortcutEnabled)
     }
 
     /// Captures go to the shelf on their own only while the shelf is

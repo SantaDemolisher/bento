@@ -753,8 +753,8 @@ struct UpdatesView: View {
 // MARK: - About
 
 /// Bento's own About: name, version, icon and the attribution GPL asks for.
-/// Bento has no update feed, so the update controls only appear if one is
-/// ever added (`AppInfo.hasUpdateFeed`).
+/// The update controls show while Bento checks its own releases
+/// (`AppInfo.checksForUpdates`).
 struct AboutSettings: View {
     @ObservedObject private var l10n = L10n.shared
 

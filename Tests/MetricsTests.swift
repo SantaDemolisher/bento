@@ -95,11 +95,13 @@ struct MetricsTests {
                 LaunchAtLoginSettingsTests.run(suite)
                 PostUpdateStatusItemRecoveryTests.run(suite)
                 UpdateAdminInstallContract.run(suite)
-                UpdateHighlightsTests.run(suite)
                 UpdateIntroFlowTests.run(suite)
                 ReleaseDigestTests.run(suite)
             }),
-            ("repository", { RepositoryFeatureTests.run(suite) }),
+            ("repository", {
+                RepositoryFeatureTests.run(suite)
+                UpstreamSeparationTests.run(suite)
+            }),
             ("screenshots", {
                 ScreenshotClipboardTests.run(suite)
                 ScreenshotAutoCopyTests.run(suite)
@@ -115,7 +117,7 @@ struct MetricsTests {
                 ScreenshotFeatureTests.run(suite)
                 RecentCapturePanelTests.run(suite)
                 ScreenshotSpotlightEditingTests.run(suite)
-                ScreenshotShareCompletionTests.run(suite)
+                ScreenshotLatestCaptureTests.run(suite)
                 ScreenshotAutoShelfTests.run(suite)
                 ScreenshotScrollingCaptureTests.run(suite)
                 ScreenshotAttachedCaptureTests.run(suite)
@@ -166,6 +168,7 @@ struct MetricsTests {
             ("settings", {
                 SettingsFeatureTests.run(suite)
                 SettingsSearchCoverageTests.run(suite)
+                UpstreamSeparationTests.runSettings(suite)
                 RadialFilePickerTests.run(suite)
                 SettingsWindowTests.run { suite.expect($0, $1) }
                 NotchSettingsChoiceTests.run(suite)
