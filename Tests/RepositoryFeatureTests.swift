@@ -1288,6 +1288,20 @@ enum RepositoryFeatureTests {
         let noisyOutdatedPackages = (try? HomebrewParser.parseOutdatedCommandOutput(noisyOutdatedOutput)) ?? [:]
         suite.expect(noisyOutdatedPackages["formula:fmt"]?.currentVersion == "12.2.0",
                "Homebrew outdated command output parser accepts warnings around JSON")
+        let emptyInventory = #"{"formulae":[],"casks":[]}"#
+        suite.expect((try? HomebrewParser.parseInfoCommandOutput(emptyInventory))?.isEmpty == true
+                     && (try? HomebrewParser.parseOutdatedCommandOutput(emptyInventory))?.isEmpty == true,
+                     "valid empty package lists still represent a successful check")
+        for malformed in [#"{"notice":"catalog temporarily unavailable"}"#,
+                          #"{"formulae":[],"casks":null}"#,
+                          #"{"formulae":[{}],"casks":[]}"#] {
+            suite.expect((try? HomebrewParser.parseInfoCommandOutput(malformed)) == nil
+                         && (try? HomebrewParser.parseOutdatedCommandOutput(malformed)) == nil,
+                         "invalid package listings are distinguishable from an empty inventory")
+        }
+        let duplicateRows = #"{"casks":[{"name":"sample-tool","current_version":"2"},{"name":"sample-tool","current_version":"3"}]}"#
+        suite.expect((try? HomebrewParser.parseOutdatedCommandOutput(duplicateRows)) == nil,
+                     "duplicate outdated IDs fail the scan without trapping")
         let orderingPackages = [
             HomebrewPackage(kind: .cask, name: "alpha-tool", displayName: "Alpha Tool",
                             desc: nil, installedVersion: "1.0", stableVersion: nil, homepage: nil),

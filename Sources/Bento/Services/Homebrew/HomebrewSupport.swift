@@ -805,33 +805,34 @@ enum HomebrewProgressParser {
     }
 }
 
+enum HomebrewPackageReadError: LocalizedError {
+    case invalidOutput
+    case commandFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidOutput: return "Homebrew returned unreadable package data."
+        case .commandFailed(let message): return message.isEmpty ? "Homebrew could not read package data." : message
+        }
+    }
+}
+
 enum HomebrewParser {
     static func parseInfoJSON(_ data: Data) throws -> [HomebrewPackage] {
-        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return []
+        let lists = try packageLists(data)
+        let packages = lists.formulae.compactMap(parseFormula) + lists.casks.compactMap(parseCask)
+        guard packages.count == lists.formulae.count + lists.casks.count,
+              Set(packages.map(\.id)).count == packages.count else {
+            throw HomebrewPackageReadError.invalidOutput
         }
-        let formulae = (root["formulae"] as? [[String: Any]] ?? []).compactMap(parseFormula)
-        let casks = (root["casks"] as? [[String: Any]] ?? []).compactMap(parseCask)
-        return (formulae + casks).sorted { lhs, rhs in
+        return packages.sorted { lhs, rhs in
             if lhs.kind != rhs.kind { return lhs.kind == .cask }
             return lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName) == .orderedAscending
         }
     }
 
     static func parseInfoCommandOutput(_ output: String) throws -> [HomebrewPackage] {
-        let data = Data(output.utf8)
-        do {
-            return try parseInfoJSON(data)
-        } catch {
-            for json in balancedJSONObjects(in: output) {
-                let jsonData = Data(json.utf8)
-                guard isInfoJSONObject(jsonData) else { continue }
-                if let packages = try? parseInfoJSON(jsonData) {
-                    return packages
-                }
-            }
-            throw error
-        }
+        try parseCommandOutput(output, parse: parseInfoJSON)
     }
 
     static func parseSearchOutput(_ output: String,
@@ -926,32 +927,19 @@ enum HomebrewParser {
     }
 
     static func parseOutdatedJSON(_ data: Data) throws -> [String: HomebrewPackageUpdate] {
-        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return [:]
+        let lists = try packageLists(data)
+        let formulae = lists.formulae.compactMap { parseOutdatedItem($0, kind: .formula) }
+        let casks = lists.casks.compactMap { parseOutdatedItem($0, kind: .cask) }
+        let updates = formulae + casks
+        guard updates.count == lists.formulae.count + lists.casks.count,
+              Set(updates.map(\.id)).count == updates.count else {
+            throw HomebrewPackageReadError.invalidOutput
         }
-        let formulae = (root["formulae"] as? [[String: Any]] ?? [])
-            .compactMap { parseOutdatedItem($0, kind: .formula) }
-        let casks = (root["casks"] as? [[String: Any]] ?? [])
-            .compactMap { parseOutdatedItem($0, kind: .cask) }
-        return Dictionary(grouping: formulae + casks, by: \.id).compactMapValues {
-            $0.count == 1 ? $0[0] : nil
-        }
+        return Dictionary(uniqueKeysWithValues: updates.map { ($0.id, $0) })
     }
 
     static func parseOutdatedCommandOutput(_ output: String) throws -> [String: HomebrewPackageUpdate] {
-        let data = Data(output.utf8)
-        do {
-            return try parseOutdatedJSON(data)
-        } catch {
-            for json in balancedJSONObjects(in: output) {
-                let jsonData = Data(json.utf8)
-                guard isOutdatedJSONObject(jsonData) else { continue }
-                if let updates = try? parseOutdatedJSON(jsonData) {
-                    return updates
-                }
-            }
-            throw error
-        }
+        try parseCommandOutput(output, parse: parseOutdatedJSON)
     }
 
     private static func parseFormula(_ item: [String: Any]) -> HomebrewPackage? {
@@ -1021,24 +1009,22 @@ enum HomebrewParser {
                                      isPinned: item["pinned"] as? Bool ?? false)
     }
 
-    private static func isInfoJSONObject(_ data: Data) -> Bool {
-        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return false
+    private static func packageLists(_ data: Data) throws -> (formulae: [[String: Any]], casks: [[String: Any]]) {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              root["formulae"] != nil || root["casks"] != nil,
+              let formulae = (root["formulae"] ?? []) as? [[String: Any]],
+              let casks = (root["casks"] ?? []) as? [[String: Any]] else {
+            throw HomebrewPackageReadError.invalidOutput
         }
-        return root["formulae"] != nil || root["casks"] != nil
+        return (formulae, casks)
     }
 
-    private static func isOutdatedJSONObject(_ data: Data) -> Bool {
-        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return false
+    private static func parseCommandOutput<T>(_ output: String, parse: (Data) throws -> T) throws -> T {
+        if let result = try? parse(Data(output.utf8)) { return result }
+        for json in balancedJSONObjects(in: output) {
+            if let result = try? parse(Data(json.utf8)) { return result }
         }
-        let formulae = root["formulae"] as? [[String: Any]]
-        let casks = root["casks"] as? [[String: Any]]
-        guard formulae != nil || casks != nil else { return false }
-        let items = (formulae ?? []) + (casks ?? [])
-        return items.isEmpty || items.contains { item in
-            item["current_version"] != nil || item["installed_versions"] != nil
-        }
+        throw HomebrewPackageReadError.invalidOutput
     }
 
     private static func balancedJSONObjects(in output: String) -> [String] {
