@@ -691,21 +691,9 @@ enum NotchPresentationRefreshContract {
         service.captureContent = true
         service.captureContentHeight = 210
         service.refreshPresentation()
-        let previewSize = contentSize
-        service.updateCaptureHeight(id: captureID, height: 268)
-        suite.expect(contentSize.height == previewSize.height + 58 && service.windowHost?.targetSize == contentSize,
-               "an embedded shared link expands both the capture content and its native window")
-        service.updateCaptureHeight(id: captureID, height: 210)
-        suite.expect(contentSize == previewSize, "removing a shared link restores the original preview height")
-        service.updateCaptureHeight(id: UUID(), height: 268)
-        suite.expect(contentSize == previewSize, "a replaced capture cannot resize its successor")
-        service.selected = .timer
-        service.refreshPresentation()
-        let timerSize = contentSize
-        service.updateCaptureHeight(id: captureID, height: 268)
-        suite.expect(contentSize == timerSize, "sharing completion in a hidden preview does not resize the visible timer")
-        service.selected = .captures
-        service.refreshPresentation()
+        suite.expect(contentSize == service.geometry.expandedSize(module: .captures, capturePreviewHeight: 210)
+               && service.windowHost?.targetSize == contentSize,
+               "an embedded preview sizes both its content and the native window")
         service.pinned = true
         service.removeCapture(id: captureID)
         suite.expect(service.expanded && service.captureContentHeight == nil && service.captureContent == nil

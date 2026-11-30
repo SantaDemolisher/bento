@@ -12,15 +12,13 @@ enum ScreenshotPreviewHoverTests {
 
     final class Model {
         var disabledActions: Set<Action> = []
-        var sharing = false
-        var deletingShare = false
     }
 
     class State {
         var pointerInside = false
         var systemSharing = false
         var dismissWork: DispatchWorkItem?
-        var autoDismissDuration: TimeInterval? = 12
+        var dismissDuration: TimeInterval? = 12
         var closed = false
         let model = Model()
         var action: (Action) -> Set<Action> = { [$0] }
@@ -53,7 +51,7 @@ enum ScreenshotPreviewHoverTests {
         for duration in [3.0, 12.0] {
             DispatchQueue.main = NotchScreenRefreshContract.Scheduler()
             let controller = Controller()
-            controller.autoDismissDuration = duration
+            controller.dismissDuration = duration
             let embedded = Preview(embedded: true, hoverChanged: controller.hoverChanged)
             controller.scheduleAutoDismiss()
             controller.hoverChanged(true) // Enter the island through the header.
@@ -81,7 +79,7 @@ enum ScreenshotPreviewHoverTests {
             // Disabling the island rebuilds the preview as a floating view.
             DispatchQueue.main = NotchScreenRefreshContract.Scheduler()
             let floatingController = Controller()
-            floatingController.autoDismissDuration = duration
+            floatingController.dismissDuration = duration
             let floating = Preview(embedded: false, hoverChanged: floatingController.hoverChanged)
             floatingController.scheduleAutoDismiss()
             floating.previewHoverChanged(true)
@@ -98,7 +96,7 @@ enum ScreenshotPreviewHoverTests {
             // leaves it while a target is being picked.
             DispatchQueue.main = NotchScreenRefreshContract.Scheduler()
             let sharingController = Controller()
-            sharingController.autoDismissDuration = duration
+            sharingController.dismissDuration = duration
             sharingController.systemSharing = true
             sharingController.hoverChanged(true)
             sharingController.hoverChanged(false)
@@ -113,7 +111,7 @@ enum ScreenshotPreviewHoverTests {
 
         DispatchQueue.main = NotchScreenRefreshContract.Scheduler()
         let persistentController = Controller()
-        persistentController.autoDismissDuration = nil
+        persistentController.dismissDuration = nil
         persistentController.scheduleAutoDismiss()
         DispatchQueue.main.advance(60)
         suite.expect(!persistentController.closed && DispatchQueue.main.pending == 0,

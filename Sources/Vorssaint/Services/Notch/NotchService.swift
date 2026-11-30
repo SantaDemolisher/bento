@@ -2574,13 +2574,6 @@ final class NotchService: ObservableObject {
         return true
     }
 
-    func updateCaptureHeight(id: UUID, height: CGFloat) {
-        guard captureID == id, captureContent != nil, height.isFinite, height > 0,
-              captureContentHeight != height else { return }
-        captureContentHeight = height
-        refreshPresentation()
-    }
-
     func isCaptureVisible(id: UUID) -> Bool {
         acceptsSystemFeedback && expanded && selected == .captures
             && !showingAppPanel && !showingSections && !showingCommandBar && selectedMetric == nil
