@@ -113,7 +113,10 @@ struct MediaWorkspaceView: View {
     }
     private var outputWasChosenManually: Bool {
         get { workspace.outputWasChosenManually }
-        nonmutating set { workspace.outputWasChosenManually = newValue }
+        nonmutating set {
+            workspace.outputWasChosenManually = newValue
+            if !newValue { workspace.confirmedOutputReplacement = nil }
+        }
     }
     @State private var isDropTargeted = false
     @State private var localMessage: String?
@@ -231,6 +234,7 @@ struct MediaWorkspaceView: View {
                     self.outputURL = MediaSupport.outputURLByReplacingExtension(
                         outputURL,
                         fileExtension: newOptions.format.fileExtension)
+                    if self.outputURL != outputURL { workspace.confirmedOutputReplacement = nil }
                 }
                 return
             }
@@ -1327,6 +1331,7 @@ struct MediaWorkspaceView: View {
             if response == .OK, let url = panel.url {
                 outputURL = url
                 outputWasChosenManually = true
+                workspace.confirmedOutputReplacement = FileManager.default.fileExists(atPath: url.path) ? url : nil
             }
         }
     }
@@ -1552,6 +1557,7 @@ struct MediaWorkspaceView: View {
         }
         workspace.pendingDrop = nil
         self.outputURL = outputURL
+        let replacesExisting = chosenURL != nil && chosenURL == workspace.confirmedOutputReplacement
         localMessage = nil
         switch selectedTool {
         case .videoCompressor:
@@ -1566,7 +1572,7 @@ struct MediaWorkspaceView: View {
                                                            sizing: videoSizing,
                                                            targetBytes: MediaSupport.targetBytes(
                                                                megabytes: videoTargetMegabytes)),
-                                replacingExisting: chosenURL != nil)
+                                replacingExisting: replacesExisting)
         case .gifMaker:
             media.makeGIF(inputURL: inputURL, outputURL: outputURL,
                           options: MediaGIFOptions(start: gifStart,
@@ -1578,7 +1584,7 @@ struct MediaWorkspaceView: View {
                                                    sizing: gifSizing,
                                                    targetBytes: MediaSupport.targetBytes(
                                                        megabytes: gifTargetMegabytes)),
-                          replacingExisting: chosenURL != nil)
+                          replacingExisting: replacesExisting)
         case .imageCompressor:
             if inputURLs.count > 1 {
                 let outputDirectory = imageSaveInSubfolder
@@ -1592,14 +1598,14 @@ struct MediaWorkspaceView: View {
                 media.compressImage(inputURL: inputURL,
                                     outputURL: outputURL,
                                     options: currentImageOptions,
-                                    replacingExisting: chosenURL != nil)
+                                    replacingExisting: replacesExisting)
             }
         case .textExtractor:
             media.extractText(inputURL: inputURL, outputURL: outputURL,
                               options: MediaTextOptions(accurate: textAccurate,
                                                         languageCorrection: true,
                                                         recognitionLanguages: MediaSupport.recognitionLanguages(for: l10n.language.rawValue)),
-                              replacingExisting: chosenURL != nil)
+                              replacingExisting: replacesExisting)
         }
     }
 
