@@ -120,6 +120,13 @@ enum AgentUsageSummaryCacheTests {
                              "2026-11-02T06:00:00Z", "2026-11-02T07:00:00Z"].compactMap(AgentTimestamp.parse)
         suite.expect(fall.hours.count == 25 && billedHours == expectedHours,
                      "fall back keeps both 1 AM hours and separates the final two hours of usage")
+
+        calendar.timeZone = TimeZone(identifier: "Australia/Lord_Howe")!
+        let halfHourShift = snapshot(at: "2026-10-03T16:55:00Z",
+                                     usageAt: ["2026-10-03T15:40:00Z", "2026-10-03T16:10:00Z"])
+        let shiftedStarts = halfHourShift.hours.filter { $0.byProvider[.codex]?.cost == 1 }.map(\.start)
+        suite.expect(shiftedStarts == ["2026-10-03T15:30:00Z", "2026-10-03T16:00:00Z"].compactMap(AgentTimestamp.parse),
+                     "a 30-minute DST change keeps usage in the local 2 AM and 3 AM hours")
     }
 
     private static func storeIntegration(_ suite: TestSuite, now: Date, calendar: Calendar) {

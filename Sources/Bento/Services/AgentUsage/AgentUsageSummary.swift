@@ -226,7 +226,7 @@ enum AgentUsageSummary {
             calendar.date(byAdding: .day, value: -$0, to: today)
         }
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today.addingTimeInterval(86_400)
-        let hourStarts = Array(sequence(first: today) { calendar.date(byAdding: .hour, value: 1, to: $0) }
+        let hourStarts = Array(sequence(first: today) { calendar.dateInterval(of: .hour, for: $0)?.end }
             .prefix(while: { $0 < tomorrow }))
         var days = starts.map { AgentBucket(start: $0) }
         var hours = hourStarts.map { AgentBucket(start: $0) }
