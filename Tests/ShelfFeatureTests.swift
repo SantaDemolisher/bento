@@ -702,6 +702,49 @@ enum ShelfFeatureTests {
                "invalid, file and schemeless shelf links are dropped at load")
         let shelfBatch = ShelfPersistedItem(id: UUID(), kind: .batch, title: "batch",
                                             children: [shelfFile, shelfText])
+        let legacyPile = ShelfPersistedItem(id: pinnedShelfText.id, kind: .batch, title: "old pile",
+                                            children: [pinnedShelfText, shelfFile], pinned: true)
+        let repairedPile = ShelfPersistenceSupport.sanitized([legacyPile]) { _ in true }.first
+        suite.expect(repairedPile?.id == legacyPile.id && repairedPile?.pinned == true
+                     && repairedPile?.children?.first?.id != legacyPile.id
+                     && repairedPile?.children?.first?.text == pinnedShelfText.text
+                     && repairedPile?.children?.first?.pinned == nil
+                     && repairedPile?.children?.last == shelfFile,
+                     "restoring a legacy pile gives its original tile its own ID without duplicating the pile pin")
+
+        let merges = TileMerges()
+        let target = TileMerges.Item(payload: .text("first"), title: "first", icon: NSImage(), isImage: false)
+        let addition = TileMerges.Item(payload: .text("second"), title: "second", icon: NSImage(), isImage: false)
+        var tiles = [target]
+        var regroupedLeaf: TileMerges.Item?
+        let merged = merges.merge([addition], into: target.id, in: &tiles, regroupedLeaf: &regroupedLeaf)
+        if let originalLeaf = regroupedLeaf {
+            suite.expect(merged && tiles.first?.id == target.id && originalLeaf.id != target.id
+                         && originalLeaf.payload == target.payload
+                         && tiles.first?.batchItems.map(\.id) == [originalLeaf.id, addition.id],
+                         "a live tile merge gives the original content an independent tile while keeping the drop target")
+            var nestedTiles = tiles
+            for _ in 0..<2 {
+                let peerTile = TileMerges.Item(payload: .text("peer"), title: "peer", icon: NSImage(), isImage: false)
+                nestedTiles = [merges.batchItem(children: nestedTiles + [peerTile])]
+            }
+            suite.expect(merges.mergeTarget(withID: tiles[0].id, in: nestedTiles) != nil
+                         && merges.mergeTarget(withID: originalLeaf.id, in: nestedTiles) == nil,
+                         "the deepest usable pile accepts drops but grouping its deepest leaf would exceed restore depth")
+        } else {
+            suite.expect(false, "a live tile merge keeps the original leaf")
+        }
+        var tooDeep = legacyPile
+        let peer = ShelfPersistedItem(id: UUID(), kind: .text, title: "peer", text: "peer")
+        for _ in 0..<3 {
+            tooDeep = ShelfPersistedItem(id: UUID(), kind: .batch, title: "outer", children: [tooDeep, peer])
+        }
+        let deepestChildren = ShelfPersistenceSupport.sanitized([tooDeep]) { _ in true }
+            .first?.children?.first?.children?.first?.children
+        suite.expect(deepestChildren?.count == 3 && deepestChildren?[0].text == shelfText.text
+                     && deepestChildren?[0].pinned == true && deepestChildren?[1].path == shelfFile.path
+                     && deepestChildren?[1].pinned == true,
+                     "legacy over-depth piles restore their leaves and pins at the deepest supported level")
         suite.expect(ShelfPersistenceSupport.sanitized([shelfBatch]) { _ in false } == [shelfText],
                "a shelf batch left with one child collapses to that child")
         suite.expect(ShelfPersistenceSupport.sanitized(
@@ -730,6 +773,10 @@ enum ShelfFeatureTests {
             candidatePaths: ["/owned/current.png", "/owned/new.png"],
             referencedPaths: ["/owned/current.png"]) == ["/owned/new.png"],
                "a rejected shelf drop never deletes a payload still referenced by a live item")
+        suite.expect(ShelfPersistenceSupport.discardablePayloadPaths(
+            candidatePaths: ["/owned/package", "/owned/folder/document", "/owned/folder-other"],
+            referencedPaths: ["/owned/package/child", "/owned/folder"]) == ["/owned/folder-other"],
+               "retiring shelf payloads preserves the contents of live folders and separately shelved descendants")
         suite.expect(ShelfPersistenceSupport.needsPersistAfterRestore(
             restoredIsEmpty: false, liveItemCount: 1)
                 && ShelfPersistenceSupport.needsPersistAfterRestore(

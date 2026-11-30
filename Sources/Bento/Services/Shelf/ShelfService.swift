@@ -1199,7 +1199,11 @@ final class ShelfService: ObservableObject {
         guard let batch = item(withID: id), batch.isBatch else { return }
         if expandedBatches.contains(id) {
             expandedBatches.remove(id)
-            selection.subtract(allIDs(in: batch.batchItems))
+            let hiddenIDs = allIDs(in: batch.batchItems)
+            selection.subtract(hiddenIDs)
+            if let selectionAnchor, hiddenIDs.contains(selectionAnchor) {
+                self.selectionAnchor = id
+            }
         } else {
             expandedBatches.insert(id)
         }
@@ -1241,7 +1245,10 @@ final class ShelfService: ObservableObject {
             // The tile swap rebuilds the tiles view; deferring it keeps the
             // rebuild away from the drag session or context menu that is
             // being constructed around the old tile right now.
-            DispatchQueue.main.async { [weak self] in self?.replaceItem(healed) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.item(withID: item.id)?.payload == item.payload else { return }
+                self.replaceItem(healed)
+            }
             return healed
         }
     }
@@ -1534,7 +1541,7 @@ final class ShelfService: ObservableObject {
         if !activeInternalDragIDs.isEmpty {
             return canMergeInternalDrag(into: targetID)
         }
-        return pasteboardCanCreateItem(pasteboard)
+        return mergeTarget(withID: targetID, in: items) != nil && pasteboardCanCreateItem(pasteboard)
     }
 
     func mergePasteboard(_ pasteboard: NSPasteboard, into targetID: UUID) -> Bool {
@@ -1594,7 +1601,8 @@ final class ShelfService: ObservableObject {
 
     func merge(draggingInfo: NSDraggingInfo, into targetID: UUID) -> Bool {
         guard AppFeature.shelf.isAvailable,
-              UserDefaults.standard.bool(forKey: DefaultsKey.shelfEnabled) else { return false }
+              UserDefaults.standard.bool(forKey: DefaultsKey.shelfEnabled),
+              mergeTarget(withID: targetID, in: items) != nil else { return false }
         let pasteboard = draggingInfo.draggingPasteboard
         let receivers = filePromiseReceivers(from: pasteboard)
         let accepted = receivers.isEmpty
@@ -1866,7 +1874,8 @@ final class ShelfService: ObservableObject {
             case .image: decoded = await ImageThumbnailer.thumbnail(for: url, pointSize: size)
             case .video: decoded = await VideoThumbnailer.thumbnail(for: url, pointSize: size)
             }
-            guard let decoded, let self, let current = self.item(withID: id) else { return }
+            guard let decoded, let self, let current = self.item(withID: id),
+                  current.payload == .file(url) else { return }
             self.changesDisplayOnly = true
             defer { self.changesDisplayOnly = false }
             self.replaceItem(Item(id: current.id, payload: current.payload,
@@ -2096,7 +2105,7 @@ final class ShelfService: ObservableObject {
     private func canMergeInternalDrag(into targetID: UUID) -> Bool {
         guard !activeInternalDragIDs.isEmpty,
               !activeInternalDragIDs.contains(targetID),
-              let target = item(withID: targetID)
+              let target = mergeTarget(withID: targetID, in: items)
         else { return false }
         let active = Set(activeInternalDragIDs)
         guard allIDs(in: target.batchItems).isDisjoint(with: active) else { return false }
@@ -2124,31 +2133,53 @@ final class ShelfService: ObservableObject {
 
     private func merge(_ additions: [Item], into targetID: UUID) -> Bool {
         let leaves = dragItems(for: additions)
+        var regroupedLeaf: Item?
         guard !leaves.isEmpty,
               ShelfPersistenceSupport.canAdd(existingLeaves: itemCount,
                                              newLeaves: leaves.count),
               leaves.allSatisfy({ $0.id != targetID }),
-              merge(leaves, into: targetID, in: &items)
+              mergeTarget(withID: targetID, in: items) != nil,
+              merge(leaves, into: targetID, in: &items, regroupedLeaf: &regroupedLeaf)
         else { return false }
+        if let regroupedLeaf { startContentThumbnails(for: [regroupedLeaf]) }
         cleanSelectionState()
         noteInteraction()
         return true
     }
 
-    private func merge(_ additions: [Item], into targetID: UUID, in items: inout [Item]) -> Bool {
+    private func mergeTarget(withID id: UUID, in items: [Item], depth: Int = 0) -> Item? {
+        guard ShelfPersistenceSupport.canMerge(atDepth: depth) else { return nil }
+        for item in items {
+            if item.id == id { return item }
+            if let target = mergeTarget(withID: id, in: item.batchItems, depth: depth + 1) {
+                return target
+            }
+        }
+        return nil
+    }
+
+    private func merge(_ additions: [Item], into targetID: UUID, in items: inout [Item],
+                       regroupedLeaf: inout Item?) -> Bool {
         for index in items.indices {
             if items[index].id == targetID {
-                switch items[index].payload {
+                let target = items[index]
+                switch target.payload {
                 case let .batch(children):
-                    items[index] = batchItem(id: items[index].id, children: children + additions)
+                    items[index] = batchItem(id: target.id, children: children + additions)
                 case .file, .text, .link:
-                    items[index] = batchItem(id: items[index].id, children: [items[index]] + additions)
+                    // Keep the drop target addressable for subsequent drops,
+                    // but give its original payload an independent tile.
+                    let leaf = Item(payload: target.payload, title: target.title, icon: target.icon,
+                                    isImage: target.isImage, hasContentThumbnail: target.hasContentThumbnail,
+                                    bookmark: target.bookmark)
+                    items[index] = batchItem(id: target.id, children: [leaf] + additions)
+                    regroupedLeaf = leaf
                 }
                 return true
             }
 
             guard case var .batch(children) = items[index].payload else { continue }
-            if merge(additions, into: targetID, in: &children) {
+            if merge(additions, into: targetID, in: &children, regroupedLeaf: &regroupedLeaf) {
                 items[index] = batchItem(id: items[index].id, children: children)
                 return true
             }
@@ -2160,17 +2191,17 @@ final class ShelfService: ObservableObject {
         guard storeSession?.canDeletePayloads == true else { return }
         let urls = removed.flatMap { ownedPayloadURLs(in: $0) }
         guard !urls.isEmpty else { return }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .seconds(10 * 60)) {
-            let fm = FileManager.default
-            for url in urls where self.isShelfOwnedFile(url) {
-                try? fm.removeItem(at: url)
-            }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(10 * 60)) { [weak self] in
+            self?.discardOwnedPayloads(at: urls)
         }
     }
 
     private func discardOwnedPayloads(in removed: [Item]) {
+        discardOwnedPayloads(at: removed.flatMap { ownedPayloadURLs(in: $0) })
+    }
+
+    private func discardOwnedPayloads(at candidates: [URL]) {
         guard storeSession?.canDeletePayloads == true else { return }
-        let candidates = removed.flatMap { ownedPayloadURLs(in: $0) }
         let referencedPaths = Set(items.flatMap { ownedPayloadURLs(in: $0) }
             .map { $0.standardizedFileURL.path })
         let discardablePaths = ShelfPersistenceSupport.discardablePayloadPaths(

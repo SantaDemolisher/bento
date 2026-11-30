@@ -308,6 +308,14 @@ def main():
           + declaration("Sources/Bento/Services/TransientPaste.swift", "final class TransientPaste {")
               .replace("NSPasteboard.general", "TransientPasteTests.pasteboard")
           + "}\n")
+    shelf = "Sources/Bento/Services/Shelf/ShelfService.swift"
+    write("ShelfTileMerges.swift", "import AppKit\nextension ShelfFeatureTests {\nfinal class TileMerges {\n"
+          + "".join(declaration(shelf, prefix).replace("private ", "", 1) for prefix in [
+              "    struct Item: Identifiable", "    private func symbol(",
+              "    private static func batchFace(", "    private func batchItem(",
+              "    private func mergeTarget(",
+              "    private func merge(_ additions: [Item], into targetID: UUID, in items:"])
+          + "}\n}\n")
     write("TextSnippetExpansion.swift", "import AppKit\nimport Carbon.HIToolbox\nimport CoreGraphics\n"
           + "extension TextSnippetExpansionTests {\n"
           + declaration("Sources/Bento/Services/Snippets/TextSnippetService.swift",
