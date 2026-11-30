@@ -406,7 +406,8 @@ enum MixerRoutingSupport {
         for (rawID, rawUID) in raw {
             guard let appID = sanitizedAppID(rawID),
                   let deviceUID = sanitizedDeviceUID(rawUID) else { continue }
-            sanitized[appID] = deviceUID
+            sanitized[appID] = deviceUID == AirPlayRouteManager.earlierAirPlaySentinelUID
+                ? AirPlayRouteManager.airPlaySentinelUID : deviceUID
         }
         return sanitized
     }
@@ -462,7 +463,7 @@ enum MixerRoutingSupport {
 
     /// The item in an app's output menu that opens the system's speaker list
     /// for every app set to AirPlay, without changing this app's output.
-    static let airPlaySpeakerChoiceID = "vorssaint.output.airplay.choose"
+    static let airPlaySpeakerChoiceID = "bento.output.airplay.choose"
 
     /// Whether a running engine's output is still there to render to. The
     /// AirPlay entry stays listed while no speaker is picked, but an engine

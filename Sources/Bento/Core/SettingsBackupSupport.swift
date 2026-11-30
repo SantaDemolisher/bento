@@ -7,8 +7,12 @@ import Foundation
 /// how an incoming file is validated. Pure logic so the harness can pin down
 /// exactly which keys travel (and, more importantly, which never do).
 enum SettingsBackupSupport {
-    static let formatVersionKey = "vorssaintBackupVersion"
-    static let appVersionKey = "vorssaintBackupAppVersion"
+    static let formatVersionKey = "bentoBackupVersion"
+    static let appVersionKey = "bentoBackupAppVersion"
+    /// The version key in backups and settings files from 3.5.0 and earlier.
+    /// Bento still reads it but never writes it. Nothing reads the app version
+    /// back, so its old name isn't needed.
+    static let earlierFormatVersionKey = "vorssaintBackupVersion"
     static let settingsKey = "settings"
     static let formatVersion = 1
 
@@ -268,7 +272,7 @@ enum SettingsBackupSupport {
     }
 
     static func portableSettings(_ settings: [String: Any]) -> [String: Any] {
-        let media = portableMediaSettings(portableNotchDisplay(settings))
+        let media = portableMediaSettings(portableNotchDisplay(renamedValues(settings)))
         let exceptions = portableWindowLayoutIgnoredApps(portableMouseExceptions(media))
         return exportedAppVolumes(portableThumbnailPauseLists(exceptions))
     }
@@ -289,7 +293,25 @@ enum SettingsBackupSupport {
         // as an intentional omission, especially for collections like snippets.
         guard !rejectingInvalid || filtered.count == known.count else { return nil }
         return portableNotchDisplay(portableThumbnailPauseLists(portableWindowLayoutIgnoredApps(
-            portableMouseExceptions(portableMediaSettings(filtered)))))
+            portableMouseExceptions(portableMediaSettings(renamedValues(filtered))))))
+    }
+
+    /// Saved values that were renamed after 3.5.0. They're converted both when
+    /// a file is read and when this Mac's settings are compared or exported.
+    /// Otherwise a settings file with an old value would look changed at
+    /// every launch.
+    private static func renamedValues(_ settings: [String: Any]) -> [String: Any] {
+        var result = settings
+        if result[DefaultsKey.keepAwakeActiveIcon] as? String == KeepAwakeActiveIcon.earlierBentoValue {
+            result[DefaultsKey.keepAwakeActiveIcon] = KeepAwakeActiveIcon.bento.rawValue
+        }
+        if let routes = result[DefaultsKey.appOutputDevices] as? [String: Any] {
+            result[DefaultsKey.appOutputDevices] = routes.mapValues { value -> Any in
+                value as? String == AirPlayRouteManager.earlierAirPlaySentinelUID
+                    ? AirPlayRouteManager.airPlaySentinelUID : value
+            }
+        }
+        return result
     }
 
     /// 3.4.1 and earlier play a saved app volume as the gain itself. A backup
@@ -431,10 +453,11 @@ enum SettingsBackupSupport {
     }
 
     static func formatVersion(from payload: [String: Any]) -> Int? {
-        if let value = payload[formatVersionKey], isInteger(value), let intValue = value as? Int {
+        let version = payload[formatVersionKey] ?? payload[earlierFormatVersionKey]
+        if let value = version, isInteger(value), let intValue = value as? Int {
             return intValue
         }
-        if let string = payload[formatVersionKey] as? String,
+        if let string = version as? String,
            let intValue = Int(string.trimmingCharacters(in: .whitespacesAndNewlines)) {
             return intValue
         }

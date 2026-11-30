@@ -209,6 +209,18 @@ enum MixerFeatureTests {
         ])
         suite.expect(savedRoutes == ["com.apple.Safari": "BuiltInSpeakerDevice"],
                "app output device routes keep only valid app and device ids")
+        let airPlayRoutes = Defaults.sanitizedAppOutputDevices([
+            "com.apple.Music": "vorssaint.output.airplay",
+            "com.apple.Safari": "BuiltInSpeakerDevice",
+            "com.example.Player": "vorssaint.output.airplay.choose",
+        ])
+        suite.expect(airPlayRoutes == ["com.apple.Music": AirPlayRouteManager.airPlaySentinelUID,
+                                       "com.apple.Safari": "BuiltInSpeakerDevice",
+                                       "com.example.Player": "vorssaint.output.airplay.choose"]
+                && AirPlayRouteManager.airPlaySentinelUID == "bento.output.airplay",
+               "an app 3.5.0 sent to AirPlay still goes there, and only that exact value changes")
+        suite.expect(Defaults.sanitizedAppOutputDevices(airPlayRoutes) == airPlayRoutes,
+               "reading converted routes again changes nothing")
         suite.expect(Defaults.sanitizedSoundOutputSwitcherDeviceUIDs([
             " BuiltInSpeakerDevice ",
             "bad\nuid",

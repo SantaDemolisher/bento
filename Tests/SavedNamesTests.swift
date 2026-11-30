@@ -20,6 +20,7 @@ enum SavedNamesTests {
         closedLidRuleOwnership(suite)
         closedLidRuleInstall(suite, folder: folder)
         wallpaperBackup(suite, folder: folder)
+        settingsBackup(suite, folder: folder)
     }
 
     // MARK: Closed-lid rule
@@ -150,5 +151,105 @@ enum SavedNamesTests {
         WallpaperSupport.removeBackups(in: both)
         suite.expect(names(both) == ["ClipboardHistory.json"],
                      "removing the feature clears the copy under both names and nothing else")
+    }
+
+    // MARK: Settings backups
+
+    /// A backup written the way 3.5.0 wrote it, with that version's key names
+    /// and saved values. The names are spelled out here so renaming a
+    /// constant can't hide a file that no longer loads.
+    private static let backup350 = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+    <plist version="1.0">
+    <dict>
+        <key>settings</key>
+        <dict>
+            <key>appAppearance</key>
+            <string>dark</string>
+            <key>appOutputDevices</key>
+            <dict>
+                <key>com.apple.Music</key>
+                <string>vorssaint.output.airplay</string>
+                <key>com.apple.Safari</key>
+                <string>BuiltInSpeakerDevice</string>
+            </dict>
+            <key>keepAwakeActiveIcon</key>
+            <string>vorssaint</string>
+            <key>screenshotHideBentoWindows</key>
+            <false/>
+        </dict>
+        <key>vorssaintBackupAppVersion</key>
+        <string>3.5.0</string>
+        <key>vorssaintBackupVersion</key>
+        <integer>1</integer>
+    </dict>
+    </plist>
+    """
+
+    private static func settingsBackup(_ suite: TestSuite, folder: (String) -> URL) {
+        let directory = folder("backups")
+        let domain = "com.sachinmitra.bento.tests.saved-names.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: domain) else {
+            suite.expect(false, "can create the saved names preferences")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let old = directory.appendingPathComponent("3.5.0.plist")
+        try? Data(backup350.utf8).write(to: old)
+        let routes = ["com.apple.Music": "bento.output.airplay", "com.apple.Safari": "BuiltInSpeakerDevice"]
+        func isCurrent(_ values: (String) -> Any?) -> Bool {
+            values(DefaultsKey.appearance) as? String == "dark"
+                && values(DefaultsKey.keepAwakeActiveIcon) as? String == "bento"
+                && values(DefaultsKey.screenshotHideBentoWindows) as? Bool == false
+                && values(DefaultsKey.appOutputDevices) as? [String: String] == routes
+        }
+        for replacing in [true, false] {
+            let read = SettingsFileTests.Backup.readSettings(at: old, replacingMissing: replacing)
+            suite.expect(read.map { settings in isCurrent { settings[$0] } } == true && read?.count == 4,
+                         "a 3.5.0 backup loads, with its renamed values converted (replacing: \(replacing))")
+        }
+        guard let imported = SettingsFileTests.Backup.readSettings(at: old) else { return }
+        for pass in ["first", "second"] {
+            SettingsFileTests.Backup.apply(settings: imported, in: defaults)
+            suite.expect(isCurrent(defaults.object(forKey:)),
+                         "importing a 3.5.0 backup restores its settings (\(pass) import)")
+        }
+
+        // Settings 3.5.0 saved on this Mac, next to the settings file it exported.
+        defaults.set("vorssaint", forKey: DefaultsKey.keepAwakeActiveIcon)
+        defaults.set(["com.apple.Music": "vorssaint.output.airplay", "com.apple.Safari": "BuiltInSpeakerDevice"],
+                     forKey: DefaultsKey.appOutputDevices)
+        _ = SettingsFileTests.Backup.applyConfigFileAtLaunch(
+            arguments: ["Bento"], bundleID: "fixture", url: old, defaults: defaults, running: { _ in false })
+        suite.expect(defaults.string(forKey: DefaultsKey.keepAwakeActiveIcon) == "vorssaint",
+                     "a settings file doesn't count an old name for the same value as a change")
+        defaults.set("eye", forKey: DefaultsKey.keepAwakeActiveIcon)
+        _ = SettingsFileTests.Backup.applyConfigFileAtLaunch(
+            arguments: ["Bento"], bundleID: "fixture", url: old, defaults: defaults, running: { _ in false })
+        suite.expect(defaults.string(forKey: DefaultsKey.keepAwakeActiveIcon) == "bento"
+                        && Defaults.sanitizedAppOutputDevices(
+                            defaults.dictionary(forKey: DefaultsKey.appOutputDevices) ?? [:]) == routes,
+                     "a 3.5.0 settings file still applies at launch, and an unconverted route still works")
+
+        defaults.set("vorssaint", forKey: DefaultsKey.keepAwakeActiveIcon)
+        let new = directory.appendingPathComponent("new.plist")
+        suite.expect(SettingsFileTests.Backup.write(to: new, from: defaults),
+                     "can write a new backup")
+        let text = (try? String(contentsOf: new, encoding: .utf8)) ?? ""
+        suite.expect(text.contains("<key>bentoBackupVersion</key>") && text.contains("<key>bentoBackupAppVersion</key>")
+                        && !text.lowercased().contains("vorssaint"),
+                     "a new backup uses only Bento's names, even when this Mac still has an old value")
+        let reread = SettingsFileTests.Backup.readSettings(at: new)
+        suite.expect(reread.map { settings in isCurrent { settings[$0] } } == true,
+                     "a new backup reads back the same settings")
+
+        suite.expect(SettingsBackupSupport.formatVersion(from: ["vorssaintBackupVersion": 1]) == 1
+                        && SettingsBackupSupport.formatVersion(
+                            from: ["bentoBackupVersion": 2, "vorssaintBackupVersion": 1]) == 2
+                        && SettingsBackupSupport.formatVersion(
+                            from: ["bentoBackupVersion": "bad", "vorssaintBackupVersion": 1]) == nil
+                        && SettingsBackupSupport.formatVersion(from: ["settings": [:]]) == nil,
+                     "the current version key wins, and the earlier one is read only without it")
     }
 }

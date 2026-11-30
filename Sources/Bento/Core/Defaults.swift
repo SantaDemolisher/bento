@@ -1164,7 +1164,10 @@ enum KeepAwakeIconTint: String, CaseIterable, Identifiable {
 }
 
 enum KeepAwakeActiveIcon: String, CaseIterable, Identifiable {
-    case vorssaint, coffee, eye, moon, light
+    case bento, coffee, eye, moon, light
+
+    /// What 3.5.0 saved for `.bento`.
+    static let earlierBentoValue = "vorssaint"
 
     var id: String { rawValue }
 
@@ -1176,7 +1179,7 @@ enum KeepAwakeActiveIcon: String, CaseIterable, Identifiable {
 
     var systemSymbolName: String? {
         switch self {
-        case .vorssaint: return nil
+        case .bento: return nil
         case .coffee: return "cup.and.saucer.fill"
         case .eye: return "eye.fill"
         case .moon: return "moon.fill"
@@ -1191,13 +1194,13 @@ enum KeepAwakeActiveIcon: String, CaseIterable, Identifiable {
         switch self {
         case .coffee: return 1
         case .light: return 0.5
-        case .vorssaint, .eye, .moon: return 0
+        case .bento, .eye, .moon: return 0
         }
     }
 
     func title(_ strings: Strings) -> String {
         switch self {
-        case .vorssaint: return strings.keepAwakeActiveIconBento
+        case .bento: return strings.keepAwakeActiveIconBento
         case .coffee: return strings.keepAwakeActiveIconCoffee
         case .eye: return strings.keepAwakeActiveIconEye
         case .moon: return strings.keepAwakeActiveIconMoon
@@ -1328,7 +1331,7 @@ enum Defaults {
         DefaultsKey.launchAtLoginWanted: false,
         DefaultsKey.keepAwakeShortcut: "control+option+command:40",
         DefaultsKey.keepAwakeIconTint: KeepAwakeIconTint.orange.rawValue,
-        DefaultsKey.keepAwakeActiveIcon: KeepAwakeActiveIcon.vorssaint.rawValue,
+        DefaultsKey.keepAwakeActiveIcon: KeepAwakeActiveIcon.bento.rawValue,
         DefaultsKey.showCountdown: false,
         DefaultsKey.scrollInverterEnabled: false,
         DefaultsKey.scrollInverterHorizontalEnabled: false,
@@ -2666,9 +2669,10 @@ enum Defaults {
     }
 
     static func sanitizedKeepAwakeActiveIcon(_ rawValue: String?) -> KeepAwakeActiveIcon {
+        if rawValue == KeepAwakeActiveIcon.earlierBentoValue { return .bento }
         guard let rawValue,
               let icon = KeepAwakeActiveIcon(rawValue: rawValue) else {
-            return .vorssaint
+            return .bento
         }
         return icon
     }

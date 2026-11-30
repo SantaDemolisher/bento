@@ -18,7 +18,11 @@ final class AirPlayRouteManager: NSObject, ObservableObject {
     static let shared = AirPlayRouteManager()
 
     /// Virtual UID used by Bento to represent an AirPlay output route.
-    static let airPlaySentinelUID = "vorssaint.output.airplay"
+    /// Saved as an app's chosen output.
+    static let airPlaySentinelUID = "bento.output.airplay"
+    /// The same entry as 3.5.0 saved it. `MixerRoutingSupport.sanitizedRouteMap`
+    /// reads it as the current one.
+    static let earlierAirPlaySentinelUID = "vorssaint.output.airplay"
 
     @Published private(set) var isAvailable: Bool = false
     @Published private(set) var isConnected: Bool = false
