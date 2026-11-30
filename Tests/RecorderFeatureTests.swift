@@ -482,6 +482,16 @@ enum RecorderFeatureTests {
                "a trim past the end of the recording is brought back inside it")
         suite.expect(RecorderSupport.sanitizedTrim(start: 0, end: 5, duration: 0).duration == 0,
                "a recording with no duration produces no clip instead of a broken one")
+        let trimDocument = RecorderEditDocument(trimStart: 2, trimEnd: 6)
+        let startDragged = trimDocument.trimming(.start, to: 9, duration: 12).trim(duration: 12)
+        suite.expectClose(startDragged.start, 5.8, "a start handle stops before the end handle")
+        suite.expectClose(startDragged.end, 6, "dragging the start keeps the end handle still")
+        let endDragged = trimDocument.trimming(.end, to: 0, duration: 12).trim(duration: 12)
+        suite.expectClose(endDragged.start, 2, "dragging the end keeps the start handle still")
+        suite.expectClose(endDragged.end, 2.2, "dragging the end to zero keeps a short playable interval")
+        let cutDocument = RecorderEditDocument(cuts: [.init(start: 0, end: 4)])
+        suite.expect(cutDocument.trimming(.end, to: 3, duration: 12) == cutDocument,
+               "dragging a trim handle cannot leave only cut footage in the preview and export")
 
         suite.expect(RecorderSupport.filmstripTimes(duration: 10, count: 4)
                 == [1.25, 3.75, 6.25, 8.75],

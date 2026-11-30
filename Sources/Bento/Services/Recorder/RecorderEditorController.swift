@@ -275,17 +275,16 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
     // MARK: - Editing
 
     func setTrimStart(_ seconds: Double) {
-        var next = document
-        next.trimStart = seconds
-        next.trimEnd = document.trimEnd == 0 ? duration : document.trimEnd
-        document = next.sanitized(duration: duration)
+        let next = document.trimming(.start, to: seconds, duration: duration)
+        guard next != document else { return }
+        document = next
         seek(to: trim.start)
     }
 
     func setTrimEnd(_ seconds: Double) {
-        var next = document
-        next.trimEnd = seconds
-        document = next.sanitized(duration: duration)
+        let next = document.trimming(.end, to: seconds, duration: duration)
+        guard next != document else { return }
+        document = next
         seek(to: max(trim.start, trim.end - 0.05))
     }
 

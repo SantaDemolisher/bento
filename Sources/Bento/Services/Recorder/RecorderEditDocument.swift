@@ -168,6 +168,25 @@ struct RecorderEditDocument: Codable, Equatable {
                                                                           duration: duration))
     }
 
+    func trimming(_ edge: RecorderTimeline.Edge,
+                  to time: Double,
+                  duration: Double) -> RecorderEditDocument {
+        guard time.isFinite, duration.isFinite, duration > 0 else { return self }
+        let current = trim(duration: duration)
+        let minimum = min(RecorderSupport.minimumTrimSeconds, duration)
+        var next = self
+        next.trimStart = current.start
+        next.trimEnd = current.end
+        switch edge {
+        case .start:
+            next.trimStart = max(0, min(time, current.end - minimum))
+        case .end:
+            next.trimEnd = min(duration, max(time, current.start + minimum))
+        }
+        // An otherwise valid trim can still land entirely inside a cut.
+        return next.keptRanges(duration: duration).isEmpty ? self : next
+    }
+
     var exportTiming: RecorderExportTiming {
         RecorderExportTiming(speed: exportSpeed)
     }
