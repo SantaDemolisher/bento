@@ -198,10 +198,20 @@ final class BoostLookaheadBufferListLimiter {
         activeChannels = 0
     }
 
+    /// Reads the buffers where they are. Going through the list wrapper makes
+    /// unspecialized collection calls for every frame, on the realtime thread.
     @discardableResult
-    func process(_ buffers: UnsafeMutableAudioBufferListPointer,
+    func process(_ list: UnsafeMutableAudioBufferListPointer,
                  frames: Int,
                  release: Float) -> Bool {
+        withUnsafePointer(to: &list.unsafeMutablePointer.pointee.mBuffers) {
+            process(UnsafeBufferPointer(start: $0, count: list.count), frames: frames, release: release)
+        }
+    }
+
+    private func process(_ buffers: UnsafeBufferPointer<AudioBuffer>,
+                         frames: Int,
+                         release: Float) -> Bool {
         let channels = buffers.reduce(0) { partial, buffer in
             partial + (buffer.mData == nil ? 0 : Int(buffer.mNumberChannels))
         }

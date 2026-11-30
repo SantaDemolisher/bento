@@ -1254,14 +1254,29 @@ enum SwitcherSupport {
     /// Finds the regular app that contains an accessory helper bundle.
     static func embeddedHostPID(helperBundlePath: String,
                                 regularBundlePaths: [pid_t: String]) -> pid_t? {
-        let helperPath = URL(fileURLWithPath: helperBundlePath).standardizedFileURL.path
-        return regularBundlePaths
-            .filter { _, hostPath in
-                let normalizedHost = URL(fileURLWithPath: hostPath).standardizedFileURL.path
-                return helperPath.hasPrefix(normalizedHost + "/")
+        EmbeddedHosts(regularBundlePaths: regularBundlePaths).pid(forHelper: helperBundlePath)
+    }
+
+    /// The regular apps of one scan, with their paths normalized once.
+    ///
+    /// Normalizing a path reads the disk. A scan looks up every background
+    /// app, so doing it again for each lookup costs helpers times hosts.
+    struct EmbeddedHosts {
+        private let hosts: [(pid: pid_t, pathLength: Int, prefix: String)]
+
+        init(regularBundlePaths: [pid_t: String]) {
+            hosts = regularBundlePaths.map { pid, path in
+                (pid, path.count, URL(fileURLWithPath: path).standardizedFileURL.path + "/")
             }
-            .max { lhs, rhs in lhs.value.count < rhs.value.count }?
-            .key
+        }
+
+        func pid(forHelper bundlePath: String) -> pid_t? {
+            let helperPath = URL(fileURLWithPath: bundlePath).standardizedFileURL.path
+            return hosts
+                .filter { helperPath.hasPrefix($0.prefix) }
+                .max { $0.pathLength < $1.pathLength }?
+                .pid
+        }
     }
 
     /// Picks the processes queried through Accessibility when the switcher
