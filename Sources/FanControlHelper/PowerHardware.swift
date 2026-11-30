@@ -109,7 +109,7 @@ final class PowerHardware {
                 settings.append((key, .integer(request.inhibitCharging ? 2 : 0)))
             }
         case .native:
-            settings.append((.macOSLimit, .integer(Self.macOSLimit(for: request.ceiling))))
+            settings.append((.macOSLimit, Self.macOSLimit(for: request.ceiling)))
         case .intel:
             settings.append((.intelLimit, .integer(request.ceiling)))
         }
@@ -122,9 +122,12 @@ final class PowerHardware {
         return settings
     }
 
-    /// macOS takes 80–100%; a lower ceiling holds at its floor.
-    static func macOSLimit(for ceiling: Int) -> Int {
-        min(MacOSChargeLimit.range.upperBound, max(MacOSChargeLimit.range.lowerBound, ceiling))
+    /// macOS holds 80–99% and turns its limit off at 100%. Asking for 100
+    /// never reads back, so the write fails and Bento keeps retrying it. A
+    /// lower ceiling holds at the floor.
+    static func macOSLimit(for ceiling: Int) -> PowerHardwareValue {
+        ceiling >= MacOSChargeLimit.range.upperBound
+            ? .absent : .integer(max(MacOSChargeLimit.range.lowerBound, ceiling))
     }
 
     /// Bento: gives macOS a moment to reconnect after a discharge. This reads
