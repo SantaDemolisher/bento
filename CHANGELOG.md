@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Removed
+- Removed the inactive post-update What’s New switch from Settings → About.
+
 ## [3.5.1] - 2026-11-30
 
 ### Summary

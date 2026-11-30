@@ -112,7 +112,6 @@ extension Strings {
         tabAdvanced: "Додатково",
         tabAbout: "Про програму",
         tabReleaseNotes: "Що нового",
-        releaseNotesOnUpdateToggle: "Показувати зміни після оновлення",
         minimalWindowPreviews: "Мінімальні мініатюри",
         minimalWindowPreviewsCaption: "Приховує заголовки, кнопки й декоративні деталі в мініатюрах Dock і перемикача. Виділення лишається видимим.",
         previewSizeLabel: "Розмір мініатюр",

@@ -19,9 +19,6 @@ enum IssueForm: String, CaseIterable {
 enum AppInfo {
     static let name = "Bento"
     static let copyright = "Bento · based on Vorssaint (GPL-3.0-or-later)"
-    /// The What's New window after an update stays off. Bento's own updater
-    /// (`checksForUpdates`) doesn't depend on it.
-    static let hasUpdateFeed = false
     /// Bento: Bento checks and installs its own releases, published on
     /// GitHub by `Tools/release.sh`. Never the upstream project's.
     static let checksForUpdates = true

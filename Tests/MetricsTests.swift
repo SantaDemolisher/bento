@@ -96,7 +96,6 @@ struct MetricsTests {
                 PostUpdateStatusItemRecoveryTests.run(suite)
                 UpdateAdminInstallContract.run(suite)
                 UpdateIntroFlowTests.run(suite)
-                ReleaseDigestTests.run(suite)
             }),
             ("repository", {
                 RepositoryFeatureTests.run(suite)

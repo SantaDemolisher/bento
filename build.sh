@@ -462,8 +462,6 @@ if (( TEST )); then
         Sources/Bento/Core/WhatsAppDownloadStrings.swift
         Sources/Bento/Core/WhatsAppOrganizerStrings.swift
         Sources/Bento/Core/ReleaseNotes.swift
-        Sources/Bento/Core/ReleaseDigest.swift
-        Sources/Bento/Core/ReleaseChangeAliases.swift
         Sources/Bento/Core/WhatsNewStrings.swift
         Sources/Bento/Core/URLCleaning.swift
         Sources/Bento/Services/URLCleanerLinkMetadata.swift
@@ -510,7 +508,6 @@ if (( TEST )); then
         Sources/Bento/UI/Settings/SettingsSearchSupport.swift
         Sources/Bento/UI/Settings/SettingsSidebarSupport.swift
         Sources/Bento/UI/Settings/FeatureVisibilitySupport.swift
-        Sources/Bento/UI/Onboarding/WhatsNewSupport.swift
         Sources/Bento/UI/Settings/SettingsWindow.swift
         Sources/Bento/Core/SettingsNavigationStrings.swift
         Sources/Bento/App/MenuBarSpacingSupport.swift

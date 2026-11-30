@@ -826,37 +826,6 @@ enum UpdateFeatureTests {
                "exact minimum size is valid")
         suite.expect(SettingsWindowSupport.isValidContentSize(width: 1000, height: 800),
                "larger size is valid")
-        let fullTourSize = CGSize(width: 600, height: 584)
-        let tourSettingsSize = CGSize(width: 772, height: 750)
-        let wideTourScreen = CGRect(x: -1600, y: 100, width: 1470, height: 900)
-        let wideTourPlacement = SettingsWindowSupport.tourPlacement(
-            settingsSize: tourSettingsSize, tourSize: fullTourSize, visibleFrame: wideTourScreen)
-        suite.expect(!wideTourPlacement.settings.intersects(wideTourPlacement.tour)
-                && wideTourPlacement.settings.maxX < wideTourPlacement.tour.minX,
-               "the complete tour fits beside Settings on a wide display")
-        suite.expect(wideTourScreen.contains(wideTourPlacement.settings)
-                && wideTourScreen.contains(wideTourPlacement.tour),
-               "tour placement respects external displays with offset coordinates")
-        let smallTourScreen = CGRect(x: 0, y: 0, width: 1280, height: 800)
-        let smallTourPlacement = SettingsWindowSupport.tourPlacement(
-            settingsSize: tourSettingsSize, tourSize: fullTourSize, visibleFrame: smallTourScreen)
-        suite.expect(smallTourScreen.contains(smallTourPlacement.settings)
-                && smallTourScreen.contains(smallTourPlacement.tour)
-                && smallTourPlacement.settings.size == tourSettingsSize
-                && smallTourPlacement.tour.size == fullTourSize,
-               "narrow displays keep the complete images and controls on screen without resizing")
-        let tallTourPlacement = SettingsWindowSupport.tourPlacement(
-            settingsSize: tourSettingsSize, tourSize: fullTourSize,
-            visibleFrame: CGRect(x: 200, y: -1700, width: 1000, height: 1600))
-        suite.expect(!tallTourPlacement.settings.intersects(tallTourPlacement.tour)
-                && tallTourPlacement.tour.minY > tallTourPlacement.settings.maxY,
-               "portrait displays stack the tour above Settings when both fit")
-        let oversizedTourPlacement = SettingsWindowSupport.tourPlacement(
-            settingsSize: CGSize(width: 1600, height: 1000), tourSize: fullTourSize,
-            visibleFrame: smallTourScreen)
-        suite.expect(smallTourScreen.contains(oversizedTourPlacement.tour)
-                && oversizedTourPlacement.settings.maxY == smallTourScreen.maxY - 20,
-               "an oversized Settings window cannot push the tour or its own title bar off screen")
         let preferredSettingsFrame = CGRect(x: -50, y: 100, width: 1000, height: 700)
         let overlappingPlacement = SettingsWindowSupport.panelPlacement(
             preferredFrame: preferredSettingsFrame,
@@ -1334,10 +1303,24 @@ enum UpdateFeatureTests {
         suite.expect(unreleasedNotes.version == "Unreleased" && unreleasedNotes.date == nil
                && unreleasedNotes.sections.first?.bulletItems == ["Feature pending release."],
                "release notes parse unreleased blocks without dates")
-        suite.expect(ReleaseNotes.allVersions(changelog: unreleasedChangelog) == ["2.17.4"],
-               "allVersions excludes the unreleased header")
         suite.expect(ReleaseNotes.rawNotes(for: "dev", changelog: unreleasedChangelog).contains("Feature pending release."),
                "rawNotes for dev falls back to the unreleased block")
+
+        if let realChangelog = try? String(contentsOfFile: "CHANGELOG.md", encoding: .utf8) {
+            let releases = realChangelog.split(separator: "\n").compactMap { line -> String? in
+                guard line.hasPrefix("## ["), let end = line.firstIndex(of: "]") else { return nil }
+                return String(line.dropFirst(4).prefix(upTo: end))
+            }
+            suite.expect(releases.filter { $0 != "Unreleased" }.count > 12, "the changelog lists its releases")
+            for version in ["Unreleased"] + releases.filter({ $0 != "Unreleased" }).prefix(6) {
+                for line in ReleaseNotes.rawNotes(for: version, changelog: realChangelog).components(separatedBy: .newlines)
+                where line.hasPrefix("* ") || line.hasPrefix("+ ") || line.hasPrefix("#### ") {
+                    suite.expect(false, "\(version) writes entries as \"- \" under \"### \" headings: \(line.prefix(60))")
+                }
+            }
+        } else {
+            suite.expect(false, "CHANGELOG.md is readable from the repository root")
+        }
 
         // MARK: App updates
 

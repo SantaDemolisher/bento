@@ -55,10 +55,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private var settingsKeepsAppRegular = false
     private var onboardingWindow: NSWindow?
     private var updatePreviewWindow: NSWindow?
-    private var whatsNewWindow: NSWindow?
-    private var whatsNewIsReview = false
-    private var updateWindowsKeepingAppRegular = Set<ObjectIdentifier>()
-    private var settingsFloatsForWhatsNew = false
 
     // MARK: - Lifecycle
 
@@ -287,32 +283,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let skipStartupWindows = startupOfPreviousRunDidNotFinish
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            #if BENTO_DEVELOPMENT
-            // `--preview-whats-new [version]`: the post-update window for an
-            // update from that version (this one by default), with the
-            // changelog's unreleased notes on top. Nothing is marked as seen.
-            if let flag = CommandLine.arguments.firstIndex(of: "--preview-whats-new") {
-                let next = CommandLine.arguments.dropFirst(flag + 1).first
-                let previous = next.flatMap { $0.hasPrefix("-") ? nil : $0 } ?? AppInfo.version
-                self.showWhatsNew(from: previous, includeUnreleased: true, isReview: true)
-                return
-            }
-            #endif
             if !defaults.bool(forKey: DefaultsKey.hasOnboarded) {
                 guard !skipStartupWindows else { return }
                 self.showOnboarding(mode: .full)
             } else {
-                // Keep the last seen version marker current. An update is
-                // queued for the What's New window first, so a start that
-                // goes wrong before the window opens still shows it next time.
                 let previousVersion = defaults.string(forKey: DefaultsKey.lastUpdateIntroVersion)
                 self.queueBrightnessUpdatePromptIfNeeded(previousVersion: previousVersion)
-                self.queueWhatsNewIfNeeded(previousVersion: previousVersion)
                 defaults.set(OnboardingInfo.currentFeatureSet, forKey: DefaultsKey.featuresOnboardingVersion)
                 defaults.set(AppInfo.version, forKey: DefaultsKey.lastUpdateIntroVersion)
                 guard !skipStartupWindows else { return }
                 self.recoverStatusItemAfterUpdate(previousVersion: previousVersion)
-                self.presentUpdateIntros()
+                self.showBrightnessUpdatePromptIfNeeded()
                 self.offerSetupChecklistIfNeeded()
             }
         }
@@ -456,11 +437,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let requester = ReopenRequestSupport.currentSender()
         guard ReopenRequestSupport.isPersonOpeningApp(requester) else {
             Self.menuBarLog.log("reopen ignored from \(ReopenRequestSupport.logName(requester), privacy: .public)")
-            return false
-        }
-        if let window = whatsNewWindow {
-            sender.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
             return false
         }
         guard !flag else { return true }
@@ -2304,13 +2280,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    /// What's New comes first while it is on (`AppInfo.hasUpdateFeed`), then
-    /// the pending brightness setup prompt.
-    private func presentUpdateIntros() {
-        if AppInfo.hasUpdateFeed, showWhatsNewIfNeeded() { return }
-        showBrightnessUpdatePromptIfNeeded()
-    }
-
     private func brightnessSetupNeeded() -> Bool {
         let defaults = UserDefaults.standard
         return BrightnessUpdatePromptInfo.needsSetup(
@@ -2358,161 +2327,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    private func positionTourBesideSettings(_ tour: NSWindow) {
-        guard let settings = settingsWindow, settings.isVisible else { return }
-        let visible = tour.screen?.visibleFrame ?? NSScreen.pointerVisibleFrame
-        let placement = SettingsWindowSupport.tourPlacement(
-            settingsSize: settings.frame.size, tourSize: tour.frame.size, visibleFrame: visible)
-        settings.setFrameOrigin(placement.settings.origin)
-        tour.setFrameOrigin(placement.tour.origin)
-    }
-
-    /// Records an update the What's New window still has to cover. A second
-    /// update before it opens keeps the older starting point.
-    private func queueWhatsNewIfNeeded(previousVersion: String?) {
-        // The Developer build takes its version from whichever worktree built
-        // it, so its versions jump around; it previews with a launch flag.
-        guard !AppInfo.isDeveloperBuild else { return }
-        let pending = WhatsNewInfo.pendingVersion(
-            current: AppInfo.version, previous: previousVersion,
-            seen: UserDefaults.standard.string(forKey: DefaultsKey.whatsNewSeenVersion),
-            pending: UserDefaults.standard.string(forKey: DefaultsKey.whatsNewPendingVersion))
-        UserDefaults.standard.set(pending, forKey: DefaultsKey.whatsNewPendingVersion)
-    }
-
-    private func showWhatsNewIfNeeded() -> Bool {
-        guard !isTerminating,
-              let previous = UserDefaults.standard.string(forKey: DefaultsKey.whatsNewPendingVersion)
-        else { return false }
-        // Turned off in Settings, or nothing in the update touches what this
-        // Mac uses: the update counts as read.
-        guard UserDefaults.standard.bool(forKey: DefaultsKey.releaseNotesOnUpdate),
-              showWhatsNew(from: previous) else {
-            markWhatsNewSeen()
-            return false
-        }
-        return true
-    }
-
-    private func markWhatsNewSeen() {
-        UserDefaults.standard.removeObject(forKey: DefaultsKey.whatsNewPendingVersion)
-        UserDefaults.standard.set(AppInfo.version, forKey: DefaultsKey.whatsNewSeenVersion)
-        UserDefaults.standard.set(WhatsNewInfo.knownFeaturesValue, forKey: DefaultsKey.whatsNewKnownFeatures)
-    }
-
-    /// Opens What's New for the changes since `previous`. Returns false, and
-    /// opens nothing, when none of them concern this Mac's features.
-    @discardableResult
-    func showWhatsNew(from previous: String, includeUnreleased: Bool = false,
-                      isReview: Bool = false) -> Bool {
-        guard AppInfo.hasUpdateFeed else { return false }
-        if let window = whatsNewWindow {
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
-            return true
-        }
-        let defaults = UserDefaults.standard
-        let digest = ReleaseDigest.make(from: previous, to: AppInfo.version,
-                                       changelog: ReleaseNotes.bundledChangelog() ?? "",
-                                       includeUnreleased: includeUnreleased)
-        let strings = L10n.shared.s
-        let language = L10n.shared.language
-        let hub = FeatureStrings.hub(language)
-        let sections = WhatsNewSupport.sections(
-            digest: digest,
-            newFeatures: WhatsNewInfo.newFeatures(
-                known: defaults.string(forKey: DefaultsKey.whatsNewKnownFeatures),
-                isSupported: { $0.isHardwareSupported }),
-            sidebarItems: SettingsDirectory.sidebarItems(strings, language: language,
-                                                         isAvailable: { $0.isAvailable }),
-            isAvailable: { $0.isAvailable },
-            title: { $0.hubTitle(strings, hub: hub) },
-            generalTitle: strings.tabGeneral)
-        guard sections.hasContentForYou || (isReview && !sections.rows.isEmpty) else { return false }
-        closePopover()
-        let visible = NSScreen.pointerVisibleFrame
-        let rows = sections.rows
-        let host = NSHostingController(rootView: WhatsNewDigestView(
-            digest: digest, sections: sections, availableSize: visible.size,
-            retitle: {
-                // Titles follow a language change made while the window is open.
-                let strings = L10n.shared.s
-                let language = L10n.shared.language
-                let hub = FeatureStrings.hub(language)
-                return WhatsNewSupport.titles(
-                    of: rows,
-                    sidebarItems: SettingsDirectory.sidebarItems(strings, language: language,
-                                                                 isAvailable: { _ in true }),
-                    title: { $0.hubTitle(strings, hub: hub) },
-                    generalTitle: strings.tabGeneral)
-            },
-            onOpenSettings: { [weak self] in self?.openSettingsFromWhatsNew() },
-            onFinish: { [weak self] in self?.whatsNewWindow?.close() }
-        ))
-        host.sizingOptions = .preferredContentSize
-        let window = NSWindow(contentViewController: host)
-        window.title = strings.tabReleaseNotes
-        window.styleMask = [.titled, .closable, .fullSizeContentView]
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.isReleasedWhenClosed = false
-        window.isRestorable = false
-        window.delegate = self
-        keepUpdateWindowReachable(window)
-        centerIntroWindow(window)
-        whatsNewIsReview = isReview
-        whatsNewWindow = window
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
-        DispatchQueue.main.async { [weak self, weak window] in
-            guard let self, let window, window === self.whatsNewWindow else { return }
-            self.centerIntroWindow(window)
-        }
-        return true
-    }
-
-    /// Settings opens beside What's New, so the change just read and the
-    /// option it mentions are both on screen. Where the screen is too narrow
-    /// for both, Settings stays in front, since its controls are the point.
-    private func openSettingsFromWhatsNew() {
-        openSettingsWindow()
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let window = self.whatsNewWindow, window.isVisible else { return }
-            self.positionTourBesideSettings(window)
-            if let settings = self.settingsWindow {
-                if window.frame.intersects(settings.frame) {
-                    // On a narrow display, the controls must remain clickable
-                    // even though the tour floats above ordinary windows.
-                    settings.level = .floating
-                    self.settingsFloatsForWhatsNew = true
-                    settings.orderFront(nil)
-                } else {
-                    self.restoreSettingsLevelAfterWhatsNew()
-                    window.orderFront(nil)
-                }
-            }
-        }
-    }
-
-    private func keepUpdateWindowReachable(_ window: NSWindow) {
-        window.level = .floating
-        window.hidesOnDeactivate = false
-        window.canHide = false
-        window.collectionBehavior.remove(.ignoresCycle)
-        window.collectionBehavior.insert(.participatesInCycle)
-        if updateWindowsKeepingAppRegular.insert(ObjectIdentifier(window)).inserted {
-            WindowActivationPolicy.retain()
-        }
-    }
-
-    private func restoreSettingsLevelAfterWhatsNew() {
-        guard settingsFloatsForWhatsNew else { return }
-        settingsWindow?.level = .normal
-        settingsFloatsForWhatsNew = false
-    }
-
     /// Centers one of the windows whose content decides its own size (the
-    /// onboarding, What's New and the update preview). The size
+    /// onboarding and the update preview). The size
     /// always comes from the view itself: asking for any other size leaves
     /// the layout engine correcting a window that was already placed, and on
     /// some systems that ends the app instead of settling. The origin is kept
@@ -2520,10 +2336,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// the top instead of hanging below it.
     private func centerIntroWindow(_ window: NSWindow) {
         let visible = (window.screen ?? popover.contentViewController?.view.window?.screen)?.visibleFrame ?? NSScreen.pointerVisibleFrame
-        if let host = window.contentViewController as? NSHostingController<WhatsNewDigestView>,
-           host.rootView.availableSize != visible.size {
-            host.rootView.availableSize = visible.size
-        }
         window.contentView?.layoutSubtreeIfNeeded()
         if let fitting = window.contentViewController?.view.fittingSize,
            fitting.width > 0, fitting.height > 0 {
@@ -2632,16 +2444,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
-        let releasesActivation = updateWindowsKeepingAppRegular.remove(ObjectIdentifier(window)) != nil
-        defer {
-            if releasesActivation {
-                // Whatever comes next is queued below. Let it retain activation
-                // first so the Dock icon does not disappear during the handoff.
-                DispatchQueue.main.async { WindowActivationPolicy.release() }
-            }
-        }
         if window === settingsWindow {
-            restoreSettingsLevelAfterWhatsNew()
             // Covers size changes that end without a live resize (zoom).
             saveSettingsWindowSize(window)
             if settingsKeepsAppRegular {
@@ -2665,24 +2468,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             guard !isTerminating else { return }
             markOnboardingComplete()
         }
-        if window === whatsNewWindow {
-            restoreSettingsLevelAfterWhatsNew()
-            whatsNewWindow = nil
-            let isReview = whatsNewIsReview
-            whatsNewIsReview = false
-            guard !isTerminating, !isReview else { return }
-            markWhatsNewSeen()
-            // Done, Escape and the window's close button all arrive here.
-            DispatchQueue.main.async { [weak self] in self?.presentUpdateIntros() }
-            return
-        }
         if window === updatePreviewWindow {
             updatePreviewWindow = nil
         }
     }
 
-    /// Marks both the first run and this version's feature tour as seen, so
-    /// neither reappears on the next launch.
     /// Bento: polish — the Set Up Bento checklist opens by itself once, the
     /// first time Bento starts after onboarding. Opening it asks macOS for
     /// nothing; only its buttons do.
@@ -2700,15 +2490,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         UserDefaults.standard.set(AppInfo.version, forKey: DefaultsKey.lastUpdateIntroVersion)
         UserDefaults.standard.set(BrightnessUpdatePromptInfo.handled,
                                   forKey: DefaultsKey.brightnessUpdatePromptState)
-        // A clean install must not treat the features it was just offered as
-        // new on the next update, or a restored backup's older version as an
-        // update.
-        if UserDefaults.standard.string(forKey: DefaultsKey.whatsNewKnownFeatures) == nil {
-            UserDefaults.standard.set(WhatsNewInfo.knownFeaturesValue, forKey: DefaultsKey.whatsNewKnownFeatures)
-        }
-        UserDefaults.standard.set(
-            WhatsNewInfo.later(UserDefaults.standard.string(forKey: DefaultsKey.whatsNewSeenVersion), AppInfo.version),
-            forKey: DefaultsKey.whatsNewSeenVersion)
         // Setup just picked the installed features; a beta adds the companion
         // for a Command Bar user now.
         Defaults.installCompanionForBetaCommandBar(in: .standard)

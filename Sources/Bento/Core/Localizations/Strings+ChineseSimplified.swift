@@ -118,7 +118,6 @@ extension Strings {
         tabAdvanced: "高级",
         tabAbout: "关于",
         tabReleaseNotes: "新功能",
-        releaseNotesOnUpdateToggle: "更新后显示新功能",
         minimalWindowPreviews: "简洁预览",
         minimalWindowPreviewsCaption: "隐藏程序坞和切换器预览中的标题、按钮和装饰，保留选中标记。",
         previewSizeLabel: "预览大小",

@@ -118,7 +118,6 @@ extension Strings {
         tabAdvanced: "Pokročilé",
         tabAbout: "O aplikácii",
         tabReleaseNotes: "Novinky",
-        releaseNotesOnUpdateToggle: "Po aktualizácii zobraziť novinky",
         minimalWindowPreviews: "Minimalistické náhľady",
         minimalWindowPreviewsCaption: "Skryje názvy, tlačidlá a dekoratívne detaily v náhľadoch v Docku a v prepínači. Výber ostáva viditeľný.",
         previewSizeLabel: "Veľkosť náhľadu",
