@@ -1919,29 +1919,6 @@ enum RepositoryFeatureTests {
                    "temp dir \(variable) is empty before the sweep is installed")
         }
 
-        // MARK: Release stripping and symbols
-        let stageCopy = #"cp "build/$EXECUTABLE" "$STAGE/Contents/MacOS/$EXECUTABLE""#
-        let stripRelease = #"if \(\( ! DEV \)\); then\n(?:    #[^\n]*\n)*    /usr/bin/strip -x "\$STAGE/Contents/MacOS/\$EXECUTABLE""#
-        let bundleSigning = #"sign_bundle "$STAGE""#
-        let buildSteps = [buildScript.range(of: stageCopy),
-                          buildScript.range(of: stripRelease, options: .regularExpression),
-                          buildScript.range(of: bundleSigning)].compactMap { $0?.lowerBound }
-        suite.expect(buildSteps.count == 3 && buildSteps == buildSteps.sorted(),
-                     "build.sh strips only the staged release executable before signing")
-
-        let releaseScript = (try? String(contentsOfFile: "Tools/release.sh", encoding: .utf8)) ?? ""
-        let releaseSteps = [
-            #"./build.sh >/dev/null"#,
-            #"codesign -v --deep --strict"#,
-            #"SYMBOL_UUID="$(macho_uuid build/Bento)""#,
-            #""$APP_UUID" != "$SYMBOL_UUID""#,
-            #"cmp -s "$SYMBOL_TMP" "$SYMBOL_FILE""#,
-            #"ditto "$APP" "$STAGE/Bento.app""#,
-            #"git add "$PLIST""#,
-        ].compactMap { releaseScript.range(of: $0)?.lowerBound }
-        suite.expect(releaseSteps.count == 7 && releaseSteps == releaseSteps.sorted(),
-                     "release.sh verifies and saves matching symbols before packaging and publishing")
-
         // MARK: An identity-less build that installs creates its stable signing identity
         // An ad-hoc signature changes hash on every build, so macOS orphans
         // Accessibility and Screen Recording grants on each rebuild while

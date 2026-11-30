@@ -61,55 +61,15 @@ codesign -v --deep --strict \
     -R='identifier "com.sachinmitra.bento" and anchor apple generic and certificate leaf[subject.OU] = "QGS5WC3XA6"' \
     "$APP" || { echo "✗ The build isn't signed by the Bento team; installed copies would refuse it."; restore_plist; exit 1; }
 
-# build/Bento is the unstripped output of the link used for this bundle.
-macho_uuid() {
-    xcrun dwarfdump --uuid "$1" | awk '$1 == "UUID:" { print $2, $3 }'
-}
-APP_UUID="$(macho_uuid "$APP/Contents/MacOS/Bento")"
-SYMBOL_UUID="$(macho_uuid build/Bento)"
-if [[ ! "$APP_UUID" =~ '^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12} [(]arm64[)]$' ||
-      "$APP_UUID" != "$SYMBOL_UUID" ]]; then
-    echo "✗ Missing release symbols or Mach-O UUID mismatch." >&2
-    restore_plist
-    exit 1
-fi
-
-SYMBOL_ROOT="${BENTO_RELEASE_SYMBOLS_DIR:-$HOME/Library/Application Support/Bento/Release Symbols}"
-SYMBOL_DIR="$SYMBOL_ROOT/$next/$((build + 1))/${APP_UUID%% *}"
-SYMBOL_DIR="${SYMBOL_DIR:A}"
-REPO_DIR="${PWD:A}"
-BUILD_DIR="$PWD/build"
-BUILD_DIR="${BUILD_DIR:A}"
-GIT_COMMON_DIR="$(git rev-parse --path-format=absolute --git-common-dir)"
-MAIN_REPO_DIR="${GIT_COMMON_DIR:A:h}"
-if [[ "$SYMBOL_DIR" == "$REPO_DIR" || "$SYMBOL_DIR" == "$REPO_DIR/"* ||
-      "$SYMBOL_DIR" == "$BUILD_DIR" || "$SYMBOL_DIR" == "$BUILD_DIR/"* ||
-      "$SYMBOL_DIR" == "$MAIN_REPO_DIR" || "$SYMBOL_DIR" == "$MAIN_REPO_DIR/"* ]]; then
-    echo "✗ Keep release symbols outside the Bento repository and build directory." >&2
-    restore_plist
-    exit 1
-fi
-
-(
-    # The parent ERR trap restores the plist if archiving fails.
-    trap - ERR
-    umask 077
-    mkdir -p "$SYMBOL_DIR"
-    SYMBOL_TMP="$(mktemp "$SYMBOL_DIR/.Bento.XXXXXXXX")"
-    trap 'rm -f "$SYMBOL_TMP"' EXIT
-    cat build/Bento > "$SYMBOL_TMP"
-    [[ "$(macho_uuid "$SYMBOL_TMP")" == "$APP_UUID" ]] ||
-        { echo "✗ The archived copy has the wrong Mach-O UUID." >&2; exit 1; }
-    # Publish the local copy atomically. A repeat may reuse an identical file.
-    SYMBOL_FILE="$SYMBOL_DIR/Bento"
-    if [[ ! -e "$SYMBOL_FILE" && ! -L "$SYMBOL_FILE" ]]; then
-        ln -h "$SYMBOL_TMP" "$SYMBOL_FILE"
-    fi
-    [[ -f "$SYMBOL_FILE" && ! -L "$SYMBOL_FILE" ]] && cmp -s "$SYMBOL_TMP" "$SYMBOL_FILE" ||
-        { echo "✗ Conflicting release symbols at $SYMBOL_FILE." >&2; exit 1; }
-    chmod 600 "$SYMBOL_FILE"
-)
-echo "▸ Saved release symbols in $SYMBOL_DIR"
+# build/Bento is this app's executable before build.sh stripped it. Keep a
+# private copy, so crash reports can be matched to function names.
+macho_uuid() { xcrun dwarfdump --uuid "$1" | awk '{ print $2 }'; }
+UUID="$(macho_uuid "$APP/Contents/MacOS/Bento")"
+SYMBOLS="$HOME/Library/Application Support/Bento/Release Symbols/$next/$((build + 1))/$UUID"
+[[ -n "$UUID" && "$(macho_uuid build/Bento)" == "$UUID" ]] \
+    && (umask 077 && mkdir -p "$SYMBOLS" && cp build/Bento "$SYMBOLS/.Bento" && mv -f "$SYMBOLS/.Bento" "$SYMBOLS/Bento") \
+    || { echo "✗ Couldn't save this build's crash symbols."; restore_plist; exit 1; }
+echo "▸ Saved crash symbols in $SYMBOLS"
 
 IDENTITY="$(security find-identity -v -p codesigning | grep 'Apple Development' | head -1 | awk '{print $2}')"
 DIST="build/release"

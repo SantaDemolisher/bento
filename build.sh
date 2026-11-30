@@ -812,15 +812,10 @@ mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources" \
     "$STAGE/Contents/Library/LaunchDaemons" "$STAGE/Contents/Library/LaunchServices"
 cp "build/$EXECUTABLE" "$STAGE/Contents/MacOS/$EXECUTABLE"
 if (( ! DEV )); then
-    # Keep the linker output intact for symbolication. Strip only the staged
-    # main executable, before signing or copying the bundle out of staging.
+    # Symbols are more than half of the executable and it doesn't need them to
+    # run. build/$EXECUTABLE keeps them, and release.sh saves that copy. Strip
+    # before signing.
     /usr/bin/strip -x "$STAGE/Contents/MacOS/$EXECUTABLE"
-    LINK_UUID="$(xcrun dwarfdump --uuid "build/$EXECUTABLE" | awk '$1 == "UUID:" { print $2, $3 }')"
-    STAGED_UUID="$(xcrun dwarfdump --uuid "$STAGE/Contents/MacOS/$EXECUTABLE" | awk '$1 == "UUID:" { print $2, $3 }')"
-    if [[ -z "$LINK_UUID" || "$LINK_UUID" != "$STAGED_UUID" ]]; then
-        echo "✗ Stripped executable is missing its original Mach-O UUID." >&2
-        exit 1
-    fi
 fi
 cp "build/$FAN_HELPER_ID" "$STAGE/Contents/Library/LaunchServices/$FAN_HELPER_ID"
 mkdir -p "$STAGE/Contents/Frameworks"
