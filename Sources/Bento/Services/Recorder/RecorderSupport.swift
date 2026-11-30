@@ -483,9 +483,7 @@ enum RecorderSupport {
         var normalized = preferredTransform
         normalized.tx -= displayed.minX
         normalized.ty -= displayed.minY
-        return VideoGeometry(
-            size: evenSize(CGSize(width: abs(displayed.width), height: abs(displayed.height))),
-            transform: normalized)
+        return VideoGeometry(size: displayed.size, transform: normalized)
     }
 
     /// Nothing is ever encoded larger than this on its long edge: a background
@@ -546,10 +544,9 @@ enum RecorderSupport {
                                height: canvas.height * (1 - 2 * margin))
         let factors = (available.width / source.width, available.height / source.height)
         let factor = fillsCanvas ? max(factors.0, factors.1) : min(factors.0, factors.1)
-        let size = CGSize(width: (source.width * factor).rounded(),
-                          height: (source.height * factor).rounded())
-        return CGRect(x: ((canvas.width - size.width) / 2).rounded(),
-                      y: ((canvas.height - size.height) / 2).rounded(),
+        let size = CGSize(width: source.width * factor, height: source.height * factor)
+        return CGRect(x: (canvas.width - size.width) / 2,
+                      y: (canvas.height - size.height) / 2,
                       width: size.width,
                       height: size.height)
     }

@@ -1332,13 +1332,23 @@ enum RecorderFeatureTests {
                                                   fillsCanvas: true)
         suite.expect(squareCrop.height == 640 && squareCrop.width == 960 && squareCrop.minX == -160,
                "a centred crop covers the chosen shape and clips equal excess from both sides")
+        let oddRaster = CGSize(width: 129, height: 97)
+        let oddRotation = RecorderSupport.videoGeometry(naturalSize: oddRaster,
+            preferredTransform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 97, ty: 0))
+        suite.expect(oddRotation.size == CGSize(width: 97, height: 129),
+               "display geometry retains the full rotated source before encoder alignment")
+        let oddCrop = RecorderSupport.cardRect(canvas: CGSize(width: 96, height: 96),
+            source: oddRaster, padding: 0, fillsCanvas: true)
+        suite.expectClose(oddCrop.midX, 48, "crop keeps equal margins on either side of the source")
+        suite.expectClose(oddCrop.width / oddCrop.height, 129.0 / 97.0,
+                          "crop keeps the source aspect ratio after output alignment", tol: 1e-9)
         let rotatedGeometry = RecorderSupport.videoGeometry(
             naturalSize: CGSize(width: 1920, height: 1080),
             preferredTransform: CGAffineTransform(rotationAngle: .pi / 2))
         let rotatedRect = CGRect(origin: .zero, size: CGSize(width: 1920, height: 1080))
             .applying(rotatedGeometry.transform)
-        suite.expect(rotatedGeometry.size == CGSize(width: 1080, height: 1920),
-               "an imported rotated video uses its displayed portrait dimensions")
+        suite.expectClose(rotatedGeometry.size.width, 1080, "a rotated video's displayed width")
+        suite.expectClose(rotatedGeometry.size.height, 1920, "a rotated video's displayed height")
         suite.expect(abs(rotatedRect.minX) < 0.001 && abs(rotatedRect.minY) < 0.001,
                "an imported video transform is normalized to the output origin")
         suite.expect(RecorderSupport.videoGeometry(naturalSize: .zero,
