@@ -212,7 +212,7 @@ enum WindowEnumerator {
                 regularApps[app.pid] = app.localizedName ?? ""
             }
         }
-        let hosts = SwitcherSupport.EmbeddedHosts(regularBundlePaths: regularBundlePaths(in: runningApps))
+        lazy var hosts = SwitcherSupport.EmbeddedHosts(regularBundlePaths: regularBundlePaths(in: runningApps))
         let embeddedHostPairs: [(pid_t, pid_t)] = runningApps.compactMap { app in
             guard !app.isRegular,
                   let helperPath = app.bundlePath,
