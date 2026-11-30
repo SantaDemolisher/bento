@@ -53,7 +53,6 @@ final class PowerControlService: ObservableObject {
     private var generation = 0
     private var accessRevision = 0
     private var sleeping = false
-    private var lastScheduleCheck: Date?
     private var lastScheduledPowerMode: (PowerModeScope, Bool)?
     private var scheduledPowerMode: (scope: PowerModeScope, enabled: Bool, logID: UUID)?
     private var manualModeSource: PowerModeScope?
@@ -133,7 +132,6 @@ final class PowerControlService: ObservableObject {
         if !value {
             clearOverrides()
             setCalibration(nil)
-            lastScheduleCheck = nil
             lastScheduledPowerMode = nil
             scheduledPowerMode = nil
             manualModeSource = nil
@@ -701,17 +699,14 @@ final class PowerControlService: ObservableObject {
     }
 
     private func runSchedule(now: Date = Date()) {
-        let previous = lastScheduleCheck
-        lastScheduleCheck = now
         for (task, latest, nextDate) in ScheduledTask.due(in: schedule, at: now) {
             var next = task
             let age = now.timeIntervalSince(latest)
-            let crossed = previous.map { latest > $0 } ?? true
             // Bento: charging tasks still matter after the Mac slept through
             // them (a lid closed at 05:00 cannot run "Top up"), so they catch
             // up for half a day even with catch-up off.
-            let withinWindow = crossed && (age <= 900 || preferences.catchUp
-                || (ScheduleCatchUp.isChargingTask(task.action) && age <= ScheduleCatchUp.chargingWindow))
+            let withinWindow = age <= 900 || preferences.catchUp
+                || (ScheduleCatchUp.isChargingTask(task.action) && age <= ScheduleCatchUp.chargingWindow)
             let logID = UUID()
             let outcome: String
             if !withinWindow {
