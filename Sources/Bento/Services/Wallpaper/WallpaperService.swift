@@ -110,7 +110,7 @@ final class WallpaperService: ObservableObject {
             WallpaperStore.removeBackup()
             return
         }
-        WallpaperStore.migrateLegacyBackupIfNeeded()
+        WallpaperStore.renameEarlierBackupIfNeeded()
         if galleryLifecycle.isVisible { refresh(forceAppleRescan: false) }
     }
 

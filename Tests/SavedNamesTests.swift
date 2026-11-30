@@ -19,6 +19,7 @@ enum SavedNamesTests {
         }
         closedLidRuleOwnership(suite)
         closedLidRuleInstall(suite, folder: folder)
+        wallpaperBackup(suite, folder: folder)
     }
 
     // MARK: Closed-lid rule
@@ -107,5 +108,47 @@ enum SavedNamesTests {
         suite.expect(install(in: failed, vorssaint: false, checkPasses: false) != 0
                         && contents(failed) == others.merging(["vorssaint-clamshell": "3.5.0"]) { $1 },
                      "a rule that fails its check is rolled back and 3.5.0's keeps working")
+    }
+
+    // MARK: Wallpaper backup
+
+    private static func wallpaperBackup(_ suite: TestSuite, folder: (String) -> URL) {
+        let manager = FileManager.default
+        func write(_ text: String, _ name: String, in directory: URL) {
+            try? text.write(to: directory.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        func names(_ directory: URL) -> Set<String> {
+            Set((try? manager.contentsOfDirectory(atPath: directory.path)) ?? [])
+        }
+        let current = WallpaperSupport.backupName, earlier = WallpaperSupport.earlierBackupName
+        suite.expect(WallpaperSupport.existingBackup(in: folder("wallpaper-none")) == nil,
+                     "with no wallpaper copy yet, the next apply makes one")
+
+        let upgraded = folder("wallpaper-upgraded")
+        write("original", earlier, in: upgraded)
+        for pass in ["first", "second"] {
+            let found = WallpaperSupport.existingBackup(in: upgraded)
+            suite.expect(found?.lastPathComponent == current && names(upgraded) == [current]
+                            && found.flatMap { try? String(contentsOf: $0, encoding: .utf8) } == "original",
+                         "3.5.0's wallpaper copy gets the new name and keeps its contents (\(pass) read)")
+        }
+
+        let locked = folder("wallpaper-locked")
+        write("original", earlier, in: locked)
+        chmod(locked.path, 0o500)
+        suite.expect(WallpaperSupport.existingBackup(in: locked)?.lastPathComponent == earlier,
+                     "a wallpaper copy that can't be renamed still counts, so it's never replaced")
+        chmod(locked.path, 0o700)
+
+        let both = folder("wallpaper-both")
+        write("original", current, in: both)
+        write("later", earlier, in: both)
+        write("other", "ClipboardHistory.json", in: both)
+        suite.expect(WallpaperSupport.existingBackup(in: both).flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+                        == "original" && names(both).contains(earlier),
+                     "the current copy is used when both names exist, and neither is overwritten")
+        WallpaperSupport.removeBackups(in: both)
+        suite.expect(names(both) == ["ClipboardHistory.json"],
+                     "removing the feature clears the copy under both names and nothing else")
     }
 }

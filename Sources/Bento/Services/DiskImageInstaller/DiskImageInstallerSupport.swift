@@ -31,6 +31,11 @@ enum DiskImageInstallerSupport {
         return url
     }
 
+    /// An empty file with either name keeps images under its folder from being
+    /// offered. Build scripts may still create the second one, which is the
+    /// only name 3.5.0 knew.
+    static let noInstallMarkers = [".bento-no-install", ".vorssaint-no-install"]
+
     /// A mount notification does not identify its initiator. Build scripts can
     /// opt their output tree out without changing how other images are opened.
     static func offersInstall(volumeIsBrowsable: Bool?, imageURL: URL, temporaryDirectories: [URL]) -> Bool {
@@ -41,8 +46,9 @@ enum DiskImageInstallerSupport {
 
         var directory = URL(fileURLWithPath: imagePath).deletingLastPathComponent()
         while directory.path != "/" {
-            let marker = directory.appendingPathComponent(".vorssaint-no-install")
-            if FileManager.default.fileExists(atPath: marker.path) { return false }
+            if noInstallMarkers.contains(where: {
+                FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path)
+            }) { return false }
             directory.deleteLastPathComponent()
         }
         return true

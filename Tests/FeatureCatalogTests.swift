@@ -951,7 +951,7 @@ enum FeatureCatalogTests {
             try fm.createDirectory(at: excluded, withIntermediateDirectories: true)
             let alias = installerFixture.appendingPathComponent("linked-build")
             try fm.createSymbolicLink(at: alias, withDestinationURL: excluded)
-            let marker = excluded.appendingPathComponent(".vorssaint-no-install")
+            let marker = excluded.appendingPathComponent(".bento-no-install")
             try Data().write(to: marker)
             func offers(_ relative: String, browsable: Bool? = true) -> Bool {
                 DiskImageInstallerSupport.offersInstall(volumeIsBrowsable: browsable,
@@ -965,6 +965,9 @@ enum FeatureCatalogTests {
                          "hidden mounts and mounts with unknown visibility are not offered")
             try fm.removeItem(at: marker)
             suite.expect(offers("build/nested/App.dmg"), "removing a folder exclusion restores its manual installs")
+            try Data().write(to: excluded.appendingPathComponent(".vorssaint-no-install"))
+            suite.expect(!offers("build/nested/App.dmg") && offers("Desktop/App.dmg"),
+                         "the marker name 3.5.0 documented still excludes its folder")
         } catch {
             suite.expect(false, "could not create the disk image exclusion fixture: \(error)")
         }

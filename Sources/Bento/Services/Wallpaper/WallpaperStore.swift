@@ -25,36 +25,16 @@ enum WallpaperStore {
     }
 
     // lives with the app, not in the system wallpaper store
-    static var backupURL: URL {
+    private static var backupFolder: URL {
         let fallback = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
             .appendingPathComponent("Library/Application Support/com.sachinmitra.bento",
                                     isDirectory: true)
-        let container = PrivateFileStore.containerURL ?? fallback
-        return container.appendingPathComponent("WallpaperIndex.vorssaint-bak",
-                                                isDirectory: false)
+        return PrivateFileStore.containerURL ?? fallback
     }
 
-    // leftover from when the bak lived next to Index.plist
-    private static var legacySystemBackupURL: URL {
-        indexURL.deletingLastPathComponent()
-            .appendingPathComponent("Index.plist.vorssaint-bak", isDirectory: false)
-    }
-
-    // move a pristine system-side bak into App Support once (older builds)
-    static func migrateLegacyBackupIfNeeded() {
-        let backup = backupURL
-        let legacy = legacySystemBackupURL
-        guard !FileManager.default.fileExists(atPath: backup.path),
-              FileManager.default.fileExists(atPath: legacy.path)
-        else { return }
-        let parent = backup.deletingLastPathComponent()
-        _ = PrivateFileStore.createDirectory(at: parent)
-        do {
-            try FileManager.default.copyItem(at: legacy, to: backup)
-            try? FileManager.default.removeItem(at: legacy)
-        } catch {
-            // leave legacy in place for a later apply/migrate
-        }
+    // give 3.5.0's copy its new name
+    static func renameEarlierBackupIfNeeded() {
+        _ = WallpaperSupport.existingBackup(in: backupFolder)
     }
 
     @discardableResult
@@ -104,11 +84,10 @@ enum WallpaperStore {
 
     // first pre-feature copy only; never overwrite with a later apply
     private static func ensureBackup(of index: URL) -> Bool {
-        migrateLegacyBackupIfNeeded()
-        let backup = backupURL
-        if FileManager.default.fileExists(atPath: backup.path) { return true }
-        let parent = backup.deletingLastPathComponent()
-        _ = PrivateFileStore.createDirectory(at: parent)
+        let folder = backupFolder
+        if WallpaperSupport.existingBackup(in: folder) != nil { return true }
+        let backup = folder.appendingPathComponent(WallpaperSupport.backupName, isDirectory: false)
+        _ = PrivateFileStore.createDirectory(at: folder)
         do {
             try FileManager.default.copyItem(at: index, to: backup)
         } catch {
@@ -118,13 +97,6 @@ enum WallpaperStore {
     }
 
     static func removeBackup() {
-        let backup = backupURL
-        if FileManager.default.fileExists(atPath: backup.path) {
-            try? FileManager.default.removeItem(at: backup)
-        }
-        let legacy = legacySystemBackupURL
-        if FileManager.default.fileExists(atPath: legacy.path) {
-            try? FileManager.default.removeItem(at: legacy)
-        }
+        WallpaperSupport.removeBackups(in: backupFolder)
     }
 }

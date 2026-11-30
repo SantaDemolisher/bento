@@ -47,6 +47,29 @@ final class WallpaperGalleryLifecycle {
 
 /// Catalog / filter / store-patch helpers. No AppKit (test harness).
 enum WallpaperSupport {
+    // The one copy of the wallpaper store from before Bento first changed it.
+    static let backupName = "WallpaperIndex.bento-bak"
+    // the name 3.5.0 gave it
+    static let earlierBackupName = "WallpaperIndex.vorssaint-bak"
+
+    // Gives 3.5.0's copy its new name. If that fails, the old file still
+    // counts, so a later apply can't replace it with a changed store.
+    static func existingBackup(in folder: URL) -> URL? {
+        let manager = FileManager.default
+        let current = folder.appendingPathComponent(backupName, isDirectory: false)
+        if manager.fileExists(atPath: current.path) { return current }
+        let earlier = folder.appendingPathComponent(earlierBackupName, isDirectory: false)
+        guard manager.fileExists(atPath: earlier.path) else { return nil }
+        // a rename in the same folder either happens completely or not at all
+        return (try? manager.moveItem(at: earlier, to: current)) == nil ? earlier : current
+    }
+
+    static func removeBackups(in folder: URL) {
+        for name in [backupName, earlierBackupName] {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name, isDirectory: false))
+        }
+    }
+
     enum Source: String, Equatable {
         case apple
         case own
