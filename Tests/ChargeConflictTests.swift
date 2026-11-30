@@ -14,9 +14,11 @@ enum ChargeConflictTests {
         suite.assertEqual(ChargeLimitRange.clamp(60, backend: .native), 80, "native lifts a low limit to 80")
         suite.assertEqual(ChargeLimitRange.clamp(89, backend: .native), 89, "native keeps any 80–100 value")
         suite.assertEqual(ChargeLimitRange.clamp(60, backend: .smc), 60)
-        suite.assertEqual(PowerHardware.macOSLimit(for: 100), 100, "calibration's 100% reaches macOS")
-        suite.assertEqual(PowerHardware.macOSLimit(for: 47), 80, "a pause below 80 holds at macOS's floor")
-        suite.assertEqual(PowerHardware.macOSLimit(for: 89), 89)
+        // macOS turns its limiter off at 100%, so 100% must be "off" for the
+        // read-back to match.
+        suite.assertEqual(PowerHardware.macOSLimit(for: 100), .absent, "100% turns macOS's limit off")
+        suite.assertEqual(PowerHardware.macOSLimit(for: 47), .integer(80), "a pause below 80 holds at macOS's floor")
+        suite.assertEqual(PowerHardware.macOSLimit(for: 89), .integer(89))
 
         // Calibration asks for 100%, whatever the limit is.
         let charging = CalibrationMachine.step(CalibrationInput(phase: .chargingToFull, percent: 90, restoreLimit: 90))
