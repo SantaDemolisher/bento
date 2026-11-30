@@ -180,7 +180,8 @@ final class HomebrewManager: ObservableObject {
                 if status == 0 {
                     let packages = HomebrewParser.parseSearchOutput(output,
                                                                     kind: kind,
-                                                                    installed: self.installed)
+                                                                    installed: self.installed,
+                                                                    query: trimmed)
                     self.searchResults = self.packagesEnriched(packages, kind: kind)
                     if !packages.isEmpty {
                         self.loadPopularityIfNeeded(kind: kind)
@@ -616,7 +617,8 @@ final class HomebrewManager: ObservableObject {
                     self.applyOutdatedToCurrentPackages()
                     return
                 }
-                self.outdatedPackagesByID = updates
+                self.outdatedPackagesByID = HomebrewPackageUpdate.matchingInstalled(
+                    updates, packages: self.installed)
                 self.applyOutdatedToCurrentPackages()
             }
         }

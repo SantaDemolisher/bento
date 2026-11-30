@@ -276,11 +276,14 @@ enum AppUpdatesSupport {
                                installed: [HomebrewCaskRecord],
                                apps: [InstalledApp])
         -> [Item] {
-        let recordsByToken = Dictionary(installed.map { ($0.token, $0) }, uniquingKeysWith: { first, _ in first })
+        let recordsByToken = Dictionary(grouping: installed, by: \.token)
+        let recordsByQualifiedToken = Dictionary(grouping: installed, by: \.qualifiedToken)
         return outdated.compactMap { update -> Item? in
             guard update.kind == .cask, !update.isPinned else { return nil }
             guard !isUncomparable(update.currentVersion) else { return nil }
-            guard let record = recordsByToken[update.name],
+            let records = update.name.contains("/") ? recordsByQualifiedToken : recordsByToken
+            guard let matches = records[update.name], matches.count == 1,
+                  let record = matches.first,
                   let bundle = packageBundle(for: record, apps: apps),
                   !bundle.isFromAppStore else {
                 return nil
@@ -293,7 +296,7 @@ enum AppUpdatesSupport {
                         name: bundle.name,
                         installedVersion: installedVersion,
                         latestVersion: versionCore(update.currentVersion),
-                        token: update.name,
+                        token: record.qualifiedToken,
                         bundlePath: bundle.path,
                         storePage: nil,
                         bundleID: bundle.bundleID)

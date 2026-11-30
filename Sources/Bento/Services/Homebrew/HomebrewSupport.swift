@@ -9,6 +9,7 @@ enum HomebrewPackageKind: String, CaseIterable, Identifiable {
     case formula
 
     var id: String { rawValue }
+    var commandFlag: String { self == .formula ? "--formula" : "--cask" }
 }
 
 struct HomebrewPackage: Identifiable, Hashable {
@@ -67,6 +68,23 @@ struct HomebrewPackageUpdate: Hashable {
         let installed = installedText
         return installed.isEmpty ? currentVersion : "\(installed) -> \(currentVersion)"
     }
+
+    /// Brew reports short names for outdated casks even when their tap is known.
+    static func matchingInstalled(_ updates: [String: Self],
+                                  packages: [HomebrewPackage]) -> [String: Self] {
+        let casksByToken = Dictionary(grouping: packages.filter { $0.kind == .cask }) {
+            ($0.name as NSString).lastPathComponent
+        }
+        return packages.reduce(into: [:]) { result, package in
+            if package.kind == .formula || package.name.contains("/") {
+                result[package.id] = updates[package.id]
+            }
+            guard package.kind == .cask, result[package.id] == nil else { return }
+            let token = (package.name as NSString).lastPathComponent
+            guard casksByToken[token]?.count == 1 else { return }
+            result[package.id] = updates["cask:\(token)"]
+        }
+    }
 }
 
 /// An installed cask as the catalog describes it, including which app
@@ -74,17 +92,20 @@ struct HomebrewPackageUpdate: Hashable {
 /// that link to read the version the app itself reports.
 struct HomebrewCaskRecord: Hashable {
     let token: String
+    let qualifiedToken: String
     let displayName: String
     let installedVersion: String?
     let appFileNames: [String]
     let appPaths: [String]
 
     init(token: String,
+         qualifiedToken: String? = nil,
          displayName: String,
          installedVersion: String?,
          appFileNames: [String],
          appPaths: [String] = []) {
         self.token = token
+        self.qualifiedToken = qualifiedToken ?? token
         self.displayName = displayName
         self.installedVersion = installedVersion
         self.appFileNames = appFileNames
@@ -123,7 +144,7 @@ enum HomebrewOwnershipSupport {
 
     private static func package(from record: HomebrewCaskRecord) -> HomebrewPackage {
         HomebrewPackage(kind: .cask,
-                        name: record.token,
+                        name: record.qualifiedToken,
                         displayName: record.displayName,
                         desc: nil,
                         installedVersion: record.installedVersion,
@@ -414,34 +435,24 @@ enum HomebrewCommandBuilder {
     }
 
     static func search(brewPath: String, kind: HomebrewPackageKind, query: String) -> HomebrewCommand {
-        let flag = kind == .formula ? "--formula" : "--cask"
-        return HomebrewCommand(executable: brewPath, arguments: ["search", flag, query])
+        HomebrewCommand(executable: brewPath, arguments: ["search", kind.commandFlag, query])
     }
 
     static func details(brewPath: String, package: HomebrewPackage) -> HomebrewCommand {
-        let flag = package.kind == .formula ? "--formula" : "--cask"
-        return HomebrewCommand(executable: brewPath, arguments: ["info", "--json=v2", flag, package.name])
+        HomebrewCommand(executable: brewPath,
+                        arguments: ["info", "--json=v2", package.kind.commandFlag, package.name])
     }
 
     static func install(brewPath: String, package: HomebrewPackage) -> HomebrewCommand {
-        var args = ["install"]
-        if package.kind == .cask { args.append("--cask") }
-        args.append(package.name)
-        return HomebrewCommand(executable: brewPath, arguments: args)
+        HomebrewCommand(executable: brewPath, arguments: ["install", package.kind.commandFlag, package.name])
     }
 
     static func uninstall(brewPath: String, package: HomebrewPackage) -> HomebrewCommand {
-        var args = ["uninstall"]
-        if package.kind == .cask { args.append("--cask") }
-        args.append(package.name)
-        return HomebrewCommand(executable: brewPath, arguments: args)
+        HomebrewCommand(executable: brewPath, arguments: ["uninstall", package.kind.commandFlag, package.name])
     }
 
     static func upgrade(brewPath: String, package: HomebrewPackage) -> HomebrewCommand {
-        var args = ["upgrade"]
-        if package.kind == .cask { args.append("--cask") }
-        args.append(package.name)
-        return HomebrewCommand(executable: brewPath, arguments: args)
+        HomebrewCommand(executable: brewPath, arguments: ["upgrade", package.kind.commandFlag, package.name])
     }
 
     static func upgradeAll(brewPath: String) -> HomebrewCommand {
@@ -819,14 +830,20 @@ enum HomebrewParser {
 
     static func parseSearchOutput(_ output: String,
                                   kind: HomebrewPackageKind,
-                                  installed: [HomebrewPackage]) -> [HomebrewPackage] {
+                                  installed: [HomebrewPackage],
+                                  query: String = "") -> [HomebrewPackage] {
         let installedByID = Dictionary(uniqueKeysWithValues: installed.map { ($0.id, $0) })
+        let queryComponents = query.split(separator: "/")
+        // Brew's exact tapped search prints the short token even for a qualified query.
+        let shortQuery = queryComponents.count == 3 && HomebrewCommandBuilder.isValidToken(query)
+            ? queryComponents.last : nil
         var seen: Set<String> = []
         return output
             .split(whereSeparator: \.isNewline)
             .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { HomebrewCommandBuilder.isValidToken($0) }
-            .compactMap { token -> HomebrewPackage? in
+            .compactMap { result -> HomebrewPackage? in
+                let token = shortQuery == result[...] ? query : result
                 let id = "\(kind.rawValue):\(token)"
                 guard seen.insert(id).inserted else { return nil }
                 if let installedPackage = installedByID[id] { return installedPackage }
@@ -895,6 +912,7 @@ enum HomebrewParser {
             }
         }
         return HomebrewCaskRecord(token: token,
+                                  qualifiedToken: qualifiedCaskToken(item, token: token),
                                   displayName: displayName,
                                   installedVersion: installed?.isEmpty == false ? installed : nil,
                                   appFileNames: appFileNames,
@@ -909,7 +927,9 @@ enum HomebrewParser {
             .compactMap { parseOutdatedItem($0, kind: .formula) }
         let casks = (root["casks"] as? [[String: Any]] ?? [])
             .compactMap { parseOutdatedItem($0, kind: .cask) }
-        return Dictionary(uniqueKeysWithValues: (formulae + casks).map { ($0.id, $0) })
+        return Dictionary(grouping: formulae + casks, by: \.id).compactMapValues {
+            $0.count == 1 ? $0[0] : nil
+        }
     }
 
     static func parseOutdatedCommandOutput(_ output: String) throws -> [String: HomebrewPackageUpdate] {
@@ -965,13 +985,20 @@ enum HomebrewParser {
         let installed = item["installed"] as? String
         let dependsOn = item["depends_on"] as? [String: Any]
         return HomebrewPackage(kind: .cask,
-                               name: token,
+                               name: qualifiedCaskToken(item, token: token),
                                displayName: displayName,
                                desc: item["desc"] as? String,
                                installedVersion: installed?.isEmpty == false ? installed : nil,
                                stableVersion: item["version"] as? String,
                                homepage: item["homepage"] as? String,
                                requires: dependsOn?["formula"] as? [String] ?? [])
+    }
+
+    private static func qualifiedCaskToken(_ item: [String: Any], token: String) -> String {
+        guard let fullToken = item["full_token"] as? String,
+              HomebrewCommandBuilder.isValidToken(fullToken),
+              (fullToken as NSString).lastPathComponent == token else { return token }
+        return fullToken
     }
 
     private static func parseOutdatedItem(_ item: [String: Any],

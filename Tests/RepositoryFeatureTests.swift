@@ -1194,9 +1194,9 @@ enum RepositoryFeatureTests {
                "Homebrew parser keeps the canonical name for a formula from a tap")
         suite.expect(homebrewPackages.first(where: { $0.name == "sample-tool" })?.displayName == "Sample Tool",
                "Homebrew parser reads cask display name")
-        let tappedCask = homebrewPackages.first { $0.name == "tapped-tool" }
+        let tappedCask = homebrewPackages.first { $0.name == "example/tap/tapped-tool" }
         suite.expect(tappedCask != nil,
-               "Homebrew parser identifies a cask from a tap by its short token")
+               "Homebrew keeps a tapped cask's qualified command target")
         suite.expect(tappedCask?.displayName == "Tapped Tool",
                "Homebrew parser keeps the human-readable name for a cask from a tap")
         let cleanCommandPackages = (try? HomebrewParser.parseInfoCommandOutput(homebrewJSON)) ?? []
@@ -1256,10 +1256,30 @@ enum RepositoryFeatureTests {
                "Homebrew outdated parser reads pinned status")
         suite.expect(tappedFormula.flatMap { outdatedPackages[$0.id] }?.currentVersion == "2.0.0",
                "Homebrew installed and outdated data use the same ID for tapped formulae")
-        suite.expect(tappedCask?.id == "cask:tapped-tool",
-               "Homebrew installed cask data stays on the short token brew outdated reports")
-        suite.expect(tappedCask.flatMap { outdatedPackages[$0.id] }?.currentVersion == "2.0.0",
-               "Homebrew installed and outdated data use the same short-token ID for tapped casks")
+        let installedUpdates = HomebrewPackageUpdate.matchingInstalled(outdatedPackages, packages: homebrewPackages)
+        suite.expect(tappedCask.flatMap { installedUpdates[$0.id] }?.currentVersion == "2.0.0",
+               "Homebrew maps outdated short tokens to their installed tapped casks")
+        let sameToken = HomebrewPackage(kind: .cask, name: "tapped-tool", displayName: "Other Tool",
+                                        installedVersion: "1.0.0")
+        let ambiguousUpdates = HomebrewPackageUpdate.matchingInstalled(
+            outdatedPackages, packages: homebrewPackages + [sameToken])
+        suite.expect(ambiguousUpdates[sameToken.id] == nil && tappedCask.flatMap { ambiguousUpdates[$0.id] } == nil,
+               "a short outdated token cannot identify a cask when installed taps share it")
+        let exactSearch = HomebrewParser.parseSearchOutput("tapped-tool\n", kind: .cask,
+                                                         installed: homebrewPackages,
+                                                         query: "example/tap/tapped-tool")
+        let sameTokenSearch = HomebrewParser.parseSearchOutput("tapped-tool\nexample/tap/tapped-tool\n",
+                                                             kind: .cask, installed: homebrewPackages)
+        suite.expect(exactSearch == tappedCask.map { [$0] }
+                     && sameTokenSearch.map(\.isInstalled) == [false, true],
+               "qualified cask searches recognize the installed package without marking a same-named cask installed")
+        if let tappedFormula, let tappedCask {
+            suite.expect(HomebrewCommandBuilder.install(brewPath: "brew", package: tappedFormula).arguments
+                         == ["install", "--formula", "example/tap/tapped-formula"]
+                         && HomebrewCommandBuilder.upgrade(brewPath: "brew", package: tappedCask).arguments
+                         == ["upgrade", "--cask", "example/tap/tapped-tool"],
+                         "package actions preserve both the chosen kind and tap")
+        }
         let noisyOutdatedOutput = """
         Warning: Homebrew updated metadata
         {"notice": "not outdated data"}

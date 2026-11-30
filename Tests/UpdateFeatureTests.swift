@@ -2157,8 +2157,25 @@ enum UpdateFeatureTests {
                 && parsedRecords[0].displayName == "Editor"
                 && parsedRecords[0].installedVersion == "1.129.0",
                "an installed package is traced to the final app name after a rename")
-        suite.expect(parsedRecords.first { $0.token == "tapped-tool" }?.displayName == "Tapped Tool",
-               "parseInstalledCaskRecords keeps the short token brew outdated reports for a cask from a tap")
+        let tappedRecord = parsedRecords.first { $0.token == "tapped-tool" }
+        suite.expect(tappedRecord?.qualifiedToken == "example/tap/tapped-tool",
+               "installed cask records keep the short outdated token and the qualified command target")
+        let tappedApp = AppUpdatesSupport.InstalledApp(
+            name: "Tapped Tool", bundleID: "com.example.tapped-tool", path: "/Applications/Tapped Tool.app",
+            version: "1.0.0", isFromAppStore: false)
+        let tappedOutdated = [caskUpdate("tapped-tool", installed: "1.0.0", current: "2.0.0")]
+        let tappedRows = AppUpdatesSupport.packageUpdates(
+            outdated: tappedOutdated, installed: parsedRecords, apps: [tappedApp])
+        let tappedSelection = Set(tappedRows.map(\.id))
+        suite.expect(tappedSelection == ["packageManager:tapped-tool"]
+                     && AppUpdatesSupport.tokens(in: tappedRows, selection: tappedSelection) == ["example/tap/tapped-tool"],
+               "a selected tapped cask uses its qualified command target while retaining its row identity")
+        let otherTap = HomebrewCaskRecord(token: "tapped-tool", qualifiedToken: "other/tap/tapped-tool",
+                                          displayName: "Other Tool", installedVersion: "1.0.0",
+                                          appFileNames: ["Other Tool.app"])
+        suite.expect(AppUpdatesSupport.packageUpdates(outdated: tappedOutdated, installed: parsedRecords + [otherTap],
+                                                      apps: [tappedApp]).isEmpty,
+               "App Updates never attaches an ambiguous short outdated token to an app")
         suite.expect((try? HomebrewParser.parseInstalledCaskRecords("garbage")) == nil,
                "unreadable package output is distinct from an empty inventory")
         let managedPackage = try? HomebrewOwnershipSupport.packageManagingApplication(
