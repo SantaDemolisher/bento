@@ -189,11 +189,18 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
     }
 
     private func replaceActiveDropdown() {
-        if let active = Self.activeDropdown, active !== self {
-            active.popover?.animates = false
-            active.popover?.close()
-        }
+        if Self.activeDropdown !== self { Self.closeActiveDropdown() }
         Self.activeDropdown = self
+    }
+
+    /// Closes whichever surface is open as a dropdown. One that is in a window
+    /// stays. The main panel calls this when it opens: a dropdown ignores
+    /// clicks on the item it hangs from, and Bento's own item opens the panel
+    /// instead of toggling the dropdown.
+    static func closeActiveDropdown() {
+        guard let active = activeDropdown else { return }
+        active.popover?.animates = false
+        active.popover?.close()
     }
 
     private func installMonitors() {

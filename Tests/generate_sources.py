@@ -444,7 +444,8 @@ def main():
               "    private func finishPopoverClose(",
               "    private func releasePanelResources(", "    private func anchorAfterForeignClose(",
               "    private func reopenPanelAfterForeignClose(", "    private func shouldDismissPopover(",
-              "    private var popoverIsOpen:", "    private func showMetricPanel(",
+              "    private var popoverIsOpen:", "    private func togglePopover(",
+              "    private func toggleMainPopover(", "    private func showMetricPanel(",
               "    private func reanchorMetricPopover(", "    private func switchMetricPopover(",
               "    private func beginPanelActivationTracking(", "    private func updatePanelActivationSource(",
               "    private func endPanelActivationTracking(", "    private func returnActivation(",
@@ -694,7 +695,8 @@ def main():
     surface = "Sources/Bento/UI/Surface/BentoSurfacePresenter.swift"
     write("SurfaceDropdown.swift", "extension RefineTests.DropdownPresenter {\n"
           + "".join(declaration(surface, prefix).replace("private func", "func", 1) for prefix in [
-              "    private func replaceActiveDropdown(", "    private func teardownDropdown(", "    func dockBack("])
+              "    private func replaceActiveDropdown(", "    static func closeActiveDropdown(",
+              "    private func teardownDropdown(", "    func dockBack("])
           + declaration(surface, "    private var dockingButton:")
           + "}\n")
     power_service = "Sources/Bento/Services/Power/PowerControlService.swift"

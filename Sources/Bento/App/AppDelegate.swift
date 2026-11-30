@@ -587,6 +587,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     private func toggleMainPopover() {
         if NotchSupport.routesAppPanel(), NotchService.shared.acceptsSystemFeedback {
+            BentoSurfacePresenter.closeActiveDropdown()
             NotchService.shared.openAppPanel(toggle: true); return
         }
         if !popoverIsOpen {
@@ -598,6 +599,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     func openConnectPanel(_ section: PanelSectionID) {
         guard PanelLayout.isVisibleInPanel(section) else { return }
         if NotchSupport.routesAppPanel(), NotchService.shared.acceptsSystemFeedback {
+            BentoSurfacePresenter.closeActiveDropdown()
             NotchService.shared.openAppPanel()
             MenuPanelFocus.shared.focus(section)
             return
@@ -1145,6 +1147,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         guard !popover.isShown, !popoverIsClosing else { return }
         guard let button = button ?? statusController.button else { return }
+        // Putting back a panel that macOS closed isn't someone opening it.
+        if savedAnchor == nil { BentoSurfacePresenter.closeActiveDropdown() }
 
         // The panel measures itself against this while the popover lays out, so
         // it has to be known before the content is asked for its size.
