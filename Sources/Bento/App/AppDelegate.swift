@@ -426,6 +426,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             ClipboardHistoryService.shared.flushBeforeTermination()
         }
         KeepAwakeManager.shared.deactivate(reason: .quit)
+        AppVolumeMixer.shared.finishOutputRestorationBeforeTermination()
     }
 
     /// The lifeline when the menu bar icon goes missing. Opening the app again
