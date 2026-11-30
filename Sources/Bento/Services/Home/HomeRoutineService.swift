@@ -22,8 +22,7 @@ final class HomeRoutineService: ObservableObject {
     @Published private(set) var hueStatus: String? {
         didSet { if hueStatus == nil { hueNeedsPairing = false } }
     }
-    /// The last Hue failure was the bridge refusing the app key; the panel
-    /// and Settings offer "Pair Again…" (link-button pairing) for it.
+    /// The current Hue setup needs link-button pairing before it can be used.
     @Published private(set) var hueNeedsPairing = false
     /// Set by the panel's "Pair Again…": Settings opens its pairing dialog.
     @Published var hueRepairRequested = false
@@ -404,7 +403,6 @@ final class HomeRoutineService: ObservableObject {
         guard !connecting, routineTask == nil else { return }
         do {
             try HueCredentialStore.disconnect()
-            defaults.removeObject(forKey: DefaultsKey.homeFireplaceScene)
             bridge = nil
             snapshot = nil
             hueHost = nil
@@ -457,7 +455,9 @@ final class HomeRoutineService: ObservableObject {
 
     private func hueBridge() throws -> HueBridge {
         if let bridge { return bridge }
-        guard let pairing = try HueCredentialStore.load() else { throw HueError.disconnected }
+        guard let pairing = try HueCredentialStore.load() else {
+            throw hueHost == nil ? HueError.disconnected : HueError.missingCredentials
+        }
         let bridge = HueBridge(pairing: pairing)
         self.bridge = bridge
         return bridge

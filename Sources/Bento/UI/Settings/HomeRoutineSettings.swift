@@ -170,10 +170,9 @@ private struct HueSettingsCard: View {
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
-            // Bento: refine — the bridge refused the stored key.
             if pairingHost == nil, service.hueNeedsPairing, service.hueHost != nil {
                 HStack {
-                    Text("The bridge no longer accepts Bento's key. Pairing again takes one button press.")
+                    Text("Pairing again takes one button press on your bridge.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()

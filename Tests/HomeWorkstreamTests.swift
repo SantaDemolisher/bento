@@ -8,6 +8,7 @@ enum HomeWorkstreamTests {
     static func run(_ suite: TestSuite) {
         hue(suite)
         hueRoutineTargets(suite)
+        hueDisconnect(suite)
         routines(suite)
         MainActor.assumeIsolated { HomeRoutineLifecycleTests.run(suite) }
         automation(suite)
@@ -49,7 +50,10 @@ enum HomeWorkstreamTests {
                      "an unreadable body is not reported as a refusal")
         suite.expect(HueError.status(403).needsPairing && HueError.status(401).needsPairing
                      && !HueError.status(429).needsPairing && !HueError.status(503).needsPairing,
-                     "only 401 and 403 ask for pairing")
+                     "only 401 and 403 among these HTTP statuses ask for pairing")
+        suite.expect(HueError.missingCredentials.needsPairing && HueError.certificateChanged.needsPairing
+                     && !HueError.disconnected.needsPairing,
+                     "an existing setup with missing credentials or a changed certificate offers Pair Again")
         suite.expect(HueError.status(403).errorDescription?.contains("answered 403") == true
                      && HueError.status(503).errorDescription?.contains("503") == true,
                      "errors name the HTTP status the bridge answered")
@@ -86,6 +90,32 @@ enum HomeWorkstreamTests {
         let single = HueSnapshot(resources: resources.filter { $0.id != "b" })
         suite.expect(single.fireplace(preferred: nil)?.id == "a" && single.fireplace(preferred: "removed") == nil,
                      "an unconfigured step uses the unique default and a stale selection never targets a different room")
+    }
+
+    private static func hueDisconnect(_ suite: TestSuite) {
+        let domain = "com.sachinmitra.bento.tests.home-hue.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: domain)!
+        let key = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            defaults.removePersistentDomain(forName: domain)
+            try? FileManager.default.removeItem(at: key)
+        }
+        defaults.set("fixture.invalid", forKey: DefaultsKey.homeHueHost)
+        defaults.set("fingerprint", forKey: DefaultsKey.homeHueFingerprint)
+        defaults.set("scene", forKey: DefaultsKey.homeFireplaceScene)
+        do {
+            try Data("fixture-key".utf8).write(to: key)
+            try HueCredentialStore.disconnect(defaults: defaults, keyURL: key)
+            suite.expect(!FileManager.default.fileExists(atPath: key.path)
+                         && defaults.string(forKey: DefaultsKey.homeHueHost) == nil
+                         && defaults.string(forKey: DefaultsKey.homeHueFingerprint) == nil
+                         && defaults.string(forKey: DefaultsKey.homeFireplaceScene) == nil,
+                         "disconnect removes the bridge credentials and its default scene")
+            suite.expect(defaults.bool(forKey: DefaultsKey.homeLightsOutImported),
+                         "deliberate disconnect opts out of reimporting a legacy pairing on launch")
+        } catch {
+            suite.expect(false, "synthetic Hue disconnect succeeds: \(error)")
+        }
     }
 
     private static func hue(_ suite: TestSuite) {

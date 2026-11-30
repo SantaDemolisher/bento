@@ -258,7 +258,7 @@ enum HueOperation {
 }
 
 enum HueError: LocalizedError, Equatable {
-    case invalidRequest, disconnected, unreachable, invalidResponse, linkButtonRequired,
+    case invalidRequest, disconnected, missingCredentials, unreachable, invalidResponse, linkButtonRequired,
          certificateChanged, credentialStorage
     /// The bridge answered, but not with success. `status` is the HTTP code
     /// when the refusal was an HTTP status, nil when it came in the body.
@@ -272,16 +272,19 @@ enum HueError: LocalizedError, Equatable {
         code == 401 || code == 403 ? .unauthorized(status: code) : .bridgeRejected(status: code)
     }
 
-    /// An auth failure, which the UI answers with "Pair Again…".
+    /// Pairing again can recover from a missing key or a changed bridge identity.
     var needsPairing: Bool {
-        if case .unauthorized = self { return true }
-        return false
+        switch self {
+        case .unauthorized, .missingCredentials, .certificateChanged: return true
+        default: return false
+        }
     }
 
     var errorDescription: String? {
         switch self {
         case .invalidRequest: return "The Hue address, key, or action is invalid."
         case .disconnected: return "Connect your Hue bridge first."
+        case .missingCredentials: return "Bento couldn't find the saved Hue key. Pair again to get a new key."
         case .unreachable: return "Bento couldn't reach the Hue bridge. Check the network and Bento's Local Network access."
         case .invalidResponse: return "The Hue bridge returned an unreadable response."
         case let .bridgeRejected(status):
@@ -358,12 +361,15 @@ enum HueCredentialStore {
         UserDefaults.standard.set(pairing.fingerprint, forKey: DefaultsKey.homeHueFingerprint)
     }
 
-    static func disconnect() throws {
+    static func disconnect(defaults: UserDefaults = .standard, keyURL: URL? = HueCredentialStore.keyURL) throws {
         if let url = keyURL, FileManager.default.fileExists(atPath: url.path) {
             do { try FileManager.default.removeItem(at: url) } catch { throw HueError.credentialStorage }
         }
-        UserDefaults.standard.removeObject(forKey: DefaultsKey.homeHueHost)
-        UserDefaults.standard.removeObject(forKey: DefaultsKey.homeHueFingerprint)
+        // Disconnect also opts out of automatically restoring the Lights Out pairing.
+        defaults.set(true, forKey: DefaultsKey.homeLightsOutImported)
+        defaults.removeObject(forKey: DefaultsKey.homeHueHost)
+        defaults.removeObject(forKey: DefaultsKey.homeHueFingerprint)
+        defaults.removeObject(forKey: DefaultsKey.homeFireplaceScene)
     }
 
     private static func writeKey(_ key: String) throws {

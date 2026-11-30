@@ -90,7 +90,6 @@ private struct HomePanelRoutines: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            // Bento: refine — a refused key is fixed only by pairing again.
             if service.hueNeedsPairing, service.hueHost != nil {
                 Button("Pair Again…") {
                     service.hueRepairRequested = true
