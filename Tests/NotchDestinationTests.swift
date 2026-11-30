@@ -33,6 +33,11 @@ enum NotchDestinationContract {
         var orderedWindows: [Panel] = []
     }
     static let NSApp = Application()
+    /// Counts requests to close an open File Tools, Recall or AI Usage dropdown.
+    enum BentoSurfacePresenter {
+        static var closes = 0
+        static func closeActiveDropdown() { closes += 1 }
+    }
     enum ClipboardHistoryService {
         static let shared = Reader()
         struct Reader { func rememberPasteTarget() {} }
@@ -322,6 +327,14 @@ enum NotchDestinationContract {
             suite.expect(detail && !direct.expanded,
                          "a detail the island opened on closes on Escape like the menu panel (app panel: \(appPanel))")
         }
+
+        let toggled = Service()
+        BentoSurfacePresenter.closes = 0
+        toggled.openAppPanel(toggle: true)
+        let closesOnOpen = BentoSurfacePresenter.closes
+        toggled.openAppPanel(toggle: true)
+        suite.expect(closesOnOpen == 1 && !toggled.expanded && BentoSurfacePresenter.closes == 1,
+                     "only opening the app panel in the island closes an open dropdown")
 
         for route in ["a metric", "the app panel"] {
             let menuBar = Service()

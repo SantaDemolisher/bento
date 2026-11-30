@@ -587,7 +587,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     private func toggleMainPopover() {
         if NotchSupport.routesAppPanel(), NotchService.shared.acceptsSystemFeedback {
-            BentoSurfacePresenter.closeActiveDropdown()
             NotchService.shared.openAppPanel(toggle: true); return
         }
         if !popoverIsOpen {
@@ -599,7 +598,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     func openConnectPanel(_ section: PanelSectionID) {
         guard PanelLayout.isVisibleInPanel(section) else { return }
         if NotchSupport.routesAppPanel(), NotchService.shared.acceptsSystemFeedback {
-            BentoSurfacePresenter.closeActiveDropdown()
             NotchService.shared.openAppPanel()
             MenuPanelFocus.shared.focus(section)
             return

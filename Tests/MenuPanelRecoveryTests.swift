@@ -374,8 +374,8 @@ enum MenuPanelRecoveryTests {
             host.toggleMainPopover()
             NotchSupport.routesToIsland = false
             NotchService.shared.acceptsSystemFeedback = false
-            expect(!host.popover.isShown && NotchService.shared.panelToggles == 1 && BentoSurfacePresenter.closes == 1,
-                   "opening the panel in the Dynamic Island closes an open dropdown too")
+            expect(!host.popover.isShown && NotchService.shared.panelToggles == 1 && BentoSurfacePresenter.closes == 0,
+                   "the Dynamic Island decides whether this opens or closes the panel, so it closes any dropdown")
         }
         for corrected in [false, true] {
             let host = setup(corrected: corrected)
