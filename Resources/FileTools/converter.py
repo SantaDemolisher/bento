@@ -206,7 +206,7 @@ def archive(p,target,out):
         if total > shutil.disk_usage(out.parent).free * .9: raise ValueError('Not enough free disk space for the expanded archive contents.')
         if target=='zip': dest=zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,allowZip64=True)
         else: dest=tarfile.open(out,{'tar':'w','tar.gz':'w:gz','tar.xz':'w:xz'}[target])
-        paths = set()
+        paths = {}
         with dest:
             for e in entries:
                 name=safe_name(e.filename if zin else e.name)
@@ -214,9 +214,11 @@ def archive(p,target,out):
                 if (zin and (e.external_attr>>16)&0o170000==0o120000) or (tin and not (e.isfile() or e.isdir())): raise ValueError('Archive contains a link or special file; conversion stopped to preserve its meaning.')
                 if name == '.' and isdir:
                     continue
-                if name in paths:
+                # A tar can repeat a name to update a file, and the last copy
+                # wins. Two different names must not become the same file.
+                original = e.filename if zin else e.name
+                if paths.setdefault(name, original) != original:
                     raise ValueError('Archive contains a duplicate path: ' + name)
-                paths.add(name)
                 mode = (e.external_attr >> 16) if zin else e.mode
                 file_mode = 0o644 | (mode & 0o111)
                 src=zin.open(e) if zin and not isdir else tin.extractfile(e) if tin and not isdir else None

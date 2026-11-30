@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import importlib.util
+import io
 import json
 import subprocess
 import tempfile
@@ -27,6 +28,21 @@ class ConversionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate path"):
                 converter.convert(source, "archive_tar", "best", root)
             self.assertEqual(list(root.iterdir()), [source])
+
+    def test_archive_conversion_keeps_updated_tar_members(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "reports.tar"
+            for mode, text in (("w", b"first"), ("a", b"revised")):
+                with converter.tarfile.open(source, mode) as archive:
+                    member = converter.tarfile.TarInfo("report.txt")
+                    member.size = len(text)
+                    archive.addfile(member, io.BytesIO(text))
+            converted = root / "reports.tar.gz"
+            converter.archive(source, "tar.gz", converted)
+            with converter.tarfile.open(converted) as archive:
+                self.assertEqual(archive.getnames(), ["report.txt", "report.txt"])
+                self.assertEqual(archive.extractfile("report.txt").read(), b"revised")
 
     def test_single_file_publish_without_hard_links(self):
         with tempfile.TemporaryDirectory() as folder:
