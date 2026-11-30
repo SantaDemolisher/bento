@@ -23,6 +23,10 @@ struct BackupFeatureStrings {
     let configFileConfirmTitle: String
     let configFileConfirmFormat: String
     let configFileAction: String
+
+    var importRoutineNotice: String {
+        "Imported routine schedules start off. Review each routine in Home & Routines before turning its schedule on."
+    }
 }
 
 extension FeatureStrings {

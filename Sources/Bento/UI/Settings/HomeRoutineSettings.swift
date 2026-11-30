@@ -837,6 +837,7 @@ struct HomeRoutineEditor: View {
         }, when: step.wrappedValue.argument) {
             problemLabel(problem)
         }
+        caption("Settings exports omit the webhook address and body. Enter them again if they are missing after import.")
         caption("For Home Assistant, IFTTT, Node-RED and the like. Bento sends it only when the routine runs; a reply outside 200–299 fails the step.")
     }
 

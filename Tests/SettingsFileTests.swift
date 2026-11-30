@@ -324,6 +324,89 @@ enum SettingsFileTests {
         suite.expect(!Backup.write(to: folder, from: defaults), "export refuses a directory destination")
     }
 
+    static func runRoutines(_ suite: TestSuite) {
+        let domain = "com.sachinmitra.bento.tests.routine-settings.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: domain)!
+        let target = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".plist")
+        defer {
+            defaults.removePersistentDomain(forName: domain)
+            try? FileManager.default.removeItem(at: target)
+        }
+        do { try exerciseRoutines(at: target, defaults: defaults, suite: suite) }
+        catch { suite.expect(false, "routine settings fixture failed: \(error)") }
+    }
+
+    private static func exerciseRoutines(at target: URL, defaults: UserDefaults, suite: TestSuite) throws {
+        func launch() {
+            _ = Backup.applyConfigFileAtLaunch(arguments: ["Bento"], bundleID: "fixture", url: target,
+                                               defaults: defaults, running: { _ in false })
+        }
+        let key = DefaultsKey.homeRoutines
+        let featureKey = AppFeature.homeRoutines.availabilityKey
+        let webhook = HomeRoutine.Step(action: .webhook, argument: "https://fixture.invalid/secret",
+                                       method: "POST", body: "private body", contentType: "text/plain")
+        let routine = HomeRoutine(title: "Fixture", steps: [.init(action: .script, argument: "true"), webhook],
+                                  scheduling: .daily, scheduled: true)
+        func encode(_ routine: HomeRoutine) throws -> Data { try JSONEncoder().encode([routine]) }
+        func stored() -> HomeRoutine? { HomeRoutine.decode(defaults.data(forKey: key)).first }
+        func writeLegacy(_ routine: HomeRoutine) throws {
+            let values: [String: Any] = [SettingsBackupSupport.formatVersionKey: 1,
+                SettingsBackupSupport.settingsKey: [key: try encode(routine), featureKey: true]]
+            try PropertyListSerialization.data(fromPropertyList: values, format: .xml, options: 0).write(to: target)
+        }
+
+        try writeLegacy(routine)
+        guard let legacy = Backup.readSettings(at: target) else {
+            suite.expect(false, "legacy routines are readable")
+            return
+        }
+        Backup.apply(settings: legacy, in: defaults)
+        suite.expect(stored()?.scheduled == false && stored()?.scheduling == .daily
+                     && defaults.bool(forKey: featureKey),
+                     "a full backup restores the feature and schedule details with the schedule off")
+        suite.expect(stored()?.steps.last == webhook, "a legacy backup still imports its webhook credentials")
+
+        defaults.removeObject(forKey: key)
+        launch()
+        suite.expect(stored()?.scheduled == false, "a settings file cannot arm a new script routine")
+        defaults.set(try encode(routine), forKey: key)
+        launch()
+        suite.expect(stored()?.scheduled == true, "launch keeps an unchanged routine armed locally")
+        var changed = routine
+        changed.steps[0].argument = "false"
+        try writeLegacy(changed)
+        launch()
+        suite.expect(stored()?.scheduled == false && stored()?.steps.first?.argument == "false",
+                     "a settings file cannot reuse schedule approval after changing the command")
+        launch()
+        suite.expect(stored()?.scheduled == false, "an unchanged legacy file cannot rearm a routine")
+        changed.scheduled = true
+        defaults.set(try encode(changed), forKey: key)
+        launch()
+        suite.expect(stored()?.scheduled == true, "an unchanged legacy file preserves local rearming")
+        suite.expect(Backup.writeConfigFile(to: target, from: defaults), "exports the settings file")
+        guard let portable = Backup.readSettings(at: target) else {
+            suite.expect(false, "redacted routines are readable")
+            return
+        }
+        let exported = HomeRoutine.decode(portable[key] as? Data).first
+        let redacted = exported?.steps.last
+        suite.expect(exported?.scheduled == false && exported?.scheduling == .daily,
+                     "the export keeps schedule details with the armed state off")
+        suite.expect(redacted?.argument == "" && redacted?.body == nil && redacted?.contentType == "text/plain",
+                     "the shared export writer omits webhook URLs and bodies")
+        launch()
+        suite.expect(stored() == changed, "a redacted settings file preserves a locally armed webhook")
+        Backup.apply(settings: portable, in: defaults)
+        suite.expect(stored()?.steps.last == webhook && stored()?.scheduled == false,
+                     "restoring a redacted backup on the same Mac keeps its matching webhook and turns off its schedule")
+        defaults.removeObject(forKey: key)
+        Backup.apply(settings: portable, in: defaults)
+        suite.expect(stored()?.steps.last?.argument == "" && stored()?.steps.last?.body == nil,
+                     "a redacted backup imported on another Mac has no webhook credentials")
+        defaults.removeObject(forKey: key)
+    }
+
     private static func exerciseProfiles(at target: URL, defaults: UserDefaults,
                                          launch: () -> Void, suite: TestSuite) throws {
         var options = MediaImageOptions(quality: 0.8, maxDimension: 1200, format: .png, stripMetadata: true)

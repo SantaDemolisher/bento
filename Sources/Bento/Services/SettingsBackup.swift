@@ -141,7 +141,11 @@ enum SettingsBackup {
         let logoKeys = [DefaultsKey.mediaImageWatermarkKind, DefaultsKey.mediaImageWatermarkText,
                         DefaultsKey.mediaImageProfiles]
         let localLogos = logoKeys.reduce(into: [String: Any]()) { $0[$1] = defaults.object(forKey: $1) }
-        let settings = SettingsBackupSupport.keepingLocalMediaLogos(settings, local: localLogos)
+        var settings = SettingsBackupSupport.keepingLocalMediaLogos(settings, local: localLogos)
+        if let routines = settings[DefaultsKey.homeRoutines] as? Data {
+            settings[DefaultsKey.homeRoutines] = SettingsBackupSupport.importedRoutines(
+                routines, local: defaults.data(forKey: DefaultsKey.homeRoutines), keepingSchedules: !replacingMissing)
+        }
         let localRecorderPresets = defaults.data(forKey: DefaultsKey.recorderEditorPresets)
         let localWatermark = defaults.string(forKey: DefaultsKey.screenshotWatermarkStyle)
         let localWatermarkPresets = defaults.string(forKey: DefaultsKey.screenshotWatermarkPresets)
@@ -273,6 +277,12 @@ enum SettingsBackup {
         let portable = SettingsBackupSupport.portableSettings(local)
         var changed = settings.filter { key, value in
             !SettingsBackupSupport.matchesPortableValue(value, local: portable[key], key: key)
+        }
+        if let routines = changed[DefaultsKey.homeRoutines] as? Data,
+           let local = local[DefaultsKey.homeRoutines] as? Data,
+           let imported = SettingsBackupSupport.importedRoutines(routines, local: local, keepingSchedules: true),
+           HomeRoutine.decode(imported) == HomeRoutine.decode(local) {
+            changed.removeValue(forKey: DefaultsKey.homeRoutines)
         }
         // Treat mixer values and their units as one declaration. A file that
         // explicitly stores slider positions can compare them without a gain conversion.
