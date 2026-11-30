@@ -28,6 +28,37 @@ enum BatteryPowerSupport {
         return hasBattery ? .onBattery : .unavailable
     }
 
+    static func state(properties: [String: Any]?, hasBattery: Bool) -> State {
+        // A missing reading isn't a "no". Only a Mac on battery can't be charging.
+        guard let external = properties?["ExternalConnected"] as? Bool,
+              let charging = properties?["IsCharging"] as? Bool ?? (external ? nil : false)
+        else { return .unavailable }
+        return state(isCharging: charging, externalConnected: external, hasBattery: hasBattery)
+    }
+
+    static func chargeControlLabel(power: State, policy: ChargeEngineState, full: Bool,
+                                   calibration: CalibrationPhase?) -> String {
+        switch power {
+        case .charging:
+            if policy == .calibration, let calibration,
+               calibration == .chargingToFull || calibration == .rechargingToFull {
+                return calibration.label
+            }
+            return policy == .topUp ? policy.label : ChargeEngineState.charging.label
+        case .externalPower:
+            if full { return "Fully charged" }
+            if policy == .pause || policy == .sailing { return policy.label }
+            return "Power adapter"
+        case .onBattery:
+            if policy == .discharging || (policy == .calibration && calibration == .dischargingToLow) {
+                return ChargeEngineState.discharging.label
+            }
+            return "On battery"
+        case .unavailable:
+            return "Waiting for reliable battery or adapter readings."
+        }
+    }
+
     /// The bolt belongs to external power, not to a charge in progress. A Mac
     /// held at a charge limit, and a Mac sitting at full on its adapter, both
     /// report `isCharging` false while still running off the adapter, so a

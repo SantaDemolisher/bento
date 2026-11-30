@@ -703,13 +703,16 @@ def main():
                         "    @objc private func willSleep()", "    @objc private func didWake()",
                         "    private func normalRequest(", "    private func clearOverrides()",
                         "    private func updateOverrideState()", "    private func syncPowerMode()",
-                        "    private func sendLowPowerMode(", "    func update(_ change:"])
+                        "    private func sendLowPowerMode(", "    func update(_ change:",
+                        "    func upsert(_ task:", "    private func runSchedule(",
+                        "    private func executeScheduledTask("])
           + "}\nfinal class RefreshService: Service {\n"
           + declaration(power_service, "    func refresh()")
               .replace("func refresh()", "override func refresh()", 1)
               .replace("ProcessInfo.processInfo.isLowPowerModeEnabled", "false")
               .replace("            let smc = SMCClient()\n", "")
-              .replace("BatteryTelemetry.read(smc: smc)", "self.testBattery")
+              .replace("PowerSampler(smc: nil).batteryProperties()", "self.testBatteryProperties")
+              .replace("BatteryTelemetry(properties: $0, smc: smc)", "BatteryTelemetry(properties: $0, smc: nil)")
               .replace("ExternalSMCController.active(in: .charging)", "Optional<ExternalSMCController>.none")
               .replace("PowerControlCapabilities.detect(smc: smc, hasBattery: sample != nil)", "PowerControlCapabilities(backend: .native)")
               .replace("DispatchQueue.main.async", "self.enqueueRefreshCompletion")

@@ -30,6 +30,7 @@ final class PowerControlService: ObservableObject {
     @Published private(set) var failure: PowerControlFailure?
     @Published private(set) var verifiedHelper = false
     @Published private(set) var battery: BatteryTelemetry?
+    @Published private(set) var batteryPower = BatteryPowerSupport.State.unavailable
     @Published private(set) var schedule: [ScheduledTask]
     @Published private(set) var scheduleLog: [ScheduleLogEntry]
     @Published private(set) var calibration: Calibration?
@@ -54,7 +55,7 @@ final class PowerControlService: ObservableObject {
     private var sleeping = false
     private var lastScheduleCheck: Date?
     private var lastScheduledPowerMode: (PowerModeScope, Bool)?
-    private var scheduledPowerMode: (PowerModeScope, Bool)?
+    private var scheduledPowerMode: (scope: PowerModeScope, enabled: Bool, logID: UUID)?
     private var manualModeSource: PowerModeScope?
     private var topUp = false
     private var holdingTopUp = false
@@ -280,7 +281,11 @@ final class PowerControlService: ObservableObject {
         let controlGeneration = generation
         worker.async {
             let smc = SMCClient()
-            let sample = BatteryTelemetry.read(smc: smc)
+            let properties = PowerSampler(smc: nil).batteryProperties()
+            let sample = properties.flatMap {
+                $0["BatteryInstalled"] as? Bool == false ? nil : BatteryTelemetry(properties: $0, smc: smc)
+            }
+            let power = BatteryPowerSupport.state(properties: properties, hasBattery: sample != nil)
             let detected = ExternalSMCController.active(in: .charging)
             let available = PowerControlCapabilities.detect(smc: smc, hasBattery: sample != nil)
             let status = PowerHelperClient.service.status
@@ -289,6 +294,7 @@ final class PowerControlService: ObservableObject {
                 if controlGeneration == self.generation, accessRevision == self.accessRevision {
                     self.applyHelperStatus(status)
                 }
+                self.batteryPower = power
                 self.battery = sample
                 self.updateConflict(detected)
                 self.capabilities = available
@@ -643,11 +649,11 @@ final class PowerControlService: ObservableObject {
         // During Bento's own discharge macOS's battery profile is the live
         // one, but the Mac is really plugged in: leave Low Power Mode alone
         // rather than write the adapter choice into the battery profile.
-        if let (scope, value) = scheduledPowerMode {
-            self.scheduledPowerMode = nil
-            manualModeSource = scope
+        if let scheduled = scheduledPowerMode {
+            scheduledPowerMode = nil
+            manualModeSource = scheduled.scope
             lastScheduledPowerMode = nil
-            sendLowPowerMode(value, scope: scope)
+            sendLowPowerMode(scheduled.enabled, scope: scheduled.scope, logID: scheduled.logID)
             return
         }
         if physical != source { return }
@@ -661,7 +667,7 @@ final class PowerControlService: ObservableObject {
         sendLowPowerMode(wanted, scope: source)
     }
 
-    private func sendLowPowerMode(_ value: Bool, scope: PowerModeScope) {
+    private func sendLowPowerMode(_ value: Bool, scope: PowerModeScope, logID: UUID? = nil) {
         guard !writingMode else { return }
         writingMode = true
         modeHelper.send({ $0.setLowPowerMode(value, scope: scope.rawValue, withReply: $1) }) { [weak self] response in
@@ -675,6 +681,10 @@ final class PowerControlService: ObservableObject {
             } else {
                 if self.manualModeSource == scope { self.manualModeSource = nil }
                 self.lastScheduledPowerMode = nil
+                if let index = self.scheduleLog.firstIndex(where: { $0.id == logID }) {
+                    self.scheduleLog[index].outcome = "Failed"
+                    self.save(self.scheduleLog, to: DefaultsKey.powerScheduleLog)
+                }
             }
         }
     }
@@ -702,15 +712,16 @@ final class PowerControlService: ObservableObject {
             // up for half a day even with catch-up off.
             let withinWindow = crossed && (age <= 900 || preferences.catchUp
                 || (ScheduleCatchUp.isChargingTask(task.action) && age <= ScheduleCatchUp.chargingWindow))
+            let logID = UUID()
             let outcome: String
             if !withinWindow {
                 outcome = "Missed"
-            } else if executeScheduledTask(task) {
+            } else if executeScheduledTask(task, logID: logID) {
                 outcome = age > 900 ? "Caught up" : "Started"
             } else {
                 outcome = "Action unavailable"
             }
-            scheduleLog.append(ScheduleLogEntry(date: now, taskName: task.name, outcome: outcome))
+            scheduleLog.append(ScheduleLogEntry(id: logID, date: now, taskName: task.name, outcome: outcome))
             if scheduleLog.count > 20 { scheduleLog.removeFirst(scheduleLog.count - 20) }
             save(scheduleLog, to: DefaultsKey.powerScheduleLog)
             if let date = nextDate {
@@ -722,7 +733,7 @@ final class PowerControlService: ObservableObject {
         }
     }
 
-    private func executeScheduledTask(_ task: ScheduledTask) -> Bool {
+    private func executeScheduledTask(_ task: ScheduledTask, logID: UUID) -> Bool {
         switch task.action {
         case .setChargeLimit:
             guard calibration == nil else { return false }
@@ -730,7 +741,7 @@ final class PowerControlService: ObservableObject {
             return true
         case .enableLowPowerMode, .disableLowPowerMode:
             guard let scope = physicalPowerModeScope else { return false }
-            scheduledPowerMode = (scope, task.action == .enableLowPowerMode)
+            scheduledPowerMode = (scope, task.action == .enableLowPowerMode, logID)
             return true
         default:
             return perform(task.action)
