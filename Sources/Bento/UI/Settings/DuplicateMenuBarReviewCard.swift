@@ -6,7 +6,7 @@ import SwiftUI
 extension FeatureStrings {
     struct DuplicateMenuBarStrings {
         let title = "Remove duplicate menu bar icons?"
-        let detail = "Bento covers these Apple icons. You can turn them off in System Settings."
+        let detail = "Bento can replace these Apple icons. You can turn them off in System Settings."
         let cannotCheck = "Bento can’t check which icons are showing."
         let empty = "No duplicate Apple icons are showing."
         let restore = "You can turn them back on in the same place."
@@ -67,17 +67,12 @@ struct DuplicateMenuBarReviewCard: View {
                 Text(text.detail).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
             if state.cannotCheck { note(text.cannotCheck) }
-            ForEach(state.rows) { icon in
-                HStack(spacing: 8) {
-                    PanelIconChip(symbol: icon.section.symbolName, tint: icon.section.accent, size: 19)
-                        .accessibilityHidden(true)
-                    Text(icon.title).font(.callout)
-                    Spacer(minLength: 4)
-                    if let status = state.status(for: icon) {
-                        StatusPill(status: status == .showing ? .notAsked : .granted, label: status.rawValue)
-                    }
+            if compact {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
+                    rows(state)
                 }
-                .accessibilityElement(children: .combine)
+            } else {
+                rows(state)
             }
             if state.hasShowingIcons || state.cannotCheck {
                 ViewThatFits(in: .horizontal) {
@@ -88,6 +83,21 @@ struct DuplicateMenuBarReviewCard: View {
             if let fallback = fallbackFixture ?? fallback { note(fallback) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func rows(_ state: Review) -> some View {
+        ForEach(state.rows) { icon in
+            HStack(spacing: 8) {
+                PanelIconChip(symbol: icon.section.symbolName, tint: icon.section.accent, size: 19)
+                    .accessibilityHidden(true)
+                Text(icon.title).font(.callout)
+                Spacer(minLength: 4)
+                if let status = state.status(for: icon) {
+                    StatusPill(status: status == .showing ? .notAsked : .granted, label: status.rawValue)
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
 
     private var settingsButton: some View {

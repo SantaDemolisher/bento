@@ -36,7 +36,7 @@ extension SnapshotCatalog {
                 AnyView(MenuPanelView())
             },
             Entry("menubar-review-done", width: 540, height: 600) {
-                AnyView(OnboardingView(previewStep: .done, reviewFixture: unchecked))
+                AnyView(OnboardingView(previewStep: .done, reviewFixture: disappeared))
             },
         ] + [
             ("confirmed", confirmed, nil),
