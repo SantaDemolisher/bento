@@ -433,6 +433,12 @@ enum MenuBarWorkstreamTests {
         suite.expect(parse("Review 3 marketing plans")?.title == "Review 3 marketing plans", "a month prefix in a title is not a date")
         suite.expect(parse("Lunch tomorrow 1pm@Cafe Luna")?.location == "Cafe Luna",
                      "compact location markers still follow the time")
+        let dottedLocation = parse("Lunch tomorrow 1pm@St.James")
+        suite.expect(dottedLocation?.location == "St.James" && dottedLocation?.title == "Lunch",
+                     "a dotted compact location follows an explicit time")
+        let reservedEmail = parse("Email noon@example.com tomorrow @ Office")
+        suite.expect(reservedEmail?.title == "Email noon@example.com" && reservedEmail?.allDay == true
+                     && reservedEmail?.location == "Office", "time words inside an email stay in the event title")
         let email = parse("Email editor@example.com tomorrow at noon @ Office")
         suite.expect(email?.title == "Email editor@example.com" && email?.location == "Office", "an email address stays in the title")
         suite.expect(parse("Dinner tonight").map { parts($0.start) } == [11, 26, 20, 0], "tonight is a timed evening event")

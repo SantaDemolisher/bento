@@ -943,7 +943,6 @@ final class ClipboardHistoryService: ObservableObject {
                               keepsSource: Bool) {
         let hash = Self.sha256Hex(image.data)
         if let existing = entries.first(where: { $0.kind == .image && $0.imageHash == hash }) {
-            entries.removeAll { $0.id == existing.id }
             insertPromoted(ClipboardHistoryEntry(id: existing.id,
                                                  text: "",
                                                  copiedAt: Date(),
@@ -953,7 +952,8 @@ final class ClipboardHistoryService: ObservableObject {
                                                  imageHash: hash,
                                                  imageWidth: existing.imageWidth,
                                                  imageHeight: existing.imageHeight),
-                           source: keepsSource ? existing.sourceBundleID : source)
+                           source: keepsSource ? existing.sourceBundleID : source,
+                           replacing: { $0.id == existing.id })
         } else {
             guard let name = ClipboardImageStore.store(image.data) else { return }
             insertPromoted(ClipboardHistoryEntry(text: "",
@@ -970,7 +970,6 @@ final class ClipboardHistoryService: ObservableObject {
 
     private func promoteFiles(_ paths: [String], source: String?, keepsSource: Bool) {
         let existing = entries.first(where: { $0.kind == .files && $0.filePaths == paths })
-        entries.removeAll { $0.kind == .files && $0.filePaths == paths }
         if let existing {
             insertPromoted(ClipboardHistoryEntry(id: existing.id,
                                                  text: "",
@@ -978,7 +977,8 @@ final class ClipboardHistoryService: ObservableObject {
                                                  pinnedAt: existing.pinnedAt,
                                                  kind: .files,
                                                  filePaths: paths),
-                           source: keepsSource ? existing.sourceBundleID : source)
+                           source: keepsSource ? existing.sourceBundleID : source,
+                           replacing: { $0.kind == .files && $0.filePaths == paths })
         } else {
             insertPromoted(ClipboardHistoryEntry(text: "", kind: .files, filePaths: paths), source: source)
         }
@@ -1022,13 +1022,13 @@ final class ClipboardHistoryService: ObservableObject {
         }
 
         let existing = entries.first(where: { $0.kind == .text && $0.text == text })
-        entries.removeAll { $0.kind == .text && $0.text == text }
         if let existing {
             insertPromoted(ClipboardHistoryEntry(id: existing.id,
                                                  text: text,
                                                  copiedAt: Date(),
                                                  pinnedAt: existing.pinnedAt),
-                           source: keepsSource ? existing.sourceBundleID : source)
+                           source: keepsSource ? existing.sourceBundleID : source,
+                           replacing: { $0.kind == .text && $0.text == text })
         } else {
             insertPromoted(ClipboardHistoryEntry(text: text), source: source)
         }
@@ -1061,19 +1061,16 @@ final class ClipboardHistoryService: ObservableObject {
     /// a pin or an edit that would push them past it is refused instead.
     private var encodedHistoryByteLimit: Int { ClipboardHistoryEditing.maxEncodedHistoryBytes }
 
-    private var firstRecentIndex: Int {
-        entries.firstIndex { !$0.isPinned } ?? entries.endIndex
-    }
-
-    /// A copy taken again takes the app it came from this time.
-    private func insertPromoted(_ entry: ClipboardHistoryEntry, source: String?) {
+    /// Publish promotion in one assignment so observers always see the copied payload.
+    private func insertPromoted(_ entry: ClipboardHistoryEntry, source: String?,
+                                replacing matches: ((ClipboardHistoryEntry) -> Bool)? = nil) {
         var entry = entry
         entry.sourceBundleID = source
-        if entry.isPinned {
-            entries.insert(entry, at: 0)
-        } else {
-            entries.insert(entry, at: firstRecentIndex)
-        }
+        var updated = entries
+        if let matches { updated.removeAll(where: matches) }
+        let index = entry.isPinned ? 0 : (updated.firstIndex { !$0.isPinned } ?? updated.endIndex)
+        updated.insert(entry, at: index)
+        entries = updated
         latestPasteboardEntry = entry
         capturedEntry.send(entry)
     }

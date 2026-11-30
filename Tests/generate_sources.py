@@ -859,7 +859,7 @@ def main():
               "    private enum CapturedContent", "    private func captureIfChanged(",
               "    private static func readPasteboard(", "    private func matchingEntry(",
               "    private func stop()", "    private func promote(", "    private func touch(",
-              "    private var firstRecentIndex:", "    private func normalizeEntryOrder(",
+              "    private func normalizeEntryOrder(",
               "    private func insertPromoted("])
           + "func setEntries(_ values: [ClipboardHistoryEntry]) { entries = values }\n"
           + "}\n}\n")
@@ -878,7 +878,7 @@ def main():
               "    func togglePin(", "    func clearRecent(", "    var recentEntries:", "    var recentEntriesSnapshot:",
               "    func copy(_ entry:", "    func copy(_ selectedEntries:",
               "    private func copyWithChangeCount(", "    private func touch(",
-              "    private var firstRecentIndex:", "    private func normalizeEntryOrder(",
+              "    private func normalizeEntryOrder(",
               "    func cancelSearch(", "    func filteredEntries(", "    var filteredQuickEntries:", "    var selectedQuickEntry:",
               "    private func scheduleDeferredSearch(",
               "    func moveQuickSelection(", "    func removeSelectedQuickEntries(",

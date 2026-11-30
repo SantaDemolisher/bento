@@ -22,12 +22,11 @@ enum QuickEventParser {
         var text = " " + input.trimmingCharacters(in: .whitespacesAndNewlines) + " "
         guard text.trimmingCharacters(in: .whitespaces).count > 0 else { return nil }
 
-        // Location: everything after "@".
         var location: String?
-        // A compact "@Cafe" is a location too. Preserve an address in the title
-        // when the at-sign joins a local part to a dotted domain.
-        let locationMarker = #"(?<=\s)@|@(?![a-z0-9-]+(?:\.[a-z0-9-]+)+\b)"#
-        if let at = text.range(of: locationMarker, options: [.regularExpression, .caseInsensitive])?.lowerBound {
+        let emails = emailRanges(in: text)
+        if let at = text.indices.first(where: { i in
+            text[i] == "@" && !emails.contains(where: { $0.contains(i) })
+        }) {
             let place = text[text.index(after: at)...].trimmingCharacters(in: .whitespaces)
             location = place.isEmpty ? nil : place
             text = String(text[..<at]) + " "
@@ -154,13 +153,31 @@ enum QuickEventParser {
 
     // MARK: Helpers
 
+    // A numeric time immediately before @ is the compact “1pm@St.James”
+    // location syntax. Keep other dotted email addresses intact as title text.
+    private static let email = try! NSRegularExpression(
+        pattern: #"(?<![\w.%+'-])(?!(?:\d{1,2}(?::\d{2})?(?:am|pm|a|p)|\d{1,2}:\d{2})@)[\w.%+'-]+@[\w-]+(?:\.[\w-]+)+"#,
+        options: .caseInsensitive)
+
+    private static func emailRanges(in text: String) -> [Range<String.Index>] {
+        guard text.contains("@") else { return [] }
+        return email.matches(in: text, range: NSRange(text.startIndex..., in: text))
+            .compactMap { Range($0.range, in: text) }
+    }
+
     /// Finds the first case-insensitive match, blanks it out of `text`, and
     /// returns its capture groups (index 0 is the whole match; missing
     /// groups are empty strings, everything lowercased).
     private static func take(_ pattern: String, from text: inout String) -> [String]? {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
         let range = NSRange(text.startIndex..., in: text)
-        guard let match = regex.firstMatch(in: text, range: range),
+        let protected = emailRanges(in: text)
+        let match = protected.isEmpty ? regex.firstMatch(in: text, range: range)
+            : regex.matches(in: text, range: range).first { candidate in
+                guard let span = Range(candidate.range, in: text) else { return false }
+                return !protected.contains { $0.overlaps(span) }
+            }
+        guard let match,
               let whole = Range(match.range, in: text) else { return nil }
         let groups = (0..<match.numberOfRanges).map { index -> String in
             guard let r = Range(match.range(at: index), in: text) else { return "" }

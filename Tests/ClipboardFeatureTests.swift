@@ -2199,6 +2199,9 @@ enum ClipboardPreviewContract {
         service.latestPasteboardEntry = nil
         service.copy(current) { _ in }
         service.pendingCopy = ClipboardHistoryCopyRequest([current])
+        service.promote(current.text, source: nil, keepsSource: true)
+        suite.expect(service.pendingCopy?.isCancelled == false && service.entries.first?.id == current.id,
+                     "promoting an identical payload leaves its queued copy valid")
         suite.expect(service.updateText(current, to: "Edited while copy was pending") && service.pendingCopy?.isCancelled == true,
                      "history can be edited while a pasteboard write awaits completion")
         service.pendingWrite?(42)
