@@ -254,6 +254,13 @@ enum NotchActivityTests {
         suite.expect(session.duration == 60, "timer input cannot create an immediately expired session")
         session.pause(at: 60)
         suite.expect(session.completed && !session.isPaused, "pausing at the deadline completes instead of preserving a zero timer")
+        let timerService = (try? String(contentsOfFile: "Sources/Bento/Services/Notch/NotchTimerService.swift",
+                                        encoding: .utf8)) ?? ""
+        suite.expect(timerService.contains("""
+                let time = now
+                finishIfDue(at: time)
+                if session.isRunning { session.pause(at: time) }
+        """), "pausing uses the same time sample to complete with an alert or preserve the remaining time")
         session.cancel()
         session.start(mode: .timer, minutes: Int.max, now: 0)
         suite.expect(session.duration == 10_800, "corrupt duration input stays within three hours")
