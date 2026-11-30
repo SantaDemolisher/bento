@@ -214,6 +214,7 @@ struct NotchCalendarView: View {
             }
         }
         .frame(minHeight: 32)
+        .watchesTodayWeather(when: !preview)
     }
 
     private struct DayGroup {

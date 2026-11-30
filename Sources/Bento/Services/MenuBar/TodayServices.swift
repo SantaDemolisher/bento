@@ -182,6 +182,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     private var forceNextFetch = false
     private var locationManager: CLLocationManager?
     private var timer: Timer?
+    private var todayWeatherViewers: Set<UUID> = []
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
@@ -199,7 +200,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
 
     var isWanted: Bool {
         AppFeature.menuBarClock.isAvailable
-            && (UserDefaults.standard.bool(forKey: DefaultsKey.todayShowsWeather)
+            && ((!todayWeatherViewers.isEmpty && UserDefaults.standard.bool(forKey: DefaultsKey.todayShowsWeather))
                 || (UserDefaults.standard.bool(forKey: DefaultsKey.menuBarClockEnabled)
                     && UserDefaults.standard.bool(forKey: DefaultsKey.menuBarClockShowsWeather)))
     }
@@ -234,6 +235,20 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         return WeatherSupport.converted(snapshot, fahrenheit: fahrenheit)
     }
 
+    func setTodayWeatherVisible(_ visible: Bool, viewer: UUID) {
+        let wasWanted = isWanted
+        if visible {
+            todayWeatherViewers.insert(viewer)
+        } else {
+            todayWeatherViewers.remove(viewer)
+        }
+        if wasWanted != isWanted { syncWithPreferences() }
+    }
+
+    func syncIfDemandChanged() {
+        if isWanted != (timer != nil) { syncWithPreferences() }
+    }
+
     /// Keeps a 30-minute refresh going while weather is shown somewhere.
     func syncWithPreferences() {
         if isWanted {
@@ -251,6 +266,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
             inFlight = nil
             forceNextFetch = false
             requestGeneration += 1
+            if status == .loading { status = .idle }
             locationManager?.stopUpdatingLocation()
             locationManager = nil
         }
@@ -394,6 +410,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        guard locationManager === manager else { return }
         switch manager.authorizationStatus {
         case .authorized, .authorizedAlways:
             manager.requestLocation()
@@ -405,7 +422,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let location = locations.last else { return }
+        guard locationManager === manager, let location = locations.last else { return }
         let name = savedLocation?.name ?? "Current Location"
         let place = WeatherLocation(name: name, latitude: location.coordinate.latitude,
                                     longitude: location.coordinate.longitude, timeZone: nil)

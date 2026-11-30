@@ -45,7 +45,12 @@ enum MenuBarWeatherRequestTests {
         var inFlight: Request?
         var requestGeneration = 0
         var lastFailure: Date?
-        var isWanted = true
+        enum AppFeature {
+            static var menuBarClock: AppFeature { .clock }
+            case clock
+            var isAvailable: Bool { true }
+        }
+        var todayWeatherViewers: Set<UUID> = []
         var savedLocation: WeatherLocation?
         var forecasts: [WeatherLocation] = []
         var status: Status = .idle
@@ -54,7 +59,27 @@ enum MenuBarWeatherRequestTests {
 
     static func run(_ suite: TestSuite) {
         defer { Weather.UserDefaults.standard.removePersistentDomain(forName: domain) }
+        let defaults = Weather.UserDefaults.standard
+        defaults.set(true, forKey: DefaultsKey.todayShowsWeather)
+        defaults.set(false, forKey: DefaultsKey.menuBarClockEnabled)
+        defaults.set(true, forKey: DefaultsKey.menuBarClockShowsWeather)
         let weather = Weather()
+        suite.expect(!weather.isWanted, "Today weather without an open surface or clock does not request a forecast")
+        let panel = UUID(), island = UUID()
+        weather.todayWeatherViewers.insert(panel)
+        suite.expect(weather.isWanted, "opening the first Today surface enables weather")
+        weather.todayWeatherViewers.insert(island)
+        weather.todayWeatherViewers.remove(panel)
+        suite.expect(weather.isWanted, "closing one surface keeps weather alive on the other")
+        weather.todayWeatherViewers.remove(island)
+        suite.expect(!weather.isWanted, "closing the last surface disables weather")
+        defaults.set(false, forKey: DefaultsKey.todayShowsWeather)
+        defaults.set(true, forKey: DefaultsKey.menuBarClockEnabled)
+        suite.expect(weather.isWanted, "the status clock can show weather with Today weather off")
+        defaults.set(false, forKey: DefaultsKey.menuBarClockShowsWeather)
+        suite.expect(!weather.isWanted, "a status clock without weather does not request a forecast")
+        defaults.set(false, forKey: DefaultsKey.menuBarClockEnabled)
+        defaults.set(true, forKey: DefaultsKey.todayShowsWeather)
         weather.search("York")
         weather.search("Yorktown")
         let tasks = weather.session.tasks
@@ -69,6 +94,7 @@ enum MenuBarWeatherRequestTests {
         suite.expect(weather.searchResults.isEmpty, "clearing the search discards pending suggestions")
 
         let automatic = Weather()
+        automatic.todayWeatherViewers.insert(panel)
         automatic.guessLocationFromTimeZone(force: false)
         automatic.guessLocationFromTimeZone(force: false)
         suite.expect(automatic.session.tasks.count == 1 && automatic.status == .loading, "one automatic lookup remains in progress")
@@ -78,7 +104,7 @@ enum MenuBarWeatherRequestTests {
         automatic.lastFailure = Date().addingTimeInterval(-WeatherSupport.retryAfterFailure - 1)
         automatic.guessLocationFromTimeZone(force: false)
         suite.expect(automatic.session.tasks.count == 2, "a transient failure can recover without restarting Bento")
-        automatic.isWanted = false
+        defaults.set(false, forKey: DefaultsKey.todayShowsWeather)
         automatic.session.tasks.last?.finish(city: "New York")
         suite.expect(automatic.forecasts.isEmpty && Weather.UserDefaults.standard.data(forKey: DefaultsKey.weatherLocation) == nil,
                      "disabling weather while the city is in flight prevents a forecast and preference write")

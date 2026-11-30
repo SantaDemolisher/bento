@@ -41,6 +41,7 @@ struct TodayView: View {
 
     var body: some View {
         TimelineView(.everyMinute) { _ in content }
+            .watchesTodayWeather(when: nowOverride == nil)
     }
 
     private var content: some View {
@@ -55,9 +56,8 @@ struct TodayView: View {
         .frame(width: width, alignment: .leading)
         .onAppear {
             let target = now
-            if nowOverride == nil {
-                if calendar.isDate(month, equalTo: target, toGranularity: .month) { calendarService.load(month: target) }
-                weather.refresh()
+            if nowOverride == nil, calendar.isDate(month, equalTo: target, toGranularity: .month) {
+                calendarService.load(month: target)
             }
             month = target
         }
@@ -623,7 +623,6 @@ struct NotchWeatherGlance: View {
             }
             .fixedSize()
             .help("\(WeatherSupport.description(code: snapshot.current.weatherCode)) in \(snapshot.location.name)")
-            .onAppear { weather.refresh() }
         }
     }
 }
@@ -663,11 +662,46 @@ struct PanelHeaderGlance: View {
                 }
             }
             .padding(.horizontal, 4)
+            .watchesTodayWeather()
         }
     }
 
     private func openToday() {
         guard showToday, PanelLayout.isVisibleInPanel(.today) else { return }
         MenuPanelFocus.shared.focus(.today)
+    }
+}
+
+// The main popover keeps its hosting controller when closed.
+private struct TodayWeatherSurfaceVisibleKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    var todayWeatherSurfaceVisible: Bool {
+        get { self[TodayWeatherSurfaceVisibleKey.self] }
+        set { self[TodayWeatherSurfaceVisibleKey.self] = newValue }
+    }
+}
+
+extension View {
+    func watchesTodayWeather(when enabled: Bool = true) -> some View {
+        modifier(TodayWeatherViewer(enabled: enabled))
+    }
+}
+
+private struct TodayWeatherViewer: ViewModifier {
+    let enabled: Bool
+    @Environment(\.todayWeatherSurfaceVisible) private var surfaceVisible
+    @State private var viewer = UUID()
+
+    func body(content: Content) -> some View {
+        let visible = enabled && surfaceVisible
+        content
+            .onAppear { WeatherService.shared.setTodayWeatherVisible(visible, viewer: viewer) }
+            .onChange(of: visible) { _, visible in
+                WeatherService.shared.setTodayWeatherVisible(visible, viewer: viewer)
+            }
+            .onDisappear { WeatherService.shared.setTodayWeatherVisible(false, viewer: viewer) }
     }
 }
