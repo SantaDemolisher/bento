@@ -498,9 +498,9 @@ final class HomeRoutineService: ObservableObject {
         case .fireplace:
             let bridge = try hueBridge()
             let snapshot = try await verifiedSnapshot(from: bridge)
-            guard let scene = snapshot.fireplace(preferred: defaults.string(forKey: DefaultsKey.homeFireplaceScene)),
-                  let group = snapshot.rooms.first(where: { $0.id == scene.group?.rid })?.id_v1
-            else { throw HomeStepError("Set up a Fireplace scene in Hue first.") }
+            let preferred = step.argument.isEmpty ? defaults.string(forKey: DefaultsKey.homeFireplaceScene) : step.argument
+            guard let scene = snapshot.fireplace(preferred: preferred), let group = snapshot.offTimerGroup(for: scene)
+            else { throw HomeStepError("Choose a Hue scene with a room off timer for this action.") }
             try Task.checkCancellation()
             try await bridge.send(.scene(id: scene.id, dynamic: scene.auto_dynamic == true, brightness: 20))
             try Task.checkCancellation()
@@ -517,7 +517,9 @@ final class HomeRoutineService: ObservableObject {
             let bridge = try hueBridge()
             let snapshot = try await verifiedSnapshot(from: bridge)
             guard let room = snapshot.rooms.first(where: { $0.id == step.argument }),
-                  let light = snapshot.light(for: room) else { throw HomeStepError("Choose an available Hue room.") }
+                  let light = snapshot.switchableLight(for: room) else {
+                throw HomeStepError("Choose an available Hue room with switchable lights.")
+            }
             try Task.checkCancellation()
             try await bridge.send(.room(id: light.id, on: false))
         case .keyboardLightsOff:

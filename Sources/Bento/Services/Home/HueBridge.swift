@@ -98,6 +98,8 @@ struct HueSnapshot {
     let resources: [HueResource]
     var rooms: [HueResource] { named(types: ["room", "zone"]) }
     var scenes: [HueResource] { named(types: ["scene"]) }
+    var switchableRooms: [HueResource] { rooms.filter { switchableLight(for: $0) != nil } }
+    var timedScenes: [HueResource] { scenes.filter { offTimerGroup(for: $0) != nil } }
 
     func light(for room: HueResource) -> HueResource? {
         if let id = room.services?.first(where: { $0.rtype == "grouped_light" })?.rid,
@@ -107,6 +109,16 @@ struct HueSnapshot {
         // Bento: final — some bridges list the group only on the light's
         // side; without it the room had nothing to switch or dim.
         return resources.first { $0.type == "grouped_light" && $0.owner?.rid == room.id }
+    }
+
+    func switchableLight(for room: HueResource) -> HueResource? {
+        guard let light = light(for: room), light.on != nil else { return nil }
+        return light
+    }
+
+    func room(for scene: HueResource) -> HueResource? {
+        guard let group = scene.group else { return nil }
+        return rooms.first { $0.id == group.rid && $0.type == group.rtype }
     }
 
     func supportsColor(in room: HueResource) -> Bool {
@@ -119,8 +131,18 @@ struct HueSnapshot {
     }
 
     func fireplace(preferred: String?) -> HueResource? {
-        scenes.first { $0.id == preferred }
-            ?? scenes.first { $0.name.caseInsensitiveCompare("Fireplace") == .orderedSame }
+        let choices = timedScenes
+        if let preferred, !preferred.isEmpty {
+            if let scene = choices.first(where: { $0.id == preferred || $0.id_v1 == preferred }) { return scene }
+        }
+        let name = preferred.flatMap { $0.isEmpty ? nil : $0 } ?? "Fireplace"
+        let matches = choices.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    func offTimerGroup(for scene: HueResource) -> String? {
+        guard let group = room(for: scene)?.id_v1, HueOperation.isScheduleGroup(group) else { return nil }
+        return group
     }
 
     private func named(types: Set<String>) -> [HueResource] {
@@ -178,8 +200,7 @@ enum HueOperation {
     }
 
     static func scheduleBody(pairing: HuePairing, group: String, minutes: Int) throws -> [String: Any] {
-        guard group.range(of: #"^/groups/[0-9]+$"#, options: .regularExpression) != nil,
-              (1...1439).contains(minutes) else { throw HueError.invalidRequest }
+        guard isScheduleGroup(group), (1...1439).contains(minutes) else { throw HueError.invalidRequest }
         return [
             "name": "Bento Room Off \(group.split(separator: "/").last ?? "")",
             "command": ["address": "/api/\(pairing.key)\(group)/action", "method": "PUT",
@@ -187,6 +208,10 @@ enum HueOperation {
             "localtime": String(format: "PT%02d:%02d:00", minutes / 60, minutes % 60),
             "autodelete": true
         ]
+    }
+
+    static func isScheduleGroup(_ group: String) -> Bool {
+        group.range(of: #"^/groups/[0-9]+\z"#, options: .regularExpression) != nil
     }
 
     static func replaces(_ timer: [String: Any], with body: [String: Any]) -> Bool {

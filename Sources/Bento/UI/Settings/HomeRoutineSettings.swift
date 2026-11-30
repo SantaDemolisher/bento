@@ -23,7 +23,7 @@ struct HomeRoutineSettings: View {
             for: NSWorkspace.didActivateApplicationNotification
         )) { _ in mousePermissionGranted = CGPreflightListenEventAccess() }
         .sheet(item: $editor) { item in
-            HomeRoutineEditor(routine: item, snapshot: service.snapshot) { updated in
+            HomeRoutineEditor(routine: item, snapshot: nil) { updated in
                 service.save(updated)
             }
         }
@@ -585,6 +585,7 @@ struct HomeRoutineEditor: View {
 
     private var devices: HomeDevicePresence { previewDevices ?? service.devices }
     private var shortcutNames: [String] { previewShortcuts ?? service.shortcutNames }
+    private var hueSnapshot: HueSnapshot? { snapshot ?? service.snapshot }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -725,11 +726,13 @@ struct HomeRoutineEditor: View {
             }
             switch step.wrappedValue.action {
             case .fireplace:
+                resourcePicker("Scene", selection: step.argument, resources: hueSnapshot?.timedScenes ?? [],
+                               placeholder: "Default Fireplace")
                 Stepper("Turn room off after \(step.count.wrappedValue) min", value: step.count, in: 1...1439)
             case .hueScene:
-                resourcePicker("Scene", selection: step.argument, resources: snapshot?.scenes ?? [])
+                resourcePicker("Scene", selection: step.argument, resources: hueSnapshot?.scenes ?? [])
             case .roomOff:
-                resourcePicker("Room", selection: step.argument, resources: snapshot?.rooms ?? [])
+                resourcePicker("Room", selection: step.argument, resources: hueSnapshot?.switchableRooms ?? [])
             case .mouseColor:
                 ColorPicker("Mouse color", selection: Binding(get: {
                     let rgb = HomeMouseColor(hex: step.argument.wrappedValue) ?? .black
@@ -870,13 +873,17 @@ struct HomeRoutineEditor: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func resourcePicker(_ title: String, selection: Binding<String>, resources: [HueResource]) -> some View {
+    private func resourcePicker(_ title: String, selection: Binding<String>, resources: [HueResource],
+                                placeholder: String = "Choose…") -> some View {
         Picker(title, selection: selection) {
-            Text("Choose…").tag("")
+            Text(placeholder).tag("")
             if !selection.wrappedValue.isEmpty, !resources.contains(where: { $0.id == selection.wrappedValue }) {
                 Text("Unavailable").tag(selection.wrappedValue)
             }
-            ForEach(resources) { Text($0.name).tag($0.id) }
+            ForEach(resources) { resource in
+                let group = hueSnapshot?.room(for: resource)
+                Text(group.map { "\(resource.name) · \($0.name)" } ?? resource.name).tag(resource.id)
+            }
         }
     }
 }

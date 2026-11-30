@@ -7,6 +7,7 @@ import os
 enum HomeWorkstreamTests {
     static func run(_ suite: TestSuite) {
         hue(suite)
+        hueRoutineTargets(suite)
         routines(suite)
         MainActor.assumeIsolated { HomeRoutineLifecycleTests.run(suite) }
         automation(suite)
@@ -56,6 +57,35 @@ enum HomeWorkstreamTests {
 
     private static func catching(_ body: () throws -> [HueResource]) -> HueError? {
         do { _ = try body(); return nil } catch { return error as? HueError }
+    }
+
+    private static func hueRoutineTargets(_ suite: TestSuite) {
+        let fixture = Data(#"""
+        {"errors":[],"data":[
+          {"type":"room","id":"office","id_v1":"/groups/4","metadata":{"name":"Office"}},
+          {"type":"zone","id":"upstairs","id_v1":"/groups/7","metadata":{"name":"Upstairs"}},
+          {"type":"room","id":"unused","metadata":{"name":"Unused"}},
+          {"type":"grouped_light","id":"office-group","owner":{"rid":"office","rtype":"room"},"on":{"on":true}},
+          {"type":"grouped_light","id":"unused-group","owner":{"rid":"unused","rtype":"room"}},
+          {"type":"scene","id":"a","id_v1":"/scenes/old-a","metadata":{"name":"Fireplace"},"group":{"rid":"office","rtype":"room"}},
+          {"type":"scene","id":"b","metadata":{"name":"Fireplace"},"group":{"rid":"upstairs","rtype":"zone"}},
+          {"type":"scene","id":"c","metadata":{"name":"Fireplace"},"group":{"rid":"unused","rtype":"room"}}
+        ]}
+        """#.utf8)
+        let resources = (try? HueBridge.resources(from: fixture)) ?? []
+        let snapshot = HueSnapshot(resources: resources)
+        suite.expect(snapshot.switchableRooms.map(\.id) == ["office"],
+                     "Room Off only offers rooms that resolve to a switchable grouped light")
+        let available = Set(snapshot.timedScenes.map(\.id))
+        suite.expect(available == ["a", "b"] && snapshot.fireplace(preferred: nil) == nil,
+                     "a Fireplace timer requires a v1 room or zone and an unambiguous scene")
+        let target = snapshot.fireplace(preferred: "/scenes/old-a")
+        suite.expect(target?.id == "a" && target.flatMap(snapshot.offTimerGroup(for:)) == "/groups/4"
+                     && snapshot.fireplace(preferred: "b").flatMap(snapshot.offTimerGroup(for:)) == "/groups/7",
+                     "both migrated and explicit scene selections resolve the scene's own timer group")
+        let single = HueSnapshot(resources: resources.filter { $0.id != "b" })
+        suite.expect(single.fireplace(preferred: nil)?.id == "a" && single.fireplace(preferred: "removed") == nil,
+                     "an unconfigured step uses the unique default and a stale selection never targets a different room")
     }
 
     private static func hue(_ suite: TestSuite) {
