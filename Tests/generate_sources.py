@@ -911,11 +911,14 @@ def main():
     write("RecorderRemoval.swift", "import Foundation\n"
           + "extension RecorderRemovalTests {\nfinal class Editor: Fixture {\n"
           + "".join(declaration(recorder_editor, prefix)
-                    for prefix in ["    func requestClose()", "    func windowShouldClose("])
+                    for prefix in ["    func requestClose()", "    func windowShouldClose(", "    func windowDidEndSheet("])
           + "}\n}\n")
     write("CommandBarTermination.swift", "import AppKit\nimport Foundation\n"
           + "extension CommandBarTerminationContract {\nfinal class Host: Fixture {\n"
-          + declaration("Sources/Bento/App/AppDelegate.swift", "    func applicationShouldTerminate(")
+          + "".join(declaration("Sources/Bento/App/AppDelegate.swift", prefix)
+                    .replace("private func", "func", 1).replace("timeInterval: 15", "timeInterval: deadline")
+                    for prefix in ["    private func startTerminationSteps(", "    private func finishTerminationStep(",
+                                   "    private func endTerminationSteps(", "    func applicationShouldTerminate("])
           + "}\n}\n")
     ports = "Sources/Bento/Services/PortManager/PortManagerService.swift"
     write("PortManagerRefresh.swift", "import Darwin\nimport Foundation\n"
@@ -2546,7 +2549,8 @@ def main():
           + """extension ScreenshotDiscardStorageTests.ScreenshotLastCaptureStore {
     static func pauseWrites() { writeQueue.suspend() }
     static func resumeWrites() { writeQueue.resume(); writeQueue.sync {} }
-    static func forgetMemory() { latestID = nil }
+    static func forgetMemory() { pendingID = nil }
+    static var savedID: UUID? { fileURL.flatMap { storedID(at: $0) } }
 }
 """)
     write("ScreenshotAutoShelf.swift", "import Foundation\n"

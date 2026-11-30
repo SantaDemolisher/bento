@@ -223,6 +223,35 @@ enum ScreenshotDiscardStorageTests {
         ScreenshotLastCaptureStore.clear(matching: newer)
         suite.expect(!manager.fileExists(atPath: latestURL.path),
                      "after a restart, the matching history ID clears the latest PNG")
+
+        // An older screenshot is on disk while a newer one is still being saved.
+        func saveOlderThenHoldNewer() {
+            ScreenshotLastCaptureStore.save(capture, id: first)
+            ScreenshotLastCaptureStore.pauseWrites()
+            ScreenshotLastCaptureStore.resumeWrites()
+            ScreenshotLastCaptureStore.pauseWrites()
+            ScreenshotLastCaptureStore.save(capture, id: newer)
+        }
+        saveOlderThenHoldNewer()
+        ScreenshotLastCaptureStore.clear(matching: newer)
+        ScreenshotLastCaptureStore.resumeWrites()
+        suite.expect(manager.fileExists(atPath: latestURL.path) && ScreenshotLastCaptureStore.savedID == first,
+                     "discarding a screenshot that's still being saved keeps the older one's copy")
+
+        saveOlderThenHoldNewer()
+        ScreenshotLastCaptureStore.clear(matching: first)
+        suite.expect(!manager.fileExists(atPath: latestURL.path) && ScreenshotLastCaptureStore.load() != nil,
+                     "discarding the older screenshot removes its copy and keeps the newer one")
+        ScreenshotLastCaptureStore.resumeWrites()
+        suite.expect(ScreenshotLastCaptureStore.savedID == newer, "the newer screenshot is still saved")
+
+        for order in [[first, newer], [newer, first]] {
+            saveOlderThenHoldNewer()
+            order.forEach { ScreenshotLastCaptureStore.clear(matching: $0) }
+            ScreenshotLastCaptureStore.resumeWrites()
+            suite.expect(!manager.fileExists(atPath: latestURL.path) && ScreenshotLastCaptureStore.load() == nil,
+                         "discarding both screenshots, in either order, leaves no copy behind")
+        }
     }
 
     private static func testHistoryRemoval(_ suite: TestSuite, root: URL, first: UUID, newer: UUID) {

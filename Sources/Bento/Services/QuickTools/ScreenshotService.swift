@@ -970,7 +970,8 @@ enum ScreenshotLastCaptureStore {
         label: "com.sachinmitra.bento.latest-screenshot",
         qos: .utility)
     private static let stateLock = NSLock()
-    private static var latestID: UUID?
+    /// The capture still being written. The file can belong to an older one.
+    private static var pendingID: UUID?
     private static var pendingCapture: ScreenshotSelectionController.Capture?
 
     private static var fileURL: URL? {
@@ -986,7 +987,7 @@ enum ScreenshotLastCaptureStore {
     static func save(_ capture: ScreenshotSelectionController.Capture, id: UUID) {
         guard let fileURL else { return }
         stateLock.lock()
-        latestID = id
+        pendingID = id
         pendingCapture = capture
         stateLock.unlock()
 
@@ -995,7 +996,8 @@ enum ScreenshotLastCaptureStore {
                                                   description: id.uuidString)
             stateLock.lock()
             defer { stateLock.unlock() }
-            guard latestID == id else { return }
+            guard pendingID == id else { return }
+            pendingID = nil
             pendingCapture = nil
             do {
                 guard let data else { throw CocoaError(.fileWriteUnknown) }
@@ -1030,10 +1032,11 @@ enum ScreenshotLastCaptureStore {
     static func clear(matching id: UUID? = nil) {
         stateLock.lock()
         defer { stateLock.unlock() }
-        guard let fileURL else { return }
-        if let id, id != (latestID ?? storedID(at: fileURL)) { return }
-        latestID = nil
-        pendingCapture = nil
+        if id == nil || id == pendingID {
+            pendingID = nil
+            pendingCapture = nil
+        }
+        guard let fileURL, id == nil || id == storedID(at: fileURL) else { return }
         try? FileManager.default.removeItem(at: fileURL)
     }
 

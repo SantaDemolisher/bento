@@ -338,44 +338,76 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         UserDefaults.standard.removeObject(forKey: DefaultsKey.startupDidNotFinish)
     }
 
-    private var homeTerminationPending = false
+    private enum TerminationStep { case home, recorder }
+    /// What still has to finish before Bento quits. A quit that has started
+    /// always ends, when this is empty or at the deadline.
+    private var terminationSteps: Set<TerminationStep> = []
+    private var terminationStepsEnded = false
+    private var owesTerminationReply = false
+    private var terminationDeadline: Timer?
 
-    private func deferTerminationForHome(_ sender: NSApplication) -> Bool {
-        MainActor.assumeIsolated {
-            if homeTerminationPending { return true }
-            guard let home = HomeRoutineService.existing, home.needsTerminationWork else { return false }
-            homeTerminationPending = true
-            if AppFeature.autoClicker.isAvailable { AutoClickerService.shared.stop() }
-            // Keep the normal run loop alive while the routine unwinds.
-            Task { @MainActor in
-                await home.shutDown()
-                self.homeTerminationPending = false
-                if !self.recorderTerminationPending { sender.terminate(nil) }
-            }
-            return true
-        }
+    /// Logging out, restarting and shutting down ask with a quit event.
+    private var isAnsweringQuitEvent: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return event?.eventClass == AEEventClass(kCoreEventClass) && event?.eventID == AEEventID(kAEQuitApplication)
     }
 
-    private var recorderTerminationPending = false
-
-    private func deferTerminationForRecorder(_ sender: NSApplication) -> Bool {
-        if recorderTerminationPending { return true }
-        // Like Home, cancel this request while work continues on the normal
-        // run loop. The retry goes through the remaining termination checks.
-        guard let recorder = ScreenRecorderService.existing else { return false }
-        recorderTerminationPending = recorder.finishForTermination { [weak self] in
-            guard let self else { return }
-            self.recorderTerminationPending = false
-            if !self.homeTerminationPending { sender.terminate(nil) }
+    private func startTerminationSteps(_ sender: NSApplication) {
+        guard !terminationStepsEnded, terminationSteps.isEmpty else { return }
+        ScreenRecorderService.isQuitting = true
+        MainActor.assumeIsolated {
+            guard let home = HomeRoutineService.existing, home.needsTerminationWork else { return }
+            terminationSteps.insert(.home)
+            if AppFeature.autoClicker.isAvailable { AutoClickerService.shared.stop() }
+            Task { @MainActor in
+                await home.shutDown()
+                self.finishTerminationStep(.home, sender)
+            }
         }
-        return recorderTerminationPending
+        if ScreenRecorderService.existing?.finishForTermination(after: { [weak self] in
+            self?.finishTerminationStep(.recorder, sender)
+        }) == true {
+            terminationSteps.insert(.recorder)
+        }
+        guard !terminationSteps.isEmpty else { return }
+        // A run loop timer, because the main queue can be blocked while
+        // AppKit waits for a reply.
+        let deadline = Timer(timeInterval: 15, repeats: false) { [weak self] _ in
+            self?.endTerminationSteps(sender)
+        }
+        RunLoop.main.add(deadline, forMode: .common)
+        RunLoop.main.add(deadline, forMode: .modalPanel)
+        terminationDeadline = deadline
+    }
+
+    private func finishTerminationStep(_ step: TerminationStep, _ sender: NSApplication) {
+        guard terminationSteps.remove(step) != nil, terminationSteps.isEmpty else { return }
+        endTerminationSteps(sender)
+    }
+
+    private func endTerminationSteps(_ sender: NSApplication) {
+        guard !terminationStepsEnded else { return }
+        terminationStepsEnded = true
+        terminationSteps.removeAll()
+        terminationDeadline?.invalidate()
+        terminationDeadline = nil
+        guard owesTerminationReply else { sender.terminate(nil); return }
+        owesTerminationReply = false
+        CommandBarService.shared.restoreBorrowedInputSource()
+        sender.reply(toApplicationShouldTerminate: true)
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if inputSourceRestorationPending { return .terminateLater }
-        let waitingForHome = deferTerminationForHome(sender)
-        if deferTerminationForRecorder(sender) { return .terminateCancel }
-        if waitingForHome { return .terminateCancel }
+        startTerminationSteps(sender)
+        if !terminationSteps.isEmpty {
+            // Canceling a quit event would stop a logout, restart or shutdown,
+            // so macOS waits for a reply. Bento's own quits, such as the
+            // updater's, can come from the main queue. Waiting there would
+            // block the work itself, so they cancel and ask again when done.
+            if isAnsweringQuitEvent { owesTerminationReply = true }
+            return owesTerminationReply ? .terminateLater : .terminateCancel
+        }
         guard CommandBarService.shared.hasBorrowedInputSource else { return .terminateNow }
         inputSourceRestorationPending = true
         // Terminate-later runs a modal loop, which may be nested inside a

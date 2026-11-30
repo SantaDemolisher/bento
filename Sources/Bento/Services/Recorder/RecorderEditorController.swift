@@ -1443,9 +1443,26 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
         window?.close()
     }
 
+    /// Closing was asked for while a sheet was open.
+    private var closesAfterSheet = false
+    private var isConfirmingDiscard = false
+
     func requestClose() {
-        guard let window, windowShouldClose(window) else { return }
+        guard let window else { return }
+        if window.attachedSheet != nil {
+            // The discard question's answer already decides this.
+            closesAfterSheet = !isConfirmingDiscard
+            return
+        }
+        guard windowShouldClose(window) else { return }
         window.close()
+    }
+
+    func windowDidEndSheet(_ notification: Notification) {
+        guard closesAfterSheet else { return }
+        closesAfterSheet = false
+        // The sheet's own answer, such as starting a save, comes first.
+        DispatchQueue.main.async { [weak self] in self?.requestClose() }
     }
 
     // MARK: - Actions
@@ -1669,7 +1686,9 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
         alert.alertStyle = .warning
         alert.addButton(withTitle: strings.discardButton)
         alert.addButton(withTitle: strings.cancelButton)
-        alert.beginSheetModal(for: window) { response in
+        isConfirmingDiscard = true
+        alert.beginSheetModal(for: window) { [weak self] response in
+            self?.isConfirmingDiscard = false
             guard response == .alertFirstButtonReturn else { return }
             confirmed()
         }

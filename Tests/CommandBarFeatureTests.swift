@@ -3346,6 +3346,8 @@ enum CommandBarTerminationContract {
         enum TerminateReply { case terminateNow, terminateLater, terminateCancel }
         var replies: [Bool] = []
         var sourceAtReply: [String] = []
+        var terminations = 0
+        func terminate(_ sender: Any?) { terminations += 1 }
         func reply(toApplicationShouldTerminate accepted: Bool) {
             sourceAtReply.append(CommandBarInputSourceContract.Sources.current)
             replies.append(accepted)
@@ -3358,11 +3360,117 @@ enum CommandBarTerminationContract {
         typealias NSApplication = Application
         typealias CommandBarService = Bar
         var inputSourceRestorationPending = false
-        var recorderIsPending = false
-        var homeIsPending = false
-        func deferTerminationForRecorder(_ sender: Application) -> Bool { recorderIsPending }
-        func deferTerminationForHome(_ sender: Application) -> Bool { homeIsPending }
+        typealias HomeRoutineService = Home
+        typealias ScreenRecorderService = Recorder
+        typealias AppFeature = Feature
+        typealias AutoClickerService = Clicker
+        enum TerminationStep { case home, recorder }
+        var terminationSteps: Set<TerminationStep> = []
+        var terminationStepsEnded = false
+        var owesTerminationReply = false
+        var terminationDeadline: Timer?
+        var isAnsweringQuitEvent = false
+        var deadline: TimeInterval = 60
     }
+    enum Feature { case autoClicker; var isAvailable: Bool { false } }
+    final class Clicker { static let shared = Clicker(); func stop() {} }
+    @MainActor final class Home {
+        static var existing: Home?
+        var needsTerminationWork = true
+        var shutDowns = 0
+        var finish: CheckedContinuation<Void, Never>?
+        func shutDown() async {
+            shutDowns += 1
+            await withCheckedContinuation { finish = $0 }
+            needsTerminationWork = false
+        }
+    }
+    final class Recorder {
+        static var existing: Recorder?
+        static var isQuitting = false
+        var finish: (() -> Void)?
+        var requests = 0
+        func finishForTermination(after completion: @escaping () -> Void) -> Bool {
+            requests += 1
+            finish = completion
+            return true
+        }
+    }
+
+    /// Home and the recorder finish before Bento quits, without stopping a
+    /// logout, restart or shutdown.
+    @MainActor private static func testWaiting(_ suite: TestSuite, _ reset: (Bool) -> (Host, Application)) {
+        func start(home: Bool = true, recorder: Bool = true) -> (Host, Application) {
+            Home.existing = home ? Home() : nil
+            Recorder.existing = recorder ? Recorder() : nil
+            Recorder.isQuitting = false
+            return reset(true)
+        }
+        func settle(_ mode: RunLoop.Mode = .default, until done: () -> Bool = { false }) {
+            let limit = Date().addingTimeInterval(0.3)
+            while !done(), Date() < limit { _ = RunLoop.main.run(mode: mode, before: Date().addingTimeInterval(0.005)) }
+        }
+        defer { Home.existing = nil; Recorder.existing = nil; Recorder.isQuitting = false }
+
+        let (own, ownApp) = start()
+        suite.expect(own.applicationShouldTerminate(ownApp) == .terminateCancel && Recorder.isQuitting,
+                     "Bento's own quit cancels, so the main queue can finish the work, and no recording can start")
+        settle { Home.existing?.finish != nil }
+        suite.expect(own.applicationShouldTerminate(ownApp) == .terminateCancel
+                     && Recorder.existing?.requests == 1 && Home.existing?.shutDowns == 1,
+                     "asking again doesn't start the work twice")
+        Recorder.existing?.finish?()
+        suite.expect(ownApp.terminations == 0, "a saved recording still waits for Home")
+        Home.existing?.finish?.resume()
+        settle { ownApp.terminations > 0 }
+        suite.expect(ownApp.terminations == 1 && ownApp.replies.isEmpty && own.terminationDeadline == nil,
+                     "Bento asks to quit again once, when both are done")
+        suite.expect(own.applicationShouldTerminate(ownApp) == .terminateLater && Recorder.existing?.requests == 1,
+                     "that quit goes on to restore the input source")
+
+        let (event, eventApp) = start()
+        event.isAnsweringQuitEvent = true
+        suite.expect(event.applicationShouldTerminate(eventApp) == .terminateLater,
+                     "a logout, restart or shutdown waits for a reply instead of being canceled")
+        event.isAnsweringQuitEvent = false
+        suite.expect(event.applicationShouldTerminate(eventApp) == .terminateLater,
+                     "another quit can't cancel the logout, restart or shutdown")
+        // Only a real NSApplication runs the main queue in the modal mode.
+        settle { Home.existing?.finish != nil }
+        Home.existing?.finish?.resume()
+        settle { event.terminationSteps == [.recorder] }
+        suite.expect(event.terminationSteps == [.recorder] && eventApp.replies.isEmpty,
+                     "the reply waits for the recording")
+        Recorder.existing?.finish?()
+        suite.expect(eventApp.replies == [true] && eventApp.sourceAtReply == ["original"] && eventApp.terminations == 0,
+                     "macOS gets one yes, after the input source is restored")
+
+        let (mixed, mixedApp) = start(home: false)
+        suite.expect(mixed.applicationShouldTerminate(mixedApp) == .terminateCancel, "Bento's own quit is waiting")
+        mixed.isAnsweringQuitEvent = true
+        suite.expect(mixed.applicationShouldTerminate(mixedApp) == .terminateLater, "a shutdown then joins that wait")
+        Recorder.existing?.finish?()
+        suite.expect(mixedApp.replies == [true] && mixedApp.terminations == 0, "the shutdown gets the reply")
+
+        let (slow, slowApp) = start(home: false)
+        slow.isAnsweringQuitEvent = true
+        slow.deadline = 0.02
+        suite.expect(slow.applicationShouldTerminate(slowApp) == .terminateLater, "a stalled save is given time")
+        settle(.modalPanel) { !slowApp.replies.isEmpty }
+        suite.expect(slowApp.replies == [true], "the time limit works while AppKit waits for the reply")
+        Recorder.existing?.finish?()
+        suite.expect(slowApp.replies == [true] && slowApp.terminations == 0,
+                     "a save that finishes after the time limit doesn't reply again")
+
+        let (slowOwn, slowOwnApp) = start(home: false)
+        slowOwn.deadline = 0.02
+        _ = slowOwn.applicationShouldTerminate(slowOwnApp)
+        settle { slowOwnApp.terminations > 0 }
+        suite.expect(slowOwnApp.terminations == 1 && slowOwn.applicationShouldTerminate(slowOwnApp) == .terminateLater
+                     && Recorder.existing?.requests == 1,
+                     "after the deadline, Bento quits without starting the work again")
+    }
+
     static func run(_ suite: TestSuite) {
         func reset(borrowed: Bool) -> (Host, Application) {
             Bar.shared = CommandBarInputSourceContract.Service()
@@ -3388,21 +3496,7 @@ enum CommandBarTerminationContract {
         suite.expect(idle.applicationShouldTerminate(idleApp) == .terminateNow
                      && idleApp.replies.isEmpty,
                      "termination without a borrowed layout does not create an asynchronous reply")
-        let (waitingHost, waitingApp) = reset(borrowed: true)
-        waitingHost.recorderIsPending = true
-        waitingHost.homeIsPending = true
-        suite.expect(waitingHost.applicationShouldTerminate(waitingApp) == .terminateCancel
-                     && waitingApp.replies.isEmpty,
-                     "recorder and Home work defer quit before the input source restoration schedules a reply")
-        waitingHost.recorderIsPending = false
-        suite.expect(waitingHost.applicationShouldTerminate(waitingApp) == .terminateCancel
-                     && waitingApp.replies.isEmpty,
-                     "recording completion leaves the pending Home work in charge of the quit retry")
-        waitingHost.homeIsPending = false
-        suite.expect(waitingHost.applicationShouldTerminate(waitingApp) == .terminateLater,
-                     "once both are ready, quit proceeds to input source restoration")
-        awaitReply(waitingApp)
-        suite.expect(waitingApp.replies == [true], "quit replies once after recorder, Home and input source work")
+        MainActor.assumeIsolated { testWaiting(suite) { reset(borrowed: $0) } }
         let (host, app) = reset(borrowed: true)
         suite.expect(host.applicationShouldTerminate(app) == .terminateLater
                      && CommandBarInputSourceContract.Sources.selected.isEmpty && app.replies.isEmpty,

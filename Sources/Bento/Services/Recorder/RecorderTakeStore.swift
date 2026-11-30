@@ -166,18 +166,21 @@ final class RecorderTakeStore: @unchecked Sendable {
     }
 
     /// Publish only a complete copy and never replace another saved video.
-    /// On failure, the protected master itself is still playable.
-    func saveForTermination(_ take: Take, to destination: URL) -> URL {
+    /// On failure, the protected master itself is still playable. `remember`
+    /// saves where the video is, and only then is the master deleted, because
+    /// the deadline can end the app between any two steps.
+    func saveForTermination(_ take: Take, to destination: URL, remember: (URL) -> Void) {
         let staged = RecorderSupport.stagingURL(for: destination)
         defer { try? manager.removeItem(at: staged) }
         do {
             try manager.copyItem(at: take.videoURL, to: staged)
             try manager.moveItem(at: staged, to: destination)
-            delete(take)
-            return destination
         } catch {
-            return take.videoURL
+            remember(take.videoURL)
+            return
         }
+        remember(destination)
+        delete(take)
     }
 
     func takes() -> [Take] {
