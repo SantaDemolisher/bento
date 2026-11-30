@@ -313,7 +313,12 @@ final class TextSnippetService {
         switch keyCode {
         case kVK_Delete:
             inputLock.withLock {
-                if !buffer.isEmpty { buffer.removeLast() }
+                if event.flags.contains(.maskAlternate) {
+                    // The target may have erased a word rather than a glyph.
+                    buffer = ""
+                } else if !buffer.isEmpty {
+                    buffer.removeLast()
+                }
             }
             return Unmanaged.passUnretained(event)
         case kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow, kVK_Escape,
@@ -349,7 +354,8 @@ final class TextSnippetService {
                               trailingKeyCode: CGKeyCode(keyCode),
                               trailingFlags: event.flags,
                               trailingText: typed,
-                              failureKeyCode: CGKeyCode(keyCode))
+                              failureKeyCode: CGKeyCode(keyCode),
+                              failureFlags: event.flags)
                     ? nil
                     : Unmanaged.passUnretained(event)
             }
@@ -395,6 +401,13 @@ final class TextSnippetService {
                         failureFlags: CGEventFlags = []) -> Bool {
         let didExpand = expansionSoundCue()
         let post = { () -> Bool in
+            let targetPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            let targetWindow = MainActor.assumeIsolated { NSApp.keyWindow }
+            let canPost = {
+                !IsSecureEventInputEnabled()
+                    && NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID
+                    && MainActor.assumeIsolated { NSApp.keyWindow === targetWindow }
+            }
             // Variable expansion is decided while the triggering event still
             // belongs to this callback. Only an explicit clipboard variable
             // pays for a synchronous read; the multiline write itself runs on
@@ -415,6 +428,7 @@ final class TextSnippetService {
                                       trailingText: trailingText,
                                       failureKeyCode: failureKeyCode,
                                       failureFlags: failureFlags,
+                                      canPost: canPost,
                                       didExpand: didExpand)
         }
         return Thread.isMainThread ? post() : DispatchQueue.main.sync(execute: post)
@@ -462,7 +476,10 @@ final class TextSnippetService {
                               trailingText: String = "",
                               failureKeyCode: CGKeyCode? = nil,
                               failureFlags: CGEventFlags = [],
+                              canPost: (() -> Bool)? = nil,
+                              didFail: (() -> Void)? = nil,
                               didExpand: (() -> Void)? = nil) -> Bool {
+        guard canPost?() != false else { return false }
         let source = CGEventSource(stateID: .hidSystemState)
         source?.userData = syntheticMarker
 
@@ -498,10 +515,14 @@ final class TextSnippetService {
             let payload = TextSnippetSupport.pastePayload(text: text, trailingText: trailingText)
             return TransientPaste.shared.paste(
                 payload,
+                canPostShortcut: canPost,
                 willPostShortcut: { postDeletes() },
                 didPostShortcut: { didExpand?() },
                 didFail: {
-                    if let failureKeyCode { postKey(failureKeyCode, flags: failureFlags) }
+                    if canPost?() != false, let failureKeyCode {
+                        postKey(failureKeyCode, flags: failureFlags)
+                    }
+                    didFail?()
                 }
             )
         }

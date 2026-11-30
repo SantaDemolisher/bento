@@ -28,6 +28,7 @@ final class SnippetLibraryService: ObservableObject {
     private var localClickMonitor: Any?
     private var outsideClickMonitor: Any?
     private var activationObserver: NSObjectProtocol?
+    private var insertionID = UUID()
     /// The permission prompt fires at most once per launch; later attempts
     /// without Accessibility beep instead of nagging (PastePlain's pattern).
     private var promptedForAccessibility = false
@@ -56,6 +57,7 @@ final class SnippetLibraryService: ObservableObject {
     }
 
     func suspend() {
+        insertionID = UUID()
         hotkey.unregister()
         hide()
     }
@@ -83,6 +85,8 @@ final class SnippetLibraryService: ObservableObject {
     private func reloadSnippets() {
         snippets = TextSnippetSupport.decode(
             UserDefaults.standard.data(forKey: DefaultsKey.textSnippets))
+        let matches = rows
+        if !matches.contains(where: { $0.id == selectedID }) { selectedID = matches.first?.id }
     }
 
     // MARK: - Presentation
@@ -96,6 +100,7 @@ final class SnippetLibraryService: ObservableObject {
     }
 
     func show() {
+        insertionID = UUID()
         reloadSnippets()
         let panel = ensurePanel()
         TextSnippetService.shared.setLibraryVisible(true)
@@ -155,8 +160,12 @@ final class SnippetLibraryService: ObservableObject {
         // The panel never activates, so focus normally sits in the target
         // app. When Bento itself is frontmost (its Settings window, for
         // example), the synthetic typing would land in our own fields.
-        if NSWorkspace.shared.frontmostApplication?.processIdentifier
-            == ProcessInfo.processInfo.processIdentifier {
+        guard AppFeature.textSnippets.isAvailable,
+              let targetPID = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              targetPID != ProcessInfo.processInfo.processIdentifier,
+              let current = TextSnippetSupport.decode(
+                UserDefaults.standard.data(forKey: DefaultsKey.textSnippets)
+              ).first(where: { $0.id == snippet.id && $0.enabled }) else {
             NSSound.beep()
             return
         }
@@ -169,17 +178,40 @@ final class SnippetLibraryService: ObservableObject {
             }
             return
         }
-        let clipboard = TextSnippetSupport.needsClipboard(snippet.replacement)
-            ? NSPasteboard.general.string(forType: .string)
-            : nil
-        let text = TextSnippetSupport.expand(snippet.replacement,
-                                             date: Date(),
-                                             clipboard: clipboard)
+        let id = UUID()
+        insertionID = id
+        let canPost = { [weak self] in
+            self?.insertionID == id && AppFeature.textSnippets.isAvailable
+                && !IsSecureEventInputEnabled()
+                && NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID
+                && MainActor.assumeIsolated { NSApp.keyWindow == nil }
+        }
+        let date = Date()
         // A beat for the panel to leave the screen; the target app kept focus
         // (the panel never activates), so the caret is exactly where the user
         // left it.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            self?.postWhenModifiersReleased(text: text, attempt: 0)
+        func enqueue(clipboard: String?) {
+            let text = TextSnippetSupport.expand(current.replacement, date: date, clipboard: clipboard)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                self?.postWhenModifiersReleased(text: text, attempt: 0, canPost: canPost)
+            }
+        }
+        if TextSnippetSupport.needsClipboard(current.replacement) {
+            GeneralPasteboardAccess.shared.async(timeout: 5, { _ -> String? in
+                let pasteboard = NSPasteboard.general
+                let count = pasteboard.changeCount
+                let text = pasteboard.string(forType: .string) ?? ""
+                return pasteboard.changeCount == count ? text : nil
+            }, then: { clipboard in
+                guard canPost() else { return }
+                guard let clipboard else {
+                    NSSound.beep()
+                    return
+                }
+                enqueue(clipboard: clipboard)
+            })
+        } else {
+            enqueue(clipboard: nil)
         }
     }
 
@@ -188,7 +220,8 @@ final class SnippetLibraryService: ObservableObject {
     /// clean keyboard first: every 15 ms for up to ~1.5 s, plus a settle beat
     /// (PastePlain's proven dance). Secure input means a password field:
     /// nothing may be typed there.
-    private func postWhenModifiersReleased(text: String, attempt: Int) {
+    private func postWhenModifiersReleased(text: String, attempt: Int, canPost: @escaping () -> Bool) {
+        guard canPost() else { return }
         let held = CGEventSource.flagsState(.combinedSessionState)
             .intersection([.maskCommand, .maskAlternate, .maskShift, .maskControl])
         // A modifier still pinned after ~1.5 s means the keyboard never came
@@ -200,20 +233,21 @@ final class SnippetLibraryService: ObservableObject {
         }
         guard held.isEmpty else {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) { [weak self] in
-                self?.postWhenModifiersReleased(text: text, attempt: attempt + 1)
+                self?.postWhenModifiersReleased(text: text, attempt: attempt + 1, canPost: canPost)
             }
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-            guard !IsSecureEventInputEnabled() else {
+            guard canPost() else { return }
+            if !TextSnippetService.postExpansion(deleteCount: 0,
+                                                 typedTrigger: "",
+                                                 text: text,
+                                                 trailingKeyCode: nil,
+                                                 trailingFlags: [],
+                                                 canPost: canPost,
+                                                 didFail: { NSSound.beep() }) {
                 NSSound.beep()
-                return
             }
-            TextSnippetService.postExpansion(deleteCount: 0,
-                                             typedTrigger: "",
-                                             text: text,
-                                             trailingKeyCode: nil,
-                                             trailingFlags: [])
         }
     }
 

@@ -18,6 +18,7 @@ enum TextSnippetExpansionTests {
     static var focusedSelection: (range: NSRange, textLength: Int)?
     static var textBefore: String?
     static var ownWindowIsKey = false
+    static var onModifiersReleased: (() -> Void)?
 
     final class CGEventSource {
         var userData: Int64 = 0
@@ -71,10 +72,13 @@ enum TextSnippetExpansionTests {
     final class TransientPaste {
         static let shared = TransientPaste()
         func paste(_ text: String,
+                   canPostShortcut: (() -> Bool)? = nil,
                    willPostShortcut: (() -> Void)? = nil,
                    didPostShortcut: (() -> Void)? = nil,
                    didFail: (() -> Void)? = nil) -> Bool {
             log.append("modifiers up")
+            onModifiersReleased?()
+            guard canPostShortcut?() != false else { didFail?(); return true }
             willPostShortcut?()
             log.append("paste \(text)")
             didPostShortcut?()
@@ -88,6 +92,7 @@ enum TextSnippetExpansionTests {
             focusedSelection = nil
             textBefore = nil
             ownWindowIsKey = false
+            onModifiersReleased = nil
         }
         defer { reset() }
         let completion = (range: NSRange(location: 6, length: 2), textLength: 8)
@@ -154,6 +159,15 @@ enum TextSnippetExpansionTests {
                           trailingKeyCode: CGKeyCode(kVK_Space), trailingFlags: [], trailingText: " ")
         suite.expect(log == ["modifiers up", "ask", "ask text 1..<6"] + deletes(6) + ["paste first\nsecond "],
                      "a multi-line snippet asks the field only when its backspaces go out with the paste")
+
+        reset()
+        var sameTarget = true
+        onModifiersReleased = { sameTarget = false }
+        _ = postExpansion(deleteCount: 5, typedTrigger: ";test", text: "first\nsecond",
+                          trailingKeyCode: nil, trailingFlags: [], failureKeyCode: CGKeyCode(kVK_ANSI_T),
+                          canPost: { sameTarget })
+        suite.expect(log == ["modifiers up"],
+                     "after a target change an asynchronous snippet never deletes or replays a key into the new app")
 
         reset()
         focusedSelection = completion
