@@ -381,6 +381,19 @@ enum PreferencesFeatureTests {
         suite.expect(cal.component(.hour, from: resolved2) == 7
                 && cal.component(.day, from: resolved2) == 16,
                "resolvedUntilDate rolls a time already past today to tomorrow")
+        var newYork = Calendar(identifier: .gregorian)
+        newYork.timeZone = TimeZone(identifier: "America/New_York")!
+        let iso = ISO8601DateFormatter()
+        let repeated = iso.date(from: "2026-11-01T05:30:00Z")!
+        let betweenRepeats = repeated.addingTimeInterval(30)
+        suite.expect(KeepAwakeAutomationSupport.resolvedUntilDate(
+            picked: repeated, now: betweenRepeats, calendar: newYork) == iso.date(from: "2026-11-01T06:30:00Z"),
+            "choosing a time just past its first occurrence uses the second occurrence after fall back")
+        let skipped = iso.date(from: "2026-03-07T07:30:00Z")!
+        let justAfterGap = iso.date(from: "2026-03-08T07:00:30Z")!
+        suite.expect(KeepAwakeAutomationSupport.resolvedUntilDate(
+            picked: skipped, now: justAfterGap, calendar: newYork) == iso.date(from: "2026-03-09T06:30:00Z"),
+            "after the spring gap, tomorrow keeps the selected hour and minute")
         let sleepDisabledReport = """
         System-wide power settings:
          SleepDisabled\t\t1

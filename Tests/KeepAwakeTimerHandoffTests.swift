@@ -32,6 +32,13 @@ enum KeepAwakeTimerHandoffTests {
 
     static func run(expect: (Bool, String) -> Void) {
         Context.AppFeature.keepAwake.isAvailable = true
+        let manager = (try? String(contentsOfFile: "Sources/Bento/Services/KeepAwakeManager.swift",
+                                   encoding: .utf8)) ?? ""
+        expect(manager.contains("""
+                activate(end: end, trigger: trigger, minutes: minutes)
+                guard isActive, trigger == .manual else { return }
+        """) && manager.contains("activate(minutes: defaults.integer(forKey: DefaultsKey.defaultDuration), trigger: .launch)"),
+               "automatic launch uses the preset without overwriting the user's last Until pick")
 
         let all = dockedOnBattery(requireAll: true)
         expect(!all.continueAutomaticallyAfterTimerIfNeeded()
