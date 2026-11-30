@@ -10,12 +10,60 @@ enum MenuBarWorkstreamTests {
     static func run(_ suite: TestSuite) {
         setupChecklist(suite)
         layout(suite)
+        accessibilityMatching(suite)
         reveal(suite)
         revealTimers(suite)
         clock(suite)
         quickEvents(suite)
         weather(suite)
         MenuBarWeatherRequestTests.run(suite)
+    }
+
+    private static func accessibilityMatching(_ suite: TestSuite) {
+        let owner = "com.example.app"
+        let primary = (identifier: owner + ".primary", title: "Example")
+        let secondary = (identifier: owner + ".secondary", title: "Example")
+        let anonymous = (identifier: "", title: "")
+        let generic = (identifier: owner, title: "Example")
+        func match(_ itemName: String, _ children: [(identifier: String, title: String)],
+                   measuredIdentifier: String? = nil, measuredTitle: String = "", measuredIndex: Int? = nil) -> Int? {
+            MenuBarLayoutSupport.accessibilityIndex(
+                itemName: itemName, owner: owner, name: "Example", isSystemModule: false,
+                measured: measuredIdentifier.map { .init(identifier: $0, title: measuredTitle) },
+                measuredIndex: measuredIndex, children: children.map { .init(identifier: $0.identifier, title: $0.title) }
+            )
+        }
+        suite.expect(match(secondary.identifier, [primary, secondary]) == 1
+                     && match(secondary.identifier, [secondary, primary]) == 0,
+                     "a shared bundle ID cannot beat the exact identifier in either order")
+        suite.expect(match(secondary.identifier, [secondary, secondary]) == nil,
+                     "a duplicate identifier is ambiguous")
+        suite.expect(match("Missing-1", [primary, secondary]) == nil,
+                     "a missing named icon cannot resolve by an arbitrary numeric suffix or owner")
+        suite.expect(match("Item-0", [anonymous]) == 0 && match("Item-0", [generic]) == 0,
+                     "one anonymous or generic icon remains actionable")
+        suite.expect(match("Network", [generic, (owner, "Network")]) == 1,
+                     "a unique exact title identifies an icon with a generic identifier")
+        suite.expect(match("Item-1", [generic, anonymous], measuredIdentifier: "", measuredIndex: 1) == 1
+                     && match("Item-0", [anonymous, generic], measuredIdentifier: "", measuredIndex: 0) == 0,
+                     "an anonymous measured icon can be identified by its captured index")
+        suite.expect(match("Item-1", [anonymous, anonymous], measuredIdentifier: "", measuredIndex: 1) == nil,
+                     "indistinguishable anonymous icons are ambiguous")
+        suite.expect(match(owner, [generic, primary], measuredIdentifier: owner, measuredIndex: 0) == 0
+                     && match(owner, [primary, generic], measuredIdentifier: owner, measuredIndex: 0) == nil,
+                     "a measured generic identifier must still agree with the captured index")
+        suite.expect(match("Item-1", [("Item-1", ""), anonymous], measuredIdentifier: "", measuredIndex: 1) == 1
+                     && match(secondary.identifier, [primary], measuredIdentifier: secondary.identifier) == nil,
+                     "synthetic names and vanished measured icons cannot target another identifier")
+        suite.expect(match(owner, [generic, (owner, "Network")], measuredIdentifier: owner,
+                           measuredTitle: "Network", measuredIndex: 0) == 1,
+                     "a captured exact title distinguishes icons sharing a generic identifier")
+        suite.expect(MenuBarLayoutSupport.accessibilityIndex(
+            itemName: "WiFi", owner: "WiFi", name: "Wi-Fi", isSystemModule: true,
+            measured: nil, measuredIndex: nil,
+            children: [.init(identifier: "com.apple.menuextra.sound", title: "Sound"),
+                       .init(identifier: "com.apple.menuextra.wifi", title: "Wi-Fi")]
+        ) == 1, "Control Center modules can use their exact prefixed identifier")
     }
 
     // MARK: Layout

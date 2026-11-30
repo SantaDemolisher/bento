@@ -19,6 +19,46 @@ import Foundation
 ///   per-app on/off switch, stored by Control Center in its (TCC-protected)
 ///   group container; see `MenuBarAllowanceSupport`.
 enum MenuBarLayoutSupport {
+    struct AccessibilityItem: Equatable {
+        let identifier: String
+        let title: String
+    }
+
+    static func accessibilityIndex(itemName: String, owner: String, name: String, isSystemModule: Bool,
+                                   measured: AccessibilityItem?, measuredIndex: Int?,
+                                   children: [AccessibilityItem]) -> Int? {
+        let wanted = (measured?.identifier ?? itemName).lowercased()
+        let appNames = [owner.lowercased(), name.lowercased()]
+        let identifiers = children.map { $0.identifier.lowercased() }
+        let exact = identifiers.indices.filter {
+            identifiers[$0] == wanted || (isSystemModule && identifiers[$0] == "com.apple.menuextra." + wanted)
+        }
+
+        if let measured {
+            if !wanted.isEmpty, !appNames.contains(wanted), exact.count == 1 { return exact.first }
+            if !measured.title.isEmpty, !appNames.contains(measured.title.lowercased()) {
+                let titleMatches = exact.filter {
+                    children[$0].title.caseInsensitiveCompare(measured.title) == .orderedSame
+                }
+                if titleMatches.count == 1 { return titleMatches.first }
+            }
+            // A measured item without a distinctive ID or title needs both
+            // its original child index and uniquely matching AX metadata.
+            guard exact.count == 1, exact.first == measuredIndex else { return nil }
+            return measuredIndex
+        }
+
+        if !wanted.isEmpty, isSystemModule || !appNames.contains(wanted) {
+            if !exact.isEmpty { return exact.count == 1 ? exact.first : nil }
+            let titles = children.indices.filter {
+                let title = children[$0].title.lowercased()
+                return title == wanted || (isSystemModule && title == name.lowercased())
+            }
+            if !titles.isEmpty { return titles.count == 1 ? titles.first : nil }
+        }
+        return !isSystemModule && children.count == 1 ? children.indices.first : nil
+    }
+
     static func bentoBarFrame(size: CGSize, visibleFrame: CGRect, anchor: CGRect?,
                               screen: CGRect, pointer: CGPoint) -> CGRect {
         let width = min(size.width, max(1, visibleFrame.width - 16))
