@@ -237,7 +237,6 @@ private struct BluetoothShortcutEditor: View {
                                    notCapturedAction: { errorText = l10n.s.shortcutNotCaptured },
                                    recordingChanged: { recording in
                                        if recording { errorText = nil }
-                                       shortcuts.setRecording(recording, for: device.id)
                                    },
                                    invalidAction: { errorText = l10n.s.shortcutInvalid },
                                    captureAction: save)
@@ -254,7 +253,6 @@ private struct BluetoothShortcutEditor: View {
         .padding(14)
         .frame(width: 230, alignment: .leading)
         .onAppear(perform: refreshLiveClash)
-        .onDisappear { shortcuts.setRecording(false, for: device.id) }
     }
 
     private func save(_ shortcut: GlobalShortcut) {

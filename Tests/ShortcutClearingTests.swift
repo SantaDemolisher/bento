@@ -50,6 +50,7 @@ enum ShortcutClearingTests {
         return noErr
     }
     static func GetEventKind(_ event: Int) -> UInt32 { UInt32(event) }
+    static func RemoveEventHandler(_ ref: EventHandlerRef) {}
 
     @discardableResult
     static func GetEventParameter(_ event: Int, _ name: EventParamName, _ type: EventParamType,
@@ -129,6 +130,47 @@ enum ShortcutClearingTests {
             handler?(code, modifiers, [])
         }
     }
+    enum RecordingTap {
+        enum SessionActivity {
+            static let shared = SessionActivityFixture()
+        }
+        struct SessionActivityFixture { let isActive = false }
+        final class SuperKeyService {
+            static let shared = SuperKeyService()
+            let keyboardTapForRecording: CFMachPort? = nil
+            let modifiers: GlobalShortcutModifiers = []
+        }
+        static var tap: CFMachPort?
+        static var handler: ((Int64, GlobalShortcutModifiers, CGEventFlags) -> Void)?
+        static var heldKeyCodes: Set<Int64> = []
+        static var superState = SuperKeySupport.State()
+        static var superKeyTap: CFMachPort?
+        static var didTearDown = false
+        static func AXIsProcessTrusted() -> Bool { false }
+        static func armDrainWatchdog() {}
+        static func tearDown() { didTearDown = true }
+
+        static func run(_ suite: TestSuite) {
+            var captured: [Int64] = []
+            handler = { key, _, _ in captured.append(key) }
+            didTearDown = false
+            func passes(_ type: CGEventType, key: Int, repeating: Bool = false) -> Bool {
+                let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key),
+                                    keyDown: type == .keyDown)!
+                event.setIntegerValueField(.keyboardEventAutorepeat, value: repeating ? 1 : 0)
+                return handle(type: type, event: event) != nil
+            }
+            suite.expect(passes(.keyUp, key: kVK_ANSI_Q), "recording passes the release of a key held before it began")
+            suite.expect(!passes(.keyDown, key: kVK_ANSI_A) && !passes(.keyDown, key: kVK_ANSI_S)
+                         && captured == [Int64(kVK_ANSI_A), Int64(kVK_ANSI_S)],
+                         "recording holds both downs when the user tries a second key without lifting the first")
+            handler = nil
+            suite.expect(!passes(.keyUp, key: kVK_ANSI_S) && !didTearDown
+                         && !passes(.keyDown, key: kVK_ANSI_A, repeating: true)
+                         && !passes(.keyUp, key: kVK_ANSI_A) && didTearDown,
+                         "both recorded keys' repeats and releases stay in the tap until the last release")
+        }
+    }
     final class AppSwitcher {
         static let shared = AppSwitcher()
         var capturing = false
@@ -143,6 +185,10 @@ enum ShortcutClearingTests {
     enum ClipboardHistoryService { static let shared = Suspension() }
     enum SoundOutputSwitcher { static let shared = Suspension() }
     enum WindowLayoutService { static let shared = Suspension() }
+    final class BluetoothPanelService {
+        static let shared = BluetoothPanelService()
+        func toggle(_ device: String) {}
+    }
     final class FeatureRuntime {
         static let shared = FeatureRuntime()
         var lastSynced: [AppFeature] = []
@@ -189,6 +235,7 @@ enum ShortcutClearingTests {
     }
 
     static func run(_ suite: TestSuite) {
+        RecordingTap.run(suite)
         let defaults = UserDefaults.standard
         defaults.removePersistentDomain(forName: UserDefaults.suiteName)
         let registration = defaults.volatileDomain(forName: Foundation.UserDefaults.registrationDomain)
@@ -235,6 +282,25 @@ enum ShortcutClearingTests {
             defaults.removePersistentDomain(forName: UserDefaults.suiteName)
             defaults.setVolatileDomain(registration, forName: Foundation.UserDefaults.registrationDomain)
         }
+
+        let devices = BluetoothDeviceShortcuts.shared
+        let headset = GlobalShortcut(keyCode: Int64(kVK_ANSI_U), modifiers: [.control, .shift, .command])
+        let speaker = GlobalShortcut(keyCode: Int64(kVK_ANSI_I), modifiers: [.control, .shift, .command])
+        devices.set(headset, for: "headset")
+        devices.set(speaker, for: "speaker")
+        devices.sync(enabled: true)
+        suite.expect(isRegistered(headset) && isRegistered(speaker), "both Bluetooth device shortcuts are registered")
+        let bluetoothCapture = RecorderButton()
+        bluetoothCapture.beginRecording()
+        suite.expect(!isRegistered(headset) && !isRegistered(speaker),
+                     "an ordinary shortcut field frees every Bluetooth combination for local recording")
+        devices.set(nil, for: "headset")
+        suite.expect(!isRegistered(speaker), "a device edit cannot bring its shortcut back during recording")
+        bluetoothCapture.stopRecording()
+        suite.expect(!isRegistered(headset) && isRegistered(speaker),
+                     "ending recording restores only the Bluetooth shortcuts still assigned")
+        devices.sync(enabled: false)
+        devices.set(nil, for: "speaker")
 
         for role in [GlobalShortcutRole.keepAwake, .snippetLibrary] {
             let other: GlobalShortcutRole = role == .keepAwake ? .snippetLibrary : .keepAwake

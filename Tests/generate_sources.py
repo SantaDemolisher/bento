@@ -83,6 +83,8 @@ def main():
           + "extension ShortcutClearingTests {\n"
           + shortcut_preferences(declaration("Sources/Bento/Services/HotkeyManager.swift",
                                               "final class HotkeyManager:"))
+          + declaration("Sources/Bento/Services/Bluetooth/BluetoothDeviceShortcuts.swift",
+                        "final class BluetoothDeviceShortcuts:")
           + declaration("Sources/Bento/Services/QuickTools/QuickToolHotkey.swift", "final class QuickToolHotkey {")
           + declaration("Sources/Bento/Services/SystemShortcutTakeover.swift", "enum SystemShortcutTakeover {")
           + declaration("Sources/Bento/Services/ShortcutCapture.swift", "enum ShortcutCapture {")
@@ -93,7 +95,10 @@ def main():
           + "}\nfinal class Row: RowState {\n" + row_actions
           + "}\nenum Backup {\n"
           + declaration("Sources/Bento/Services/SettingsBackup.swift", "    static func apply(settings:")
-          + "}\n}\n")
+          + "}\n}\nextension ShortcutClearingTests.RecordingTap {\n"
+          + declaration("Sources/Bento/Services/ShortcutRecordingTap.swift", "    private static func handle(type:")
+              .replace("private static func", "static func", 1)
+          + "}\n")
     write("SettingsCommandDispatch.swift", "import Foundation\n"
           + "extension SettingsFeatureTests.CommandDispatchHost {\nstatic func run() {\n"
           # Both app entry points are named main.swift. Keep diagnostics in

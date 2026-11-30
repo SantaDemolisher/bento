@@ -16,7 +16,7 @@ final class BluetoothDeviceShortcuts: ObservableObject {
     private var registrations: [String: EventHotKeyRef] = [:]
     private var devicesByHotKey: [UInt32: String] = [:]
     private var enabled = false
-    private var suspended: Set<String> = []
+    private var isCapturing = false
 
     private init() {}
 
@@ -37,12 +37,9 @@ final class BluetoothDeviceShortcuts: ObservableObject {
         register()
     }
 
-    func setRecording(_ recording: Bool, for device: String) {
-        if recording {
-            suspended.insert(device)
-        } else {
-            suspended.remove(device)
-        }
+    func setCapturing(_ capturing: Bool) {
+        guard isCapturing != capturing else { return }
+        isCapturing = capturing
         register()
     }
 
@@ -52,7 +49,7 @@ final class BluetoothDeviceShortcuts: ObservableObject {
         devicesByHotKey = [:]
         var failures = Set<String>()
         defer { if conflicts != failures { conflicts = failures } }
-        guard enabled, !shortcuts.isEmpty else {
+        guard enabled, !isCapturing, !shortcuts.isEmpty else {
             if let listener { RemoveEventHandler(listener); self.listener = nil }
             return
         }
@@ -74,7 +71,7 @@ final class BluetoothDeviceShortcuts: ObservableObject {
             }, 1, &eventType, Unmanaged.passUnretained(self).toOpaque(), &listener)
         }
         guard listener != nil else { failures = Set(shortcuts.keys); return }
-        for (index, device) in shortcuts.keys.sorted().enumerated() where !suspended.contains(device) {
+        for (index, device) in shortcuts.keys.sorted().enumerated() {
             guard let shortcut = shortcuts[device] else { continue }
             let hotKey = EventHotKeyID(signature: Self.signature, id: UInt32(index + 1))
             var reference: EventHotKeyRef?
