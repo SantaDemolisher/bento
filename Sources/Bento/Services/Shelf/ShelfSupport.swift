@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
+import CryptoKit
 import Foundation
 import UniformTypeIdentifiers
 
@@ -764,6 +765,46 @@ enum ShelfStoreLoad: Equatable {
     case unreadable
 }
 
+/// When the primary record cannot be read whole, leave it and its payloads
+/// in place. Visible edits go into a separate snapshot tied to that record.
+struct ShelfStoreSession {
+    private let damagedRecordDigest: Data?
+
+    var canDeletePayloads: Bool { damagedRecordDigest == nil }
+
+    static func restore(primary: Data?, recovery: [String: Any]?)
+        -> (session: Self, items: [ShelfPersistedItem]) {
+        let readable: [ShelfPersistedItem]
+        switch ShelfPersistenceSupport.load(primary) {
+        case let .items(items):
+            return (Self(damagedRecordDigest: nil), items)
+        case let .partial(items):
+            readable = items
+        case .unreadable:
+            readable = []
+        }
+
+        let digest = primary.map { Data(SHA256.hash(data: $0)) }
+        let session = Self(damagedRecordDigest: digest)
+        if let digest, recovery?["primaryDigest"] as? Data == digest,
+           let snapshot = recovery?["items"] as? Data,
+           case let .items(items) = ShelfPersistenceSupport.load(snapshot) {
+            return (session, items)
+        }
+        return (session, readable)
+    }
+
+    func save(_ items: [ShelfPersistedItem], to defaults: UserDefaults) {
+        guard let data = try? JSONEncoder().encode(items) else { return }
+        if let damagedRecordDigest {
+            defaults.set(["primaryDigest": damagedRecordDigest, "items": data],
+                         forKey: DefaultsKey.shelfRecoveryItems)
+        } else {
+            defaults.set(data, forKey: DefaultsKey.shelfItems)
+        }
+    }
+}
+
 enum ShelfPersistenceSupport {
     /// Ceilings so a stale or hand-edited blob cannot balloon startup: the
     /// shelf is a hand-curated surface, not an archive.
@@ -843,10 +884,6 @@ enum ShelfPersistenceSupport {
     static func discardablePayloadPaths(candidatePaths: [String],
                                         referencedPaths: Set<String>) -> Set<String> {
         Set(candidatePaths).subtracting(referencedPaths)
-    }
-
-    static func needsPersistAfterRestore(restoredIsEmpty: Bool, liveItemCount: Int) -> Bool {
-        restoredIsEmpty || liveItemCount > 0
     }
 
     /// Drops entries that can no longer be honored (missing files, empty text,

@@ -154,46 +154,42 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     func copy(_ entry: ClipboardHistoryEntry, completion: @escaping (Bool) -> Void) {
-        writeToPasteboard([entry]) { [weak self] copied in
-            if copied {
-                self?.touch([entry.id])
-                self?.latestPasteboardEntry = entry
-            }
-            completion(copied)
-        }
+        copy([entry], completion: completion)
     }
 
     func copy(_ selectedEntries: [ClipboardHistoryEntry], completion: @escaping (Bool) -> Void) {
+        copyWithChangeCount(selectedEntries) { completion($0 != nil) }
+    }
+
+    private func copyWithChangeCount(_ selectedEntries: [ClipboardHistoryEntry],
+                                     completion: @escaping (Int?) -> Void) {
         guard !selectedEntries.isEmpty else {
-            completion(false)
+            completion(nil)
             return
         }
-        writeToPasteboard(selectedEntries) { [weak self] copied in
-            if copied {
+        writeToPasteboard(selectedEntries) { [weak self] changeCount in
+            if changeCount != nil {
                 self?.touch(selectedEntries.map(\.id))
-                // A single-entry selection mirrors the entry above; a real
-                // batch no longer matches any one saved entry's text, so the
-                // menu bar preview goes blank instead of keeping a stale
-                // single-entry snapshot on display.
+                // A multi-entry write has no single history preview.
                 self?.latestPasteboardEntry = selectedEntries.count == 1 ? selectedEntries[0] : nil
             }
-            completion(copied)
+            completion(changeCount)
         }
     }
 
     /// Failure includes an expired request. The lane remains serialized and
     /// admission stays occupied until the underlying operation actually ends.
     private func writeToPasteboard(_ list: [ClipboardHistoryEntry],
-                                   completion: @escaping (Bool) -> Void) {
+                                   completion: @escaping (Int?) -> Void) {
         guard !copyInFlight, let write = Self.plannedWrite(for: list) else {
-            completion(false)
+            completion(nil)
             return
         }
         copyInFlight = true
         GeneralPasteboardAccess.shared.async(timeout: Self.pasteboardTimeout, { isExpired in
             write.write(to: NSPasteboard.general, isExpired: isExpired)
         }, then: { result in
-            completion(result?.succeeded == true)
+            completion(result?.succeeded == true ? result?.changeCount : nil)
         }, didFinish: { [weak self] result in
             guard let self else { return }
             self.copyInFlight = false
@@ -628,28 +624,19 @@ final class ClipboardHistoryService: ObservableObject {
     /// copied before. A stale entry leaves the clipboard untouched and pastes
     /// nothing at all.
     func copyQuickEntry(_ entry: ClipboardHistoryEntry) {
-        let target = pasteTargetApp
-        hideHistoryWindow()
-        pasteTargetApp = nil
-        copy(entry) { [weak self] copied in
-            guard copied else {
-                NSSound.beep()
-                return
-            }
-            self?.pasteIntoPreviousApp(target)
-        }
+        copyQuickEntries([entry])
     }
 
     func copyQuickEntries(_ selectedEntries: [ClipboardHistoryEntry]) {
         let target = pasteTargetApp
         hideHistoryWindow()
         pasteTargetApp = nil
-        copy(selectedEntries) { [weak self] copied in
-            guard copied else {
+        copyWithChangeCount(selectedEntries) { [weak self] changeCount in
+            guard let changeCount else {
                 NSSound.beep()
                 return
             }
-            self?.pasteIntoPreviousApp(target)
+            self?.pasteIntoPreviousApp(target, expectedChangeCount: changeCount)
         }
     }
 
@@ -1386,7 +1373,7 @@ final class ClipboardHistoryService: ObservableObject {
     /// says so the way Paste as Plain Text does (#186) instead of doing nothing.
     /// No target means the window opened over Bento itself or an app
     /// without a Dock icon, where a pick is only a copy and stays silent.
-    private func pasteIntoPreviousApp(_ app: NSRunningApplication?) {
+    private func pasteIntoPreviousApp(_ app: NSRunningApplication?, expectedChangeCount: Int) {
         guard let app else { return }
         guard !app.isTerminated else {
             NSSound.beep()
@@ -1403,9 +1390,33 @@ final class ClipboardHistoryService: ObservableObject {
             }
             return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            Self.postPasteShortcut()
+        // Cmd-V goes to whichever app is in front, so check just before posting
+        // it. A slow app gets a few more moments to come forward.
+        func isInFront() -> Bool {
+            !app.isTerminated
+                && NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
         }
+        func canPaste(_ changeCount: Int?) -> Bool {
+            changeCount == expectedChangeCount && isInFront() && AXIsProcessTrusted()
+        }
+        func paste(attemptsLeft: Int) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                guard isInFront() else {
+                    if app.isTerminated || attemptsLeft <= 1 { NSSound.beep() } else { paste(attemptsLeft: attemptsLeft - 1) }
+                    return
+                }
+                GeneralPasteboardAccess.shared.async(timeout: Self.pasteboardTimeout, { _ in
+                    NSPasteboard.general.changeCount
+                }, then: { changeCount in
+                    guard canPaste(changeCount) else {
+                        NSSound.beep()
+                        return
+                    }
+                    Self.postPasteShortcut()
+                })
+            }
+        }
+        paste(attemptsLeft: 5)
     }
 
     private static func postPasteShortcut() {
