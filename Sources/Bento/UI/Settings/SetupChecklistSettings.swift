@@ -710,12 +710,14 @@ struct SetupChecklistSettings: View {
                             fallback: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             DuplicateMenuBarReviewCard(visible: visible, fixture: fixture, fallbackFixture: fallback)
-            tip("hand.point.up.left", .purple, "Hold ⌘ and drag icons to rearrange them. Anything left of Bento's divider hides until you click the chevron.")
+            tip("hand.point.up.left", .purple, "Hold ⌘ and drag icons to rearrange them.")
             tip("clock", .orange, "Using the Bento clock? Set Apple's clock to analog so there is only one.")
             HStack {
                 Spacer()
                 Button("Arrange Menu Bar…") {
-                    SettingsRouter.shared.request(FeatureSettingsDestination(.menuBar))
+                    let route = SetupChecklistSupport.arrangeMenuBarRoute(
+                        managerAvailable: AppFeature.menuBarManager.isAvailable)
+                    SettingsRouter.shared.request(route.destination, targetFeature: route.targetFeature)
                 }
                 .controlSize(.small)
             }

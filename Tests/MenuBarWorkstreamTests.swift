@@ -234,6 +234,13 @@ enum MenuBarWorkstreamTests {
                      && S.defaultBrowserButton(isDefault: false, routingAvailable: true) == "Make Default…"
                      && S.defaultBrowserButton(isDefault: true, routingAvailable: true) == nil,
                      "being the system default only completes link setup while routing is installed")
+        let enabledManager = S.arrangeMenuBarRoute(managerAvailable: true)
+        let disabledManager = S.arrangeMenuBarRoute(managerAvailable: false)
+        suite.expect(enabledManager.destination == AppFeature.menuBarManager.settingsDestination
+                     && enabledManager.targetFeature == nil,
+                     "Arrange Menu Bar opens arrangement controls when their feature is installed")
+        suite.expect(disabledManager.destination.page == .features && disabledManager.targetFeature == .menuBarManager,
+                     "Arrange Menu Bar offers the manager when only the clock is installed")
         suite.expect(S.browserButtonTitle(isRunning: false, status: .unknowable("Open it to check")) == "Open Browser…"
                      && S.browserButtonTitle(isRunning: true, status: .notAsked) == "Allow…"
                      && S.browserButtonTitle(isRunning: true, status: .granted) == nil,

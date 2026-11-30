@@ -64,6 +64,12 @@ enum SetupChecklistSupport {
         return isDefault ? nil : "Make Default…"
     }
 
+    static func arrangeMenuBarRoute(managerAvailable: Bool)
+        -> (destination: FeatureSettingsDestination, targetFeature: AppFeature?) {
+        if managerAvailable { return (AppFeature.menuBarManager.settingsDestination, nil) }
+        return (FeatureSettingsDestination(.features), .menuBarManager)
+    }
+
     static func browserButtonTitle(isRunning: Bool, status: Status) -> String? {
         guard isRunning else { return "Open Browser…" }
         return buttonTitle(for: action(for: status, canAsk: status == .notAsked))
