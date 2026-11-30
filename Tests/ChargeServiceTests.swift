@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Bento contributors
 
 import Foundation
+import ServiceManagement
 
 /// The app's production send/acknowledge and sleep paths with two independent,
 /// manually completed transports. No XPC connection or SMC device is opened.
@@ -9,6 +10,7 @@ enum ChargeServiceTests {
     final class Link {
         var requests: [PowerControlRequest] = []
         var modes: [PowerModeScope] = []
+        var probes = 0
         var reply: ((PowerControlReply?) -> Void)?
         var disconnects = 0
 
@@ -24,19 +26,46 @@ enum ChargeServiceTests {
         func setLowPowerMode(_ enabled: Bool, scope: String, withReply: (Data) -> Void) {
             if let scope = PowerModeScope(rawValue: scope) { modes.append(scope) }
         }
+        func powerStatus(withReply: (Data) -> Void) { probes += 1 }
     }
 
     enum FanControlService {
         enum Reservation { case reserved(Link), busy, unavailable }
         static var result = Reservation.busy
+        static let helperAwaitsRegistration = false
         static func reserveHelperForPowerUpdate(_ completion: (Reservation) -> Void) { completion(result) }
     }
     enum PowerHelperClient {
-        struct Registration { func unregister(_ reply: @escaping (Error?) -> Void) { reply(nil) } }
+        struct Registration {
+            var status: SMAppService.Status { PowerHelperClient.readStatus() }
+            func unregister(_ reply: @escaping (Error?) -> Void) { reply(nil) }
+        }
+        static var readStatus: () -> SMAppService.Status = { .enabled }
         static let service = Registration()
     }
 
     class Fixture {
+        enum Access { case setup, approval, ready, update }
+        var access = Access.ready, accessRevision = 0
+        let worker = DispatchQueue(label: "charge-service-tests")
+        var reading = false, canRun = true, verifyingHelper = false, canControl = true
+        let probeHelper = Link()
+        var battery: BatteryTelemetry?
+        let testBattery = BatteryTelemetry(properties: [
+            "CurrentCapacity": 85, "MaxCapacity": 100, "ExternalConnected": true,
+        ], smc: nil)
+        private var refreshCompletion: (() -> Void)?
+        func enqueueRefreshCompletion(_ completion: @escaping () -> Void) { refreshCompletion = completion }
+        func completeRefresh() {
+            let completion = worker.sync {
+                let completion = refreshCompletion
+                refreshCompletion = nil
+                return completion
+            }
+            completion?()
+        }
+        func runSchedule() {}
+        func calibrationRequest(percent: Int, full: Bool) -> (PowerControlRequest, ChargeEngineState)? { nil }
         var replacingHelper = false, registrationRetries = 0
         static func helperProcessIsRunning() -> Bool { false }
         func reregisterStalledHelper() { registrationRetries += 1 }
@@ -59,13 +88,14 @@ enum ChargeServiceTests {
         var lastScheduledPowerMode: (PowerModeScope, Bool)?, scheduledPowerMode: (PowerModeScope, Bool)?
         func led(for state: ChargeEngineState) -> MagSafeLED? { nil }
         func setCalibration(_ value: CalibrationPhase?) { calibration = value }
-        func updateConflict(_ conflict: ExternalSMCController) {}
+        func updateConflict(_ conflict: ExternalSMCController?) {}
         func setEnabled(_ value: Bool) { enabled = value }
         func refresh() { refreshes += 1 }
         func save(_ preferences: ChargingPreferences, to key: String) {}
     }
 
     static func run(_ suite: TestSuite) {
+        testRefresh(suite)
         let update = Service()
         FanControlService.result = .busy
         update.replaceHelper()
@@ -127,5 +157,126 @@ enum ChargeServiceTests {
         service.currentPowerModeScope = .battery
         service.syncPowerMode()
         suite.assertEqual(service.modeHelper.modes.last, .adapter, "a delayed scheduled write keeps its intended profile")
+    }
+
+    private static func testRefresh(_ suite: TestSuite) {
+        defer { PowerHelperClient.readStatus = { .enabled } }
+
+        for status: SMAppService.Status in [.enabled, .requiresApproval] {
+            let service = RefreshService()
+            var readsOnMain: [Bool] = []
+            PowerHelperClient.readStatus = {
+                readsOnMain.append(Thread.isMainThread)
+                return status
+            }
+            service.refresh()
+            service.completeRefresh()
+            suite.assertEqual(readsOnMain, [false], "automatic refresh reads helper status once, on the worker")
+            if status == .enabled {
+                suite.expect(service.helper.requests.count == 1 && service.helper.disconnects == 0,
+                             "approved refresh renews the charging lease")
+            } else {
+                suite.expect(service.access == .approval && !service.verifiedHelper && service.helper.disconnects == 1
+                             && service.helper.requests.isEmpty && service.modeHelper.modes.isEmpty
+                             && service.probeHelper.probes == 0,
+                             "revoked approval stops control in the same refresh without sending anything")
+            }
+            suite.expect(!service.reading, "a completed refresh clears reading")
+        }
+
+        let superseded = RefreshService()
+        PowerHelperClient.readStatus = { Thread.isMainThread ? .requiresApproval : .enabled }
+        superseded.refresh()
+        superseded.worker.sync {}
+        superseded.updateAccess()
+        superseded.completeRefresh()
+        suite.expect(superseded.access == .approval && !superseded.verifiedHelper && !superseded.reading
+                     && superseded.helper.disconnects == 1 && superseded.helper.requests.isEmpty
+                     && superseded.probeHelper.probes == 0,
+                     "a newer explicit denial wins and the in-flight refresh still stops control")
+
+        // Neither a reply that hasn't arrived nor sleep can delay letting go.
+        PowerHelperClient.readStatus = { .requiresApproval }
+        let busy = RefreshService()
+        busy.writing = true
+        busy.refresh()
+        busy.completeRefresh()
+        suite.expect(busy.access == .approval && busy.helper.disconnects == 1 && !busy.writing && !busy.reading,
+                     "lost approval stops control while a helper write is outstanding")
+        let dozing = RefreshService()
+        dozing.refresh()
+        dozing.worker.sync {}
+        dozing.willSleep()
+        dozing.completeRefresh()
+        suite.expect(dozing.access == .approval && dozing.sleeping && dozing.helper.disconnects == 1 && !dozing.reading,
+                     "lost approval stops control when sleep starts during the read")
+
+        PowerHelperClient.readStatus = { .enabled }
+        let probed = RefreshService()
+        probed.verifiedHelper = false
+        probed.refresh()
+        probed.completeRefresh()
+        suite.expect(probed.probeHelper.probes == 1 && probed.helper.requests.isEmpty && !probed.reading,
+                     "approved but unverified refresh probes before sending a charging request")
+        PowerHelperClient.readStatus = { Thread.isMainThread ? .enabled : .requiresApproval }
+        probed.refresh()
+        probed.worker.sync {}
+        probed.probeHelper.reply?(PowerControlReply())
+        probed.completeRefresh()
+        suite.expect(probed.access == .ready && probed.verifiedHelper && probed.helper.requests.count == 1
+                     && !probed.reading, "a newer protocol check approves the helper and keeps the lease")
+
+        PowerHelperClient.readStatus = { .enabled }
+        let blockRefresh: [(RefreshService) -> Void] = [
+            { $0.canRun = false }, { $0.willSleep() }, { $0.stopControl(); $0.replacingHelper = true },
+            { $0.stopControl(); $0.suspendedForRemoval = true },
+        ]
+        for block in blockRefresh {
+            let service = RefreshService()
+            service.refresh()
+            block(service)
+            service.completeRefresh()
+            suite.expect(!service.reading && service.helper.requests.isEmpty && service.probeHelper.probes == 0,
+                         "a blocked main-thread continuation clears reading and sends nothing")
+        }
+
+        let woke = RefreshService()
+        woke.refresh()
+        woke.willSleep()
+        woke.didWake()
+        woke.completeRefresh()
+        suite.expect(!woke.reading && woke.helper.requests.count == 1, "waking joins the in-flight refresh")
+
+        let disabled = RefreshService()
+        disabled.refresh()
+        disabled.setEnabled(false)
+        disabled.stopControl()
+        disabled.completeRefresh()
+        disabled.completeRefresh()
+        suite.expect(!disabled.reading && disabled.helper.requests.isEmpty, "disabling during a refresh releases the lease")
+
+        let reenabled = RefreshService()
+        reenabled.refresh()
+        reenabled.setEnabled(false)
+        reenabled.stopControl()
+        reenabled.setEnabled(true)
+        reenabled.refresh()
+        reenabled.completeRefresh()
+        reenabled.completeRefresh()
+        suite.expect(!reenabled.reading && reenabled.helper.requests.count == 1,
+                     "re-enabling during a refresh still renews the lease")
+
+        // A completed teardown changes the lease generation even if a
+        // replacement or failed removal has already cleared its flag.
+        let restarted = RefreshService()
+        restarted.refresh()
+        restarted.worker.sync {}
+        restarted.stopControl()
+        PowerHelperClient.readStatus = { .requiresApproval }
+        restarted.completeRefresh()
+        restarted.completeRefresh()
+        suite.expect(restarted.access == .approval && !restarted.reading && restarted.helper.requests.isEmpty
+                     && restarted.probeHelper.probes == 0,
+                     "teardown followed by restart rereads status before reclaiming control")
     }
 }

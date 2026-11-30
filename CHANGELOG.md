@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- Charging control no longer waits for macOS on the main thread during its regular helper status check, which could briefly pause Bento.
 - Bento takes up less than half as much disk space. Releases leave out symbol names the app doesn't need to run; they're kept privately for reading crash reports.
 
 ### Removed

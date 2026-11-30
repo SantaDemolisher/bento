@@ -696,7 +696,7 @@ def main():
           + declaration(surface, "    private var dockingButton:")
           + "}\n")
     power_service = "Sources/Bento/Services/Power/PowerControlService.swift"
-    write("ChargeService.swift", "import Foundation\nextension ChargeServiceTests {\nfinal class Service: Fixture {\n"
+    write("ChargeService.swift", "import Foundation\nimport ServiceManagement\nextension ChargeServiceTests {\nclass Service: Fixture {\n"
           + "".join(declaration(power_service, method).replace("@objc private func", "func", 1)
                     .replace("private func", "func", 1) for method in [
                         "    private func apply(_ request:", "    private func replaceHelper()", "    private func stopControl()",
@@ -704,6 +704,18 @@ def main():
                         "    private func normalRequest(", "    private func clearOverrides()",
                         "    private func updateOverrideState()", "    private func syncPowerMode()",
                         "    private func sendLowPowerMode(", "    func update(_ change:"])
+          + "}\nfinal class RefreshService: Service {\n"
+          + declaration(power_service, "    func refresh()")
+              .replace("func refresh()", "override func refresh()", 1)
+              .replace("ProcessInfo.processInfo.isLowPowerModeEnabled", "false")
+              .replace("            let smc = SMCClient()\n", "")
+              .replace("BatteryTelemetry.read(smc: smc)", "self.testBattery")
+              .replace("ExternalSMCController.active(in: .charging)", "Optional<ExternalSMCController>.none")
+              .replace("PowerControlCapabilities.detect(smc: smc, hasBattery: sample != nil)", "PowerControlCapabilities(backend: .native)")
+              .replace("DispatchQueue.main.async", "self.enqueueRefreshCompletion")
+          + "".join(declaration(power_service, method).replace("private func", "func", 1) for method in [
+              "    private func updateAccess()", "    private func readHelperStatus()",
+              "    private func applyHelperStatus(", "    private func verifyPowerProtocol()", "    private func tick()"])
           + "}\n}\n")
     lease = "Sources/FanControlHelper/PowerControlLease.swift"
     write("ChargeLease.swift", "import Foundation\nimport os\nextension ChargeLeaseTests {\nfinal class Lease: Fixture {\n"
