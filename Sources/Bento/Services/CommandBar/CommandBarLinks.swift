@@ -120,17 +120,24 @@ enum CommandBarLinks {
                        clipboard: String = "",
                        selection: String = "",
                        date: String = "") -> String {
-        var result = destination
+        var remaining = destination[...]
+        var result = ""
         let values: [CommandBarLinkPlaceholder: String] = [
             .query: query, .clipboard: clipboard, .selection: selection, .date: date,
         ]
-        for placeholder in CommandBarLinkPlaceholder.allCases {
-            guard result.contains(placeholder.token) else { continue }
-            let raw = values[placeholder] ?? ""
-            let value = kind == .link ? escaped(raw) : raw
-            result = result.replacingOccurrences(of: placeholder.token, with: value)
+        while let opening = remaining.firstIndex(of: "{") {
+            result += remaining[..<opening]
+            remaining = remaining[opening...]
+            if let placeholder = CommandBarLinkPlaceholder.allCases.first(where: { remaining.hasPrefix($0.token) }) {
+                let value = values[placeholder] ?? ""
+                result += kind == .link ? escaped(value) : value
+                remaining = remaining.dropFirst(placeholder.token.count)
+            } else {
+                result += "{"
+                remaining = remaining.dropFirst()
+            }
         }
-        return result
+        return result + remaining
     }
 
     /// Where a saved place sits on the disk, for the rows that can be shown
@@ -166,14 +173,16 @@ enum CommandBarLinks {
         let normalizedQuery = CommandBarSearch.normalized(query)
         guard normalizedQuery.hasPrefix(normalizedName + " ") else { return nil }
         // The remainder comes from the ORIGINAL text: what someone searches for
-        // keeps its capitals and its accents. Splitting on any whitespace — not
+        // keeps its capitals, accents and spacing. Splitting on any whitespace — not
         // just the ASCII space — keeps a full-width space (U+3000), which some
         // input methods produce, in step with the width-insensitive prefix check
         // above.
-        let words = query.split(whereSeparator: \.isWhitespace)
+        let words = query.split(whereSeparator: \.isWhitespace).filter {
+            !CommandBarSearch.strippingInvisibles(String($0)).isEmpty
+        }
         let nameWords = normalizedName.split(separator: " ").count
         guard words.count > nameWords else { return nil }
-        return words.dropFirst(nameWords).joined(separator: " ")
+        return String(query[words[nameWords].startIndex...]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// What a link's row is scored against. Its own name works until the

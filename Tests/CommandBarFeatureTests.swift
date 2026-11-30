@@ -2665,6 +2665,10 @@ enum CommandBarFeatureTests {
         suite.expect(CommandBarLinks.expand("~/Projects/{query}", kind: .place, query: "my folder")
                 == "~/Projects/my folder",
                "a path is not a URL and is never escaped")
+        suite.expect(CommandBarLinks.expand("~/Projects/{query}/{clipboard}/{unknown}/{query}", kind: .place,
+                                           query: "{clipboard}", clipboard: "example")
+                     == "~/Projects/{clipboard}/example/{unknown}/{clipboard}",
+                     "placeholder expansion only reads placeholders in the saved destination")
         suite.expect(CommandBarLinks.expand("https://x.com/{clipboard}", kind: .link,
                                       clipboard: "a+b") == "https://x.com/a%2Bb",
                "a plus sign inside a search is escaped, not read as a space")
@@ -2673,6 +2677,9 @@ enum CommandBarFeatureTests {
                "what comes after the name is what the saved search opens with")
         suite.expect(CommandBarLinks.trailingArgument(query: "GH Bento", name: "gh") == "Bento",
                "the name is matched without case; the argument keeps its own")
+        suite.expect(CommandBarLinks.trailingArgument(query: "\u{200B} GH   Two  Words\tHere ", name: "gh")
+                     == "Two  Words\tHere",
+                     "link and script arguments preserve spacing even after an invisible leading token")
         suite.expect(CommandBarLinks.trailingArgument(query: "ghost writer", name: "gh") == nil
                 && CommandBarLinks.trailingArgument(query: "gh", name: "gh") == nil,
                "a longer word is not the name, and the name alone is not an argument")
