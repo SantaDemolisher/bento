@@ -4,6 +4,8 @@ Bento is a free, open-source project looked after in spare time. There's no supp
 
 Most questions are answered in the [troubleshooting guide](docs/TROUBLESHOOTING.md) and the [permissions guide](docs/PERMISSIONS.md).
 
+Bug reports and feature requests are public. In Bento, **Settings → General → Feedback** opens the same GitHub forms.
+
 ## Report a bug
 
 [Open a bug report](https://github.com/SantaDemolisher/bento/issues/new/choose). Include your Bento version (Settings → About), your macOS version, your Mac model, and the steps that make it happen.
