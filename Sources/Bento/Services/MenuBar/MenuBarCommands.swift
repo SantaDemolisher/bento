@@ -70,9 +70,7 @@ enum MenuBarCommands {
                 keywords: "calendar agenda schedule events clock date week number my schedule",
                 icon: .symbol("calendar"),
                 run: { _ in later { openToday() } }))
-            // The launcher can display cached weather without starting requests.
-            if UserDefaults.standard.bool(forKey: DefaultsKey.todayShowsWeather),
-               let weather = WeatherService.shared.usableSnapshot {
+            if let weather = WeatherService.shared.usableSnapshot {
                 let text = WeatherSupport.temperatureText(weather.current.temperature) + " "
                     + WeatherSupport.description(code: weather.current.weatherCode)
                 entries.append(CommandBarEntry(

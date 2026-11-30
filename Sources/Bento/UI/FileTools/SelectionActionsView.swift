@@ -197,7 +197,7 @@ private struct RewriteResultView: View {
                     ProgressView().controlSize(.small)
                     Button("Stop") { job?.cancel() }
                 } else {
-                    if models.isEmpty { Button("Reload Models", action: loadModels) }
+                    if models.isEmpty || error != nil { Button("Reload Models", action: loadModels) }
                     if !result.isEmpty { Button("Copy") { SelectionActionsService.copy(result) } }
                     Button("Rewrite", action: rewrite)
                         .buttonStyle(.borderedProminent)

@@ -181,6 +181,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     /// A forced refresh waiting for the current location to arrive.
     private var forceNextFetch = false
     private var locationManager: CLLocationManager?
+    private var geocoder: CLGeocoder?
     private var timer: Timer?
     private var todayWeatherViewers: Set<UUID> = []
     private let session: URLSession = {
@@ -242,7 +243,12 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         } else {
             todayWeatherViewers.remove(viewer)
         }
-        if wasWanted != isWanted { syncWithPreferences() }
+        if wasWanted != isWanted {
+            syncWithPreferences()
+        } else if visible {
+            // The timer may not be due yet. This only fetches an old forecast.
+            refresh()
+        }
     }
 
     func syncIfDemandChanged() {
@@ -269,6 +275,8 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
             if status == .loading { status = .idle }
             locationManager?.stopUpdatingLocation()
             locationManager = nil
+            geocoder?.cancelGeocode()
+            geocoder = nil
         }
     }
 
@@ -426,10 +434,13 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         let name = savedLocation?.name ?? "Current Location"
         let place = WeatherLocation(name: name, latitude: location.coordinate.latitude,
                                     longitude: location.coordinate.longitude, timeZone: nil)
-        CLGeocoder().reverseGeocodeLocation(location) { [weak self] placemarks, _ in
+        geocoder?.cancelGeocode()
+        let geocoder = CLGeocoder()
+        self.geocoder = geocoder
+        geocoder.reverseGeocodeLocation(location) { [weak self] placemarks, _ in
             DispatchQueue.main.async {
                 // The person may have picked a city since this lookup started.
-                guard let self, self.locationManager === manager,
+                guard let self, self.locationManager === manager, self.geocoder === geocoder,
                       UserDefaults.standard.bool(forKey: DefaultsKey.weatherUsesCurrentLocation) else { return }
                 var place = place
                 if let city = placemarks?.first?.locality { place.name = city }
@@ -444,7 +455,8 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        guard UserDefaults.standard.bool(forKey: DefaultsKey.weatherUsesCurrentLocation) else { return }
+        guard locationManager === manager,
+              UserDefaults.standard.bool(forKey: DefaultsKey.weatherUsesCurrentLocation) else { return }
         let force = forceNextFetch
         forceNextFetch = false
         if let location = savedLocation { fetch(location, force: force) } else { status = .needsLocation }
