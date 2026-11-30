@@ -109,7 +109,7 @@ final class PowerHardware {
                 settings.append((key, .integer(request.inhibitCharging ? 2 : 0)))
             }
         case .native:
-            settings.append((.macOSLimit, Self.macOSLimit(for: request.ceiling)))
+            settings.append((.macOSLimit, Self.macOSLimit(for: request)))
         case .intel:
             settings.append((.intelLimit, .integer(request.ceiling)))
         }
@@ -122,6 +122,12 @@ final class PowerHardware {
         return settings
     }
 
+    /// Off during a discharge: a limit that is on when the cut-off ends can
+    /// keep the adapter disconnected for minutes.
+    static func macOSLimit(for request: PowerControlRequest) -> PowerHardwareValue {
+        request.discharge ? .absent : macOSLimit(for: request.ceiling)
+    }
+
     /// macOS holds 80–99% and turns its limit off at 100%. Asking for 100
     /// never reads back, so the write fails and Bento keeps retrying it. A
     /// lower ceiling holds at the floor.
@@ -130,18 +136,18 @@ final class PowerHardware {
             ? .absent : .integer(max(MacOSChargeLimit.range.lowerBound, ceiling))
     }
 
-    /// Bento: gives macOS a moment to reconnect after a discharge. This reads
-    /// macOS's own view: `adapterPresent` stays true during the cut-off. Kept
-    /// well under the app's 4-second reply timeout.
+    /// Bento: macOS's own view. `adapterPresent` stays true during a cut-off.
+    var macOSSeesAdapter: Bool {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        guard service != 0 else { return false }
+        defer { IOObjectRelease(service) }
+        return IORegistryEntryCreateCFProperty(service, "ExternalConnected" as CFString,
+                                               kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool == true
+    }
+
+    /// Waits up to 1.5 s, well under the app's 4-second reply timeout.
     func waitForAdapter() {
-        for _ in 0..<15 {
-            let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
-            let connected = IORegistryEntryCreateCFProperty(service, "ExternalConnected" as CFString,
-                                                            kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool
-            IOObjectRelease(service)
-            if connected == true { return }
-            usleep(100_000)
-        }
+        for _ in 0..<15 where !macOSSeesAdapter { usleep(100_000) }
     }
 
     func keepAwake(_ enabled: Bool) throws {

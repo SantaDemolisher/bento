@@ -714,7 +714,7 @@ def main():
           + "".join(declaration(lease, method).replace("private func", "func", 1)
                     .replace("ExternalSMCController.active(in: .charging)", "conflict") for method in [
                         "    func apply(", "    func release(", "    func watchdog()", "    func systemWillSleep()",
-                        "    func systemDidPowerOn()", "    private func reconnect(_", "    private func reconnectForSleep(",
+                        "    func systemDidPowerOn()", "    private func finishDischarge(", "    private func reconnectForSleep(",
                         "    private func restore()"])
           + "}\n}\n")
     fan_control = "Sources/Vorssaint/Services/FanControl/FanControlService.swift"

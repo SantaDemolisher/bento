@@ -18,6 +18,8 @@ final class PowerControlLease {
     private var unpluggedOwner: UUID?
     private var heartbeat = 0.0
     private var mismatches: [TimeInterval] = []
+    /// Bento: the limit to turn back on after a discharge, until it is on.
+    private var pendingLimit: PowerHardwareValue?
     private var lastFailure: PowerControlFailure?
     /// Bento: while the Mac sleeps Bento cannot send heartbeats. Without this
     /// the watchdog restored the original settings during dark wakes and the
@@ -99,14 +101,32 @@ final class PowerControlLease {
                 throw PowerControlFailure.busy
             }
             if !request.discharge, let cut {
-                try reconnect(cut, &next, device)
+                try next.release(cut, read: device.read, write: device.write, persist: persist)
             }
             if request.led == .system || request.led == nil {
                 try next.release(.magSafeLED, read: device.read, write: device.write, persist: persist)
             }
             try device.keepAwake(request.keepAwake)
-            try next.apply(device.values(for: request, backend: backend),
-                           read: device.read, write: device.write, persist: persist, willOverwrite: recordMismatch)
+            var values = device.values(for: request, backend: backend)
+            var resting = request
+            resting.discharge = false
+            let limit = device.values(for: resting, backend: backend).first { $0.0 == .macOSLimit }?.1
+            if !request.discharge, pendingLimit != nil {
+                pendingLimit = limit
+                values.removeAll { $0.0 == .macOSLimit }
+            }
+            try next.apply(values, read: device.read, write: device.write, persist: persist,
+                           willOverwrite: recordMismatch)
+            if request.discharge {
+                pendingLimit = limit
+            } else if request.holdThroughSleep == true {
+                if pendingLimit != nil { device.waitForAdapter() }
+                // If this fails, the watchdog retries: letting go here could
+                // leave the Mac asleep with no limit.
+                try? finishDischarge(&next, device, force: true)
+            } else {
+                try finishDischarge(&next, device, force: false)
+            }
             transaction = next
             heartbeat = now
             sleepHold.applied(request, at: Date())
@@ -130,37 +150,31 @@ final class PowerControlLease {
         reconnectForSleep(device)
     }
 
-    /// Bento: ends a discharge. While macOS's own limit is on, the adapter
-    /// stays disconnected after the cut-off ends, and macOS holds limit changes
-    /// for five minutes. Turning the limit off reconnects it, so do that
-    /// briefly. The journal restores the limit if this is interrupted.
-    private func reconnect(_ cut: PowerHardwareSetting, _ record: inout PowerControlTransaction,
-                           _ device: PowerHardware) throws {
-        guard record.entries.contains(where: { $0.setting == cut }) else { return }
-        try record.release(cut, read: device.read, write: device.write, persist: persist)
-        guard device.capabilities.backend == .native, device.sample()?.adapterPresent == true else { return }
-        let limit = try device.read(.macOSLimit)
-        guard limit != .absent else { return }
-        let ownsLimit = record.entries.contains { $0.setting == .macOSLimit }
-        try record.apply([(.macOSLimit, .absent)], read: device.read, write: device.write,
+    /// Bento: turns macOS's limit back on after a discharge, once macOS sees
+    /// the adapter. Until then it stays off: a limit that is on when the
+    /// cut-off ends can keep the adapter disconnected for minutes, and a
+    /// disconnected Mac can't charge. Sleep can't wait, so it passes `force`.
+    private func finishDischarge(_ record: inout PowerControlTransaction, _ device: PowerHardware,
+                                 force: Bool) throws {
+        guard let limit = pendingLimit, !record.entries.contains(where: { $0.setting == device.dischargeSetting }),
+              force || device.macOSSeesAdapter else { return }
+        try record.apply([(.macOSLimit, limit)], read: device.read, write: device.write,
                          persist: persist, willOverwrite: { _ in })
-        device.waitForAdapter()
-        if ownsLimit {
-            try record.apply([(.macOSLimit, limit)], read: device.read, write: device.write,
-                             persist: persist, willOverwrite: { _ in })
-        } else {
-            try record.release(.macOSLimit, read: device.read, write: device.write, persist: persist)
-        }
+        pendingLimit = nil
     }
 
     private func reconnectForSleep(_ device: PowerHardware) {
         guard let cut = device.dischargeSetting else { return }
         do {
-            try reconnect(cut, &transaction, device)
+            try transaction.release(cut, read: device.read, write: device.write, persist: persist)
         } catch {
             // Relinquish the lease. Failed restoration stays locked and the watchdog retries it.
             _ = restore()
+            return
         }
+        guard pendingLimit != nil else { return }
+        device.waitForAdapter()
+        try? finishDischarge(&transaction, device, force: true) // The watchdog retries.
     }
 
     func systemDidPowerOn() {
@@ -185,6 +199,8 @@ final class PowerControlLease {
                 || attached == false || (attached == nil && !holding) {
                 if attached == false { unpluggedOwner = owner }
                 _ = restore()
+            } else if let hardware {
+                try? finishDischarge(&transaction, hardware, force: holding)
             }
         }
     }
@@ -225,11 +241,17 @@ final class PowerControlLease {
     private func restore() -> Bool {
         guard !isIdle else { return true }
         owner = nil
+        pendingLimit = nil
         sleepHold.released()
         let device = hardware ?? PowerHardware()
         try? device.keepAwake(false)
-        // Anything this can't finish stays in the record for restore().
-        if let cut = device.dischargeSetting { try? reconnect(cut, &transaction, device) }
+        // Give macOS a moment to see the adapter before its limit comes back.
+        if let cut = device.dischargeSetting, transaction.entries.contains(where: { $0.setting == cut }),
+           transaction.restore(only: cut, read: device.read, write: device.write),
+           transaction.entries.contains(where: { $0.setting == .macOSLimit && $0.original != .absent }),
+           device.sample()?.adapterPresent == true {
+            device.waitForAdapter()
+        }
         let recovered = transaction.restore(read: device.read, write: device.write)
         do {
             try persist(transaction)

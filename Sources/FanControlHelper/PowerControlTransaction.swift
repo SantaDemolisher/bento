@@ -66,7 +66,10 @@ struct PowerControlTransaction: Codable {
         for entry in adapterEntries + otherEntries {
             do {
                 let current = try read(entry.setting)
-                if current != entry.original, entry.expected.contains(current) {
+                // Bento: turning macOS's limit on from off briefly sets 80.
+                let turningOn = entry.setting == .macOSLimit && current == .integer(80)
+                    && entry.expected.contains(.absent)
+                if current != entry.original, entry.expected.contains(current) || turningOn {
                     try write(entry.original, entry.setting)
                     guard try read(entry.setting) == entry.original else {
                         throw PowerControlFailure.restoreFailed
