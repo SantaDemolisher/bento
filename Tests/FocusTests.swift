@@ -89,6 +89,22 @@ enum FocusTests {
         suite.expect(history.days["2026-11-23"]?[app]?.seconds == 20, "split time before midnight")
         suite.expect(history.days["2026-11-24"]?[app]?.seconds == 30, "split time after midnight")
         suite.expect(history.days["2026-11-23"]?[app]?.opens == 1, "open belongs to the activation day")
+        var config = FocusConfiguration()
+        config.tracksApps = true
+        config.dailyLimitMinutes[app.target] = 1
+        history.recordTime(app, name: "Test", from: from.addingTimeInterval(-40), to: from, calendar: calendar)
+        let yesterday = history.days["2026-11-23"]?[app]?.seconds ?? 0
+        let today = history.days["2026-11-24"]?[app]?.seconds ?? 0
+        suite.expect(config.dailyLimitReached(for: app.target, trackedSeconds: yesterday),
+                     "the daily limit takes effect at exactly the configured usage")
+        suite.expect(!config.dailyLimitReached(for: app.target, trackedSeconds: today),
+                     "yesterday's limit no longer restricts the app after midnight")
+        config.dailyLimitMinutes[app.target] = 2
+        suite.expect(!config.dailyLimitReached(for: app.target, trackedSeconds: yesterday),
+                     "raising a daily limit above today's usage lifts the restriction")
+        config.tracksApps = false
+        suite.expect(!config.dailyLimitReached(for: app.target, trackedSeconds: 120),
+                     "disabling app tracking lifts an already reached limit")
         history.prune(days: 1, at: to, calendar: calendar)
         suite.expect(history.days.count == 1 && history.days["2026-11-24"] != nil, "prune excludes earlier days")
         var ledger = FocusUsageLedger()
