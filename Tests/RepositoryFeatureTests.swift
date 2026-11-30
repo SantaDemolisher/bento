@@ -1996,14 +1996,13 @@ enum RepositoryFeatureTests {
         suite.expect(uninstallScriptSource.contains("Library/Preferences/ByHost"),
                "script uninstall sweeps ByHost preferences")
         // zsh passes a plain string to a command as one word, so the script
-        // keeps the closed-lid rule names in an array. They must be the files
-        // the app looks for, under the current name and every earlier one.
+        // keeps the closed-lid rule names in an array. Every file it always
+        // removes must be one the app removes with Vorssaint installed.
         func sudoersRuleFiles(_ text: String) -> Set<String> {
             Set(text.components(separatedBy: CharacterSet(charactersIn: " \n\t\"(),"))
                 .filter { $0.hasPrefix("/etc/sudoers.d/") })
         }
-        let appRuleFiles = sudoersRuleFiles(
-            repository.source(at: "Sources/Bento/Services/ShellSupport.swift"))
+        let appRuleFiles = Set(SudoersSupport.removableRulePaths(vorssaintInstalled: true))
         let scriptRuleFiles = sudoersRuleFiles(uninstallScriptSource.components(separatedBy: "\n")
             .first { $0.hasPrefix("RULES=(") } ?? "")
         suite.expect(!appRuleFiles.isEmpty && scriptRuleFiles == appRuleFiles,

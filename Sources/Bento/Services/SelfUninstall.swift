@@ -255,7 +255,7 @@ enum SelfUninstall {
     }
 
     private static func removeSudoersRuleIfPresent(then: @escaping (Bool) -> Void) {
-        guard Sudoers.ruleFilesPresent || Sudoers.isConfigured() else { then(true); return }
+        guard Sudoers.hasRemovableRule else { then(true); return }
         Sudoers.remove(completion: then)            // shows the admin password prompt
     }
 

@@ -28,8 +28,7 @@ enum SelfUninstallContract {
         }
     }
     enum Sudoers {
-        static var ruleFilesPresent: Bool { true }
-        static func isConfigured() -> Bool { true }
+        static var hasRemovableRule: Bool { true }
         static func remove(completion: @escaping (Bool) -> Void) {
             events.append("rule")
             DispatchQueue.main.async { completion(ruleRemovalAllowed) }

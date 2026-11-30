@@ -124,15 +124,6 @@ enum AdminShell {
 /// toggle without asking for the administrator password every time.
 /// The password is asked once, when installing (or removing) the rule.
 enum Sudoers {
-    static let rulePath = "/etc/sudoers.d/vorssaint-clamshell"
-    // Rule files written under earlier names; removed whenever the rule is
-    // (re)installed or removed, so the closed-lid permission migrates without an
-    // extra password prompt.
-    private static let legacyRulePaths = [
-        "/etc/sudoers.d/vorssaint-utils-clamshell",
-        "/etc/sudoers.d/vorss-clamshell",
-    ]
-
     /// Serializes native writes and read/reapply probes. Authorization runs
     /// separately with probes suspended, so a probe cannot resurrect a stale
     /// "1" after a restore cleared it and leave lid sleep off without a marker.
@@ -141,11 +132,23 @@ enum Sudoers {
     // password prompt. Probes must not reapply a stale state during that off.
     private static var sleepStateProbeSuspensions = 0
 
+    /// Vorssaint's rule has the name and contents Bento 3.5.0 used, so every
+    /// change to the rule files checks for that app first.
+    private static var vorssaintIsInstalled: Bool {
+        SudoersSupport.vorssaintIsInstalled(
+            hasApp: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil },
+            fileExists: FileManager.default.fileExists(atPath:),
+            home: NSHomeDirectory())
+    }
+
     /// Proves the passwordless path by running it: re-applying the current
     /// SleepDisabled state through `sudo -n` changes nothing on the system and
     /// exercises the exact call the feature makes. Listing checks (`sudo -l`)
     /// reported the rule as ready on Macs where the real call still asked for
     /// a password, which put every toggle behind a prompt (issue #269).
+    /// Any rule that allows the call makes this true, including one from 3.5.0
+    /// or Vorssaint. Closed-lid mode works with either, but this never says
+    /// whose rule it is. `hasRemovableRule` decides that.
     static func isConfigured() -> Bool {
         sleepStateQueue.sync {
             guard sleepStateProbeSuspensions == 0 else { return false }
@@ -155,31 +158,30 @@ enum Sudoers {
         }
     }
 
-    /// Whether any rule file (current or legacy name) is visible on disk.
-    /// Uninstall offers the removal prompt from this instead of `isConfigured`,
-    /// so a rule that stopped working still gets cleaned up.
-    static var ruleFilesPresent: Bool {
-        ([rulePath] + legacyRulePaths).contains { FileManager.default.fileExists(atPath: $0) }
+    /// Whether Bento has a rule to remove. Uninstall asks for the password
+    /// based on the files instead of `isConfigured`, so a rule that stopped
+    /// working still gets cleaned up, and Vorssaint's never counts as Bento's.
+    static var hasRemovableRule: Bool {
+        SudoersSupport.hasRemovableRule(
+            vorssaintInstalled: vorssaintIsInstalled,
+            fileExists: FileManager.default.fileExists(atPath:),
+            canLookInFolder: FileManager.default.isExecutableFile(atPath: SudoersSupport.ruleFolder),
+            isConfigured: isConfigured)
     }
 
     static func install(completion: @escaping (Bool) -> Void) {
         // Granted by uid, not username: a short name is free-form text on
         // SSO-enrolled Macs (name@company.com, #915) and the old validation
         // rejected it before the password prompt could even appear.
-        let rule = SudoersSupport.clamshellRule(uid: getuid())
-        // Clear any earlier-named rule first, then write and validate the new one
-        // (a failed check rolls back). Same password prompt either way.
-        let legacy = legacyRulePaths.joined(separator: " ")
-        let command = "mkdir -p /etc/sudoers.d && chmod 0755 /etc/sudoers.d && rm -f \(legacy) && echo '\(rule)' > \(rulePath) && chmod 0440 \(rulePath) && /usr/sbin/visudo -c -f \(rulePath) || { rm -f \(rulePath); exit 1; }"
+        let command = SudoersSupport.installCommand(uid: getuid(), vorssaintInstalled: vorssaintIsInstalled)
         AdminShell.run(command, prompt: L10n.shared.s.adminPromptSudoersInstall) { ok in
             completion(ok && isConfigured())
         }
     }
 
     static func remove(completion: @escaping (Bool) -> Void) {
-        // Also removes the rules left behind by earlier app names.
-        let all = ([rulePath] + legacyRulePaths).joined(separator: " ")
-        AdminShell.run("rm -f \(all)",
+        let paths = SudoersSupport.removableRulePaths(vorssaintInstalled: vorssaintIsInstalled)
+        AdminShell.run("rm -f \(paths.joined(separator: " "))",
                        prompt: L10n.shared.s.adminPromptSudoersRemove) { ok in
             completion(ok)
         }
