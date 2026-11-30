@@ -25,6 +25,7 @@ All notable changes to this project are documented here. The format follows
 - If the sound mixer is turned off or Bento quits just as it lowers or mutes the speakers for unplugged headphones, the speakers go back to how they were. They could stay muted.
 - If Bento crashes during closed-lid mode and reopens with the lid still closed, the Mac can go to sleep once normal sleep is back on, unless something else should keep it awake. It could stay awake and use up the battery.
 - The charging card shows what macOS reports. It could say "Charging" when the Mac wasn't charging.
+- Updating Bento's helper works on the first click. macOS could refuse to start the new helper right after the old one was removed, so charging control stayed off until you set it up again. Bento now tries again for a few seconds. Fan Control does the same when it updates the helper.
 - If a scheduled Low Power Mode change fails, its log entry says so. It used to say it had started or caught up.
 
 ### Removed

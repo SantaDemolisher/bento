@@ -652,6 +652,7 @@ if (( TEST )); then
         Sources/Bento/Services/Power/PowerControlIPC.swift
         Sources/Bento/Services/Power/ChargePolicy.swift
         Sources/Bento/Services/Power/CalibrationMachine.swift
+        Sources/Bento/Services/Power/HelperRegistration.swift
         # Bento: menubar
         Sources/Bento/Core/MenuBarStrings.swift
         Sources/Bento/Services/MenuBar/MenuBarLayoutSupport.swift

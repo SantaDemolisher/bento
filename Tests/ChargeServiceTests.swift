@@ -33,19 +33,40 @@ enum ChargeServiceTests {
         enum Reservation { case reserved(Link), busy, unavailable }
         static var result = Reservation.busy
         static let helperAwaitsRegistration = false
+        static let helperVersion = "bundled"
         static func reserveHelperForPowerUpdate(_ completion: (Reservation) -> Void) { completion(result) }
     }
     enum PowerHelperClient {
         struct Registration {
             var status: SMAppService.Status { PowerHelperClient.readStatus() }
             func unregister(_ reply: @escaping (Error?) -> Void) { reply(nil) }
+            func register() throws { try PowerHelperClient.onRegister() }
         }
         static var readStatus: () -> SMAppService.Status = { .enabled }
+        static var onRegister: () throws -> Void = {}
         static let service = Registration()
+    }
+
+    /// Keeps the registered helper's version out of the real preferences.
+    enum UserDefaults {
+        final class Store {
+            var version: String?
+            func set(_ value: String, forKey key: String) { version = value }
+        }
+        static let standard = Store()
     }
 
     class Fixture {
         enum Access { case setup, approval, ready, update }
+        var approvalsOpened = 0
+        func readHelperStatus() -> SMAppService.Status { PowerHelperClient.readStatus() }
+        func updateAccess() {
+            switch readHelperStatus() {
+            case .enabled: access = .ready
+            case .requiresApproval: access = .approval
+            default: access = .setup
+            }
+        }
         var access = Access.ready, accessRevision = 0
         let worker = DispatchQueue(label: "charge-service-tests")
         var reading = false, canRun = true, verifyingHelper = false, canControl = true
@@ -99,7 +120,64 @@ enum ChargeServiceTests {
         func save<T: Encodable>(_ value: T, to key: String) {}
     }
 
+    /// macOS refuses the first attempts after the old helper is removed.
+    private static func testRegistration(_ suite: TestSuite) {
+        struct Refused: Error {}
+        let delays = HelperRegistration.retryDelays
+        let store = UserDefaults.standard
+        HelperRegistration.retryDelays = [0, 0, 0]
+        defer {
+            HelperRegistration.retryDelays = delays
+            PowerHelperClient.readStatus = { .enabled }
+            PowerHelperClient.onRegister = {}
+        }
+        func update(refusals: Int, refusedStatus: SMAppService.Status = .notRegistered,
+                    during: @escaping (Service) -> Void = { _ in }) -> (service: Service, attempts: Int) {
+            let service = Service()
+            var attempts = 0
+            var status = SMAppService.Status.notRegistered
+            store.version = nil
+            service.access = .update
+            service.verifiedHelper = false
+            PowerHelperClient.readStatus = { status }
+            PowerHelperClient.onRegister = {
+                attempts += 1
+                if attempts <= refusals { status = refusedStatus; throw Refused() }
+                status = .enabled
+            }
+            FanControlService.result = .reserved(Link())
+            service.replaceHelper()
+            let deadline = Date().addingTimeInterval(2)
+            var told = false
+            while service.replacingHelper, Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+                if attempts > 0, !told { told = true; during(service) }
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            return (service, attempts)
+        }
+
+        let once = update(refusals: 1)
+        suite.expect(once.attempts == 2 && once.service.access == .ready && once.service.failure == nil
+                        && !once.service.replacingHelper && store.version == "bundled",
+                     "one click updates the helper even when macOS refuses the first registration")
+        let always = update(refusals: .max)
+        suite.expect(always.attempts == 4 && always.service.access == .setup && always.service.failure == .writeFailed
+                        && !always.service.replacingHelper && store.version == nil,
+                     "a helper macOS keeps refusing stops after three retries and says so")
+        let approval = update(refusals: .max, refusedStatus: .requiresApproval)
+        suite.expect(approval.attempts == 1 && approval.service.access == .approval && approval.service.failure == nil
+                        && approval.service.approvalsOpened == 1 && store.version == "bundled",
+                     "a helper waiting for approval isn't retried or shown as a failure")
+        HelperRegistration.retryDelays = [0.1, 0, 0]
+        let removed = update(refusals: 1) { _ in HelperRegistration.cancelRetries() }
+        suite.expect(removed.attempts == 1 && removed.service.access == .setup && !removed.service.replacingHelper
+                        && store.version == nil,
+                     "removing the helper cancels a retry that would put it back")
+    }
+
     static func run(_ suite: TestSuite) {
+        testRegistration(suite)
         testRefresh(suite)
         for (properties, policy, full, expected) in [
             (["ExternalConnected": true, "IsCharging": true], ChargeEngineState.charging, false, "Charging"),

@@ -709,6 +709,9 @@ def main():
                         "    private func sendLowPowerMode(", "    func update(_ change:",
                         "    func upsert(_ task:", "    private func runSchedule(",
                         "    private func executeScheduledTask("])
+          + declaration(power_service, "    private func registerHelper()")
+              .replace("private func registerHelper()", "override func registerHelper()", 1)
+              .replace("SMAppService.openSystemSettingsLoginItems()", "self.approvalsOpened += 1")
           + "}\nfinal class RefreshService: Service {\n"
           + declaration(power_service, "    func refresh()")
               .replace("func refresh()", "override func refresh()", 1)
@@ -719,8 +722,9 @@ def main():
               .replace("ExternalSMCController.active(in: .charging)", "Optional<ExternalSMCController>.none")
               .replace("PowerControlCapabilities.detect(smc: smc, hasBattery: sample != nil)", "PowerControlCapabilities(backend: .native)")
               .replace("DispatchQueue.main.async", "self.enqueueRefreshCompletion")
+          + "".join(declaration(power_service, method).replace("private func", "override func", 1) for method in [
+              "    private func updateAccess()", "    private func readHelperStatus()"])
           + "".join(declaration(power_service, method).replace("private func", "func", 1) for method in [
-              "    private func updateAccess()", "    private func readHelperStatus()",
               "    private func applyHelperStatus(", "    private func verifyPowerProtocol()", "    private func tick()"])
           + "}\n}\n")
     lease = "Sources/FanControlHelper/PowerControlLease.swift"
@@ -763,7 +767,7 @@ def main():
                         "    static func recoverIfNeeded(", "    func syncWithPreferences(",
                         "    func refresh()", "    func panelDidAppear()", "    func panelDidDisappear()",
                         "    private func replaceRegistrationIfNeeded(",
-                        "    private func replaceReservedRegistration(",
+                        "    private func replaceReservedRegistration(", "    private func finishReplacement(",
                         "    func returnToSystem(", "    func forgetResume(", "    private func dismissStop(",
                         "    func resumePreferenceDidChange(",
                         "    private static var resumableConfiguration:", "    private func resume(",

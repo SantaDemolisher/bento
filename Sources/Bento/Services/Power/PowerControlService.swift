@@ -176,18 +176,26 @@ final class PowerControlService: ObservableObject {
     }
 
     private func registerHelper() {
-        do {
-            try PowerHelperClient.service.register()
-            UserDefaults.standard.set(FanControlService.helperVersion, forKey: DefaultsKey.fanControlHelperVersion)
-            access = .setup
-            verifiedHelper = false
-            failure = nil
-        } catch {
-            failure = .writeFailed
-        }
-        updateAccess()
-        if access == .approval { SMAppService.openSystemSettingsLoginItems() }
-        refresh()
+        replacingHelper = true
+        HelperRegistration.register({ try PowerHelperClient.service.register() }, canRetry: {
+            let status = self.readHelperStatus()
+            return status == .notRegistered || status == .notFound
+        }, completion: { error in
+            self.replacingHelper = false
+            // Registering also throws when the helper only needs approval.
+            let status = self.readHelperStatus()
+            if error == nil || status == .enabled || status == .requiresApproval {
+                UserDefaults.standard.set(FanControlService.helperVersion, forKey: DefaultsKey.fanControlHelperVersion)
+                self.access = .setup
+                self.verifiedHelper = false
+                self.failure = nil
+            } else {
+                self.failure = .writeFailed
+            }
+            self.updateAccess()
+            if self.access == .approval { SMAppService.openSystemSettingsLoginItems() }
+            self.refresh()
+        })
     }
 
     private func replaceHelper() {

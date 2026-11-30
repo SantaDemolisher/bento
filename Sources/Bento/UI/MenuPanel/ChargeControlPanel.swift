@@ -94,7 +94,10 @@ struct ChargeControlStatus {
             case .telemetry: return "Waiting for reliable battery or adapter readings."
             case .conflict: return "Another charge controller is active."
             case .unsupported: return "This battery controller does not support the requested action."
-            case .invalidRequest, .writeFailed: return "Bento couldn’t apply the setting. Try again from Power Settings."
+            case .invalidRequest, .writeFailed:
+                if access == .setup { return "Bento couldn’t start its helper. Try setting it up again." }
+                if access == .update { return "Bento couldn’t update its helper. Try again." }
+                return "Bento couldn’t apply the setting. Try again from Power Settings."
             }
         }
         if access == .setup { return "Battery readings are available. Set up the helper to control charging." }
