@@ -32,11 +32,11 @@ enum ChargeLeaseTests {
             if values[.alternateAdapterCut] != .integer(0) { macOSSeesAdapter = false }
             else if values[.macOSLimit] == .absent, !slow { macOSSeesAdapter = true }
         }
-        /// Only a wait after the cut-off ends can see the adapter come back.
+        /// Only a wait between the cut-off ending and the limit coming back helps.
         func waitForAdapter() {
             guard !macOSSeesAdapter else { return }
             waits += 1
-            if values[.alternateAdapterCut] == .integer(0) { usefulWaits += 1 }
+            if values[.alternateAdapterCut] == .integer(0), values[.macOSLimit] == .absent { usefulWaits += 1 }
         }
         func values(for request: PowerControlRequest, backend: ChargeBackend) -> [(PowerHardwareSetting, PowerHardwareValue)] {
             var result = [(PowerHardwareSetting.macOSLimit, VorssaintTests.PowerHardware.macOSLimit(for: request))]
@@ -212,7 +212,7 @@ enum ChargeLeaseTests {
             device.refuseReconnect = false
             lease.watchdog()
             suite.expect(device.waits == 1 && device.usefulWaits == 1 && device.values[.macOSLimit] == .integer(80),
-                         "each retry waits after the cut-off ends, never before")
+                         "each retry waits after the cut-off ends and before the limit comes back")
         }
 
         // Recovery after the cut-off's journal entry is gone.
