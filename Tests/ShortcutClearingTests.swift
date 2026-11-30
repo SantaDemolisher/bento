@@ -130,47 +130,6 @@ enum ShortcutClearingTests {
             handler?(code, modifiers, [])
         }
     }
-    enum RecordingTap {
-        enum SessionActivity {
-            static let shared = SessionActivityFixture()
-        }
-        struct SessionActivityFixture { let isActive = false }
-        final class SuperKeyService {
-            static let shared = SuperKeyService()
-            let keyboardTapForRecording: CFMachPort? = nil
-            let modifiers: GlobalShortcutModifiers = []
-        }
-        static var tap: CFMachPort?
-        static var handler: ((Int64, GlobalShortcutModifiers, CGEventFlags) -> Void)?
-        static var heldKeyCodes: Set<Int64> = []
-        static var superState = SuperKeySupport.State()
-        static var superKeyTap: CFMachPort?
-        static var didTearDown = false
-        static func AXIsProcessTrusted() -> Bool { false }
-        static func armDrainWatchdog() {}
-        static func tearDown() { didTearDown = true }
-
-        static func run(_ suite: TestSuite) {
-            var captured: [Int64] = []
-            handler = { key, _, _ in captured.append(key) }
-            didTearDown = false
-            func passes(_ type: CGEventType, key: Int, repeating: Bool = false) -> Bool {
-                let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key),
-                                    keyDown: type == .keyDown)!
-                event.setIntegerValueField(.keyboardEventAutorepeat, value: repeating ? 1 : 0)
-                return handle(type: type, event: event) != nil
-            }
-            suite.expect(passes(.keyUp, key: kVK_ANSI_Q), "recording passes the release of a key held before it began")
-            suite.expect(!passes(.keyDown, key: kVK_ANSI_A) && !passes(.keyDown, key: kVK_ANSI_S)
-                         && captured == [Int64(kVK_ANSI_A), Int64(kVK_ANSI_S)],
-                         "recording holds both downs when the user tries a second key without lifting the first")
-            handler = nil
-            suite.expect(!passes(.keyUp, key: kVK_ANSI_S) && !didTearDown
-                         && !passes(.keyDown, key: kVK_ANSI_A, repeating: true)
-                         && !passes(.keyUp, key: kVK_ANSI_A) && didTearDown,
-                         "both recorded keys' repeats and releases stay in the tap until the last release")
-        }
-    }
     final class AppSwitcher {
         static let shared = AppSwitcher()
         var capturing = false
@@ -235,7 +194,6 @@ enum ShortcutClearingTests {
     }
 
     static func run(_ suite: TestSuite) {
-        RecordingTap.run(suite)
         let defaults = UserDefaults.standard
         defaults.removePersistentDomain(forName: UserDefaults.suiteName)
         let registration = defaults.volatileDomain(forName: Foundation.UserDefaults.registrationDomain)

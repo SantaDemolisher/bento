@@ -203,14 +203,13 @@ enum SuperKeyTapContract {
         static var tap: CFMachPort?
         static var runLoopSource: CFRunLoopSource?
         static var drainWatchdog: DispatchWorkItem?
-        static var heldKeyCode: Int64?
-        static var drainingKeyCode: Int64?
+        static var heldKeyCodes: Set<Int64> = []
         static var superState = SuperKeySupport.State()
         static var superKeyTap: CFMachPort?
         static var observingSession = false
         static var handler: ((Int64, GlobalShortcutModifiers, CGEventFlags) -> Void)?
         static func AXIsProcessTrusted() -> Bool { true }
-        static func tearDown() {}
+        static func tearDown() { tap = nil }
         static func armDrainWatchdog() {}
     }
     struct Pipeline {
@@ -282,8 +281,8 @@ enum SuperKeyTapContract {
             RecordingState.handler = nil
             RecordingState.superState.reset()
             RecordingState.superKeyTap = nil
-            RecordingState.heldKeyCode = nil
-            RecordingState.drainingKeyCode = nil
+            RecordingState.heldKeyCodes.removeAll()
+            RecordingState.tap = nil
             RecordingState.observingSession = false
         }
         let trigger = SuperKeySupport.triggerKeyCode
@@ -412,6 +411,22 @@ enum SuperKeyTapContract {
         suite.expect(captured.map { $0.0 } == [trigger],
                      "a disabled tap does not reserve F18")
         service.tap = nil
+
+        suite.expect(recording.send(key(3, down: false)) != nil,
+                     "recording passes the release of a key held before it began")
+        captured = []
+        recording.send(key(0))
+        recording.send(key(1))
+        suite.expect(captured.map { $0.0 } == [0, 1],
+                     "recording reads a second key while the first is still down")
+        RecordingState.tap = keyboardPort
+        ShortcutRecordingTap.end()
+        let firstRepeat = key(0)
+        firstRepeat.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        suite.expect(recording.send(key(1, down: false)) == nil && RecordingState.tap != nil
+                     && recording.send(firstRepeat) == nil
+                     && recording.send(key(0, down: false)) == nil && RecordingState.tap == nil,
+                     "the tap drains both keys and tears down after the final release")
 
         // HID hardware carries mach ticks; synthetic events carry nanoseconds.
         // Both must keep the same 500 ms tap/hold boundary on Apple Silicon.

@@ -95,10 +95,7 @@ def main():
           + "}\nfinal class Row: RowState {\n" + row_actions
           + "}\nenum Backup {\n"
           + declaration("Sources/Bento/Services/SettingsBackup.swift", "    static func apply(settings:")
-          + "}\n}\nextension ShortcutClearingTests.RecordingTap {\n"
-          + declaration("Sources/Bento/Services/ShortcutRecordingTap.swift", "    private static func handle(type:")
-              .replace("private static func", "static func", 1)
-          + "}\n")
+          + "}\n}\n")
     write("SettingsCommandDispatch.swift", "import Foundation\n"
           + "extension SettingsFeatureTests.CommandDispatchHost {\nstatic func run() {\n"
           # Both app entry points are named main.swift. Keep diagnostics in
@@ -1590,7 +1587,8 @@ def main():
           + "}\nfinal class ShortcutRecordingTap: RecordingState {\n"
           + "".join(declaration("Sources/Bento/Services/ShortcutRecordingTap.swift", prefix)
                     .replace("private static func", "static func", 1)
-                    for prefix in ["    static func begin(", "    static func resetSuperKey()", "    private static func handle("])
+                    for prefix in ["    static func begin(", "    static func end()", "    static func resetSuperKey()",
+                                   "    private static func handle("])
             .replace("CGEvent.tapCreate(", "Tap.create(")
           + "}\n}\n")
 
