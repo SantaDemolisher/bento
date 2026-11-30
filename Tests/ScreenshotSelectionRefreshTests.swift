@@ -43,6 +43,7 @@ enum ScreenshotSelectionRefreshContract {
     }
     @MainActor final class View {
         struct NSEvent {
+            static var mouseLocation = CGPoint.zero
             var locationInWindow: CGPoint
             var modifierFlags: AppKit.NSEvent.ModifierFlags = []
         }

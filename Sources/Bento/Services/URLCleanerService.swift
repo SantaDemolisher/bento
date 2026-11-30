@@ -173,7 +173,7 @@ final class URLCleanerService: ObservableObject {
         }
         // A rich link can have a URL for its label and a different navigation
         // destination. Replacing both flavors with the label would change where it opens.
-        if types.contains(urlType.rawValue) && types.contains(AppKit.NSPasteboard.PasteboardType.string.rawValue) {
+        if types.contains(urlType.rawValue) && types.contains("public.utf8-plain-text") {
             guard let destination = pasteboard.string(forType: urlType),
                   URLCleanerLinkMetadata.address(destination) == URLCleanerLinkMetadata.address(
                     text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
