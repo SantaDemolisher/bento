@@ -5284,6 +5284,24 @@ enum SwitcherModelFeatureTests {
         expectEqual(QuickToolsSupport.joinedBarcodePayloads([]), "",
                     "no QR codes joins to an empty string")
 
+        let closeRows: [QuickToolsSupport.RecognizedLine] = [
+            .init(text: "upper right", x: 0.8, y: 0.815),
+            .init(text: "upper left", x: 0.5, y: 0.808),
+            .init(text: "lower left", x: 0.2, y: 0.801),
+        ]
+        let expectedRows = "upper left\nupper right\nlower left"
+        for first in closeRows.indices {
+            for second in closeRows.indices where second != first {
+                let third = closeRows.indices.first { $0 != first && $0 != second }!
+                let input = [closeRows[first], closeRows[second], closeRows[third]]
+                expectEqual(QuickToolsSupport.joinedRecognizedText(input, removingLineBreaks: false),
+                            expectedRows, "OCR row order is independent of detection order")
+                expectEqual(QuickToolsSupport.joinedBarcodePayloads(input.map {
+                    .init(payload: $0.text, x: $0.x, y: $0.y)
+                }), expectedRows, "QR row order is independent of detection order")
+            }
+        }
+
         // Open link is limited to http and https so a scanned code can never
         // launch another scheme.
         suite.expect(QuickToolsSupport.openableURL(from: "https://example.com/menu")?.absoluteString
