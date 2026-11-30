@@ -1402,6 +1402,22 @@ enum RepositoryFeatureTests {
         suite.expect(formulaOnlyFolded.rows.map(\.name).contains("cask-lib")
                      && formulaOnlyFolded.orphans.map(\.name) == ["orphan-lib"],
                      "Homebrew shows a cask's dependency as a row, not an orphan, when the filter hides the cask")
+        let qualifiedCoreJSON = dependencyJSON.replacingOccurrences(
+            of: "\"formula\": [\"cask-lib\"]", with: "\"formula\": [\"homebrew/core/cask-lib\"]")
+        let qualifiedCore = (try? HomebrewParser.parseInfoJSON(Data(qualifiedCoreJSON.utf8))) ?? []
+        let qualifiedFold = HomebrewDependencyGraph.fold(qualifiedCore, installed: qualifiedCore)
+        suite.expect(qualifiedFold.dependencies["cask:cask-app"]?.map(\.name) == ["cask-lib"]
+                     && qualifiedFold.orphans.map(\.name) == ["orphan-lib"],
+                     "a fully qualified core dependency still resolves to the short name in Brew's inventory")
+        let collidingTaps = dependencyPackages.map { package -> HomebrewPackage in
+            guard package.name == "cask-lib" else { return package }
+            return HomebrewPackage(kind: .formula, name: "a/tap/cask-lib", displayName: "Cask Library A",
+                                   installedVersion: "1", installedOnRequest: false)
+        } + [HomebrewPackage(kind: .formula, name: "b/tap/cask-lib", displayName: "Cask Library B",
+                             installedVersion: "1", installedOnRequest: false)]
+        let ambiguousFold = HomebrewDependencyGraph.fold(collidingTaps, installed: collidingTaps)
+        suite.expect(ambiguousFold.dependencies["cask:cask-app"] == nil,
+                     "an ambiguous dependency token never folds an arbitrary third-party formula under the cask")
         let oldBrewPackages = (try? HomebrewParser.parseInfoJSON(Data(dependencyJSON
             .replacingOccurrences(of: "\"installed_on_request\": true,", with: "")
             .replacingOccurrences(of: "\"installed_on_request\": false,", with: "").utf8))) ?? []

@@ -175,12 +175,18 @@ enum HomebrewDependencyGraph {
                                                        dependencies: [String: [HomebrewPackage]],
                                                        orphans: [HomebrewPackage]) {
         guard installed.contains(where: { $0.installedOnRequest != nil }) else { return (visible, [:], []) }
-        var byName: [String: HomebrewPackage] = [:]
-        for package in installed where package.kind == .formula {
-            byName[package.name] = package
-            // Dependency lists name core formulae by their short token.
-            let short = (package.name as NSString).lastPathComponent
-            if byName[short] == nil { byName[short] = package }
+        let formulae = installed.filter { $0.kind == .formula }
+        let byName = Dictionary(formulae.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let byToken = Dictionary(grouping: formulae) { ($0.name as NSString).lastPathComponent }
+
+        func formula(named name: String) -> HomebrewPackage? {
+            if let exact = byName[name] { return exact }
+            let token = (name as NSString).lastPathComponent
+            // Brew's inventory uses short names for core formulae, but a cask
+            // can declare a fully qualified dependency.
+            if name == "homebrew/core/\(token)" { return byName[token] }
+            guard name == token, let matches = byToken[token], matches.count == 1 else { return nil }
+            return matches[0]
         }
 
         let visibleIDs = Set(visible.map(\.id))
@@ -192,7 +198,7 @@ enum HomebrewDependencyGraph {
             var found: [HomebrewPackage] = []
             var queue = root.requires
             while let next = queue.popLast() {
-                guard let package = byName[next], seen.insert(package.id).inserted else { continue }
+                guard let package = formula(named: next), seen.insert(package.id).inserted else { continue }
                 found.append(package)
                 queue += package.requires
             }
