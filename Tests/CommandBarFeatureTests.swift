@@ -1085,12 +1085,24 @@ enum CommandBarFeatureTests {
             patterns: ["node_modules"],
             isPackage: { _ in false }) == ["/x/a.md", "/x/c.md"],
                "one path is one row, and what is filtered stays filtered")
-        suite.expect(CommandBarFileSearchSupport.shouldPublishResult(for: "new", currentQuery: "new")
-                && !CommandBarFileSearchSupport.shouldPublishResult(
-                    for: "old", currentQuery: "new")
-                && !CommandBarFileSearchSupport.shouldPublishResult(
-                    for: "old", currentQuery: nil),
-               "a cancelled or superseded asynchronous search never refreshes the visible bar")
+        var fileRequests = CommandBarFileSearchSupport.Requests()
+        if let first = fileRequests.begin("report"),
+           let superseding = fileRequests.begin("reports"),
+           let retyped = fileRequests.begin("report") {
+            suite.expect(fileRequests.begin("report") == nil,
+                         "refreshing the same query does not restart a pending search")
+            suite.expect(!fileRequests.finish(first) && !fileRequests.finish(superseding)
+                         && fileRequests.current == retyped,
+                         "retyping a cancelled search creates a fresh request and discards stale completions")
+            suite.expect(fileRequests.finish(retyped) && fileRequests.current == nil,
+                         "the current file search completes and clears the loading state")
+            let cancelled = fileRequests.begin("notes")
+            fileRequests.cancel()
+            suite.expect(cancelled.map { !fileRequests.finish($0) } == true && fileRequests.current == nil,
+                         "a file search abandoned for a short or empty query cannot publish")
+        } else {
+            suite.expect(false, "each changed file query produces a new request")
+        }
         suite.expect(CommandBarFileSearchSupport.decodeList(" a \n\n b \na") == ["a", "b"]
                 && CommandBarFileSearchSupport.encodeList(["a", "", "a", "b"]) == "a\nb",
                "the saved lists never repeat themselves and survive a round trip")

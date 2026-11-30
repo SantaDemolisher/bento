@@ -204,9 +204,31 @@ enum CommandBarFileSearchSupport {
         return "~" + path.dropFirst(home.count)
     }
 
-    /// Only the latest query may refresh the visible bar. Older searches may
-    /// finish and warm their cache, but their late completion stays invisible.
-    static func shouldPublishResult(for query: String, currentQuery: String?) -> Bool {
-        query == currentQuery
+    /// Only the current request may publish. Typing an earlier query again
+    /// gives it a new identity so an old completion cannot stand in for it.
+    struct Requests {
+        struct Request: Equatable {
+            let query: String
+            fileprivate let id = UUID()
+        }
+
+        private(set) var current: Request?
+
+        mutating func begin(_ query: String) -> Request? {
+            guard current?.query != query else { return nil }
+            let request = Request(query: query)
+            current = request
+            return request
+        }
+
+        mutating func cancel() {
+            current = nil
+        }
+
+        mutating func finish(_ request: Request) -> Bool {
+            guard current == request else { return false }
+            cancel()
+            return true
+        }
     }
 }
