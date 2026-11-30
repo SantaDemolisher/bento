@@ -534,8 +534,8 @@ enum CommandBarSearch {
     private static func matchTier(title: String, keywords: String, query: String) -> Int {
         if title == query { return 5 }
         if title.hasPrefix(query) { return 4 }
-        // Bento: launcher — the whole query is the title's initials ("gc").
-        if LauncherFuzzy.isInitials(query, of: title) { return 4 }
+        // Bento: launcher — initials can finish before the title does ("gc").
+        if LauncherFuzzy.hasInitialsPrefix(query, of: title) { return 4 }
         if title.contains(query) { return 3 }
         if !keywords.isEmpty, keywords.contains(query) { return 2 }
         return 1

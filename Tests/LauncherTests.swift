@@ -68,6 +68,13 @@ enum LauncherTests {
         let skipped = LauncherFuzzy.wordStartChunks("ac", in: words("adobe photoshop camera"))
         suite.expect(skipped == LauncherFuzzy.Chunks(isAcronym: true, isAcronymFromStart: false),
                      "initials may skip a word, but then they are not from the start")
+        suite.expect(LauncherFuzzy.wordStartChunks("abt", in: words("abstract tools backup tracker"))
+                     == LauncherFuzzy.Chunks(isAcronym: true, isAcronymFromStart: false),
+                     "gapped initials outrank an alternative multi-letter chunk match")
+        let repeatedStarts = words(String(repeating: "azure ", count: 10) + "aaaaaaaaab coda")
+        suite.expect(LauncherFuzzy.wordStartChunks("aaaaaaaaabc", in: repeatedStarts)
+                     == LauncherFuzzy.Chunks(isAcronym: false, isAcronymFromStart: false),
+                     "repeated prefixes cannot exhaust the search before a valid match")
         suite.expect(LauncherFuzzy.isInitials("gc", of: "google chrome"), "gc is Google Chrome's initials")
         suite.expect(LauncherFuzzy.isInitials("g c", of: "google chrome"), "spaces in initials are ignored")
         suite.expect(!LauncherFuzzy.isInitials("g", of: "google"), "one letter is never initials")
@@ -91,6 +98,9 @@ enum LauncherTests {
                      "ss means System Settings before a word that merely contains ss")
         suite.expect(ranked(["Grammarly", "Google Chrome"], "gc").first == "Google Chrome",
                      "gc means Google Chrome")
+        suite.expect(ranked(["LGC Web", "Google Chrome Canary", "Google Chrome"], "gc")
+                     == ["Google Chrome", "Google Chrome Canary", "LGC Web"],
+                     "initials from the start of a title rank ahead of a substring")
         suite.expect(ranked(["Chrome Remote Desktop", "Google Chrome"], "google chrome").first == "Google Chrome",
                      "an exact title still wins")
         suite.expect(ranked(["Safari", "Safari Technology Preview"], "safari").first == "Safari",
