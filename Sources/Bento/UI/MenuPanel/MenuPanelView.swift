@@ -509,17 +509,7 @@ struct MenuPanelView: View {
         .help(id.title(l10n.s))
         .accessibilityLabel(id.title(l10n.s))
         .accessibilityAddTraits(isActive ? .isSelected : [])
-        // Bento: pin — a tab with a menu bar readout drags onto the bar, and
-        // shows a pin while any of its readouts is there.
-        .overlay(alignment: .topTrailing) {
-            if MenuBarPinSupport.pins(forSection: id.rawValue).contains(where: menuBarPins.isPinned) {
-                MenuBarPinBadge(tint: id.accent, size: 6.5)
-                    .padding(.top, 2)
-                    .padding(.trailing, 3)
-                    .allowsHitTesting(false)
-                    .transition(.scale.combined(with: .opacity))
-            }
-        }
+        // Bento: pin — a tab with a menu bar readout drags onto the bar.
         .menuBarPinSource(MenuBarPinSupport.primaryPin(forSection: id.rawValue, isOffered: menuBarPins.isOffered),
                           extraPins: MenuBarPinSupport.pins(forSection: id.rawValue))
     }

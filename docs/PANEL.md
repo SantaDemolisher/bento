@@ -124,8 +124,7 @@ All edits to shared files go at the **end** of each list or switch, under a
 
 **Drag to pin** (ws/pin): any Overview row or tab chip with a menu bar readout
 can be dragged onto the menu bar of any display to pin it; right-click pins or
-unpins, a small pin marks what is pinned, and the Overview ends with a
-"Pinned" row whose chips unpin. Pins write the same preferences Settings ›
+unpins. Pins write the same preferences Settings ›
 Monitor, the clock and AI Usage already use. The mapping (Overview row id or
 tab raw value → readout) lives in `MenuBarPinSupport`; a new tab with a
 readout adds its metrics to `pins(forSection:)`.

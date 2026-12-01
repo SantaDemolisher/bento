@@ -43,8 +43,6 @@ struct PanelOverviewRow: Identifiable, Hashable {
 /// Builds the rows from live services, or from fixed rows in a snapshot.
 struct PanelOverviewModel {
     var fixedRows: [PanelOverviewRow]?
-    /// Bento: pin — what snapshots show as pinned; nil reads the live state.
-    var fixedPins: [MenuBarPin]?
 
     static let live = PanelOverviewModel(fixedRows: nil)
 }
@@ -78,12 +76,8 @@ struct PanelOverviewRows: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let rows = model.fixedRows ?? liveRows(now: context.date)
-            VStack(spacing: 8) {
-                PanelRowGroup(items: rows) { row in
-                    rowView(row)
-                }
-                // Bento: pin — what is in the menu bar, each removable.
-                PanelPinnedRow(fixed: model.fixedRows != nil ? (model.fixedPins ?? []) : nil)
+            PanelRowGroup(items: rows) { row in
+                rowView(row)
             }
         }
         .watchesTodayWeather(when: model.fixedRows == nil)
@@ -111,10 +105,6 @@ struct PanelOverviewRows: View {
                 .contentTransition(.numericText())
                 .animation(.snappy, value: row.value)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if isPinned(row) {
-                MenuBarPinBadge(tint: row.tint)
-                    .transition(.scale.combined(with: .opacity))
-            }
             accessory(row.accessory)
             if opens {
                 Image(systemName: "chevron.right")
@@ -132,7 +122,6 @@ struct PanelOverviewRows: View {
         .accessibilityAddTraits(opens ? .isButton : [])
         .accessibilityHint(opens ? "Opens \(row.section.title(L10n.shared.s))" : "")
         .help(opens ? "Open \(row.section.title(L10n.shared.s))" : "")
-        .animation(.easeOut(duration: 0.2), value: isPinned(row))
         // Bento: pin — drag a row with a readout onto the menu bar to pin it.
         .menuBarPinSource(model.fixedRows == nil ? MenuBarPinSupport.pin(forOverviewRow: row.id) : nil) {
             let pin = MenuBarPinSupport.pin(forOverviewRow: row.id)
@@ -140,14 +129,6 @@ struct PanelOverviewRows: View {
                                      title: pin.map(pins.title) ?? row.label,
                                      value: pin == .clock ? pin.flatMap(pins.reading) : row.value)
         }
-    }
-
-    private func isPinned(_ row: PanelOverviewRow) -> Bool {
-        if model.fixedRows != nil {
-            let fixed = model.fixedPins ?? []
-            return MenuBarPinSupport.pin(forOverviewRow: row.id).map(fixed.contains) ?? false
-        }
-        return MenuBarPinSupport.pin(forOverviewRow: row.id).map(pins.isPinned) ?? false
     }
 
     private func icon(_ row: PanelOverviewRow) -> some View {
