@@ -185,6 +185,8 @@ struct ChargeControlCard: View {
             if status.lowPowerModeFailed {
                 Text("Bento couldn’t change Low Power Mode.").font(.caption).foregroundStyle(.secondary)
             }
+            MacSettingsLink(title: "Battery Settings…", page: .battery,
+                            help: "Change Low Power Mode and other energy modes in macOS")
         }
     }
 

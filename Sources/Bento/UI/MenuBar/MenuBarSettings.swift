@@ -326,15 +326,13 @@ struct MenuBarSettings: View {
 
     private var appleItemsSection: some View {
         Section {
-            Text("Bento's panel has Today, Sound, Wi-Fi, Bluetooth, Battery and Focus tabs, so Apple's own items can go. Turn them off in System Settings › Menu Bar (or Control Center on older macOS)"
+            Text("Bento's panel covers everyday Wi-Fi, Bluetooth, Sound and Battery controls, so you can turn off Apple's items for those. Keep Apple's Focus item to switch Focus modes, its Sound item for AirPlay speakers and AirPods listening modes, and its Battery item for Low Power Mode if you haven't set up Bento's helper. Turn items off in System Settings › Menu Bar (or Control Center on older macOS)"
                  + (MenuBarHidingSupport.isSupported() ? ", or hide them with the chevron." : "."))
                 .font(.callout)
             HStack {
                 Spacer()
                 Button("Open Menu Bar Settings") {
-                    for id in ["com.apple.MenuBar-Settings.extension", "com.apple.ControlCenter-Settings.extension"] {
-                        if let url = URL(string: "x-apple.systempreferences:\(id)"), NSWorkspace.shared.open(url) { break }
-                    }
+                    NSWorkspace.shared.open(MenuBarHidingSupport.systemMenuBarSettingsURL)
                 }
             }
         } header: {
@@ -366,7 +364,7 @@ struct MenuBarSettings: View {
                     .foregroundStyle(.secondary)
                 Toggle("Show the weather next to the time", isOn: $clockShowsWeather)
                     .onChange(of: clockShowsWeather) { _, _ in weather.syncWithPreferences() }
-                Text("To avoid two clocks, set Apple's clock to analog or hide it in System Settings › Control Center › Clock Options.")
+                Text("To avoid two clocks, set Apple's clock to analog in System Settings › Menu Bar (Control Center on older macOS) › Clock Options. macOS always shows its clock, and clicking it opens Notification Center.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

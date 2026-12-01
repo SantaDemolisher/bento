@@ -774,6 +774,11 @@ enum CommandBarCatalog {
                 subtitle: section.title(L10n.shared.s), keywords: keywords, icon: .symbol(section.symbolName),
                 run: { _ in afterBeat { (NSApp.delegate as? AppDelegate)?.openConnectPanel(section) } }))
         }
+        if AppFeature.wifiPanel.isAvailable {
+            entries.append(CommandBarEntry(id: "wifi.personalHotspot", title: "Choose Personal Hotspot",
+                subtitle: "Opens Wi-Fi Settings", keywords: "iphone ipad tether instant hotspot wifi wi-fi cellular",
+                icon: .symbol("personalhotspot"), run: { _ in MacSettingsPage.wifi.open() }))
+        }
 
         if AppFeature.quickToggles.isAvailable {
             let toggles = QuickTogglesService.shared

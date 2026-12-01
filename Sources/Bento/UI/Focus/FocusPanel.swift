@@ -30,6 +30,8 @@ struct FocusPanel: View {
                 }
                 .font(.caption)
                 .buttonStyle(.link)
+                MacSettingsLink(title: "macOS Focus Settings…", page: .focus,
+                                help: "Do Not Disturb and your other macOS Focus modes")
             }
         }
     }

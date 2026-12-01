@@ -15,6 +15,8 @@ struct WiFiSection: View {
     @State private var networkToJoin: WiFiNearbyNetwork?
     @State private var password = ""
     @State private var showAllNetworks = false
+    @State private var joiningOther = false
+    @State private var otherName = ""
 
     let collapsible: Bool
 
@@ -44,6 +46,8 @@ struct WiFiSection: View {
                 if link.signal != nil || link.channel != nil || !link.addresses.isEmpty { linkCard(link) }
                 nearbyCard
                 toolsCard(link)
+            } else {
+                MacSettingsLink(title: "Wi-Fi Settings…", page: .wifi)
             }
         }
         .onAppear { if interactive { wifi.begin() } }
@@ -224,6 +228,8 @@ struct WiFiSection: View {
                     .disabled(wifi.radioBusy)
                 }
             }
+            hotspotRow
+            Divider()
             if !wifi.canSeeNames {
                 Text("Allow Location access to see network names and join nearby Wi-Fi.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
@@ -259,16 +265,55 @@ struct WiFiSection: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(showAllNetworks ? "Show fewer networks" : "Show all \(networks.count) networks")
             }
+            Divider()
+            HStack {
+                if wifi.canSeeNames {
+                    Button("Other Network…") {
+                        otherName = ""
+                        password = ""
+                        joiningOther = true
+                    }
+                    .buttonStyle(.link)
+                    .font(.system(size: 11))
+                    .disabled(wifi.radioBusy)
+                    .help("Join a network that hides its name")
+                    .popover(isPresented: $joiningOther, arrowEdge: .trailing) { otherNetworkForm() }
+                }
+                Spacer()
+                MacSettingsLink(title: "Wi-Fi Settings…", page: .wifi,
+                                help: "Disconnect, forget a network or join a company or school network")
+            }
         }
         .controlSize(.small)
         .panelCard()
+    }
+
+    /// Only macOS can find an iPhone or iPad whose hotspot is idle and turn it
+    /// on, so this opens Wi-Fi Settings, which lists those devices.
+    private var hotspotRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "personalhotspot")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(PanelSectionID.wifi.accent)
+                .frame(width: 16)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Personal Hotspot").font(.system(size: 11, weight: .medium))
+                Text("Opens Wi-Fi Settings")
+                    .font(.system(size: 10)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 5)
+            Button("Choose…", action: MacSettingsPage.wifi.open)
+                .accessibilityLabel("Choose a Personal Hotspot in Wi-Fi Settings")
+        }
+        .frame(minHeight: 28)
     }
 
     private func networkRow(_ network: WiFiNearbyNetwork) -> some View {
         let bars = WiFiSignalSupport.bars(rssi: network.rssi)
         let current = network.id == wifi.link?.connectedNetworkID
         return HStack(spacing: 8) {
-            Image(systemName: "wifi", variableValue: Double(bars) / 3)
+            Image(systemName: network.isHotspot ? "personalhotspot" : "wifi", variableValue: Double(bars) / 3)
+                .accessibilityLabel(network.isHotspot ? "Personal Hotspot" : "Wi-Fi")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(current ? AnyShapeStyle(PanelSectionID.wifi.accent) : AnyShapeStyle(.secondary))
                 .frame(width: 16)
@@ -295,7 +340,7 @@ struct WiFiSection: View {
                         } else {
                             requestPassword(for: network)
                         }
-                    case .system: openSettings("wifi-settings-extension")
+                    case .system: MacSettingsPage.wifi.open()
                     }
                 }
                 .disabled(wifi.radioBusy)
@@ -326,6 +371,29 @@ struct WiFiSection: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(password.isEmpty || wifi.radioBusy)
+            }
+        }
+        .onDisappear { password = "" }
+        .padding(14)
+        .frame(width: 250)
+    }
+
+    func otherNetworkForm() -> some View {
+        let name = otherName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Join Other Network").font(.headline)
+            TextField("Network name", text: $otherName)
+            SecureField("Password, if it has one", text: $password)
+            HStack {
+                Spacer()
+                Button("Cancel") { joiningOther = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("Join") {
+                    wifi.joinOther(name: name, password: password)
+                    joiningOther = false
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(name.isEmpty || wifi.radioBusy)
             }
         }
         .onDisappear { password = "" }

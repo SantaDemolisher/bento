@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- The Wi-Fi panel has a Personal Hotspot row. It opens Wi-Fi Settings, where you can choose your iPhone or iPad. Only macOS can find a device whose hotspot is idle and turn it on. If macOS identifies a network in Bento's list as a hotspot, it has a hotspot icon and comes first. The launcher has Choose Personal Hotspot.
+- Other Network in the Wi-Fi panel joins a network that hides its name.
+- The Wi-Fi, Sound, Battery, Displays and Focus panels link to their pages in System Settings. The Bluetooth panel's link also works before you allow Bluetooth access.
+
+### Changed
+- Menu Bar settings no longer say you can turn off Apple's Focus item, and explain when to keep its Sound and Battery items. They also no longer say you can hide Apple's clock, because macOS always shows it.
+
+### Fixed
+- What's New is back in Settings, so you can read the release notes after an update.
+- Weather stays in the launcher when there's no recent forecast, and opens Today to get one. It could disappear after 3.5.3.
+- The launcher understands "usd to eur 100", a trailing "=" after a currency conversion, and Indian number grouping such as 1,00,000 in any region, as it did in 3.5.3.
+- A new calendar event keeps "50/50" in its title, and "24/7" unless your dates put the day first. Since 3.5.4, they could stop the event from being created.
+- Open Menu Bar Settings opens the right page. It tried a page that doesn't exist on macOS 27 first.
+
 ## [3.5.4] - 2026-11-30
 
 ### Summary

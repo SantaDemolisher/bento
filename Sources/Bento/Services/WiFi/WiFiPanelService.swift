@@ -42,6 +42,12 @@ struct WiFiNearbyNetwork: Identifiable, Equatable {
     let rssi: Int
     let security: Security
     var remembered = false
+    var isHotspot = false
+
+    /// Hotspots first, as in Apple's Wi-Fi menu. Otherwise the order stays the same.
+    static func hotspotsFirst(_ networks: [Self]) -> [Self] {
+        networks.filter(\.isHotspot) + networks.filter { !$0.isHotspot }
+    }
 
     static func key(ssid: Data, security: Security) -> String {
         ssid.base64EncodedString() + "/" + security.rawValue
@@ -249,9 +255,19 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
             guard mapped[key] == nil else { continue }
             mapped[key] = network
             rows.append(WiFiNearbyNetwork(id: key, name: name, rssi: network.rssiValue,
-                                         security: security, remembered: remembered.contains(ssid)))
+                                         security: security, remembered: remembered.contains(ssid),
+                                         isHotspot: isHotspot(network)))
         }
-        return (rows, mapped)
+        return (WiFiNearbyNetwork.hotspotsFirst(rows), mapped)
+    }
+
+    /// Whether a scanned network says it's a phone or tablet sharing its
+    /// connection. An iPhone whose hotspot is idle isn't in a scan: macOS finds
+    /// it with a service reserved for Apple's apps, so the panel links to Wi-Fi Settings.
+    private static func isHotspot(_ network: CWNetwork) -> Bool {
+        let name = "isPersonalHotspot"
+        guard network.responds(to: NSSelectorFromString(name)) else { return false }
+        return network.value(forKey: name) as? Bool ?? false
     }
 
     func setPower(_ enabled: Bool) {
@@ -288,6 +304,26 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
         }
     }
 
+    /// Joins a network by name, including one that hides its name from scans.
+    func joinOther(name: String, password: String) {
+        guard canSeeNames, link?.powered == true else { return }
+        perform { interface in
+            let found = try interface.scanForNetworks(withName: name, includeHidden: true)
+            guard let accessPoint = found.max(by: { $0.rssiValue < $1.rssiValue }) else {
+                throw WiFiError.notFound(name)
+            }
+            switch WiFiNearbyNetwork.security(supports: accessPoint.supportsSecurity) {
+            case .open:
+                try interface.associate(to: accessPoint, password: nil)
+            case .personal:
+                guard !password.isEmpty else { throw WiFiError.passwordRequired }
+                try interface.associate(to: accessPoint, password: password)
+            case .system:
+                throw WiFiError.needsSettings
+            }
+        }
+    }
+
     private func perform(onError: ((Error) -> Bool)? = nil,
                          _ action: @escaping (CWInterface) throws -> Void) {
         guard !radioBusy else { return }
@@ -306,13 +342,16 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
     }
 
     private enum WiFiError: LocalizedError {
-        case noInterface, networkUnavailable, passwordRequired
+        case noInterface, networkUnavailable, passwordRequired, needsSettings
+        case notFound(String)
 
         var errorDescription: String? {
             switch self {
             case .noInterface: return "No Wi-Fi interface is available."
             case .networkUnavailable: return "This network is no longer in the scan results."
             case .passwordRequired: return "This network requires a password."
+            case .needsSettings: return "Join this network in Wi-Fi Settings."
+            case .notFound(let name): return "Couldn’t find “\(name)”."
             }
         }
     }
@@ -452,6 +491,11 @@ extension WiFiPanelService {
                                   security: index % 4 == 2 ? .open : .personal)
             }
             service.networks.sort { $0.rssi > $1.rssi }
+            for index in service.networks.indices
+                where ["iPhone (2)", "Pixel Hotspot"].contains(service.networks[index].name) {
+                service.networks[index].isHotspot = true
+            }
+            service.networks = WiFiNearbyNetwork.hotspotsFirst(service.networks)
         }
         return service
     }

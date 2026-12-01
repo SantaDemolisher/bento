@@ -56,6 +56,8 @@ struct BrightnessSection: View {
                 }
                 Divider()
                 optionsDisclosure
+                MacSettingsLink(title: "Displays Settings…", page: .displays,
+                                help: "Night Shift, True Tone and display arrangement in macOS")
             }
             .panelCard()
             .onAppear {

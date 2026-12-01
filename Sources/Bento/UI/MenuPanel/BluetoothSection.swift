@@ -99,10 +99,14 @@ struct BluetoothSection: View {
             Text("Allow Bluetooth access to see paired devices, check their batteries and connect from Bento.")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Bluetooth Privacy Settings…") {
-                open("com.apple.settings.PrivacySecurity.extension?Privacy_Bluetooth")
+            HStack {
+                Button("Bluetooth Privacy Settings…") {
+                    open("com.apple.settings.PrivacySecurity.extension?Privacy_Bluetooth")
+                }
+                .controlSize(.small)
+                Spacer()
+                MacSettingsLink(title: "Settings…", page: .bluetooth, help: "Pair or connect a device in Bluetooth Settings")
             }
-            .controlSize(.small)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .panelCard()
@@ -113,8 +117,9 @@ struct BluetoothSection: View {
             HStack {
                 Text("Paired Devices").font(.system(size: 12, weight: .semibold))
                 Spacer()
-                Button("Settings…") { open("com.apple.BluetoothSettings") }
+                Button("Settings…") { MacSettingsPage.bluetooth.open() }
                     .controlSize(.small)
+                    .help("Pair a device, or change AirPods listening modes")
                     .accessibilityLabel("Open Bluetooth Settings")
             }
             if bluetooth.devices.isEmpty {

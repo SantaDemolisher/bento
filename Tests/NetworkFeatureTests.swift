@@ -23,6 +23,11 @@ enum NetworkFeatureTests {
         suite.expect(personal == .personal && WiFiNearbyNetwork.key(ssid: ssid, security: .open)
                      != WiFiNearbyNetwork.key(ssid: ssid, security: personal),
                      "open and secured networks of the same name have distinct connection identities")
+        let nearby = [("Studio", false), ("Phone", true), ("Guest", false), ("Tablet", true)].map { name, hotspot in
+            WiFiNearbyNetwork(id: name, name: name, rssi: -50, security: .personal, isHotspot: hotspot)
+        }
+        suite.expect(WiFiNearbyNetwork.hotspotsFirst(nearby).map(\.name) == ["Phone", "Tablet", "Studio", "Guest"],
+                     "hotspots come first and everything else keeps its order")
         var radio: WiFiRadioActivity = .scanning
         suite.expect(radio.timeOutScan() && radio == .scanTimedOut && radio.isBusy,
                      "a scan timeout stops the spinner while CoreWLAN still owns the radio")

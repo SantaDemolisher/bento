@@ -39,7 +39,7 @@ extension SnapshotCatalog {
                 }
                 return AnyView(BatteryHistoryChart(points: points).padding(16))
             },
-            Entry("power-charge-control", width: 350, height: 208) {
+            Entry("power-charge-control", width: 350, height: 232) {
                 AnyView(card(status: chargingStatus).panelCard().padding(16))
             },
             Entry("power-charge-control-setup", width: 350, height: 168) {

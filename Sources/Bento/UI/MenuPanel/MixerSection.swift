@@ -91,6 +91,8 @@ struct MixerSection: View {
             VStack(alignment: .leading, spacing: 9) {
                 systemSoundOutputPicker
                 optionsDisclosure
+                Divider()
+                MacSettingsLink(title: "Sound Settings…", page: .sound, help: "Outputs, inputs and alert sounds in macOS")
             }
             .panelCard(interactive: false)
         }
