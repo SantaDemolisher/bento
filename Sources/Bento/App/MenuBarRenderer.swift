@@ -55,6 +55,16 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The reading a temperature can be drawn with, or the metric itself.
+    var combinedPrimary: MenuBarMetric {
+        switch self {
+        case .cpuTemperature: return .cpu
+        case .gpuTemperature: return .gpu
+        case .batteryTemperature: return .battery
+        default: return self
+        }
+    }
+
     func title(_ strings: Strings) -> String {
         switch self {
         case .cpu: return strings.monitorShowCPU
@@ -221,6 +231,9 @@ enum MenuBarSegment {
     case wifiGlyph(WiFiSignalSupport.State)
     case dot(MemoryPressure)
     case separator
+    /// Draws nothing. What follows it, up to the next one, belongs to this
+    /// metric when clicked, except the spacing.
+    case metricStart(MenuBarMetric)
 }
 
 enum MenuBarBlockStyle {
@@ -357,6 +370,7 @@ enum MenuBarRenderer {
                                       metrics: [MenuBarMetric],
                                       style: MenuBarBlockStyle) -> [MenuBarSegment] {
         var groups: [[MenuBarSegment]] = []
+        var owners: [MenuBarMetric] = []
         let appearance = MenuBarMetricAppearance.current
         let usesBars = appearance == .bars
         let combineTemperatures = appearance.allowsCombinedTemperatures
@@ -367,6 +381,10 @@ enum MenuBarRenderer {
         var renderedBattery = false
 
         for metric in metrics {
+            // A reading drawn with its temperature belongs to the reading, as
+            // it does when it's a separate item.
+            let primary = combineTemperatures ? metric.combinedPrimary : metric
+            defer { if groups.count > owners.count { owners.append(enabled.contains(primary) ? primary : metric) } }
             switch metric {
             case .cpu, .cpuTemperature:
                 if combineTemperatures {
@@ -618,7 +636,7 @@ enum MenuBarRenderer {
                 }
             }
         }
-        return blockJoined(groups, style: style)
+        return blockJoined(groups, owners: owners, style: style)
     }
 
     private static func usageAndTemperatureSegments(label: String,
@@ -721,12 +739,14 @@ enum MenuBarRenderer {
         return segments
     }
 
-    private static func blockJoined(_ groups: [[MenuBarSegment]], style: MenuBarBlockStyle) -> [MenuBarSegment] {
+    private static func blockJoined(_ groups: [[MenuBarSegment]], owners: [MenuBarMetric],
+                                    style: MenuBarBlockStyle) -> [MenuBarSegment] {
         let glue = MenuBarSpacingSupport.blockGlue(readableStyle: style == .readable,
                                                    spacing: MenuBarMetricSpacing.current)
         var segments: [MenuBarSegment] = []
-        for group in groups {
+        for (group, owner) in zip(groups, owners) {
             if !segments.isEmpty { segments.append(.text(glue)) }
+            segments.append(.metricStart(owner))
             segments.append(contentsOf: group)
         }
         return segments
@@ -741,11 +761,17 @@ enum MenuBarRenderer {
                            linePrefix: String = "") -> NSAttributedString {
         let result = NSMutableAttributedString()
         let stacked = usesStackedLayout(for: snapshot, metrics: metrics, allowStacked: allowStacked)
+        var owner: MenuBarMetric?
         for segment in segments(for: snapshot, metrics: metrics, allowStacked: allowStacked) {
+            let start = result.length
             switch segment {
+            case let .metricStart(metric):
+                owner = metric
+                continue
             case let .text(string):
                 let rendered = string == "\n" && !linePrefix.isEmpty ? "\n" + linePrefix : string
                 result.append(NSAttributedString(string: rendered))
+                continue
             case let .symbol(name):
                 result.append(symbolAttachment(named: name, stacked: stacked))
             case let .largeSymbol(name):
@@ -779,6 +805,11 @@ enum MenuBarRenderer {
             case .separator:
                 result.append(NSAttributedString(string: " │ ",
                                                  attributes: [.foregroundColor: NSColor.tertiaryLabelColor]))
+                continue
+            }
+            if let owner {
+                result.addAttribute(MenuBarTitleHitTest.mark, value: owner.rawValue,
+                                    range: NSRange(location: start, length: result.length - start))
             }
         }
         return result

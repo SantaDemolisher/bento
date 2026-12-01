@@ -24,7 +24,6 @@ final class MenuPanelFocus: ObservableObject {
     static let shared = MenuPanelFocus()
 
     @Published private(set) var request: MenuPanelFocusRequest?
-    @Published private(set) var activeMetric: MetricDetailKind?
     @Published private(set) var isSwitchingMetricAnchor = false
     @Published private(set) var popoverIsVisible = false
     private var serial = 0
@@ -32,25 +31,16 @@ final class MenuPanelFocus: ObservableObject {
     private init() {}
 
     func showNormalPanel() {
-        serial += 1
-        activeMetric = nil
-        request = MenuPanelFocusRequest(target: .normal, serial: serial)
+        show(.normal)
     }
 
     func focus(_ section: PanelSectionID) {
-        serial += 1
-        activeMetric = nil
-        request = MenuPanelFocusRequest(target: .section(section), serial: serial)
+        show(.section(section))
     }
 
-    func focus(_ metric: MetricDetailKind) {
+    func show(_ target: MenuPanelFocusTarget) {
         serial += 1
-        activeMetric = metric
-        request = MenuPanelFocusRequest(target: .metric(metric), serial: serial)
-    }
-
-    func clearMetricFocus() {
-        activeMetric = nil
+        request = MenuPanelFocusRequest(target: target, serial: serial)
     }
 
     func setSwitchingMetricAnchor(_ switching: Bool) {
@@ -101,6 +91,7 @@ struct MenuPanelView: View {
     @State private var updateBannerHeight: CGFloat = 0
     @State private var selectedSection: PanelSectionID = PanelLayout.order.first ?? .keepAwake
     @State private var selectedMetric: MetricDetailKind?
+    @State private var appliedFocus: MenuPanelFocusRequest?
     @FocusState private var focusedSection: PanelSectionID?
 
     /// Cap the panel to the usable screen height so it never overflows the menu
@@ -179,8 +170,11 @@ struct MenuPanelView: View {
         SystemMonitor.shared.setMenuPanelNeeds(monitorNeeds)
     }
 
+    /// Applies each request once. The panel can come back by itself, such as
+    /// after macOS closes it, and has to keep the tab chosen since the request.
     private func applyFocus(_ request: MenuPanelFocusRequest?) {
-        guard let request else { return }
+        guard let request, request != appliedFocus else { return }
+        appliedFocus = request
         switch request.target {
         case .normal:
             selectedMetric = nil
@@ -524,7 +518,6 @@ struct MenuPanelView: View {
             Button {
                 selectedMetric = nil
                 selectedSection = kind.panelSection
-                MenuPanelFocus.shared.clearMetricFocus()
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 11, weight: .semibold))

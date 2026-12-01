@@ -3045,8 +3045,10 @@ enum SwitcherModelFeatureTests {
         // Otherwise the glyph ignores Keep Awake until the next panel closes.
         // Each failure branch is sliced at its own closing brace.
         for (header, guardEnd, branchEnd, condition, label) in [
-            ("private func reanchorMetricPopover(", "activeMetric == detailKind else {",
-             "\n            }", "if !self.popover.isShown {", "closes while moving between metric items"),
+            ("private func reanchorPopover(", "lastMenuBarClick == target else {",
+             "\n            }", "if !self.popover.isShown {", "closes while moving between menu bar items"),
+            ("private func switchPopover(", "lastMenuBarClick == target else {",
+             "\n            }", "if !self.popover.isShown {", "closes while reopening under another item"),
             ("private func useStablePopoverPositioningViewIfNeeded(", "view.window else {",
              "\n        }", "if !popover.isShown {", "does not come back on its stable anchor"),
         ] {

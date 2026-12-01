@@ -162,9 +162,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         PanelLayout.resetCollapsedSectionsOnce(for: "2.15.1")
 
         statusController = StatusItemController()
-        statusController.onLeftClick = { [weak self] in
+        statusController.onLeftClick = { [weak self] target, button in
             self?.captureStatusClick()
-            self?.toggleMainPopover()
+            self?.openFromMenuBar(target, anchoredTo: button)
         }
         statusController.onRightClick = { [weak self] button in
             if AppFeature.keepAwake.isAvailable
@@ -175,16 +175,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             }
         }
         statusController.onFileDrop = { [weak self] in self?.openInFileTools($0) }
-        statusController.onMetricClick = { [weak self] metric, button in
-            self?.captureStatusClick()
-            // Bento: refine — the Wi-Fi glyph opens the Wi-Fi tab, like Apple's item.
-            if metric == .wifi, PanelLayout.isVisibleInPanel(.wifi), let self {
-                MenuPanelFocus.shared.focus(.wifi)
-                if !self.popoverIsOpen { self.showPopover(anchor: button) }
-                return
-            }
-            self?.showMetricPanel(for: metric, anchoredTo: button)
-        }
         statusController.onClipboardPreviewClick = {
             // No captureStatusClick() here, unlike the other click handlers:
             // it only ever helps anchor the main popover to a status item,
@@ -514,7 +504,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             if self.iconIsOnScreen(), !self.popover.isShown {
-                self.togglePopover()
+                self.showPopover()
             }
             if !self.popover.isShown {
                 self.openSettingsWindow()
@@ -604,22 +594,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         popover.isShown && !popoverIsClosing
     }
 
-    private func togglePopover(anchor button: NSStatusBarButton? = nil) {
-        if popoverIsOpen {
+    /// What was clicked in the menu bar to open the panel, or to move it since.
+    /// Nil while the panel is closed or when something else opened it.
+    private var lastMenuBarClick: MenuBarClickTarget?
+
+    /// Takes the panel to what was clicked. A second click on it closes the panel.
+    private func openFromMenuBar(_ target: MenuBarClickTarget, anchoredTo button: NSStatusBarButton) {
+        let destination = MenuBarClickSupport.destination(
+            for: target, visibleSections: PanelLayout.order.filter(PanelLayout.isVisibleInPanel))
+        if NotchSupport.routesAppPanel(), NotchService.shared.acceptsSystemFeedback {
+            NotchService.shared.openFromMenuBar(target, destination: destination); return
+        }
+        if MenuBarClickSupport.closesPanel(isOpen: popoverIsOpen, lastClick: lastMenuBarClick, click: target) {
             closePopover(reason: .statusItem)
             return
         }
-        showPopover(anchor: button)
-    }
-
-    private func toggleMainPopover() {
-        if NotchSupport.routesAppPanel(), NotchService.shared.acceptsSystemFeedback {
-            NotchService.shared.openAppPanel(toggle: true); return
-        }
+        lastMenuBarClick = target
+        MenuPanelFocus.shared.show(destination)
         if !popoverIsOpen {
-            MenuPanelFocus.shared.showNormalPanel()
+            showPopover(anchor: button)
+        } else if popoverAnchor?.button !== button {
+            schedulePanelAnchorSwitch(to: target, anchoredTo: button)
         }
-        togglePopover()
     }
 
     func openConnectPanel(_ section: PanelSectionID) {
@@ -629,36 +625,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             MenuPanelFocus.shared.focus(section)
             return
         }
-        MenuPanelFocus.shared.focus(section)
-        if !popoverIsOpen { showPopover() }
+        openPanel(focusing: section)
     }
 
     func isOverStatusItem(_ point: NSPoint) -> Bool {
         statusController?.containsStatusItem(at: point) == true
     }
 
-    private func showMetricPanel(for metric: MenuBarMetric, anchoredTo button: NSStatusBarButton) {
-        let detailKind = metric.detailKind
-        if NotchSupport.routesAppPanel(), NotchService.shared.acceptsSystemFeedback,
-           NotchSupport.modules().contains(.system) {
-            NotchService.shared.showMetric(detailKind, toggle: true); return
-        }
-        if popoverIsOpen {
-            if MenuPanelFocus.shared.activeMetric == detailKind {
-                metricAnchorSwitchSerial &+= 1
-                MenuPanelFocus.shared.clearMetricFocus()
-                closePopover(animated: false, reason: .statusItem)
-                return
-            }
-            MenuPanelFocus.shared.focus(detailKind)
-            scheduleMetricAnchorSwitch(to: detailKind, anchoredTo: button)
-            return
-        }
-        MenuPanelFocus.shared.focus(detailKind)
-        showPopover(anchor: button)
-    }
-
-    private func scheduleMetricAnchorSwitch(to detailKind: MetricDetailKind, anchoredTo button: NSStatusBarButton) {
+    private func schedulePanelAnchorSwitch(to target: MenuBarClickTarget, anchoredTo button: NSStatusBarButton) {
         metricAnchorSwitchSerial &+= 1
         let serial = metricAnchorSwitchSerial
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self, weak button] in
@@ -666,14 +640,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                   let button,
                   self.popover.isShown,
                   self.metricAnchorSwitchSerial == serial,
-                  MenuPanelFocus.shared.activeMetric == detailKind else { return }
-            self.reanchorMetricPopover(to: detailKind, anchoredTo: button)
+                  self.lastMenuBarClick == target else { return }
+            self.reanchorPopover(to: target, anchoredTo: button)
         }
     }
 
-    private func reanchorMetricPopover(to detailKind: MetricDetailKind, anchoredTo button: NSStatusBarButton) {
+    private func reanchorPopover(to target: MenuBarClickTarget, anchoredTo button: NSStatusBarButton) {
         guard popover.isShown else {
-            MenuPanelFocus.shared.focus(detailKind)
             showPopover(anchor: button, animate: false, activate: false)
             return
         }
@@ -706,7 +679,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             guard let button,
                   self.popover.isShown,
                   self.metricAnchorSwitchSerial > 0,
-                  MenuPanelFocus.shared.activeMetric == detailKind else {
+                  self.lastMenuBarClick == target else {
                 self.popoverIsSwitchingAnchor = false
                 MenuPanelFocus.shared.setSwitchingMetricAnchor(false)
                 // A close in this window, like a second click on the same
@@ -727,7 +700,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 MenuPanelFocus.shared.setSwitchingMetricAnchor(false)
                 return
             }
-            self.switchMetricPopover(to: detailKind, anchoredTo: button)
+            self.switchPopover(to: target, anchoredTo: button)
         }
     }
 
@@ -1114,7 +1087,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    private func switchMetricPopover(to detailKind: MetricDetailKind, anchoredTo button: NSStatusBarButton) {
+    private func switchPopover(to target: MenuBarClickTarget, anchoredTo button: NSStatusBarButton) {
         popoverIsSwitchingAnchor = true
         MenuPanelFocus.shared.setSwitchingMetricAnchor(true)
         removePopoverDismissMonitor()
@@ -1128,16 +1101,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 MenuPanelFocus.shared.setSwitchingMetricAnchor(false)
                 return
             }
-            guard let button else {
+            // Another click while the panel was closed has opened it already.
+            guard let button, self.lastMenuBarClick == target else {
                 self.popoverIsSwitchingAnchor = false
                 MenuPanelFocus.shared.setSwitchingMetricAnchor(false)
                 if !self.popover.isShown {
                     self.statusController.setMicBadgeHeld(false)
+                    self.releasePanelResources()
                     self.endPanelActivationTracking()
                 }
                 return
             }
-            MenuPanelFocus.shared.focus(detailKind)
             self.showPopover(anchor: button, animate: false, activate: false)
             DispatchQueue.main.async {
                 self.popoverIsSwitchingAnchor = false
@@ -1467,6 +1441,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             return
         }
         if let completion { popoverCloseCompletions.append(completion) }
+        lastMenuBarClick = nil
         popoverCloseIsAppRequested = true
         // Any request in the same close that hands work to something else
         // wins, so a dismissal racing an action never takes activation back.
@@ -1688,7 +1663,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// What the panel was holding open only for as long as it was on screen.
     private func releasePanelResources() {
         SystemMonitor.shared.setMenuPanelNeeds(.none)
-        MenuPanelFocus.shared.clearMetricFocus()
+        lastMenuBarClick = nil
         // Non-forced stop: the shortened lease lets nettop wind down on its
         // own within a few seconds while keeping the delta baseline, so a
         // quick reopen shows per-app rows immediately instead of re-priming.
@@ -1790,8 +1765,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
         let settingsItem = NSMenuItem(title: strings.menuSettings, action: #selector(menuOpenSettings), keyEquivalent: ",")
         settingsItem.target = self
-        // Bento: settingslinks — a separate metric or clipboard item opens
-        // its own feature's settings; Bento's own icon opens Settings as left.
+        // Bento: settingslinks — a metric, the countdown or the clipboard item
+        // opens its own feature's settings; Bento's own icon opens Settings as left.
         settingsItem.representedObject = statusController.settingsDestination(for: button)
         menu.addItem(settingsItem)
 
@@ -1978,6 +1953,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     // Bento: menubar — open the panel on one tab (launcher, clock, other ws).
     func openPanel(focusing section: PanelSectionID) {
+        lastMenuBarClick = nil
         MenuPanelFocus.shared.focus(section)
         if !popoverIsOpen { showPopover() }
     }

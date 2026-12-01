@@ -7,7 +7,10 @@ import AppKit
 /// isolated preferences and readings. No status item or hardware is opened.
 enum MenuBarBatteryWarningTests {
     enum ReviewDefaults { static var current: UserDefaults! }
-    enum MenuBarMetric { case battery, batteryTemperature }
+    enum MenuBarMetric: String {
+        case battery, batteryTemperature
+        var combinedPrimary: Self { .battery }
+    }
     struct SystemSnapshot {
         var power: PowerReading?
         var batteryTemperature: Double?
@@ -26,7 +29,8 @@ enum MenuBarBatteryWarningTests {
         static let legacyBlockAttachmentNudge: CGFloat = 0
         static var style = MenuBarBlockStyle.dense
         static var overrideSegments: [MenuBarSegment]?
-        static func blockJoined(_ groups: [[MenuBarSegment]], style: MenuBarBlockStyle) -> [MenuBarSegment] {
+        static func blockJoined(_ groups: [[MenuBarSegment]], owners: [MenuBarMetric],
+                                style: MenuBarBlockStyle) -> [MenuBarSegment] {
             groups.flatMap { $0 }
         }
         static func segments(for snapshot: SystemSnapshot, metrics: [MenuBarMetric], allowStacked: Bool) -> [MenuBarSegment] {

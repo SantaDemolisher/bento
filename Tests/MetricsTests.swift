@@ -279,7 +279,10 @@ struct MetricsTests {
             }),
             ("emoji", { CommandBarEmojiContract.run(suite) }),
             // Bento: menubar
-            ("menubar", { MenuBarWorkstreamTests.run(suite) }),
+            ("menubar", {
+                MenuBarWorkstreamTests.run(suite)
+                MenuBarClickTests.run(suite)
+            }),
             // Bento: launcher
             ("launcher-search", { LauncherTests.run(suite) }),
             // Bento: refine

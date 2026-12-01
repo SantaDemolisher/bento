@@ -47,7 +47,9 @@ enum NotchDestinationContract {
         static let shared = Focus()
         final class Focus {
             var normalRequests = 0
-            func showNormalPanel() { normalRequests += 1 }
+            var shown: MenuPanelFocusTarget?
+            func showNormalPanel() { normalRequests += 1; shown = .normal }
+            func show(_ target: MenuPanelFocusTarget) { shown = target }
         }
     }
     final class Timer {
@@ -125,6 +127,7 @@ enum NotchDestinationContract {
         var hoverWork: DispatchWorkItem?
         var requestedDetail: MetricDetailKind?
         var detailHasPage = false
+        var lastMenuBarClick: MenuBarClickTarget?
         var pageLayers: [NotchModule: () -> Void] = [:]
         var captureControls: AnyObject?
         var heldDrag = false
@@ -181,6 +184,7 @@ enum NotchDestinationContract {
         reopeningContracts(defaults: defaults, suite: suite)
         countdownContracts(defaults: defaults, suite: suite)
         stepBackContracts(suite)
+        menuBarClickContracts(defaults: defaults, suite: suite)
         // A page opened while the Command Bar is in the island takes its place.
         let barHost = Service()
         barHost.expanded = true
@@ -300,6 +304,91 @@ enum NotchDestinationContract {
                      "opening a page while the capture controls are up expands them instead")
     }
 
+    /// With the island as the panel, each menu bar click goes where it does in
+    /// the popover, and only a second click on the same thing closes it.
+    private static func menuBarClickContracts(defaults: UserDefaults, suite: TestSuite) {
+        let focus = MenuPanelFocus.shared
+        func click(_ service: Service, _ target: MenuBarClickTarget) {
+            service.openFromMenuBar(target, destination: MenuBarClickSupport.destination(
+                for: target, visibleSections: [.overview, .power, .wifi]))
+        }
+        func shows(_ service: Service, _ section: PanelSectionID) -> Bool {
+            service.expanded && service.showingAppPanel && service.selectedMetric == nil
+                && focus.shown == .section(section)
+        }
+        func showsDetails(_ service: Service, _ metric: MetricDetailKind) -> Bool {
+            service.expanded && !service.showingAppPanel && service.selectedMetric == metric
+        }
+
+        let island = Service()
+        click(island, .icon)
+        suite.expect(shows(island, .overview), "the icon opens Overview in the island")
+        click(island, .metric(.battery))
+        suite.expect(shows(island, .power), "the battery then takes the open island to Battery")
+        click(island, .metric(.cpu))
+        suite.expect(showsDetails(island, .cpu), "the CPU reading then shows its details")
+        click(island, .metric(.memory))
+        suite.expect(showsDetails(island, .memory), "another reading replaces the details")
+        click(island, .metric(.wifi))
+        suite.expect(shows(island, .wifi), "Wi-Fi leaves the details for its tab")
+        click(island, .metric(.cpu))
+        click(island, .icon)
+        suite.expect(shows(island, .overview), "the icon leaves the details for Overview")
+        click(island, .icon)
+        suite.expect(!island.expanded, "a second click on the icon closes the island")
+        click(island, .icon)
+        suite.expect(shows(island, .overview), "the next click opens it again")
+
+        for target in [MenuBarClickTarget.metric(.cpu), .metric(.battery)] {
+            let twice = Service()
+            click(twice, target)
+            let opened = twice.expanded
+            click(twice, target)
+            suite.expect(opened && !twice.expanded, "a second click on \(target) closes the island")
+        }
+
+        let back = Service()
+        click(back, .metric(.battery))
+        back.goBack()
+        click(back, .metric(.battery))
+        suite.expect(shows(back, .power), "a click returns to the app panel after Back")
+
+        let other = Service()
+        click(other, .metric(.battery))
+        other.openAppPanel()
+        click(other, .metric(.battery))
+        suite.expect(shows(other, .power), "an app panel something else opened isn't closed by an earlier click's item")
+        other.openAppPanel()
+        click(other, .icon)
+        suite.expect(!other.expanded, "the icon closes an app panel something else opened")
+
+        let tile = Service()
+        tile.open(.system)
+        tile.showMetric(.cpu)
+        click(tile, .metric(.cpu))
+        suite.expect(showsDetails(tile, .cpu), "a reading opened from its tile in the island stays open on the first click")
+        tile.showMetric(.memory)
+        click(tile, .icon)
+        suite.expect(shows(tile, .overview), "the icon leaves a reading's tile details for Overview")
+
+        let reopened = Service()
+        click(reopened, .metric(.battery))
+        reopened.collapse()
+        reopened.open(.controls, appPanel: true)
+        click(reopened, .metric(.battery))
+        suite.expect(shows(reopened, .power), "closing the island forgets the last click")
+
+        // The island can't show these details itself, so its app panel does.
+        defaults.set(false, forKey: AppFeature.monitorCPU.availabilityKey)
+        let fallback = Service()
+        click(fallback, .metric(.cpu))
+        suite.expect(fallback.expanded && fallback.showingAppPanel && focus.shown == .metric(.cpu),
+                     "details the System page doesn't have open in the app panel")
+        click(fallback, .icon)
+        suite.expect(shows(fallback, .overview), "the icon leaves those details too")
+        defaults.set(true, forKey: AppFeature.monitorCPU.availabilityKey)
+    }
+
     /// Escape steps back through what the island shows, then closes it.
     private static func stepBackContracts(_ suite: TestSuite) {
         let metric = Service()
@@ -330,9 +419,9 @@ enum NotchDestinationContract {
 
         let toggled = Service()
         BentoSurfacePresenter.closes = 0
-        toggled.openAppPanel(toggle: true)
+        toggled.openFromMenuBar(.icon, destination: .section(.overview))
         let closesOnOpen = BentoSurfacePresenter.closes
-        toggled.openAppPanel(toggle: true)
+        toggled.openFromMenuBar(.icon, destination: .section(.overview))
         suite.expect(closesOnOpen == 1 && !toggled.expanded && BentoSurfacePresenter.closes == 1,
                      "only opening the app panel in the island closes an open dropdown")
         let page = Service()
@@ -354,7 +443,8 @@ enum NotchDestinationContract {
         for route in ["a metric", "the app panel"] {
             let menuBar = Service()
             menuBar.open(.music)
-            if route == "a metric" { menuBar.showMetric(.cpu, toggle: true) } else { menuBar.openAppPanel(toggle: true) }
+            if route == "a metric" { menuBar.openFromMenuBar(.metric(.cpu), destination: .metric(.cpu)) }
+            else { menuBar.openFromMenuBar(.icon, destination: .section(.overview)) }
             let detail = menuBar.selectedMetric == .cpu || menuBar.showingAppPanel
             menuBar.stepBack()
             suite.expect(detail && !menuBar.expanded,

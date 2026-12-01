@@ -231,6 +231,9 @@ final class NotchService: ObservableObject {
     /// opened on, from the menu bar for instance, has nothing behind it and
     /// closes like the menu panel.
     private var detailHasPage = false
+    /// What was clicked in the menu bar to open the app panel or metric details
+    /// here. Nil when something else opened the island, the panel or the details.
+    private var lastMenuBarClick: MenuBarClickTarget?
     /// What a page shows over its own content, such as the mixer's options or
     /// the month grid, and how to close it; Escape closes it before the page.
     private var pageLayers: [NotchModule: () -> Void] = [:]
@@ -1489,6 +1492,7 @@ final class NotchService: ObservableObject {
         if !expanded {
             detailHasPage = false
             showsKeyboardFocus = false
+            lastMenuBarClick = nil
         }
         else if appPanel || metric != nil, !showingAppPanel, selectedMetric == nil { detailHasPage = true }
         // Following the closed island ends the moment it opens, before a page
@@ -1969,13 +1973,34 @@ final class NotchService: ObservableObject {
         return true
     }
 
-    func openAppPanel(toggle: Bool = false) {
-        if toggle, expanded, showingAppPanel, !showingSections, !showingCommandBar { collapse(); return }
+    func openAppPanel() {
+        lastMenuBarClick = nil
         MenuPanelFocus.shared.showNormalPanel()
         open(.controls, appPanel: true)
-        // The toggling route is the menu bar's. Opened from there, the panel
-        // has nothing behind it and closes on Escape, like the menu panel.
-        if toggle { detailHasPage = false }
+    }
+
+    /// The island's version of `AppDelegate.openFromMenuBar`. A metric's
+    /// details open on the System page, or in the app panel if it can't show them.
+    func openFromMenuBar(_ click: MenuBarClickTarget, destination: MenuPanelFocusTarget) {
+        // A metric counts as open here only if a click opened it. From System's
+        // own tiles, it's a page of the island.
+        let isOpen = expanded && !showingSections && !showingCommandBar
+            && (showingAppPanel || (selectedMetric != nil && lastMenuBarClick != nil))
+        if MenuBarClickSupport.closesPanel(isOpen: isOpen, lastClick: lastMenuBarClick, click: click) {
+            collapse()
+            return
+        }
+        if case .metric(let metric) = destination, NotchSupport.modules().contains(.system),
+           metricIsAvailable(metric) {
+            open(.system, metric: metric)
+        } else {
+            MenuPanelFocus.shared.show(destination)
+            open(.controls, appPanel: true)
+        }
+        // Opened from the menu bar, it has nothing behind it and closes on
+        // Escape, like the menu panel.
+        detailHasPage = false
+        lastMenuBarClick = click
     }
 
     func openQuickPanel(toggle: Bool = false) -> Bool {
@@ -1992,12 +2017,10 @@ final class NotchService: ObservableObject {
         return true
     }
 
-    func showMetric(_ metric: MetricDetailKind, toggle: Bool = false) {
+    func showMetric(_ metric: MetricDetailKind) {
         guard metricIsAvailable(metric) else { return }
-        if toggle, expanded, selectedMetric == metric, !showingSections, !showingCommandBar { collapse(); return }
+        lastMenuBarClick = nil
         open(.system, metric: metric)
-        // A metric opened from its menu bar item closes on Escape, like the popover.
-        if toggle { detailHasPage = false }
     }
 
     /// Fan Control is a single card, so its detail fits the card instead of

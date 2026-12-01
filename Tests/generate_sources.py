@@ -453,9 +453,9 @@ def main():
               "    private func finishPopoverClose(",
               "    private func releasePanelResources(", "    private func anchorAfterForeignClose(",
               "    private func reopenPanelAfterForeignClose(", "    private func shouldDismissPopover(",
-              "    private var popoverIsOpen:", "    private func togglePopover(",
-              "    private func toggleMainPopover(", "    private func showMetricPanel(",
-              "    private func reanchorMetricPopover(", "    private func switchMetricPopover(",
+              "    private var popoverIsOpen:", "    private func openFromMenuBar(",
+              "    func openPanel(", "    private func schedulePanelAnchorSwitch(",
+              "    private func reanchorPopover(", "    private func switchPopover(",
               "    private func beginPanelActivationTracking(", "    private func updatePanelActivationSource(",
               "    private func endPanelActivationTracking(", "    private func returnActivation(",
               "    private func runPopoverCloseCompletions(",
@@ -2115,7 +2115,7 @@ def main():
             raise ValueError("Expected the unrelated activity state in blockSegments")
         prefix = prefix.replace(line, "")
     battery_segments = (prefix + switch + battery_case + battery_body
-                        + "            }\n        }\n        return blockJoined(groups, style: style)\n    }\n#sourceLocation()\n")
+                        + "            }\n        }\n        return blockJoined(groups, owners: owners, style: style)\n    }\n#sourceLocation()\n")
     battery_warning = declaration(renderer, "    private static func batteryWarning(")
     connection = "externalConnected: power?.externalConnected ?? false)"
     if connection not in battery_warning:
@@ -2146,6 +2146,44 @@ def main():
                              if line.startswith("    case "))
     menu_metric_cases = "\n".join(line for line in declaration(renderer, "enum MenuBarMetric:").splitlines()
                                   if line.startswith("    case "))
+    click_support = "Sources/Bento/App/MenuBarClickSupport.swift"
+    panel_layout = "Sources/Bento/UI/MenuPanel/PanelLayout.swift"
+    menu_panel = "Sources/Bento/UI/MenuPanel/MenuPanelView.swift"
+    section_cases, found, _ = declaration(panel_layout, "enum PanelSectionID:").partition("    var id:")
+    if not found:
+        raise ValueError("Expected PanelSectionID's cases before its id")
+    # Where menu bar clicks go, against whichever metrics the suite declares.
+    click_types = (section_cases + "    var id: String { rawValue }\n}\n#sourceLocation()\n"
+                   + declaration(menu_panel, "enum MenuPanelFocusTarget:")
+                   + declaration(click_support, "enum MenuBarClickTarget:")
+                   + declaration(click_support, "enum MenuBarClickSupport"))
+    # The whole renderer, so titles are hit-tested exactly as they're drawn.
+    renderer_lines = (ROOT / renderer).read_text().splitlines(keepends=True)
+    renderer_start = renderer_lines.index("import AppKit\n") + 1
+    write("MenuBarClick.swift", "import AppKit\nextension MenuBarClickTests {\n"
+          + f'#sourceLocation(file: {json.dumps(renderer)}, line: {renderer_start + 1})\n'
+          + "".join(renderer_lines[renderer_start:]).replace("UserDefaults.standard", "ReviewDefaults.current!")
+              .replace("MenuBarMetricAppearance.current", "MenuBarClickTests.appearance")
+              .replace("MenuBarMetricSpacing.current", "MenuBarClickTests.spacing")
+              .replace("private static func estimatedSnapshot(", "static func estimatedSnapshot(")
+          + "\n#sourceLocation()\n"
+          + declaration("Sources/Bento/Services/SystemMonitor/SystemMonitor.swift", "enum MemoryPressure {")
+          + declaration("Sources/Bento/Services/SystemMonitor/SystemMonitor.swift", "struct SystemSnapshot {")
+          + declaration("Sources/Bento/Services/Metrics/PowerSampler.swift", "struct PowerReading {")
+          + "enum MetricDetailKind: String {\n" + metric_cases + "\n"
+          + declaration(metric_view, "    var panelSection:", scope="enum MetricDetailKind:") + "}\n"
+          + click_types
+          + declaration(menu_panel, "struct MenuPanelFocusRequest:")
+          + "final class Panel: PanelFixture {\n"
+          + declaration(menu_panel, "    private func applyFocus(").replace("private func", "func", 1) + "}\n"
+          + "final class Controller: ControllerFixture {\n"
+          + "".join(declaration("Sources/Bento/App/StatusItemController.swift", prefix)
+                    .replace("@objc ", "").replace("private func", "func", 1) for prefix in [
+                        "    @objc private func clicked(", "    @objc private func metricClicked(",
+                        "    private func clickTarget(", "    func settingsDestination("])
+          + "}\n}\nextension MenuBarClickTests.MenuBarMetric {\n"
+          + "typealias MetricDetailKind = MenuBarClickTests.MetricDetailKind\n"
+          + declaration(metric_view, "    var detailKind:") + "}\n")
     # toggle() fits on one line, which declaration() cannot bound.
     toggle = [line for line in (ROOT / notch).read_text().splitlines(keepends=True)
               if line.startswith("    func toggle() {")]
@@ -2156,6 +2194,7 @@ def main():
           + "enum MenuBarMetric: String, CaseIterable {\n" + menu_metric_cases + "\n"
           + declaration(renderer, "    var feature: AppFeature")
           + declaration(metric_view, "    var detailKind:") + "}\n"
+          + click_types
           + "final class Service: State {\n"
           + "func syncWithPreferences() { presentationSyncs += 1; refreshModules(); syncVisibleConsumers(); NotchTimerService.shared.syncWithPreferences() }\n"
           + availability_declaration(notch, "    private func metricIsAvailable(")
@@ -2178,6 +2217,8 @@ def main():
           + declaration(notch, "    private func stepBack()").replace("private func", "func", 1)
           + declaration(notch, "    func setPageLayer(")
           + declaration(notch, "    func openAppPanel(")
+          + declaration(notch, "    func openFromMenuBar(")
+              .replace("NotchSupport.modules()", "NotchSupport.modules(in: ReviewDefaults.current)")
           + declaration(notch, "    func showMetric(")
           + declaration(notch, "    var reopeningDestination:")
               .replace("UserDefaults.standard", "ReviewDefaults.current!")

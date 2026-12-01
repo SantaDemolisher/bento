@@ -7,11 +7,11 @@ import Combine
 /// Owns the menu bar presence: the black hole glyph, the optional countdown
 /// title and the tooltip. Click handling is delegated back to the AppDelegate.
 final class StatusItemController {
-    var onLeftClick: (() -> Void)?
+    /// Receives what was clicked and the button it's in.
+    var onLeftClick: ((MenuBarClickTarget, NSStatusBarButton) -> Void)?
     /// Receives the button that was clicked, so a menu can open from it
     /// while the main item is out of the bar.
     var onRightClick: ((NSStatusBarButton?) -> Void)?
-    var onMetricClick: ((MenuBarMetric, NSStatusBarButton) -> Void)?
     var onClipboardPreviewClick: (() -> Void)?
     var onFileDrop: (([URL]) -> Void)?
 
@@ -23,6 +23,8 @@ final class StatusItemController {
     private var clipboardPreviewStatusItem: NSStatusItem?
     private var metricStatusItems: [String: NSStatusItem] = [:]
     private var metricStatusItemFocus: [String: MenuBarMetric] = [:]
+    /// What the last right-click on the main item landed on, for its menu.
+    private var rightClickTarget = MenuBarClickTarget.icon
     private var cancellables = Set<AnyCancellable>()
     private var titleTimer: Timer?
     private var defaultsObserver: NSObjectProtocol?
@@ -426,10 +428,15 @@ final class StatusItemController {
     }
 
     @objc private func clicked() {
-        if NSApp.currentEvent?.type == .rightMouseUp {
-            onRightClick?(statusItem.button)
+        guard let button = statusItem.button else { return }
+        let event = NSApp.currentEvent
+        let target = MenuBarClickTarget(mark: MenuBarTitleHitTest.point(of: event, in: button)
+            .flatMap { MenuBarTitleHitTest.mark(at: $0, in: button) })
+        if event?.type == .rightMouseUp {
+            rightClickTarget = target
+            onRightClick?(button)
         } else {
-            onLeftClick?()
+            onLeftClick?(target, button)
         }
     }
 
@@ -443,12 +450,16 @@ final class StatusItemController {
     }
 
     /// Bento: settingslinks — the Settings a right-click on `button` opens:
-    /// a separate metric item's feature, the clipboard preview's, or nil for
-    /// Bento's own icon.
+    /// the clicked metric's feature, Keep Awake's for its countdown, the
+    /// clipboard preview's, or nil for Bento's own icon.
     func settingsDestination(for button: NSStatusBarButton?) -> FeatureSettingsDestination? {
-        guard let button, button !== statusItem.button else { return nil }
+        guard let button else { return nil }
         if button === clipboardPreviewStatusItem?.button { return AppFeature.clipboardHistory.settingsDestination }
-        return focusMetric(from: button)?.feature.settingsDestination
+        switch button === statusItem.button ? rightClickTarget : clickTarget(from: button) {
+        case .icon: return nil
+        case .countdown: return AppFeature.keepAwake.settingsDestination
+        case .metric(let metric): return metric.feature.settingsDestination
+        }
     }
 
     /// Updates the countdown title and tooltip from the current session state.
@@ -496,7 +507,7 @@ final class StatusItemController {
             } else {
                 countdown = "∞"
             }
-            title.append(NSAttributedString(string: countdown))
+            title.append(MenuBarClickSupport.countdown(countdown))
             includesCountdown = true
         }
         if separateMetrics {
@@ -751,18 +762,15 @@ final class StatusItemController {
             onRightClick?(sender)
             return
         }
-        guard let metric = focusMetric(from: sender) else {
-            onLeftClick?()
-            return
-        }
-        onMetricClick?(metric, sender)
+        onLeftClick?(clickTarget(from: sender), sender)
     }
 
-    private func focusMetric(from button: NSStatusBarButton) -> MenuBarMetric? {
+    /// The metric a separate item shows.
+    private func clickTarget(from button: NSStatusBarButton) -> MenuBarClickTarget {
         let prefix = "\(Self.metricAutosavePrefix)."
         guard let identifier = button.identifier?.rawValue,
-              identifier.hasPrefix(prefix) else { return nil }
-        return metricStatusItemFocus[String(identifier.dropFirst(prefix.count))]
+              identifier.hasPrefix(prefix) else { return .icon }
+        return metricStatusItemFocus[String(identifier.dropFirst(prefix.count))].map(MenuBarClickTarget.metric) ?? .icon
     }
 
     private func removeMetricStatusItems(except wanted: Set<String>) {

@@ -226,6 +226,8 @@ struct MenuBarMetricsPreview: View {
             Circle()
                 .fill(dotColor(pressure))
                 .frame(width: stacked ? 5.5 : 7.5, height: stacked ? 5.5 : 7.5)
+        case .metricStart:
+            EmptyView()
         case .separator:
             Text("│")
                 .font(.system(size: MenuBarRenderer.statusFontSize(stacked: stacked),
