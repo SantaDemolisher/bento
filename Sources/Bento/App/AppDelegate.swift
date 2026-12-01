@@ -1765,8 +1765,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
         let settingsItem = NSMenuItem(title: strings.menuSettings, action: #selector(menuOpenSettings), keyEquivalent: ",")
         settingsItem.target = self
-        // Bento: settingslinks — a metric, the countdown or the clipboard item
-        // opens its own feature's settings; Bento's own icon opens Settings as left.
+        // Bento: settingslinks — a separate metric or clipboard item opens
+        // its own feature's settings; Bento's own icon opens Settings as left.
         settingsItem.representedObject = statusController.settingsDestination(for: button)
         menu.addItem(settingsItem)
 

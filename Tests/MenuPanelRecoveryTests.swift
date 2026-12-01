@@ -1029,8 +1029,8 @@ enum MenuPanelRecoveryTests {
             host.openFromMenuBar(.metric(.battery), anchoredTo: icon)
             host.openPanel(focusing: .mixer)
             host.openFromMenuBar(target, anchoredTo: icon)
-            expect(host.popoverIsOpen == (target != .icon),
-                   "after something else moves the panel, only the icon closes it: \(target)")
+            expect(host.popoverIsOpen,
+                   "after something else moves the panel, the first click never closes it: \(target)")
         }
         for reason in [PanelCloseReason.escape, .outsideClick, .action] {
             let host = setup(), icon = host.statusController.button!

@@ -360,7 +360,9 @@ enum NotchDestinationContract {
         suite.expect(shows(other, .power), "an app panel something else opened isn't closed by an earlier click's item")
         other.openAppPanel()
         click(other, .icon)
-        suite.expect(!other.expanded, "the icon closes an app panel something else opened")
+        suite.expect(shows(other, .overview), "the icon opens Overview in an app panel something else opened")
+        click(other, .icon)
+        suite.expect(!other.expanded, "a second click on the icon closes it")
 
         let tile = Service()
         tile.open(.system)

@@ -83,8 +83,8 @@ enum MenuBarClickTests {
                      && !closes(true, .metric(.battery), .metric(.batteryTime))
                      && !closes(true, .metric(.battery), .countdown),
                      "a click on something else never closes the panel, even when both lead to one tab")
-        suite.expect(closes(true, nil, .icon) && !closes(true, nil, .metric(.battery)) && !closes(true, nil, .countdown),
-                     "only the icon closes a panel that no click opened")
+        suite.expect(!closes(true, nil, .icon) && !closes(true, nil, .metric(.battery)) && !closes(true, nil, .countdown),
+                     "the first click goes where it says in a panel that no click opened")
     }
 
     class PanelFixture {
@@ -392,7 +392,6 @@ enum MenuBarClickTests {
         var statusItem: StatusItem!
         var clipboardPreviewStatusItem: StatusItem?
         var metricStatusItemFocus: [String: MenuBarMetric] = [:]
-        var rightClickTarget = MenuBarClickTarget.icon
         var onLeftClick: ((MenuBarClickTarget, NSStatusBarButton) -> Void)?
         var onRightClick: ((NSStatusBarButton?) -> Void)?
     }
@@ -421,17 +420,12 @@ enum MenuBarClickTests {
                      && buttons.allSatisfy { $0 === main },
                      "a click on the main item reports the icon, countdown or reading under it")
 
-        let settings = places.map { x -> FeatureSettingsDestination? in
+        for x in places {
             NSApp.currentEvent = event(.rightMouseUp, at: NSPoint(x: x, y: 12))
             controller.clicked()
-            // The menu can open later, once the panel has closed.
-            NSApp.currentEvent = nil
-            return controller.settingsDestination(for: main)
         }
-        suite.expect(settings == [nil, AppFeature.keepAwake.settingsDestination,
-                                  MenuBarMetric.battery.feature.settingsDestination,
-                                  MenuBarMetric.wifi.feature.settingsDestination] && clicks.count == 4,
-                     "a right-click's menu opens the settings of what was clicked, and still opens no panel")
+        suite.expect(controller.settingsDestination(for: main) == nil && clicks.count == 4 && buttons.count == 8,
+                     "a right-click on the main item still opens its menu and no panel")
 
         clicks = []
         for press in [nil, event(.keyDown, at: NSPoint(x: places[2], y: 12))] {

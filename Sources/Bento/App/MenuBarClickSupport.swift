@@ -60,8 +60,8 @@ enum MenuBarClickSupport {
 
     /// Clicking the same thing twice closes the panel, even if another tab is
     /// showing by then. A panel that a click didn't open has no last click, so
-    /// only the icon closes it.
+    /// the first click always goes where it says.
     static func closesPanel(isOpen: Bool, lastClick: MenuBarClickTarget?, click: MenuBarClickTarget) -> Bool {
-        isOpen && click == (lastClick ?? .icon)
+        isOpen && click == lastClick
     }
 }

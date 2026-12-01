@@ -23,8 +23,6 @@ final class StatusItemController {
     private var clipboardPreviewStatusItem: NSStatusItem?
     private var metricStatusItems: [String: NSStatusItem] = [:]
     private var metricStatusItemFocus: [String: MenuBarMetric] = [:]
-    /// What the last right-click on the main item landed on, for its menu.
-    private var rightClickTarget = MenuBarClickTarget.icon
     private var cancellables = Set<AnyCancellable>()
     private var titleTimer: Timer?
     private var defaultsObserver: NSObjectProtocol?
@@ -430,14 +428,13 @@ final class StatusItemController {
     @objc private func clicked() {
         guard let button = statusItem.button else { return }
         let event = NSApp.currentEvent
-        let target = MenuBarClickTarget(mark: MenuBarTitleHitTest.point(of: event, in: button)
-            .flatMap { MenuBarTitleHitTest.mark(at: $0, in: button) })
         if event?.type == .rightMouseUp {
-            rightClickTarget = target
             onRightClick?(button)
-        } else {
-            onLeftClick?(target, button)
+            return
         }
+        let mark = MenuBarTitleHitTest.point(of: event, in: button)
+            .flatMap { MenuBarTitleHitTest.mark(at: $0, in: button) }
+        onLeftClick?(MenuBarClickTarget(mark: mark), button)
     }
 
     /// The item a right-click menu opens from: the main one while it is in
@@ -450,16 +447,13 @@ final class StatusItemController {
     }
 
     /// Bento: settingslinks — the Settings a right-click on `button` opens:
-    /// the clicked metric's feature, Keep Awake's for its countdown, the
-    /// clipboard preview's, or nil for Bento's own icon.
+    /// a separate metric item's feature, the clipboard preview's, or nil for
+    /// Bento's own icon.
     func settingsDestination(for button: NSStatusBarButton?) -> FeatureSettingsDestination? {
-        guard let button else { return nil }
+        guard let button, button !== statusItem.button else { return nil }
         if button === clipboardPreviewStatusItem?.button { return AppFeature.clipboardHistory.settingsDestination }
-        switch button === statusItem.button ? rightClickTarget : clickTarget(from: button) {
-        case .icon: return nil
-        case .countdown: return AppFeature.keepAwake.settingsDestination
-        case .metric(let metric): return metric.feature.settingsDestination
-        }
+        guard case .metric(let metric) = clickTarget(from: button) else { return nil }
+        return metric.feature.settingsDestination
     }
 
     /// Updates the countdown title and tooltip from the current session state.
