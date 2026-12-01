@@ -89,6 +89,18 @@ struct CommandBarPresentationLifecycle {
 
 }
 
+/// When rows found in the background join the list.
+enum CommandBarLandings {
+    /// Long enough to mean the person stopped typing for a moment.
+    static let pause: Double = 0.15
+    /// Nobody types for longer than this without seeing new results.
+    static let longestWait: Double = 0.5
+
+    static func areDue(now: Double, firstLanding: Double, lastKey: Double) -> Bool {
+        now - lastKey >= pause || now - firstLanding >= longestWait
+    }
+}
+
 /// A shortcut that needs the panel waits for Home's deferred hydration before
 /// it enters confirmation, argument or setup mode. Its presentation id keeps
 /// a close or newer opening from running yesterday's request.

@@ -15,30 +15,31 @@ enum PanelPalette {
     static let deepTeal = Color(red: 0.0, green: 0.55, blue: 0.56)
     static let deepCyan = Color(red: 0.0, green: 0.56, blue: 0.74)
 
+    private static let rules: [([String], Color)] = [
+        (["trash", "xmark", "stop", "power", "eject"], .red),
+        (["camera", "viewfinder", "record", "video", "photo", "screenshot", "rectangle.dashed"], .pink),
+        (["speaker", "music", "mic", "waveform", "headphones", "airpods", "play"], .pink),
+        (["bolt", "battery", "leaf", "charge"], .green),
+        (["moon", "zzz", "bed", "circle.lefthalf"], .indigo),
+        (["wifi", "antenna", "dot.radiowaves"], .blue),
+        (["network", "globe", "link", "safari", "arrow.up.arrow.down"], .cyan),
+        (["clock", "timer", "calendar", "alarm", "hourglass"], .orange),
+        (["doc", "clipboard", "text", "note", "pencil", "character", "list"], .orange),
+        (["eyedropper", "paintpalette", "paintbrush", "swatch", "wand", "sparkles"], .purple),
+        (["scope", "target", "brain", "eye"], .purple),
+        (["lock", "key", "shield", "hand.raised"], .teal),
+        (["cpu", "memorychip", "gauge", "chart", "fan"], .teal),
+        (["internaldrive", "externaldrive", "folder", "archivebox", "tray", "shippingbox"], slate),
+        (["gear", "wrench", "hammer", "slider", "switch", "command", "keyboard"], steel),
+        (["window", "macwindow", "rectangle", "square.grid", "dock", "menubar", "uiwindow"], .blue),
+        (["magnifyingglass", "app", "house", "sun", "lightbulb"], amber),
+        (["cursorarrow", "hand.point", "computermouse"], coral),
+    ]
+
     /// A colour for a bare SF Symbol (launcher rows, settings steps): the
     /// area it belongs to when the name says so, else a steady pick from the
     /// palette so the same glyph always wears the same colour.
     static func tint(forSymbol name: String) -> Color {
-        let rules: [([String], Color)] = [
-            (["trash", "xmark", "stop", "power", "eject"], .red),
-            (["camera", "viewfinder", "record", "video", "photo", "screenshot", "rectangle.dashed"], .pink),
-            (["speaker", "music", "mic", "waveform", "headphones", "airpods", "play"], .pink),
-            (["bolt", "battery", "leaf", "charge"], .green),
-            (["moon", "zzz", "bed", "circle.lefthalf"], .indigo),
-            (["wifi", "antenna", "dot.radiowaves"], .blue),
-            (["network", "globe", "link", "safari", "arrow.up.arrow.down"], .cyan),
-            (["clock", "timer", "calendar", "alarm", "hourglass"], .orange),
-            (["doc", "clipboard", "text", "note", "pencil", "character", "list"], .orange),
-            (["eyedropper", "paintpalette", "paintbrush", "swatch", "wand", "sparkles"], .purple),
-            (["scope", "target", "brain", "eye"], .purple),
-            (["lock", "key", "shield", "hand.raised"], .teal),
-            (["cpu", "memorychip", "gauge", "chart", "fan"], .teal),
-            (["internaldrive", "externaldrive", "folder", "archivebox", "tray", "shippingbox"], slate),
-            (["gear", "wrench", "hammer", "slider", "switch", "command", "keyboard"], steel),
-            (["window", "macwindow", "rectangle", "square.grid", "dock", "menubar", "uiwindow"], .blue),
-            (["magnifyingglass", "app", "house", "sun", "lightbulb"], amber),
-            (["cursorarrow", "hand.point", "computermouse"], coral),
-        ]
         for (words, tint) in rules where words.contains(where: { name.contains($0) }) {
             return tint
         }

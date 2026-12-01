@@ -72,6 +72,7 @@ final class CommandBarService: ObservableObject {
     @Published var query = "" {
         didSet {
             guard query != oldValue else { return }
+            lastKeyAt = CACurrentMediaTime()
             // Bento: launcher — a pushed page reads the field itself.
             if case .page = mode {
                 LauncherNavigator.shared.queryChanged(query)
@@ -249,6 +250,7 @@ final class CommandBarService: ObservableObject {
     private var completedQuery: String?
     /// The last thing typed, kept only in memory so reopening can offer it.
     private var lastQuery = ""
+    private var recentSearches = CommandBarRecentSearches()
     /// Where the pointer sat when the bar opened. A row under a pointer that
     /// has not moved must not steal the selection from the keyboard.
     private var lastPointerLocation = NSPoint.zero
@@ -300,6 +302,7 @@ final class CommandBarService: ObservableObject {
                                                   storageKey: DefaultsKey.commandBarShortcut)
         reloadPreferenceCaches()
         syncRowHotkeys()
+        if enabled { scheduleWarmUp() }
         if !available {
             hide()
             panel = nil
@@ -325,11 +328,55 @@ final class CommandBarService: ObservableObject {
             cachedApps = []
             appFacts = [:]
             runningApps = []
+            recentSearches.clear()
+            lastQuery = ""
             uninstallableAppIDs = []
             pendingAppShortcut.cancel()
             windowsLoadedAt = nil
             rows = []
             cancelPendingRestart()
+        }
+    }
+
+    // MARK: - Warm-up
+
+    private var warmUpScheduled = false
+
+    /// The first opening used to do everything the rest reuse: build the bar,
+    /// read the apps and prepare thousands of rows. That now happens once, a
+    /// little after launch, in steps that leave the main thread free between
+    /// them. Nothing repeats, so it costs no power after that.
+    private func scheduleWarmUp() {
+        guard !warmUpScheduled else { return }
+        warmUpScheduled = true
+        warmUp([
+            { $0.loadAppsIfNeeded(for: $0.presentationID) },
+            { $0.ensurePanel().contentViewController?.view.layoutSubtreeIfNeeded() },
+            {
+                $0.loadMacSettingsIfNeeded(for: $0.presentationID)
+                MenuBarCommandItems.shared.refresh {}
+            },
+            { $0.rebuildCatalog(index: false) },
+            {
+                // The words stay prepared. The index itself is only for an
+                // open bar, so it goes again.
+                $0.rebuildRunningEntries(index: false, readingRunningApps: false)
+                $0.indexEntries()
+                $0.clearIndex()
+                CommandBarIconCache.warm($0.usageCache.keys.compactMap {
+                    $0.hasPrefix("app.") ? String($0.dropFirst("app.".count)) : nil
+                })
+            },
+        ], after: 8)
+    }
+
+    private func warmUp(_ steps: [(CommandBarService) -> Void], after delay: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            // An opening does the rest itself.
+            guard let self, let step = steps.first, !self.isVisible, self.presentationLifecycle.surface == .hidden,
+                  AppFeature.commandBar.isAvailable, self.entriesByStableKey.isEmpty else { return }
+            step(self)
+            self.warmUp(Array(steps.dropFirst()), after: 0.5)
         }
     }
 
@@ -365,6 +412,16 @@ final class CommandBarService: ObservableObject {
         refreshResults()
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
     }
+
+    /// One opening's work on the main thread, without a window.
+    func openForBench() {
+        isSnapshotting = true
+        let id = beginPresentation()
+        reloadPreferenceCaches()
+        _ = presentationLifecycle.completeHomeHydration(id, isVisible: true)
+        prepareHomeForCurrentPresentation()
+        refreshResults()
+    }
     #endif
 
     func toggle() {
@@ -392,19 +449,15 @@ final class CommandBarService: ObservableObject {
         reloadPreferenceCaches()
         query = ""
         refreshResults()
-        // Bento: launcher — optionally reopen with the last search, selected,
-        // so the first key replaces it and Return repeats it.
-        if !reopening, UserDefaults.standard.bool(forKey: DefaultsKey.launcherRememberQuery), !lastQuery.isEmpty {
-            let remembered = lastQuery
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.presentationID == id, self.isVisible, self.query.isEmpty, case .search = self.mode else { return }
-                self.query = remembered
-                let window = self.presentation == .island ? self.islandHost : self.panel
-                (window?.firstResponder as? NSTextView)?.selectAll(nil)
-            }
-        }
         adoptASCIIInputSource()
         present(panel, reopening: reopening)
+        if !reopening, stableKey == nil {
+            // Every opening starts empty, except for a sum or conversion, or
+            // the last search for people who asked for that. Either is
+            // selected, so the first key replaces it.
+            let remembers = UserDefaults.standard.bool(forKey: DefaultsKey.launcherRememberQuery)
+            fillField(with: remembers ? lastQuery : recentSearches.held ?? "", for: id)
+        }
         // Bento: launcher — the field is on screen before Home is built: the
         // panel draws and its frame is committed now, instead of waiting for
         // the end of a main-loop turn that also hydrates the whole Home list.
@@ -597,6 +650,39 @@ final class CommandBarService: ObservableObject {
         return window.makeFirstResponder(field)
     }
 
+    /// Puts `text` in the field itself, selected. The field can still show
+    /// an older edit, or a character being composed, from before it closed,
+    /// and SwiftUI only writes to it when the query changes.
+    private func fillField(with text: String, for id: UUID) {
+        let window = presentation == .island ? islandHost : panel
+        guard let editor = window?.firstResponder as? NSTextView, editor.isFieldEditor else {
+            // The island draws its field on the next turn.
+            guard !text.isEmpty else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.presentationID == id, self.isVisible, self.query.isEmpty,
+                      case .search = self.mode else { return }
+                self.query = text
+                let window = self.presentation == .island ? self.islandHost : self.panel
+                (window?.firstResponder as? NSTextView)?.selectAll(nil)
+            }
+            return
+        }
+        if editor.hasMarkedText() { editor.inputContext?.discardMarkedText() }
+        if editor.string != text {
+            editor.insertText(text, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+            editor.undoManager?.removeAllActions()
+        }
+        query = text
+        if !text.isEmpty { editor.selectAll(nil) }
+    }
+
+    /// Text from the field, ignored once the bar has closed: the field can
+    /// hand over its last edit late, and it would be waiting at the next
+    /// opening.
+    var typedText: Binding<String> {
+        Binding(get: { self.query }, set: { if self.isVisible { self.query = $0 } })
+    }
+
     /// What the field on screen really shows, for `LauncherDevHook`.
     var fieldTextForDevHook: String? {
         let window = presentation == .island ? islandHost : panel
@@ -643,6 +729,9 @@ final class CommandBarService: ObservableObject {
             case .search: lastQuery = query
             default: lastQuery = savedQuery
             }
+            let showsSearch = if case .search = mode { activeCategory == nil } else { false }
+            recentSearches.barClosed(query: lastQuery, topRowID: showsSearch ? rows.first?.id : nil,
+                                     keepsSearch: isEnabled(.recentSearches))
         }
         LauncherNavigator.shared.reset()
         LauncherRegistry.shared.launcherDidClose()
@@ -1048,6 +1137,7 @@ final class CommandBarService: ObservableObject {
 
     /// The chip order. Fixed, so the row never reshuffles under a pointer.
     private static let chipOrder: [CommandBarSource] = [
+        .recentSearches,
         .actions, .apps, .clipboard, .windows, .menus, .settingsPages, .macSettings,
         .snippets, .emoji, .folders, .links,
         // Bento: launcher
@@ -1146,6 +1236,8 @@ final class CommandBarService: ObservableObject {
             }
         case .killProcess:
             return AppFeature.killProcess.isAvailable
+        case .recentSearches:
+            return !recentSearches.searches.isEmpty
         case .quitApps, .uninstallApps, .answers, .calculator, .selection, .files:
             return false
         // Bento: launcher
@@ -1180,6 +1272,7 @@ final class CommandBarService: ObservableObject {
                 self?.paste(entry)
             }
         case .killProcess: rows = killProcessEntries
+        case .recentSearches: rows = recentSearchRows()
         case .quitApps, .answers, .calculator, .selection, .files:
             rows = []
         // Bento: launcher
@@ -1188,6 +1281,29 @@ final class CommandBarService: ObservableObject {
             rows = LauncherRegistry.shared.provider(for: source)?.searchableEntries ?? []
         }
         return rows.filter { !hidden.contains($0.stableKey) }
+    }
+
+    private static let clearRecentSearchesID = "typed.clear"
+
+    /// Numbered ids, so nothing typed can reach a saved preference.
+    private func recentSearchRows() -> [CommandBarEntry] {
+        let text = FeatureStrings.launcher(L10n.shared.language)
+        let searches = recentSearches.searches
+        guard !searches.isEmpty else { return [] }
+        return searches.enumerated().map { index, search in
+            CommandBarEntry(id: "typed.\(index)", title: search, subtitle: "", icon: .symbol("clock"),
+                            countsUsage: false, keepsBarOpen: true,
+                            run: { [weak self] _ in
+                                self?.setCategory(nil)
+                                self?.prefill(search)
+                            })
+        } + [CommandBarEntry(id: Self.clearRecentSearchesID, title: text.clearRecentSearches, subtitle: "",
+                             icon: .symbol("trash"), countsUsage: false, keepsBarOpen: true,
+                             run: { [weak self] _ in
+                                 guard let self else { return }
+                                 self.recentSearches.clear()
+                                 self.setCategory(nil)
+                             })]
     }
 
     /// The heading a category shows above its rows, with how many there are.
@@ -1223,7 +1339,7 @@ final class CommandBarService: ObservableObject {
         case .killProcess: return FeatureStrings.killProcess(L10n.shared.language).pageTitle
         // Bento: launcher
         case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
-             .scriptCommands, .ai, .screenHistory:
+             .scriptCommands, .ai, .screenHistory, .recentSearches:
             return LauncherSources.title(source)
         }
     }
@@ -1656,12 +1772,14 @@ final class CommandBarService: ObservableObject {
                 self.runningAppsLoading = false
                 let unchanged = running == self.runningApps.filter { !$0.isTerminated }
                 self.runningApps = running
-                guard !unchanged, AppFeature.commandBar.isAvailable,
-                      self.presentationLifecycle.acceptsSharedCacheCompletion(
+                guard !unchanged, AppFeature.commandBar.isAvailable else { return }
+                self.land {
+                    guard self.presentationLifecycle.acceptsSharedCacheCompletion(
                         startedBy: id, currentID: self.presentationID,
-                        isVisible: self.isVisible) else { return }
-                self.rebuildRunningEntries(readingRunningApps: false)
-                self.refreshResults()
+                        isVisible: self.isVisible) else { return false }
+                    self.rebuildRunningEntries(index: false, readingRunningApps: false)
+                    return true
+                }
             }
         }
     }
@@ -1745,7 +1863,7 @@ final class CommandBarService: ObservableObject {
                         .compactMap { byID[$0] }
                     sectionTitles = rows.isEmpty
                         ? [:]
-                        : [0: categoryHeading(category, count: rows.count)]
+                        : [0: categoryHeading(category, count: rows.count { $0.id != Self.clearRecentSearchesID })]
                 } else if showsBrowse {
                     let suggestions = suggestionRows()
                     rows = suggestions.rows
@@ -1941,7 +2059,7 @@ final class CommandBarService: ObservableObject {
             return entry.subtitle.isEmpty ? bar.everythingTitle : entry.subtitle
         // Bento: launcher
         case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
-             .scriptCommands, .ai, .screenHistory:
+             .scriptCommands, .ai, .screenHistory, .recentSearches:
             return LauncherSources.title(CommandBarPreferences.source(ofRowID: entry.id))
         }
     }
@@ -2337,8 +2455,46 @@ final class CommandBarService: ObservableObject {
     private func providersDidChange() {
         providerEntries = LauncherRegistry.shared.allEntries
         guard isVisible else { return }
-        indexEntries()
-        if !runDeferredRowShortcutIfReady(for: presentationID) { refreshResults() }
+        land { [weak self] in self?.isVisible == true }
+    }
+
+    // MARK: - Background results
+
+    /// What background reads found, waiting to be added in one go. Each says
+    /// whether it changed any rows.
+    private var landings: [() -> Bool] = []
+    private var firstLandingAt: CFTimeInterval = 0
+    private var lastKeyAt: CFTimeInterval = 0
+
+    /// Adds what a background read found. Reads end within moments of each
+    /// other, and each used to index and rank everything again between two
+    /// keys. They're now added together, in a pause in the typing or after
+    /// half a second.
+    private func land(_ apply: @escaping () -> Bool) {
+        landings.append(apply)
+        guard landings.count == 1 else { return }
+        firstLandingAt = CACurrentMediaTime()
+        scheduleLandings()
+    }
+
+    private func scheduleLandings() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+            guard let self, !self.landings.isEmpty else { return }
+            guard CommandBarLandings.areDue(now: CACurrentMediaTime(), firstLanding: self.firstLandingAt,
+                                            lastKey: self.lastKeyAt) else { return self.scheduleLandings() }
+            let landings = self.landings
+            self.landings = []
+            // Every one runs, whether or not an earlier one changed anything.
+            let changed = landings.map { $0() }.contains(true)
+            // Closed and never indexed, there is nothing to keep up to date:
+            // a partial index would look like a whole one to Settings.
+            guard changed, AppFeature.commandBar.isAvailable,
+                  self.isVisible || !self.entriesByStableKey.isEmpty else { return }
+            self.indexEntries()
+            guard self.presentationLifecycle.acceptsHomeUpdates(self.presentationID, isVisible: self.isVisible),
+                  !self.runDeferredRowShortcutIfReady(for: self.presentationID) else { return }
+            self.refreshResults()
+        }
     }
 
     // MARK: - Selection
@@ -3385,13 +3541,11 @@ final class CommandBarService: ObservableObject {
                 guard let self else { return }
                 self.macSettingsLoading = false
                 self.macSettingsLanguage = language
-                self.macSettingsEntries = CommandBarCatalog.macSettingsEntries(
-                    panes, bar: FeatureStrings.commandBar(language))
-                self.indexEntries()
-                guard self.presentationLifecycle.acceptsSharedCacheCompletion(
-                    startedBy: id, currentID: self.presentationID,
-                    isVisible: self.isVisible) else { return }
-                if !self.runDeferredRowShortcutIfReady(for: id) { self.refreshResults() }
+                self.land {
+                    self.macSettingsEntries = CommandBarCatalog.macSettingsEntries(
+                        panes, bar: FeatureStrings.commandBar(language))
+                    return true
+                }
             }
         }
     }
@@ -3471,12 +3625,17 @@ final class CommandBarService: ObservableObject {
                     }
                     return
                 }
-                self.menuOwnerPID = pid
-                self.menusLoadedAt = Date()
-                let bar = FeatureStrings.commandBar(L10n.shared.language)
-                self.menuEntries = CommandBarCatalog.menuEntries(items, appName: name, bar: bar)
-                self.indexEntries()
-                self.refreshResults()
+                self.land {
+                    // Still the same opening and the same app in front.
+                    guard self.presentationLifecycle.acceptsHomeUpdates(id, isVisible: self.isVisible),
+                          NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+                    else { return false }
+                    self.menuOwnerPID = pid
+                    self.menusLoadedAt = Date()
+                    let bar = FeatureStrings.commandBar(L10n.shared.language)
+                    self.menuEntries = CommandBarCatalog.menuEntries(items, appName: name, bar: bar)
+                    return true
+                }
             }
         }
     }
@@ -3638,11 +3797,14 @@ final class CommandBarService: ObservableObject {
                     }
                     return
                 }
-                self.windowsLoadedAt = Date()
-                let bar = FeatureStrings.commandBar(L10n.shared.language)
-                self.windowEntries = CommandBarCatalog.windowEntries(windows, bar: bar)
-                self.indexEntries()
-                self.refreshResults()
+                self.land {
+                    guard self.presentationLifecycle.acceptsHomeUpdates(id, isVisible: self.isVisible)
+                    else { return false }
+                    self.windowsLoadedAt = Date()
+                    let bar = FeatureStrings.commandBar(L10n.shared.language)
+                    self.windowEntries = CommandBarCatalog.windowEntries(windows, bar: bar)
+                    return true
+                }
             }
         }
     }
@@ -3685,9 +3847,10 @@ final class CommandBarService: ObservableObject {
                 // shows, and the rest of the sample would otherwise be left
                 // behind at whatever it was when those three last moved.
                 let changed = CommandBarCatalog.cachedBattery != battery
-                    || CommandBarCatalog.cachedMemory?.used != memory?.used
-                    || CommandBarCatalog.cachedMemory?.appUsed != memory?.appUsed
-                    || CommandBarCatalog.cachedMemory?.total != memory?.total
+                    // As the row shows them: the exact bytes always differ,
+                    // and rebuilt every row after every opening.
+                    || CommandBarCatalog.memoryRowText(CommandBarCatalog.cachedMemory).map { [$0.used, $0.total, $0.percent] }
+                        != CommandBarCatalog.memoryRowText(memory).map { [$0.used, $0.total, $0.percent] }
                 CommandBarCatalog.cachedBattery = battery
                 CommandBarCatalog.cachedMemory = memory
                 guard changed else { return }

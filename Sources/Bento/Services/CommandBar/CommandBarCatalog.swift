@@ -5,7 +5,7 @@ import AppKit
 
 /// One row the command bar can offer: something to find, read and run.
 struct CommandBarEntry: Identifiable {
-    enum Icon {
+    enum Icon: Equatable {
         case symbol(String)
         case appIcon(path: String)
         case clipboardImage(name: String)
@@ -784,7 +784,9 @@ enum CommandBarCatalog {
             let toggles = QuickTogglesService.shared
             let togglesText = FeatureStrings.quickToggles(language)
             let togglesArea = area(.quickToggles)
-            let isDark = toggles.systemAppearanceIsDark ?? false
+            // The WindowServer's answer can take 90 ms on a busy Mac, and this
+            // only words the row. Running it still flips the real switch.
+            let isDark = UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
             entries.append(CommandBarEntry(
                 id: "action.darkMode",
                 title: isDark ? togglesText.darkModeToLight : togglesText.darkModeToDark,
@@ -1091,7 +1093,7 @@ enum CommandBarCatalog {
 
         // The folders every Mac has. A fixed set of destinations, never a
         // search through anyone's files.
-        for folder in CommandBarExtras.standardFolders() {
+        for folder in CommandBarExtras.standardFolders {
             entries.append(CommandBarEntry(
                 id: "folder.\(folder.url.path)",
                 title: folder.name,
@@ -1520,21 +1522,15 @@ enum CommandBarCatalog {
         }
 
         if AppFeature.monitorMemory.isAvailable,
-           let memory = cachedMemory, memory.total > 0 {
+           let (used, total, percent) = memoryRowText(cachedMemory) {
             let metric = Defaults.sanitizedMonitorMemoryMetric(
                 UserDefaults.standard.string(forKey: DefaultsKey.monitorMemoryMetric) ?? "")
-            let selected = MetricFormat.selectedMemory(used: memory.used,
-                                                       app: memory.appUsed,
-                                                       metric: metric)
-            let used = MetricFormat.bytes(min(selected, memory.total))
-            let total = MetricFormat.bytes(memory.total)
-            let percent = Int((Double(selected) / Double(memory.total) * 100).rounded())
             entries.append(CommandBarEntry(
                 id: "answer.memory",
                 title: metric == "app" ? s.memoryMetricApp : bar.answerMemoryLabel,
                 subtitle: String(format: bar.answerMemoryFormat, used, total),
                 icon: .symbol("memorychip"),
-                answerValue: "\(percent)%",
+                answerValue: percent,
                 countsUsage: false,
                 run: { _ in copyAnswer("\(used) / \(total)") }))
         }
@@ -1600,8 +1596,19 @@ enum CommandBarCatalog {
     /// same reason: both cross into the kernel (IOKit power sources, the mach
     /// VM statistics), and the bar opens on a keystroke.
     static var cachedBattery: BatteryInfo?
-    static var cachedMemory: (used: UInt64, appUsed: UInt64, total: UInt64,
-                              compressed: UInt64, cached: UInt64, swapUsed: UInt64?)?
+    typealias Memory = (used: UInt64, appUsed: UInt64, total: UInt64,
+                        compressed: UInt64, cached: UInt64, swapUsed: UInt64?)
+    static var cachedMemory: Memory?
+
+    /// What the memory row says, or nil when there is no row.
+    static func memoryRowText(_ memory: Memory?) -> (used: String, total: String, percent: String)? {
+        guard let memory, memory.total > 0 else { return nil }
+        let metric = Defaults.sanitizedMonitorMemoryMetric(
+            UserDefaults.standard.string(forKey: DefaultsKey.monitorMemoryMetric) ?? "")
+        let selected = MetricFormat.selectedMemory(used: memory.used, app: memory.appUsed, metric: metric)
+        return (MetricFormat.bytes(min(selected, memory.total)), MetricFormat.bytes(memory.total),
+                "\(Int((Double(selected) / Double(memory.total) * 100).rounded()))%")
+    }
 
     static func readBootVolumeSpace() -> (free: UInt64, total: UInt64)? {
         let url = URL(fileURLWithPath: "/")

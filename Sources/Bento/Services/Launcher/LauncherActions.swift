@@ -167,6 +167,7 @@ enum LauncherPrimaryAction {
         case .killProcess: return "Quit Process"
         case .selection: return "Run"
         case .browserTabs: return "Switch to Tab"
+        case .recentSearches: return "Search Again"
         case .answers: return "Copy"
         default:
             if entry.confirmationPrompt != nil { return "Run…" }
