@@ -40,7 +40,7 @@ enum LauncherAnswerParsing {
         return currencyCodes.contains(upper) ? upper : nil
     }
 
-    /// "100 usd to eur", "$50 in gbp", "€20", "30 eur", "1.5k jpy to usd".
+    /// "100 usd to eur", "usd to eur 100", "$50 in gbp", "€20", "30 eur", "1.5k jpy to usd".
     static func currency(_ query: String, locale: Locale = .current) -> CurrencyQuery? {
         var text = query.trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: .widthInsensitive, locale: nil).lowercased()
@@ -73,13 +73,18 @@ enum LauncherAnswerParsing {
                   currencyCode(String(word[split...])) != nil else { return [word] }
             return [String(word[..<split]), String(word[split...])]
         }
+        // "100 usd to eur =" asks for the same answer.
+        let endsWithEquals = words.last == "="
+        if endsWithEquals { words.removeLast() }
         guard !words.isEmpty else { return nil }
         var amount: Double?
         var codes: [String] = []
         var sawConnector = false
         for (index, word) in words.enumerated() {
             if ["to", "in", "into", "=", "as", "->", "→"].contains(word) {
-                guard amount != nil, codes.count == 1, !sawConnector, index == words.count - 2 else { return nil }
+                // One currency follows, then the amount if it wasn't first.
+                guard codes.count == 1, !sawConnector,
+                      index == words.count - (amount == nil ? 3 : 2) else { return nil }
                 sawConnector = true
                 continue
             }
@@ -87,7 +92,7 @@ enum LauncherAnswerParsing {
                 codes.append(code)
                 continue
             }
-            if amount == nil, !sawConnector, let value = number(word, locale: locale) {
+            if amount == nil, !sawConnector || codes.count == 2, let value = number(word, locale: locale) {
                 amount = value
                 continue
             }
@@ -96,7 +101,7 @@ enum LauncherAnswerParsing {
         guard let value = amount, let from = codes.first, codes.count <= 2 else { return nil }
         if codes.count == 2 { return CurrencyQuery(amount: value, from: from, to: codes[1]) }
         // "to eur" with no source is not a conversion.
-        return sawConnector ? nil : CurrencyQuery(amount: value, from: from, to: nil)
+        return sawConnector || endsWithEquals ? nil : CurrencyQuery(amount: value, from: from, to: nil)
     }
 
     /// "1,234.5", "2k", "1.5m".

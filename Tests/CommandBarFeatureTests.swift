@@ -557,6 +557,11 @@ enum CommandBarFeatureTests {
         suite.expect(mathValue("max(2,3;1)", decimal: ",", grouping: ".") == 2.3
                      && mathValue("1/2,5", decimal: ",", grouping: ".") == 0.4,
                      "a decimal comma survives function arguments and division")
+        suite.expect(mathValue("1,00,000.50*2") == 200001 && mathValue("1,00,000*2") == 200000,
+                     "Indian grouping works whatever the Mac's region")
+        for input in ["max(10,20,300)", "max(1,20,300)", "max(10,20, 300)"] {
+            suite.expect(mathValue(input) == 300, "commas that could be Indian grouping separate arguments: " + input)
+        }
         for input in ["max(100,200, 300)", "max(100, 200,300)", "max(100,200,300)", "max(100,200;300)", "max(100,200; 300)"] {
             suite.expect(mathValue(input) == 300, "commas and semicolons both separate arguments: " + input)
         }

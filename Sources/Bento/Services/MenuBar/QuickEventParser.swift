@@ -65,7 +65,8 @@ enum QuickEventParser {
             let components = DateComponents(year: Int(match[1]), month: Int(match[2]), day: Int(match[3]))
             guard components.isValidDate(in: calendar) else { return nil }
             day = calendar.date(from: components)
-        } else if let match = take(#"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b"#, from: &text) {
+        } else if let match = take(#"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b"#, from: &text,
+                                   where: { !isFraction($0, monthFirst: monthFirst) }) {
             let a = Int(match[1]) ?? 1, b = Int(match[2]) ?? 1
             let (month, dayOfMonth) = monthFirst ? (a, b) : (b, a)
             day = resolve(month: month, day: dayOfMonth, year: match[3].isEmpty ? nil : Int(match[3]),
@@ -178,6 +179,15 @@ enum QuickEventParser {
     /// Finds the first case-insensitive match, blanks it out of `text`, and
     /// returns its capture groups (index 0 is the whole match; missing
     /// groups are empty strings, everything lowercased).
+    /// "50/50" can't be a date in either order, so it stays in the title. So
+    /// does "24/7", except where the day comes first and it means July 24. A
+    /// date in the other order, such as 25/12, still isn't accepted.
+    private static func isFraction(_ groups: [String], monthFirst: Bool) -> Bool {
+        guard groups[3].isEmpty, let a = Int(groups[1]), let b = Int(groups[2]) else { return false }
+        if monthFirst, a == 24, b == 7 { return true }
+        return !((1...12).contains(a) && (1...31).contains(b)) && !((1...12).contains(b) && (1...31).contains(a))
+    }
+
     private static func take(_ pattern: String, from text: inout String,
                              where accepts: ([String]) -> Bool = { _ in true }) -> [String]? {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }

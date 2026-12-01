@@ -824,6 +824,9 @@ enum CommandBarExpressions {
         let middle = parts.dropFirst().dropLast()
         return (first.count <= sizes.secondarySize && middle.allSatisfy { $0.count == sizes.secondarySize })
             || (first.count <= sizes.primarySize && middle.allSatisfy { $0.count == sizes.primarySize })
+            // Indian grouping, such as 1,00,000, whatever the Mac's region.
+            || (separator == "," && !middle.isEmpty && parts.last?.count == 3
+                && first.count <= 2 && middle.allSatisfy { $0.count == 2 })
     }
 
     // MARK: - Bracket handling

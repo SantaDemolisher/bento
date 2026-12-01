@@ -534,7 +534,17 @@ enum MenuBarWorkstreamTests {
         suite.expect(parse("Study 25-30 problems at 3pm")?.title == "Study 25-30 problems"
                      && parse("Study 25-30 problems at 3pm").map { parts($0.start)[2] } == 15,
                      "a real time after numbers that can't be one still counts")
-        for invalid in ["Meeting 2026-02-30", "Meeting 2/30", "Meeting tomorrow 10:78", "Meeting 25pm", "Meeting 9am-55pm"] {
+        for (text, title) in [("24/7 coverage meeting at 3pm", "24/7 coverage meeting"),
+                              ("50/50 split review at 3pm", "50/50 split review")] {
+            suite.expect(parse(text)?.title == title && parse(text).map { parts($0.start) } == [11, 26, 15, 0],
+                         "a fraction that can't be a date stays in the title: " + text)
+        }
+        suite.expect(parse("50/50 review 12/5 at 3pm")?.title == "50/50 review"
+                     && parse("50/50 review 12/5 at 3pm").map { parts($0.start) } == [12, 5, 15, 0],
+                     "a real date after a fraction still counts")
+        suite.expect(QuickEventParser.parse("Trip 24/7", now: now, calendar: calendar, monthFirst: false)
+                        .map { parts($0.start) } == [7, 24, 0, 0], "24/7 is July 24 where the day comes first")
+        for invalid in ["Dinner 25/12 at 7pm", "Meeting 50/50/26", "Meeting 2026-02-30", "Meeting 2/30", "Meeting tomorrow 10:78", "Meeting 25pm", "Meeting 9am-55pm"] {
             suite.expect(parse(invalid) == nil, "an invalid date or time cannot turn into a different appointment: " + invalid)
         }
         suite.expect(parse("Meeting tomorrow for 0m") == nil, "a zero-length duration does not create a full-day event")
