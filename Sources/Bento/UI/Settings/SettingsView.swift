@@ -620,9 +620,9 @@ struct SettingsView: View {
         case .shortcuts: ShortcutsSettings()
         case .advanced: AdvancedSettings()
         case .about: AboutSettings()
-        // Bento: polish — no upstream release notes or donation page; old
-        // links to them land on About.
-        case .releaseNotes, .support: AboutSettings()
+        // Bento: polish — no upstream donation page; old links to it land on About.
+        case .support: AboutSettings()
+        case .releaseNotes: ReleaseNotesSettings()
         case .setup: SetupChecklistSettings()
         }
     }

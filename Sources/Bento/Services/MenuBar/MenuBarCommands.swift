@@ -81,6 +81,16 @@ enum MenuBarCommands {
                     icon: .symbol(WeatherSupport.symbolName(code: weather.current.weatherCode, isDay: weather.current.isDay)),
                     answerValue: text,
                     run: { _ in later { openToday() } }))
+            } else if UserDefaults.standard.bool(forKey: DefaultsKey.todayShowsWeather) {
+                // Weather is only requested while it's showing, so there may be
+                // nothing recent here. Opening Today gets it.
+                entries.append(CommandBarEntry(
+                    id: "menubar.weather",
+                    title: "Weather",
+                    subtitle: area,
+                    keywords: "weather forecast temperature rain",
+                    icon: .symbol("cloud.sun"),
+                    run: { _ in later { openToday() } }))
             }
         }
         return entries

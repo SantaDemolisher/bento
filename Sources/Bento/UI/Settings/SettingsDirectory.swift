@@ -675,6 +675,8 @@ enum SettingsDirectory {
                 SettingsDirectoryItem(page: .advanced, title: s.tabAdvanced, icon: "wrench.and.screwdriver"),
                 SettingsDirectoryItem(page: .about, title: s.tabAbout, icon: "info.circle",
                                       keywords: [s.reviewIntro, "version", "license", "Vorssaint"]),
+                SettingsDirectoryItem(page: .releaseNotes, title: s.tabReleaseNotes, icon: "sparkles",
+                                      keywords: ["release notes", "changelog"]),
             ]),
         ]
     }
