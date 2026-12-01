@@ -9,6 +9,7 @@ enum LauncherTests {
     static func run(_ suite: TestSuite) {
         LauncherSessionTests.run(suite)
         fuzzy(suite)
+        matching(suite)
         ranking(suite)
         rankingLatency(suite)
         samples(suite)
@@ -132,6 +133,136 @@ enum LauncherTests {
         deep.requiresLiteralMatch = true
         suite.expect(CommandBarSearch.rankedIndexes(candidates: [deep], matching: "vsc").isEmpty,
                      "deep sources take only initials from the first word")
+    }
+
+    /// What each row was worth before matching moved to bytes: score, tier
+    /// and whether the cutoff may drop it, then the same for a source that
+    /// only counts literal matches. Both paths must keep giving these.
+    static func matching(_ suite: TestSuite) {
+        typealias Worth = (score: Int, tier: Int, isWeak: Bool)
+        func check(_ title: String, _ keywords: String, _ query: String, _ expected: Worth?,
+                   literal: Worth?, simple: Bool = true) {
+            let text = CommandBarPreparedText(title: title, keywords: keywords)
+            text.source = .history
+            let search = CommandBarSearchQuery(query)
+            let name = "\"\(query)\" in \"\(title)\" + \"\(keywords)\""
+            func same(_ match: CommandBarSearchQuery.Match?, _ worth: Worth?) -> Bool {
+                match == worth.map { CommandBarSearchQuery.Match(score: $0.score, tier: $0.tier, isWeak: $0.isWeak) }
+            }
+            suite.expect(text.isSimple == simple, "\(name) is compared by \(simple ? "bytes" : "characters")")
+            suite.expect(same(search.match(text), expected), "\(name) keeps its worth")
+            suite.expect(same(search.match(text, literalOnly: true), literal), "\(name) keeps its literal worth")
+            let rows = CommandBarSearchRows([nil, text], literalSources: [.history])
+            suite.expect(same(rows.matches(search).first?.match, literal)
+                            && same(rows.matches(search, allowingTypos: true).first?.match, expected),
+                         "\(name) is not ruled out by its masks")
+        }
+        check("safari", "browser web", "Safari", (1340, 5, false), literal: (1340, 5, false))
+        check("safari", "browser web", "saf", (980, 4, false), literal: (980, 4, false))
+        check("safari", "browser web", "afa", (744, 3, false), literal: (744, 3, false))
+        check("safari", "browser web", "web", (490, 2, false), literal: (490, 2, false))
+        // Nothing matches across the space between title and keywords.
+        check("safari", "browser web", "i b", (124, 1, true), literal: (124, 1, true))
+        // Letters in order, a letter swapped, changed, added and left out.
+        check("safari", "browser web", "sfri", (24, 1, true), literal: nil)
+        check("safari", "browser web", "browsre", (16, 1, true), literal: nil)
+        check("safari", "browser web", "safsri", (16, 1, false), literal: nil)
+        check("safari", "browser web", "safarri", (16, 1, false), literal: nil)
+        check("safari", "browser web", "saari", (24, 1, false), literal: nil)
+        check("safari", "browser web", "safrxi", nil, literal: nil)
+        check("zne tools", "", "zen", (16, 1, false), literal: nil)
+        // Initials and word starts come from the title alone.
+        check("visual studio code", "editor", "vsc", (950, 4, false), literal: (950, 4, false))
+        check("visual studio code", "editor", "v s c", (1090, 4, false), literal: (1090, 4, false))
+        check("visual studio code", "editor", "vs", (100, 4, false), literal: (100, 4, false))
+        check("visual studio code", "editor", "vc", (70, 1, true), literal: nil)
+        check("visual studio code", "editor", "visco", (60, 1, true), literal: nil)
+        check("visual studio code", "editor", "vse", nil, literal: nil)
+        check("visual studio code", "editor", "code editor", (280, 1, false), literal: (280, 1, false))
+        check("go go gopher", "", "go go", (1180, 4, false), literal: (1180, 4, false))
+        // Digits are never typos.
+        check("iphone 15 pro", "2026 10", "2026", (490, 2, false), literal: (490, 2, false))
+        check("iphone 15 pro", "2026 10", "2062", nil, literal: nil)
+        check("iphone 15 pro", "2026 10", "i1p", (950, 4, false), literal: (950, 4, false))
+        check("", "only keywords", "only", (490, 2, false), literal: (490, 2, false))
+        check("", "only keywords", "ok", nil, literal: nil)
+        // A character of several bytes still counts as one.
+        check("foo — bar", "", "fb", (70, 1, true), literal: nil)
+        check("foo — bar", "", "f—b", (950, 4, false), literal: (950, 4, false))
+        check("foo — bar", "", "fo—", (60, 1, false), literal: nil)
+        check("caf☕ shop", "", "cafe", (16, 1, false), literal: nil)
+        check("微信 读书", "weixin wx", "微信", (1040, 4, false), literal: (1040, 4, false))
+        check("微信 读书", "weixin wx", "信", (744, 3, false), literal: (744, 3, false))
+        check("微信 读书", "weixin wx", "微读", (950, 4, false), literal: (950, 4, false))
+        check("微信支付账单", "", "微支账", (24, 1, true), literal: nil)
+        check("微信支付账单", "", "微支信付", nil, literal: nil)
+        check("微信支付账单", "", "微信支村账单", (16, 1, false), literal: nil)
+        check("한국어 배우기", "", "한국", (980, 4, false), literal: (980, 4, false))
+        check("øre", "", "ore", nil, literal: nil)
+        // Marks, joined emoji, second spellings and stray spaces need characters.
+        check("e\u{301}a b", "", "e", nil, literal: nil, simple: false)
+        check("ab 1\u{FE0F}\u{20E3}", "", "1", nil, literal: nil, simple: false)
+        check("a\u{37E}b", "", "a;b", (1340, 5, false), literal: (1340, 5, false), simple: false)
+        check("hi 👩‍💻 x", "", "💻", nil, literal: nil, simple: false)
+        check("abc", "\u{301}d", "abc", (1280, 5, false), literal: (1280, 5, false), simple: false)
+        check("a  b", "c", "ac", (70, 1, true), literal: nil, simple: false)
+        check("ab\r\ncd", "", "cd", (744, 3, false), literal: (744, 3, false), simple: false)
+
+        // The packed search agrees with the general one, past one machine
+        // word of letters too.
+        for (token, text) in [("vsc", "visual studio code"), ("sysset", "system settings"), ("abt", "abstract tools backup tracker"),
+                              ("ac", "adobe photoshop camera"), ("chrome", "google chrome"), ("aaaaaaaaabc", "aaaaa aaaaa abc"),
+                              ("aab", "a ab b"), ("aab", "aab"), ("xyz", "x y"), ("b", "a b"), ("ab", ""),
+                              (String(repeating: "a", count: 63), String(repeating: "aaaaaaab ", count: 12)),
+                              (String(repeating: "a", count: 64), String(repeating: "aaaaaaab ", count: 12)),
+                              (String(repeating: "ab", count: 40), String(repeating: "aaaaaaab ", count: 12))] {
+            let packed = Array(text.utf8).withUnsafeBufferPointer { bytes in
+                LauncherFuzzy.packedWords(bytes).withUnsafeBufferPointer { words in
+                    Array(token.utf8).withUnsafeBufferPointer {
+                        LauncherFuzzy.wordStartChunks($0, in: bytes, words: words)
+                    }
+                }
+            }
+            suite.expect(packed == LauncherFuzzy.wordStartChunks(token, in: words(text)),
+                         "packed word starts agree for \"\(token.prefix(12))\" (\(token.count)) in \"\(text.prefix(24))\"")
+        }
+
+        // Ties follow the caller's order even when rows arrive out of it, and
+        // the cutoff spares what was chosen on purpose.
+        let strong = CommandBarSearchQuery.Match(score: 980, tier: 4, isWeak: false)
+        let weak = CommandBarSearchQuery.Match(score: 60, tier: 1, isWeak: true)
+        func ranked(_ match: CommandBarSearchQuery.Match, _ position: Int, priority: Int = 0, boost: Int = 0,
+                    isPinned: Bool = false) -> CommandBarSearch.RankedRow {
+            CommandBarSearch.RankedRow(match, position: position, priority: priority, boost: boost, isPinned: isPinned)
+        }
+        suite.expect(CommandBarSearch.ranked([ranked(strong, 7), ranked(strong, 2), ranked(weak, 0), ranked(weak, 1, isPinned: true),
+                                              ranked(weak, 3, priority: 1), ranked(strong, 9, boost: 5)]) == [4, 5, 1, 0, 3],
+                     "ranking orders by priority, tier, score and place, and cuts only loose rows nobody chose")
+        suite.expect(CommandBarSearch.ranked([ranked(weak, 4), ranked(weak, 1)]) == [1, 0],
+                     "loose rows stay when nothing matched strongly")
+
+        // Saved choices are filed under these digests, so they can never change.
+        let key = Data(repeating: 7, count: 32)
+        let prepared = CommandBarQueryHabits.prepare("AB", key: key)
+        var habits = CommandBarQueryHabits.recording([:], preparedQuery: prepared, resultID: "app.a", now: 100)
+        suite.expect(Set(habits.keys) == ["4e7004bebac287656f96a29d", "d28d6fc996ce8660b56f4a2c"],
+                     "a learned choice keeps the digest it was saved under")
+        habits = CommandBarQueryHabits.recording(habits, preparedQuery: CommandBarQueryHabits.prepare("a", key: key),
+                                                 resultID: "app.b", now: 200)
+        for query in ["a", "ab", "abc", "b"] {
+            let prepared = CommandBarQueryHabits.prepare(query, key: key)
+            let boosts = CommandBarQueryHabits.boosts(preparedQuery: prepared, store: habits, now: 300)
+            for id in ["app.a", "app.b", "app.c"] {
+                suite.expect(boosts[id] ?? 0 == CommandBarQueryHabits.boost(for: id, preparedQuery: prepared,
+                                                                            store: habits, now: 300),
+                             "the boosts for \"\(query)\" give \(id) what asking for it alone does")
+            }
+        }
+
+        for (text, folded) in [("", ""), ("  Safari  WEB ", "safari web"), ("a^`~Z[]", "a^`~z[]"), ("   ", ""),
+                               ("Café", "cafe"), ("tab\tbed", "tab bed"), ("ＡＢ\u{3000}c", "ab c")] {
+            suite.expect(CommandBarSearch.normalized(text) == folded, "\"\(text)\" folds to \"\(folded)\"")
+        }
     }
 
     /// The ranking pass is what a keystroke costs. It must stay far inside a

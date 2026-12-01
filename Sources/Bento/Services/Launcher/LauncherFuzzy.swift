@@ -17,7 +17,18 @@ enum LauncherFuzzy {
 
     /// The longest a word list is read for; keywords can be long and a token
     /// that has not landed by then is not a word-start match worth showing.
-    private static let wordLimit = 24
+    static let wordLimit = 24
+
+    /// One word of a text packed as UTF-8, and the letters it contains.
+    struct PackedWord {
+        /// Set in `mask` when the word is not plain ASCII, so its byte count
+        /// is not its character count. No letter or digit uses this bit.
+        static let wide: UInt64 = 1 << 63
+
+        let start: Int32
+        let count: Int32
+        let mask: UInt64
+    }
 
     /// Whether `token` can be spelled by taking a non-empty prefix of each of
     /// several words, in order, skipping any words between them. Both sides
@@ -47,6 +58,56 @@ enum LauncherFuzzy {
             return chunks(Array(token), in: words.prefix(wordLimit).map { Array($0) })
         }
         return chunks(needle, in: words.prefix(wordLimit).map { Array($0.utf8) })
+    }
+
+    /// The same answer for an ASCII token over packed words, without
+    /// allocating. The caller passes at most `wordLimit` words. Deliberately
+    /// not generic: the ranking calls it from another file, where a generic
+    /// would not be specialised.
+    static func wordStartChunks(_ token: UnsafeBufferPointer<UInt8>,
+                                in text: UnsafeBufferPointer<UInt8>,
+                                words: UnsafeBufferPointer<PackedWord>) -> Chunks? {
+        let count = token.count
+        guard words.count >= 2, count >= 2 else { return nil }
+        guard count < 64 else {
+            return chunks(Array(token), in: words.map { word in
+                Array(text[Int(word.start)..<Int(word.start + word.count)])
+            })
+        }
+        var matchedInitials = 0
+        for index in 0..<words.count where text[Int(words[index].start)] == token[matchedInitials] {
+            matchedInitials += 1
+            if matchedInitials == count {
+                return Chunks(isAcronym: true, isAcronymFromStart: index + 1 == matchedInitials)
+            }
+        }
+        // No initial started the token, so no run can either.
+        guard matchedInitials > 0 else { return nil }
+
+        // `chunks` below, with one bit per reachable offset.
+        var reachable: UInt64 = 1
+        for word in words {
+            let start = Int(word.start), length = Int(word.count)
+            let first = text[start]
+            // A word adds one prefix at most, so it only starts from offsets
+            // the words before it reached.
+            var offsets = reachable
+            while offsets != 0 {
+                let offset = offsets.trailingZeroBitCount
+                offsets &= offsets - 1
+                guard token[offset] == first else { continue }
+                var taken = 0
+                while taken < length, text[start + taken] == token[offset + taken] {
+                    taken += 1
+                    if offset + taken == count {
+                        if offset > 0 { return Chunks(isAcronym: false, isAcronymFromStart: false) }
+                        break
+                    }
+                    reachable |= 1 << UInt64(offset + taken)
+                }
+            }
+        }
+        return nil
     }
 
     private static func chunks<Element: Equatable>(_ needle: [Element], in limited: [[Element]]) -> Chunks? {
@@ -89,14 +150,37 @@ enum LauncherFuzzy {
     /// out most of a large pool with one AND per row.
     static func characterMask<S: StringProtocol>(_ text: S) -> UInt64 {
         var mask: UInt64 = 0
-        for byte in text.utf8 {
-            switch byte {
-            case 0x61...0x7A: mask |= 1 << UInt64(byte - 0x61)
-            case 0x30...0x39: mask |= 1 << UInt64(26 + byte - 0x30)
-            default: break
-            }
-        }
+        for byte in text.utf8 { mask |= characterBit(byte) }
         return mask
+    }
+
+    /// The words between the spaces of a text packed as UTF-8.
+    static func packedWords(_ text: UnsafeBufferPointer<UInt8>) -> [PackedWord] {
+        var words: [PackedWord] = []
+        words.reserveCapacity(text.reduce(1) { $1 == 0x20 ? $0 + 1 : $0 })
+        var start = 0
+        var mask: UInt64 = 0
+        for index in 0...text.count {
+            if index < text.count, text[index] != 0x20 {
+                mask |= text[index] < 0x80 ? characterBit(text[index]) : PackedWord.wide
+                continue
+            }
+            if index > start {
+                words.append(PackedWord(start: Int32(start), count: Int32(index - start), mask: mask))
+            }
+            start = index + 1
+            mask = 0
+        }
+        return words
+    }
+
+    /// The mask bit of one byte, or 0 when it is not a letter or a digit.
+    private static func characterBit(_ byte: UInt8) -> UInt64 {
+        switch byte {
+        case 0x61...0x7A: return 1 << UInt64(byte - 0x61)
+        case 0x30...0x39: return 1 << UInt64(26 + byte - 0x30)
+        default: return 0
+        }
     }
 
     /// True when `query` (folded, spaces ignored) is exactly the initials of
