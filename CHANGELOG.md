@@ -4,7 +4,10 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [3.5.5] - 2026-12-01
+
+### Summary
+The Wi-Fi panel has a Personal Hotspot row that opens Wi-Fi Settings, and can join networks that hide their names. More panels link to their pages in System Settings. Release notes, launcher weather and some launcher and calendar entries work again.
 
 ### Added
 - The Wi-Fi panel has a Personal Hotspot row. It opens Wi-Fi Settings, where you can choose your iPhone or iPad. Only macOS can find a device whose hotspot is idle and turn it on. If macOS identifies a network in Bento's list as a hotspot, it has a hotspot icon and comes first. The launcher has Choose Personal Hotspot.
