@@ -3,7 +3,7 @@
 
 // Drives a Developer build's launcher without its global shortcut.
 // Usage: swift Tools/LauncherDev.swift <dev-suffix> <command> [<command> …]
-//   commands: open, hide, query:<text>, type:<text>, down, up, actions, run,
+//   commands: open, hide, query:<text>, type:<text>, keys:<text>, down, up, actions, run,
 //             back, category:<source>, reset, metrics:<path>, wait:<seconds>
 // Example: swift Tools/LauncherDev.swift launcher open "type:safari" "metrics:/tmp/m.json"
 import Foundation

@@ -587,6 +587,12 @@ final class CommandBarService: ObservableObject {
         return window.makeFirstResponder(field)
     }
 
+    /// What the field on screen really shows, for `LauncherDevHook`.
+    var fieldTextForDevHook: String? {
+        let window = presentation == .island ? islandHost : panel
+        return Self.editableField(in: window?.contentView)?.stringValue
+    }
+
     private static func editableField(in view: NSView?) -> NSTextField? {
         guard let view, !view.isHidden else { return nil }
         if let field = view as? NSTextField, field.isEditable, field.isEnabled { return field }
