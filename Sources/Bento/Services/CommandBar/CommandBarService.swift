@@ -183,6 +183,12 @@ final class CommandBarService: ObservableObject {
     /// The raw scan is what gets cached; the rows are rebuilt on every open so
     /// the live dot and the running apps are never a stale picture.
     private var cachedApps: [InstalledApps.InstalledApp] = []
+    /// Each cached app's searchable text, worked out with the scan.
+    private var appFacts: [String: CommandBarCatalog.AppFacts] = [:]
+    /// The apps last seen running. Asking again takes about 20 ms, so an
+    /// opening starts from this and reads a new list in the background.
+    private var runningApps: [NSRunningApplication] = []
+    private var runningAppsLoading = false
     /// The opening whose answers are waiting on the coalesced rebuild.
     private var pendingAnswerRefresh: UUID?
     @Published private(set) var appsLoading = false
@@ -317,6 +323,8 @@ final class CommandBarService: ObservableObject {
             normalizedByID = [:]
             entriesByStableKey = [:]
             cachedApps = []
+            appFacts = [:]
+            runningApps = []
             uninstallableAppIDs = []
             pendingAppShortcut.cancel()
             windowsLoadedAt = nil
@@ -471,11 +479,13 @@ final class CommandBarService: ObservableObject {
         LauncherRegistry.shared.launcherWillOpen()
         providerEntries = LauncherRegistry.shared.allEntries
         rebuildCatalog(index: false)
-        rebuildRunningEntries()
+        rebuildRunningEntries(readingRunningApps: false)
         startBackgroundLoads(for: presentationID)
     }
 
     private func startBackgroundLoads(for id: UUID) {
+        loadRunningApps(for: id)
+        MenuBarCommandItems.shared.refresh { [weak self] in self?.scheduleAnswerRefresh(for: id) }
         refreshAutomationStatus(for: id)
         refreshStorageAnswer(for: id)
         refreshWiFiState(for: id)
@@ -1628,16 +1638,52 @@ final class CommandBarService: ObservableObject {
         preparedByID = prepared
     }
 
-    /// The rows that depend on what is running right now. Cheap enough to
-    /// redo on every open, which is the only way the live dot tells the truth.
-    private func rebuildRunningEntries(index: Bool = true, apps: Bool = true) {
-        let bar = FeatureStrings.commandBar(L10n.shared.language)
+    /// The regular apps running now, with everything their rows read already
+    /// fetched, since each app's details come from another process.
+    private static func readRunningApps() -> [NSRunningApplication] {
         let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+        for app in running { _ = (app.bundleIdentifier, app.bundleURL, app.localizedName) }
+        return running
+    }
+
+    private func loadRunningApps(for id: UUID) {
+        guard !runningAppsLoading else { return }
+        runningAppsLoading = true
+        DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+            let running = Self.readRunningApps()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.runningAppsLoading = false
+                let unchanged = running == self.runningApps.filter { !$0.isTerminated }
+                self.runningApps = running
+                guard !unchanged, AppFeature.commandBar.isAvailable,
+                      self.presentationLifecycle.acceptsSharedCacheCompletion(
+                        startedBy: id, currentID: self.presentationID,
+                        isVisible: self.isVisible) else { return }
+                self.rebuildRunningEntries(readingRunningApps: false)
+                self.refreshResults()
+            }
+        }
+    }
+
+    /// The rows that depend on what is running. They're rebuilt on every
+    /// opening and again once the new list lands, so the live dot stays true.
+    private func rebuildRunningEntries(index: Bool = true, apps: Bool = true,
+                                       readingRunningApps: Bool = true) {
+        let bar = FeatureStrings.commandBar(L10n.shared.language)
+        if readingRunningApps { runningApps = Self.readRunningApps() }
+        let running = runningApps.filter { !$0.isTerminated }
         quitEntries = CommandBarCatalog.quitEntries(running, bar: bar)
         if apps {
             let bundleIDs = Set(running.compactMap(\.bundleIdentifier))
             let paths = Set(running.compactMap { $0.bundleURL?.standardizedFileURL.path })
-            appEntries = CommandBarCatalog.appEntries(cachedApps,
+            let facts = cachedApps.map { app -> CommandBarCatalog.AppFacts in
+                if let facts = appFacts[app.id], facts.app == app { return facts }
+                let facts = CommandBarCatalog.AppFacts(app)
+                appFacts[app.id] = facts
+                return facts
+            }
+            appEntries = CommandBarCatalog.appEntries(facts,
                                                       runningBundleIDs: bundleIDs,
                                                       runningPaths: paths,
                                                       bar: bar)
@@ -3293,6 +3339,8 @@ final class CommandBarService: ObservableObject {
             // take, and its check reads the disk for every app.
             let uninstallable = listsUninstallable
                 ? UninstallerSupport.acceptedApplicationIDs(apps) : []
+            let facts = Dictionary(apps.map { ($0.id, CommandBarCatalog.AppFacts($0)) },
+                                   uniquingKeysWith: { first, _ in first })
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.appsLoading = false
@@ -3303,6 +3351,7 @@ final class CommandBarService: ObservableObject {
                 let unchanged = apps == self.cachedApps
                     && uninstallable == self.uninstallableAppIDs
                 self.cachedApps = apps
+                self.appFacts = facts
                 self.uninstallableAppIDs = uninstallable
                 if !unchanged { self.rebuildRunningEntries() }
                 if let key = self.pendingAppShortcut.take(in: self.rowShortcuts,
@@ -3572,8 +3621,10 @@ final class CommandBarService: ObservableObject {
         if let loadedAt = windowsLoadedAt, Date().timeIntervalSince(loadedAt) < 4 { return }
         guard !windowsLoading else { return }
         windowsLoading = true
-        let enumerationSnapshot = WindowEnumerator.snapshot()
+        let appKitSnapshot = WindowEnumerator.snapshot(includingRunningApps: false)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var enumerationSnapshot = appKitSnapshot
+            enumerationSnapshot.runningApps = WindowEnumerator.runningApplications()
             let windows = WindowEnumerator.listWindowsForCommandBar(snapshot: enumerationSnapshot)
             DispatchQueue.main.async {
                 guard let self else { return }

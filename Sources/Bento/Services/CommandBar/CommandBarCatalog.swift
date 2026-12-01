@@ -1255,22 +1255,37 @@ enum CommandBarCatalog {
     /// Every installed app as one row. A running app keeps the same row (it
     /// activates instead of launching, which is what the person wants either
     /// way) and wears the live dot.
-    static func appEntries(_ apps: [InstalledApps.InstalledApp],
+    /// What an app's row is searched by and compared with. Romanizing a name
+    /// and resolving a path for every app took most of what rebuilding the
+    /// rows cost, and neither changes until the app itself does.
+    struct AppFacts {
+        let app: InstalledApps.InstalledApp
+        let keywords: String
+        let path: String
+
+        init(_ app: InstalledApps.InstalledApp) {
+            self.app = app
+            path = app.url.standardizedFileURL.path
+            // The title may be localized while the bundle keeps the name the
+            // person learned, and an ideographic title may be easier to type
+            // by sound.
+            keywords = CommandBarSearch.applicationKeywords(
+                title: app.name, diskName: app.url.deletingPathExtension().lastPathComponent,
+                alternateNames: app.alternateNames)
+        }
+    }
+
+    static func appEntries(_ apps: [AppFacts],
                            runningBundleIDs: Set<String>,
                            runningPaths: Set<String>,
                            bar: CommandBarFeatureStrings) -> [CommandBarEntry] {
         // Offering ourselves is a dead end: activating a menu bar app shows
         // nothing, so the row would look broken.
         let ownBundleID = Bundle.main.bundleIdentifier
-        return apps.filter { $0.bundleID != ownBundleID }.map { app in
+        return apps.filter { $0.app.bundleID != ownBundleID }.map { facts in
+            let app = facts.app
             let isRunning = app.bundleID.map { runningBundleIDs.contains($0) } ?? false
-                || runningPaths.contains(app.url.standardizedFileURL.path)
-            // The title may be localized while the bundle keeps the name the
-            // person learned, and an ideographic title may be easier to type
-            // by sound.
-            let diskName = app.url.deletingPathExtension().lastPathComponent
-            let keywords = CommandBarSearch.applicationKeywords(
-                title: app.name, diskName: diskName, alternateNames: app.alternateNames)
+                || runningPaths.contains(facts.path)
             return CommandBarEntry(
                 id: "app.\(app.id)",
                 // Two copies of one app need two rows, so the row is keyed by
@@ -1278,7 +1293,7 @@ enum CommandBarCatalog {
                 stableKey: CommandBarRowShortcuts.appKey(bundleID: app.bundleID, path: app.id),
                 title: app.name,
                 subtitle: bar.kindApp,
-                keywords: keywords,
+                keywords: facts.keywords,
                 icon: .appIcon(path: app.url.path),
                 isActive: isRunning,
                 revealPath: app.url.path,
