@@ -241,10 +241,6 @@ final class CommandBarPreparedText {
     private static func joined(_ title: String, _ keywords: String) -> String {
         keywords.isEmpty ? title : title + " " + keywords
     }
-
-    func matches(title: String, keywords: String) -> Bool {
-        self.title == title && self.keywords == keywords
-    }
 }
 
 /// Bento: launcher — a list of rows laid out for one scan per keystroke. The

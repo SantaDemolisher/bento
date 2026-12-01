@@ -168,9 +168,7 @@ final class CommandBarService: ObservableObject {
     private var queryMemory = CommandBarQueryMemory()
     /// Counts choices, so the memory can order its own entries without a clock.
     private var queryMemoryStep = 0
-    private var entriesByID: [String: CommandBarEntry] = [:]
-    private var normalizedByID: [String: (title: String, keywords: String)] = [:]
-    private var entriesByStableKey: [String: CommandBarEntry] = [:]
+    private var entriesByID = EntryLookup()
     private var presentationLifecycle = CommandBarPresentationLifecycle()
     private var deferredRowShortcut = CommandBarDeferredRowShortcut()
     @Published private(set) var appEntries: [CommandBarEntry] = [] {
@@ -203,7 +201,7 @@ final class CommandBarService: ObservableObject {
     /// folded copy it survives the panel closing: it is the same fixed list
     /// for everyone, nothing typed or seen, and refolding it was most of the
     /// first index on every opening.
-    private var emojiBaseFold: [(title: String, keywords: String)]?
+    private var emojiBaseFold: [CommandBarPreparedText]?
     /// The Mac's own Settings panes, scanned once per launch. The language
     /// they were built in comes with them, because the words they answer to
     /// are translated and a change of language has to reread them.
@@ -313,9 +311,7 @@ final class CommandBarService: ObservableObject {
             presentationLifecycle.hide()
             menuOwnerPID = nil
             menusLoadedAt = nil
-            entriesByID = [:]
-            normalizedByID = [:]
-            entriesByStableKey = [:]
+            clearIndex()
             cachedApps = []
             uninstallableAppIDs = []
             pendingAppShortcut.cancel()
@@ -1515,37 +1511,103 @@ final class CommandBarService: ObservableObject {
     /// Each list's folded copy, dropped by the `didSet` when that list is
     /// assigned again. The lists land from separate background passes, each
     /// calling `indexEntries()`, so one opening indexes seven to ten times.
-    private var foldedSections: [PoolSection: [(title: String, keywords: String)]] = [:]
+    private var foldedSections: [PoolSection: [CommandBarPreparedText]] = [:]
 
-    /// Bento: launcher — a provider row's folded text and what it was folded from.
-    private struct ProviderFold {
+    /// Bento: launcher — a row's folded text and what it was folded from.
+    private struct RowFold {
         let rawTitle: String
         let rawKeywords: String
-        let alias: String
-        let folded: (title: String, keywords: String)
+        let alias: String?
+        let text: CommandBarPreparedText
     }
-    private var providerFoldCache: [String: ProviderFold] = [:]
+    /// Bento: launcher — each list's folds by row id, so a list that lands
+    /// again only folds what is new. Replaced whole, so a row that left its
+    /// list leaves this too.
+    private var rowFolds: [PoolSection: [String: RowFold]] = [:]
 
-    /// Bento: launcher — each indexed row's text joined and split once per
-    /// opening, so a keystroke only matches. Rebuilt with the index, reusing
-    /// every row whose folded text did not change.
-    private var preparedByID: [String: CommandBarPreparedText] = [:]
+    /// Bento: launcher — rows found by a key, kept as places in the lists
+    /// that hold them. Filling it never copies a row.
+    private struct EntryLookup {
+        struct Place {
+            let list: Int32
+            let row: Int32
+        }
+        var lists: [[CommandBarEntry]] = []
+        var places: [String: Place] = [:]
+
+        var isEmpty: Bool { places.isEmpty }
+        var keys: Dictionary<String, Place>.Keys { places.keys }
+
+        subscript(key: String) -> CommandBarEntry? {
+            places[key].map { lists[Int($0.list)][Int($0.row)] }
+        }
+
+        func byStableKey() -> EntryLookup {
+            var lookup = EntryLookup(lists: lists)
+            lookup.places.reserveCapacity(places.count)
+            for (list, entries) in lists.enumerated() {
+                for row in entries.indices {
+                    lookup.places[entries[row].stableKey] = Place(list: Int32(list), row: Int32(row))
+                }
+            }
+            return lookup
+        }
+    }
+    /// The folded text of every row in `entriesByID.lists`, in the same places.
+    private var indexedTexts: [[CommandBarPreparedText]] = []
+    /// Only pins, names and row shortcuts ask by this key, so it is filled
+    /// the first time one does after each index.
+    private var stableKeyLookup: EntryLookup?
+    private var entriesByStableKey: EntryLookup {
+        if let stableKeyLookup { return stableKeyLookup }
+        let lookup = entriesByID.byStableKey()
+        stableKeyLookup = lookup
+        return lookup
+    }
+
+    private func indexedText(for id: String) -> CommandBarPreparedText? {
+        entriesByID.places[id].map { indexedTexts[Int($0.list)][Int($0.row)] }
+    }
+
+    /// Bento: launcher — one list laid out for a keystroke's scan. It holds
+    /// the list it was made from: while it does, an array sharing that
+    /// storage cannot have changed, which makes noticing new rows free.
+    private struct SearchBlock {
+        enum Slot: Hashable {
+            case section(PoolSection)
+            case provider(ObjectIdentifier)
+        }
+        let entries: [CommandBarEntry]
+        let rows: CommandBarSearchRows
+
+        static func sharesStorage(_ first: [CommandBarEntry], _ second: [CommandBarEntry]) -> Bool {
+            first.count == second.count && first.withUnsafeBufferPointer { first in
+                second.withUnsafeBufferPointer { first.baseAddress == $0.baseAddress }
+            }
+        }
+    }
+    private var searchBlocks: [SearchBlock.Slot: SearchBlock] = [:]
+    /// The catalog rows that take a number, folded without names, and the
+    /// catalog they came from.
+    private var numericRows: (catalog: [CommandBarEntry], texts: [CommandBarPreparedText])?
 
     private func clearIndex() {
-        entriesByID = [:]
-        normalizedByID = [:]
-        // Bento: launcher — prepared texts outlive the panel (each is checked
-        // against its row's folded text and pruned to the rows of the next
-        // index), except what was selected, which belongs to one moment.
-        preparedByID = preparedByID.filter { !$0.key.hasPrefix("selection.") }
-        entriesByStableKey = [:]
-        // Nothing folded outlives the panel.
+        // Nothing folded outlives the panel, except the rows providers keep
+        // between openings and the fixed emoji list.
+        entriesByID = EntryLookup()
+        indexedTexts = []
+        stableKeyLookup = nil
+        searchBlocks = [:]
+        numericRows = nil
         foldedSections = [:]
+        rowFolds = rowFolds.filter { $0.key == .providers }
     }
 
-    private static func baseFold(_ entry: CommandBarEntry) -> (title: String, keywords: String) {
-        (CommandBarSearch.normalized(entry.matchTitle ?? entry.title),
-         CommandBarSearch.normalized(entry.keywords))
+    private static func preparedText(id: String, title: String, keywords: String) -> CommandBarPreparedText {
+        let text = CommandBarPreparedText(title: title, keywords: keywords)
+        text.source = CommandBarPreferences.source(ofRowID: id)
+        text.featureRole = CommandBarSearch.featureRole(ofRowID: id)
+        return text
     }
 
     private func indexEntries() {
@@ -1554,72 +1616,113 @@ final class CommandBarService: ObservableObject {
         // per rebuild: a list nobody assigned again keeps the copy it has.
         let names = aliasCache
         if foldedSections[.emoji] == nil {
-            let base = emojiBaseFold ?? emojiEntries.map(Self.baseFold)
+            let base = emojiBaseFold ?? emojiEntries.map { entry in
+                Self.preparedText(id: entry.id,
+                                  title: CommandBarSearch.normalized(entry.matchTitle ?? entry.title),
+                                  keywords: CommandBarSearch.normalized(entry.keywords))
+            }
             emojiBaseFold = base
-            foldedSections[.emoji] = zip(emojiEntries, base).map { entry, folded in
-                let alias = names[entry.stableKey]
-                    .map { " " + CommandBarSearch.normalized($0) } ?? ""
-                return (folded.title, folded.keywords + alias)
+            foldedSections[.emoji] = names.isEmpty ? base : zip(emojiEntries, base).map { entry, text in
+                guard let alias = names[entry.stableKey] else { return text }
+                return Self.preparedText(id: entry.id, title: text.title,
+                                         keywords: text.keywords + " " + CommandBarSearch.normalized(alias))
             }
-        }
-        // Bento: launcher — provider rows (thousands of pages) are folded
-        // once and kept: a provider landing again only folds what is new.
-        if foldedSections[.providers] == nil {
-            var next: [String: ProviderFold] = [:]
-            next.reserveCapacity(providerEntries.count)
-            foldedSections[.providers] = providerEntries.map { entry in
-                let rawTitle = entry.matchTitle ?? entry.title
-                let alias = names[entry.stableKey] ?? ""
-                if let cached = providerFoldCache[entry.id], cached.rawTitle == rawTitle,
-                   cached.rawKeywords == entry.keywords, cached.alias == alias {
-                    next[entry.id] = cached
-                    return cached.folded
-                }
-                let folded = (CommandBarSearch.normalized(rawTitle),
-                              CommandBarSearch.normalized(entry.keywords)
-                                + (alias.isEmpty ? "" : " " + CommandBarSearch.normalized(alias)))
-                next[entry.id] = ProviderFold(rawTitle: rawTitle, rawKeywords: entry.keywords,
-                                              alias: alias, folded: folded)
-                return folded
-            }
-            providerFoldCache = next
         }
         for section in PoolSection.allCases where foldedSections[section] == nil {
-            foldedSections[section] = entries(in: section).map { entry in
+            let known = rowFolds[section] ?? [:]
+            let entries = entries(in: section)
+            var folds: [String: RowFold] = [:]
+            folds.reserveCapacity(entries.count)
+            // By index here and below: looping over the rows would copy each.
+            foldedSections[section] = entries.indices.map { row in
+                let id = entries[row].id, rawKeywords = entries[row].keywords
+                let rawTitle = entries[row].matchTitle ?? entries[row].title
                 // A name the person gave is searchable text like any other, so
                 // the row surfaces even when its real title shares nothing with it.
-                let alias = names[entry.stableKey]
-                    .map { " " + CommandBarSearch.normalized($0) } ?? ""
-                return (CommandBarSearch.normalized(entry.matchTitle ?? entry.title),
-                        CommandBarSearch.normalized(entry.keywords) + alias)
+                let alias = names[entries[row].stableKey]
+                if let fold = known[id], fold.rawTitle == rawTitle,
+                   fold.rawKeywords == rawKeywords, fold.alias == alias {
+                    folds[id] = fold
+                    return fold.text
+                }
+                let text = Self.preparedText(
+                    id: id,
+                    title: CommandBarSearch.normalized(rawTitle),
+                    keywords: CommandBarSearch.normalized(rawKeywords)
+                        + (alias.map { " " + CommandBarSearch.normalized($0) } ?? ""))
+                folds[id] = RowFold(rawTitle: rawTitle, rawKeywords: rawKeywords, alias: alias, text: text)
+                return text
             }
+            rowFolds[section] = folds
         }
-        // The three maps are built from nothing every time, so a row that left
+        // The lookups are built from nothing every time, so a row that left
         // its list - the menus of the app that was in front a moment ago -
         // cannot stay pressable.
-        entriesByID = [:]
-        normalizedByID = [:]
-        entriesByStableKey = [:]
-        for section in PoolSection.allCases {
-            for (entry, folded) in zip(entries(in: section), foldedSections[section] ?? []) {
-                entriesByID[entry.id] = entry
-                entriesByStableKey[entry.stableKey] = entry
-                normalizedByID[entry.id] = folded
+        let sections = PoolSection.allCases
+        var lookup = EntryLookup(lists: sections.map { entries(in: $0) })
+        var texts = sections.map { foldedSections[$0] ?? [] }
+        lookup.places.reserveCapacity(lookup.lists.reduce(0) { $0 + $1.count })
+        var repeated: [(id: String, place: EntryLookup.Place)] = []
+        for (list, entries) in lookup.lists.enumerated() {
+            for row in entries.indices {
+                let id = entries[row].id
+                let place = EntryLookup.Place(list: Int32(list), row: Int32(row))
+                if let earlier = lookup.places.updateValue(place, forKey: id) { repeated.append((id, earlier)) }
             }
         }
-        // Bento: launcher
-        var prepared: [String: CommandBarPreparedText] = [:]
-        prepared.reserveCapacity(normalizedByID.count)
-        for (id, folded) in normalizedByID {
-            if let existing = preparedByID[id], existing.matches(title: folded.title, keywords: folded.keywords) {
-                prepared[id] = existing
+        // Rows that share an id answer to the text of the last one.
+        for (id, earlier) in repeated {
+            guard let last = lookup.places[id] else { continue }
+            texts[Int(earlier.list)][Int(earlier.row)] = texts[Int(last.list)][Int(last.row)]
+        }
+        entriesByID = lookup
+        indexedTexts = texts
+        stableKeyLookup = nil
+        // Bento: launcher — laid out here rather than on the next keystroke.
+        // A list that changes before the next index is laid out when searched.
+        searchBlocks = [:]
+        var indexed: [CommandBarEntry] = [], indexedRows: [CommandBarPreparedText] = []
+        for (index, section) in sections.enumerated() {
+            if section == .providers {
+                (indexed, indexedRows) = (lookup.lists[index], texts[index])
             } else {
-                let text = CommandBarPreparedText(title: folded.title, keywords: folded.keywords)
-                text.source = CommandBarPreferences.source(ofRowID: id)
-                prepared[id] = text
+                searchBlocks[.section(section)] = Self.searchBlock(lookup.lists[index], texts: texts[index])
             }
         }
-        preparedByID = prepared
+        // Each provider's rows are normally a run of the list just indexed.
+        var start = 0
+        for provider in LauncherRegistry.shared.providers {
+            let entries = provider.searchableEntries, first = start
+            start += entries.count
+            guard start <= indexed.count,
+                  entries.indices.allSatisfy({ entries[$0].id == indexed[first + $0].id }) else { continue }
+            searchBlocks[.provider(ObjectIdentifier(provider))] = Self.searchBlock(
+                entries, texts: Array(indexedRows[first..<start]))
+        }
+    }
+
+    private static func searchBlock(_ entries: [CommandBarEntry],
+                                    texts: [CommandBarPreparedText?]) -> SearchBlock {
+        SearchBlock(entries: entries, rows: CommandBarSearchRows(
+            entries.indices.map { entries[$0].takesArgument ? nil : texts[$0] },
+            literalSources: literalSources))
+    }
+
+    /// A list that is only searched once, such as clipboard results.
+    private func searchBlock(_ entries: [CommandBarEntry]) -> SearchBlock {
+        Self.searchBlock(entries, texts: entries.indices.map { indexedText(for: entries[$0].id) })
+    }
+
+    /// A list kept between keystrokes, laid out again when its rows change.
+    private func searchBlock(_ slot: SearchBlock.Slot, _ entries: [CommandBarEntry]) -> SearchBlock {
+        if let block = searchBlocks[slot], SearchBlock.sharesStorage(block.entries, entries) { return block }
+        let block = searchBlock(entries)
+        searchBlocks[slot] = block
+        return block
+    }
+
+    private func searchBlock(_ section: PoolSection) -> SearchBlock {
+        searchBlock(.section(section), entries(in: section))
     }
 
     /// The rows that depend on what is running right now. Cheap enough to
@@ -1777,12 +1880,18 @@ final class CommandBarService: ObservableObject {
     /// is what makes a trailing number an argument instead of search text.
     private func numericCommandMatches(_ text: String) -> Bool {
         guard !text.isEmpty else { return false }
-        return catalog.contains { entry in
-            entry.numericRange != nil
-                && CommandBarSearch.matches(title: entry.title,
-                                            keywords: entry.keywords,
-                                            query: text)
+        let rows: [CommandBarPreparedText]
+        if let numericRows, SearchBlock.sharesStorage(numericRows.catalog, catalog) {
+            rows = numericRows.texts
+        } else {
+            rows = catalog.filter { $0.numericRange != nil }.map {
+                CommandBarPreparedText(title: CommandBarSearch.normalized($0.title),
+                                       keywords: CommandBarSearch.normalized($0.keywords))
+            }
+            numericRows = (catalog, rows)
         }
+        let query = CommandBarSearchQuery(text)
+        return rows.contains { query.match($0) != nil }
     }
 
     private func suggestionRows() -> (rows: [CommandBarEntry], titles: [Int: String]) {
@@ -1917,7 +2026,7 @@ final class CommandBarService: ObservableObject {
     /// alone, it would leave the list the moment the argument was typed, which
     /// is exactly when it was about to run.
     private func rankingTitle(for entry: CommandBarEntry,
-                              folded: (title: String, keywords: String)?,
+                              folded: CommandBarPreparedText?,
                               query: String) -> String {
         guard entry.takesArgument else {
             return folded?.title ?? CommandBarSearch.normalized(entry.matchTitle ?? entry.title)
@@ -1926,6 +2035,24 @@ final class CommandBarService: ObservableObject {
         // keystroke. Only the handful of saved searches pay for it.
         return CommandBarSearch.normalized(
             CommandBarLinks.rankingTitle(name: entry.title, query: query))
+    }
+
+    /// Every row of a list the query matches, whether its text is ready or
+    /// has to be folded for this one keystroke.
+    private func matches(in block: SearchBlock, query: CommandBarSearchQuery, typed: String,
+                         allowingTypos: Bool) -> [(row: Int, match: CommandBarSearchQuery.Match)] {
+        var found = block.rows.matches(query, allowingTypos: allowingTypos)
+        for row in block.rows.unprepared {
+            let entry = block.entries[row]
+            let folded = indexedText(for: entry.id)
+            let text = CommandBarPreparedText(
+                title: rankingTitle(for: entry, folded: folded, query: typed),
+                keywords: folded?.keywords ?? CommandBarSearch.normalized(entry.keywords))
+            let literalOnly = !allowingTypos
+                && Self.literalSources.contains(CommandBarPreferences.source(ofRowID: entry.id))
+            if let match = query.match(text, literalOnly: literalOnly) { found.append((row, match)) }
+        }
+        return found
     }
 
     private weak var searchedClipboardHistory: ClipboardHistoryService?
@@ -1963,6 +2090,52 @@ final class CommandBarService: ObservableObject {
             paste: { [weak self] in self?.paste($0) })
     }
 
+    /// The rows `categoryContent` lists, hidden ones included. The lists
+    /// with thousands of rows are searched where they are, not copied.
+    private func categoryBlock(_ category: CommandBarSource, matching trimmed: String,
+                               bar: CommandBarFeatureStrings) -> SearchBlock {
+        switch category {
+        case .apps: return searchBlock(.apps)
+        case .macSettings: return searchBlock(.macSettings)
+        case .windows: return searchBlock(.windows)
+        case .menus: return searchBlock(.menus)
+        case .emoji: return searchBlock(.emoji)
+        case .uninstallApps: return searchBlock(.uninstallApps)
+        case .killProcess: return searchBlock(.killProcess)
+        case .clipboard:
+            return searchBlock(clipboardRows(matching: trimmed, bar: bar, limit: 40))
+        case .actions, .settingsPages, .snippets, .folders, .links,
+             .quitApps, .answers, .calculator, .selection, .files:
+            return searchBlock(categoryContent(category, bar: bar))
+        // Bento: launcher
+        case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
+             .scriptCommands, .ai, .screenHistory:
+            guard let provider = LauncherRegistry.shared.provider(for: category) else { return searchBlock([]) }
+            return searchBlock(.provider(ObjectIdentifier(provider)), provider.searchableEntries)
+        }
+    }
+
+    /// One list ranked on its own, by its text and what was chosen before.
+    private func rankedRows(in block: SearchBlock, matching query: String) -> [CommandBarEntry] {
+        let entries = block.entries
+        // A row the person hid stays hidden here too; the browse path
+        // filters it and searching inside the category must agree.
+        let hidden = hiddenCache
+        let habits = CommandBarQueryHabits.boosts(
+            preparedQuery: CommandBarQueryHabits.prepare(query, key: habitKey, cache: &preparedHabitQuery),
+            store: queryHabitStore.store,
+            now: Date().timeIntervalSince1970)
+        var rows: [CommandBarSearch.RankedRow] = []
+        for (row, match) in matches(in: block, query: CommandBarSearchQuery(query), typed: query, allowingTypos: true)
+            where !hidden.contains(entries[row].stableKey) {
+            rows.append(CommandBarSearch.RankedRow(
+                match, position: row,
+                priority: entries[row].countsUsage ? habits[entries[row].id] ?? 0 : 0,
+                boost: 0, isPinned: false))
+        }
+        return CommandBarSearch.ranked(rows).prefix(40).map { entries[rows[$0].position] }
+    }
+
     private func searchRows(for trimmed: String) -> [CommandBarEntry] {
         fallbackStart = nil
         let bar = FeatureStrings.commandBar(L10n.shared.language)
@@ -1974,37 +2147,7 @@ final class CommandBarService: ObservableObject {
             // pending one goes: it would land on a list that has no room for
             // it and refresh the bar for nothing.
             fileSearch.cancelPending()
-            let hidden = hiddenCache
-            let pool = category == .clipboard
-                ? clipboardRows(matching: trimmed, bar: bar, limit: 40)
-                // A row the person hid stays hidden here too; the browse path
-                // filters it and searching inside the category must agree.
-                .filter { !hidden.contains($0.stableKey) }
-                : categoryContent(category, bar: bar)
-            let now = Date().timeIntervalSince1970
-            let habitQuery = pool.contains(where: \.countsUsage)
-                ? CommandBarQueryHabits.prepare(trimmed, key: habitKey, cache: &preparedHabitQuery)
-                : nil
-            let candidates = pool.enumerated().map { index, entry in
-                let folded = normalizedByID[entry.id]
-                let habitBoost = entry.countsUsage ? habitQuery.map {
-                    CommandBarQueryHabits.boost(for: entry.id,
-                                                preparedQuery: $0,
-                                                store: queryHabitStore.store,
-                                                now: now)
-                } ?? 0 : 0
-                var candidate = CommandBarCandidate(index: index,
-                                           normalizedTitle: rankingTitle(for: entry, folded: folded,
-                                                                         query: trimmed),
-                                           normalizedKeywords: folded?.keywords
-                                               ?? CommandBarSearch.normalized(entry.keywords),
-                                           priority: habitBoost)
-                // Bento: launcher
-                if !entry.takesArgument { candidate.prepared = preparedByID[entry.id] }
-                return candidate
-            }
-            let ranked = CommandBarSearch.rankedIndexes(candidates: candidates, matching: trimmed)
-            return ranked.prefix(40).map { pool[$0] }
+            return rankedRows(in: categoryBlock(category, matching: trimmed, bar: bar), matching: trimmed)
         }
 
         // Emoji are a catalog of more than a thousand rows, so they only join
@@ -2014,31 +2157,10 @@ final class CommandBarService: ObservableObject {
             scriptRunner.cancelPending()
             fileSearch.cancelPending()
             guard isEnabled(.emoji) else { return [] }
-            let pool = categoryContent(.emoji, bar: bar)
-            guard !emojiQuery.isEmpty else { return Array(pool.prefix(40)) }
-            let habitQuery = CommandBarQueryHabits.prepare(
-                emojiQuery, key: habitKey, cache: &preparedHabitQuery)
-            let now = Date().timeIntervalSince1970
-            let candidates = pool.enumerated().map { index, entry in
-                let folded = normalizedByID[entry.id]
-                let habitPriority = CommandBarQueryHabits.boost(
-                    for: entry.id,
-                    preparedQuery: habitQuery,
-                    store: queryHabitStore.store,
-                    now: now)
-                var candidate = CommandBarCandidate(index: index,
-                                           normalizedTitle: folded?.title
-                                               ?? CommandBarSearch.normalized(entry.title),
-                                           normalizedKeywords: folded?.keywords
-                                               ?? CommandBarSearch.normalized(entry.keywords),
-                                           priority: habitPriority)
-                // Bento: launcher
-                candidate.prepared = preparedByID[entry.id]
-                return candidate
+            guard !emojiQuery.isEmpty else {
+                return Array(categoryContent(.emoji, bar: bar).prefix(40))
             }
-            let ranked = CommandBarSearch.rankedIndexes(candidates: candidates,
-                                                         matching: emojiQuery)
-            return ranked.prefix(40).map { pool[$0] }
+            return rankedRows(in: searchBlock(.emoji), matching: emojiQuery)
         }
 
         // A sum is answered, not searched: the result leads and the rest of
@@ -2111,117 +2233,109 @@ final class CommandBarService: ObservableObject {
 
         // What is selected comes first, so a tie goes to the thing the person
         // is already looking at.
-        var pool = selectionEntries + uninstallSelectionEntries + catalog + appEntries
-            + macSettingsEntries + windowEntries
+        var pool = [PoolSection.selection, .uninstallSelection, .catalog, .apps, .macSettings, .windows]
+            .map { searchBlock($0) }
         // Two script names can overlap ("run" and "run report"). Only the
         // longest matching one is eligible; otherwise the shorter row can win
         // a ranking tie and Return runs a different file from the answer shown.
+        var droppedScriptIDs: Set<String> = []
         if let scriptMatch {
-            let winnerID = "link.\(scriptMatch.link.id.uuidString)"
-            let matchingScriptIDs = Set(
+            droppedScriptIDs = Set(
                 CommandBarLinks.matchingScriptLinks(in: savedLinks, query: trimmed)
                     .map { "link.\($0.id.uuidString)" })
-            pool.removeAll {
-                matchingScriptIDs.contains($0.id) && (scriptAnswer != nil || $0.id != winnerID)
-            }
+            if scriptAnswer == nil { droppedScriptIDs.remove("link.\(scriptMatch.link.id.uuidString)") }
         }
+        let scriptBlocks = pool.count
         // Quitting an app is a rare, heavy verb: its rows only join the list
         // when the person actually asked to quit something, so they never
         // double the length of an ordinary app search.
         if CommandBarSearch.matchesVerb(trimmed, in: [bar.quitFormat,
                                                       FeatureStrings.commandBar(.enUS).quitFormat]) {
-            pool.append(contentsOf: quitEntries)
+            pool.append(searchBlock(.quit))
         }
         // Menu commands are a deep list; below two letters it would bury
         // everything the bar itself can do. Running processes are excluded
         // from ordinary typed search entirely - they only surface once you've
         // explicitly entered the Kill Process category (see categoryContent).
         if effectiveQuery.count >= 2 {
-            pool.append(contentsOf: menuEntries)
+            pool.append(searchBlock(.menus))
         }
-        pool.append(contentsOf: clipboard)
-        pool.append(contentsOf: fileRows)
+        pool.append(searchBlock(clipboard))
+        pool.append(searchBlock(fileRows))
         // Bento: launcher — tabs, bookmarks, history, contacts, events,
         // recent documents and script commands, all from memory.
-        pool.append(contentsOf: LauncherRegistry.shared.searchEntries(
-            queryLength: effectiveQuery.count, isEnabled: { [unowned self] in self.isEnabled($0) }))
-        lastPoolSize = pool.count
-
-        // The kind of each surviving row, worked out once: the ranking below
-        // needs the same answer and working it out twice would double a walk
-        // of the whole pool.
-        var sources: [CommandBarSource] = []
-        var kept: [CommandBarEntry] = []
-        kept.reserveCapacity(pool.count)
-        sources.reserveCapacity(pool.count)
-        // Bento: launcher — the prepared text is looked up once per row and
-        // carries the row's source, so nothing scans the id prefixes here.
-        var preparedRows: [CommandBarPreparedText?] = []
-        preparedRows.reserveCapacity(pool.count)
-        for entry in pool where !hidden.contains(entry.stableKey) {
-            let prepared = entry.takesArgument ? nil : preparedByID[entry.id]
-            let source = prepared?.source ?? CommandBarPreferences.source(ofRowID: entry.id)
-            guard isEnabled(source) else { continue }
-            kept.append(entry)
-            sources.append(source)
-            preparedRows.append(prepared)
+        for (provider, entries) in LauncherRegistry.shared.searchEntries(
+            queryLength: effectiveQuery.count, isEnabled: { [unowned self] in self.isEnabled($0) }) {
+            pool.append(searchBlock(.provider(ObjectIdentifier(provider)), entries))
         }
-        pool = kept
+        lastPoolSize = pool.reduce(0) { $0 + $1.entries.count }
+        if !droppedScriptIDs.isEmpty {
+            lastPoolSize -= pool[..<scriptBlocks].reduce(0) { count, block in
+                count + block.entries.lazy.filter { droppedScriptIDs.contains($0.id) }.count
+            }
+        }
 
         // Folded once for the whole pass. Every named row and every row this
         // session remembers asks the same question of the same few letters,
         // and folding is four allocations a time.
-        let foldedQuery = CommandBarSearch.normalized(effectiveQuery)
-        let habitQuery = CommandBarQueryHabits.prepare(
-            effectiveQuery, key: habitKey, cache: &preparedHabitQuery)
-        let candidates = pool.enumerated().map { index, entry in
-            let folded = normalizedByID[entry.id]
-            // A name the person gave outranks every title in the catalog:
-            // that is the whole point of giving it.
-            let aliasBoost = names[entry.stableKey]
-                .flatMap { CommandBarPreferences.aliasHit($0, normalizedQuery: foldedQuery)?.rawValue } ?? 0
-            let habitPriority = entry.countsUsage
-                ? CommandBarQueryHabits.boost(for: entry.id,
-                                              preparedQuery: habitQuery,
-                                              store: queryHabitStore.store,
-                                              now: now)
-                : 0
-            var candidate = CommandBarCandidate(index: index,
-                                normalizedTitle: rankingTitle(for: entry, folded: folded,
-                                                              query: effectiveQuery),
-                                normalizedKeywords: folded?.keywords
-                                    ?? CommandBarSearch.normalized(entry.keywords),
-                                priority: max(aliasBoost, habitPriority),
-                                // A running app is likelier to be the one
-                                // wanted, but never enough to beat a better
-                                // name match.
-                                boost: (entry.countsUsage
-                                        ? CommandBarUsage.boost(for: usage[entry.id], now: now)
-                                        : 0)
-                                    + (entry.isActive ? 20 : 0)
-                                    + aliasBoost
-                                    // What this session already answered with
-                                    // for exactly these letters.
-                                    + (entry.countsUsage
-                                        ? queryMemory.boost(normalizedQuery: foldedQuery, id: entry.id)
-                                        : 0)
-                                    // What the Mac itself holds leads what is
-                                    // borrowed from the app in front.
-                                    + CommandBarPreferences.rankBias(for: sources[index])
-                                    // A pin breaks a tie between two equally
-                                    // good matches; it never jumps over a
-                                    // better one, or the list would go stale.
-                                    + (pinnedKeys.contains(entry.stableKey)
-                                        ? CommandBarPreferences.pinTieBreak : 0))
-            // Bento: launcher — no typo rescues across thousands of pages.
-            candidate.requiresLiteralMatch = Self.literalSources.contains(sources[index])
-            candidate.isPinned = pinnedKeys.contains(entry.stableKey)
-            candidate.prepared = preparedRows[index]
-            return candidate
+        let search = CommandBarSearchQuery(effectiveQuery)
+        let foldedQuery = search.text
+        let habits = CommandBarQueryHabits.boosts(
+            preparedQuery: CommandBarQueryHabits.prepare(
+                effectiveQuery, key: habitKey, cache: &preparedHabitQuery),
+            store: queryHabitStore.store,
+            now: now)
+        // Bento: launcher — the text decides which rows match, so what each
+        // row earns beyond its text is only looked up for those that do.
+        var candidates: [CommandBarSearch.RankedRow] = []
+        var places: [(block: Int, row: Int)] = []
+        var position = 0
+        for (blockIndex, block) in pool.enumerated() {
+            let entries = block.entries
+            for (row, match) in matches(in: block, query: search, typed: effectiveQuery, allowingTypos: false) {
+                let id = entries[row].id, stableKey = entries[row].stableKey
+                let countsUsage = entries[row].countsUsage
+                let source = block.rows.text(row)?.source ?? CommandBarPreferences.source(ofRowID: id)
+                guard !hidden.contains(stableKey), isEnabled(source),
+                      droppedScriptIDs.isEmpty || blockIndex >= scriptBlocks || !droppedScriptIDs.contains(id)
+                else { continue }
+                // A name the person gave outranks every title in the catalog:
+                // that is the whole point of giving it.
+                let aliasBoost = names[stableKey]
+                    .flatMap { CommandBarPreferences.aliasHit($0, normalizedQuery: foldedQuery)?.rawValue } ?? 0
+                let isPinned = pinnedKeys.contains(stableKey)
+                candidates.append(CommandBarSearch.RankedRow(
+                    match,
+                    position: position + row,
+                    priority: max(aliasBoost, countsUsage ? habits[id] ?? 0 : 0),
+                    // A running app is likelier to be the one wanted, but
+                    // never enough to beat a better name match.
+                    boost: (countsUsage ? CommandBarUsage.boost(for: usage[id], now: now) : 0)
+                        + (entries[row].isActive ? 20 : 0)
+                        + aliasBoost
+                        // What this session already answered with for exactly
+                        // these letters.
+                        + (countsUsage ? queryMemory.boost(normalizedQuery: foldedQuery, id: id) : 0)
+                        // What the Mac itself holds leads what is borrowed
+                        // from the app in front.
+                        + CommandBarPreferences.rankBias(for: source)
+                        // A pin breaks a tie between two equally good matches;
+                        // it never jumps over a better one, or the list would
+                        // go stale.
+                        + (isPinned ? CommandBarPreferences.pinTieBreak : 0),
+                    isPinned: isPinned))
+                places.append((blockIndex, row))
+            }
+            position += entries.count
         }
         let ranked = CommandBarSearch.featureOrdered(
-            CommandBarSearch.rankedIndexes(candidates: candidates, matching: effectiveQuery),
-            id: { pool[$0].id }, priority: { candidates[$0].priority })
+            CommandBarSearch.ranked(candidates),
+            role: { index in
+                let (block, row) = places[index]
+                if let text = pool[block].rows.text(row) { return text.featureRole }
+                return CommandBarSearch.featureRole(ofRowID: pool[block].entries[row].id)
+            },
+            priority: { candidates[$0].priority })
 
         // A fact about the Mac only shows when it was asked for by name:
         // "st" must not answer "Storage" over what the person meant.
@@ -2240,16 +2354,18 @@ final class CommandBarService: ObservableObject {
         if let openURL { result.append(openURL) }
         if let scriptAnswer { result.append(scriptAnswer) }
         for index in ranked {
-            let entry = pool[index]
-            if entry.id.hasPrefix("answer."), !entry.matchesAnswerName(firstToken) {
+            let (block, row) = places[index]
+            let entries = pool[block].entries
+            let id = entries[row].id
+            if id.hasPrefix("answer."), !entries[row].matchesAnswerName(firstToken) {
                 continue
             }
-            if let kind = Self.kindLimits.first(where: { entry.id.hasPrefix($0.prefix) }) {
+            if let kind = Self.kindLimits.first(where: { id.hasPrefix($0.prefix) }) {
                 let used = counts[kind.prefix, default: 0]
                 guard used < kind.limit else { continue }
                 counts[kind.prefix] = used + 1
             }
-            result.append(entry)
+            result.append(entries[row])
             if result.count >= 12 { break }
         }
         if let colorPreview {

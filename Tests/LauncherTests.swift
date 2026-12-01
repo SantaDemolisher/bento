@@ -8,6 +8,7 @@ import Foundation
 enum LauncherTests {
     static func run(_ suite: TestSuite) {
         LauncherSessionTests.run(suite)
+        LauncherIndexTests.run(suite)
         fuzzy(suite)
         matching(suite)
         ranking(suite)
