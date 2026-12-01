@@ -172,6 +172,7 @@ enum UninstallerFlowTests {
         var uninstallFinderRequestID: UUID?
         var pendingHomebrewRemoval: Uninstaller.HomebrewRemovalConfirmation?
         var queryBeforeCompletion: String?
+        var lastKeyAt: CFTimeInterval = 0
         var completedQuery: String?
         var savedQuery = ""
         var aliasWarning: String?

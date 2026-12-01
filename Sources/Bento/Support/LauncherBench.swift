@@ -48,7 +48,9 @@ enum LauncherBench {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let service = CommandBarService.shared
-        // The first opening also starts every background read.
+        // The first opening also starts every background read. The pause lets
+        // a profiler attach before it.
+        settle(1)
         var first = Samples()
         first.measure { service.openForBench() }
         settle(4)

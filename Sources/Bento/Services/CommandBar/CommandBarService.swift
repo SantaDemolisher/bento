@@ -1975,13 +1975,22 @@ final class CommandBarService: ObservableObject {
         }
 
         // Bento: launcher — provider rows can be pinned and suggested too.
-        let offerable = (catalog + appEntries + macSettingsEntries + windowEntries + providerEntries).filter {
-            !hidden.contains($0.stableKey) && allowed($0)
+        // Only rows that can be pinned or suggested are looked at any closer:
+        // copying thousands of pages to pick seven rows cost more than drawing.
+        let usage = usageCache
+        let pinned = Set(pinOrderCache)
+        let suggestible = Set(usage.keys).union(CommandBarCatalog.curatedSuggestionIDs)
+        var byKey: [String: CommandBarEntry] = [:]
+        var offerableIDs: [String] = []
+        for section in [catalog, appEntries, macSettingsEntries, windowEntries, providerEntries] {
+            for entry in section where pinned.contains(entry.stableKey) || suggestible.contains(entry.id) {
+                guard !hidden.contains(entry.stableKey), allowed(entry) else { continue }
+                if byKey[entry.stableKey] == nil { byKey[entry.stableKey] = entry }
+                offerableIDs.append(entry.id)
+            }
         }
         // On the empty bar there is no ranking to respect, so what the person
         // pinned leads, in the order they pinned it.
-        let byKey = Dictionary(offerable.map { ($0.stableKey, $0) },
-                               uniquingKeysWith: { first, _ in first })
         let pinnedRows = CommandBarPreferences.leadingPins(pinOrderCache, available: Set(byKey.keys))
             .compactMap { byKey[$0] }
         if !pinnedRows.isEmpty {
@@ -1989,10 +1998,9 @@ final class CommandBarService: ObservableObject {
             rows.append(contentsOf: pinnedRows)
         }
 
-        let usage = usageCache
         let pinnedIDs = Set(pinnedRows.map(\.id))
         let ids = CommandBarUsage.suggestionIDs(usage: usage,
-                                                available: offerable.map(\.id).filter { !pinnedIDs.contains($0) },
+                                                available: offerableIDs.filter { !pinnedIDs.contains($0) },
                                                 curated: CommandBarCatalog.curatedSuggestionIDs,
                                                 limit: max(0, 7 - pinnedRows.count))
         let suggestions = ids.compactMap { entriesByID[$0] }
@@ -3818,9 +3826,13 @@ final class CommandBarService: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 // The whole sample is stored before the comparison decides
-                // whether anything has to be redrawn, or the fields the guard
-                // does not compare would keep a reading from an older sample.
-                let changed = CommandBarCatalog.cachedBootVolumeSpace?.free != space?.free
+                // whether anything has to be redrawn. It compares what the row
+                // shows: the exact bytes always differ, and rebuilt every row
+                // after every opening.
+                func shown(_ space: (free: UInt64, total: UInt64)?) -> [String]? {
+                    CommandBarCatalog.storageRowText(space).map { [$0.free, $0.total, $0.percent] }
+                }
+                let changed = shown(CommandBarCatalog.cachedBootVolumeSpace) != shown(space)
                 CommandBarCatalog.cachedBootVolumeSpace = space
                 guard changed else { return }
                 if self.presentationLifecycle.acceptsSharedCacheCompletion(
@@ -3846,11 +3858,11 @@ final class CommandBarService: ObservableObject {
                 // pass above gives: the guard names the three fields the row
                 // shows, and the rest of the sample would otherwise be left
                 // behind at whatever it was when those three last moved.
+                func shown(_ memory: CommandBarCatalog.Memory?) -> [String]? {
+                    CommandBarCatalog.memoryRowText(memory).map { [$0.used, $0.total, $0.percent] }
+                }
                 let changed = CommandBarCatalog.cachedBattery != battery
-                    // As the row shows them: the exact bytes always differ,
-                    // and rebuilt every row after every opening.
-                    || CommandBarCatalog.memoryRowText(CommandBarCatalog.cachedMemory).map { [$0.used, $0.total, $0.percent] }
-                        != CommandBarCatalog.memoryRowText(memory).map { [$0.used, $0.total, $0.percent] }
+                    || shown(CommandBarCatalog.cachedMemory) != shown(memory)
                 CommandBarCatalog.cachedBattery = battery
                 CommandBarCatalog.cachedMemory = memory
                 guard changed else { return }

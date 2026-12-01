@@ -91,7 +91,11 @@ enum LauncherSessionTests {
             EKEventStore.access = .denied
         }
         suite.expect(calendar.searchableEntries.isEmpty, "a completed read drops events after Calendar access is revoked")
+        // Access is asked off the main thread, so each opening has to hear
+        // the answer before the next one changes it.
+        func hearAnswer() { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
         calendar.launcherWillOpen()
+        hearAnswer()
         EKEventStore.access = .fullAccess
         waitForRead { calendar.launcherWillOpen() }
         suite.expect(calendar.searchableEntries.map(\.id) == ["event"], "Calendar reloads after access returns")
@@ -104,6 +108,8 @@ enum LauncherSessionTests {
                      "an in-flight read cannot publish contacts after access was revoked")
         contacts.lastRead = Date()
         contacts.launcherWillOpen()
+        hearAnswer()
+        suite.expect(contacts.lastRead == nil, "an opening without Contacts access forgets the last read")
         Contacts.status = .authorized
         waitForRead { contacts.launcherWillOpen() }
         suite.expect(contacts.searchableEntries.map(\.id) == ["person"], "restoring Contacts access permits an immediate fresh read")

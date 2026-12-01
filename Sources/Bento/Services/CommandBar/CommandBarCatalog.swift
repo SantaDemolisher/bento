@@ -1535,18 +1535,15 @@ enum CommandBarCatalog {
                 run: { _ in copyAnswer("\(used) / \(total)") }))
         }
 
-        if let storage = cachedBootVolumeSpace {
-            let free = MetricFormat.diskBytes(storage.free)
-            let total = MetricFormat.diskBytes(storage.total)
+        if let (free, total, freePercent) = storageRowText(cachedBootVolumeSpace) {
             // The chip carries the headline, the caption the detail: repeating
             // the same number twice on one row reads as a mistake.
-            let freePercent = Int((Double(storage.free) / Double(storage.total) * 100).rounded())
             entries.append(CommandBarEntry(
                 id: "answer.storage",
                 title: bar.answerStorageLabel,
                 subtitle: String(format: bar.answerStorageFormat, free, total),
                 icon: .symbol("internaldrive"),
-                answerValue: "\(freePercent)%",
+                answerValue: freePercent,
                 countsUsage: false,
                 run: { _ in copyAnswer(free) }))
         }
@@ -1599,6 +1596,14 @@ enum CommandBarCatalog {
     typealias Memory = (used: UInt64, appUsed: UInt64, total: UInt64,
                         compressed: UInt64, cached: UInt64, swapUsed: UInt64?)
     static var cachedMemory: Memory?
+
+    /// What the storage row says, or nil when there is no row.
+    static func storageRowText(_ space: (free: UInt64, total: UInt64)?)
+        -> (free: String, total: String, percent: String)? {
+        guard let space else { return nil }
+        return (MetricFormat.diskBytes(space.free), MetricFormat.diskBytes(space.total),
+                "\(Int((Double(space.free) / Double(space.total) * 100).rounded()))%")
+    }
 
     /// What the memory row says, or nil when there is no row.
     static func memoryRowText(_ memory: Memory?) -> (used: String, total: String, percent: String)? {
