@@ -896,6 +896,7 @@ final class CommandBarService: ObservableObject {
             // Growing downward must stop at the screen edge; the list scrolls
             // instead of hiding its own footer below the bezel.
             frame.origin.y = max(frame.origin.y, screen.minY + 16)
+            guard frame != panel.frame else { return }
             panel.setFrame(frame, display: true)
         }
     }

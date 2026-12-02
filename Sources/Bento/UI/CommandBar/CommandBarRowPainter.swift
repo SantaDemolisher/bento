@@ -81,9 +81,13 @@ enum CommandBarRowPainter {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
         defer { context.restoreGState() }
-        if isPressed { context.setAlpha(0.75) }
-        context.beginTransparencyLayer(in: rect.insetBy(dx: -8, dy: -8), auxiliaryInfo: nil)
-        defer { context.endTransparencyLayer() }
+        // A layer only for the pressed row: making one for every row on every
+        // key cost more than drawing them.
+        if isPressed {
+            context.setAlpha(0.75)
+            context.beginTransparencyLayer(in: rect.insetBy(dx: -8, dy: -8), auxiliaryInfo: nil)
+        }
+        defer { if isPressed { context.endTransparencyLayer() } }
 
         if isSelected {
             let accent = NSColor.controlAccentColor
@@ -296,12 +300,14 @@ enum CommandBarRowPainter {
     /// Room around a chip for an active one's glow.
     private static let chipMargin: CGFloat = 8
 
-    /// `PanelIconChip` at 30 points, kept as an image.
+    /// `PanelIconChip` at 30 points, drawn once into a bitmap: an image that
+    /// draws itself runs its drawing again every time it is drawn.
     private static func chip(_ name: String, filled: Bool, dark: Bool) -> NSImage {
-        let key = "\(name)|\(filled)|\(dark)" as NSString
+        let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
+        let key = "\(name)|\(filled)|\(dark)|\(scale)" as NSString
         if let cached = chips.object(forKey: key) { return cached }
         let side = iconSize + chipMargin * 2
-        let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { bounds in
+        let drawing = NSImage(size: NSSize(width: side, height: side), flipped: true) { bounds in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             let rect = bounds.insetBy(dx: chipMargin, dy: chipMargin)
             let tint = NSColor(PanelPalette.tint(forSymbol: name))
@@ -335,6 +341,20 @@ enum CommandBarRowPainter {
             context.endTransparencyLayer()
             return true
         }
+        let pixels = Int(side * scale)
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,
+                                            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        else { return drawing }
+        // Sized before the context is made, which takes its scale from it.
+        bitmap.size = drawing.size
+        guard let target = NSGraphicsContext(bitmapImageRep: bitmap) else { return drawing }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = target
+        drawing.draw(in: NSRect(origin: .zero, size: drawing.size))
+        NSGraphicsContext.restoreGraphicsState()
+        let image = NSImage(size: drawing.size)
+        image.addRepresentation(bitmap)
         chips.setObject(image, forKey: key)
         return image
     }
