@@ -71,6 +71,7 @@ final class CommandBarResultsView: NSView {
     private var loadingIcons: Set<String> = []
     /// Thumbnails that couldn't be read, not asked for again while listed.
     private var missingThumbnails: Set<String> = []
+    private var announcedLabel: String?
     private var elements: [CommandBarRowElement]?
 
     override var isFlipped: Bool { true }
@@ -94,7 +95,6 @@ final class CommandBarResultsView: NSView {
     func show(_ list: CommandBarResultsList) {
         let old = self.list
         self.list = list
-        var selectedRowChanged = false
         let moved = old?.layout != list.layout
         let rowsChanged = moved || old?.rows.map(\.id) != list.rows.map(\.id)
         if moved { setFrameSize(NSSize(width: CommandBarView.width, height: list.layout.height)) }
@@ -118,7 +118,6 @@ final class CommandBarResultsView: NSView {
                 guard list.rows.indices.contains(index) else { continue }
                 if list.content(list.rows[index], index) != content {
                     setNeedsDisplay(frame(ofRow: index))
-                    if index == list.selectedIndex { selectedRowChanged = true }
                 }
             }
             if let before = old?.selectedIndex, before != list.selectedIndex {
@@ -127,8 +126,11 @@ final class CommandBarResultsView: NSView {
                 }
             }
         }
-        if old?.selectedIndex != list.selectedIndex || rowsChanged || selectedRowChanged {
-            // The field keeps the keyboard, so VoiceOver hears it from here.
+        // The field keeps the keyboard, so VoiceOver hears it from here, once
+        // for each thing it would say.
+        let label = list.rows.indices.contains(list.selectedIndex) ? list.label(list.rows[list.selectedIndex]) : nil
+        defer { announcedLabel = label }
+        if old?.selectedIndex != list.selectedIndex || rowsChanged || label != announcedLabel {
             NSAccessibility.post(element: self, notification: .selectedChildrenChanged)
         }
         if rowsChanged { updateToolTips() }
