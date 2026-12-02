@@ -10,7 +10,7 @@ All notable changes to this project are documented here. The format follows
 Clicking the Bento icon, the battery or Wi-Fi in Bento's menu bar item opens what you clicked. In 3.5.6, every click opened the battery or the last tab.
 
 ### Fixed
-- On macOS 27, a click anywhere in Bento's menu bar item counted as a click in its middle. Bento now reads where the pointer is.
+- On macOS 27, a click anywhere in Bento's menu bar item counted as a click in its middle. Bento now reads where the pointer is, on every display, and with any number of readings in the item.
 
 ## [3.5.6] - 2026-12-01
 

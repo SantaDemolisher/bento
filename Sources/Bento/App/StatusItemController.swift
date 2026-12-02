@@ -434,8 +434,43 @@ final class StatusItemController {
         }
         let mark = MenuBarTitleHitTest.point(of: event, in: button)
             .flatMap { MenuBarTitleHitTest.mark(at: $0, in: button) }
+        #if BENTO_DEVELOPMENT
+        MenuBarClickProbe.record(event: event, button: button, target: MenuBarClickTarget(mark: mark))
+        #endif
         onLeftClick?(MenuBarClickTarget(mark: mark), button)
     }
+
+    #if BENTO_DEVELOPMENT
+    /// Where each clickable part is on screen, for `MenuBarClickProbe`.
+    func clickMapForProbe() -> [[String: Any]] {
+        var parts: [[String: Any]] = []
+        if let button = statusItem.button, statusItem.isVisible {
+            let frame = button.accessibilityFrame()
+            func screen(_ rect: CGRect) -> CGRect {
+                let sx = frame.width / max(button.bounds.width, 1), sy = frame.height / max(button.bounds.height, 1)
+                let y = button.isFlipped ? button.bounds.height - rect.maxY : rect.minY
+                return CGRect(x: frame.minX + rect.minX * sx, y: frame.minY + y * sy,
+                              width: rect.width * sx, height: rect.height * sy)
+            }
+            if let cell = button.cell as? NSButtonCell {
+                let iconIsDrawn = (button.image?.size.width ?? 0) > 0 && button.imagePosition != .noImage
+                if iconIsDrawn { parts.append(MenuBarClickProbe.part("icon", screen(cell.imageRect(forBounds: button.bounds)), item: frame)) }
+                for region in MenuBarTitleHitTest.regions(in: button.attributedTitle,
+                                                          titleRect: cell.titleRect(forBounds: button.bounds)) {
+                    parts.append(MenuBarClickProbe.part(region.mark, screen(region.frame), item: frame))
+                }
+            }
+        }
+        for item in metricStatusItems.values where item.isVisible {
+            guard let button = item.button else { continue }
+            if case .metric(let metric) = clickTarget(from: button) {
+                parts.append(MenuBarClickProbe.part("separate:" + metric.rawValue, button.accessibilityFrame(),
+                                                    item: button.accessibilityFrame()))
+            }
+        }
+        return parts
+    }
+    #endif
 
     /// The item a right-click menu opens from: the main one while it is in
     /// the bar, otherwise the item that was clicked. A menu set on an item
@@ -756,6 +791,9 @@ final class StatusItemController {
             onRightClick?(sender)
             return
         }
+        #if BENTO_DEVELOPMENT
+        MenuBarClickProbe.record(event: NSApp.currentEvent, button: sender, target: clickTarget(from: sender))
+        #endif
         onLeftClick?(clickTarget(from: sender), sender)
     }
 

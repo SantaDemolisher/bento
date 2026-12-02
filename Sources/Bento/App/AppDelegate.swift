@@ -597,6 +597,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// What was clicked in the menu bar to open the panel, or to move it since.
     /// Nil while the panel is closed or when something else opened it.
     private var lastMenuBarClick: MenuBarClickTarget?
+
+    #if BENTO_DEVELOPMENT
+    /// For `MenuBarClickProbe`: the panel and what was asked of it.
+    func panelStateForProbe() -> [String: Any] {
+        var state: [String: Any] = ["open": popoverIsOpen,
+                                    "lastClick": lastMenuBarClick.map { "\($0)" } ?? "none"]
+        switch MenuPanelFocus.shared.request?.target {
+        case .section(let section)?: state["shows"] = "section:" + section.rawValue
+        case .metric(let metric)?: state["shows"] = "metric:" + metric.rawValue
+        case .normal?: state["shows"] = "normal"
+        case nil: state["shows"] = "none"
+        }
+        state["clickMap"] = statusController.clickMapForProbe()
+        return state
+    }
+
+    func closePanelForProbe() {
+        if popoverIsOpen { closePopover(animated: false, reason: .statusItem) }
+    }
+    #endif
     /// Why the panel was closed while it moved, for the move to finish closing it.
     private var switchCloseReason: PanelCloseReason?
 

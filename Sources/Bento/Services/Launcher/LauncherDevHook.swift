@@ -60,6 +60,14 @@ enum LauncherDevHook {
         case "keys":
             if !service.isVisible { service.show() }
             pressKeys(argument.replacingOccurrences(of: "\\n", with: "\r"))
+        #if BENTO_DEVELOPMENT
+        case "panelstate":
+            write(MenuBarClickProbe.report(), to: argument)
+        case "closepanel":
+            appDelegate()?.closePanelForProbe()
+        case "clickreset":
+            MenuBarClickProbe.reset()
+        #endif
         case "down": service.moveSelection(1)
         case "up": service.moveSelection(-1)
         case "actions": service.openActions()
@@ -129,6 +137,13 @@ enum LauncherDevHook {
                 LauncherMetrics.afterNextCommit { LauncherMetrics.shared.recordKeystrokeFrame(since: due) }
             }
         }
+    }
+
+    private static func write(_ report: [String: Any], to path: String) {
+        guard !path.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
+        else { return }
+        try? data.write(to: URL(fileURLWithPath: path))
     }
 
     static func split(_ command: String) -> (String, String) {
