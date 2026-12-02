@@ -1842,8 +1842,12 @@ final class CommandBarService: ObservableObject {
         for provider in LauncherRegistry.shared.providers {
             let entries = provider.searchableEntries, first = start
             start += entries.count
-            guard start <= indexed.count,
-                  entries.indices.allSatisfy({ entries[$0].id == indexed[first + $0].id }) else { continue }
+            // The provider may have new rows since the index read them.
+            guard start <= indexed.count, entries.indices.allSatisfy({
+                let row = entries[$0], seen = indexed[first + $0]
+                return row.id == seen.id && row.title == seen.title && row.matchTitle == seen.matchTitle
+                    && row.keywords == seen.keywords
+            }) else { continue }
             searchBlocks[.provider(ObjectIdentifier(provider))] = Self.searchBlock(
                 entries, texts: Array(indexedRows[first..<start]))
         }
@@ -1862,9 +1866,32 @@ final class CommandBarService: ObservableObject {
     }
 
     /// A list kept between keystrokes, laid out again when its rows change.
+    /// A row that kept its id can still have a new title (a renamed bookmark),
+    /// so each row's text is checked against what it was folded from.
     private func searchBlock(_ slot: SearchBlock.Slot, _ entries: [CommandBarEntry]) -> SearchBlock {
         if let block = searchBlocks[slot], SearchBlock.sharesStorage(block.entries, entries) { return block }
-        let block = searchBlock(entries)
+        let section: PoolSection
+        switch slot {
+        case .section(let kept): section = kept
+        case .provider: section = .providers
+        }
+        let known = rowFolds[section] ?? [:], names = aliasCache
+        let block = Self.searchBlock(entries, texts: entries.indices.map { row in
+            let entry = entries[row]
+            let rawTitle = entry.matchTitle ?? entry.title, alias = names[entry.stableKey]
+            if let fold = known[entry.id], fold.rawTitle == rawTitle, fold.rawKeywords == entry.keywords,
+               fold.alias == alias {
+                return fold.text
+            }
+            if section == .emoji, alias == nil, let text = indexedText(for: entry.id),
+               text.title == CommandBarSearch.normalized(rawTitle) {
+                return text
+            }
+            return Self.preparedText(
+                id: entry.id, title: CommandBarSearch.normalized(rawTitle),
+                keywords: CommandBarSearch.normalized(entry.keywords)
+                    + (alias.map { " " + CommandBarSearch.normalized($0) } ?? ""))
+        })
         searchBlocks[slot] = block
         return block
     }
@@ -2107,11 +2134,14 @@ final class CommandBarService: ObservableObject {
         let pinned = Set(pinOrderCache)
         let suggestible = Set(usage.keys).union(CommandBarCatalog.curatedSuggestionIDs)
         var byKey: [String: CommandBarEntry] = [:]
+        // The rows as they are now, the last of an id winning as in the index.
+        var byID: [String: CommandBarEntry] = [:]
         var offerableIDs: [String] = []
         for section in [catalog, appEntries, macSettingsEntries, windowEntries, providerEntries] {
             for entry in section where pinned.contains(entry.stableKey) || suggestible.contains(entry.id) {
                 guard !hidden.contains(entry.stableKey), allowed(entry) else { continue }
                 if byKey[entry.stableKey] == nil { byKey[entry.stableKey] = entry }
+                byID[entry.id] = entry
                 offerableIDs.append(entry.id)
             }
         }
@@ -2129,7 +2159,7 @@ final class CommandBarService: ObservableObject {
                                                 available: offerableIDs.filter { !pinnedIDs.contains($0) },
                                                 curated: CommandBarCatalog.curatedSuggestionIDs,
                                                 limit: max(0, 7 - pinnedRows.count))
-        let suggestions = ids.compactMap { entriesByID[$0] }
+        let suggestions = ids.compactMap { byID[$0] }
         if !suggestions.isEmpty {
             titles[rows.count] = bar.suggestionsLabel
             rows.append(contentsOf: suggestions)

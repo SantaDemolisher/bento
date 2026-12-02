@@ -130,7 +130,7 @@ final class CommandBarResultsView: NSView {
         // for each thing it would say.
         let label = list.rows.indices.contains(list.selectedIndex) ? list.label(list.rows[list.selectedIndex]) : nil
         defer { announcedLabel = label }
-        if old?.selectedIndex != list.selectedIndex || rowsChanged || label != announcedLabel {
+        if old?.selectedIndex != list.selectedIndex || label != announcedLabel {
             NSAccessibility.post(element: self, notification: .selectedChildrenChanged)
         }
         if rowsChanged { updateToolTips() }

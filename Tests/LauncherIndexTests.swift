@@ -72,6 +72,13 @@ enum LauncherIndexTests {
         history.searchableEntries[1] = row("history.9", "Train Times")
         suite.expect(historyTitles("train") == ["Train Times"] && historyTitles("weather").isEmpty,
                      "a provider's new rows answer before they are indexed")
+        history.searchableEntries[0] = row("history.1", "Kotlin Forums")
+        index.appEntries[1] = row("app.mail", "Inbox")
+        suite.expect(historyTitles("kotlin") == ["Kotlin Forums"] && historyTitles("swift").isEmpty
+                        && titles(.apps, "inbox") == ["Inbox"] && titles(.apps, "mail").isEmpty,
+                     "a row renamed under the same id answers to its new name before it is indexed")
+        history.searchableEntries[0] = row("history.1", "Swift Forums")
+        index.appEntries[1] = row("app.mail", "Mail")
         index.hiddenCache = ["key.history.9"]
         suite.expect(historyTitles("train").isEmpty, "hiding a row applies without indexing again")
         index.hiddenCache = []
