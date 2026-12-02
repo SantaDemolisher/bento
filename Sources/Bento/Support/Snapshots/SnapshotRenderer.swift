@@ -28,6 +28,8 @@ enum SnapshotCatalog {
             + onboarding
             // Bento: sitesearch
             + sitesearch
+            // Bento: agentsessions
+            + agentsessions
     }
 
     /// Proves the renderer itself works.
