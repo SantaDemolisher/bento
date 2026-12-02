@@ -630,6 +630,12 @@ enum LauncherTests {
         suite.expect(LauncherSiteSearches.match("gh bento", savedNames: ["GH"]) == nil
                      && LauncherSiteSearches.match("github bento", savedNames: ["gh"])?.site.name == "GitHub",
                      "a saved link keeps its keyword")
+        suite.expect(LauncherSiteSearches.insertionIndex(titles: ["1 + 1", "Amazon", "Amazon Music", "Notes"],
+                                                         from: 1, query: "amazon music") == 3
+                     && LauncherSiteSearches.insertionIndex(titles: ["1 + 1", "Amazon"], from: 1,
+                                                            query: "amazon cable") == 1
+                     && LauncherSiteSearches.insertionIndex(titles: [], from: 0, query: "yt x") == 0,
+                     "the search leads, except after a row named exactly what was typed")
         let keywords = LauncherSiteSearches.all.flatMap(\.keywords)
         suite.expect(Set(keywords).count == keywords.count, "no keyword names two sites")
     }

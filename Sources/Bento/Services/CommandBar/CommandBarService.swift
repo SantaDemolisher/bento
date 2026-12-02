@@ -2407,10 +2407,8 @@ final class CommandBarService: ObservableObject {
             UserDefaults.standard.data(forKey: DefaultsKey.commandBarLinks))
         // Bento: site-search — "yt lofi girl" searches YouTube straight away.
         // A link the person saved under the same keyword keeps it.
-        let siteSearch = openURL == nil
-            ? LauncherFallbacks.siteSearchEntry(
-                for: trimmed, savedNames: isEnabled(.links) ? savedLinks.map(\.name) : [])
-            : nil
+        let siteSearch = LauncherFallbacks.siteSearchEntry(
+            for: trimmed, savedNames: isEnabled(.links) ? savedLinks.map(\.name) : [])
         let scriptMatch = isEnabled(.links)
             ? CommandBarLinks.matchingScriptLink(in: savedLinks, query: trimmed)
             : nil
@@ -2605,10 +2603,8 @@ final class CommandBarService: ObservableObject {
         // Bento: site-search — leads, unless a row is named exactly what was
         // typed ("amazon music" the app stays first).
         if let siteSearch {
-            let exact = result.indices.contains(siteSearchIndex)
-                && CommandBarSearch.normalized(result[siteSearchIndex].title)
-                    == CommandBarSearch.normalized(trimmed)
-            result.insert(siteSearch, at: exact ? siteSearchIndex + 1 : siteSearchIndex)
+            result.insert(siteSearch, at: LauncherSiteSearches.insertionIndex(
+                titles: result.map(\.title), from: siteSearchIndex, query: trimmed))
             if result.count > 12 { result.removeLast() }
         }
         if let colorPreview {

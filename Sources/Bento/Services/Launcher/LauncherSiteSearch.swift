@@ -69,4 +69,14 @@ enum LauncherSiteSearches {
         }
         return nil
     }
+
+    /// Where the search row goes among the ranked rows that start at `start`:
+    /// first, or just after a row named exactly what was typed.
+    static func insertionIndex(titles: [String], from start: Int, query: String) -> Int {
+        let typed = CommandBarSearch.normalized(query)
+        guard start < titles.count,
+              let exact = titles[start...].firstIndex(where: { CommandBarSearch.normalized($0) == typed })
+        else { return min(start, titles.count) }
+        return exact + 1
+    }
 }
