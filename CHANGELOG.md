@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.6.1] - 2026-12-02
+
+### Summary
+Pin any panel tab to the menu bar as its own icon, and click it to open just that tab.
+
+### Added
+- Pin any tab to the menu bar: right-click or drag Home, Keep Awake, Bluetooth, Sound, Focus or any other tab and choose Pin to Menu Bar. It gets its own icon, which opens that tab right under it; click again to close. Right-click the icon to unpin it or open its settings.
+- Tabs with a reading offer both: pin the Wi-Fi icon, the Wi-Fi signal, or each.
+
+### Fixed
+- Pinning Bluetooth showed nothing without a battery-reporting accessory. It now pins the Bluetooth icon, and the accessory battery reading is offered only when an accessory reports one.
+
 ## [3.6.0] - 2026-12-02
 
 ### Summary
