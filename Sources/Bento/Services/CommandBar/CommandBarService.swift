@@ -413,6 +413,11 @@ final class CommandBarService: ObservableObject {
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
     }
 
+    func setRecentSearchesForSnapshot(_ searches: [String]) {
+        recentSearches.clear()
+        searches.reversed().forEach { recentSearches.barClosed(query: $0, topRowID: nil) }
+    }
+
     /// One opening's work on the main thread, without a window.
     func openForBench() {
         isSnapshotting = true

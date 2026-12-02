@@ -24,6 +24,13 @@ extension SnapshotCatalog {
         }
         return [
             Entry("launcher-home", width: width, height: 620, bar("")),
+            Entry("launcher-recent-searches", width: width, height: 420) {
+                CommandBarService.shared.setRecentSearchesForSnapshot(
+                    ["activity monitor", "100 usd to eur", "screen recording", "how do magnets work"])
+                return bar("", category: .recentSearches)()
+            },
+            Entry("launcher-math", width: width, height: 420, bar("12*7+3")),
+            Entry("launcher-color", width: width, height: 420, bar("#3498db")),
             Entry("launcher-search-initials", width: width, height: 560, bar("vsc")),
             Entry("launcher-search-settings", width: width, height: 560, bar("sysset")),
             Entry("launcher-search-word", width: width, height: 620, bar("screen")),
