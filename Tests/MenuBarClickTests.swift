@@ -18,6 +18,8 @@ enum MenuBarClickTests {
     enum WiFiSignalReader { static let hasInterface = true }
 
     static func run(_ suite: TestSuite) {
+        // The real pointer must not land on a button these tests draw.
+        MenuBarTitleHitTest.pointer = { NSPoint(x: -10_000, y: -10_000) }
         let domain = "com.sachinmitra.bento.tests.menu-bar-click"
         let defaults = UserDefaults(suiteName: domain)!
         defaults.removePersistentDomain(forName: domain)
@@ -369,6 +371,8 @@ enum MenuBarClickTests {
         let (button, window) = button(title([.battery]))
         defer { window.close() }
         let inside = NSPoint(x: 40, y: 5)
+        // Away from any button these tests make, so the event decides.
+        MenuBarTitleHitTest.pointer = { NSPoint(x: -10_000, y: -10_000) }
         suite.expect(MenuBarTitleHitTest.point(of: event(.leftMouseUp, at: inside), in: button)
                         == CGPoint(x: 40, y: button.bounds.height - 5)
                      && MenuBarTitleHitTest.point(of: event(.rightMouseUp, at: inside), in: button) != nil,
@@ -379,6 +383,20 @@ enum MenuBarClickTests {
         suite.expect(MenuBarTitleHitTest.point(of: event(.leftMouseUp, at: inside, age: 2), in: button) == nil
                      && MenuBarTitleHitTest.point(of: event(.leftMouseUp, at: NSPoint(x: 900, y: 5)), in: button) == nil,
                      "an old click, or one somewhere else, isn't taken for this one")
+
+        // macOS 27 passes every click at the item's middle, and the item's
+        // window isn't where it is drawn. The pointer and the item's real
+        // place on screen decide.
+        let onScreen = CGRect(x: 1177, y: 1000, width: button.bounds.width, height: button.bounds.height)
+        let middle = NSPoint(x: button.bounds.midX, y: 5)
+        MenuBarTitleHitTest.pointer = { NSPoint(x: 1177 + 3, y: 1000 + 12) }
+        let left = MenuBarTitleHitTest.point(of: event(.leftMouseUp, at: middle), in: button, itemFrame: onScreen)
+        MenuBarTitleHitTest.pointer = { NSPoint(x: 1177 + button.bounds.width - 3, y: 1000 + 12) }
+        let right = MenuBarTitleHitTest.point(of: event(.leftMouseUp, at: middle), in: button, itemFrame: onScreen)
+        suite.expect(left.map { abs($0.x - 3) < 0.01 } == true
+                        && right.map { abs($0.x - (button.bounds.width - 3)) < 0.01 } == true,
+                     "the pointer's place on the item decides, not where the click event says it was")
+        MenuBarTitleHitTest.pointer = { NSPoint(x: -10_000, y: -10_000) }
     }
 
     static var NSApp = Application()

@@ -16,18 +16,34 @@ enum MenuBarTitleHitTest {
         let frame: CGRect
     }
 
+    /// The pointer on screen, in AppKit's coordinates. Tests replace it.
+    static var pointer: () -> NSPoint = { NSEvent.mouseLocation }
+
     /// Where `event` clicked in `button`, or nil for a press with no position,
     /// such as one from VoiceOver or the keyboard. AppKit can still report the
     /// previous mouse event then, so an old event or one outside the button
-    /// doesn't count. The window isn't compared because, with several displays,
-    /// the event can come from another display's copy of the item.
-    static func point(of event: NSEvent?, in button: NSView,
+    /// doesn't count.
+    ///
+    /// macOS 27 draws status items in another process and hands the app a
+    /// click without the place it landed: every click came in at the middle of
+    /// the item. So the pointer is read against where the item is on screen,
+    /// which Accessibility knows (`itemFrame`, by default the button's own
+    /// accessibility frame). The event's own position is the fallback.
+    static func point(of event: NSEvent?, in button: NSView, itemFrame: CGRect? = nil,
                       now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> CGPoint? {
         guard let event,
               [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp].contains(event.type),
               (0...0.5).contains(now - event.timestamp) else { return nil }
+        let bounds = button.bounds.insetBy(dx: -4, dy: -4)
+        let frame = itemFrame ?? button.accessibilityFrame()
+        let pointer = pointer()
+        if frame.width > 0, frame.height > 0, frame.insetBy(dx: -4, dy: -4).contains(pointer) {
+            let x = (pointer.x - frame.minX) / frame.width * button.bounds.width
+            let up = (pointer.y - frame.minY) / frame.height * button.bounds.height
+            return CGPoint(x: x, y: button.isFlipped ? button.bounds.height - up : up)
+        }
         let point = button.convert(event.locationInWindow, from: nil)
-        return button.bounds.insetBy(dx: -4, dy: -4).contains(point) ? point : nil
+        return bounds.contains(point) ? point : nil
     }
 
     /// The mark nearest `point`, or nil when the icon is nearer.
