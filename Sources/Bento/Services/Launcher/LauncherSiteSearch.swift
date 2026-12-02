@@ -242,8 +242,8 @@ enum LauncherSiteSearches {
     /// Typed text that turns into a site's chip: the short keyword and a
     /// space ("yt "), or any keyword and a colon ("youtube:"). What follows
     /// stays in the field. A long keyword and a space stays text, because
-    /// "google chrome" and "amazon music" are apps people open. Also says
-    /// which keyword was typed and whether a colon made the chip.
+    /// "google chrome" and "amazon music" are apps people open. Also gives
+    /// the keyword as it was typed and whether a colon made the chip.
     static func scope(_ text: String,
                       in sites: [LauncherSiteSearch] = builtIn,
                       savedNames: [String] = [])
@@ -258,7 +258,7 @@ enum LauncherSiteSearches {
             colon ? site.keywords.contains(word) : site.shortKeyword == word
         }) else { return nil }
         let rest = text[text.index(after: end)...].drop(while: { $0.isWhitespace })
-        return (site, String(rest), word, colon)
+        return (site, String(rest), String(text[..<end]), colon)
     }
 
     /// Where the search row goes among the ranked rows that start at `start`:

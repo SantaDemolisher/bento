@@ -714,7 +714,7 @@ final class CommandBarService: ObservableObject {
         // a colon is asked for on purpose, so it still makes the chip.
         guard case .search = mode, siteScope == nil, activeCategory == nil,
               let scoped = LauncherSiteSearches.scope(text, in: siteSearchCache, savedNames: savedLinkNames()),
-              scoped.colon || scoped.keyword != declinedSiteKeyword else { return }
+              scoped.colon || CommandBarSearch.normalized(scoped.keyword) != declinedSiteKeyword else { return }
         // The field ignores a new value handed back while it is still
         // delivering this keystroke, so the chip takes over on the next turn,
         // unless more was typed by then.
@@ -737,7 +737,7 @@ final class CommandBarService: ObservableObject {
         guard case .search = mode else { return }
         if activeCategory != nil { activeCategory = nil }
         siteScope = site
-        siteScopeKeyword = keyword.flatMap { site.keywords.contains($0) ? $0 : nil }
+        siteScopeKeyword = keyword.flatMap { site.keywords.contains(CommandBarSearch.normalized($0)) ? $0 : nil }
             ?? site.keywords.first { !$0.isEmpty } ?? ""
         declinedSiteKeyword = nil
         selectedID = nil
@@ -754,7 +754,7 @@ final class CommandBarService: ObservableObject {
         lastRankedQuery = nil
         let keyword = siteScopeKeyword
         if keepingKeyword, !keyword.isEmpty {
-            declinedSiteKeyword = keyword
+            declinedSiteKeyword = CommandBarSearch.normalized(keyword)
             query = keyword
         } else {
             refreshResults()
@@ -766,7 +766,8 @@ final class CommandBarService: ObservableObject {
     /// is remembered and reopened whole. Empty without a chip.
     private var siteScopePrefix: String {
         guard let site = siteScope, !siteScopeKeyword.isEmpty else { return "" }
-        return siteScopeKeyword + (siteScopeKeyword == site.shortKeyword ? " " : ":")
+        return siteScopeKeyword
+            + (CommandBarSearch.normalized(siteScopeKeyword) == site.shortKeyword ? " " : ":")
     }
 
     /// What the field on screen really shows, for `LauncherDevHook`.
@@ -2504,7 +2505,7 @@ final class CommandBarService: ObservableObject {
         let siteSearch = LauncherFallbacks.siteSearchEntry(for: trimmed, sites: siteSearchCache,
                                                            savedNames: siteNames)
             ?? LauncherSiteSearches.named(trimmed, in: siteSearchCache, savedNames: siteNames)
-                .map { LauncherFallbacks.siteKeywordEntry($0, keyword: CommandBarSearch.normalized(trimmed)) }
+                .map { LauncherFallbacks.siteKeywordEntry($0, keyword: trimmed) }
         let scriptMatch = isEnabled(.links)
             ? CommandBarLinks.matchingScriptLink(in: savedLinks, query: trimmed)
             : nil

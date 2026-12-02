@@ -652,7 +652,7 @@ enum LauncherTests {
         suite.expect(scoped?.site.id == "youtube" && scoped?.rest == "", "yt and a space is the YouTube chip")
         suite.expect(LauncherSiteSearches.scope("YT lofi girl")?.rest == "lofi girl",
                      "pasted text keeps what follows the keyword")
-        suite.expect(LauncherSiteSearches.scope("YouTube: x")?.keyword == "youtube"
+        suite.expect(LauncherSiteSearches.scope("YouTube: x")?.keyword == "YouTube"
                      && LauncherSiteSearches.scope("YouTube: x")?.colon == true
                      && LauncherSiteSearches.scope("yt x")?.colon == false,
                      "the chip knows which keyword made it and how")
