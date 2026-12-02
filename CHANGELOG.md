@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.5.7] - 2026-12-01
+
+### Summary
+Clicking the Bento icon, the battery or Wi-Fi in Bento's menu bar item opens what you clicked. In 3.5.6, every click opened the battery or the last tab.
+
+### Fixed
+- On macOS 27, a click anywhere in Bento's menu bar item counted as a click in its middle. Bento now reads where the pointer is.
+
 ## [3.5.6] - 2026-12-01
 
 ### Summary
