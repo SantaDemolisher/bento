@@ -122,6 +122,13 @@ final class CommandBarService: ObservableObject {
     /// bar becomes a list of every app, still searchable, still one Esc from
     /// home.
     @Published private(set) var activeCategory: CommandBarSource?
+    // Bento: site-search — the site the field is narrowed to: "yt " turns
+    // into a YouTube chip and what follows is searched there.
+    @Published private(set) var siteScope: LauncherSiteSearch?
+    /// The keyword a Backspace turned back into text, so the space typed
+    /// after it does not make it a chip again straight away.
+    private var declinedSiteKeyword: String?
+    private var siteSearchCache: [LauncherSiteSearch] = []
     /// The categories worth offering right now, in a fixed order, only the
     /// ones with something in them.
     @Published private(set) var categoryChips: [CommandBarSource] = []
@@ -508,6 +515,8 @@ final class CommandBarService: ObservableObject {
         selectedID = nil
         lastRankedQuery = nil
         activeCategory = nil
+        siteScope = nil
+        declinedSiteKeyword = nil
         isPeekingHome = false
         farewell = .wink
         pendingKeys = []
@@ -684,7 +693,75 @@ final class CommandBarService: ObservableObject {
     /// hand over its last edit late, and it would be waiting at the next
     /// opening.
     var typedText: Binding<String> {
-        Binding(get: { self.query }, set: { if self.isVisible { self.query = $0 } })
+        Binding(get: { self.query }, set: { if self.isVisible { self.acceptTyped($0) } })
+    }
+
+    // MARK: - Site search (Bento: site-search)
+
+    /// Typed text, with a site keyword at its start turned into the site's
+    /// chip ("yt " or "youtube:"). Only on the plain search, where a chip
+    /// cannot hide a category or a card.
+    private func acceptTyped(_ text: String) {
+        if let declined = declinedSiteKeyword,
+           !CommandBarSearch.normalized(text).hasPrefix(declined) {
+            declinedSiteKeyword = nil
+        }
+        query = text
+        guard case .search = mode, siteScope == nil, activeCategory == nil,
+              let scoped = LauncherSiteSearches.scope(text, in: siteSearchCache, savedNames: savedLinkNames()),
+              !scoped.site.keywords.contains(declinedSiteKeyword ?? "\u{0}") else { return }
+        // The field ignores a new value handed back while it is still
+        // delivering this keystroke, so the chip takes over on the next turn,
+        // unless more was typed by then.
+        let id = presentationID
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.presentationID == id, self.isVisible, self.query == text,
+                  self.siteScope == nil, self.activeCategory == nil, case .search = self.mode else { return }
+            self.enterSiteScope(scoped.site, rest: scoped.rest)
+        }
+    }
+
+    /// Names of the links the person saved: a keyword they saved a link
+    /// under is theirs, not a built-in site's.
+    private func savedLinkNames() -> [String] {
+        guard isEnabled(.links) else { return [] }
+        return CommandBarLinks.decode(UserDefaults.standard.data(forKey: DefaultsKey.commandBarLinks)).map(\.name)
+    }
+
+    func enterSiteScope(_ site: LauncherSiteSearch, rest: String = "") {
+        guard case .search = mode else { return }
+        if activeCategory != nil { activeCategory = nil }
+        siteScope = site
+        declinedSiteKeyword = nil
+        selectedID = nil
+        lastRankedQuery = nil
+        if query == rest { refreshResults() } else { query = rest }
+    }
+
+    /// Takes the chip away once the field is empty. Backspace leaves its
+    /// keyword behind as text, the way deleting into it would; Esc clears it.
+    @discardableResult
+    func leaveSiteScope(keepingKeyword: Bool) -> Bool {
+        guard case .search = mode, let site = siteScope, query.isEmpty else { return false }
+        siteScope = nil
+        lastRankedQuery = nil
+        let keyword = site.keywords.first { !$0.isEmpty } ?? ""
+        if keepingKeyword, !keyword.isEmpty {
+            declinedSiteKeyword = keyword
+            query = keyword
+        } else {
+            refreshResults()
+        }
+        return true
+    }
+
+    /// The chip written back as the text that makes it ("yt "), so a search
+    /// is remembered and reopened whole. Empty without a chip.
+    private var siteScopePrefix: String {
+        guard let site = siteScope else { return "" }
+        return site.shortKeyword.isEmpty
+            ? (site.keywords.first { !$0.isEmpty } ?? "") + ":"
+            : site.shortKeyword + " "
     }
 
     /// What the field on screen really shows, for `LauncherDevHook`.
@@ -730,7 +807,7 @@ final class CommandBarService: ObservableObject {
         if isVisible {
             switch mode {
             case .page: lastQuery = LauncherNavigator.shared.savedQuery
-            case .search: lastQuery = query
+            case .search: lastQuery = siteScopePrefix + query
             default: lastQuery = savedQuery
             }
             let showsSearch = if case .search = mode { activeCategory == nil } else { false }
@@ -1412,6 +1489,10 @@ final class CommandBarService: ObservableObject {
         shortcutCache = rowShortcuts
         compactMode = UserDefaults.standard.bool(forKey: DefaultsKey.commandBarCompactMode)
         hasCustomPosition = positionOffset != .zero
+        siteSearchCache = UserDefaults.standard.bool(forKey: DefaultsKey.launcherSiteSearchEnabled)
+            ? LauncherSiteSearches.sites(LauncherSiteSearchSettings.decode(
+                UserDefaults.standard.string(forKey: DefaultsKey.launcherSiteSearches)))
+            : []
         reloadFileSearchCaches()
     }
 
@@ -1984,7 +2065,14 @@ final class CommandBarService: ObservableObject {
         switch mode {
         case .search:
             let trimmed = query.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty {
+            if let site = siteScope {
+                // Bento: site-search — one row: search the site, or open it.
+                rows = [LauncherFallbacks.siteScopeEntry(site, term: trimmed)].compactMap { $0 }
+                sectionTitles = [:]
+                categoryChips = []
+                isShowingSuggestions = false
+                fallbackStart = nil
+            } else if trimmed.isEmpty {
                 let showsBrowse = CommandBarHome.showsBrowseList(
                     compact: compactMode,
                     hasCategory: activeCategory != nil,
@@ -2067,7 +2155,7 @@ final class CommandBarService: ObservableObject {
             selectedID = rows.indices.contains(selectedIndex) ? rows[selectedIndex].id : nil
             setCompactHome(CommandBarHome.isCollapsed(compact: compactMode,
                                                       query: query,
-                                                      hasCategory: activeCategory != nil,
+                                                      hasCategory: activeCategory != nil || siteScope != nil,
                                                       isPeeking: isPeekingHome))
         case .argument, .confirm, .uninstallReview, .uninstallHomebrewConfirm, .actions, .naming,
              .capturingShortcut, .page:
@@ -2407,8 +2495,11 @@ final class CommandBarService: ObservableObject {
             UserDefaults.standard.data(forKey: DefaultsKey.commandBarLinks))
         // Bento: site-search — "yt lofi girl" searches YouTube straight away.
         // A link the person saved under the same keyword keeps it.
-        let siteSearch = LauncherFallbacks.siteSearchEntry(
-            for: trimmed, savedNames: isEnabled(.links) ? savedLinks.map(\.name) : [])
+        let siteNames = isEnabled(.links) ? savedLinks.map(\.name) : []
+        let siteSearch = LauncherFallbacks.siteSearchEntry(for: trimmed, sites: siteSearchCache,
+                                                           savedNames: siteNames)
+            ?? LauncherSiteSearches.named(trimmed, in: siteSearchCache, savedNames: siteNames)
+                .map { LauncherFallbacks.siteKeywordEntry($0) }
         let scriptMatch = isEnabled(.links)
             ? CommandBarLinks.matchingScriptLink(in: savedLinks, query: trimmed)
             : nil
@@ -2603,9 +2694,15 @@ final class CommandBarService: ObservableObject {
         // Bento: site-search — leads, unless a row is named exactly what was
         // typed ("amazon music" the app stays first).
         if let siteSearch {
-            result.insert(siteSearch, at: LauncherSiteSearches.insertionIndex(
-                titles: result.map(\.title), from: siteSearchIndex, query: trimmed))
-            if result.count > 12 { result.removeLast() }
+            let at = LauncherSiteSearches.insertionIndex(titles: result.map(\.title),
+                                                         from: siteSearchIndex, query: trimmed)
+            result.insert(siteSearch, at: at)
+            // Over the cap, the lowest ranked row goes, never the search row
+            // or the exact match just above it.
+            if result.count > 12 {
+                let drop = at == result.count - 1 ? at - 2 : result.count - 1
+                result.remove(at: drop >= siteSearchIndex ? drop : result.count - 1)
+            }
         }
         if let colorPreview {
             result.insert(colorPreview, at: CommandBarSearch.colorPreviewIndex(
@@ -3475,8 +3572,12 @@ final class CommandBarService: ObservableObject {
             // then it puts a peeked list away, and only from home does it
             // close.
             if !query.isEmpty {
-                if activeCategory != .recentSearches, isEnabled(.recentSearches) { recentSearches.remember(query) }
+                if activeCategory != .recentSearches, isEnabled(.recentSearches) {
+                    recentSearches.remember(siteScopePrefix + query)
+                }
                 query = ""
+            } else if leaveSiteScope(keepingKeyword: false) {
+                // Bento: site-search — the chip goes before the category.
             } else if activeCategory != nil {
                 setCategory(nil)
             } else if isPeekingHome {
@@ -4345,6 +4446,9 @@ final class CommandBarService: ObservableObject {
             case kVK_Tab:
                 self.completeSelection()
                 return nil
+            // Bento: site-search — Backspace in an empty field takes the chip away.
+            case kVK_Delete where navigationModifiers.isEmpty:
+                return self.leaveSiteScope(keepingKeyword: true) ? nil : event
             default:
                 // ⌘1…⌘9 run by position; plain digits belong to the field.
                 if event.modifierFlags.contains(.command),

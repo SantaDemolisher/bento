@@ -322,6 +322,8 @@ struct CommandBarSettings: View {
 
             // Bento: launcher — AI, web search, script commands, browsers.
             LauncherSettingsSections()
+            // Bento: site-search
+            SiteSearchSettingsSections()
 
             Section {
                 if pinned.isEmpty {

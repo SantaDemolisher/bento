@@ -191,6 +191,9 @@ enum UninstallerFlowTests {
         func leaveActions() { mode = .search }
         func endCapturingShortcut() {}
         func setCategory(_ value: CommandBarSource?) { activeCategory = value }
+        // Bento: site-search — this bar never has a site chip.
+        var siteScopePrefix: String { "" }
+        func leaveSiteScope(keepingKeyword: Bool) -> Bool { false }
         func hide() { mode = .search }
         func runSelected() { submissions += 1 }
     }

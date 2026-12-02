@@ -636,8 +636,75 @@ enum LauncherTests {
                                                             query: "amazon cable") == 1
                      && LauncherSiteSearches.insertionIndex(titles: [], from: 0, query: "yt x") == 0,
                      "the search leads, except after a row named exactly what was typed")
-        let keywords = LauncherSiteSearches.all.flatMap(\.keywords)
+        let keywords = LauncherSiteSearches.builtIn.flatMap(\.keywords)
         suite.expect(Set(keywords).count == keywords.count, "no keyword names two sites")
+        suite.expect(Set(LauncherSiteSearches.builtIn.map(\.id)).count == LauncherSiteSearches.builtIn.count,
+                     "site ids are unique")
+        suite.expect(LauncherSiteSearches.builtIn.allSatisfy { $0.url(for: "a b") != nil && $0.homeURL != nil },
+                     "every built-in site makes a search address and a front page")
+        siteScopes(suite)
+        siteSettings(suite)
+    }
+
+    /// Typing that turns into a site's chip in the field.
+    static func siteScopes(_ suite: TestSuite) {
+        let scoped = LauncherSiteSearches.scope("yt ")
+        suite.expect(scoped?.site.id == "youtube" && scoped?.rest == "", "yt and a space is the YouTube chip")
+        suite.expect(LauncherSiteSearches.scope("YT lofi girl")?.rest == "lofi girl",
+                     "pasted text keeps what follows the keyword")
+        suite.expect(LauncherSiteSearches.scope("youtube:")?.site.id == "youtube"
+                     && LauncherSiteSearches.scope("yt:lofi")?.rest == "lofi"
+                     && LauncherSiteSearches.scope("Amazon: cable")?.rest == "cable",
+                     "any keyword with a colon is a chip")
+        suite.expect(LauncherSiteSearches.scope("youtube ") == nil && LauncherSiteSearches.scope("google chrome") == nil
+                     && LauncherSiteSearches.scope("amazon music") == nil,
+                     "a long keyword and a space stays text, so apps named after the site still open")
+        suite.expect(LauncherSiteSearches.scope("yt") == nil && LauncherSiteSearches.scope(" yt ") == nil
+                     && LauncherSiteSearches.scope("ytm ") == nil && LauncherSiteSearches.scope("safari ") == nil,
+                     "only a whole keyword at the very start counts")
+        suite.expect(LauncherSiteSearches.scope("gh ", savedNames: ["gh"]) == nil,
+                     "a saved link keeps its keyword")
+        suite.expect(LauncherSiteSearches.named("yt")?.id == "youtube"
+                     && LauncherSiteSearches.named("Amazon")?.id == "amazon"
+                     && LauncherSiteSearches.named("y") == nil && LauncherSiteSearches.named("gh", savedNames: ["gh"]) == nil,
+                     "a keyword on its own names its site")
+    }
+
+    /// What the person changes in Settings, and what survives a bad value.
+    static func siteSettings(_ suite: TestSuite) {
+        suite.expect(LauncherSiteSearches.sites(.init()) == LauncherSiteSearches.builtIn, "nothing changed, every site")
+        suite.expect(LauncherSiteSearchSettings.decode(nil) == .init()
+                     && LauncherSiteSearchSettings.decode("not json") == .init()
+                     && LauncherSiteSearchSettings.decode("{\"disabled\":[\"amazon\"]}").disabled == ["amazon"],
+                     "settings decode a field at a time and survive garbage")
+        var settings = LauncherSiteSearchSettings(disabled: ["amazon"], keywords: ["youtube": " Y "])
+        settings.custom = [.init(name: "MDN", keyword: "mdn", template: "developer.mozilla.org/search?q={query}"),
+                           .init(name: "Broken", keyword: "br", template: "https://example.com/search"),
+                           .init(name: "Clash", keyword: "y", template: "https://example.com/?q={query}")]
+        suite.expect(LauncherSiteSearchSettings.decode(settings.encoded) == settings, "settings round-trip")
+        let sites = LauncherSiteSearches.sites(settings)
+        suite.expect(!sites.contains { $0.id == "amazon" } && LauncherSiteSearches.match("az cable", in: sites) == nil,
+                     "a switched-off site answers to nothing")
+        suite.expect(LauncherSiteSearches.scope("y lofi", in: sites)?.site.id == "youtube"
+                     && LauncherSiteSearches.scope("yt lofi", in: sites) == nil
+                     && LauncherSiteSearches.scope("youtube:lofi", in: sites)?.site.id == "youtube",
+                     "a chosen keyword replaces the short one and the long one stays")
+        let mdn = LauncherSiteSearches.match("mdn flexbox", in: sites)
+        suite.expect(mdn?.site.name == "MDN"
+                     && mdn?.site.url(for: mdn?.term ?? "")?.absoluteString
+                        == "https://developer.mozilla.org/search?q=flexbox",
+                     "a site of the person's own works, scheme added")
+        suite.expect(!sites.contains { $0.name == "Broken" } && !sites.contains { $0.name == "Clash" },
+                     "an address without {query} or a keyword already taken is left out")
+        let clash = LauncherSiteSearches.sites(.init(keywords: ["google": "yt"]))
+        let google = clash.first { $0.id == "google" }
+        suite.expect(clash.first { $0.id == "youtube" }?.shortKeyword == "yt"
+                     && google?.shortKeyword == "" && google?.keywords.contains("google") == true
+                     && LauncherSiteSearches.scope("google:x", in: clash)?.site.id == "google",
+                     "a short keyword taken by another site leaves this one its long keyword only")
+        suite.expect(LauncherSiteSearches.insertionIndex(titles: Array(repeating: "x", count: 11) + ["Amazon Music"],
+                                                         from: 0, query: "amazon music") == 12,
+                     "an exact match in last place still keeps the search after it")
     }
 
     static func listLayout(_ suite: TestSuite) {

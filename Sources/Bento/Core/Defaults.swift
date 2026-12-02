@@ -1094,6 +1094,9 @@ enum DefaultsKey {
     static let launcherSearchEngine = "launcherSearchEngine"     // LauncherSearchEngine.rawValue
     static let launcherRememberQuery = "launcherRememberQuery"   // reopen with the last search
     static let launcherCurrencyRates = "launcherCurrencyRates"   // Data: cached ECB rates (machine-local cache)
+    // Bento: site-search
+    static let launcherSiteSearchEnabled = "launcherSiteSearchEnabled"
+    static let launcherSiteSearches = "launcherSiteSearches"     // LauncherSiteSearchSettings JSON
     // Bento: polish
     /// The Set Up Bento checklist opened once by itself; never again after.
     static let setupChecklistOffered = "setupChecklistOffered"
@@ -2151,6 +2154,9 @@ enum Defaults {
         DefaultsKey.launcherScriptFolders: "",
         DefaultsKey.launcherSearchEngine: "google",
         DefaultsKey.launcherRememberQuery: false,
+        // Bento: site-search
+        DefaultsKey.launcherSiteSearchEnabled: true,
+        DefaultsKey.launcherSiteSearches: "",
         // Bento: refine
         DefaultsKey.panelShowOverview: true,
         DefaultsKey.menuBarWiFi: true,

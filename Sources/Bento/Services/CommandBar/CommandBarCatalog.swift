@@ -83,6 +83,9 @@ struct CommandBarEntry: Identifiable {
     /// Bento: launcher — what the row actions, the footer and the preview
     /// know about a row beyond its title (a URL, a file, a primary verb).
     var launcher: LauncherRowDetail?
+    /// Bento: site-search — a colour of its own for the icon and the
+    /// selection, so a site's row looks like the site.
+    var tint: ColorValue?
 
     /// Whether this row can be shown where it lives. One rule, read by the
     /// combination and by the actions list alike.

@@ -278,6 +278,10 @@ struct CommandBarView: View {
                     .padding(.vertical, 3)
                     .background(Capsule().fill(Color.accentColor.opacity(0.14)))
             }
+            // Bento: site-search — the site the field is narrowed to, in its colour.
+            if case .search = service.mode, let site = service.siteScope {
+                SiteSearchChip(site: site)
+            }
             Group {
                 if case .page = service.mode, case .form(let model)? = navigator.top?.content {
                     LauncherFormField(model: model, query: service.typedText, focused: $searchFocused)
@@ -451,6 +455,10 @@ struct CommandBarView: View {
             if case .form(let form)? = navigator.top?.content { return form.current?.placeholder ?? "" }
             return navigator.top?.placeholder ?? ""
         }
+        // Bento: site-search
+        if case .search = service.mode, let site = service.siteScope {
+            return String(format: SiteSearchStrings.current.searchFormat, site.name)
+        }
         return text.searchPlaceholder
     }
 
@@ -605,7 +613,7 @@ struct CommandBarView: View {
         return CommandBarRowContent(
             id: entry.id, title: entry.title, marked: service.highlightOffsets(for: entry),
             isAnswer: entry.isAnswer, isColor: entry.isColor, subtitle: subtitle(entry), icon: entry.icon,
-            isActive: entry.isActive, hasWarning: hasWarning, accessory: accessory)
+            isActive: entry.isActive, hasWarning: hasWarning, accessory: accessory, tint: entry.tint)
     }
 
     /// Everything the eye gets from a row, said in words: the name, where it

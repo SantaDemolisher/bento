@@ -149,19 +149,48 @@ enum LauncherFallbacks {
 extension LauncherFallbacks {
     /// "yt lofi girl": a row that searches the named site for the rest, in
     /// the default browser. It leads the list so Return runs it at once.
-    static func siteSearchEntry(for query: String, savedNames: [String]) -> CommandBarEntry? {
-        guard let match = LauncherSiteSearches.match(query, savedNames: savedNames),
-              let url = match.site.url(for: match.term) else { return nil }
+    static func siteSearchEntry(for query: String, sites: [LauncherSiteSearch],
+                                savedNames: [String]) -> CommandBarEntry? {
+        guard let match = LauncherSiteSearches.match(query, in: sites, savedNames: savedNames) else { return nil }
+        return siteScopeEntry(match.site, term: match.term)
+    }
+
+    /// The row under a site's chip: search it for what was typed, or open the
+    /// site itself while nothing has been typed yet.
+    static func siteScopeEntry(_ site: LauncherSiteSearch, term: String) -> CommandBarEntry? {
+        let strings = SiteSearchStrings.current
         let text = FeatureStrings.launcher(L10n.shared.language)
+        let url = term.isEmpty ? site.homeURL : site.url(for: term)
+        guard let url else { return nil }
         var row = CommandBarEntry(
-            id: "fallback.site.\(match.site.keywords[0])",
-            title: String(format: text.searchWebFormat, match.site.name,
-                          CommandBarText.preview(match.term, limit: 40)),
+            id: "fallback.site.\(site.id)",
+            title: term.isEmpty
+                ? String(format: strings.openFormat, site.name)
+                : String(format: text.searchWebFormat, site.name, CommandBarText.preview(term, limit: 40)),
             subtitle: url.host ?? "",
-            icon: .symbol(match.site.symbolName),
+            icon: .symbol(site.symbolName),
             countsUsage: false,
             run: { _ in NSWorkspace.shared.open(url) })
         row.launcher = LauncherRowDetail(url: url, primaryActionTitle: text.primaryOpen)
+        row.tint = site.color
+        return row
+    }
+
+    /// "yt" on its own: the row that turns the field into the site's search.
+    static func siteKeywordEntry(_ site: LauncherSiteSearch) -> CommandBarEntry {
+        let strings = SiteSearchStrings.current
+        var row = CommandBarEntry(
+            id: "fallback.sitekey.\(site.id)",
+            title: String(format: strings.searchFormat, site.name),
+            subtitle: site.shortKeyword.isEmpty
+                ? site.host
+                : String(format: strings.keywordHintFormat, site.shortKeyword, site.host),
+            icon: .symbol(site.symbolName),
+            countsUsage: false,
+            keepsBarOpen: true,
+            run: { _ in CommandBarService.shared.enterSiteScope(site) })
+        row.launcher = LauncherRowDetail(primaryActionTitle: strings.searchAction)
+        row.tint = site.color
         return row
     }
 }

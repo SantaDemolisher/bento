@@ -33,6 +33,8 @@ struct CommandBarRowContent: Equatable {
     let isActive: Bool
     let hasWarning: Bool
     let accessory: Accessory
+    /// Bento: site-search — the row's own colour, in place of the accent.
+    var tint: ColorValue? = nil
 }
 
 /// Draws one result. SwiftUI rebuilt and measured every row twice for each
@@ -90,7 +92,7 @@ enum CommandBarRowPainter {
         defer { if isPressed { context.endTransparencyLayer() } }
 
         if isSelected {
-            let accent = NSColor.controlAccentColor
+            let accent = content.tint.map(nsColor) ?? NSColor.controlAccentColor
             accent.withAlphaComponent(0.14).setFill()
             shape(rect, radius: 10).fill()
             // The fill alone drowns on the island's solid black, so the
@@ -250,7 +252,7 @@ enum CommandBarRowPainter {
         switch content.icon {
         case .symbol(let name):
             let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            let image = chip(name, filled: content.isActive, dark: dark)
+            let image = chip(name, filled: content.isActive, dark: dark, tint: content.tint)
             drawImage(image, in: rect.insetBy(dx: -chipMargin, dy: -chipMargin))
         case .appIcon(let path), .filePath(let path):
             // Its room stays empty until it has been read.
@@ -302,15 +304,20 @@ enum CommandBarRowPainter {
 
     /// `PanelIconChip` at 30 points, drawn once into a bitmap: an image that
     /// draws itself runs its drawing again every time it is drawn.
-    private static func chip(_ name: String, filled: Bool, dark: Bool) -> NSImage {
+    private static func nsColor(_ color: ColorValue) -> NSColor {
+        NSColor(srgbRed: color.red, green: color.green, blue: color.blue, alpha: color.alpha)
+    }
+
+    private static func chip(_ name: String, filled: Bool, dark: Bool, tint custom: ColorValue? = nil) -> NSImage {
         let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
-        let key = "\(name)|\(filled)|\(dark)|\(scale)" as NSString
+        let tintKey = custom.map { "\($0.red),\($0.green),\($0.blue)" } ?? ""
+        let key = "\(name)|\(filled)|\(dark)|\(scale)|\(tintKey)" as NSString
         if let cached = chips.object(forKey: key) { return cached }
         let side = iconSize + chipMargin * 2
         let drawing = NSImage(size: NSSize(width: side, height: side), flipped: true) { bounds in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             let rect = bounds.insetBy(dx: chipMargin, dy: chipMargin)
-            let tint = NSColor(PanelPalette.tint(forSymbol: name))
+            let tint = custom.map(nsColor) ?? NSColor(PanelPalette.tint(forSymbol: name))
             let plate = shape(rect, radius: iconSize * 0.28)
             if filled {
                 context.saveGState()

@@ -26,6 +26,8 @@ enum SnapshotCatalog {
             + livefix + aiusage + pin + final + bugmenu + links + gaps
             // Bento: onboarding
             + onboarding
+            // Bento: sitesearch
+            + sitesearch
     }
 
     /// Proves the renderer itself works.
