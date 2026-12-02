@@ -117,7 +117,7 @@ final class CommandBarResultsView: NSView {
                 }
             }
         }
-        updateToolTips()
+        if rowsChanged { updateToolTips() }
         if old == nil || old?.selectedIndex != list.selectedIndex || old?.rows.first?.id != list.rows.first?.id {
             reveal(list.selectedIndex)
         }
@@ -260,11 +260,14 @@ final class CommandBarResultsView: NSView {
 
     // MARK: Full titles
 
-    /// A row whose title was cut short says the rest under the pointer.
+    /// A row's whole title under the pointer, for one cut short. One area per
+    /// row, because the system asks an area for its text only once.
     private func updateToolTips() {
         removeAllToolTips()
-        guard let list, !list.rows.isEmpty else { return }
-        addToolTip(bounds, owner: self, userData: nil)
+        guard let list else { return }
+        for index in list.rows.indices.prefix(300) where !list.rows[index].isAnswer {
+            addToolTip(frame(ofRow: index), owner: self, userData: nil)
+        }
     }
 }
 
