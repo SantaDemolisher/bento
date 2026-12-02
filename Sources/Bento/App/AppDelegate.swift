@@ -605,6 +605,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         if NotchSupport.routesAppPanel(), NotchService.shared.acceptsSystemFeedback {
             NotchService.shared.openFromMenuBar(target, destination: destination); return
         }
+        // Moving under another item closes the popover for a moment. A second
+        // click then still means "close", and the pending reopen sees that
+        // nothing is clicked any more and cleans up instead.
+        if popoverIsSwitchingAnchor, !popover.isShown, lastMenuBarClick == target {
+            lastMenuBarClick = nil
+            return
+        }
         if MenuBarClickSupport.closesPanel(isOpen: popoverIsOpen, lastClick: lastMenuBarClick, click: target) {
             closePopover(reason: .statusItem)
             return

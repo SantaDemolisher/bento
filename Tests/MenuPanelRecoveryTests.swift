@@ -1023,6 +1023,29 @@ enum MenuPanelRecoveryTests {
                        && MenuPanelFocus.shared.request == .metric(.cpu) && !host.popoverIsSwitchingAnchor,
                    "a click while it's closed wins over the move it interrupts")
         }
+        do {
+            let host = setup(), icon = host.statusController.button!
+            notifyCloses(host)
+            host.openFromMenuBar(.icon, anchoredTo: icon)
+            host.openFromMenuBar(.metric(.battery), anchoredTo: battery)
+            let moves = DispatchQueue.main.delayedJobs
+            DispatchQueue.main.delayedJobs = []
+            moves.forEach { $0() }
+            host.popoverAnchor = host.popoverAnchor.map {
+                Host.PanelAnchor(midX: $0.midX + 300, tipX: $0.tipX, top: $0.top, screen: $0.screen,
+                                 trusted: true, overridesSoundFrame: false, button: $0.button)
+            }
+            let reopen = DispatchQueue.main.delayedJobs
+            DispatchQueue.main.delayedJobs = []
+            reopen.forEach { $0() }
+            // The popover is closed for its move right now.
+            host.openFromMenuBar(.metric(.battery), anchoredTo: battery)
+            DispatchQueue.main.drainDelayed()
+            expect(!host.popover.isShown && !host.popoverIsSwitchingAnchor && host.lastMenuBarClick == nil,
+                   "a second click during the move closes the panel instead of reopening it")
+            host.openFromMenuBar(.metric(.battery), anchoredTo: battery)
+            expect(host.popoverIsOpen, "and the next click opens it again")
+        }
         for target in [MenuBarClickTarget.icon, .metric(.battery)] {
             let host = setup(), icon = host.statusController.button!
             notifyCloses(host)
