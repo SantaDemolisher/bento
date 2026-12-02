@@ -28,7 +28,7 @@ enum AgentSessionJumper {
         for step in steps {
             switch step {
             case .tmux(let socket, let pane):
-                guard let tmux = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]
+                guard let tmux = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/opt/local/bin/tmux"]
                     .first(where: FileManager.default.isExecutableFile(atPath:)) else { continue }
                 for arguments in AgentJumpPlan.tmuxCommands(socket: socket, pane: pane) {
                     let process = Process()

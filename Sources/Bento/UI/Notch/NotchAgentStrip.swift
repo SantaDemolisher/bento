@@ -49,15 +49,14 @@ struct NotchAgentStrip: View {
             Button { service.openActivity(.agents) } label: {
                 HStack(spacing: 1) {
                     if geometry.compactActivityWingWidth >= 28 {
-                        NotchAgentGlyphRow(providers: working, height: geometry.compactActivityContentHeight,
-                                          availableWidth: geometry.compactActivityWingWidth - iconInset)
-                            .overlay(alignment: .bottomTrailing) {
-                                // More sessions than marks: say how many.
-                                if sessions.strip.sessions > max(1, working.count) {
-                                    NotchAgentSessionCount(count: sessions.strip.sessions)
-                                        .offset(x: 4, y: 2)
-                                }
-                            }
+                        // More sessions than marks: say how many, beside them.
+                        let counted = sessions.strip.sessions > max(1, working.count)
+                        HStack(spacing: 3) {
+                            NotchAgentGlyphRow(providers: working, height: geometry.compactActivityContentHeight,
+                                              availableWidth: geometry.compactActivityWingWidth - iconInset
+                                                - (counted ? NotchAgentSessionCount.width : 0))
+                            if counted { NotchAgentSessionCount(count: sessions.strip.sessions) }
+                        }
                     }
                 }
                 .padding(.leading, iconInset)
@@ -121,14 +120,16 @@ struct NotchAgentStrip: View {
 /// How many sessions run, on the corner of the agents' marks.
 struct NotchAgentSessionCount: View {
     let count: Int
+    /// The room the count takes beside the marks, spacing included.
+    static let width: CGFloat = 16
 
     var body: some View {
         Text("\(count)")
-            .font(.system(size: 8, weight: .bold).monospacedDigit())
-            .foregroundStyle(.black)
-            .padding(.horizontal, 3)
-            .frame(minWidth: 11, minHeight: 11)
-            .background(.white.opacity(0.9), in: Capsule(style: .continuous))
+            .font(.system(size: 9, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.85))
+            .padding(.horizontal, 3.5)
+            .frame(minWidth: 13, minHeight: 13)
+            .background(.white.opacity(0.16), in: Capsule(style: .continuous))
             .accessibilityHidden(true)
     }
 }
