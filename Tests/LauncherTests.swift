@@ -22,6 +22,7 @@ enum LauncherTests {
         browsers(suite)
         markdown(suite)
         searchEngines(suite)
+        siteSearches(suite)
         sources(suite)
         listLayout(suite)
         recentSearches(suite)
@@ -610,6 +611,27 @@ enum LauncherTests {
         suite.expect(url?.absoluteString == "https://www.google.com/search?q=swift%20%26%20rust%3F",
                      "query text is encoded: \(url?.absoluteString ?? "nil")")
         suite.expect(LauncherSearchEngine.from("nonsense") == .google, "unknown engine falls back to Google")
+    }
+
+    static func siteSearches(_ suite: TestSuite) {
+        let short = LauncherSiteSearches.match("yt lofi girl")
+        suite.expect(short?.site.name == "YouTube" && short?.term == "lofi girl", "yt searches YouTube")
+        suite.expect(short?.site.url(for: short?.term ?? "")?.absoluteString
+                     == "https://www.youtube.com/results?search_query=lofi%20girl", "the search is escaped")
+        let long = LauncherSiteSearches.match("YouTube  Lofi Girl")
+        suite.expect(long?.site.name == "YouTube" && long?.term == "Lofi Girl",
+                     "the full name works too and keeps what was typed")
+        suite.expect(LauncherSiteSearches.match("az usb c cable")?.site.name == "Amazon"
+                     && LauncherSiteSearches.match("amazon usb c cable")?.site.name == "Amazon", "az and amazon")
+        suite.expect(LauncherSiteSearches.match("yt") == nil && LauncherSiteSearches.match("yt ") == nil,
+                     "a keyword alone searches nothing")
+        suite.expect(LauncherSiteSearches.match("ytmusic") == nil && LauncherSiteSearches.match("safari") == nil,
+                     "only a whole keyword counts")
+        suite.expect(LauncherSiteSearches.match("gh bento", savedNames: ["GH"]) == nil
+                     && LauncherSiteSearches.match("github bento", savedNames: ["gh"])?.site.name == "GitHub",
+                     "a saved link keeps its keyword")
+        let keywords = LauncherSiteSearches.all.flatMap(\.keywords)
+        suite.expect(Set(keywords).count == keywords.count, "no keyword names two sites")
     }
 
     static func listLayout(_ suite: TestSuite) {

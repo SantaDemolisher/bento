@@ -700,6 +700,8 @@ if (( TEST )); then
         Sources/Bento/Services/WiFi/WiFiDiagnostics.swift
         # Bento: menuclick
         Sources/Bento/App/MenuBarTitleHitTest.swift
+        # Bento: site-search
+        Sources/Bento/Services/Launcher/LauncherSiteSearch.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )

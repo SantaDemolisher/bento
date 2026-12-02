@@ -146,6 +146,26 @@ enum LauncherFallbacks {
     }
 }
 
+extension LauncherFallbacks {
+    /// "yt lofi girl": a row that searches the named site for the rest, in
+    /// the default browser. It leads the list so Return runs it at once.
+    static func siteSearchEntry(for query: String, savedNames: [String]) -> CommandBarEntry? {
+        guard let match = LauncherSiteSearches.match(query, savedNames: savedNames),
+              let url = match.site.url(for: match.term) else { return nil }
+        let text = FeatureStrings.launcher(L10n.shared.language)
+        var row = CommandBarEntry(
+            id: "fallback.site.\(match.site.keywords[0])",
+            title: String(format: text.searchWebFormat, match.site.name,
+                          CommandBarText.preview(match.term, limit: 40)),
+            subtitle: url.host ?? "",
+            icon: .symbol(match.site.symbolName),
+            countsUsage: false,
+            run: { _ in NSWorkspace.shared.open(url) })
+        row.launcher = LauncherRowDetail(url: url, primaryActionTitle: text.primaryOpen)
+        return row
+    }
+}
+
 /// The verb the footer shows next to Return for the selected row.
 enum LauncherPrimaryAction {
     static func title(for entry: CommandBarEntry) -> String {
