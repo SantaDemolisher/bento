@@ -702,6 +702,12 @@ if (( TEST )); then
         Sources/Bento/App/MenuBarTitleHitTest.swift
         # Bento: site-search
         Sources/Bento/Services/Launcher/LauncherSiteSearch.swift
+        # Bento: agent-sessions
+        Sources/Bento/Core/AgentSessionStrings.swift
+        Sources/Bento/Services/AgentSessions/AgentHookEvent.swift
+        Sources/Bento/Services/AgentSessions/AgentSessionAction.swift
+        Sources/Bento/Services/AgentSessions/AgentSessionTracker.swift
+        Sources/Bento/Services/AgentSessions/AgentSessionList.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )

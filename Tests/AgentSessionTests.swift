@@ -1,0 +1,378 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bento contributors
+
+import Foundation
+
+/// Claude Code hook events, the session state they drive, and how sessions
+/// merge with the log reader's live turns. Payloads are fixtures in the shape
+/// Claude Code's hooks documentation gives.
+enum AgentSessionTests {
+    static let fixtures = "Tests/Fixtures/AgentHooks/"
+    static let mainID = "7f1c2d3e-aaaa-4bbb-8ccc-000000000001"
+    static let transcript = "/Users/dev/.claude/projects/-Users-dev-Code-Bento/7f1c2d3e-aaaa-4bbb-8ccc-000000000001.jsonl"
+
+    static func data(_ name: String) -> Data {
+        (try? Data(contentsOf: URL(fileURLWithPath: fixtures + name + ".json"))) ?? Data()
+    }
+
+    static func payload(_ name: String) -> [String: Any] {
+        (try? JSONSerialization.jsonObject(with: data(name)) as? [String: Any]) ?? [:]
+    }
+
+    static func event(_ name: String, at seconds: TimeInterval, pid: Int32? = 4242) -> AgentHookEvent? {
+        var context = AgentHookContext()
+        if let pid { context.env["CLAUDE_PID"] = String(pid) }
+        return AgentHookEvent.event(payload(name), time: Date(timeIntervalSince1970: seconds), context: context)
+    }
+
+    static func run(_ suite: TestSuite) {
+        parsing(suite)
+        redaction(suite)
+        transitions(suite)
+        waits(suite)
+        pruning(suite)
+        merging(suite)
+        delegates(suite)
+        transcriptTail(suite)
+    }
+
+    // MARK: Parsing
+
+    static func parsing(_ suite: TestSuite) {
+        let names = ["session-start", "user-prompt-submit", "pre-tool-edit", "pre-tool-bash", "permission-request",
+                     "notification-permission", "notification-idle", "post-tool", "post-tool-failure-interrupt",
+                     "ask-user-question", "subagent-pre-tool", "subagent-start", "subagent-stop", "pre-compact", "stop",
+                     "stop-failure", "session-end"]
+        for name in names {
+            suite.expect(event(name, at: 1) != nil, "the \(name) fixture parses into an event")
+        }
+        suite.expect(event("session-start", at: 1)?.kind == .sessionStart, "SessionStart is read")
+        suite.expect(event("permission-request", at: 1)?.kind == .permissionRequest, "PermissionRequest is read")
+        suite.expect(event("stop-failure", at: 1)?.kind == .stopFailure, "StopFailure is read")
+        suite.expect(AgentHookKind("TeammateIdle") == .other("TeammateIdle"), "an unknown event is kept as other")
+        suite.expect(AgentHookEvent.event(["hook_event_name": "Stop"], time: Date()) == nil,
+                     "a payload without a session is refused")
+        suite.expect(AgentHookEvent.parse(Data("not json".utf8)) == nil, "a line that is not JSON is refused")
+
+        let prompt = event("user-prompt-submit", at: 1)
+        let described = String(describing: prompt)
+        suite.expect(!described.contains("Refactor the notch") && !described.contains("sk-ant"),
+                     "a prompt's text is never kept")
+        suite.expect(prompt?.title == "Notch refactor", "a session's custom title is kept")
+
+        let edit = event("pre-tool-edit", at: 1)
+        suite.expect(edit?.action?.text() == "Editing NotchView.swift", "an edit names only the file")
+        suite.expect(!String(describing: edit).contains("let a = 2"), "an edit's new text is never kept")
+        let bash = event("pre-tool-bash", at: 1)?.action
+        suite.expect(bash?.kind == .run && bash?.text().hasPrefix("Running: GITHUB_TOKEN=•••") == true
+                        && bash?.text().contains("swift test --filter Notch") == true
+                        && bash?.text().contains("echo done") == false,
+                     "a command shows its first line with the token masked: \(bash?.text() ?? "nil")")
+        let subagent = event("subagent-pre-tool", at: 1)
+        suite.expect(subagent?.agentID == "agent-abc123" && subagent?.agentType == "Explore",
+                     "a subagent's tool use says which subagent")
+        suite.expect(event("stop", at: 1)?.summary == "I've moved the session list into its own card and added tests.",
+                     "a finished turn keeps the reply's first line")
+        suite.expect(event("post-tool-failure-interrupt", at: 1)?.isInterrupt == true, "an interrupted tool is read")
+
+        let iterm = AgentHookEvent.parse(data("envelope-iterm"))
+        suite.expect(iterm?.sessionID == mainID && iterm?.action?.text() == "Editing NotchView.swift",
+                     "the helper's envelope carries the payload")
+        suite.expect(iterm?.context.agentPID == 39990, "Claude Code is the first process above the hook's shell")
+        suite.expect(iterm?.context.tty == "ttys004", "the session's terminal device is read from Claude Code's process")
+        suite.expect(iterm?.context.hostAppPath == "/Applications/iTerm.app", "the host app is the first app above Claude Code")
+        suite.expect(iterm?.context.git?.branch == "agent-sessions" && iterm?.context.git?.linked == false,
+                     "the checkout's branch arrives with the event")
+        suite.expect(iterm?.context.env["ITERM_SESSION_ID"]?.hasPrefix("w0t1p0:") == true, "iTerm's session id is kept")
+
+        let t3 = AgentHookEvent.parse(data("envelope-t3"))
+        suite.expect(t3?.context.agentPID == 40100, "Claude Code's own process id wins when it gives one")
+        suite.expect(t3?.context.bundleID == "com.t3tools.t3code" && t3?.context.isT3Delegate == false,
+                     "a T3 Code thread the person opened is a main session")
+        suite.expect(t3?.context.hostAppPath == "/Users/dev/Applications/T3 Code (Nightly).app",
+                     "T3 Code is found above Claude Code")
+        suite.expect(!String(describing: t3).contains("secret prompt text"), "an envelope's prompt is dropped too")
+        let child = AgentHookEvent.parse(data("envelope-t3-delegate"))
+        suite.expect(child?.context.isT3Delegate == true, "a thread T3 Code delegated is recognised as a child")
+
+        let prefix = AgentHookEvent.parse(data("envelope-prefix"))
+        suite.expect(prefix?.kind == .preToolUse && prefix?.sessionID == "big-write-0001" && prefix?.toolName == "Write",
+                     "a payload too big to embed still gives its session and tool")
+        suite.expect(prefix?.context.tty == "ttys007", "a cut-off payload keeps its context")
+    }
+
+    // MARK: Redaction
+
+    static func redaction(_ suite: TestSuite) {
+        let cases: [(String, String, String)] = [
+            ("export OPENAI_API_KEY=sk-proj-abcdefghijklmnop1234 && run", "sk-proj-abcdefghijklmnop1234", "an API key variable"),
+            ("curl -H 'Authorization: Bearer abcdef0123456789abcdef'", "abcdef0123456789abcdef", "a bearer token"),
+            ("git clone https://me:hunter2@example.com/repo.git", "hunter2", "a password in a URL"),
+            ("mysql --password=s3cretpass -u root", "s3cretpass", "a password flag"),
+            ("echo {\"password\": \"open sesame\"}", "open sesame", "a password field"),
+            ("aws s3 ls # AKIAIOSFODNN7EXAMPLE", "AKIAIOSFODNN7EXAMPLE", "an AWS access key"),
+            ("token xoxb-1234567890-abcdefghij", "xoxb-1234567890-abcdefghij", "a Slack token"),
+            ("deploy 0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "a long hex secret"),
+        ]
+        for (input, secret, label) in cases {
+            let output = AgentRedaction.line(input, limit: 200)
+            suite.expect(!output.contains(secret) && output.contains(AgentRedaction.mask),
+                         "\(label) is masked: \(output)")
+        }
+        suite.expect(AgentRedaction.line("swift build -c release", limit: 80) == "swift build -c release",
+                     "an ordinary command is left as it is")
+        suite.expect(AgentRedaction.line(String(repeating: "word ", count: 40), limit: 20).count == 20,
+                     "a long line is cut to its limit")
+        let permission = event("permission-request", at: 1)?.action
+        suite.expect(permission.map { !$0.detail.contains("hunter2") && !$0.detail.contains("abcdef0123456789abcdef") } == true,
+                     "a permission's command is redacted: \(permission?.detail ?? "nil")")
+    }
+
+    // MARK: Transitions
+
+    static func transitions(_ suite: TestSuite) {
+        var tracker = AgentSessionTracker()
+        func apply(_ name: String, _ seconds: TimeInterval) -> AgentSessionChange? {
+            guard let event = event(name, at: seconds) else { return nil }
+            return tracker.apply(event)
+        }
+        var phase: AgentSessionPhase? { tracker.sessions[mainID]?.phase }
+
+        suite.expect(apply("session-start", 0) == nil && phase == .ready, "a new session is ready")
+        _ = apply("user-prompt-submit", 10)
+        suite.expect(phase == .working && tracker.sessions[mainID]?.action == .thinking
+                        && tracker.sessions[mainID]?.turnStarted == Date(timeIntervalSince1970: 10),
+                     "a prompt starts a turn")
+        _ = apply("pre-tool-edit", 12)
+        suite.expect(tracker.sessions[mainID]?.action?.text() == "Editing NotchView.swift" && tracker.sessions[mainID]?.toolRunning == true,
+                     "a tool becomes the current action")
+        _ = apply("post-tool", 13)
+        _ = apply("pre-tool-bash", 14)
+        let asked = apply("permission-request", 15)
+        if case .needsPermission(let session)? = asked {
+            suite.expect(session.tool == "Bash" && session.phase == .waitingPermission,
+                         "a permission request alerts once, naming the tool")
+        } else {
+            suite.expect(false, "a permission request alerts: \(String(describing: asked))")
+        }
+        suite.expect(apply("notification-permission", 16) == nil && phase == .waitingPermission,
+                     "Claude Code's permission notice after the request does not alert twice")
+        _ = apply("subagent-pre-tool", 17)
+        suite.expect(phase == .waitingPermission, "a subagent working on does not hide a pending permission")
+        _ = apply("post-tool", 30)
+        suite.expect(phase == .working && tracker.sessions[mainID]?.detail == nil, "an approved tool resumes the turn")
+        _ = apply("pre-compact", 31)
+        suite.expect(tracker.sessions[mainID]?.action == .compacting, "compaction shows as the current action")
+        let finished = apply("stop", 70)
+        if case .finished(let session, let duration)? = finished {
+            suite.expect(duration == 60 && session.detail?.hasPrefix("I've moved") == true,
+                         "a finished turn reports its length from the prompt and its summary")
+        } else {
+            suite.expect(false, "a stop finishes the turn: \(String(describing: finished))")
+        }
+        suite.expect(apply("notification-idle", 130) == nil && phase == .finished,
+                     "the idle notice after a finished turn changes nothing")
+        suite.expect(apply("stop", 131) == nil, "a repeated stop does not alert again")
+
+        // An event replayed from the spool after newer ones only fills in.
+        _ = apply("pre-tool-edit", 20)
+        suite.expect(phase == .finished, "an older event does not move a session back")
+
+        _ = apply("user-prompt-submit", 200)
+        let failed = apply("stop-failure", 205)
+        if case .failed(let session)? = failed {
+            suite.expect(session.detail == "API Error: 529 Overloaded", "a failed turn says why")
+        } else {
+            suite.expect(false, "StopFailure fails the turn")
+        }
+        _ = apply("user-prompt-submit", 300)
+        _ = apply("pre-tool-bash", 301)
+        _ = apply("post-tool-failure-interrupt", 302)
+        suite.expect(phase == .interrupted, "a tool the person interrupted ends the turn as interrupted")
+
+        _ = apply("subagent-start", 400)
+        suite.expect(tracker.sessions[mainID]?.subagents.count == 1 && phase == .working,
+                     "a subagent starting keeps the session working and is counted")
+        _ = apply("subagent-stop", 410)
+        suite.expect(tracker.sessions[mainID]?.subagents.isEmpty == true, "a subagent stopping is no longer counted")
+        _ = apply("session-end", 500)
+        suite.expect(phase == .ended, "SessionEnd ends the session")
+        _ = apply("session-start", 600)
+        suite.expect(phase == .ready, "a resumed session starts again")
+    }
+
+    static func waits(_ suite: TestSuite) {
+        var tracker = AgentSessionTracker()
+        _ = event("user-prompt-submit", at: 0).map { tracker.apply($0) }
+        let question = event("ask-user-question", at: 5).map { tracker.apply($0) } ?? nil
+        if case .needsInput(let session)? = question {
+            suite.expect(session.detail == "Which layout should the sessions card use?",
+                         "a question waits for the person and says what it asks")
+        } else {
+            suite.expect(false, "AskUserQuestion waits for input: \(String(describing: question))")
+        }
+        // Without a PermissionRequest hook, the notice alone still names the tool.
+        var bare = AgentSessionTracker()
+        _ = event("user-prompt-submit", at: 0).map { bare.apply($0) }
+        let notice = event("notification-permission", at: 3).map { bare.apply($0) } ?? nil
+        suite.expect(notice.map { if case .needsPermission(let s) = $0 { return s.tool == "Bash" } else { return false } } == true,
+                     "a permission notice alone names the tool")
+        // A turn whose stop never arrived and that Claude Code calls idle waits.
+        var lost = AgentSessionTracker()
+        _ = event("user-prompt-submit", at: 0).map { lost.apply($0) }
+        _ = event("notification-idle", at: 90).map { lost.apply($0) }
+        suite.expect(lost.sessions[mainID]?.phase == .waitingInput, "an idle notice mid-turn means the session waits")
+    }
+
+    // MARK: Pruning
+
+    static func pruning(_ suite: TestSuite) {
+        var tracker = AgentSessionTracker()
+        _ = event("user-prompt-submit", at: 0, pid: 111).map { tracker.apply($0) }
+        tracker.prune(now: Date(timeIntervalSince1970: 30), alive: { _ in true })
+        suite.expect(tracker.sessions[mainID]?.phase == .working, "a live, recent session is left alone")
+        tracker.prune(now: Date(timeIntervalSince1970: 40), alive: { $0 != 111 })
+        suite.expect(tracker.sessions[mainID]?.phase == .ended, "a session whose process is gone ends without SessionEnd")
+        tracker.prune(now: Date(timeIntervalSince1970: 40 + AgentSessionTracker.endedRetention + 1), alive: { _ in false })
+        suite.expect(tracker.sessions[mainID] == nil, "an ended session is forgotten after a short while")
+
+        var quiet = AgentSessionTracker()
+        _ = event("user-prompt-submit", at: 0, pid: 222).map { quiet.apply($0) }
+        quiet.prune(now: Date(timeIntervalSince1970: AgentSessionTracker.staleWorking + 1), alive: { _ in true })
+        suite.expect(quiet.sessions[mainID]?.phase == .ready, "a turn silent too long stops showing as working")
+
+        var building = AgentSessionTracker()
+        _ = event("user-prompt-submit", at: 0, pid: 333).map { building.apply($0) }
+        _ = event("pre-tool-bash", at: 1, pid: 333).map { building.apply($0) }
+        building.prune(now: Date(timeIntervalSince1970: AgentSessionTracker.staleWorking + 60), alive: { _ in true })
+        suite.expect(building.sessions[mainID]?.phase == .working, "a long-running tool keeps its session working longer")
+
+        var orphan = AgentSessionTracker()
+        _ = event("stop", at: 0, pid: nil).map { orphan.apply($0) }
+        orphan.prune(now: Date(timeIntervalSince1970: AgentSessionTracker.silentRetention + 1), alive: { _ in true })
+        suite.expect(orphan.sessions.isEmpty, "a session with no process to check is forgotten after a long silence")
+
+        var check = AgentSessionTracker()
+        _ = event("user-prompt-submit", at: 0, pid: 444).map { check.apply($0) }
+        suite.expect(check.quietSessions(now: Date(timeIntervalSince1970: 5)).isEmpty, "a busy session is not checked")
+        suite.expect(check.quietSessions(now: Date(timeIntervalSince1970: 20)).count == 1, "a quiet working session is checked")
+        check.noteQuietCheck(mainID, at: Date(timeIntervalSince1970: 20), interrupted: false)
+        suite.expect(check.quietSessions(now: Date(timeIntervalSince1970: 25)).isEmpty, "a checked session waits for the next check")
+        check.noteQuietCheck(mainID, at: Date(timeIntervalSince1970: 40), interrupted: true)
+        suite.expect(check.sessions[mainID]?.phase == .interrupted, "an interruption found in the transcript ends the turn")
+    }
+
+    // MARK: Merging
+
+    static func live(_ id: String, provider: AgentProvider = .claude, project: String = "Bento",
+                     started: TimeInterval = 0) -> AgentLiveSession {
+        AgentLiveSession(id: id, provider: provider, started: Date(timeIntervalSince1970: started),
+                         lastActivity: Date(timeIntervalSince1970: started + 5), model: "claude-opus-5-5", project: project,
+                         tokens: AgentTokens(input: 100, output: 2_000), cost: 1.25)
+    }
+
+    static func merging(_ suite: TestSuite) {
+        var tracker = AgentSessionTracker()
+        _ = event("user-prompt-submit", at: 0).map { tracker.apply($0) }
+        _ = event("pre-tool-edit", at: 2).map { tracker.apply($0) }
+        let now = Date(timeIntervalSince1970: 60)
+        let logs = [live(transcript), live("/Users/dev/.codex/sessions/2026/12/02/rollout-x.jsonl", provider: .codex,
+                                           project: "site", started: 10)]
+        let rows = AgentSessionList.rows(sessions: Array(tracker.sessions.values), live: logs, now: now)
+        suite.expect(rows.count == 2, "a session with hooks and a log shows once, beside a log-only one: \(rows.map(\.id))")
+        let claude = rows.first { $0.sessionID == mainID }
+        suite.expect(claude?.tokens.output == 2_000 && claude?.cost == 1.25 && claude?.line == "Editing NotchView.swift",
+                     "the merged row takes the hook's action and the log's usage")
+        suite.expect(claude?.branch == nil && claude?.project == "Bento", "the row names the project folder")
+        suite.expect(rows.contains { $0.id.hasPrefix("log:") && $0.provider == .codex && $0.group == .working },
+                     "an agent without hooks still shows from its log")
+        let private_ = AgentSessionList.rows(sessions: Array(tracker.sessions.values),
+                                             live: [live("/private" + transcript)], now: now)
+        suite.expect(private_.count == 1, "a transcript path through /private matches the same session")
+        let subagentLog = AgentSessionList.rows(sessions: Array(tracker.sessions.values),
+                                                live: [live("/Users/dev/.claude/projects/-Users-dev-Code-Bento/\(mainID)/subagents/agent-1.jsonl")],
+                                                now: now)
+        suite.expect(subagentLog.count == 1, "a subagent's transcript belongs to its session's row")
+
+        // Grouping: needs-you first, then working, then recent finishes.
+        var many = AgentSessionTracker()
+        func add(_ id: String, _ names: [String], at start: TimeInterval) {
+            for (offset, name) in names.enumerated() {
+                var payload = payload(name)
+                payload["session_id"] = id
+                payload["transcript_path"] = "/t/\(id).jsonl"
+                if let event = AgentHookEvent.event(payload, time: Date(timeIntervalSince1970: start + Double(offset))) {
+                    many.apply(event)
+                }
+            }
+        }
+        add("a", ["user-prompt-submit", "stop"], at: 0)
+        add("b", ["user-prompt-submit", "pre-tool-bash"], at: 10)
+        add("c", ["user-prompt-submit", "permission-request"], at: 20)
+        add("d", ["session-start"], at: 30)
+        add("e", ["user-prompt-submit", "stop"], at: 40)
+        many.dismiss("e")
+        let grouped = AgentSessionList.rows(sessions: Array(many.sessions.values), live: [], now: Date(timeIntervalSince1970: 100))
+        suite.expect(grouped.map(\.id) == ["c", "b", "a"],
+                     "rows go needs-you, working, finished; idle and dismissed ones stay off: \(grouped.map(\.id))")
+        suite.expect(grouped.first?.line.hasPrefix("Needs permission · Bash") == true, "a wait says what it is for")
+        suite.expect(grouped.last?.canDismiss == true && grouped.first?.canDismiss == false, "only finished rows dismiss")
+        let later = AgentSessionList.rows(sessions: Array(many.sessions.values), live: [],
+                                          now: Date(timeIntervalSince1970: AgentSessionList.recentWindow + 10))
+        suite.expect(!later.contains { $0.id == "a" }, "an old finish leaves the list")
+        let muted = AgentSessionList.rows(sessions: Array(many.sessions.values), live: [],
+                                          now: Date(timeIntervalSince1970: 100), muted: ["/Users/dev/Code/Bento"])
+        suite.expect(muted.allSatisfy(\.muted), "a muted project's rows are marked")
+    }
+
+    static func delegates(_ suite: TestSuite) {
+        var tracker = AgentSessionTracker()
+        guard let main = AgentHookEvent.parse(data("envelope-t3")),
+              let child = AgentHookEvent.parse(data("envelope-t3-delegate")) else {
+            suite.expect(false, "the T3 envelopes parse")
+            return
+        }
+        tracker.apply(main)
+        let childChange = tracker.apply(child)
+        suite.expect(childChange.map { if case .needsPermission = $0 { return true } else { return false } } == true,
+                     "a delegated child's permission request is still reported")
+        let logs = [live("/Users/dev/.claude/projects/-Users-dev-Code-Bento-ws/t3-main-0001.jsonl"),
+                    live("/Users/dev/.claude/projects/-Users-dev-Code-Bento-ws/t3-child-0001.jsonl")]
+        let rows = AgentSessionList.rows(sessions: Array(tracker.sessions.values), live: logs,
+                                         now: Date(timeIntervalSince1970: 1796237880))
+        suite.expect(rows.count == 1 && rows.first?.sessionID == "t3-main-0001",
+                     "a T3 child never shows as a session of its own, from hooks or from its log: \(rows.map(\.id))")
+        suite.expect(rows.first?.group == .needsYou && rows.first?.childNeedsYou == true
+                        && rows.first?.line.hasPrefix("A subagent needs you") == true && rows.first?.subagents == 1,
+                     "the parent shows that its child needs the person")
+        suite.expect(rows.first?.isWorktree == true && rows.first?.branch == "agent-sessions" && rows.first?.project == "Bento-ws",
+                     "a worktree session shows its folder and branch")
+
+        var orphan = AgentSessionTracker()
+        orphan.apply(child)
+        let alone = AgentSessionList.rows(sessions: Array(orphan.sessions.values), live: [logs[1]],
+                                          now: Date(timeIntervalSince1970: 1796237880))
+        suite.expect(alone.isEmpty, "a T3 child whose parent is unknown stays off the list rather than showing as a main session")
+    }
+
+    // MARK: Transcript
+
+    static func transcriptTail(_ suite: TestSuite) {
+        let interrupted = """
+        {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Running the build."}]}}
+        {"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}
+        """
+        suite.expect(AgentTranscriptTail.endsInterrupted(Data(interrupted.utf8)), "an interruption note ends the transcript")
+        let normal = """
+        {"type":"user","message":{"role":"user","content":"Fix it"}}
+        {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Fixed the crash in NotchView.\\nMore."}]}}
+        {"type":"system","subtype":"turn_duration"}
+        """
+        suite.expect(!AgentTranscriptTail.endsInterrupted(Data(normal.utf8)), "a reply is not an interruption")
+        suite.expect(AgentTranscriptTail.lastReply(Data(normal.utf8)) == "Fixed the crash in NotchView.",
+                     "the last reply's first line is the summary")
+        // A partial first line, as from reading a file's tail, is skipped.
+        suite.expect(AgentTranscriptTail.lastReply(Data(("t\":1}\n" + normal).utf8)) == "Fixed the crash in NotchView.",
+                     "a cut-off first line is ignored")
+    }
+}
