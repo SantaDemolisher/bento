@@ -39,9 +39,18 @@ final class MenuBarPins: ObservableObject {
         switch pin {
         case .metric(let raw):
             guard let metric = MenuBarMetric(rawValue: raw) else { return false }
-            return metric.feature.isAvailable && metric.isAvailableOnCurrentHardware
+            guard metric.feature.isAvailable && metric.isAvailableOnCurrentHardware else { return false }
+            // Accessory battery draws nothing until an accessory reports one,
+            // so it is offered only then (or to unpin it).
+            if metric == .peripheralBattery {
+                return store.isPinned(pin) || !SystemMonitor.shared.snapshot.peripheralBatteries.isEmpty
+            }
+            return true
         case .aiUsage(let provider): return aiUsagePin(provider) != nil
         case .clock: return AppFeature.menuBarClock.isAvailable
+        case .section(let raw):
+            guard MenuBarPinSupport.sectionPin(raw) != nil, let section = PanelSectionID(rawValue: raw) else { return false }
+            return PanelLayout.isVisibleInPanel(section)
         }
     }
 
@@ -56,11 +65,12 @@ final class MenuBarPins: ObservableObject {
     }
 
     /// Everything pinned and showing, in menu bar order: metrics as the
-    /// metric order has them, then the clock, then AI Usage.
+    /// metric order has them, then the clock, AI Usage and pinned tabs.
     var pinned: [MenuBarPin] {
         var result = MenuBarMetric.order(in: .standard).map { MenuBarPin.metric($0.rawValue) }.filter(isPinned)
         if isPinned(.clock) { result.append(.clock) }
         if let ai = store.aiUsage, let pin = aiUsagePin(ai) { result.append(pin) }
+        result += store.sections.map(MenuBarPin.section).filter(isPinned)
         return result
     }
 
@@ -82,6 +92,7 @@ final class MenuBarPins: ObservableObject {
         switch pin {
         case .metric(let raw): return MenuBarMetric(rawValue: raw)?.title(L10n.shared.s) ?? raw
         case .clock: return "Clock"
+        case .section(let raw): return PanelSectionID(rawValue: raw)?.navigationTitle ?? raw
         case .aiUsage(let provider):
             switch provider {
             case .both: return "AI Usage"
@@ -98,13 +109,22 @@ final class MenuBarPins: ObservableObject {
             return MenuBarMetric(rawValue: raw)?.symbolName ?? "pin"
         case .clock: return "clock"
         case .aiUsage: return AppFeature.agentUsage.symbolName
+        case .section(let raw): return PanelSectionID(rawValue: raw)?.symbolName ?? "pin"
         }
     }
 
     func tint(_ pin: MenuBarPin) -> Color {
         if case .aiUsage = pin { return .purple }
+        if case .section(let raw) = pin { return PanelSectionID(rawValue: raw)?.accent ?? .accentColor }
         let section = PanelSectionID.allCases.first { MenuBarPinSupport.pins(forSection: $0.rawValue).contains(pin) }
         return section?.accent ?? .accentColor
+    }
+
+    /// How a right-click menu names a pin next to the tab's other pins:
+    /// the tab's icon versus its readings.
+    func menuName(_ pin: MenuBarPin) -> String {
+        if case .section = pin { return title(pin) + " Icon" }
+        return title(pin)
     }
 
     /// A short current reading for the drag preview; nil when unknown.
@@ -114,7 +134,7 @@ final class MenuBarPins: ObservableObject {
         switch pin {
         case .clock:
             return ClockStatusController.shared.text()
-        case .aiUsage:
+        case .aiUsage, .section:
             return nil
         case .metric(let raw):
             switch MenuBarMetric(rawValue: raw) {
@@ -192,22 +212,22 @@ private struct MenuBarPinSourceModifier: ViewModifier {
         }
     }
 
-    @ViewBuilder
     private func menu(_ primary: MenuBarPin) -> some View {
-        let all = [primary] + extraPins.filter { $0 != primary && pins.isOffered($0) }
-        ForEach(all, id: \.id) { pin in
+        var all = [primary]
+        for pin in extraPins where !all.contains(pin) && pins.isOffered(pin) { all.append(pin) }
+        return ForEach(all, id: \.id) { pin in
+            let name = all.count > 1 ? " " + pins.menuName(pin) : ""
             if pins.isPinned(pin) {
                 Button {
                     pins.set(pin, pinned: false)
                 } label: {
-                    Label(all.count > 1 ? "Unpin \(pins.title(pin)) from Menu Bar" : "Unpin from Menu Bar",
-                          systemImage: "pin.slash")
+                    Label("Unpin\(name) from Menu Bar", systemImage: "pin.slash")
                 }
             } else {
                 Button {
                     pins.set(pin, pinned: true)
                 } label: {
-                    Label(all.count > 1 ? "Pin \(pins.title(pin)) to Menu Bar" : "Pin to Menu Bar", systemImage: "pin")
+                    Label("Pin\(name) to Menu Bar", systemImage: "pin")
                 }
             }
         }

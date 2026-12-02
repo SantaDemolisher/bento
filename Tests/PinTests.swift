@@ -18,23 +18,28 @@ enum PinTests {
     private static func mapping(_ suite: TestSuite) {
         suite.expect(PinTestsSupport.overview("battery") == .metric("battery")
                      && PinTestsSupport.overview("wifi") == .metric("wifi")
-                     && PinTestsSupport.overview("bluetooth") == .metric("peripheralBattery")
                      && PinTestsSupport.overview("today") == .clock,
                      "Overview rows with a readout map to their menu bar pin")
-        suite.expect(["sound", "nowPlaying", "focus", "keepAwake", "nope"].allSatisfy { PinTestsSupport.overview($0) == nil },
-                     "rows without a readout are not draggable")
-        suite.expect(MenuBarPinSupport.primaryPin(forSection: "power") == .metric("battery")
-                     && MenuBarPinSupport.primaryPin(forSection: "system") == .metric("cpu")
-                     && MenuBarPinSupport.primaryPin(forSection: "network") == .metric("network")
-                     && MenuBarPinSupport.primaryPin(forSection: "disk") == .metric("diskUsage")
-                     && MenuBarPinSupport.primaryPin(forSection: "fanControl") == .metric("fanSpeed")
-                     && MenuBarPinSupport.primaryPin(forSection: "today") == .clock,
-                     "each tab chip pins its leading readout")
-        suite.expect(MenuBarPinSupport.primaryPin(forSection: "system") { $0 != .metric("cpu") } == .metric("cpuTemperature"),
+        suite.expect(["bluetooth", "sound", "nowPlaying", "focus", "keepAwake", "nope"].allSatisfy { PinTestsSupport.overview($0) == nil },
+                     "rows without a readout, Bluetooth's possibly empty one included, have no readout pin")
+        suite.expect(MenuBarPinSupport.pins(forOverviewRow: "bluetooth", section: "bluetooth") == [.section("bluetooth")]
+                     && MenuBarPinSupport.pins(forOverviewRow: "keepAwake", section: "keepAwake") == [.section("keepAwake")]
+                     && MenuBarPinSupport.pins(forOverviewRow: "wifi", section: "wifi") == [.metric("wifi"), .section("wifi")]
+                     && MenuBarPinSupport.pins(forOverviewRow: "x", section: "overview").isEmpty,
+                     "every Overview row offers its readout, then its tab's icon")
+        let sections = ["keepAwake", "focus", "mixer", "wifi", "bluetooth", "system", "power", "home", "today", "toggles"]
+        suite.expect(sections.allSatisfy { MenuBarPinSupport.primaryPin(forSection: $0) == .section($0) },
+                     "every tab chip pins the tab's own icon first")
+        suite.expect(MenuBarPinSupport.pins(forSection: "overview").isEmpty,
+                     "Overview offers nothing: Bento's own icon opens it")
+        func readout(_ pin: MenuBarPin) -> Bool { if case .section = pin { return false }; return true }
+        suite.expect(MenuBarPinSupport.primaryPin(forSection: "power", isOffered: readout) == .metric("battery")
+                     && MenuBarPinSupport.primaryPin(forSection: "system", isOffered: readout) == .metric("cpu")
+                     && MenuBarPinSupport.primaryPin(forSection: "today", isOffered: readout) == .clock
+                     && MenuBarPinSupport.pins(forSection: "home") == [.section("home")],
+                     "a tab's readouts follow its icon")
+        suite.expect(MenuBarPinSupport.primaryPin(forSection: "system") { readout($0) && $0 != .metric("cpu") } == .metric("cpuTemperature"),
                      "a tab whose first readout is unavailable pins the next one")
-        suite.expect(["overview", "mixer", "focus", "keepAwake", "utilities", "home"].allSatisfy {
-                         MenuBarPinSupport.pins(forSection: $0).isEmpty
-                     }, "tabs without a readout offer nothing to pin")
         let metrics = MenuBarPinSupport.pins(forSection: "system") + MenuBarPinSupport.pins(forSection: "power")
             + MenuBarPinSupport.pins(forSection: "disk") + MenuBarPinSupport.pins(forSection: "network")
             + MenuBarPinSupport.pins(forSection: "wifi") + MenuBarPinSupport.pins(forSection: "bluetooth")
@@ -93,6 +98,20 @@ enum PinTests {
                      "unpinning AI Usage turns its item off")
         defaults.set(true, forKey: DefaultsKey.menuBarWiFi)
         suite.expect(store.isPinned(.metric("wifi")), "a pin set in Settings reads back as pinned")
+        suite.expect(store.sections.isEmpty && !store.isPinned(.section("home")), "no tab is pinned at first")
+        store.set(.section("home"), pinned: true)
+        store.set(.section("keepAwake"), pinned: true)
+        store.set(.section("home"), pinned: true)
+        suite.expect(store.sections == ["home", "keepAwake"] && store.isPinned(.section("keepAwake")),
+                     "pinned tabs keep their pin order, once each")
+        store.set(.section("home"), pinned: false)
+        suite.expect(store.sections == ["keepAwake"] && !store.isPinned(.section("home")), "unpinning a tab removes only it")
+        suite.expect(!store.set(.section("overview"), pinned: true) && !store.set(.section(""), pinned: true)
+                     && store.sections == ["keepAwake"], "Overview and blanks never pin")
+        defaults.set(["wifi", 3, "wifi", "", "overview", "bluetooth"], forKey: DefaultsKey.menuBarPinnedSections)
+        suite.expect(store.sections == ["wifi", "bluetooth"], "a damaged saved list reads back clean")
+        suite.expect(MenuBarPin.section("wifi").id == "section.wifi" && MenuBarPin.section("wifi") != .metric("wifi"),
+                     "a tab's icon and its readout are separate pins")
     }
 
     private static func dropZone(_ suite: TestSuite) {

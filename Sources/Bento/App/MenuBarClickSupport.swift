@@ -8,6 +8,8 @@ enum MenuBarClickTarget: Equatable {
     case icon
     case countdown
     case metric(MenuBarMetric)
+    /// A panel tab pinned as its own menu bar icon.
+    case section(PanelSectionID)
 
     /// No mark means the icon.
     init(mark: String?) {
@@ -38,7 +40,9 @@ enum MenuBarClickSupport {
             return .section(section)
         case .countdown where visibleSections.contains(.keepAwake):
             return .section(.keepAwake)
-        case .icon, .countdown:
+        case .section(let section) where visibleSections.contains(section):
+            return .section(section)
+        case .icon, .countdown, .section:
             let section = visibleSections.contains(.overview) ? .overview : visibleSections.first
             return section.map(MenuPanelFocusTarget.section) ?? .normal
         }

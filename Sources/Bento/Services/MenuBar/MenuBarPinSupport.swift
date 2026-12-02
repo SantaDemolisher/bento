@@ -14,12 +14,16 @@ enum MenuBarPin: Hashable {
     case aiUsage(MenuBarPinSupport.AIUsage)
     /// The Bento clock (`menuBarClockEnabled`).
     case clock
+    /// A panel tab's own icon, which opens that tab under it
+    /// (`menuBarPinnedSections`, a `PanelSectionID` raw value).
+    case section(String)
 
     var id: String {
         switch self {
         case .metric(let raw): return "metric." + raw
         case .aiUsage(let provider): return "aiUsage." + provider.rawValue
         case .clock: return "clock"
+        case .section(let raw): return "section." + raw
         }
     }
 }
@@ -43,21 +47,37 @@ enum MenuBarPinSupport {
 
     // MARK: Mapping
 
-    /// The readout an Overview row stands for; rows without one (sound,
-    /// focus, keep awake) are not draggable.
+    /// The readout an Overview row stands for, or nil for a row without
+    /// one (sound, focus, keep awake, Bluetooth), which pins its tab instead.
+    /// Bluetooth's accessory battery reads nothing without such an accessory.
     static func pin(forOverviewRow id: String) -> MenuBarPin? {
         switch id {
         case "today": return .clock
         case "battery": return .metric("battery")
         case "wifi": return .metric("wifi")
-        case "bluetooth": return .metric("peripheralBattery")
         default: return nil
         }
     }
 
-    /// Every readout a tab (by `PanelSectionID` raw value) can pin, the one
-    /// a drag of its chip pins first.
+    /// What dragging or right-clicking an Overview row offers: its readout,
+    /// if it has one, then the tab it opens.
+    static func pins(forOverviewRow id: String, section: String) -> [MenuBarPin] {
+        [pin(forOverviewRow: id)].compactMap { $0 } + [sectionPin(section)].compactMap { $0 }
+    }
+
+    /// The tab's own menu bar icon. Overview has none: Bento's icon opens it.
+    static func sectionPin(_ raw: String) -> MenuBarPin? {
+        raw == "overview" || raw.isEmpty ? nil : .section(raw)
+    }
+
+    /// Everything a tab (by `PanelSectionID` raw value) can pin: its own
+    /// icon first, which a drag of its chip pins, then its readouts.
     static func pins(forSection raw: String) -> [MenuBarPin] {
+        [sectionPin(raw)].compactMap { $0 } + readouts(forSection: raw)
+    }
+
+    /// The live readings a tab can add to the menu bar.
+    static func readouts(forSection raw: String) -> [MenuBarPin] {
         switch raw {
         case "today": return [.clock]
         case "power": return ["battery", "batteryTime", "batteryTemperature", "power"].map(MenuBarPin.metric)
@@ -72,8 +92,8 @@ enum MenuBarPinSupport {
         }
     }
 
-    /// The readout a drag of the tab's chip pins: the first of its pins
-    /// that `isOffered` (feature installed, hardware present).
+    /// What a drag of the tab's chip pins: the first of its pins that
+    /// `isOffered` (tab shown, feature installed, hardware present).
     static func primaryPin(forSection raw: String, isOffered: (MenuBarPin) -> Bool = { _ in true }) -> MenuBarPin? {
         pins(forSection: raw).first(where: isOffered)
     }
@@ -131,6 +151,8 @@ enum MenuBarPinSupport {
                 return MenuBarPinSupport.aiUsageIsPinned(current: aiValue, provider)
             case .clock:
                 return defaults.bool(forKey: DefaultsKey.menuBarClockEnabled)
+            case .section(let raw):
+                return sections.contains(raw)
             }
         }
 
@@ -147,8 +169,17 @@ enum MenuBarPinSupport {
                 defaults.set(next, forKey: DefaultsKey.agentUsagePin)
             case .clock:
                 defaults.set(pinned, forKey: DefaultsKey.menuBarClockEnabled)
+            case .section(let raw):
+                guard sectionPin(raw) != nil else { return false }
+                let next = MenuBarPinSupport.sections(sections, setting: raw, pinned: pinned)
+                if next != sections { defaults.set(next, forKey: DefaultsKey.menuBarPinnedSections) }
             }
             return true
+        }
+
+        /// Pinned tabs in bar order, without blanks or repeats.
+        var sections: [String] {
+            MenuBarPinSupport.sanitizedSections(defaults.array(forKey: DefaultsKey.menuBarPinnedSections) ?? [])
         }
 
         /// The AI Usage pin as one entry (Codex, Claude or both), if any.
@@ -159,6 +190,21 @@ enum MenuBarPinSupport {
         private var aiValue: String {
             defaults.string(forKey: DefaultsKey.agentUsagePin) ?? "off"
         }
+    }
+
+    // MARK: Sections
+
+    /// The pinned tab list after pinning `raw` (appended; one already
+    /// pinned keeps its place) or unpinning it.
+    static func sections(_ current: [String], setting raw: String, pinned: Bool) -> [String] {
+        if pinned { return current.contains(raw) ? current : current + [raw] }
+        return current.filter { $0 != raw }
+    }
+
+    /// A saved list as strings, in order, without blanks, repeats or Overview.
+    static func sanitizedSections(_ raw: [Any]) -> [String] {
+        var seen = Set<String>()
+        return raw.compactMap { $0 as? String }.filter { sectionPin($0) != nil && seen.insert($0).inserted }
     }
 
     // MARK: Drop zone

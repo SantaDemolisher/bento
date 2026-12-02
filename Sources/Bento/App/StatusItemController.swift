@@ -23,6 +23,8 @@ final class StatusItemController {
     private var clipboardPreviewStatusItem: NSStatusItem?
     private var metricStatusItems: [String: NSStatusItem] = [:]
     private var metricStatusItemFocus: [String: MenuBarMetric] = [:]
+    /// Bento: section-pins — panel tabs pinned as their own icons, by raw value.
+    private var sectionStatusItems: [PanelSectionID: NSStatusItem] = [:]
     private var cancellables = Set<AnyCancellable>()
     private var titleTimer: Timer?
     private var defaultsObserver: NSObjectProtocol?
@@ -84,6 +86,7 @@ final class StatusItemController {
 
     func containsStatusItem(at screenPoint: NSPoint) -> Bool {
         let items = [statusItem, clipboardPreviewStatusItem].compactMap { $0 } + Array(metricStatusItems.values)
+            + Array(sectionStatusItems.values)
         // A hidden item keeps its last frame, which another app's item may
         // occupy by now.
         let buttons = items.filter(\.isVisible).compactMap(\.button)
@@ -101,6 +104,7 @@ final class StatusItemController {
     init() {
         installStatusItem()
         bind()
+        syncSectionStatusItems()
     }
 
     /// Creates the status item and configures its button. The menu bar item is the
@@ -245,6 +249,7 @@ final class StatusItemController {
             self.refresh()
             self.bindClipboardPreviewIfAvailable()
             self.syncClipboardPreviewItem()
+            self.syncSectionStatusItems()
         }
     }
 
@@ -468,6 +473,10 @@ final class StatusItemController {
                                                     item: button.accessibilityFrame()))
             }
         }
+        for (section, item) in sectionStatusItems where item.isVisible {
+            guard let frame = item.button?.accessibilityFrame() else { continue }
+            parts.append(MenuBarClickProbe.part("section:" + section.rawValue, frame, item: frame))
+        }
         return parts
     }
     #endif
@@ -478,6 +487,7 @@ final class StatusItemController {
     func menuHost(for button: NSStatusBarButton?) -> NSStatusItem {
         guard !statusItem.isVisible, let button else { return statusItem }
         let others = [clipboardPreviewStatusItem].compactMap { $0 } + Array(metricStatusItems.values)
+            + Array(sectionStatusItems.values)
         return others.first { $0.button === button } ?? statusItem
     }
 
@@ -817,6 +827,78 @@ final class StatusItemController {
         metricEmptyRenders.removeValue(forKey: id)
         guard let item = metricStatusItems.removeValue(forKey: id) else { return }
         NSStatusBar.system.removeStatusItem(item)
+    }
+
+    // MARK: - Pinned tab items
+
+    /// Bento: section-pins — one icon per pinned tab that the panel shows,
+    /// in the order they were pinned. A tab hidden from the panel, or whose
+    /// features are all off, keeps its pin but leaves the bar until it returns.
+    private func syncSectionStatusItems() {
+        let wanted = MenuBarPinSupport.Store(defaults: .standard, metricKey: { _ in nil }).sections
+            .compactMap(PanelSectionID.init(rawValue:))
+            .filter(PanelLayout.isVisibleInPanel)
+        for (section, item) in sectionStatusItems where !wanted.contains(section) {
+            sectionStatusItems.removeValue(forKey: section)
+            NSStatusBar.system.removeStatusItem(item)
+        }
+        for section in wanted {
+            let item = sectionStatusItems[section] ?? installSectionStatusItem(for: section)
+            guard let button = item.button else { continue }
+            let title = section.title(L10n.shared.s)
+            if button.toolTip != title {
+                button.toolTip = title
+                button.setAccessibilityLabel(title)
+                button.image = Self.sectionImage(section)
+            }
+        }
+    }
+
+    private func installSectionStatusItem(for section: PanelSectionID) -> NSStatusItem {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.autosaveName = "\(Self.sectionAutosavePrefix).\(section.rawValue)"
+        // Unpinned from its right-click menu or the tab, never dragged off,
+        // so the saved pin and the bar can't disagree.
+        item.behavior = []
+        // Registered before it is shown, for the same reason as a metric item.
+        sectionStatusItems[section] = item
+        item.isVisible = true
+        if let button = item.button {
+            button.image = Self.sectionImage(section)
+            button.imagePosition = .imageOnly
+            button.target = self
+            button.action = #selector(sectionClicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            button.identifier = NSUserInterfaceItemIdentifier("\(Self.sectionAutosavePrefix).\(section.rawValue)")
+        }
+        return item
+    }
+
+    private static let sectionAutosavePrefix = "BentoSection"
+
+    private static func sectionImage(_ section: PanelSectionID) -> NSImage? {
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+        let image = NSImage(systemSymbolName: section.symbolName, accessibilityDescription: section.navigationTitle)?
+            .withSymbolConfiguration(config)
+        image?.isTemplate = true
+        return image
+    }
+
+    /// The tab a pinned icon opens, or nil for any other item.
+    func pinnedSection(for button: NSStatusBarButton) -> PanelSectionID? {
+        sectionStatusItems.first { $0.value.button === button }?.key
+    }
+
+    @objc private func sectionClicked(_ sender: NSStatusBarButton) {
+        guard let section = pinnedSection(for: sender) else { return }
+        if NSApp.currentEvent?.type == .rightMouseUp {
+            onRightClick?(sender)
+            return
+        }
+        #if BENTO_DEVELOPMENT
+        MenuBarClickProbe.record(event: NSApp.currentEvent, button: sender, target: .section(section))
+        #endif
+        onLeftClick?(.section(section), sender)
     }
 
     // MARK: - Clipboard preview item

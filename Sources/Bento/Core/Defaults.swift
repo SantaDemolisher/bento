@@ -1118,6 +1118,9 @@ enum DefaultsKey {
     static let agentSessionsSound = "agentSessions.sound"
     /// Project folders (or names) whose sessions make no alerts.
     static let agentSessionsMuted = "agentSessions.muted"
+    // Bento: section-pins — panel tabs pinned as their own menu bar icons,
+    // in bar order (`PanelSectionID` raw values).
+    static let menuBarPinnedSections = "menuBarPinnedSections"
 }
 
 /// Bump `currentFeatureSet` when first-run feature defaults need a quiet marker.
@@ -2177,6 +2180,8 @@ enum Defaults {
         DefaultsKey.agentSessionsAlertFailed: true,
         DefaultsKey.agentSessionsSound: false,
         DefaultsKey.agentSessionsMuted: [String](),
+        // Bento: section-pins
+        DefaultsKey.menuBarPinnedSections: [String](),
     ]
 
     static func register() {

@@ -122,13 +122,19 @@ struct PanelOverviewRows: View {
         .accessibilityAddTraits(opens ? .isButton : [])
         .accessibilityHint(opens ? "Opens \(row.section.title(L10n.shared.s))" : "")
         .help(opens ? "Open \(row.section.title(L10n.shared.s))" : "")
-        // Bento: pin — drag a row with a readout onto the menu bar to pin it.
-        .menuBarPinSource(model.fixedRows == nil ? MenuBarPinSupport.pin(forOverviewRow: row.id) : nil) {
-            let pin = MenuBarPinSupport.pin(forOverviewRow: row.id)
+        // Bento: pin — drag a row onto the menu bar to pin its readout, or
+        // its tab's icon when it has none; right-click offers both.
+        .menuBarPinSource(model.fixedRows == nil ? primaryPin(row) : nil,
+                          extraPins: MenuBarPinSupport.pins(forOverviewRow: row.id, section: row.section.rawValue)) {
+            let pin = primaryPin(row)
             return MenuBarPinPreview(symbol: row.symbol, tint: row.tint,
                                      title: pin.map(pins.title) ?? row.label,
                                      value: pin == .clock ? pin.flatMap(pins.reading) : row.value)
         }
+    }
+
+    private func primaryPin(_ row: PanelOverviewRow) -> MenuBarPin? {
+        MenuBarPinSupport.pins(forOverviewRow: row.id, section: row.section.rawValue).first(where: pins.isOffered)
     }
 
     private func icon(_ row: PanelOverviewRow) -> some View {

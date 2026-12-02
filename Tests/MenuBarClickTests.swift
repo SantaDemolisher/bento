@@ -70,6 +70,16 @@ enum MenuBarClickTests {
                      && MenuBarClickSupport.destination(for: .countdown, visibleSections: [.today, .overview]) == .section(.overview)
                      && MenuBarClickSupport.destination(for: .countdown, visibleSections: [.mixer]) == .section(.mixer),
                      "the countdown opens Keep Awake, or what the icon opens without it")
+        suite.expect(PanelSectionID.allCases.allSatisfy {
+                         MenuBarClickSupport.destination(for: .section($0), visibleSections: all) == .section($0)
+                     }, "a pinned tab's icon opens that tab")
+        suite.expect(MenuBarClickSupport.destination(for: .section(.home), visibleSections: [.wifi, .overview]) == .section(.overview)
+                     && MenuBarClickSupport.destination(for: .section(.home), visibleSections: []) == .normal,
+                     "a pinned tab that left the panel opens what the icon opens")
+        suite.expect(MenuBarClickSupport.closesPanel(isOpen: true, lastClick: .section(.wifi), click: .section(.wifi))
+                     && !MenuBarClickSupport.closesPanel(isOpen: true, lastClick: .section(.wifi), click: .section(.home))
+                     && !MenuBarClickSupport.closesPanel(isOpen: true, lastClick: .metric(.wifi), click: .section(.wifi)),
+                     "a second click on a pinned tab closes it; another pin moves the panel")
         suite.expect(MenuBarClickTarget(mark: nil) == .icon && MenuBarClickTarget(mark: "unknown") == .icon
                      && MenuBarClickTarget(mark: MenuBarClickSupport.countdownMark) == .countdown,
                      "no mark or an unknown one is the icon")

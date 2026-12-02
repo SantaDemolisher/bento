@@ -1799,11 +1799,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             menu.addItem(.separator())
         }
 
+        // Bento: section-pins — a pinned tab's icon can take itself off the bar.
+        if let button, let section = statusController.pinnedSection(for: button) {
+            let unpinItem = NSMenuItem(title: "Unpin \(section.navigationTitle) from Menu Bar",
+                                       action: #selector(menuUnpinSection(_:)), keyEquivalent: "")
+            unpinItem.target = self
+            unpinItem.representedObject = section.rawValue
+            unpinItem.image = NSImage(systemSymbolName: "pin.slash", accessibilityDescription: nil)
+            menu.addItem(unpinItem)
+            menu.addItem(.separator())
+        }
+
         let settingsItem = NSMenuItem(title: strings.menuSettings, action: #selector(menuOpenSettings), keyEquivalent: ",")
         settingsItem.target = self
         // Bento: settingslinks — a separate metric or clipboard item opens
         // its own feature's settings; Bento's own icon opens Settings as left.
         settingsItem.representedObject = statusController.settingsDestination(for: button)
+            ?? button.flatMap(statusController.pinnedSection(for:))?.featureGate.first?.settingsDestination
         menu.addItem(settingsItem)
 
         let aboutItem = NSMenuItem(title: strings.menuAbout, action: #selector(showAbout), keyEquivalent: "")
@@ -1840,6 +1852,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         DispatchQueue.main.async {
             host.menu = nil
         }
+    }
+
+    @objc private func menuUnpinSection(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String else { return }
+        MenuBarPins.shared.set(.section(raw), pinned: false)
     }
 
     @objc private func menuToggleAwake() {
