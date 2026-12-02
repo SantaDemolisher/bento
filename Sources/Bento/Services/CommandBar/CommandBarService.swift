@@ -3699,18 +3699,22 @@ final class CommandBarService: ObservableObject {
                     }
                     return
                 }
-                let bar = FeatureStrings.commandBar(L10n.shared.language)
-                self.selectedText = text
-                self.selectionEntries = CommandBarCatalog.selectionEntries(text, exactly: exact,
-                                                                           typesOver: typesOver, bar: bar) {
-                    [weak self] selected in
-                    // The bar stays open: the point is to convert, add up or
-                    // look up what was selected without retyping it.
-                    self?.query = selected
+                guard !text.isEmpty || !self.selectionEntries.isEmpty else { return }
+                self.land { [weak self] in
+                    guard let self, self.presentationLifecycle.acceptsHomeUpdates(id, isVisible: self.isVisible)
+                    else { return false }
+                    let bar = FeatureStrings.commandBar(L10n.shared.language)
+                    self.selectedText = text
+                    self.selectionEntries = CommandBarCatalog.selectionEntries(text, exactly: exact,
+                                                                               typesOver: typesOver, bar: bar) {
+                        [weak self] selected in
+                        // The bar stays open: the point is to convert, add up or
+                        // look up what was selected without retyping it.
+                        self?.query = selected
+                    }
+                    self.selectionPreview = text.isEmpty ? "" : CommandBarText.preview(text)
+                    return true
                 }
-                self.selectionPreview = text.isEmpty ? "" : CommandBarText.preview(text)
-                self.indexEntries()
-                self.refreshResults()
             }
         }
     }
