@@ -128,7 +128,8 @@ final class CommandBarResultsView: NSView {
         }
         // The field keeps the keyboard, so VoiceOver hears it from here, once
         // for each thing it would say.
-        let label = list.rows.indices.contains(list.selectedIndex) ? list.label(list.rows[list.selectedIndex]) : nil
+        let selected = list.rows.indices.contains(list.selectedIndex) ? list.rows[list.selectedIndex] : nil
+        let label = selected.map { "\($0.id)\u{0}\(list.label($0))" }
         defer { announcedLabel = label }
         if old?.selectedIndex != list.selectedIndex || label != announcedLabel {
             NSAccessibility.post(element: self, notification: .selectedChildrenChanged)

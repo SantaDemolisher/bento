@@ -98,6 +98,13 @@ enum LauncherIndexTests {
         index.foldedSections = [:]
         reindex()
         suite.expect(titles(.apps, "office").isEmpty, "a name that was taken away stops finding the row")
+        // Indexed from the snapshot the bar holds, while the provider has moved on.
+        history.searchableEntries[0] = row("history.1", "Kotlin Forums")
+        index.indexEntries()
+        suite.expect(historyTitles("kotlin") == ["Kotlin Forums"] && historyTitles("swift").isEmpty,
+                     "an index made from an older snapshot doesn't lend a renamed row its old name")
+        history.searchableEntries[0] = row("history.1", "Swift Forums")
+        reindex()
 
         // Rows that share an id all answer to the last one's text, in their own place.
         tabs.searchableEntries = [row("app.mail", "Letterbox", keywords: "envelope")]
