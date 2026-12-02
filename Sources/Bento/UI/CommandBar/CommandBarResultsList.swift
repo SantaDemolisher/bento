@@ -65,10 +65,12 @@ final class CommandBarResultsView: NSView {
     private var drawn: [Int: CommandBarRowContent] = [:]
     private var hovered: Int?
     /// The row pressed, by what it shows too: a refresh can reuse an id.
-    private var pressed: (index: Int, id: String, title: String, subtitle: String)?
+    private var pressed: (index: Int, id: String, title: String, subtitle: String, value: String?)?
     private var pressIsInside = false
     private var thumbnails: [String: Task<Void, Never>] = [:]
     private var loadingIcons: Set<String> = []
+    /// Thumbnails that couldn't be read, not asked for again while listed.
+    private var missingThumbnails: Set<String> = []
     private var elements: [CommandBarRowElement]?
 
     override var isFlipped: Bool { true }
@@ -92,12 +94,16 @@ final class CommandBarResultsView: NSView {
     func show(_ list: CommandBarResultsList) {
         let old = self.list
         self.list = list
+        var selectedRowChanged = false
         let moved = old?.layout != list.layout
         let rowsChanged = moved || old?.rows.map(\.id) != list.rows.map(\.id)
         if moved { setFrameSize(NSSize(width: CommandBarView.width, height: list.layout.height)) }
         if rowsChanged {
             hovered = nil
             elements = nil
+            missingThumbnails = missingThumbnails.filter { name in
+                list.rows.contains { $0.icon == .clipboardImage(name: name) }
+            }
             thumbnails = thumbnails.filter { name, task in
                 let shown = list.rows.contains { $0.icon == .clipboardImage(name: name) }
                 if !shown { task.cancel() }
@@ -110,7 +116,10 @@ final class CommandBarResultsView: NSView {
         } else {
             for (index, content) in drawn {
                 guard list.rows.indices.contains(index) else { continue }
-                if list.content(list.rows[index], index) != content { setNeedsDisplay(frame(ofRow: index)) }
+                if list.content(list.rows[index], index) != content {
+                    setNeedsDisplay(frame(ofRow: index))
+                    if index == list.selectedIndex { selectedRowChanged = true }
+                }
             }
             if let before = old?.selectedIndex, before != list.selectedIndex {
                 for index in [before, list.selectedIndex] where list.rows.indices.contains(index) {
@@ -118,7 +127,7 @@ final class CommandBarResultsView: NSView {
                 }
             }
         }
-        if old?.selectedIndex != list.selectedIndex || rowsChanged {
+        if old?.selectedIndex != list.selectedIndex || rowsChanged || selectedRowChanged {
             // The field keeps the keyboard, so VoiceOver hears it from here.
             NSAccessibility.post(element: self, notification: .selectedChildrenChanged)
         }
@@ -186,11 +195,15 @@ final class CommandBarResultsView: NSView {
     /// Decoded off the main thread, once per image while it is listed.
     private func loadThumbnail(_ name: String) {
         let source = ClipboardImageStore.ThumbnailSource.stored(name: name)
-        guard thumbnails[name] == nil, ClipboardImageStore.cachedThumbnail(source) == nil else { return }
+        guard thumbnails[name] == nil, !missingThumbnails.contains(name),
+              ClipboardImageStore.cachedThumbnail(source) == nil else { return }
         thumbnails[name] = Task { @MainActor [weak self] in
             let image = await ClipboardImageStore.loadThumbnail(source)
             // Done, so a thumbnail the cache drops later can load again.
-            if !Task.isCancelled { self?.thumbnails[name] = nil }
+            if !Task.isCancelled {
+                self?.thumbnails[name] = nil
+                if image == nil { self?.missingThumbnails.insert(name) }
+            }
             guard !Task.isCancelled, image != nil, let self else { return }
             self.redrawRows { $0 == .clipboardImage(name: name) }
         }
@@ -235,7 +248,7 @@ final class CommandBarResultsView: NSView {
     override func mouseDown(with event: NSEvent) {
         guard let list, let index = row(at: event) else { return }
         let entry = list.rows[index]
-        pressed = (index, entry.id, entry.title, entry.subtitle)
+        pressed = (index, entry.id, entry.title, entry.subtitle, entry.answerValue)
         pressIsInside = true
         setNeedsDisplay(frame(ofRow: index))
     }
@@ -259,7 +272,8 @@ final class CommandBarResultsView: NSView {
         guard let list, let pressed, row(at: event) == pressed.index,
               list.rows.indices.contains(pressed.index) else { return }
         let entry = list.rows[pressed.index]
-        guard entry.id == pressed.id, entry.title == pressed.title, entry.subtitle == pressed.subtitle else { return }
+        guard entry.id == pressed.id, entry.title == pressed.title, entry.subtitle == pressed.subtitle,
+              entry.answerValue == pressed.value else { return }
         list.activate(list.rows[pressed.index])
     }
 

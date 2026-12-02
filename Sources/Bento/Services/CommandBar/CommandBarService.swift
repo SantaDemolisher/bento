@@ -3315,7 +3315,7 @@ final class CommandBarService: ObservableObject {
             // then it puts a peeked list away, and only from home does it
             // close.
             if !query.isEmpty {
-                if activeCategory == nil { recentSearches.remember(query) }
+                if activeCategory != .recentSearches, isEnabled(.recentSearches) { recentSearches.remember(query) }
                 query = ""
             } else if activeCategory != nil {
                 setCategory(nil)
@@ -3552,11 +3552,6 @@ final class CommandBarService: ObservableObject {
                                                           isAvailable: AppFeature.commandBar.isAvailable) {
                     self.runRow(withStableKey: key, refreshAppsIfMissing: false)
                 }
-                guard !unchanged,
-                      self.presentationLifecycle.acceptsSharedCacheCompletion(
-                    startedBy: id, currentID: self.presentationID,
-                    isVisible: self.isVisible) else { return }
-                self.refreshResults()
             }
         }
     }
