@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.6.0] - 2026-12-02
+
+### Summary
+The island lists every Claude Code session: what each one is doing, which ones need you, and a click to jump back to it.
+
+### Added
+- Claude Code sessions on the island. Open the AI page to see every session, grouped as Needs You, Working and Recently Finished, with its project, branch or worktree, what it is doing now and how long it has run. Sessions that need you get the most room.
+- Alerts when a session needs permission, asks you something or stops with an error, like "Bento needs permission · Bash". The closed island shows how many sessions run and an orange badge while any of them waits on you.
+- Click a session to go back to it: its iTerm2 or Terminal tab, its tmux pane, its VS Code or Cursor window, T3 Code or the Claude app, or its folder in Finder. The launcher has "Go to" for each session too.
+- Subagents stay under the session that started them, in Claude Code and T3 Code, and never show as sessions of their own.
+- To turn it on, open Settings › Dynamic Island › AI › Claude Code Sessions and click Install Hooks. Bento adds a small command to Claude Code's hooks in ~/.claude/settings.json, keeps your own hooks, saves a copy of the file first, and takes it all out again with Remove Hooks. Choose which changes alert, play a sound, or mute a project there.
+- Everything stays on this Mac. Bento never keeps your prompts, and tool details are shortened and secrets masked before they reach the island.
+
 ## [3.5.8] - 2026-12-02
 
 ### Summary
