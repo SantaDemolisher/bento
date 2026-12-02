@@ -36,8 +36,10 @@ struct NotchAgentsView: View {
     /// added, get cards.
     private var providers: [AgentProvider] {
         _ = (claude, codex, opencode, copilot, cursor)
-        return NotchAgentSupport.pageProviders(snapshot: usage.snapshot, hasCodexAccounts: !codexAccounts.isEmpty,
-                                               hasClaudeAccount: !usage.claudeProfile.isDefault)
+        let found = NotchAgentSupport.pageProviders(snapshot: usage.snapshot, hasCodexAccounts: !codexAccounts.isEmpty,
+                                                    hasClaudeAccount: !usage.claudeProfile.isDefault)
+        // Bento: agent-sessions. A session a hook reported counts too.
+        return found + sessions.strip.providers.filter { !found.contains($0) }
     }
 
     private var rows: [[NotchAgentTile]] {

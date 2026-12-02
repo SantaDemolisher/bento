@@ -18,7 +18,7 @@ enum AgentSessionCommands {
                                     icon: .symbol("sparkles.rectangle.stack")) { _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { NotchService.shared.open(.agents) }
         }]
-        for row in AgentSessionCenter.shared.rows where row.group != .finished || row.sessionID != nil {
+        for row in AgentSessionCenter.shared.rows where row.canJump {
             rows.append(CommandBarEntry(id: "action.agentSessions.jump.\(row.id)",
                                         title: String(format: text.commandJump, row.project),
                                         subtitle: [row.provider.displayName, row.branch, row.line]

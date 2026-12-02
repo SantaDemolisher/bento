@@ -183,6 +183,11 @@ enum AgentSessionTests {
                      "Claude Code's permission notice after the request does not alert twice")
         _ = apply("subagent-pre-tool", 17)
         suite.expect(phase == .waitingPermission, "a subagent working on does not hide a pending permission")
+        if var other = event("post-tool", at: 18) {
+            other.toolUseID = "toolu_01READ"
+            tracker.apply(other)
+        }
+        suite.expect(phase == .waitingPermission, "another tool call finishing beside the request does not end the wait")
         _ = apply("post-tool", 30)
         suite.expect(phase == .working && tracker.sessions[mainID]?.detail == nil, "an approved tool resumes the turn")
         _ = apply("pre-compact", 31)
@@ -275,6 +280,23 @@ enum AgentSessionTests {
         _ = event("stop", at: 0, pid: nil).map { orphan.apply($0) }
         orphan.prune(now: Date(timeIntervalSince1970: AgentSessionTracker.silentRetention + 1), alive: { _ in true })
         suite.expect(orphan.sessions.isEmpty, "a session with no process to check is forgotten after a long silence")
+
+        // A headless run finishes and exits at once: the finish still shows.
+        var headless = AgentSessionTracker()
+        _ = event("user-prompt-submit", at: 0, pid: 555).map { headless.apply($0) }
+        _ = event("stop", at: 30, pid: 555).map { headless.apply($0) }
+        _ = event("session-end", at: 31, pid: 555).map { headless.apply($0) }
+        let shown = AgentSessionList.rows(sessions: Array(headless.sessions.values), live: [], now: Date(timeIntervalSince1970: 40))
+        suite.expect(headless.sessions[mainID]?.phase == .finished && shown.first?.group == .finished,
+                     "a finish followed by SessionEnd stays as a recent finish")
+        var exited = AgentSessionTracker()
+        _ = event("user-prompt-submit", at: 0, pid: 666).map { exited.apply($0) }
+        _ = event("stop", at: 30, pid: 666).map { exited.apply($0) }
+        exited.prune(now: Date(timeIntervalSince1970: 60), alive: { _ in false })
+        suite.expect(exited.sessions[mainID]?.phase == .finished && exited.sessions[mainID]?.closed == true,
+                     "a finished session whose process left keeps its outcome")
+        exited.prune(now: Date(timeIntervalSince1970: 31 + AgentSessionList.recentWindow), alive: { _ in false })
+        suite.expect(exited.sessions.isEmpty, "a closed session leaves once its finish is no longer recent")
 
         var check = AgentSessionTracker()
         _ = event("user-prompt-submit", at: 0, pid: 444).map { check.apply($0) }
@@ -376,7 +398,28 @@ enum AgentSessionTests {
         orphan.apply(child)
         let alone = AgentSessionList.rows(sessions: Array(orphan.sessions.values), live: [logs[1]],
                                           now: Date(timeIntervalSince1970: 1796237880))
-        suite.expect(alone.isEmpty, "a T3 child whose parent is unknown stays off the list rather than showing as a main session")
+        suite.expect(alone.count == 1 && alone.first?.line.hasPrefix("A subagent needs you") == true,
+                     "a T3 child whose parent is unknown shows only while it needs the person, marked as a subagent: \(alone.map(\.line))")
+
+        // Two T3 Code threads in the child's project: which one delegated is
+        // unknown, so neither takes the child's request as its own.
+        var two = AgentSessionTracker()
+        let other = String(decoding: data("envelope-t3"), as: UTF8.self).replacingOccurrences(of: "t3-main-0001", with: "t3-main-0002")
+        two.apply(main)
+        if let second = AgentHookEvent.parse(Data(other.utf8)) { two.apply(second) }
+        two.apply(child)
+        let both = AgentSessionList.rows(sessions: Array(two.sessions.values), live: [],
+                                         now: Date(timeIntervalSince1970: 1796237880))
+        suite.expect(both.filter { $0.childNeedsYou }.isEmpty && both.count == 3,
+                     "with two possible parents the child is not pinned on either: \(both.map(\.id))")
+        var idle = AgentSessionTracker()
+        idle.apply(child)
+        var done = AgentHookEvent(kind: .postToolUse, sessionID: child.sessionID, time: Date(timeIntervalSince1970: 1796237900))
+        done.context = child.context
+        idle.apply(done)
+        suite.expect(AgentSessionList.rows(sessions: Array(idle.sessions.values), live: [],
+                                           now: Date(timeIntervalSince1970: 1796237900)).isEmpty,
+                     "an unplaced child that does not need the person stays off the list")
     }
 
     // MARK: Transcript
@@ -393,10 +436,7 @@ enum AgentSessionTests {
         {"type":"system","subtype":"turn_duration"}
         """
         suite.expect(!AgentTranscriptTail.endsInterrupted(Data(normal.utf8)), "a reply is not an interruption")
-        suite.expect(AgentTranscriptTail.lastReply(Data(normal.utf8)) == "Fixed the crash in NotchView.",
-                     "the last reply's first line is the summary")
         // A partial first line, as from reading a file's tail, is skipped.
-        suite.expect(AgentTranscriptTail.lastReply(Data(("t\":1}\n" + normal).utf8)) == "Fixed the crash in NotchView.",
-                     "a cut-off first line is ignored")
+        suite.expect(!AgentTranscriptTail.endsInterrupted(Data(("t\":1}\n" + normal).utf8)), "a cut-off first line is ignored")
     }
 }

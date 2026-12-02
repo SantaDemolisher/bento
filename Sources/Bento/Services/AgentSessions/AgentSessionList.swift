@@ -38,6 +38,8 @@ struct AgentSessionRow: Identifiable, Equatable {
     var tool: String?
 
     var canDismiss: Bool { group == .finished }
+    /// A row known only from logs has nowhere to go back to.
+    var canJump: Bool { sessionID != nil || projectPath != nil }
 }
 
 enum AgentSessionList {
@@ -61,17 +63,15 @@ enum AgentSessionList {
         return path
     }
 
-    /// The person's thread a delegated child works for: a T3 Code session
-    /// that is not itself a child, in the same project when one is, busiest
-    /// and latest first. Nil when no such thread is known.
+    /// The person's thread a delegated child works for. T3 Code does not say
+    /// which thread delegated, so it is only known when exactly one T3 Code
+    /// thread runs in the child's project; otherwise nil.
     static func parent(of child: AgentSession, among sessions: [AgentSession]) -> AgentSession? {
         let candidates = sessions.filter {
             !$0.isDelegate && $0.id != child.id && $0.phase != .ended && $0.context.t3ThreadID != nil
+                && $0.projectPath == child.projectPath
         }
-        func rank(_ session: AgentSession) -> (Int, Int, Date) {
-            (session.projectPath == child.projectPath ? 1 : 0, session.phase.urgency, session.lastEvent)
-        }
-        return candidates.max { rank($0) < rank($1) }
+        return candidates.count == 1 ? candidates[0] : nil
     }
 
     static func rows(sessions: [AgentSession], live: [AgentLiveSession], now: Date,
@@ -79,10 +79,16 @@ enum AgentSessionList {
         let all = sessions
         var children: [String: [AgentSession]] = [:]
         var mains: [AgentSession] = []
+        var orphans: [AgentSession] = []
         for session in all {
             if session.isDelegate {
-                if let parent = parent(of: session, among: all), session.phase != .ended {
+                guard session.phase != .ended else { continue }
+                if let parent = parent(of: session, among: all) {
                     children[parent.id, default: []].append(session)
+                } else if session.phase.needsYou {
+                    // A child whose thread is unknown shows only while it
+                    // waits on the person, marked as a subagent.
+                    orphans.append(session)
                 }
             } else {
                 mains.append(session)
@@ -103,6 +109,12 @@ enum AgentSessionList {
                 row.tokens = turn.tokens
                 row.cost = turn.cost
             }
+            row.muted = isMuted(row, in: muted)
+            rows.append(row)
+        }
+        for session in orphans {
+            guard var row = row(for: session, children: [], now: now, strings: strings) else { continue }
+            row.line = strings.subagentNeedsYou + " · " + row.line
             row.muted = isMuted(row, in: muted)
             rows.append(row)
         }

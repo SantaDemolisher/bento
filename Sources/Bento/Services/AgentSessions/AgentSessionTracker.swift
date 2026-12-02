@@ -18,6 +18,8 @@ enum AgentSessionPhase: String, Equatable {
     case ended
 
     var needsYou: Bool { self == .waitingPermission || self == .waitingInput }
+    /// How a turn ended, which shows for a while after the session closes.
+    var isOutcome: Bool { self == .finished || self == .failed || self == .interrupted }
 
     /// Higher wins when a parent shows what its children are doing.
     var urgency: Int {
@@ -59,6 +61,15 @@ struct AgentSession: Identifiable, Equatable {
     var dismissed = false
     /// When the transcript was last read for an interruption.
     var lastQuietCheck: Date?
+    /// The tool call a wait is for, so another call finishing beside it
+    /// does not end the wait.
+    var waitingToolUseID: String?
+    /// The latest call of each tool, by name: a permission request names
+    /// the tool but not the call.
+    var latestCalls: [String: String] = [:]
+    /// The session's process is gone but its last turn still shows, as a
+    /// recent finish, failure or interruption.
+    var closed = false
 
     init(id: String, at time: Date) {
         self.id = id
@@ -129,11 +140,13 @@ struct AgentSessionTracker: Equatable {
             sessions[session.id] = session
             return nil
         }
+        if event.kind != .sessionEnd { session.closed = false }
         let before = session.phase
         var change: AgentSessionChange?
         func move(_ phase: AgentSessionPhase) {
             if session.phase != phase { session.phaseSince = event.time }
             session.phase = phase
+            session.waitingToolUseID = phase.needsYou ? event.toolUseID : nil
         }
         func beginTurnIfNeeded() {
             if session.turnStarted == nil || !(before == .working || before.needsYou) {
@@ -160,6 +173,7 @@ struct AgentSessionTracker: Equatable {
             move(.working)
         case .preToolUse:
             beginTurnIfNeeded()
+            if event.agentID == nil, let name = event.toolName, let id = event.toolUseID { session.latestCalls[name] = id }
             guard let action = event.action else { break }
             if event.agentID == nil, action.asksForInput {
                 session.action = action
@@ -190,6 +204,9 @@ struct AgentSessionTracker: Equatable {
                 session.tool = event.toolName ?? action?.tool
                 if let action { session.action = action }
                 move(.waitingPermission)
+                if session.waitingToolUseID == nil, let name = event.toolName {
+                    session.waitingToolUseID = session.latestCalls[name]
+                }
                 if before != .waitingPermission { change = .needsPermission(session) }
             }
         case .postToolUse, .postToolUseFailure:
@@ -201,7 +218,9 @@ struct AgentSessionTracker: Equatable {
                 break
             }
             beginTurnIfNeeded()
-            if event.agentID == nil || !session.phase.needsYou {
+            let otherCall = session.phase.needsYou && session.waitingToolUseID != nil
+                && event.toolUseID != nil && event.toolUseID != session.waitingToolUseID
+            if (event.agentID == nil && !otherCall) || !session.phase.needsYou {
                 session.toolRunning = false
                 session.detail = nil
                 session.tool = nil
@@ -246,7 +265,8 @@ struct AgentSessionTracker: Equatable {
         case .sessionEnd:
             session.toolRunning = false
             session.subagents.removeAll()
-            move(.ended)
+            // A turn's outcome outlives its process, as with `claude -p`.
+            if session.phase.isOutcome { session.closed = true } else { move(.ended) }
         case .other:
             break
         }
@@ -320,7 +340,16 @@ struct AgentSessionTracker: Equatable {
                 if now.timeIntervalSince(session.phaseSince) > Self.endedRetention { sessions[id] = nil }
                 continue
             }
+            if session.closed {
+                if now.timeIntervalSince(session.phaseSince) > AgentSessionList.recentWindow { sessions[id] = nil }
+                continue
+            }
             if let pid = session.context.agentPID, !alive(pid) {
+                if session.phase.isOutcome {
+                    session.closed = true
+                    sessions[id] = session
+                    continue
+                }
                 session.phase = .ended
                 session.phaseSince = now
                 session.toolRunning = false
@@ -375,7 +404,7 @@ struct AgentSessionTracker: Equatable {
 }
 
 /// Reads the end of a transcript for what no hook says: a turn the person
-/// interrupted, and the last reply when a hook carried none.
+/// interrupted.
 enum AgentTranscriptTail {
     static let byteLimit = 64 * 1024
 
@@ -411,17 +440,5 @@ enum AgentTranscriptTail {
             return texts.contains { $0.contains("[Request interrupted by user") }
         }
         return false
-    }
-
-    /// The last reply's first line, redacted.
-    static func lastReply(_ data: Data) -> String? {
-        for entry in entries(data).reversed() {
-            guard entry["type"] as? String == "assistant", let message = entry["message"] as? [String: Any],
-                  let parts = message["content"] as? [[String: Any]] else { continue }
-            if let text = parts.compactMap({ $0["text"] as? String }).last(where: { !$0.isEmpty }) {
-                return AgentRedaction.line(text, limit: 120)
-            }
-        }
-        return nil
     }
 }

@@ -558,7 +558,7 @@ final class NotchService: ObservableObject {
 
     var hasAgentActivity: Bool {
         NotchAgentSupport.showsLiveActivity()
-            && (!AgentUsageService.shared.snapshot.live.isEmpty || AgentSessionCenter.shared.strip.needsYou > 0)
+            && (!AgentUsageService.shared.snapshot.live.isEmpty || !AgentSessionCenter.shared.strip.isEmpty)
     }
 
     var hasCalendarActivity: Bool {

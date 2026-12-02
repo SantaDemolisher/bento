@@ -133,8 +133,10 @@ enum AgentHookInstallerTests {
                      "the file is backed up before the change")
         let first = try? Data(contentsOf: settings)
         Thread.sleep(forTimeInterval: 0.002)
+        let backup = installer.latestBackup
         suite.expect((try? installer.install()) != nil && (try? Data(contentsOf: settings)) == first,
                      "installing twice leaves the same file")
+        suite.expect(installer.latestBackup == backup, "installing again makes no new backup")
         suite.expect((try? installer.remove()) != nil, "removing works")
         let afterRemove = (try? String(contentsOf: settings, encoding: .utf8)) ?? ""
         suite.expect((try? OrderedJSON.parse(Data(afterRemove.utf8))) == (try? OrderedJSON.parse(Data(theirs.utf8))),
@@ -169,6 +171,14 @@ enum AgentHookInstallerTests {
                      "the link stays a link")
         suite.expect(AgentHookInstaller(paths: paths, home: home, helperSource: helper).status() == .installed,
                      "the linked file holds the hooks")
+
+        // A settings file Bento cannot read is never replaced.
+        chmod(dotfiles.path, 0o000)
+        suite.expect(installer.status() == .unreadable, "a settings file that cannot be read reads as unreadable")
+        suite.expect((try? installer.install()) == nil, "installing over a file that cannot be read fails")
+        chmod(dotfiles.path, 0o600)
+        suite.expect(AgentHookInstaller(paths: paths, home: home, helperSource: helper).status() == .installed,
+                     "the unreadable file was left as it was")
 
         // Without the helper in the app, nothing is written.
         let missing = AgentHookInstaller(paths: paths, home: home, helperSource: home.appendingPathComponent("nope"))
@@ -212,6 +222,9 @@ enum AgentHookInstallerTests {
         let lines = AgentHookServer.drainSpool(paths)
         suite.expect(lines.count == 1 && AgentHookEvent.parse(lines[0])?.sessionID == AgentSessionTests.mainID,
                      "with Bento away, the helper spools the event")
+        suite.expect(lines.first.map { !String(decoding: $0, as: UTF8.self).contains("tool_input") } == true
+                        && AgentHookEvent.parse(lines[0])?.toolName == "Edit",
+                     "the spool keeps where the session stands, never what the tool was given")
 
         var received: [Data] = []
         let lock = NSLock()

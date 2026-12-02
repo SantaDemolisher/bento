@@ -274,7 +274,9 @@ final class AgentSessionCenter: ObservableObject {
     func coversLogFinish(project: String, now: Date = Date()) -> Bool {
         guard listening else { return false }
         return tracker.sessions.values.contains { session in
-            session.project == project && now.timeIntervalSince(session.lastEvent) < 10 * 60
+            // The logs name a session by its folder, hooks by its checkout.
+            let folder = session.cwd.map(AgentLogParser.projectName)
+            return (session.project == project || folder == project) && now.timeIntervalSince(session.lastEvent) < 10 * 60
         }
     }
 }

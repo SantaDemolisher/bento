@@ -153,6 +153,7 @@ struct NotchAgentSessionRow: View {
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
+        .allowsHitTesting(row.canJump)
         .onHover { hovering = $0 }
         .help(tooltip)
         .contextMenu {

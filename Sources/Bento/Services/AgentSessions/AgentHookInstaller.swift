@@ -114,9 +114,17 @@ struct AgentHookInstaller {
 
     // MARK: Files
 
-    /// The settings file's contents; nil when there is none.
+    /// The settings file's contents; nil only when there is no file. A file
+    /// that cannot be read is never taken for a missing one and replaced.
     private func readSettings() throws -> (json: OrderedJSON, trailingNewline: Bool)? {
-        guard let data = try? Data(contentsOf: settingsURL) else { return nil }
+        let data: Data
+        do {
+            data = try Data(contentsOf: settingsURL)
+        } catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile {
+            return nil
+        } catch {
+            throw Failure.unwritable(settingsURL.path)
+        }
         if data.allSatisfy({ [0x20, 0x0A, 0x0D, 0x09].contains($0) }) { return (.object([]), true) }
         guard let json = try? OrderedJSON.parse(data) else { throw Failure.malformed }
         return (json, data.last == 0x0A)
@@ -136,6 +144,8 @@ struct AgentHookInstaller {
         guard let next = Self.adding(command: paths.command, marker: paths.marker, to: current?.json ?? .object([])) else {
             throw Failure.malformed
         }
+        // Already there: leave the file and its backups alone.
+        guard next != current?.json else { return }
         try write(next, trailingNewline: current?.trailingNewline ?? true, replacing: current != nil)
     }
 

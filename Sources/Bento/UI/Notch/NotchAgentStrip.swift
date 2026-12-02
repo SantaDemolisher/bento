@@ -27,7 +27,7 @@ struct NotchAgentStrip: View {
 
     var body: some View {
         // The last agent stopping empties the list before the strip has left.
-        NotchStripHold(usage.snapshot.live, shows: !usage.snapshot.live.isEmpty || sessions.strip.needsYou > 0) {
+        NotchStripHold(usage.snapshot.live, shows: !usage.snapshot.live.isEmpty || !sessions.strip.isEmpty) {
             strip(live: $0)
         }
     }

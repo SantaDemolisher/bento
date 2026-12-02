@@ -151,6 +151,82 @@ static void append_payload_inline(Buffer *line, const Buffer *payload) {
     }
 }
 
+/// The top-level value of `key`, raw as it appears (a string keeps its
+/// quotes and escapes), when it is a string or a literal; objects and arrays
+/// are skipped. Strings are walked escape by escape, so a brace inside one
+/// never changes the depth.
+static int top_level_value(const Buffer *payload, const char *key, const char **out, size_t *count) {
+    const char *d = payload->data;
+    size_t n = payload->length, length = strlen(key), i = 0;
+    int depth = 0, expect_key = 0;
+    while (i < n) {
+        char c = d[i];
+        if (c == '"') {
+            size_t s = ++i;
+            while (i < n && d[i] != '"') i += d[i] == '\\' ? 2 : 1;
+            if (i >= n) return 0;
+            size_t e = i++;
+            if (depth != 1 || !expect_key) continue;
+            expect_key = 0;
+            size_t j = i;
+            while (j < n && (d[j] == ' ' || d[j] == '\t' || d[j] == '\n' || d[j] == '\r')) j++;
+            if (j >= n || d[j] != ':') continue;
+            j++;
+            while (j < n && (d[j] == ' ' || d[j] == '\t' || d[j] == '\n' || d[j] == '\r')) j++;
+            if (e - s != length || memcmp(d + s, key, length) != 0) continue;
+            size_t k = j;
+            if (k < n && d[k] == '"') {
+                k++;
+                while (k < n && d[k] != '"') k += d[k] == '\\' ? 2 : 1;
+                if (k >= n) return 0;
+                k++;
+            } else {
+                while (k < n && d[k] != ',' && d[k] != '}' && d[k] != ' ' && d[k] != '\n'
+                       && d[k] != '{' && d[k] != '[') k++;
+                if (k == j || (k < n && (d[k] == '{' || d[k] == '['))) return 0;
+            }
+            *out = d + j;
+            *count = k - j;
+            return 1;
+        }
+        if (c == '{' || c == '[') {
+            depth++;
+            expect_key = c == '{' && depth == 1;
+        } else if (c == '}' || c == ']') {
+            depth--;
+        } else if (c == ',' && depth == 1) {
+            expect_key = 1;
+        }
+        i++;
+    }
+    return 0;
+}
+
+/// What the spool keeps of an event: where the session stands, never what
+/// was said or typed. Prompts, tool inputs and outputs, and replies stay out
+/// of every file; only Bento's memory sees them, redacted.
+static const char *const kSpoolFields[] = {
+    "hook_event_name", "session_id", "transcript_path", "cwd", "tool_name", "tool_use_id",
+    "agent_id", "agent_type", "notification_type", "permission_mode", "source", "reason",
+    "is_interrupt", NULL,
+};
+
+static void append_payload_summary(Buffer *line, const Buffer *payload) {
+    buffer_text(line, ",\"payload\":{");
+    int first = 1;
+    for (int i = 0; kSpoolFields[i]; i++) {
+        const char *value;
+        size_t count;
+        if (!top_level_value(payload, kSpoolFields[i], &value, &count) || count > 4096) continue;
+        if (!first) buffer_append(line, ",", 1);
+        first = 0;
+        buffer_cstring(line, kSpoolFields[i]);
+        buffer_append(line, ":", 1);
+        buffer_append(line, value, count);
+    }
+    buffer_append(line, "}", 1);
+}
+
 // MARK: Process chain
 
 static void append_chain(Buffer *line) {
@@ -310,6 +386,9 @@ static void spool_line(int folder, const Buffer *line) {
     close(fd);
 }
 
+/// The longest a session ever waits on this helper, from start to exit.
+#define RUN_LIMIT_MS 150
+
 static void on_alarm(int signal) {
     (void)signal;
     _exit(0);
@@ -320,10 +399,12 @@ int main(int argc, char **argv) {
     (void)argv;
     struct timeval start;
     gettimeofday(&start, NULL);
-    // Whatever happens below, the session never waits more than a second.
+    // Whatever happens below, from reading stdin to the spool, the session
+    // never waits longer than RUN_LIMIT_MS: the timer ends the helper with 0.
     signal(SIGALRM, on_alarm);
     signal(SIGPIPE, SIG_IGN);
-    alarm(1);
+    struct itimerval limit = {{0, 0}, {0, RUN_LIMIT_MS * 1000}};
+    setitimer(ITIMER_REAL, &limit, NULL);
     // Nothing is ever printed: close both outputs.
     int null = open("/dev/null", O_WRONLY | O_CLOEXEC);
     if (null >= 0) {
@@ -372,17 +453,31 @@ int main(int argc, char **argv) {
     buffer_append(&line, "}", 1);
 
     append_chain(&line);
+    size_t head = line.length;
+    int object = looks_like_object(&payload);
 
-    if (payload.length <= PAYLOAD_LIMIT && looks_like_object(&payload)) {
+    if (payload.length <= PAYLOAD_LIMIT && object) {
         buffer_text(&line, ",\"payload\":");
         append_payload_inline(&line, &payload);
     } else {
+        // Cut on a character boundary, so the prefix stays valid UTF-8.
+        size_t cut = payload.length < PREFIX_LIMIT ? payload.length : PREFIX_LIMIT;
+        while (cut > 0 && cut < payload.length && ((unsigned char)payload.data[cut] & 0xC0) == 0x80) cut--;
         buffer_text(&line, ",\"payload_prefix\":");
-        buffer_string(&line, payload.data, payload.length < PREFIX_LIMIT ? payload.length : PREFIX_LIMIT);
+        buffer_string(&line, payload.data, cut);
     }
     buffer_text(&line, "}\n");
     if (line.failed) return 0;
 
-    if (send_line(folder, &line, &start) == 0) spool_line(folder, &line);
+    // A payload cut short still opens with its top-level fields.
+    size_t lead = 0;
+    while (lead < payload.length && (payload.data[lead] == ' ' || payload.data[lead] == '\n'
+                                     || payload.data[lead] == '\r' || payload.data[lead] == '\t')) lead++;
+    if (send_line(folder, &line, &start) != 0 || lead == payload.length || payload.data[lead] != '{') return 0;
+    // Bento is away: spool only where the session stands.
+    line.length = head;
+    append_payload_summary(&line, &payload);
+    buffer_text(&line, "}\n");
+    if (!line.failed) spool_line(folder, &line);
     return 0;
 }
