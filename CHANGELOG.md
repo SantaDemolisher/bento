@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.5.6] - 2026-12-01
+
+### Summary
+The launcher opens and searches many times faster and starts empty each time. Clicking something in Bento's menu bar opens that thing.
+
+### Added
+- The launcher has a Recent Searches tab with your last few searches. They're kept only until Bento quits and are never saved to disk.
+
+### Changed
+- Clicking something in Bento's menu bar opens it: the Bento icon opens Overview, the battery opens the Battery tab, Wi-Fi opens the Wi-Fi tab, and other readings open their tab or details. Clicking the same thing again closes the panel.
+- The panel no longer marks what is in the menu bar with pins.
+- The launcher starts with an empty search box each time. A sum or conversion stays, selected, so the first key replaces it.
+- The launcher opens many times faster, especially the first time, with Accessibility allowed, or on a busy Mac. Results appear as you type.
+
+### Fixed
+- Opening the launcher could freeze Bento for seconds while it asked every running app about its menu bar items.
+- Text from an earlier search could still be in the launcher when it opened.
+
 ## [3.5.5] - 2026-12-01
 
 ### Summary
