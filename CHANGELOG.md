@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.5.8] - 2026-12-02
+
+### Summary
+Search YouTube, Amazon and other sites straight from the launcher: type “yt lofi girl” and press Return.
+
+### Added
+- Site search in the launcher. Type a site's short keyword and a space, like “yt ” or “az ”, and the field shows that site as a chip in its own colour; what you type next is searched there in your default browser. Any keyword with a colon works too, like “youtube:”. Typing the long name with a space, like “youtube lofi girl”, offers the same search at the top. Backspace in an empty field takes the chip away, and Tab on a site's row opens its chip.
+- Built-in sites: YouTube (yt), Amazon (az), Google (gg), Google Images (img), Google Maps (gmaps), Wikipedia (wiki), Reddit (rd), GitHub (gh), X (tw), Netflix (nf), Spotify (sp), eBay (eb), IMDb (imdb), DuckDuckGo (ddg) and Perplexity (pp).
+- A Site Search section in the launcher's settings: switch sites off, change their keywords, or add your own site with {query} in its address. A link you saved under the same keyword keeps it.
+
 ## [3.5.7] - 2026-12-01
 
 ### Summary
