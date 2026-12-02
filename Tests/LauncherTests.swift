@@ -216,6 +216,10 @@ enum LauncherTests {
                               ("aab", "a ab b"), ("aab", "aab"), ("xyz", "x y"), ("b", "a b"), ("ab", ""),
                               (String(repeating: "a", count: 63), String(repeating: "aaaaaaab ", count: 12)),
                               (String(repeating: "a", count: 64), String(repeating: "aaaaaaab ", count: 12)),
+                              (String(repeating: "a", count: 65), String(repeating: "aaaaaaab ", count: 12)),
+                              (String(repeating: "a", count: 70), String(repeating: "aaaaaaaaab ", count: 12)),
+                              // The last run can only start past one machine word of letters.
+                              (String(repeating: "a", count: 64) + "b", String(repeating: "aaaaaaaa ", count: 8) + "b"),
                               (String(repeating: "ab", count: 40), String(repeating: "aaaaaaab ", count: 12))] {
             let packed = Array(text.utf8).withUnsafeBufferPointer { bytes in
                 LauncherFuzzy.packedWords(bytes).withUnsafeBufferPointer { words in
