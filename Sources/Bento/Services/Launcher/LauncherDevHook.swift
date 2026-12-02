@@ -16,7 +16,7 @@ import AppKit
 /// `open`, `hide`, `query:<text>` (set at once), `type:<text>` (one keystroke
 /// at a time, each measured to its frame), `keys:<text>` (real key events in
 /// the panel, one every 60 ms, each timed from when it was due, so waiting
-/// behind other main-thread work counts; `\n` is Return), `down`, `up`, `actions`, `run`,
+/// behind other main-thread work counts; `\n` is Return, `\b` Backspace), `down`, `up`, `actions`, `run`,
 /// `back`, `category:<source>`, `metrics:<path>`, `reset`.
 enum LauncherDevHook {
     static func notificationName(bundleID: String) -> Notification.Name {
@@ -59,7 +59,8 @@ enum LauncherDevHook {
             type(Array(argument), prefix: service.query, index: 0)
         case "keys":
             if !service.isVisible { service.show() }
-            pressKeys(argument.replacingOccurrences(of: "\\n", with: "\r"))
+            pressKeys(argument.replacingOccurrences(of: "\\n", with: "\r")
+                .replacingOccurrences(of: "\\b", with: "\u{7f}"))
         #if BENTO_DEVELOPMENT
         case "panelstate":
             write(MenuBarClickProbe.report(), to: argument)
@@ -85,6 +86,7 @@ enum LauncherDevHook {
             report["main_thread_cpu_ms"] = ((mainThreadCPU() - mainThreadCPUAtReset) * 10).rounded() / 10
             report["query"] = service.query
             report["field"] = service.fieldTextForDevHook ?? "none"
+            report["siteScope"] = service.siteScope?.id ?? "none"
             report["rows"] = service.rows.prefix(12).map { "\($0.id) | \($0.title)" }
             guard !argument.isEmpty,
                   let data = try? JSONSerialization.data(withJSONObject: report,
@@ -129,7 +131,8 @@ enum LauncherDevHook {
                         with: .keyDown, location: .zero, modifierFlags: [],
                         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                         context: nil, characters: String(character), charactersIgnoringModifiers: String(character),
-                        isARepeat: false, keyCode: character == "\r" ? 36 : 0) else {
+                        isARepeat: false,
+                        keyCode: character == "\r" ? 36 : character == "\u{7f}" ? 51 : 0) else {
                     NSLog("Bento launcher dev hook: key dropped")
                     return
                 }
