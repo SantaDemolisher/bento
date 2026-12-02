@@ -1111,6 +1111,13 @@ enum DefaultsKey {
     static let recallOpenAs = "recall.openAs"
     // Bento: fixd
     static let shelfRecoveryItems = "shelfRecoveryItems" // Local snapshot of a damaged Shelf
+    // Bento: agent-sessions — island alerts for Claude Code sessions.
+    static let agentSessionsAlertPermission = "agentSessions.alertPermission"
+    static let agentSessionsAlertInput = "agentSessions.alertInput"
+    static let agentSessionsAlertFailed = "agentSessions.alertFailed"
+    static let agentSessionsSound = "agentSessions.sound"
+    /// Project folders (or names) whose sessions make no alerts.
+    static let agentSessionsMuted = "agentSessions.muted"
 }
 
 /// Bump `currentFeatureSet` when first-run feature defaults need a quiet marker.
@@ -2164,6 +2171,12 @@ enum Defaults {
         DefaultsKey.agentUsageOpenAs: "dropdown",
         DefaultsKey.fileToolsOpenAs: "dropdown",
         DefaultsKey.recallOpenAs: "dropdown",
+        // Bento: agent-sessions
+        DefaultsKey.agentSessionsAlertPermission: true,
+        DefaultsKey.agentSessionsAlertInput: true,
+        DefaultsKey.agentSessionsAlertFailed: true,
+        DefaultsKey.agentSessionsSound: false,
+        DefaultsKey.agentSessionsMuted: [String](),
     ]
 
     static func register() {

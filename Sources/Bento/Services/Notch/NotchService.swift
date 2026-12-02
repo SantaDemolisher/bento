@@ -23,6 +23,8 @@ struct NotchNotice: Equatable {
     /// A banner that replaces one still on screen keeps at least its wings,
     /// so a burst of messages does not resize the island with each one.
     var minimumWings = NotchNoticeWings.zero
+    // Bento: agent-sessions. The session a click on this notice jumps to.
+    var agentSessionID: String? = nil
 
     enum ClickTarget: Hashable {
         case event(NotchEvent, title: String, detail: String?)
@@ -555,7 +557,8 @@ final class NotchService: ObservableObject {
     }
 
     var hasAgentActivity: Bool {
-        NotchAgentSupport.showsLiveActivity() && !AgentUsageService.shared.snapshot.live.isEmpty
+        NotchAgentSupport.showsLiveActivity()
+            && (!AgentUsageService.shared.snapshot.live.isEmpty || AgentSessionCenter.shared.strip.needsYou > 0)
     }
 
     var hasCalendarActivity: Bool {
@@ -788,7 +791,7 @@ final class NotchService: ObservableObject {
         case .music:
             return provisional.compactMusicArtworkSide + provisional.compactMusicArtworkInset
         case .agents:
-            let working = Set(AgentUsageService.shared.snapshot.live.map(\.provider)).count
+            let working = AgentSessionCenter.shared.strip.providers.count
             let side = NotchTimerSupport.stripAgentMarkSize(height: height, working: working)
             return CGFloat(max(1, working)) * (side * 1.45 + 1) + CGFloat(max(0, working - 1))
                 + provisional.compactActivityEdgeInset(boxHeight: side + 4, radius: (side + 4) / 2)
@@ -829,7 +832,7 @@ final class NotchService: ObservableObject {
         let reading = width.rounded(.up) + provisional.compactActivityEdgeInset(boxHeight: size * 0.72, radius: 0)
         // The marks on the other side, drawn as the strip draws them: two
         // working agents share a smaller size, each in a frame wider than it.
-        let working = Set(AgentUsageService.shared.snapshot.live.map(\.provider)).count
+        let working = AgentSessionCenter.shared.strip.providers.count
         let mark = CGFloat(working > 1 ? 11 : 14)
         let frame = mark * 1.45 + 1
         let marks = CGFloat(max(1, working)) * frame + CGFloat(max(0, working - 1))
@@ -922,7 +925,8 @@ final class NotchService: ObservableObject {
         guard !providers.isEmpty else { return 0 }
         return NotchAgentSupport.contentHeight(NotchAgentSupport.rows(
             NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers, codexAccounts: accounts,
-                                    claudeAccount: claudeAccount, snapshot: usage),
+                                    claudeAccount: claudeAccount, snapshot: usage,
+                                    sessions: AgentSessionCenter.shared.rows),
             width: width))
     }
     var expandedGeometry: NotchGeometry {
@@ -1082,7 +1086,7 @@ final class NotchService: ObservableObject {
         let layout = NotchCapsuleLayout.self
         let language = L10n.shared.language
         let download = NotchDownloadService.shared.items.first { $0.active && !$0.completed }
-        let working = Set(AgentUsageService.shared.snapshot.live.map(\.provider)).count
+        let working = AgentSessionCenter.shared.strip.providers.count
         switch activity {
         case .music:
             let live = NotchMusicService.shared.playback
@@ -1186,7 +1190,10 @@ final class NotchService: ObservableObject {
         if !NotchFileToolsService.shared.offersMediaDrop { endFileDrop() }
         // Paused while the island is away, the section still stops at once
         // when it is turned off.
-        if !NotchAgentSupport.monitorsUsage() { AgentUsageService.shared.stop() }
+        if !NotchAgentSupport.monitorsUsage() {
+            AgentUsageService.shared.stop()
+            AgentSessionCenter.shared.syncWithPreferences()
+        }
         guard !suspended else {
             if session.canRunTimer { NotchTimerService.shared.syncWithPreferences() }
             else { NotchTimerService.shared.suspend() }
@@ -1203,6 +1210,7 @@ final class NotchService: ObservableObject {
         NotchNotificationService.shared.syncWithPreferences()
         NotchAudioLevelService.shared.syncWithPreferences()
         AgentUsageService.shared.syncWithPreferences()
+        AgentSessionCenter.shared.syncWithPreferences()
         followsPointer = displayPreference == .pointer || displayPreference == .all
         showsOnAllDisplays = displayPreference == .all
         updateFullscreenDisplays()
@@ -2425,6 +2433,12 @@ final class NotchService: ObservableObject {
         let shown = stripNotice
         guard shown?.clickTarget == selectedNotice.clickTarget
             || (fromEdgePress && shown == nil) else { return }
+        // Bento: agent-sessions. A session's alert goes straight to the session.
+        if let session = selectedNotice.agentSessionID {
+            dismissNotice()
+            AgentSessionCenter.shared.jump(sessionID: session)
+            return
+        }
         if let id = selectedNotice.notificationID {
             guard NotchNotificationService.shared.openingID == nil else { return }
             // The pointer stays where the banner was; like a click on the
@@ -4285,6 +4299,28 @@ final class NotchService: ObservableObject {
             NotchDownloadService.shared.onFailure = { [weak self] in self?.reactMascot(.confused) }
         }
         if modules.contains(.agents) {
+            // Bento: agent-sessions. Sessions starting, ending or waiting on
+            // the person change the strip; the list's shape, the page.
+            AgentSessionCenter.shared.$strip
+                .map { ($0.providers, $0.isEmpty, $0.needsYou > 0) }
+                .removeDuplicates(by: ==)
+                .dropFirst()
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    self?.syncMenuSpaceMonitoring()
+                    self?.objectWillChange.send()
+                    self?.refreshPresentation()
+                }.store(in: &subscriptions)
+            AgentSessionCenter.shared.$rows
+                .map { AgentSessionLayout.signature($0) }
+                .removeDuplicates()
+                .dropFirst()
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    guard let self, self.selected == .agents, self.expanded else { return }
+                    self.objectWillChange.send()
+                    self.refreshPresentation()
+                }.store(in: &subscriptions)
             // Only what changes the island's size or strip: a turn starting or
             // ending, the first read landing, which agents have cards, and
             // which are working, since each one's mark widens the strip.
@@ -4340,6 +4376,10 @@ final class NotchService: ObservableObject {
             AgentUsageService.shared.events.receive(on: DispatchQueue.main)
                 .sink { [weak self] in self?.showAgentEvent($0) }
                 .store(in: &subscriptions)
+            // Bento: agent-sessions
+            AgentSessionCenter.shared.alerts.receive(on: DispatchQueue.main)
+                .sink { [weak self] in self?.showAgentSession($0) }
+                .store(in: &subscriptions)
         }
         stopPower()
         if NotchSupport.routes(.volume) {
@@ -4391,7 +4431,9 @@ final class NotchService: ObservableObject {
             }
         }
         switch event {
-        case .finished(let provider, let duration, let cost, _, _):
+        case .finished(let provider, let duration, let cost, _, let project):
+            // Bento: agent-sessions. A session with hooks says so itself.
+            if provider == .claude, AgentSessionCenter.shared.coversLogFinish(project: project) { return }
             show(NotchNotice(event: .agents, title: text.finished(provider.displayName),
                              detail: [AgentFormat.duration(duration, locale: locale), cost > 0 ? AgentFormat.cost(cost) : ""]
                                 .filter { !$0.isEmpty }.joined(separator: " · "),
@@ -4413,6 +4455,37 @@ final class NotchService: ObservableObject {
             show(NotchNotice(event: .agents, title: text.budgetTitle, detail: amount, symbol: "dollarsign.circle.fill",
                              accessibilityDetail: text.costDescription(amount, partial: partial)))
         }
+    }
+
+    // Bento: agent-sessions
+    private func showAgentSession(_ change: AgentSessionChange) {
+        let text = AgentSessionStrings.language(L10n.shared.language)
+        let session = change.session
+        let symbol: String
+        let detail: String
+        switch change {
+        case .needsPermission:
+            symbol = "hand.raised.fill"
+            detail = session.tool ?? text.needsPermission
+        case .needsInput:
+            symbol = session.action?.kind == .plan ? "list.bullet.clipboard" : "questionmark.bubble.fill"
+            detail = session.action?.kind == .plan ? text.planReady : text.waitingForInput
+        case .failed:
+            symbol = "exclamationmark.octagon.fill"
+            detail = text.failed
+        case .finished(_, let duration):
+            symbol = session.provider.symbol
+            detail = AgentFormat.duration(duration, locale: L10n.shared.language.formattingLocale())
+        }
+        let shown = show(NotchNotice(event: .agents, title: text.alertTitle(project: session.project, phase: session.phase),
+                                     detail: detail, symbol: symbol, agent: session.provider,
+                                     agentSessionID: session.id))
+        if shown, case .finished = change { reactMascot(.celebrate) }
+    }
+
+    /// The island steps aside once a session it listed is brought forward.
+    func dismissForJump() {
+        if expanded || peeking { collapse() }
     }
 
     /// Shows the output's current level. False when there is no level to show.

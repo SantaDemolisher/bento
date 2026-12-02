@@ -12,18 +12,24 @@ struct NotchAgentStrip: View {
     /// another display's when the island shows on every display.
     var displayGeometry: NotchGeometry? = nil
     @ObservedObject private var usage = AgentUsageService.shared
+    // Bento: agent-sessions
+    @ObservedObject private var sessions = AgentSessionCenter.shared
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchAgentsReadout) private var readout = NotchAgentReadout.elapsed.rawValue
     @AppStorage(DefaultsKey.notchAgentsLimitDisplay) private var display = NotchAgentLimitDisplay.remaining.rawValue
     @AppStorage(DefaultsKey.notchAgentsLimitFocus) private var focus = NotchAgentLimitFocus.mostUsed.rawValue
 
     private func working(_ live: [AgentLiveSession]) -> [AgentProvider] {
-        AgentProvider.allCases.filter { provider in live.contains { $0.provider == provider } }
+        // The session list leaves out subagents and delegated children.
+        if !sessions.strip.providers.isEmpty { return sessions.strip.providers }
+        return AgentProvider.allCases.filter { provider in live.contains { $0.provider == provider } }
     }
 
     var body: some View {
         // The last agent stopping empties the list before the strip has left.
-        NotchStripHold(usage.snapshot.live, shows: !usage.snapshot.live.isEmpty) { strip(live: $0) }
+        NotchStripHold(usage.snapshot.live, shows: !usage.snapshot.live.isEmpty || sessions.strip.needsYou > 0) {
+            strip(live: $0)
+        }
     }
 
     @ViewBuilder private func strip(live: [AgentLiveSession]) -> some View {
@@ -45,6 +51,13 @@ struct NotchAgentStrip: View {
                     if geometry.compactActivityWingWidth >= 28 {
                         NotchAgentGlyphRow(providers: working, height: geometry.compactActivityContentHeight,
                                           availableWidth: geometry.compactActivityWingWidth - iconInset)
+                            .overlay(alignment: .bottomTrailing) {
+                                // More sessions than marks: say how many.
+                                if sessions.strip.sessions > max(1, working.count) {
+                                    NotchAgentSessionCount(count: sessions.strip.sessions)
+                                        .offset(x: 4, y: 2)
+                                }
+                            }
                     }
                 }
                 .padding(.leading, iconInset)
@@ -55,7 +68,9 @@ struct NotchAgentStrip: View {
             Color.clear.frame(width: geometry.compactActivityCameraGap)
             Button { service.openActivity(.agents) } label: {
                 Group {
-                    if geometry.compactActivityWingWidth >= 42 {
+                    if sessions.strip.needsYou > 0 {
+                        NotchAgentNeedsYouBadge(count: sessions.strip.needsYou, height: textSize)
+                    } else if geometry.compactActivityWingWidth >= 42 {
                         NotchAgentReadoutTimeline(readout: NotchAgentReadout(rawValue: readout) ?? .elapsed) { date in
                             let text = reading(at: date, live: live)
                             Text(text)
@@ -85,7 +100,9 @@ struct NotchAgentStrip: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(working.map(\.displayName).joined(separator: ", "))
-        .accessibilityValue(reading(at: Date(), live: live))
+        .accessibilityValue(sessions.strip.needsYou > 0
+            ? AgentSessionStrings.language(l10n.language).needsYou + " \(sessions.strip.needsYou)"
+            : reading(at: Date(), live: live))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { service.openActivity(.agents) }
         .accessibilityHint(FeatureStrings.notch(l10n.language).open)
@@ -97,6 +114,43 @@ struct NotchAgentStrip: View {
         return NotchAgentSupport.stripReading(snapshot, readout: NotchAgentReadout(rawValue: readout) ?? .elapsed,
                                               display: NotchAgentLimitDisplay(rawValue: display) ?? .remaining,
                                               focus: NotchAgentLimitFocus(rawValue: focus) ?? .mostUsed, now: now)
+    }
+}
+
+// Bento: agent-sessions
+/// How many sessions run, on the corner of the agents' marks.
+struct NotchAgentSessionCount: View {
+    let count: Int
+
+    var body: some View {
+        Text("\(count)")
+            .font(.system(size: 8, weight: .bold).monospacedDigit())
+            .foregroundStyle(.black)
+            .padding(.horizontal, 3)
+            .frame(minWidth: 11, minHeight: 11)
+            .background(.white.opacity(0.9), in: Capsule(style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// The closed island's sign that sessions wait on the person, in place of
+/// the reading until they are answered.
+struct NotchAgentNeedsYouBadge: View {
+    let count: Int
+    let height: CGFloat
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "hand.raised.fill")
+                .font(.system(size: max(8, height * 0.62), weight: .semibold))
+            Text("\(count)")
+                .font(.system(size: max(9, height * 0.72), weight: .bold).monospacedDigit())
+        }
+        .foregroundStyle(.black)
+        .padding(.horizontal, 6)
+        .frame(height: max(14, height + 2))
+        .background(Color.orange, in: Capsule(style: .continuous))
+        .accessibilityHidden(true)
     }
 }
 

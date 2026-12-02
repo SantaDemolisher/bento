@@ -62,6 +62,10 @@ struct NotchAgentTile: Identifiable, Equatable {
     var namesDefaultAccount = false
     /// When nothing is running, the Now card lists each visible provider.
     var idleProviderCount = 0
+    // Bento: agent-sessions. While sessions run, the Now card lists them
+    // across the island at this height.
+    var sessionsHeight: CGFloat? = nil
+    var fullWidth: Bool { card.fullWidth || sessionsHeight != nil }
     var id: String { card.rawValue + (provider.map { "." + $0.rawValue } ?? "") + (accountID.map { "." + $0 } ?? "") }
 }
 
@@ -322,7 +326,8 @@ enum NotchAgentSupport {
     /// card, the usual home among them when they add it.
     static func tiles(cards: [NotchAgentCard], providers: [AgentProvider],
                       codexAccounts: [String] = [], claudeAccount: String? = nil,
-                      snapshot: AgentUsageSnapshot = AgentUsageSnapshot()) -> [NotchAgentTile] {
+                      snapshot: AgentUsageSnapshot = AgentUsageSnapshot(),
+                      sessions: [AgentSessionRow] = []) -> [NotchAgentTile] {
         let activityOnly = providers == [.cursor] && !snapshot.days.contains { ($0.byProvider[.cursor]?.tokens.total ?? 0) > 0 }
         let shown = activityOnly ? cards.filter { $0 == .live } : cards
         return shown.flatMap { card -> [NotchAgentTile] in
@@ -339,6 +344,10 @@ enum NotchAgentSupport {
             case .resets: return providers.contains(.codex)
                 ? [NotchAgentTile(card: .resets, provider: .codex, namesDefaultAccount: !codexAccounts.isEmpty)] : []
             case .live:
+                let listed = sessions.filter { providers.contains($0.provider) }
+                if !listed.isEmpty {
+                    return [NotchAgentTile(card: .live, provider: nil, sessionsHeight: AgentSessionLayout.height(listed))]
+                }
                 let working = snapshot.live.contains { providers.contains($0.provider) }
                 return [NotchAgentTile(card: .live, provider: nil, idleProviderCount: working ? 0 : providers.count)]
             default: return [NotchAgentTile(card: card, provider: nil)]
@@ -353,7 +362,7 @@ enum NotchAgentSupport {
         var rows: [[NotchAgentTile]] = []
         var waiting: NotchAgentTile?
         for tile in tiles {
-            if tile.card.fullWidth || !pairs {
+            if tile.fullWidth || !pairs {
                 if let waiting { rows.append([waiting]) }
                 waiting = nil
                 rows.append([tile])
@@ -369,6 +378,7 @@ enum NotchAgentSupport {
     }
 
     static func height(of row: [NotchAgentTile]) -> CGFloat {
+        if let sessions = row.compactMap(\.sessionsHeight).first { return sessions }
         if row.contains(where: \.card.fullWidth) { return chartHeight }
         let base = row.contains { $0.accountID != nil || $0.namesDefaultAccount } ? accountCardHeight : cardHeight
         guard let count = row.first(where: { $0.idleProviderCount > 0 })?.idleProviderCount else { return base }

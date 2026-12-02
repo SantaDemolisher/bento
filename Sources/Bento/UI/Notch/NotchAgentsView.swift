@@ -8,6 +8,8 @@ struct NotchAgentsView: View {
     let size: CGSize
     @ObservedObject private var usage = AgentUsageService.shared
     @ObservedObject private var accounts = CodexProfileLimitsService.shared
+    // Bento: agent-sessions
+    @ObservedObject private var sessions = AgentSessionCenter.shared
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.notchSettingsPreview) private var preview
     @AppStorage(DefaultsKey.notchAgentsPeriod) private var period = AgentPeriod.today.rawValue
@@ -44,7 +46,7 @@ struct NotchAgentsView: View {
         return NotchAgentSupport.rows(NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers,
                                                               codexAccounts: codexAccounts.map(\.id),
                                                               claudeAccount: usage.claudeProfile.isDefault ? nil : usage.claudeProfile.id,
-                                                              snapshot: usage.snapshot),
+                                                              snapshot: usage.snapshot, sessions: sessions.rows),
                                       width: size.width)
     }
 
@@ -124,7 +126,11 @@ struct NotchAgentsView: View {
         case .spend:
             NotchAgentSpendCard(snapshot: snapshot, providers: providers, period: shown, text: text)
         case .live:
-            NotchAgentLiveCard(snapshot: snapshot, providers: providers, text: text)
+            if tile.sessionsHeight != nil {
+                NotchAgentSessionsCard(rows: sessions.rows.filter { providers.contains($0.provider) }, title: text.liveCard)
+            } else {
+                NotchAgentLiveCard(snapshot: snapshot, providers: providers, text: text)
+            }
         case .trend:
             NotchAgentTrendCard(snapshot: snapshot, providers: providers, period: shown, text: text)
         case .models:

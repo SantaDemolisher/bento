@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bento contributors
+
+import AppKit
+import Combine
+import Foundation
+
+/// What the closed island shows about sessions: which agents work, how many
+/// sessions run, and how many wait on the person.
+struct AgentSessionStrip: Equatable {
+    var providers: [AgentProvider] = []
+    var sessions = 0
+    var needsYou = 0
+    /// The earliest running turn, for the elapsed reading.
+    var earliest: Date?
+
+    var isEmpty: Bool { sessions == 0 }
+
+    init() {}
+
+    init(rows: [AgentSessionRow]) {
+        let active = rows.filter { $0.group != .finished }
+        providers = AgentProvider.allCases.filter { provider in active.contains { $0.provider == provider } }
+        sessions = active.count
+        needsYou = active.filter { $0.group == .needsYou }.count
+        earliest = active.filter { $0.group == .working }.map(\.since).min()
+    }
+}
+
+/// The person's alert choices, read once per change.
+struct AgentSessionAlertPreferences: Equatable {
+    var permission = true
+    var input = true
+    var failed = true
+    /// Nil while finish alerts are off.
+    var finishMinimum: TimeInterval? = NotchAgentSupport.defaultFinishMinimum
+    var sound = false
+    var muted: Set<String> = []
+
+    static func current(in defaults: UserDefaults = .standard) -> AgentSessionAlertPreferences {
+        AgentSessionAlertPreferences(
+            permission: defaults.object(forKey: DefaultsKey.agentSessionsAlertPermission) as? Bool ?? true,
+            input: defaults.object(forKey: DefaultsKey.agentSessionsAlertInput) as? Bool ?? true,
+            failed: defaults.object(forKey: DefaultsKey.agentSessionsAlertFailed) as? Bool ?? true,
+            finishMinimum: NotchAgentSupport.finishMinimum(in: defaults),
+            sound: defaults.bool(forKey: DefaultsKey.agentSessionsSound),
+            muted: Set(defaults.stringArray(forKey: DefaultsKey.agentSessionsMuted) ?? []))
+    }
+
+    func isMuted(_ session: AgentSession) -> Bool {
+        if let path = session.projectPath, muted.contains(path) { return true }
+        return muted.contains(session.project)
+    }
+
+    /// Whether a change earns an island alert; a sound plays only for waits.
+    func alerts(_ change: AgentSessionChange) -> Bool {
+        guard !isMuted(change.session) else { return false }
+        switch change {
+        case .needsPermission: return permission
+        case .needsInput: return input
+        case .failed: return failed
+        case .finished(_, let duration):
+            guard let finishMinimum else { return false }
+            return duration >= finishMinimum
+        }
+    }
+
+    func playsSound(_ change: AgentSessionChange) -> Bool {
+        guard sound, alerts(change) else { return false }
+        switch change {
+        case .needsPermission, .needsInput: return true
+        case .finished, .failed: return false
+        }
+    }
+}
+
+/// Every agent session the island lists: Claude Code sessions from their
+/// hooks once installed, and every agent's live turns from its logs. Runs
+/// while the AI section does; the hook socket only while hooks are installed.
+final class AgentSessionCenter: ObservableObject {
+    static let shared = AgentSessionCenter()
+
+    @Published private(set) var rows: [AgentSessionRow] = []
+    @Published private(set) var strip = AgentSessionStrip()
+    /// Whether Bento is taking hook events now.
+    @Published private(set) var listening = false
+    @Published private(set) var hookStatus: AgentHookInstaller.Status = .notInstalled
+
+    /// Alerts the island shows; the center has already applied the choices.
+    let alerts = PassthroughSubject<AgentSessionChange, Never>()
+
+    private var tracker = AgentSessionTracker()
+    private var server: AgentHookServer?
+    private var timer: Timer?
+    private var usage: AnyCancellable?
+    private var live: [AgentLiveSession] = []
+    private var delegated: Set<String> = []
+    private var running = false
+    private let io = DispatchQueue(label: "com.sachinmitra.bento.agent-sessions", qos: .utility)
+    /// Spooled events older than this describe sessions long gone.
+    private static let spoolHorizon: TimeInterval = 6 * 3600
+    private static let tick: TimeInterval = 5
+
+    private init() {}
+
+    var paths: AgentHookPaths? { AgentHookPaths.standard }
+
+    func syncWithPreferences() {
+        let wanted = NotchAgentSupport.monitorsUsage()
+        if wanted && !running {
+            running = true
+            usage = AgentUsageService.shared.$snapshot
+                .map(\.live)
+                .removeDuplicates()
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] in
+                    self?.live = $0
+                    self?.rebuild()
+                }
+        } else if !wanted && running {
+            running = false
+            usage = nil
+            live = []
+            stopListening()
+            tracker = AgentSessionTracker()
+            rebuild()
+            return
+        }
+        guard running else { return }
+        refreshHookStatus()
+        rebuild()
+    }
+
+    /// Reads whether the hooks are in Claude Code's settings and listens to
+    /// match. Called at start and after Install or Remove.
+    func refreshHookStatus() {
+        guard let paths else { return }
+        let status = AgentHookInstaller(paths: paths).status()
+        if hookStatus != status { hookStatus = status }
+        let listens = running && NotchAgentSupport.providers().contains(.claude) && status != .notInstalled
+        if listens { startListening(paths) } else { stopListening() }
+    }
+
+    private func startListening(_ paths: AgentHookPaths) {
+        guard server == nil else { return }
+        // Keep the copied helper current with this build of Bento.
+        AgentHookInstaller(paths: paths).refreshHelper()
+        let server = AgentHookServer(paths: paths) { [weak self] line in
+            guard let event = AgentHookEvent.parse(line) else { return }
+            DispatchQueue.main.async { self?.apply(event, alerting: true) }
+        }
+        guard server.start() else { return }
+        self.server = server
+        listening = true
+        io.async { [weak self] in
+            let horizon = Date().addingTimeInterval(-Self.spoolHorizon)
+            let events = AgentHookServer.drainSpool(paths).compactMap { AgentHookEvent.parse($0) }
+                .filter { $0.time > horizon }.sorted { $0.time < $1.time }
+            guard !events.isEmpty else { return }
+            DispatchQueue.main.async {
+                // Old news makes no alert; only where each session stands.
+                events.forEach { self?.apply($0, alerting: false) }
+            }
+        }
+    }
+
+    private func stopListening() {
+        server?.stop()
+        server = nil
+        if listening { listening = false }
+    }
+
+    // MARK: Events
+
+    private func apply(_ event: AgentHookEvent, alerting: Bool) {
+        guard running else { return }
+        let change = tracker.apply(event)
+        rebuild()
+        scheduleTimer()
+        guard alerting, let change else { return }
+        let preferences = AgentSessionAlertPreferences.current()
+        guard preferences.alerts(change) else { return }
+        if preferences.playsSound(change) { NSSound(named: "Glass")?.play() }
+        alerts.send(change)
+    }
+
+    private func scheduleTimer() {
+        guard timer == nil, !tracker.sessions.isEmpty else { return }
+        let timer = Timer(timeInterval: Self.tick, repeats: true) { [weak self] _ in self?.tickTimer() }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func tickTimer() {
+        let now = Date()
+        tracker.prune(now: now, alive: Self.processIsAlive)
+        for session in tracker.quietSessions(now: now) {
+            guard let path = session.transcriptPath else { continue }
+            tracker.noteQuietCheck(session.id, at: now, interrupted: false)
+            io.async { [weak self] in
+                let interrupted = AgentTranscriptTail.read(path).map(AgentTranscriptTail.endsInterrupted) ?? false
+                guard interrupted else { return }
+                DispatchQueue.main.async {
+                    self?.tracker.noteQuietCheck(session.id, at: Date(), interrupted: true)
+                    self?.rebuild()
+                }
+            }
+        }
+        rebuild(now: now)
+        if tracker.sessions.isEmpty {
+            timer?.invalidate()
+            timer = nil
+        }
+    }
+
+    static func processIsAlive(_ pid: Int32) -> Bool {
+        kill(pid, 0) == 0 || errno == EPERM
+    }
+
+    private func rebuild(now: Date = Date()) {
+        let shown = Set(NotchAgentSupport.providers())
+        let muted = Set(UserDefaults.standard.stringArray(forKey: DefaultsKey.agentSessionsMuted) ?? [])
+        let next = AgentSessionList.rows(sessions: Array(tracker.sessions.values), live: live, now: now, muted: muted)
+            .filter { shown.contains($0.provider) }
+        if rows != next { rows = next }
+        let nextStrip = AgentSessionStrip(rows: next)
+        if strip != nextStrip { strip = nextStrip }
+        let children = Set(tracker.sessions.values.filter(\.isDelegate).map(\.id))
+        if children != delegated {
+            delegated = children
+            AgentUsageService.shared.setDelegatedSessions(children)
+        }
+    }
+
+    // MARK: Actions
+
+    func session(_ id: String?) -> AgentSession? { id.flatMap { tracker.sessions[$0] } }
+
+    func dismiss(_ row: AgentSessionRow) {
+        guard row.canDismiss, let id = row.sessionID else { return }
+        tracker.dismiss(id)
+        rebuild()
+    }
+
+    func setMuted(_ muted: Bool, row: AgentSessionRow) {
+        let key = row.projectPath ?? row.project
+        var list = UserDefaults.standard.stringArray(forKey: DefaultsKey.agentSessionsMuted) ?? []
+        list.removeAll { $0 == key || $0 == row.project }
+        if muted { list.append(key) }
+        UserDefaults.standard.set(list, forKey: DefaultsKey.agentSessionsMuted)
+        rebuild()
+    }
+
+    func jump(_ row: AgentSessionRow) {
+        AgentSessionJumper.jump(session: session(row.sessionID), row: row)
+    }
+
+    func jump(sessionID: String) {
+        guard let row = rows.first(where: { $0.sessionID == sessionID }) else {
+            if let session = session(sessionID) {
+                AgentSessionJumper.jump(session: session, row: nil)
+            }
+            return
+        }
+        jump(row)
+    }
+
+    /// Whether a finish the logs noticed is one a hook already reports, so
+    /// the island says it once: a hook-tracked session in that project.
+    func coversLogFinish(project: String, now: Date = Date()) -> Bool {
+        guard listening else { return false }
+        return tracker.sessions.values.contains { session in
+            session.project == project && now.timeIntervalSince(session.lastEvent) < 10 * 60
+        }
+    }
+}

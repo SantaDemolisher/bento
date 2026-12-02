@@ -34,6 +34,30 @@ enum AgentSessionTests {
         merging(suite)
         delegates(suite)
         transcriptTail(suite)
+        layout(suite)
+        AgentHookInstallerTests.run(suite)
+        AgentJumpTests.run(suite)
+    }
+
+    static func layout(_ suite: TestSuite) {
+        func row(_ id: String, _ group: AgentSessionRow.Group) -> AgentSessionRow {
+            AgentSessionRow(id: id, provider: .claude, project: id, phase: .working, group: group,
+                            line: "", symbol: "", since: Date(timeIntervalSince1970: 0))
+        }
+        let rows = (0..<8).map { row("w\($0)", .working) } + [row("n", .needsYou)]
+        let sections = AgentSessionLayout.sections(rows)
+        suite.expect(sections.map(\.group) == [.needsYou, .working] && sections[1].rows.count == AgentSessionList.groupLimit
+                        && sections[1].hidden == 2, "a long group shows its limit and counts the rest")
+        let expected = AgentSessionLayout.chrome + (13 + 3 + 34) + (13 + 3 + 6 * 34 + 5 * 2 + 16) + 8
+        suite.expect(abs(AgentSessionLayout.height(rows) - expected) < 0.01, "the card's height matches its drawing")
+        let tiles = NotchAgentSupport.tiles(cards: [.limits, .live, .spend], providers: [.claude], sessions: rows)
+        let live = tiles.first { $0.card == .live }
+        suite.expect(live?.fullWidth == true && live?.sessionsHeight == AgentSessionLayout.height(rows),
+                     "while sessions run the Now card spans the island")
+        suite.expect(NotchAgentSupport.rows(tiles, width: 600).map(\.count) == [1, 1, 1],
+                     "the sessions card takes a row of its own")
+        let idle = NotchAgentSupport.tiles(cards: [.live], providers: [.claude], sessions: [])
+        suite.expect(idle.first?.sessionsHeight == nil && idle.first?.fullWidth == false, "with no sessions the Now card stays small")
     }
 
     // MARK: Parsing

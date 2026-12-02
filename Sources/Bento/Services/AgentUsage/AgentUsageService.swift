@@ -119,6 +119,9 @@ final class AgentUsageService: ObservableObject {
     /// always replaces what is on disk, which may hold agents now off.
     private var savedMark: Int?
     private var lastSave = Date.distantPast
+    // Bento: agent-sessions. Claude Code sessions another app delegated, by
+    // session id: their turns belong to the thread that started them.
+    private var delegatedSessions: Set<String> = []
 
     private init() {}
 
@@ -727,9 +730,12 @@ final class AgentUsageService: ObservableObject {
         if let codex = AgentPlans.codex(planType: store.codexPlan) { plans[.codex] = codex }
         let hasCursor = watchedRoots.contains { $0.provider == .cursor }
         let transcripts = hasCursor ? cursors.values.filter { $0.provider == .cursor } : []
-        let next = store.snapshot(plans: plans, providers: enabled, now: Date(), cursorProjectsFound: hasCursor,
+        var next = store.snapshot(plans: plans, providers: enabled, now: Date(), cursorProjectsFound: hasCursor,
                                   cursorActivity: transcripts.map { $0.transcriptActivity(in: store) },
                                   cursorLastActivity: transcripts.compactMap(\.state.cursorLastActivity).max())
+        if !delegatedSessions.isEmpty {
+            next.live.removeAll { AgentUsageService.isDelegated($0, among: delegatedSessions) }
+        }
         published = next
         checkBudget(next)
         let checked = enabled.contains(.claude) ? claudeAppSamples.last(where: {
@@ -745,6 +751,23 @@ final class AgentUsageService: ObservableObject {
             if self.pricesUpdated != prices { self.pricesUpdated = prices }
             if self.snapshot != next { self.snapshot = next }
         }
+    }
+
+    // Bento: agent-sessions
+    /// Sessions whose live turns are a delegated child's, which the island
+    /// shows under their parent rather than as agents of their own.
+    func setDelegatedSessions(_ ids: Set<String>) {
+        queue.async { [self] in
+            guard delegatedSessions != ids else { return }
+            delegatedSessions = ids
+            schedulePublish()
+        }
+    }
+
+    static func isDelegated(_ turn: AgentLiveSession, among ids: Set<String>) -> Bool {
+        guard turn.provider == .claude else { return false }
+        let name = (turn.id as NSString).lastPathComponent
+        return ids.contains { name == $0 + ".jsonl" }
     }
 
     // MARK: Alerts
