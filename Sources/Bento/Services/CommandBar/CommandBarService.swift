@@ -354,7 +354,7 @@ final class CommandBarService: ObservableObject {
             { $0.ensurePanel().contentViewController?.view.layoutSubtreeIfNeeded() },
             {
                 $0.loadMacSettingsIfNeeded(for: $0.presentationID)
-                MenuBarCommandItems.shared.refresh {}
+                MenuBarCommandItems.shared.refresh { _ in }
             },
             { $0.rebuildCatalog(index: false) },
             {
@@ -543,7 +543,9 @@ final class CommandBarService: ObservableObject {
 
     private func startBackgroundLoads(for id: UUID) {
         loadRunningApps(for: id)
-        MenuBarCommandItems.shared.refresh { [weak self] in self?.scheduleAnswerRefresh(for: id) }
+        MenuBarCommandItems.shared.refresh { [weak self] changed in
+            if changed { self?.scheduleAnswerRefresh(for: id) }
+        }
         refreshAutomationStatus(for: id)
         refreshStorageAnswer(for: id)
         refreshWiFiState(for: id)
@@ -659,8 +661,9 @@ final class CommandBarService: ObservableObject {
     /// an older edit, or a character being composed, from before it closed,
     /// and SwiftUI only writes to it when the query changes.
     private func fillField(with text: String, for id: UUID) {
-        let window = presentation == .island ? islandHost : panel
-        guard let editor = window?.firstResponder as? NSTextView, editor.isFieldEditor else {
+        // The island's field editor can still belong to what it showed before.
+        guard presentation != .island, let editor = panel?.firstResponder as? NSTextView,
+              editor.isFieldEditor else {
             // The island draws its field on the next turn.
             guard !text.isEmpty else { return }
             DispatchQueue.main.async { [weak self] in
@@ -1068,6 +1071,13 @@ final class CommandBarService: ObservableObject {
             if refreshAppsIfMissing, CommandBarPreferences.source(ofRowID: key) == .apps {
                 pendingAppShortcut.schedule(key, in: rowShortcuts)
                 loadAppsIfNeeded(for: presentationID)
+                return
+            }
+            // Menu bar items are read in the background too.
+            if refreshAppsIfMissing, key.hasPrefix("menubar.item.") {
+                MenuBarCommandItems.shared.refresh { [weak self] _ in
+                    self?.runRow(withStableKey: key, refreshAppsIfMissing: false)
+                }
                 return
             }
             let source = CommandBarPreferences.source(ofRowID: key)
@@ -1561,14 +1571,15 @@ final class CommandBarService: ObservableObject {
         let alreadyQueued = pendingAnswerRefresh != nil
         pendingAnswerRefresh = id
         guard !alreadyQueued else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
-            guard let self, let id = self.pendingAnswerRefresh else { return }
+        // With the rest of what lands in the background: in a typing pause.
+        land { [weak self] in
+            guard let self, let id = self.pendingAnswerRefresh else { return false }
             self.pendingAnswerRefresh = nil
             guard self.presentationLifecycle.acceptsSharedCacheCompletion(
                 startedBy: id, currentID: self.presentationID,
-                isVisible: self.isVisible) else { return }
-            self.rebuildCatalog()
-            self.refreshResults()
+                isVisible: self.isVisible) else { return false }
+            self.rebuildCatalog(index: false)
+            return true
         }
     }
 
@@ -1775,7 +1786,8 @@ final class CommandBarService: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.runningAppsLoading = false
-                let unchanged = running == self.runningApps.filter { !$0.isTerminated }
+                // The list the rows were built from: one that quit since must go.
+                let unchanged = running == self.runningApps
                 self.runningApps = running
                 guard !unchanged, AppFeature.commandBar.isAvailable else { return }
                 self.land {
@@ -3303,6 +3315,7 @@ final class CommandBarService: ObservableObject {
             // then it puts a peeked list away, and only from home does it
             // close.
             if !query.isEmpty {
+                if activeCategory == nil { recentSearches.remember(query) }
                 query = ""
             } else if activeCategory != nil {
                 setCategory(nil)
@@ -3522,7 +3535,19 @@ final class CommandBarService: ObservableObject {
                 self.cachedApps = apps
                 self.appFacts = facts
                 self.uninstallableAppIDs = uninstallable
-                if !unchanged { self.rebuildRunningEntries() }
+                if !unchanged {
+                    // Closed and never indexed (the warm-up, or Settings not
+                    // open yet), the rows are only kept: a partial index would
+                    // look like a whole one to Settings.
+                    if self.isVisible || !self.entriesByStableKey.isEmpty {
+                        self.land { [weak self] in
+                            self?.rebuildRunningEntries(index: false, readingRunningApps: false)
+                            return true
+                        }
+                    } else {
+                        self.rebuildRunningEntries(index: false, readingRunningApps: false)
+                    }
+                }
                 if let key = self.pendingAppShortcut.take(in: self.rowShortcuts,
                                                           isAvailable: AppFeature.commandBar.isAvailable) {
                     self.runRow(withStableKey: key, refreshAppsIfMissing: false)

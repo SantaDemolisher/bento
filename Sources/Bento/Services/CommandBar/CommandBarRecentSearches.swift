@@ -21,6 +21,12 @@ struct CommandBarRecentSearches: Equatable {
         held = !text.isEmpty && Self.isSumOrConversion(rowID: topRowID) ? text : nil
         // One letter is a shortcut to a row, not a search to come back to.
         guard keepsSearch else { return searches.removeAll() }
+        remember(text)
+    }
+
+    /// Keeps a search to go back to, as Escape clears it.
+    mutating func remember(_ query: String) {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count > 1 else { return }
         let folded = CommandBarSearch.normalized(text)
         searches.removeAll { CommandBarSearch.normalized($0) == folded }

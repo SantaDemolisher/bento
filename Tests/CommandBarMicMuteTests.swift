@@ -61,6 +61,9 @@ enum CommandBarMicMuteTests {
         var refreshes = 0
         func refreshResults() { refreshes += 1 }
         func indexEntries() {}
+        func land(_ apply: @escaping () -> Bool) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { if apply() { self.refreshResults() } }
+        }
         func rowShortcut(for entry: CommandBarEntry) -> GlobalShortcut? { nil }
         func isPinned(_ entry: CommandBarEntry) -> Bool { false }
     }

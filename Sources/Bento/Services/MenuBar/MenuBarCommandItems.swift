@@ -10,7 +10,8 @@ final class MenuBarCommandItems {
     static let shared = MenuBarCommandItems()
 
     private var items: [MenuBarItemInfo] = []
-    private var loading = false
+    /// Everyone waiting for the read under way.
+    private var waiting: [(Bool) -> Void] = []
 
     private init() {}
 
@@ -19,21 +20,23 @@ final class MenuBarCommandItems {
         items.filter { $0.pid.map(Self.isRunning) ?? true }
     }
 
-    /// Reads the list again. Both run on the main thread, and `changed` runs
-    /// only when the launcher's rows would differ.
-    func refresh(changed: @escaping () -> Void) {
+    /// Reads the list again, or joins the read under way. Both run on the
+    /// main thread. `done` hears whether the launcher's rows would differ.
+    func refresh(_ done: @escaping (_ changed: Bool) -> Void) {
         guard AppFeature.menuBarManager.isAvailable else {
             items = []
-            return
+            return done(false)
         }
-        guard !loading else { return }
-        loading = true
+        waiting.append(done)
+        guard waiting.count == 1 else { return }
         MenuBarInventory.loadItems { [weak self] items in
             guard let self else { return }
-            self.loading = false
             let previous = self.items
             self.items = items
-            if !Self.sameRows(previous, items) { changed() }
+            let changed = !Self.sameRows(previous, items)
+            let waiting = self.waiting
+            self.waiting = []
+            waiting.forEach { $0(changed) }
         }
     }
 

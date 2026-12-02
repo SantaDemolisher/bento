@@ -173,6 +173,7 @@ enum UninstallerFlowTests {
         var pendingHomebrewRemoval: Uninstaller.HomebrewRemovalConfirmation?
         var queryBeforeCompletion: String?
         var lastKeyAt: CFTimeInterval = 0
+        var recentSearches = CommandBarRecentSearches()
         var completedQuery: String?
         var savedQuery = ""
         var aliasWarning: String?

@@ -528,6 +528,10 @@ enum LauncherTests {
         recent.barClosed(query: "3+3", topRowID: "math.result", keepsSearch: false)
         suite.expect(recent.searches.isEmpty && recent.held == "3+3",
                      "turning the tab off keeps no searches, and still keeps a sum")
+        recent.remember(" magnets ")
+        recent.barClosed(query: "", topRowID: nil)
+        suite.expect(recent.searches == ["magnets"] && recent.held == nil,
+                     "a search cleared with Escape is still there to go back to")
         recent.clear()
         suite.expect(recent == CommandBarRecentSearches(), "clearing leaves nothing")
     }

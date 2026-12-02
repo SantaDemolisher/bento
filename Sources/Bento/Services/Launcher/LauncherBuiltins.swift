@@ -78,6 +78,8 @@ final class LauncherRecentDocumentsProvider: NSObject, LauncherProvider {
     private(set) var searchableEntries: [CommandBarEntry] = []
     private var query: NSMetadataQuery?
     private var lastRead: Date?
+    /// Read on the main thread as the query starts.
+    private var text = FeatureStrings.launcher(.enUS)
     /// Spotlight is asked and answers here, off the main thread: starting a
     /// query and reading 150 files from it held up the keys typed meanwhile.
     private let queue: OperationQueue = {
@@ -92,6 +94,7 @@ final class LauncherRecentDocumentsProvider: NSObject, LauncherProvider {
         guard query == nil else { return }
         let query = NSMetadataQuery()
         query.operationQueue = queue
+        text = FeatureStrings.launcher(L10n.shared.language)
         query.searchScopes = [NSMetadataQueryUserHomeScope]
         let since = Date().addingTimeInterval(-21 * 86_400) as NSDate
         query.predicate = NSPredicate(
@@ -112,7 +115,6 @@ final class LauncherRecentDocumentsProvider: NSObject, LauncherProvider {
         query.disableUpdates()
         query.stop()
         NotificationCenter.default.removeObserver(self, name: .NSMetadataQueryDidFinishGathering, object: query)
-        let text = FeatureStrings.launcher(L10n.shared.language)
         let home = NSHomeDirectory()
         var rows: [CommandBarEntry] = []
         let count = min(query.resultCount, 400)
