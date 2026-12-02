@@ -19,7 +19,9 @@ enum MenuBarClickTests {
 
     static func run(_ suite: TestSuite) {
         // The real pointer must not land on a button these tests draw.
+        let realPointer = MenuBarTitleHitTest.pointer
         MenuBarTitleHitTest.pointer = { NSPoint(x: -10_000, y: -10_000) }
+        defer { MenuBarTitleHitTest.pointer = realPointer }
         let domain = "com.sachinmitra.bento.tests.menu-bar-click"
         let defaults = UserDefaults(suiteName: domain)!
         defaults.removePersistentDomain(forName: domain)
@@ -387,15 +389,22 @@ enum MenuBarClickTests {
         // macOS 27 passes every click at the item's middle, and the item's
         // window isn't where it is drawn. The pointer and the item's real
         // place on screen decide.
-        let onScreen = CGRect(x: 1177, y: 1000, width: button.bounds.width, height: button.bounds.height)
+        // Twice the button's size, as a scaled frame would be.
+        let onScreen = CGRect(x: 1177, y: 1000, width: button.bounds.width * 2, height: button.bounds.height * 2)
         let middle = NSPoint(x: button.bounds.midX, y: 5)
-        MenuBarTitleHitTest.pointer = { NSPoint(x: 1177 + 3, y: 1000 + 12) }
+        MenuBarTitleHitTest.pointer = { NSPoint(x: 1177 + 6, y: 1000 + 4) }
         let left = MenuBarTitleHitTest.point(of: event(.leftMouseUp, at: middle), in: button, itemFrame: onScreen)
-        MenuBarTitleHitTest.pointer = { NSPoint(x: 1177 + button.bounds.width - 3, y: 1000 + 12) }
+        MenuBarTitleHitTest.pointer = { NSPoint(x: 1177 + onScreen.width - 6, y: 1000 + onScreen.height - 4) }
         let right = MenuBarTitleHitTest.point(of: event(.leftMouseUp, at: middle), in: button, itemFrame: onScreen)
-        suite.expect(left.map { abs($0.x - 3) < 0.01 } == true
-                        && right.map { abs($0.x - (button.bounds.width - 3)) < 0.01 } == true,
-                     "the pointer's place on the item decides, not where the click event says it was")
+        let height = button.bounds.height
+        func near(_ point: CGPoint?, _ x: CGFloat, _ y: CGFloat) -> Bool {
+            point.map { abs($0.x - x) < 0.01 && abs($0.y - y) < 0.01 } == true
+        }
+        // The button draws top down, the screen counts bottom up.
+        let flipped = button.isFlipped
+        suite.expect(near(left, 3, flipped ? height - 2 : 2)
+                        && near(right, button.bounds.width - 3, flipped ? 2 : height - 2),
+                     "the pointer's place on the item decides, on both axes, not where the click event says it was")
         MenuBarTitleHitTest.pointer = { NSPoint(x: -10_000, y: -10_000) }
     }
 
