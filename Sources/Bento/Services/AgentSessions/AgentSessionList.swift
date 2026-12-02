@@ -45,8 +45,6 @@ struct AgentSessionRow: Identifiable, Equatable {
 enum AgentSessionList {
     /// Finished turns stay listed this long unless dismissed.
     static let recentWindow: TimeInterval = 2 * 3600
-    /// The most rows each group shows on the island before "+N more".
-    static let groupLimit = 6
 
     /// Whether a log's live turn is this hook session's: the same
     /// transcript, or a subagent's transcript inside the session's folder.

@@ -46,10 +46,15 @@ enum AgentSessionTests {
         }
         let rows = (0..<8).map { row("w\($0)", .working) } + [row("n", .needsYou)]
         let sections = AgentSessionLayout.sections(rows)
-        suite.expect(sections.map(\.group) == [.needsYou, .working] && sections[1].rows.count == AgentSessionList.groupLimit
-                        && sections[1].hidden == 2, "a long group shows its limit and counts the rest")
-        let expected = AgentSessionLayout.chrome + (13 + 3 + 34) + (13 + 3 + 6 * 34 + 5 * 2 + 16) + 8
+        suite.expect(sections.map(\.group) == [.needsYou, .working] && sections[1].rows.count == 5
+                        && sections[1].hidden == 3, "a long group shows its limit and counts the rest")
+        let expected = AgentSessionLayout.chrome + (13 + 3 + 40) + (13 + 3 + 5 * 34 + 4 * 2 + 16) + 8
         suite.expect(abs(AgentSessionLayout.height(rows) - expected) < 0.01, "the card's height matches its drawing")
+        let groups = AgentSessionRow.Group.allCases
+        suite.expect(groups.map(AgentSessionLayout.rowHeight) == groups.map(AgentSessionLayout.rowHeight).sorted(by: >)
+                        && groups.map(AgentSessionLayout.limit) == groups.map(AgentSessionLayout.limit).sorted(by: >)
+                        && groups == [.needsYou, .working, .finished],
+                     "the more a group matters, the more room it gets")
         let tiles = NotchAgentSupport.tiles(cards: [.limits, .live, .spend], providers: [.claude], sessions: rows)
         let live = tiles.first { $0.card == .live }
         suite.expect(live?.fullWidth == true && live?.sessionsHeight == AgentSessionLayout.height(rows),

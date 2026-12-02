@@ -110,56 +110,67 @@ struct NotchAgentSessionRow: View {
         }
     }
 
+    private var urgent: Bool { row.group == .needsYou }
+
     private var content: some View {
         HStack(spacing: 8) {
-            mark.frame(width: 18, height: 18)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(row.project)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(row.group == .finished ? 0.78 : 0.95))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .layoutPriority(1)
-                    if let branch = row.branch {
-                        Label(branch, systemImage: row.isWorktree ? "square.stack.3d.up" : "arrow.triangle.branch")
-                            .labelStyle(NotchSessionInlineLabel())
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.white.opacity(0.45))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    if row.muted {
-                        Image(systemName: "bell.slash.fill")
-                            .font(.system(size: 8))
-                            .foregroundStyle(.white.opacity(0.4))
-                    }
-                    Spacer(minLength: 4)
-                    clock
-                }
-                HStack(spacing: 5) {
+            mark.frame(width: urgent ? 22 : 18, height: urgent ? 22 : 18)
+            if row.group == .finished {
+                // A recent finish takes one quiet line: what, then how it ended.
+                HStack(spacing: 6) {
+                    title
                     Text(row.line)
                         .font(.system(size: 10))
-                        .foregroundStyle(row.group == .needsYou ? Color.orange.opacity(0.95) : Color.white.opacity(0.55))
+                        .foregroundStyle(.white.opacity(0.5))
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 4)
-                    if row.subagents > 0 {
-                        Label("\(row.subagents)", systemImage: "person.2.fill")
-                            .labelStyle(NotchSessionInlineLabel())
-                            .font(.system(size: 9, weight: .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(.white.opacity(0.5))
-                            .help(text.subagents(row.subagents))
+                    clock
+                }
+            } else {
+                VStack(alignment: .leading, spacing: urgent ? 3 : 2) {
+                    HStack(spacing: 5) {
+                        title
+                        if let branch = row.branch {
+                            Label(branch, systemImage: row.isWorktree ? "square.stack.3d.up" : "arrow.triangle.branch")
+                                .labelStyle(NotchSessionInlineLabel())
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.white.opacity(0.45))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        if row.muted {
+                            Image(systemName: "bell.slash.fill")
+                                .font(.system(size: 8))
+                                .foregroundStyle(.white.opacity(0.4))
+                        }
+                        Spacer(minLength: 4)
+                        clock
+                    }
+                    HStack(spacing: 5) {
+                        Text(row.line)
+                            .font(.system(size: urgent ? 11 : 10, weight: urgent ? .medium : .regular))
+                            .foregroundStyle(urgent ? Color.orange.opacity(0.95) : Color.white.opacity(0.55))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 4)
+                        if row.subagents > 0 {
+                            Label("\(row.subagents)", systemImage: "person.2.fill")
+                                .labelStyle(NotchSessionInlineLabel())
+                                .font(.system(size: 9, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(.white.opacity(0.5))
+                                .help(text.subagents(row.subagents))
+                        }
                     }
                 }
             }
             if row.canDismiss {
                 Button { center?.dismiss(row) } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 7, weight: .bold))
                         .foregroundStyle(.white.opacity(hovering ? 0.75 : 0.35))
-                        .frame(width: 18, height: 18)
+                        .frame(width: 16, height: 16)
                         .background(.white.opacity(hovering ? 0.12 : 0.06), in: Circle())
                         .contentShape(Circle())
                 }
@@ -169,9 +180,18 @@ struct NotchAgentSessionRow: View {
             }
         }
         .padding(.horizontal, 6)
-        .frame(height: AgentSessionLayout.rowHeight)
-        .background(background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .frame(height: AgentSessionLayout.rowHeight(row.group))
+        .background(background, in: RoundedRectangle(cornerRadius: urgent ? 11 : 8, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: urgent ? 11 : 8, style: .continuous))
+    }
+
+    private var title: some View {
+        Text(row.project)
+            .font(.system(size: urgent ? 12 : 11, weight: .semibold))
+            .foregroundStyle(.white.opacity(row.group == .finished ? 0.75 : 0.95))
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .layoutPriority(1)
     }
 
     private var background: Color {
@@ -183,15 +203,15 @@ struct NotchAgentSessionRow: View {
         switch row.group {
         case .needsYou:
             Image(systemName: row.symbol)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.orange)
-                .frame(width: 18, height: 18)
+                .frame(width: 22, height: 22)
                 .background(Color.orange.opacity(0.2), in: Circle())
         case .working:
             NotchAgentGlyph(provider: row.provider, size: 10)
         case .finished:
             Image(systemName: row.symbol)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(row.phase == .failed ? Color.red.opacity(0.85)
                                  : row.phase == .finished ? Color.green.opacity(0.8) : Color.white.opacity(0.4))
         }
@@ -205,7 +225,7 @@ struct NotchAgentSessionRow: View {
                 .lineLimit(1)
         } else {
             Text(AgentFormat.clock(now.timeIntervalSince(row.since)))
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: urgent ? 12 : 11, weight: urgent ? .semibold : .medium))
                 .monospacedDigit()
                 .foregroundStyle(accent)
         }

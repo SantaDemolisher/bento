@@ -5,9 +5,27 @@ import CoreGraphics
 import Foundation
 
 /// The Now card's size while it lists sessions, measured the way the card
-/// draws them, so the island can size its page before drawing it.
+/// draws them, so the island can size its page before drawing it. Space
+/// follows importance: sessions that need the person get the largest rows
+/// and the most of them, recent finishes one compact line each.
 enum AgentSessionLayout {
-    static let rowHeight: CGFloat = 34
+    static func rowHeight(_ group: AgentSessionRow.Group) -> CGFloat {
+        switch group {
+        case .needsYou: return 40
+        case .working: return 34
+        case .finished: return 22
+        }
+    }
+
+    /// How many rows a group shows before "+N more".
+    static func limit(_ group: AgentSessionRow.Group) -> Int {
+        switch group {
+        case .needsYou: return 6
+        case .working: return 5
+        case .finished: return 3
+        }
+    }
+
     static let rowSpacing: CGFloat = 2
     static let labelHeight: CGFloat = 13
     static let labelGap: CGFloat = 3
@@ -24,10 +42,11 @@ enum AgentSessionLayout {
         var id: Int { group.rawValue }
     }
 
-    static func sections(_ rows: [AgentSessionRow], limit: Int = AgentSessionList.groupLimit) -> [Section] {
+    static func sections(_ rows: [AgentSessionRow]) -> [Section] {
         AgentSessionRow.Group.allCases.compactMap { group in
             let members = rows.filter { $0.group == group }
             guard !members.isEmpty else { return nil }
+            let limit = limit(group)
             return Section(group: group, rows: Array(members.prefix(limit)), hidden: max(0, members.count - limit))
         }
     }
@@ -36,7 +55,7 @@ enum AgentSessionLayout {
         guard !sections.isEmpty else { return 0 }
         let groups = sections.map { section -> CGFloat in
             let count = CGFloat(section.rows.count)
-            return labelHeight + labelGap + count * rowHeight + max(0, count - 1) * rowSpacing
+            return labelHeight + labelGap + count * rowHeight(section.group) + max(0, count - 1) * rowSpacing
                 + (section.hidden > 0 ? moreHeight : 0)
         }
         return chrome + groups.reduce(0, +) + groupSpacing * CGFloat(sections.count - 1)
