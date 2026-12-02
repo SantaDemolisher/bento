@@ -203,7 +203,7 @@ enum AgentHookInstallerTests {
         let paths = AgentHookPaths(folder: folder)
         let payload = (try? Data(contentsOf: URL(fileURLWithPath: AgentSessionTests.fixtures + "pre-tool-edit.json"))) ?? Data()
 
-        func runHelper() -> (status: Int32, output: Data) {
+        func runHelper(_ payload: Data = payload) -> (status: Int32, output: Data) {
             let process = Process()
             process.executableURL = helper
             let input = Pipe(), output = Pipe()
@@ -225,6 +225,13 @@ enum AgentHookInstallerTests {
         suite.expect(lines.first.map { !String(decoding: $0, as: UTF8.self).contains("tool_input") } == true
                         && AgentHookEvent.parse(lines[0])?.toolName == "Edit",
                      "the spool keeps where the session stands, never what the tool was given")
+        // A huge tool input before the fields that say how a call ended.
+        let huge = #"{"session_id":"big","hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":""#
+            + String(repeating: "x", count: 500_000) + #""},"tool_use_id":"toolu_9","is_interrupt":true}"#
+        _ = runHelper(Data(huge.utf8))
+        let bigEvent = AgentHookServer.drainSpool(paths).first.flatMap { AgentHookEvent.parse($0) }
+        suite.expect(bigEvent?.isInterrupt == true && bigEvent?.toolUseID == "toolu_9",
+                     "fields after a huge tool input still reach the spool")
 
         var received: [Data] = []
         let lock = NSLock()

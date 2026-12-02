@@ -68,7 +68,7 @@ enum AgentSessionList {
     /// thread runs in the child's project; otherwise nil.
     static func parent(of child: AgentSession, among sessions: [AgentSession]) -> AgentSession? {
         let candidates = sessions.filter {
-            !$0.isDelegate && $0.id != child.id && $0.phase != .ended && $0.context.t3ThreadID != nil
+            !$0.isDelegate && $0.id != child.id && $0.phase != .ended && !$0.closed && $0.context.t3ThreadID != nil
                 && $0.projectPath == child.projectPath
         }
         return candidates.count == 1 ? candidates[0] : nil

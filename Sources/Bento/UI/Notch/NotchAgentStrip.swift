@@ -112,7 +112,8 @@ struct NotchAgentStrip: View {
         snapshot.live = live
         return NotchAgentSupport.stripReading(snapshot, readout: NotchAgentReadout(rawValue: readout) ?? .elapsed,
                                               display: NotchAgentLimitDisplay(rawValue: display) ?? .remaining,
-                                              focus: NotchAgentLimitFocus(rawValue: focus) ?? .mostUsed, now: now)
+                                              focus: NotchAgentLimitFocus(rawValue: focus) ?? .mostUsed, now: now,
+                                              sessionsSince: sessions.strip.earliest)
     }
 }
 

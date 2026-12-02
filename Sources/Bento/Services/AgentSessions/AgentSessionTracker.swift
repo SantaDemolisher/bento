@@ -64,9 +64,9 @@ struct AgentSession: Identifiable, Equatable {
     /// The tool call a wait is for, so another call finishing beside it
     /// does not end the wait.
     var waitingToolUseID: String?
-    /// The latest call of each tool, by name: a permission request names
-    /// the tool but not the call.
-    var latestCalls: [String: String] = [:]
+    /// The main agent's tool calls still running, by id. A permission
+    /// request names the tool and its input but not the call.
+    var runningCalls: [String: AgentSessionAction] = [:]
     /// The session's process is gone but its last turn still shows, as a
     /// recent finish, failure or interruption.
     var closed = false
@@ -164,6 +164,7 @@ struct AgentSessionTracker: Equatable {
                 session.detail = nil
             }
         case .userPromptSubmit:
+            session.runningCalls.removeAll()
             session.turnStarted = event.time
             session.dismissed = false
             session.detail = nil
@@ -173,7 +174,7 @@ struct AgentSessionTracker: Equatable {
             move(.working)
         case .preToolUse:
             beginTurnIfNeeded()
-            if event.agentID == nil, let name = event.toolName, let id = event.toolUseID { session.latestCalls[name] = id }
+            if event.agentID == nil, let id = event.toolUseID, let action = event.action { session.runningCalls[id] = action }
             guard let action = event.action else { break }
             if event.agentID == nil, action.asksForInput {
                 session.action = action
@@ -204,8 +205,12 @@ struct AgentSessionTracker: Equatable {
                 session.tool = event.toolName ?? action?.tool
                 if let action { session.action = action }
                 move(.waitingPermission)
-                if session.waitingToolUseID == nil, let name = event.toolName {
-                    session.waitingToolUseID = session.latestCalls[name]
+                if session.waitingToolUseID == nil, let action = event.action {
+                    // The running call doing exactly this, else the only call
+                    // of that tool; none when it could be either of two.
+                    var calls = session.runningCalls.filter { $0.value == action }.map(\.key)
+                    if calls.isEmpty { calls = session.runningCalls.filter { $0.value.tool == action.tool }.map(\.key) }
+                    session.waitingToolUseID = calls.count == 1 ? calls[0] : nil
                 }
                 if before != .waitingPermission { change = .needsPermission(session) }
             }
@@ -217,6 +222,7 @@ struct AgentSessionTracker: Equatable {
                 move(.interrupted)
                 break
             }
+            if let id = event.toolUseID { session.runningCalls[id] = nil }
             beginTurnIfNeeded()
             let otherCall = session.phase.needsYou && session.waitingToolUseID != nil
                 && event.toolUseID != nil && event.toolUseID != session.waitingToolUseID
@@ -230,6 +236,7 @@ struct AgentSessionTracker: Equatable {
         case .notification:
             change = Self.notification(event, session: &session, before: before)
         case .stop:
+            session.runningCalls.removeAll()
             session.toolRunning = false
             session.action = nil
             session.tool = nil

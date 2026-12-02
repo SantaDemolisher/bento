@@ -114,9 +114,127 @@ static void buffer_string(Buffer *b, const char *text, size_t count) {
 
 static void buffer_cstring(Buffer *b, const char *text) { buffer_string(b, text, strlen(text)); }
 
+// MARK: Fields
+
+/// What the spool keeps of an event: where the session stands, never what
+/// was said or typed. Prompts, tool inputs and outputs, and replies stay out
+/// of every file; only Bento's memory sees them, redacted.
+static const char *const kSpoolFields[] = {
+    "hook_event_name", "session_id", "transcript_path", "cwd", "tool_name", "tool_use_id",
+    "agent_id", "agent_type", "notification_type", "permission_mode", "source", "reason",
+    "is_interrupt", NULL,
+};
+
+#define FIELD_LIMIT 4096
+
+/// Picks the allowlisted top-level fields out of the event as stdin streams
+/// in, so a field after a huge tool input is still found. Strings are walked
+/// escape by escape, so a brace inside one never changes the depth.
+typedef struct {
+    int depth, in_string, escaped, expect_key, mode, wanted, over, fields;
+    char key[48];
+    size_t key_length;
+    char value[FIELD_LIMIT];
+    size_t value_length;
+    Buffer summary;
+} Scanner;
+
+enum { SCAN_NONE, SCAN_KEY, SCAN_COLON, SCAN_VALUE, SCAN_STRING, SCAN_LITERAL };
+
+static void scanner_keep(Scanner *s, char c) {
+    if (s->value_length < sizeof s->value) s->value[s->value_length++] = c; else s->over = 1;
+}
+
+static void scanner_finish(Scanner *s) {
+    s->mode = SCAN_NONE;
+    if (!s->wanted || s->over || s->value_length == 0) return;
+    buffer_append(&s->summary, s->fields++ ? "," : "{", 1);
+    buffer_string(&s->summary, s->key, s->key_length);
+    buffer_append(&s->summary, ":", 1);
+    buffer_append(&s->summary, s->value, s->value_length);
+}
+
+static void scan(Scanner *s, const char *bytes, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        char c = bytes[i];
+        int space = c == ' ' || c == '\t' || c == '\n' || c == '\r';
+        switch (s->mode) {
+        case SCAN_STRING:
+            scanner_keep(s, c);
+            if (s->escaped) s->escaped = 0;
+            else if (c == '\\') s->escaped = 1;
+            else if (c == '"') scanner_finish(s);
+            continue;
+        case SCAN_KEY:
+            if (s->escaped) s->escaped = 0;
+            else if (c == '\\') s->escaped = 1;
+            else if (c == '"') {
+                s->mode = SCAN_COLON;
+                s->wanted = 0;
+                for (int k = 0; kSpoolFields[k]; k++) {
+                    if (strlen(kSpoolFields[k]) == s->key_length && memcmp(kSpoolFields[k], s->key, s->key_length) == 0) {
+                        s->wanted = 1;
+                    }
+                }
+                continue;
+            }
+            if (s->key_length < sizeof s->key) s->key[s->key_length++] = c;
+            continue;
+        case SCAN_COLON:
+            if (c == ':') s->mode = SCAN_VALUE;
+            continue;
+        case SCAN_VALUE:
+            if (space) continue;
+            s->value_length = 0;
+            s->over = 0;
+            if (c == '"') {
+                s->mode = SCAN_STRING;
+                scanner_keep(s, c);
+                continue;
+            }
+            if (c != '{' && c != '[') {
+                s->mode = SCAN_LITERAL;
+                scanner_keep(s, c);
+                continue;
+            }
+            s->mode = SCAN_NONE;
+            break;
+        case SCAN_LITERAL:
+            if (!space && c != ',' && c != '}' && c != ']') {
+                scanner_keep(s, c);
+                continue;
+            }
+            scanner_finish(s);
+            break;
+        default:
+            break;
+        }
+        if (s->in_string) {
+            if (s->escaped) s->escaped = 0;
+            else if (c == '\\') s->escaped = 1;
+            else if (c == '"') s->in_string = 0;
+        } else if (c == '"') {
+            if (s->depth == 1 && s->expect_key) {
+                s->mode = SCAN_KEY;
+                s->key_length = 0;
+                s->expect_key = 0;
+            } else {
+                s->in_string = 1;
+            }
+        } else if (c == '{' || c == '[') {
+            s->depth++;
+            s->expect_key = c == '{' && s->depth == 1;
+        } else if (c == '}' || c == ']') {
+            s->depth--;
+        } else if (c == ',' && s->depth == 1) {
+            s->expect_key = 1;
+        }
+    }
+}
+
 // MARK: Stdin
 
-static void read_stdin(Buffer *payload) {
+static void read_stdin(Buffer *payload, Scanner *scanner) {
     char chunk[65536];
     size_t total = 0;
     for (;;) {
@@ -124,6 +242,7 @@ static void read_stdin(Buffer *payload) {
         if (count < 0 && errno == EINTR) continue;
         if (count <= 0) break;
         total += (size_t)count;
+        scan(scanner, chunk, (size_t)count);
         if (payload->length < PAYLOAD_LIMIT + PREFIX_LIMIT) buffer_append(payload, chunk, (size_t)count);
         if (total > DRAIN_LIMIT) break;
     }
@@ -149,82 +268,6 @@ static void append_payload_inline(Buffer *line, const Buffer *payload) {
     for (size_t i = start; i < line->length; i++) {
         if (line->data[i] == '\n' || line->data[i] == '\r') line->data[i] = ' ';
     }
-}
-
-/// The top-level value of `key`, raw as it appears (a string keeps its
-/// quotes and escapes), when it is a string or a literal; objects and arrays
-/// are skipped. Strings are walked escape by escape, so a brace inside one
-/// never changes the depth.
-static int top_level_value(const Buffer *payload, const char *key, const char **out, size_t *count) {
-    const char *d = payload->data;
-    size_t n = payload->length, length = strlen(key), i = 0;
-    int depth = 0, expect_key = 0;
-    while (i < n) {
-        char c = d[i];
-        if (c == '"') {
-            size_t s = ++i;
-            while (i < n && d[i] != '"') i += d[i] == '\\' ? 2 : 1;
-            if (i >= n) return 0;
-            size_t e = i++;
-            if (depth != 1 || !expect_key) continue;
-            expect_key = 0;
-            size_t j = i;
-            while (j < n && (d[j] == ' ' || d[j] == '\t' || d[j] == '\n' || d[j] == '\r')) j++;
-            if (j >= n || d[j] != ':') continue;
-            j++;
-            while (j < n && (d[j] == ' ' || d[j] == '\t' || d[j] == '\n' || d[j] == '\r')) j++;
-            if (e - s != length || memcmp(d + s, key, length) != 0) continue;
-            size_t k = j;
-            if (k < n && d[k] == '"') {
-                k++;
-                while (k < n && d[k] != '"') k += d[k] == '\\' ? 2 : 1;
-                if (k >= n) return 0;
-                k++;
-            } else {
-                while (k < n && d[k] != ',' && d[k] != '}' && d[k] != ' ' && d[k] != '\n'
-                       && d[k] != '{' && d[k] != '[') k++;
-                if (k == j || (k < n && (d[k] == '{' || d[k] == '['))) return 0;
-            }
-            *out = d + j;
-            *count = k - j;
-            return 1;
-        }
-        if (c == '{' || c == '[') {
-            depth++;
-            expect_key = c == '{' && depth == 1;
-        } else if (c == '}' || c == ']') {
-            depth--;
-        } else if (c == ',' && depth == 1) {
-            expect_key = 1;
-        }
-        i++;
-    }
-    return 0;
-}
-
-/// What the spool keeps of an event: where the session stands, never what
-/// was said or typed. Prompts, tool inputs and outputs, and replies stay out
-/// of every file; only Bento's memory sees them, redacted.
-static const char *const kSpoolFields[] = {
-    "hook_event_name", "session_id", "transcript_path", "cwd", "tool_name", "tool_use_id",
-    "agent_id", "agent_type", "notification_type", "permission_mode", "source", "reason",
-    "is_interrupt", NULL,
-};
-
-static void append_payload_summary(Buffer *line, const Buffer *payload) {
-    buffer_text(line, ",\"payload\":{");
-    int first = 1;
-    for (int i = 0; kSpoolFields[i]; i++) {
-        const char *value;
-        size_t count;
-        if (!top_level_value(payload, kSpoolFields[i], &value, &count) || count > 4096) continue;
-        if (!first) buffer_append(line, ",", 1);
-        first = 0;
-        buffer_cstring(line, kSpoolFields[i]);
-        buffer_append(line, ":", 1);
-        buffer_append(line, value, count);
-    }
-    buffer_append(line, "}", 1);
 }
 
 // MARK: Process chain
@@ -423,7 +466,9 @@ int main(int argc, char **argv) {
     if (folder < 0) return 0;
 
     Buffer payload = {0};
-    read_stdin(&payload);
+    static Scanner scanner;
+    read_stdin(&payload, &scanner);
+    if (scanner.fields) buffer_append(&scanner.summary, "}", 1);
     if (payload.failed || payload.length == 0) return 0;
 
     Buffer line = {0};
@@ -459,6 +504,10 @@ int main(int argc, char **argv) {
     if (payload.length <= PAYLOAD_LIMIT && object) {
         buffer_text(&line, ",\"payload\":");
         append_payload_inline(&line, &payload);
+    } else if (scanner.fields && !scanner.summary.failed) {
+        // Too big to send whole: where the session stands, from every field.
+        buffer_text(&line, ",\"payload\":");
+        buffer_append(&line, scanner.summary.data, scanner.summary.length);
     } else {
         // Cut on a character boundary, so the prefix stays valid UTF-8.
         size_t cut = payload.length < PREFIX_LIMIT ? payload.length : PREFIX_LIMIT;
@@ -469,14 +518,11 @@ int main(int argc, char **argv) {
     buffer_text(&line, "}\n");
     if (line.failed) return 0;
 
-    // A payload cut short still opens with its top-level fields.
-    size_t lead = 0;
-    while (lead < payload.length && (payload.data[lead] == ' ' || payload.data[lead] == '\n'
-                                     || payload.data[lead] == '\r' || payload.data[lead] == '\t')) lead++;
-    if (send_line(folder, &line, &start) != 0 || lead == payload.length || payload.data[lead] != '{') return 0;
+    if (send_line(folder, &line, &start) != 0 || !scanner.fields || scanner.summary.failed) return 0;
     // Bento is away: spool only where the session stands.
     line.length = head;
-    append_payload_summary(&line, &payload);
+    buffer_text(&line, ",\"payload\":");
+    buffer_append(&line, scanner.summary.data, scanner.summary.length);
     buffer_text(&line, "}\n");
     if (!line.failed) spool_line(folder, &line);
     return 0;

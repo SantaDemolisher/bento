@@ -243,6 +243,15 @@ final class AgentSessionCenter: ObservableObject {
         rebuild()
     }
 
+    /// The AI page's agents: those the logs found, then any only a listed
+    /// session shows, finished ones included. The page and the island's
+    /// sizing both use this.
+    func pageProviders(_ found: [AgentProvider]) -> [AgentProvider] {
+        found + AgentProvider.allCases.filter { provider in
+            !found.contains(provider) && rows.contains { $0.provider == provider }
+        }
+    }
+
     /// Redraws the rows after a choice that changes them, like unmuting.
     func refreshRows() { rebuild() }
 
@@ -269,14 +278,16 @@ final class AgentSessionCenter: ObservableObject {
         jump(row)
     }
 
-    /// Whether a finish the logs noticed is one a hook already reports, so
-    /// the island says it once: a hook-tracked session in that project.
+    /// Whether a finish the logs noticed is one a hook already reported, so
+    /// the island says it once: a hook session in that project whose turn
+    /// just ended. A finish no hook saw still alerts from the logs.
     func coversLogFinish(project: String, now: Date = Date()) -> Bool {
         guard listening else { return false }
         return tracker.sessions.values.contains { session in
             // The logs name a session by its folder, hooks by its checkout.
             let folder = session.cwd.map(AgentLogParser.projectName)
-            return (session.project == project || folder == project) && now.timeIntervalSince(session.lastEvent) < 10 * 60
+            return (session.project == project || folder == project) && session.phase.isOutcome
+                && now.timeIntervalSince(session.phaseSince) < 2 * 60
         }
     }
 }

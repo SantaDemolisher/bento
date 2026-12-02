@@ -188,6 +188,25 @@ enum AgentSessionTests {
             tracker.apply(other)
         }
         suite.expect(phase == .waitingPermission, "another tool call finishing beside the request does not end the wait")
+        // Two Bash calls run; the request names the first one's command.
+        var pair = AgentSessionTracker()
+        _ = event("user-prompt-submit", at: 0).map { pair.apply($0) }
+        if var first = event("pre-tool-bash", at: 1) {
+            first.action = event("permission-request", at: 3)?.action
+            pair.apply(first)
+        }
+        if var second = event("pre-tool-bash", at: 2) {
+            second.toolUseID = "toolu_02BASH"
+            second.action = .tool("Bash", input: ["command": "ls"], cwd: nil)
+            pair.apply(second)
+        }
+        _ = event("permission-request", at: 3).map { pair.apply($0) }
+        if var done = event("post-tool", at: 4) {
+            done.toolUseID = "toolu_02BASH"
+            pair.apply(done)
+        }
+        suite.expect(pair.sessions[mainID]?.phase == .waitingPermission,
+                     "the request waits on the call it names, not the latest call of that tool")
         _ = apply("post-tool", 30)
         suite.expect(phase == .working && tracker.sessions[mainID]?.detail == nil, "an approved tool resumes the turn")
         _ = apply("pre-compact", 31)

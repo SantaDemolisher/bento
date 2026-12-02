@@ -248,9 +248,12 @@ enum NotchAgentSupport {
     /// the person chose, or the time elapsed while that one is unknown.
     static func stripReading(_ snapshot: AgentUsageSnapshot, readout: NotchAgentReadout,
                              display: NotchAgentLimitDisplay, focus: NotchAgentLimitFocus = .mostUsed,
-                             now: Date) -> String {
+                             now: Date, sessionsSince: Date? = nil) -> String {
         let live = snapshot.live
-        func elapsed() -> String { AgentFormat.clock(now.timeIntervalSince(live.map(\.started).min() ?? now)) }
+        // A turn only a hook reported counts from its own start.
+        func elapsed() -> String {
+            AgentFormat.clock(now.timeIntervalSince((live.map(\.started) + [sessionsSince].compactMap { $0 }).min() ?? now))
+        }
         switch readout {
         case .elapsed:
             return elapsed()

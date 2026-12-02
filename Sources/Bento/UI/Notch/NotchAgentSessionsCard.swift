@@ -157,15 +157,15 @@ struct NotchAgentSessionRow: View {
         .onHover { hovering = $0 }
         .help(tooltip)
         .contextMenu {
-            Button(text.jump) { center?.jump(row) }
+            if row.canJump { Button(text.jump) { center?.jump(row) } }
             if row.canDismiss { Button(text.dismiss) { center?.dismiss(row) } }
             if row.projectPath != nil || row.sessionID != nil {
                 Button(row.muted ? text.unmuteProject : text.muteProject) { center?.setMuted(!row.muted, row: row) }
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint(text.jump)
+        .accessibilityAddTraits(row.canJump ? .isButton : [])
+        .accessibilityHint(row.canJump ? text.jump : "")
     }
 
     private var background: Color {
