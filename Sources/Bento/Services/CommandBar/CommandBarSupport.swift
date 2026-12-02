@@ -151,8 +151,8 @@ struct CommandBarCandidate {
     /// Bento: pinned by the person. A pin only breaks ties in ranking, but the
     /// relative quality cutoff must never hide it.
     var isPinned = false
-    /// Bento: launcher — the row's text split once per opening, with its
-    /// character mask; nil means it is prepared on the spot.
+    /// Bento: launcher — the same title and keywords, measured once per
+    /// opening; nil means they are measured on the spot.
     var prepared: CommandBarPreparedText?
 
     init(index: Int,
@@ -180,32 +180,535 @@ struct CommandBarCandidate {
     }
 }
 
-/// Bento: launcher — a row's folded text, joined and split once. The
-/// ranking reads these on every keystroke; building them there was most of
-/// a keystroke's cost on a pool of thousands.
+/// Bento: launcher — a row's folded text, measured once. The ranking reads
+/// these on every keystroke; building them there was most of a keystroke's
+/// cost on a pool of thousands.
 final class CommandBarPreparedText {
     let title: String
     let keywords: String
-    let haystack: String
-    let words: [Substring]
-    let isASCII: Bool
-    let titleWords: Int
+    /// The letters and digits the row contains, one bit each.
     let mask: UInt64
+    /// The other characters it contains, hashed to a bit each. All ones when
+    /// the text is not simple, so it never rules the row out.
+    let wideMask: UInt64
+    /// Set when comparing bytes gives the same answer as comparing
+    /// characters, which is what lets the ranking skip `String` entirely.
+    /// The packed fields below are only filled in then.
+    let isSimple: Bool
+    /// The title, a space and the keywords as UTF-8, or just the title.
+    fileprivate let bytes: [UInt8]
+    fileprivate let words: [LauncherFuzzy.PackedWord]
+    fileprivate let titleLength: Int
+    /// The letters and digits that start the title words `wordStartChunks`
+    /// reads. Other characters can start one too, and have no bit.
+    fileprivate let titleInitials: UInt64
+    fileprivate let titleWords: Int
     /// The row's kind, worked out once instead of on every keystroke.
     var source: CommandBarSource?
+    /// The row's place among its feature's rows, for the same reason.
+    var featureRole: CommandBarSearch.FeatureRole?
+
+    /// The same text as characters, for what bytes cannot answer. Most rows
+    /// never need it.
+    fileprivate struct Characters {
+        let haystack: String
+        let words: [Substring]
+        let isASCII: Bool
+    }
+    fileprivate private(set) lazy var characters: Characters = {
+        let haystack = Self.joined(title, keywords)
+        return Characters(haystack: haystack,
+                          words: haystack.split(separator: " "),
+                          isASCII: haystack.utf8.allSatisfy { $0 < 0x80 })
+    }()
 
     init(title: String, keywords: String) {
         self.title = title
         self.keywords = keywords
-        haystack = keywords.isEmpty ? title : title + " " + keywords
-        words = haystack.split(separator: " ")
-        isASCII = haystack.utf8.allSatisfy { $0 < 0x80 }
-        titleWords = title.isEmpty ? 0 : title.utf8.reduce(1) { $1 == 0x20 ? $0 + 1 : $0 }
-        mask = LauncherFuzzy.characterMask(haystack)
+        let haystack = Self.joined(title, keywords)
+        let titleWords = title.isEmpty ? 0 : title.utf8.reduce(1) { $1 == 0x20 ? $0 + 1 : $0 }
+        let titleLength = title.utf8.count
+        let bytes = Array(haystack.utf8)
+        let words = bytes.withUnsafeBufferPointer(LauncherFuzzy.packedWords)
+        mask = words.reduce(0) { $0 | $1.mask } & ~LauncherFuzzy.PackedWord.wide
+        self.titleWords = titleWords
+        self.titleLength = titleLength
+        // A title with stray spaces counts more words than it has. Folding
+        // never leaves one, so it is left to the characters.
+        let packedTitleWords = words.reduce(0) { Int($1.start) < titleLength ? $0 + 1 : $0 }
+        guard packedTitleWords == titleWords, let wideMask = CommandBarSearch.simpleWideMask(haystack) else {
+            isSimple = false
+            self.wideMask = .max
+            (self.bytes, self.words, titleInitials) = ([], [], 0)
+            return
+        }
+        isSimple = true
+        self.wideMask = wideMask
+        self.bytes = bytes
+        self.words = words
+        titleInitials = words.prefix(min(titleWords, LauncherFuzzy.wordLimit))
+            .reduce(0) { $0 | CommandBarSearch.initialBit(bytes[Int($1.start)]) }
     }
 
-    func matches(title: String, keywords: String) -> Bool {
-        self.title == title && self.keywords == keywords
+    private static func joined(_ title: String, _ keywords: String) -> String {
+        keywords.isEmpty ? title : title + " " + keywords
+    }
+}
+
+/// Bento: launcher — a list of rows laid out for one scan per keystroke. The
+/// masks sit together, so most rows are ruled out without being touched.
+struct CommandBarSearchRows {
+    private struct Masks {
+        let letters: UInt64
+        let wide: UInt64
+    }
+    private let masks: [Masks]
+    private let texts: [CommandBarPreparedText?]
+    private let literal: [Bool]
+    /// Rows without a prepared text, which the scan leaves to the caller:
+    /// what they answer to changes with every keystroke.
+    let unprepared: [Int]
+
+    /// `literalSources` are the kinds of row that only count literal matches.
+    init(_ texts: [CommandBarPreparedText?], literalSources: Set<CommandBarSource> = []) {
+        self.texts = texts
+        masks = texts.map { Masks(letters: $0?.mask ?? 0, wide: $0?.wideMask ?? 0) }
+        // Rows of one kind come together, so the set is asked once per run.
+        var lastSource: CommandBarSource?
+        var lastIsLiteral = false
+        literal = texts.map { text in
+            let source = text?.source
+            if source != lastSource {
+                lastSource = source
+                lastIsLiteral = source.map(literalSources.contains) ?? false
+            }
+            return lastIsLiteral
+        }
+        unprepared = texts.indices.filter { texts[$0] == nil }
+    }
+
+    func text(_ row: Int) -> CommandBarPreparedText? { texts[row] }
+
+    /// Every prepared row the query matches, in order. Inside one category
+    /// the literal sources allow typos like any other.
+    func matches(_ query: CommandBarSearchQuery,
+                 allowingTypos: Bool = false) -> [(row: Int, match: CommandBarSearchQuery.Match)] {
+        var result: [(row: Int, match: CommandBarSearchQuery.Match)] = []
+        masks.withUnsafeBufferPointer { masks in
+            for row in masks.indices {
+                let literalOnly = !allowingTypos && literal[row]
+                guard query.mayMatch(letters: masks[row].letters, wide: masks[row].wide, literalOnly: literalOnly),
+                      let text = texts[row],
+                      let match = query.match(text, literalOnly: literalOnly) else { continue }
+                result.append((row, match))
+            }
+        }
+        return result
+    }
+}
+
+/// Bento: launcher — what was typed, measured once per keystroke rather than
+/// once per row: the ranking asks every row about the same few letters.
+struct CommandBarSearchQuery {
+    /// What the text alone is worth, before usage or preferences.
+    struct Match: Equatable {
+        let score: Int
+        let tier: Int
+        /// Too loose to keep once some other row is a strong match.
+        let isWeak: Bool
+    }
+
+    /// Measurements only, with the text itself in `tokenTexts`, so reading
+    /// one in the scan never touches a reference count.
+    private struct Token {
+        let start: Int
+        let length: Int
+        /// Characters, not bytes.
+        let count: Int
+        let isASCII: Bool
+        /// Digit tokens are values, never typos.
+        let isFuzzy: Bool
+        let mask: UInt64
+        let wideMask: UInt64
+        let initialBit: UInt64
+        /// A row missing a letter of a token cannot match it; a long token
+        /// may lose one letter to a typo.
+        let allowance: Int
+        /// The same for a row that only counts literal matches.
+        let literalAllowance: Int
+    }
+
+    let text: String
+    private let bytes: [UInt8]
+    private let tokens: [Token]
+    private let tokenTexts: [String]
+    private let isASCII: Bool
+    private let isSimple: Bool
+    /// The bytes compared against word initials.
+    private let letters: [UInt8]
+
+    init(_ query: String) {
+        self.init(normalized: CommandBarSearch.normalized(query))
+    }
+
+    init(normalized text: String) {
+        self.text = text
+        let bytes = Array(text.utf8)
+        self.bytes = bytes
+        isASCII = bytes.allSatisfy { $0 < 0x80 }
+        let isSimple = CommandBarSearch.simpleWideMask(text) != nil
+        self.isSimple = isSimple
+        letters = bytes.filter { $0 != 0x20 }
+        let parts = text.split(separator: " ")
+        tokenTexts = parts.map(String.init)
+        tokens = parts.map { part in
+            let isFuzzy = !part.allSatisfy(\.isNumber)
+            let count = part.count
+            let allowance = isFuzzy && count >= 4 ? 1 : 0
+            return Token(start: text.utf8.distance(from: text.startIndex, to: part.startIndex),
+                         length: part.utf8.count,
+                         count: count,
+                         isASCII: part.utf8.allSatisfy { $0 < 0x80 },
+                         isFuzzy: isFuzzy,
+                         mask: LauncherFuzzy.characterMask(part),
+                         wideMask: isSimple ? CommandBarSearch.simpleWideMask(part) ?? 0 : 0,
+                         initialBit: part.utf8.first.map(CommandBarSearch.initialBit) ?? 0,
+                         allowance: allowance,
+                         literalAllowance: isSimple ? 0 : allowance)
+        }
+    }
+
+    /// False only for a row that cannot match, from its masks alone.
+    @inline(__always)
+    fileprivate func mayMatch(letters: UInt64, wide: UInt64, literalOnly: Bool) -> Bool {
+        for token in tokens {
+            let missing = (token.mask & ~letters).nonzeroBitCount + (token.wideMask & ~wide).nonzeroBitCount
+            if missing > (literalOnly ? token.literalAllowance : token.allowance) { return false }
+        }
+        return true
+    }
+
+    func mayMatch(_ text: CommandBarPreparedText, literalOnly: Bool) -> Bool {
+        mayMatch(letters: text.mask, wide: text.wideMask, literalOnly: literalOnly)
+    }
+
+    /// Nil when the row does not match. Whole-query hits on the title
+    /// dominate, then per-token quality (whole word > word prefix >
+    /// substring > subsequence > one typo).
+    func match(_ text: CommandBarPreparedText, literalOnly: Bool = false) -> Match? {
+        guard !bytes.isEmpty else { return nil }
+        guard isSimple, text.isSimple else { return matchCharacters(text, literalOnly: literalOnly) }
+        return bytes.withUnsafeBufferPointer { query in
+            text.bytes.withUnsafeBufferPointer { row in
+                text.words.withUnsafeBufferPointer { words in
+                    matchBytes(Packed(text: text, query: query, row: row, words: words), literalOnly: literalOnly)
+                }
+            }
+        }
+    }
+
+    // MARK: Bytes
+
+    private struct Packed {
+        let text: CommandBarPreparedText
+        let query: UnsafeBufferPointer<UInt8>
+        let row: UnsafeBufferPointer<UInt8>
+        let words: UnsafeBufferPointer<LauncherFuzzy.PackedWord>
+
+        @inline(__always)
+        func word(_ word: LauncherFuzzy.PackedWord) -> UnsafeBufferPointer<UInt8> {
+            UnsafeBufferPointer(rebasing: row[Int(word.start)..<Int(word.start + word.count)])
+        }
+
+        @inline(__always)
+        func token(_ token: Token) -> UnsafeBufferPointer<UInt8> {
+            UnsafeBufferPointer(rebasing: query[token.start..<(token.start + token.length)])
+        }
+    }
+
+    private func matchBytes(_ packed: Packed, literalOnly: Bool) -> Match? {
+        let text = packed.text, row = packed.row, query = packed.query
+        var score = 0
+        // The whole query can only appear where every token does, so a row
+        // any token reached loosely skips looking for it.
+        var isLiteral = true
+        for index in tokens.indices {
+            let token = tokens[index]
+            let literal = Self.literalScore(packed.token(token), in: packed)
+            if literal > 0 {
+                score += literal
+                continue
+            }
+            isLiteral = false
+            let loose = token.isASCII
+                ? looseScore(index, in: packed, literalOnly: literalOnly)
+                : looseScore(index, in: text, literalOnly: literalOnly)
+            guard let loose, !literalOnly || loose >= 44 else { return nil }
+            score += loose
+        }
+
+        let tier: Int
+        if isLiteral, text.titleLength >= query.count, Self.equal(row, 0, query) {
+            let isWhole = text.titleLength == query.count
+            score += isWhole ? 1200 : 900
+            tier = isWhole ? 5 : 4
+        } else {
+            let initials = titleInitials(packed)
+            if initials == .whole {
+                score += 850
+                tier = 4
+            } else if isLiteral, Self.contains(row, 0, text.titleLength, query) {
+                score += 700
+                tier = initials == .prefix ? 4 : 3
+            } else if isLiteral, row.count > text.titleLength,
+                      Self.contains(row, text.titleLength + 1, row.count, query) {
+                score += 350
+                tier = initials == .prefix ? 4 : 2
+            } else {
+                tier = initials == .prefix ? 4 : 1
+            }
+        }
+        let isWeak = CommandBarSearch.isWeakMatch(tier: tier, textScore: score, tokenCount: tokens.count)
+            && !isTitleWordTypo(packed)
+        return Match(score: score, tier: tier, isWeak: isWeak)
+    }
+
+    /// A whole word, a word prefix, anywhere, or 0 when the row never spells
+    /// the token out.
+    @inline(__always)
+    private static func literalScore(_ token: UnsafeBufferPointer<UInt8>, in packed: Packed) -> Int {
+        let row = packed.row
+        let last = row.count - token.count
+        guard last >= 0 else { return 0 }
+        let first = token[0]
+        var best = 0
+        var start = 0
+        while start <= last {
+            if row[start] == first, equal(row, start, token) {
+                if start == 0 || row[start - 1] == 0x20 {
+                    if start == last || row[start + token.count] == 0x20 { return 140 }
+                    best = 80
+                } else if best == 0 {
+                    best = 44
+                }
+            }
+            start += 1
+        }
+        return best
+    }
+
+    @inline(__always)
+    private static func equal(_ bytes: UnsafeBufferPointer<UInt8>, _ start: Int,
+                              _ other: UnsafeBufferPointer<UInt8>) -> Bool {
+        var index = 0
+        while index < other.count {
+            if bytes[start + index] != other[index] { return false }
+            index += 1
+        }
+        return true
+    }
+
+    private static func contains(_ bytes: UnsafeBufferPointer<UInt8>, _ lower: Int, _ upper: Int,
+                                 _ other: UnsafeBufferPointer<UInt8>) -> Bool {
+        var start = lower
+        while start + other.count <= upper {
+            if bytes[start] == other[0], equal(bytes, start, other) { return true }
+            start += 1
+        }
+        return false
+    }
+
+    /// `looseScore(_:in:literalOnly:)` below, for an ASCII token over bytes.
+    private func looseScore(_ index: Int, in packed: Packed, literalOnly: Bool) -> Int? {
+        let token = tokens[index]
+        guard token.isFuzzy, token.count >= 2 else { return nil }
+        let text = packed.text
+        let needle = packed.token(token)
+        if token.initialBit & ~text.titleInitials == 0 {
+            let limit = min(text.titleWords, LauncherFuzzy.wordLimit, packed.words.count)
+            if let chunks = LauncherFuzzy.wordStartChunks(
+                needle, in: packed.row, words: UnsafeBufferPointer(rebasing: packed.words[..<limit])),
+               !literalOnly || chunks.isAcronymFromStart {
+                return chunks.isAcronymFromStart ? 100 : (chunks.isAcronym ? 70 : 60)
+            }
+        }
+        guard token.count >= 3, !literalOnly else { return nil }
+        var isTypo = false
+        for word in packed.words {
+            let missing = token.mask & ~word.mask
+            if missing == 0, word.count >= token.length, Self.isSubsequence(needle, of: packed.word(word)) {
+                return 24
+            }
+            if !isTypo { isTypo = isTypoOf(index, word, in: packed, transposedOnly: token.count < 4) }
+        }
+        return isTypo ? 16 : nil
+    }
+
+    private static func isSubsequence(_ needle: UnsafeBufferPointer<UInt8>,
+                                      of word: UnsafeBufferPointer<UInt8>) -> Bool {
+        var next = 0
+        for byte in word where byte == needle[next] {
+            next += 1
+            if next == needle.count { return true }
+        }
+        return false
+    }
+
+    /// Whether an ASCII token is one edit from a word. Short tokens only
+    /// count a swap.
+    @inline(__always)
+    private func isTypoOf(_ index: Int, _ word: LauncherFuzzy.PackedWord, in packed: Packed,
+                          transposedOnly: Bool = false) -> Bool {
+        let token = tokens[index]
+        let missing = token.mask & ~word.mask
+        guard missing & (missing &- 1) == 0 else { return false }
+        if transposedOnly {
+            return missing == 0 && Int(word.count) == token.length
+                && CommandBarSearch.adjacentTransposition(packed.token(token), packed.word(word))
+        }
+        guard word.mask & LauncherFuzzy.PackedWord.wide == 0 else {
+            return CommandBarSearch.withinOneEdit(tokenTexts[index],
+                                                  String(decoding: packed.word(word), as: UTF8.self))
+        }
+        return abs(Int(word.count) - token.length) <= 1
+            && CommandBarSearch.oneEditApart(packed.token(token), packed.word(word))
+    }
+
+    private enum Initials { case none, prefix, whole }
+
+    /// `LauncherFuzzy.isInitials` and `hasInitialsPrefix` in one pass.
+    private func titleInitials(_ packed: Packed) -> Initials {
+        guard letters.count >= 2 else { return .none }
+        let text = packed.text
+        guard isASCII else {
+            guard LauncherFuzzy.hasInitialsPrefix(self.text, of: text.title) else { return .none }
+            return LauncherFuzzy.isInitials(self.text, of: text.title) ? .whole : .prefix
+        }
+        guard letters.count <= text.titleWords else { return .none }
+        for index in letters.indices where packed.row[Int(packed.words[index].start)] != letters[index] {
+            return .none
+        }
+        return letters.count == text.titleWords ? .whole : .prefix
+    }
+
+    /// Whether some token is a near miss of a whole title word.
+    private func isTitleWordTypo(_ packed: Packed) -> Bool {
+        for index in tokens.indices where tokens[index].count >= 3 {
+            for word in packed.words.prefix(packed.text.titleWords) {
+                let isTypo = tokens[index].isASCII
+                    ? isTypoOf(index, word, in: packed)
+                    : CommandBarSearch.withinOneEdit(tokenTexts[index],
+                                                     String(decoding: packed.word(word), as: UTF8.self))
+                if isTypo { return true }
+            }
+        }
+        return false
+    }
+
+    // MARK: Characters
+
+    /// The same match for text where one character can be several bytes or
+    /// be spelled two ways: combining marks, joined emoji, control characters.
+    private func matchCharacters(_ text: CommandBarPreparedText, literalOnly: Bool) -> Match? {
+        var score = 0
+        for index in tokens.indices {
+            guard let tokenScore = literalScore(index, in: text)
+                    ?? looseScore(index, in: text, literalOnly: literalOnly) else { return nil }
+            if literalOnly, tokenScore < 44 { return nil }
+            score += tokenScore
+        }
+
+        let title = text.title, keywords = text.keywords, query = self.text
+        if title == query {
+            score += 1200
+        } else if title.hasPrefix(query) {
+            score += 900
+        } else if LauncherFuzzy.isInitials(query, of: title) {
+            // Bento: launcher — initials of the whole title.
+            score += 850
+        } else if title.contains(query) {
+            score += 700
+        } else if !keywords.isEmpty, keywords.contains(query) {
+            score += 350
+        }
+        let tier = CommandBarSearch.matchTier(title: title, keywords: keywords, query: query)
+        let isWeak = CommandBarSearch.isWeakMatch(tier: tier, textScore: score, tokenCount: tokens.count)
+            && !isTitleWordTypo(title)
+        return Match(score: score, tier: tier, isWeak: isWeak)
+    }
+
+    private func isTitleWordTypo(_ title: String) -> Bool {
+        let words = title.split(separator: " ")
+        return tokens.indices.contains { index in
+            tokens[index].count >= 3
+                && words.contains { CommandBarSearch.withinOneEdit(tokenTexts[index], String($0)) }
+        }
+    }
+
+    private func literalScore(_ index: Int, in text: CommandBarPreparedText) -> Int? {
+        let token = tokenTexts[index]
+        let characters = text.characters
+        // In ASCII one byte is one character, so bytes can be compared and
+        // grapheme breaking skipped.
+        let ascii = characters.isASCII && tokens[index].isASCII
+        var best: Int?
+        for word in characters.words {
+            if ascii {
+                if word.utf8.elementsEqual(token.utf8) { return 140 }
+                if word.utf8.starts(with: token.utf8) { best = 80 }
+            } else {
+                if word == token { return 140 }
+                if word.hasPrefix(token) { best = 80 }
+            }
+        }
+        if best == nil, ascii ? Self.containsBytes(characters.haystack, token) : characters.haystack.contains(token) {
+            best = 44
+        }
+        return best
+    }
+
+    private static func containsBytes(_ haystack: String, _ needle: String) -> Bool {
+        let haystack = Array(haystack.utf8), needle = Array(needle.utf8)
+        return haystack.withUnsafeBufferPointer { haystack in
+            needle.withUnsafeBufferPointer { contains(haystack, 0, haystack.count, $0) }
+        }
+    }
+
+    private func looseScore(_ index: Int, in text: CommandBarPreparedText, literalOnly: Bool) -> Int? {
+        let measured = tokens[index], token = tokenTexts[index]
+        let words = text.characters.words
+        // Bento: launcher — initials and word starts. "vsc" is Visual Studio
+        // Code and "gchr" Google Chrome: the letters a hand types for a long
+        // name, each run starting a word in order, read on the title only.
+        // Initials from the first word read as deliberate as a prefix; looser
+        // runs sit just under it.
+        if measured.isFuzzy, measured.count >= 2,
+           let chunks = LauncherFuzzy.wordStartChunks(token, in: words.prefix(text.titleWords)),
+           !literalOnly || chunks.isAcronymFromStart {
+            return chunks.isAcronymFromStart ? 100 : (chunks.isAcronym ? 70 : 60)
+        }
+        // Fuzzy passes only rescue typing mistakes, so they need some length
+        // to bite on; two letters matching half the catalog helps no one.
+        guard measured.isFuzzy, measured.count >= 3, !literalOnly else { return nil }
+        // In ASCII a byte is a character, even where `String` joins a return
+        // and a line feed into one.
+        let ascii = text.characters.isASCII && measured.isASCII
+        if ascii {
+            let needle = Array(token.utf8), words = words.map { Array($0.utf8) }
+            func anyWord(_ isMatch: (UnsafeBufferPointer<UInt8>, UnsafeBufferPointer<UInt8>) -> Bool) -> Bool {
+                needle.withUnsafeBufferPointer { needle in
+                    words.contains { $0.withUnsafeBufferPointer { isMatch(needle, $0) } }
+                }
+            }
+            if anyWord(Self.isSubsequence) { return 24 }
+            if anyWord({ $1.count == measured.count && CommandBarSearch.adjacentTransposition($0, $1) }) { return 16 }
+            guard measured.count >= 4 else { return nil }
+            return anyWord { abs($1.count - measured.count) <= 1 && CommandBarSearch.oneEditApart($0, $1) } ? 16 : nil
+        }
+        if words.contains(where: { CommandBarSearch.isSubsequence(token, of: String($0)) }) { return 24 }
+        if words.contains(where: { CommandBarSearch.isAdjacentTransposition(token, String($0)) }) { return 16 }
+        guard measured.count >= 4 else { return nil }
+        return words.contains { CommandBarSearch.withinOneEdit(token, String($0)) } ? 16 : nil
     }
 }
 
@@ -229,6 +732,7 @@ enum CommandBarSearch {
     /// a locale-aware fold would stop "insta" from finding a title that begins
     /// with that letter on a Mac set to Turkish.
     static func normalized(_ value: String) -> String {
+        if let plain = normalizedASCII(value) { return plain }
         let folded = strippingInvisibles(value)
             .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
                      locale: nil)
@@ -237,6 +741,34 @@ enum CommandBarSearch {
         // full-width space (U+3000) that some input methods produce the same
         // as the half-width one, so "bd　123" folds like "bd 123".
         return folded.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// The same fold for printable ASCII, which is most of what is indexed
+    /// and typed: lower case and single spaces, without Foundation. Nil for
+    /// anything else.
+    private static func normalizedASCII(_ value: String) -> String? {
+        var value = value
+        return value.withUTF8 { bytes -> String? in
+            guard bytes.allSatisfy({ $0 >= 0x20 && $0 < 0x7F }) else { return nil }
+            return String(unsafeUninitializedCapacity: bytes.count) { output in
+                var count = 0
+                var needsSpace = false
+                for byte in bytes {
+                    if byte == 0x20 {
+                        needsSpace = count > 0
+                        continue
+                    }
+                    if needsSpace {
+                        output[count] = 0x20
+                        count += 1
+                        needsSpace = false
+                    }
+                    output[count] = byte >= 0x41 && byte <= 0x5A ? byte | 0x20 : byte
+                    count += 1
+                }
+                return count
+            }
+        }
     }
 
     /// Drops the characters that take up no space and that nobody can type:
@@ -335,146 +867,150 @@ enum CommandBarSearch {
     }
 
     /// Nil when the query does not match; otherwise a comparable score.
-    /// Whole-query hits on the title dominate, then per-token quality
-    /// (whole word > word prefix > substring > subsequence > one typo).
     static func score(title: String, keywords: String = "", query: String) -> Int? {
         score(normalizedTitle: normalized(title),
               normalizedKeywords: normalized(keywords),
               normalizedQuery: normalized(query))
     }
 
-    /// The scoring itself, over text that is already folded. Everything the
-    /// bar ranks per keystroke comes through here.
+    /// The same score, over text that is already folded.
     static func score(normalizedTitle: String,
                       normalizedKeywords: String,
                       normalizedQuery: String) -> Int? {
-        score(normalizedTitle: normalizedTitle,
-              normalizedKeywords: normalizedKeywords,
-              normalizedQuery: normalizedQuery,
-              tokens: QueryToken.tokens(of: normalizedQuery),
-              literalOnly: false)
+        CommandBarSearchQuery(normalized: normalizedQuery)
+            .match(CommandBarPreparedText(title: normalizedTitle, keywords: normalizedKeywords))?.score
     }
 
-    /// A query token, measured once per keystroke rather than once per row:
-    /// the ranking asks every row about the same few letters.
-    private struct QueryToken {
-        let text: String
-        let count: Int
-        let utf8: [UInt8]
-        let isASCII: Bool
-        /// Digit tokens are values, never typos.
-        let isFuzzy: Bool
-
-        init(_ text: Substring) {
-            self.text = String(text)
-            count = text.count
-            utf8 = Array(text.utf8)
-            isASCII = utf8.allSatisfy { $0 < 0x80 }
-            isFuzzy = !text.allSatisfy(\.isNumber)
-        }
-
-        static func tokens(of normalizedQuery: String) -> [QueryToken] {
-            normalizedQuery.split(separator: " ").map(QueryToken.init)
+    /// The bit a word's first byte sets in `titleInitials`, or 0 for one
+    /// that is neither a letter nor a digit and so rules nothing out.
+    fileprivate static func initialBit(_ byte: UInt8) -> UInt64 {
+        switch byte {
+        case 0x61...0x7A: return 1 << UInt64(byte - 0x61)
+        case 0x30...0x39: return 1 << UInt64(26 + byte - 0x30)
+        default: return 0
         }
     }
 
-    private static func score(normalizedTitle: String,
-                              normalizedKeywords: String,
-                              normalizedQuery: String,
-                              tokens: [QueryToken],
-                              literalOnly: Bool,
-                              prepared: CommandBarPreparedText? = nil) -> Int? {
-        guard !normalizedQuery.isEmpty else { return nil }
-        // Bento: launcher — a prepared row skips the copy and the split, which
-        // were most of what a keystroke cost.
-        let text = prepared ?? CommandBarPreparedText(title: normalizedTitle, keywords: normalizedKeywords)
-        let haystack = text.haystack
-        let words = text.words
-        // In ASCII one byte is one character, so the token passes below can
-        // compare bytes and skip grapheme breaking. Most rows are ASCII and
-        // most of them match nothing, which is exactly the row that runs
-        // every pass.
-        let haystackIsASCII = text.isASCII
-        // Bento: launcher — initials and word starts are read on the title only.
-        let titleWords = text.titleWords
-
-        var score = 0
-        for token in tokens {
-            guard let tokenScore = bestTokenScore(token, in: words, haystack: haystack,
-                                                  ascii: haystackIsASCII && token.isASCII,
-                                                  titleWords: titleWords, literalOnly: literalOnly) else {
+    /// The hashed non-ASCII characters of a text whose bytes can stand in for
+    /// its characters, or nil when they cannot. Every character must be one
+    /// scalar with one spelling, so nothing can join on to a neighbour
+    /// ("e" + an accent) or equal something written differently. Marks,
+    /// format and control characters fail that, as do joined emoji.
+    fileprivate static func simpleWideMask<S: StringProtocol>(_ text: S) -> UInt64? {
+        var isASCII = true
+        for byte in text.utf8 {
+            if byte >= 0x80 {
+                isASCII = false
+            } else if byte < 0x20 || byte == 0x7F {
                 return nil
             }
-            if literalOnly, tokenScore < 44 { return nil }
-            score += tokenScore
         }
+        guard !isASCII else { return 0 }
+        var mask: UInt64 = 0
+        var scalars = 0
+        for scalar in text.unicodeScalars {
+            scalars += 1
+            guard !scalar.isASCII else { continue }
+            switch scalar.properties.generalCategory {
+            case .nonspacingMark, .spacingMark, .enclosingMark, .format, .control, .surrogate,
+                 .privateUse, .unassigned:
+                return nil
+            default:
+                mask |= 1 << UInt64((scalar.value &* 0x9E37_79B1) >> 26)
+            }
+        }
+        guard scalars == text.count,
+              text.precomposedStringWithCanonicalMapping.unicodeScalars.elementsEqual(text.unicodeScalars)
+        else { return nil }
+        return mask
+    }
 
-        if normalizedTitle == normalizedQuery {
-            score += 1200
-        } else if normalizedTitle.hasPrefix(normalizedQuery) {
-            score += 900
-        } else if LauncherFuzzy.isInitials(normalizedQuery, of: normalizedTitle) {
-            // Bento: launcher — initials of the whole title.
-            score += 850
-        } else if normalizedTitle.contains(normalizedQuery) {
-            score += 700
-        } else if !normalizedKeywords.isEmpty, normalizedKeywords.contains(normalizedQuery) {
-            score += 350
+    /// A match with everything the caller privileges added, ready to order.
+    struct RankedRow {
+        /// Where the caller put the row. Ties keep this order.
+        let position: Int
+        let priority: Int
+        let tier: Int
+        let score: Int
+        let isWeak: Bool
+        let isPinned: Bool
+
+        init(_ match: CommandBarSearchQuery.Match, position: Int, priority: Int, boost: Int, isPinned: Bool) {
+            self.position = position
+            self.priority = priority
+            tier = match.tier
+            score = match.score + boost
+            isWeak = match.isWeak
+            self.isPinned = isPinned
         }
-        return score
     }
 
     /// Indexes of the matching candidates, best first. Deliberate preferences
     /// lead match quality; ties keep the caller's order so equally good rows
     /// stay where the catalog put them.
     static func rankedIndexes(candidates: [CommandBarCandidate], matching query: String) -> [Int] {
-        let normalizedQuery = normalized(query)
-        let tokens = QueryToken.tokens(of: normalizedQuery)
-        // Bento: launcher — a row missing a letter of a token cannot match it;
-        // a long token may lose one letter to a typo.
-        let tokenMasks = tokens.map { token in
-            (mask: LauncherFuzzy.characterMask(token.text),
-             allowance: token.isFuzzy && token.count >= 4 ? 1 : 0)
-        }
-        let scored: [(index: Int, priority: Int, tier: Int, score: Int, position: Int, weak: Bool, pinned: Bool)] = candidates.enumerated()
-            .compactMap { position, candidate in
-                if let rowMask = candidate.prepared?.mask {
-                    for token in tokenMasks where (token.mask & ~rowMask).nonzeroBitCount > token.allowance {
-                        return nil
-                    }
-                }
-                guard let base = score(normalizedTitle: candidate.normalizedTitle,
-                                       normalizedKeywords: candidate.normalizedKeywords,
-                                       normalizedQuery: normalizedQuery,
-                                       tokens: tokens,
-                                       literalOnly: candidate.requiresLiteralMatch,
-                                       prepared: candidate.prepared) else { return nil }
-                let tier = matchTier(title: candidate.normalizedTitle,
-                                     keywords: candidate.normalizedKeywords,
-                                     query: normalizedQuery)
-                // A near-miss of a whole title word is a typo the person meant,
-                // not loose noise ("zne" is Zen), so the cutoff keeps it.
-                let weak = isWeakMatch(tier: tier, textScore: base, tokenCount: tokens.count)
-                    && !isTitleWordTypo(tokens: tokens, title: candidate.normalizedTitle)
-                return (candidate.index, candidate.priority, tier,
-                        base + candidate.boost, position, weak, candidate.isPinned)
+        let query = CommandBarSearchQuery(query)
+        var rows: [RankedRow] = []
+        for (position, candidate) in candidates.enumerated() {
+            let text: CommandBarPreparedText
+            if let prepared = candidate.prepared {
+                guard query.mayMatch(prepared, literalOnly: candidate.requiresLiteralMatch) else { continue }
+                text = prepared
+            } else {
+                text = CommandBarPreparedText(title: candidate.normalizedTitle,
+                                              keywords: candidate.normalizedKeywords)
             }
+            guard let match = query.match(text, literalOnly: candidate.requiresLiteralMatch) else { continue }
+            rows.append(RankedRow(match, position: position, priority: candidate.priority,
+                                  boost: candidate.boost, isPinned: candidate.isPinned))
+        }
+        return ranked(rows).map { candidates[rows[$0].position].index }
+    }
+
+    /// Indexes into `rows`, best first, without the rows the cutoff drops.
+    static func ranked(_ rows: [RankedRow]) -> [Int] {
         // Bento: polish — a relative cutoff. Once some row's title spells the
         // query (exact, prefix, initials or a literal run), rows that matched
         // only loosely (scattered word starts, subsequences, typos) are noise
         // under it: "vsc" is Visual Studio Code, not also "Invert vertical
         // scrolling", Displays and Keyboard. Rows chosen on purpose (a name,
         // a learned habit) are never cut.
-        let hasStrongMatch = scored.contains { $0.tier >= strongMatchTier }
-        return scored
-            .filter { !hasStrongMatch || !$0.weak || $0.priority > 0 || $0.pinned }
-            .sorted {
-                if $0.priority != $1.priority { return $0.priority > $1.priority }
-                if $0.tier != $1.tier { return $0.tier > $1.tier }
-                if $0.score != $1.score { return $0.score > $1.score }
-                return $0.position < $1.position
-            }
-            .map(\.index)
+        let hasStrongMatch = rows.contains { $0.tier >= strongMatchTier }
+        return rows.withUnsafeBufferPointer { rows in
+            rows.indices
+                .filter { !hasStrongMatch || !rows[$0].isWeak || rows[$0].priority > 0 || rows[$0].isPinned }
+                .sorted {
+                    let first = rows[$0], second = rows[$1]
+                    if first.priority != second.priority { return first.priority > second.priority }
+                    if first.tier != second.tier { return first.tier > second.tier }
+                    if first.score != second.score { return first.score > second.score }
+                    return first.position < second.position
+                }
+        }
+    }
+
+    /// The feature a row belongs to, and its turn among that feature's rows.
+    struct FeatureRole {
+        let feature: Substring
+        let turn: Int
+    }
+
+    static func featureRole(ofRowID id: String) -> FeatureRole? {
+        if id.hasPrefix("settings.feature.") {
+            return FeatureRole(feature: id.dropFirst("settings.feature.".count), turn: 2)
+        }
+        if id.hasPrefix("settings.") {
+            let page = id.dropFirst("settings.".count)
+            return page.contains(".") ? nil : FeatureRole(feature: page, turn: 2)
+        }
+        if id.hasPrefix("toggle.") {
+            let name = id.dropFirst("toggle.".count)
+            return FeatureRole(feature: name.split(separator: ".", maxSplits: 1).first ?? name, turn: 0)
+        }
+        guard id.hasPrefix("action.") else { return nil }
+        let name = id.dropFirst("action.".count)
+        guard let dot = name.firstIndex(of: ".") else { return FeatureRole(feature: name, turn: 0) }
+        return FeatureRole(feature: name[..<dot], turn: 1)
     }
 
     /// A feature's own rows keep one order whatever their titles score: its
@@ -488,25 +1024,15 @@ enum CommandBarSearch {
     /// of its own, named as the feature is, as its Settings page.
     /// `id` and `priority` read a candidate by its index.
     static func featureOrdered(_ ranked: [Int], id: (Int) -> String, priority: (Int) -> Int) -> [Int] {
-        // The feature a row belongs to, and its turn among that feature's rows.
-        func role(_ id: String) -> (feature: Substring, turn: Int)? {
-            if id.hasPrefix("settings.feature.") { return (id.dropFirst("settings.feature.".count), 2) }
-            if id.hasPrefix("settings.") {
-                let page = id.dropFirst("settings.".count)
-                return page.contains(".") ? nil : (page, 2)
-            }
-            if id.hasPrefix("toggle.") {
-                let name = id.dropFirst("toggle.".count)
-                return (name.split(separator: ".", maxSplits: 1).first ?? name, 0)
-            }
-            guard id.hasPrefix("action.") else { return nil }
-            let name = id.dropFirst("action.".count)
-            guard let dot = name.firstIndex(of: ".") else { return (name, 0) }
-            return (name[..<dot], 1)
-        }
+        featureOrdered(ranked, role: { featureRole(ofRowID: id($0)) }, priority: priority)
+    }
+
+    /// The same for a caller that already knows each row's role.
+    static func featureOrdered(_ ranked: [Int], role: (Int) -> FeatureRole?,
+                               priority: (Int) -> Int) -> [Int] {
         var slots: [Substring: [Int]] = [:]
         for (position, index) in ranked.enumerated() where priority(index) == 0 {
-            guard let role = role(id(index)) else { continue }
+            guard let role = role(index) else { continue }
             slots[role.feature, default: []].append(position)
         }
         var result = ranked
@@ -514,7 +1040,7 @@ enum CommandBarSearch {
             let members = positions.map { ranked[$0] }
             // Rows with the same turn keep the order they ranked in.
             let ordered = members.enumerated().sorted {
-                let first = role(id($0.element))?.turn ?? 0, second = role(id($1.element))?.turn ?? 0
+                let first = role($0.element)?.turn ?? 0, second = role($1.element)?.turn ?? 0
                 return first != second ? first < second : $0.offset < $1.offset
             }.map(\.element)
             for (slot, index) in zip(positions, ordered) { result[slot] = index }
@@ -528,14 +1054,9 @@ enum CommandBarSearch {
 
     /// A row is a weak match when nothing but its words' loose spellings
     /// matched: no whole-query hit on the title or keywords (tier 1), and on
-    /// average less than a word prefix per typed word.
-    private static func isTitleWordTypo(tokens: [QueryToken], title: String) -> Bool {
-        let words = title.split(separator: " ")
-        return tokens.contains { token in
-            token.count >= 3 && words.contains { withinOneEdit(token.text, String($0)) }
-        }
-    }
-
+    /// average less than a word prefix per typed word. A near-miss of a whole
+    /// title word is a typo the person meant, not loose noise ("zne" is Zen),
+    /// so the query does not call that weak and the cutoff keeps it.
     static func isWeakMatch(tier: Int, textScore: Int, tokenCount: Int) -> Bool {
         tier <= 1 && textScore < 80 * max(1, tokenCount)
     }
@@ -543,7 +1064,7 @@ enum CommandBarSearch {
     /// Broad text quality is compared before passive signals such as usage and
     /// source preference. Explicit aliases and learned query choices arrive as
     /// priority instead, because they record what the person actually meant.
-    private static func matchTier(title: String, keywords: String, query: String) -> Int {
+    fileprivate static func matchTier(title: String, keywords: String, query: String) -> Int {
         if title == query { return 5 }
         if title.hasPrefix(query) { return 4 }
         // Bento: launcher — initials can finish before the title does ("gc").
@@ -551,87 +1072,6 @@ enum CommandBarSearch {
         if title.contains(query) { return 3 }
         if !keywords.isEmpty, keywords.contains(query) { return 2 }
         return 1
-    }
-
-    private static func bestTokenScore(_ token: QueryToken, in words: [Substring],
-                                       haystack: String, ascii: Bool, titleWords: Int,
-                                       literalOnly: Bool = false) -> Int? {
-        var best: Int?
-        for word in words {
-            if ascii {
-                if word.utf8.elementsEqual(token.utf8) { return 140 }
-                if word.utf8.starts(with: token.utf8) { best = max(best ?? 0, 80) }
-            } else {
-                if word == token.text { return 140 }
-                if word.hasPrefix(token.text) { best = max(best ?? 0, 80) }
-            }
-        }
-        if best == nil, ascii ? asciiContains(haystack, token.utf8) : haystack.contains(token.text) {
-            best = 44
-        }
-        // Bento: launcher — initials and word starts. "vsc" is Visual Studio
-        // Code and "gchr" Google Chrome: the letters a hand types for a long
-        // name, each run starting a word in order. Initials from the first
-        // word read as deliberate as a prefix; looser runs sit just under it.
-        if best == nil, token.isFuzzy, token.count >= 2,
-           let chunks = LauncherFuzzy.wordStartChunks(token.text, in: words.prefix(titleWords)),
-           !literalOnly || chunks.isAcronymFromStart {
-            return chunks.isAcronymFromStart ? 100 : (chunks.isAcronym ? 70 : 60)
-        }
-        // Fuzzy passes only rescue typing mistakes, so they need some length
-        // to bite on; two letters matching half the catalog helps no one.
-        guard best == nil, token.isFuzzy, token.count >= 3, !literalOnly else { return best }
-        // Each pass rules a word out by its length before reading it: in
-        // ASCII the byte count is the character count, and it costs nothing.
-        for word in words {
-            let matched = ascii
-                ? word.utf8.count >= token.count && asciiIsSubsequence(token.utf8, of: word.utf8)
-                : isSubsequence(token.text, of: String(word))
-            if matched { return 24 }
-        }
-        // Bento: launcher — compared in place, without copying each word.
-        for word in words {
-            let matched = ascii
-                ? word.utf8.count == token.count
-                    && (word.utf8.withContiguousStorageIfAvailable { adjacentTransposition(token.utf8, $0) }
-                        ?? adjacentTransposition(token.utf8, Array(word.utf8)))
-                : isAdjacentTransposition(token.text, String(word))
-            if matched { return 16 }
-        }
-        guard token.count >= 4 else { return nil }
-        for word in words {
-            let matched = ascii
-                ? abs(word.utf8.count - token.count) <= 1
-                    && (word.utf8.withContiguousStorageIfAvailable { oneEditApart(token.utf8, $0) }
-                        ?? oneEditApart(token.utf8, Array(word.utf8)))
-                : withinOneEdit(token.text, String(word))
-            if matched { return 16 }
-        }
-        return nil
-    }
-
-    private static func asciiContains(_ haystack: String, _ needle: [UInt8]) -> Bool {
-        haystack.utf8.withContiguousStorageIfAvailable { bytesContain($0, needle) }
-            ?? bytesContain(Array(haystack.utf8), needle)
-    }
-
-    private static func bytesContain<Bytes: RandomAccessCollection>(_ bytes: Bytes, _ needle: [UInt8]) -> Bool
-    where Bytes.Element == UInt8, Bytes.Index == Int {
-        guard !needle.isEmpty else { return true }
-        guard needle.count <= bytes.count else { return false }
-        let first = needle[0]
-        for start in 0...(bytes.count - needle.count) where bytes[start] == first {
-            var offset = 1
-            while offset < needle.count, bytes[start + offset] == needle[offset] { offset += 1 }
-            if offset == needle.count { return true }
-        }
-        return false
-    }
-
-    private static func asciiIsSubsequence(_ needle: [UInt8], of word: Substring.UTF8View) -> Bool {
-        var next = 0
-        for byte in word where next < needle.count && byte == needle[next] { next += 1 }
-        return next == needle.count
     }
 
     /// The positions to keep when ids repeat: the first of each, in order.
@@ -700,7 +1140,7 @@ enum CommandBarSearch {
         adjacentTransposition(Array(first), Array(second))
     }
 
-    private static func adjacentTransposition<A: RandomAccessCollection, B: RandomAccessCollection>(_ a: A, _ b: B) -> Bool
+    fileprivate static func adjacentTransposition<A: RandomAccessCollection, B: RandomAccessCollection>(_ a: A, _ b: B) -> Bool
     where A.Element == B.Element, A.Element: Equatable, A.Index == Int, B.Index == Int {
         guard a.count == b.count else { return false }
         var firstMismatch: Int?
@@ -724,7 +1164,7 @@ enum CommandBarSearch {
         oneEditApart(Array(first), Array(second))
     }
 
-    private static func oneEditApart<A: RandomAccessCollection, B: RandomAccessCollection>(_ a: A, _ b: B) -> Bool
+    fileprivate static func oneEditApart<A: RandomAccessCollection, B: RandomAccessCollection>(_ a: A, _ b: B) -> Bool
     where A.Element == B.Element, A.Element: Equatable, A.Index == Int, B.Index == Int {
         if abs(a.count - b.count) > 1 { return false }
         if a.elementsEqual(b) { return true }
@@ -999,10 +1439,26 @@ enum CommandBarQueryHabits {
                       now: Double) -> Int {
         preparedQuery.keys.reduce(0) { best, queryKey in
             guard let use = store[queryKey.digest]?[resultID] else { return best }
-            let learned = CommandBarUsage.boost(for: use, now: now) * 5
-                + queryKey.specificity * 6
-            return max(best, min(learned, 720))
+            return max(best, learned(use, specificity: queryKey.specificity, now: now))
         }
+    }
+
+    /// `boost(for:)` for every row these prefixes have learned, so ranking a
+    /// pool looks each prefix up once instead of once per row. A row that is
+    /// not listed has no boost.
+    static func boosts(preparedQuery: PreparedQuery, store: Store, now: Double) -> [String: Int] {
+        var boosts: [String: Int] = [:]
+        for queryKey in preparedQuery.keys {
+            for (resultID, use) in store[queryKey.digest] ?? [:] {
+                boosts[resultID] = max(boosts[resultID] ?? 0,
+                                       learned(use, specificity: queryKey.specificity, now: now))
+            }
+        }
+        return boosts
+    }
+
+    private static func learned(_ use: CommandBarUse, specificity: Int, now: Double) -> Int {
+        min(CommandBarUsage.boost(for: use, now: now) * 5 + specificity * 6, 720)
     }
 
     static func removing(resultID: String, from store: Store) -> Store {
@@ -1074,10 +1530,12 @@ enum CommandBarQueryHabits {
     }
 
     private static func digest(_ prefix: String, key: Data) -> String {
-        HMAC<SHA256>.authenticationCode(
+        let digits = Array("0123456789abcdef".utf8)
+        let hex = HMAC<SHA256>.authenticationCode(
             for: Data(prefix.utf8), using: SymmetricKey(data: key))
             .prefix(12)
-            .map { String(format: "%02x", $0) }.joined()
+            .flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 15)]] }
+        return String(decoding: hex, as: UTF8.self)
     }
 
     private static func latestUse(in choices: [String: CommandBarUse]) -> Double {

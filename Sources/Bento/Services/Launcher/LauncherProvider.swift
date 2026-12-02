@@ -89,13 +89,13 @@ final class LauncherRegistry {
         providers.flatMap(\.searchableEntries)
     }
 
-    /// The rows a typed query ranks, minus providers whose minimum length it
-    /// has not reached.
-    func searchEntries(queryLength: Int, isEnabled: (CommandBarSource) -> Bool) -> [CommandBarEntry] {
-        providers.flatMap { provider -> [CommandBarEntry] in
-            guard queryLength >= provider.minimumQueryLength, isEnabled(provider.source) else { return [] }
-            return provider.searchableEntries
-        }
+    /// The lists a typed query ranks, minus providers whose minimum length it
+    /// has not reached. Kept apart, so a keystroke never copies their rows.
+    func searchEntries(queryLength: Int, isEnabled: (CommandBarSource) -> Bool)
+        -> [(provider: LauncherProvider, entries: [CommandBarEntry])] {
+        providers
+            .filter { queryLength >= $0.minimumQueryLength && isEnabled($0.source) }
+            .map { ($0, $0.searchableEntries) }
     }
 }
 

@@ -3443,6 +3443,35 @@ def main():
           + declaration(launcher + "LauncherContacts.swift", "    private func refresh(status:")
           + "}\n"
           + "}\n")
+    # Bento: launcher — the index a keystroke searches, with the property
+    # observers that tell it a list changed.
+    lists = [line for line in (ROOT / bar).read_text().splitlines()
+             if line.startswith("    private var ") and line.endswith("] = nil } }")
+             and ": [CommandBarEntry] = [] { didSet { foldedSections[" in line]
+    write("LauncherIndex.swift", "import Foundation\nextension LauncherIndexTests {\n"
+          + "final class Index: Fixture {\n"
+          + "\n".join(lists).replace("private var", "var") + "\n"
+          + "".join(declaration(bar, prefix).replace("@Published private(set) ", "", 1).replace("private ", "", 1)
+                    for prefix in [
+                        "    @Published private(set) var appEntries:", "    private var emojiEntries:",
+                        "    private enum PoolSection:", "    private func entries(in section:",
+                        "    private struct RowFold {", "    private struct EntryLookup {",
+                        "    private struct SearchBlock {", "    private var entriesByStableKey:",
+                        "    private func indexedText(", "    private func clearIndex(",
+                        "    private static func preparedText(", "    private func indexEntries(",
+                        "    private static func searchBlock(", "    private func searchBlock(_ entries:",
+                        "    private func searchBlock(_ slot:", "    private func searchBlock(_ section:",
+                        "    private func rankingTitle(", "    private func matches(in block:",
+                        "    private func rankedRows(in block:"])
+          + declaration(bar, "    private static let literalSources:", closing="]").replace("private ", "", 1)
+          + "var entriesByID = EntryLookup()\nvar stableKeyLookup: EntryLookup?\n"
+          + "var indexedTexts: [[CommandBarPreparedText]] = []\n"
+          + "var foldedSections: [PoolSection: [CommandBarPreparedText]] = [:]\n"
+          + "var rowFolds: [PoolSection: [String: RowFold]] = [:]\n"
+          + "var emojiBaseFold: [CommandBarPreparedText]?\n"
+          + "var searchBlocks: [SearchBlock.Slot: SearchBlock] = [:]\n"
+          + "var numericRows: (catalog: [CommandBarEntry], texts: [CommandBarPreparedText])?\n"
+          + "}\n}\n")
 
 
 if __name__ == "__main__":
