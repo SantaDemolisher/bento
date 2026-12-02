@@ -21,6 +21,8 @@ enum LauncherBuiltins {
         registry.register(LauncherScriptCommandsProvider())
         registry.register(LauncherAIProviderRows())
         LauncherCommands.register(id: "launcher.system") { systemCommands() }
+        // Bento: agent-sessions
+        AgentSessionCommands.register()
     }
 
     /// The system commands the original catalog did not have yet.
