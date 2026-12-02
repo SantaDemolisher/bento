@@ -174,10 +174,11 @@ enum UninstallerFlowTests {
         var queryBeforeCompletion: String?
         var lastKeyAt: CFTimeInterval = 0
         var recentSearches = CommandBarRecentSearches()
+        func isEnabled(_ source: CommandBarSource) -> Bool { true }
         var completedQuery: String?
         var savedQuery = ""
         var aliasWarning: String?
-        var activeCategory: String?
+        var activeCategory: CommandBarSource?
         var isPeekingHome = false
         var cachedApps: [InstalledApps.InstalledApp] = []
         struct Entry { let uninstallAppURL: URL? }
@@ -189,7 +190,7 @@ enum UninstallerFlowTests {
         func entry(withID: String) -> (id: String, other: Bool)? { nil }
         func leaveActions() { mode = .search }
         func endCapturingShortcut() {}
-        func setCategory(_ value: String?) { activeCategory = value }
+        func setCategory(_ value: CommandBarSource?) { activeCategory = value }
         func hide() { mode = .search }
         func runSelected() { submissions += 1 }
     }
