@@ -28,9 +28,12 @@ struct LauncherSiteSearch: Equatable, Identifiable {
 
     /// The site's front page, for a chip with nothing typed after it yet.
     var homeURL: URL? {
-        guard let url = URL(string: CommandBarLinks.expand(template, kind: .link)),
-              let scheme = url.scheme, let host = url.host else { return nil }
-        return URL(string: "\(scheme)://\(host)")
+        guard var parts = URLComponents(string: CommandBarLinks.expand(template, kind: .link)),
+              parts.scheme != nil, parts.host?.isEmpty == false else { return nil }
+        parts.path = ""
+        parts.query = nil
+        parts.fragment = nil
+        return parts.url
     }
 
     var host: String { url(for: "")?.host ?? "" }
@@ -239,10 +242,12 @@ enum LauncherSiteSearches {
     /// Typed text that turns into a site's chip: the short keyword and a
     /// space ("yt "), or any keyword and a colon ("youtube:"). What follows
     /// stays in the field. A long keyword and a space stays text, because
-    /// "google chrome" and "amazon music" are apps people open.
+    /// "google chrome" and "amazon music" are apps people open. Also says
+    /// which keyword was typed and whether a colon made the chip.
     static func scope(_ text: String,
                       in sites: [LauncherSiteSearch] = builtIn,
-                      savedNames: [String] = []) -> (site: LauncherSiteSearch, rest: String)? {
+                      savedNames: [String] = [])
+        -> (site: LauncherSiteSearch, rest: String, keyword: String, colon: Bool)? {
         guard let first = text.first, !first.isWhitespace else { return nil }
         guard let end = text.firstIndex(where: { $0.isWhitespace || $0 == ":" }) else { return nil }
         let word = CommandBarSearch.normalized(String(text[..<end]))
@@ -253,7 +258,7 @@ enum LauncherSiteSearches {
             colon ? site.keywords.contains(word) : site.shortKeyword == word
         }) else { return nil }
         let rest = text[text.index(after: end)...].drop(while: { $0.isWhitespace })
-        return (site, String(rest))
+        return (site, String(rest), word, colon)
     }
 
     /// Where the search row goes among the ranked rows that start at `start`:

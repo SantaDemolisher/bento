@@ -652,6 +652,14 @@ enum LauncherTests {
         suite.expect(scoped?.site.id == "youtube" && scoped?.rest == "", "yt and a space is the YouTube chip")
         suite.expect(LauncherSiteSearches.scope("YT lofi girl")?.rest == "lofi girl",
                      "pasted text keeps what follows the keyword")
+        suite.expect(LauncherSiteSearches.scope("YouTube: x")?.keyword == "youtube"
+                     && LauncherSiteSearches.scope("YouTube: x")?.colon == true
+                     && LauncherSiteSearches.scope("yt x")?.colon == false,
+                     "the chip knows which keyword made it and how")
+        let custom = LauncherSiteSearches.sites(.init(custom: [
+            .init(name: "Local", keyword: "lo", template: "https://example.com:8443/find?q={query}#top")]))
+        suite.expect(custom.first { $0.name == "Local" }?.homeURL?.absoluteString == "https://example.com:8443",
+                     "a site's front page keeps its port")
         suite.expect(LauncherSiteSearches.scope("youtube:")?.site.id == "youtube"
                      && LauncherSiteSearches.scope("yt:lofi")?.rest == "lofi"
                      && LauncherSiteSearches.scope("Amazon: cable")?.rest == "cable",

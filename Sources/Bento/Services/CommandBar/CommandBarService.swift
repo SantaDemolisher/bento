@@ -128,6 +128,9 @@ final class CommandBarService: ObservableObject {
     /// The keyword a Backspace turned back into text, so the space typed
     /// after it does not make it a chip again straight away.
     private var declinedSiteKeyword: String?
+    /// The keyword that made the chip, "yt" or "youtube", given back as it
+    /// was typed when the chip goes.
+    private var siteScopeKeyword = ""
     private var siteSearchCache: [LauncherSiteSearch] = []
     /// The categories worth offering right now, in a fixed order, only the
     /// ones with something in them.
@@ -707,9 +710,11 @@ final class CommandBarService: ObservableObject {
             declinedSiteKeyword = nil
         }
         query = text
+        // A keyword Backspace gave back stays text when a space follows it;
+        // a colon is asked for on purpose, so it still makes the chip.
         guard case .search = mode, siteScope == nil, activeCategory == nil,
               let scoped = LauncherSiteSearches.scope(text, in: siteSearchCache, savedNames: savedLinkNames()),
-              !scoped.site.keywords.contains(declinedSiteKeyword ?? "\u{0}") else { return }
+              scoped.colon || scoped.keyword != declinedSiteKeyword else { return }
         // The field ignores a new value handed back while it is still
         // delivering this keystroke, so the chip takes over on the next turn,
         // unless more was typed by then.
@@ -717,7 +722,7 @@ final class CommandBarService: ObservableObject {
         DispatchQueue.main.async { [weak self] in
             guard let self, self.presentationID == id, self.isVisible, self.query == text,
                   self.siteScope == nil, self.activeCategory == nil, case .search = self.mode else { return }
-            self.enterSiteScope(scoped.site, rest: scoped.rest)
+            self.enterSiteScope(scoped.site, rest: scoped.rest, keyword: scoped.keyword)
         }
     }
 
@@ -728,10 +733,12 @@ final class CommandBarService: ObservableObject {
         return CommandBarLinks.decode(UserDefaults.standard.data(forKey: DefaultsKey.commandBarLinks)).map(\.name)
     }
 
-    func enterSiteScope(_ site: LauncherSiteSearch, rest: String = "") {
+    func enterSiteScope(_ site: LauncherSiteSearch, rest: String = "", keyword: String? = nil) {
         guard case .search = mode else { return }
         if activeCategory != nil { activeCategory = nil }
         siteScope = site
+        siteScopeKeyword = keyword.flatMap { site.keywords.contains($0) ? $0 : nil }
+            ?? site.keywords.first { !$0.isEmpty } ?? ""
         declinedSiteKeyword = nil
         selectedID = nil
         lastRankedQuery = nil
@@ -742,10 +749,10 @@ final class CommandBarService: ObservableObject {
     /// keyword behind as text, the way deleting into it would; Esc clears it.
     @discardableResult
     func leaveSiteScope(keepingKeyword: Bool) -> Bool {
-        guard case .search = mode, let site = siteScope, query.isEmpty else { return false }
+        guard case .search = mode, siteScope != nil, query.isEmpty else { return false }
         siteScope = nil
         lastRankedQuery = nil
-        let keyword = site.keywords.first { !$0.isEmpty } ?? ""
+        let keyword = siteScopeKeyword
         if keepingKeyword, !keyword.isEmpty {
             declinedSiteKeyword = keyword
             query = keyword
@@ -758,10 +765,8 @@ final class CommandBarService: ObservableObject {
     /// The chip written back as the text that makes it ("yt "), so a search
     /// is remembered and reopened whole. Empty without a chip.
     private var siteScopePrefix: String {
-        guard let site = siteScope else { return "" }
-        return site.shortKeyword.isEmpty
-            ? (site.keywords.first { !$0.isEmpty } ?? "") + ":"
-            : site.shortKeyword + " "
+        guard let site = siteScope, !siteScopeKeyword.isEmpty else { return "" }
+        return siteScopeKeyword + (siteScopeKeyword == site.shortKeyword ? " " : ":")
     }
 
     /// What the field on screen really shows, for `LauncherDevHook`.
@@ -2499,7 +2504,7 @@ final class CommandBarService: ObservableObject {
         let siteSearch = LauncherFallbacks.siteSearchEntry(for: trimmed, sites: siteSearchCache,
                                                            savedNames: siteNames)
             ?? LauncherSiteSearches.named(trimmed, in: siteSearchCache, savedNames: siteNames)
-                .map { LauncherFallbacks.siteKeywordEntry($0) }
+                .map { LauncherFallbacks.siteKeywordEntry($0, keyword: CommandBarSearch.normalized(trimmed)) }
         let scriptMatch = isEnabled(.links)
             ? CommandBarLinks.matchingScriptLink(in: savedLinks, query: trimmed)
             : nil
@@ -2792,6 +2797,13 @@ final class CommandBarService: ObservableObject {
     /// Tab reuses a calculator answer or completes the selected search result.
     func completeSelection() {
         guard case .search = mode, let entry = selectedEntry else { return }
+        // Bento: site-search — Tab on a site's keyword row opens its chip;
+        // a site's search row has no name to complete.
+        if entry.id.hasPrefix("fallback.sitekey.") {
+            entry.run(nil)
+            return
+        }
+        if entry.id.hasPrefix("fallback.site.") { return }
         if let completion = entry.reusableExpression {
             if let editor = panel?.firstResponder as? NSTextView, editor.string == query {
                 // Native replacement keeps undo and puts the caret after the reused value.

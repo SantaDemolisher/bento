@@ -177,7 +177,7 @@ extension LauncherFallbacks {
     }
 
     /// "yt" on its own: the row that turns the field into the site's search.
-    static func siteKeywordEntry(_ site: LauncherSiteSearch) -> CommandBarEntry {
+    static func siteKeywordEntry(_ site: LauncherSiteSearch, keyword: String? = nil) -> CommandBarEntry {
         let strings = SiteSearchStrings.current
         var row = CommandBarEntry(
             id: "fallback.sitekey.\(site.id)",
@@ -188,7 +188,7 @@ extension LauncherFallbacks {
             icon: .symbol(site.symbolName),
             countsUsage: false,
             keepsBarOpen: true,
-            run: { _ in CommandBarService.shared.enterSiteScope(site) })
+            run: { _ in CommandBarService.shared.enterSiteScope(site, keyword: keyword) })
         row.launcher = LauncherRowDetail(primaryActionTitle: strings.searchAction)
         row.tint = site.color
         return row
