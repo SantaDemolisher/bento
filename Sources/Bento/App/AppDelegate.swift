@@ -597,6 +597,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// What was clicked in the menu bar to open the panel, or to move it since.
     /// Nil while the panel is closed or when something else opened it.
     private var lastMenuBarClick: MenuBarClickTarget?
+    /// Why the panel was closed while it moved, for the move to finish closing it.
+    private var switchCloseReason: PanelCloseReason?
 
     /// Takes the panel to what was clicked. A second click on it closes the panel.
     private func openFromMenuBar(_ target: MenuBarClickTarget, anchoredTo button: NSStatusBarButton) {
@@ -606,10 +608,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             NotchService.shared.openFromMenuBar(target, destination: destination); return
         }
         // Moving under another item closes the popover for a moment. A second
-        // click then still means "close", and the pending reopen sees that
-        // nothing is clicked any more and cleans up instead.
+        // click then still means "close" (see `closePopoverNow`).
         if popoverIsSwitchingAnchor, !popover.isShown, lastMenuBarClick == target {
-            lastMenuBarClick = nil
+            closePopover(reason: .statusItem)
             return
         }
         if MenuBarClickSupport.closesPanel(isOpen: popoverIsOpen, lastClick: lastMenuBarClick, click: target) {
@@ -1096,6 +1097,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     private func switchPopover(to target: MenuBarClickTarget, anchoredTo button: NSStatusBarButton) {
         popoverIsSwitchingAnchor = true
+        switchCloseReason = nil
         MenuPanelFocus.shared.setSwitchingMetricAnchor(true)
         removePopoverDismissMonitor()
         popoverCloseIsAppRequested = true
@@ -1115,8 +1117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 if !self.popover.isShown {
                     self.statusController.setMicBadgeHeld(false)
                     self.releasePanelResources()
-                    self.endPanelActivationTracking()
+                    self.returnActivation(to: self.endPanelActivationTracking(), after: self.switchCloseReason)
                 }
+                self.switchCloseReason = nil
                 return
             }
             self.showPopover(anchor: button, animate: false, activate: false)
@@ -1444,6 +1447,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private func closePopoverNow(animated: Bool, reason: PanelCloseReason,
                                  completion: (() -> Void)?) {
         guard popover.isShown else {
+            // Closed for a moment to move under another item: the move must
+            // not bring it back, and the close is handed to it.
+            if popoverIsSwitchingAnchor {
+                lastMenuBarClick = nil
+                switchCloseReason = reason
+            }
             completion?()
             return
         }
