@@ -151,6 +151,11 @@ struct NotchAgentsSettingsControls: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            // Bento: agent-sessions
+            if claude {
+                Divider()
+                AgentSessionSettings()
+            }
         }
         .toggleStyle(.switch)
         .onAppear {

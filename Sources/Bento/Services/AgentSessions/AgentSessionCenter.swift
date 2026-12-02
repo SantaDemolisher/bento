@@ -243,6 +243,9 @@ final class AgentSessionCenter: ObservableObject {
         rebuild()
     }
 
+    /// Redraws the rows after a choice that changes them, like unmuting.
+    func refreshRows() { rebuild() }
+
     func setMuted(_ muted: Bool, row: AgentSessionRow) {
         let key = row.projectPath ?? row.project
         var list = UserDefaults.standard.stringArray(forKey: DefaultsKey.agentSessionsMuted) ?? []

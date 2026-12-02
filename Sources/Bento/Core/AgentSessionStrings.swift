@@ -27,6 +27,7 @@ struct AgentSessionStrings {
     let noSessions: String
 
     let settingsTitle: String
+    let hooks: String
     let settingsNote: String
     let settingsPrivacy: String
     let install: String
@@ -72,7 +73,8 @@ struct AgentSessionStrings {
         sessionsCard: "Sessions",
         noSessions: "No sessions right now",
         settingsTitle: "Claude Code Sessions",
-        settingsNote: "Lets the island list every Claude Code session as it happens: what each one is doing, which ones need you, and a click to jump back to it. Bento adds a small command to Claude Code's hooks in ~/.claude/settings.json and keeps your own hooks as they are. Without it, sessions still show from their logs, with less detail.",
+        hooks: "Claude Code hooks",
+        settingsNote: "Lets the island list every Claude Code session as it happens: what each one is doing, which ones need you, and a click to jump back to it. Bento adds a small command to Claude Code’s hooks in ~/.claude/settings.json and keeps your own hooks as they are. Without it, sessions still show from their logs, with less detail.",
         settingsPrivacy: "Everything stays on this Mac. Bento never keeps your prompts; tool inputs are shortened and secrets masked before they reach the island.",
         install: "Install Hooks",
         reinstall: "Update Hooks",
@@ -80,13 +82,13 @@ struct AgentSessionStrings {
         installed: "Installed",
         notInstalled: "Not installed",
         needsUpdate: "Installed, needs an update",
-        settingsInvalid: "~/.claude/settings.json isn't valid JSON, so Bento left it alone. Fix it, then try again.",
-        installFailed: "Bento couldn't change ~/.claude/settings.json.",
+        settingsInvalid: "~/.claude/settings.json isn’t valid JSON, so Bento left it alone. Fix it, then try again.",
+        installFailed: "Bento couldn’t change ~/.claude/settings.json.",
         backupNote: "Bento saves a copy of the file next to it before each change.",
         alertsTitle: "Alert When a Session",
         alertPermission: "Needs permission",
         alertInput: "Asks a question or waits for you",
-        alertFinished: "Finishes (uses the finish length above)",
+        alertFinished: "Finished sessions alert as set in “When a task finishes” above.",
         alertFailed: "Stops with an error",
         sound: "Play a sound",
         mutedTitle: "Muted Projects",
@@ -133,4 +135,8 @@ struct AgentSessionStrings {
 
     func subagents(_ count: Int) -> String { count == 1 ? "1 subagent" : "\(count) subagents" }
     func moreSessions(_ count: Int) -> String { "+\(count) more" }
+}
+
+extension FeatureStrings {
+    static func agentSessions(_ language: AppLanguage) -> AgentSessionStrings { AgentSessionStrings.language(language) }
 }
