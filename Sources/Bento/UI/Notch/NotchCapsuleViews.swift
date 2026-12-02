@@ -446,14 +446,19 @@ struct NotchCapsuleAgentStrip: View {
     @AppStorage(DefaultsKey.notchAgentsReadout) private var readout = NotchAgentReadout.elapsed.rawValue
     @AppStorage(DefaultsKey.notchAgentsLimitDisplay) private var display = NotchAgentLimitDisplay.remaining.rawValue
     @AppStorage(DefaultsKey.notchAgentsLimitFocus) private var focus = NotchAgentLimitFocus.mostUsed.rawValue
+    // Bento: agent-sessions
+    @ObservedObject private var sessions = AgentSessionCenter.shared
 
     private func working(_ live: [AgentLiveSession]) -> [AgentProvider] {
-        AgentProvider.allCases.filter { provider in live.contains { $0.provider == provider } }
+        // As on the attached island: the session list, which counts hook
+        // sessions and leaves out subagents, else the logs' turns.
+        if !sessions.strip.providers.isEmpty { return sessions.strip.providers }
+        return AgentProvider.allCases.filter { provider in live.contains { $0.provider == provider } }
     }
 
     var body: some View {
         // The last agent stopping empties the list before the strip has left.
-        NotchStripHold(usage.snapshot.live, shows: !usage.snapshot.live.isEmpty) { row(live: $0) }
+        NotchStripHold(usage.snapshot.live, shows: !usage.snapshot.live.isEmpty || !sessions.strip.isEmpty) { row(live: $0) }
     }
 
     @ViewBuilder private func row(live: [AgentLiveSession]) -> some View {
@@ -486,7 +491,8 @@ struct NotchCapsuleAgentStrip: View {
         snapshot.live = live
         return NotchAgentSupport.stripReading(snapshot, readout: NotchAgentReadout(rawValue: readout) ?? .elapsed,
                                               display: NotchAgentLimitDisplay(rawValue: display) ?? .remaining,
-                                              focus: NotchAgentLimitFocus(rawValue: focus) ?? .mostUsed, now: now)
+                                              focus: NotchAgentLimitFocus(rawValue: focus) ?? .mostUsed, now: now,
+                                              sessionsSince: sessions.strip.earliest)
     }
 }
 

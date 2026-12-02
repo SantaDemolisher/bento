@@ -207,6 +207,25 @@ enum AgentSessionTests {
         }
         suite.expect(pair.sessions[mainID]?.phase == .waitingPermission,
                      "the request waits on the call it names, not the latest call of that tool")
+        // Two identical calls: the wait could be either, so it lasts until both end.
+        var twins = AgentSessionTracker()
+        _ = event("user-prompt-submit", at: 0).map { twins.apply($0) }
+        let twinAction = event("permission-request", at: 3)?.action
+        for (index, id) in ["toolu_A", "toolu_B"].enumerated() {
+            if var call = event("pre-tool-bash", at: 1 + Double(index) * 0.5) {
+                call.toolUseID = id
+                call.action = twinAction
+                twins.apply(call)
+            }
+        }
+        _ = event("permission-request", at: 3).map { twins.apply($0) }
+        func finish(_ id: String, at seconds: TimeInterval) {
+            if var done = event("post-tool", at: seconds) { done.toolUseID = id; twins.apply(done) }
+        }
+        finish("toolu_B", at: 4)
+        suite.expect(twins.sessions[mainID]?.phase == .waitingPermission, "one of two identical calls ending keeps the wait")
+        finish("toolu_A", at: 5)
+        suite.expect(twins.sessions[mainID]?.phase == .working, "the wait ends when the other one does too")
         _ = apply("post-tool", 30)
         suite.expect(phase == .working && tracker.sessions[mainID]?.detail == nil, "an approved tool resumes the turn")
         _ = apply("pre-compact", 31)
@@ -431,6 +450,15 @@ enum AgentSessionTests {
                                          now: Date(timeIntervalSince1970: 1796237880))
         suite.expect(both.filter { $0.childNeedsYou }.isEmpty && both.count == 3,
                      "with two possible parents the child is not pinned on either: \(both.map(\.id))")
+        // A Codex thread in the project may be the one that delegated.
+        let codex = AgentLiveSession(id: "/Users/dev/.codex/sessions/rollout-1.jsonl", provider: .codex,
+                                     started: Date(timeIntervalSince1970: 1796237800),
+                                     lastActivity: Date(timeIntervalSince1970: 1796237870),
+                                     model: "", project: "Bento-ws", tokens: AgentTokens(), cost: 0)
+        let withCodex = AgentSessionList.rows(sessions: Array(tracker.sessions.values), live: logs + [codex],
+                                              now: Date(timeIntervalSince1970: 1796237880))
+        suite.expect(withCodex.first { $0.sessionID == "t3-main-0001" }?.childNeedsYou == false,
+                     "with a Codex turn in the project, the Claude thread does not take the child as its own")
         var idle = AgentSessionTracker()
         idle.apply(child)
         var done = AgentHookEvent(kind: .postToolUse, sessionID: child.sessionID, time: Date(timeIntervalSince1970: 1796237900))

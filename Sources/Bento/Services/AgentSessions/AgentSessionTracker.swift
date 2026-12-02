@@ -61,9 +61,12 @@ struct AgentSession: Identifiable, Equatable {
     var dismissed = false
     /// When the transcript was last read for an interruption.
     var lastQuietCheck: Date?
-    /// The tool call a wait is for, so another call finishing beside it
-    /// does not end the wait.
-    var waitingToolUseID: String?
+    /// The tool calls a wait may be for, so another call finishing beside
+    /// it does not end the wait. Two when two identical calls run.
+    var waitingCalls: Set<String> = []
+    /// When a turn last ended, kept after the next one starts, so a finish
+    /// the logs notice late is still known as this one's.
+    var lastOutcome: Date?
     /// The main agent's tool calls still running, by id. A permission
     /// request names the tool and its input but not the call.
     var runningCalls: [String: AgentSessionAction] = [:]
@@ -146,7 +149,8 @@ struct AgentSessionTracker: Equatable {
         func move(_ phase: AgentSessionPhase) {
             if session.phase != phase { session.phaseSince = event.time }
             session.phase = phase
-            session.waitingToolUseID = phase.needsYou ? event.toolUseID : nil
+            session.waitingCalls = phase.needsYou ? Set([event.toolUseID].compactMap { $0 }) : []
+            if phase.isOutcome { session.lastOutcome = event.time }
         }
         func beginTurnIfNeeded() {
             if session.turnStarted == nil || !(before == .working || before.needsYou) {
@@ -205,12 +209,12 @@ struct AgentSessionTracker: Equatable {
                 session.tool = event.toolName ?? action?.tool
                 if let action { session.action = action }
                 move(.waitingPermission)
-                if session.waitingToolUseID == nil, let action = event.action {
-                    // The running call doing exactly this, else the only call
-                    // of that tool; none when it could be either of two.
+                if session.waitingCalls.isEmpty, let action = event.action {
+                    // The running calls doing exactly this, else those of
+                    // that tool: the wait lasts until the one it was for ends.
                     var calls = session.runningCalls.filter { $0.value == action }.map(\.key)
                     if calls.isEmpty { calls = session.runningCalls.filter { $0.value.tool == action.tool }.map(\.key) }
-                    session.waitingToolUseID = calls.count == 1 ? calls[0] : nil
+                    session.waitingCalls = Set(calls)
                 }
                 if before != .waitingPermission { change = .needsPermission(session) }
             }
@@ -224,8 +228,12 @@ struct AgentSessionTracker: Equatable {
             }
             if let id = event.toolUseID { session.runningCalls[id] = nil }
             beginTurnIfNeeded()
-            let otherCall = session.phase.needsYou && session.waitingToolUseID != nil
-                && event.toolUseID != nil && event.toolUseID != session.waitingToolUseID
+            // A call the wait is not for, or one of two it could be for,
+            // leaves the wait open.
+            var otherCall = false
+            if session.phase.needsYou, let id = event.toolUseID, !session.waitingCalls.isEmpty {
+                otherCall = session.waitingCalls.remove(id) == nil || !session.waitingCalls.isEmpty
+            }
             if (event.agentID == nil && !otherCall) || !session.phase.needsYou {
                 session.toolRunning = false
                 session.detail = nil
@@ -394,6 +402,7 @@ struct AgentSessionTracker: Equatable {
         if interrupted, session.phase == .working {
             session.phase = .interrupted
             session.phaseSince = now
+            session.lastOutcome = now
             session.action = nil
             session.toolRunning = false
             session.turnStarted = nil

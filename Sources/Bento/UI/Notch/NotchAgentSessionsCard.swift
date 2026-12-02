@@ -89,83 +89,89 @@ struct NotchAgentSessionRow: View {
     }
 
     var body: some View {
-        Button { center?.jump(row) } label: {
-            HStack(spacing: 8) {
-                mark.frame(width: 18, height: 18)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 5) {
-                        Text(row.project)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white.opacity(row.group == .finished ? 0.78 : 0.95))
+        if row.canJump {
+            Button { center?.jump(row) } label: { content }
+                .buttonStyle(.plain)
+                .onHover { hovering = $0 }
+                .help(tooltip)
+                .contextMenu {
+                    Button(text.jump) { center?.jump(row) }
+                    if row.canDismiss { Button(text.dismiss) { center?.dismiss(row) } }
+                    Button(row.muted ? text.unmuteProject : text.muteProject) { center?.setMuted(!row.muted, row: row) }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(text.jump)
+        } else {
+            // Known only from logs: nowhere to go back to, so not a button.
+            content
+                .help(tooltip)
+                .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var content: some View {
+        HStack(spacing: 8) {
+            mark.frame(width: 18, height: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(row.project)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(row.group == .finished ? 0.78 : 0.95))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .layoutPriority(1)
+                    if let branch = row.branch {
+                        Label(branch, systemImage: row.isWorktree ? "square.stack.3d.up" : "arrow.triangle.branch")
+                            .labelStyle(NotchSessionInlineLabel())
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.white.opacity(0.45))
                             .lineLimit(1)
                             .truncationMode(.middle)
-                            .layoutPriority(1)
-                        if let branch = row.branch {
-                            Label(branch, systemImage: row.isWorktree ? "square.stack.3d.up" : "arrow.triangle.branch")
-                                .labelStyle(NotchSessionInlineLabel())
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(.white.opacity(0.45))
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        if row.muted {
-                            Image(systemName: "bell.slash.fill")
-                                .font(.system(size: 8))
-                                .foregroundStyle(.white.opacity(0.4))
-                        }
-                        Spacer(minLength: 4)
-                        clock
                     }
-                    HStack(spacing: 5) {
-                        Text(row.line)
-                            .font(.system(size: 10))
-                            .foregroundStyle(row.group == .needsYou ? Color.orange.opacity(0.95) : Color.white.opacity(0.55))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Spacer(minLength: 4)
-                        if row.subagents > 0 {
-                            Label("\(row.subagents)", systemImage: "person.2.fill")
-                                .labelStyle(NotchSessionInlineLabel())
-                                .font(.system(size: 9, weight: .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(.white.opacity(0.5))
-                                .help(text.subagents(row.subagents))
-                        }
+                    if row.muted {
+                        Image(systemName: "bell.slash.fill")
+                            .font(.system(size: 8))
+                            .foregroundStyle(.white.opacity(0.4))
+                    }
+                    Spacer(minLength: 4)
+                    clock
+                }
+                HStack(spacing: 5) {
+                    Text(row.line)
+                        .font(.system(size: 10))
+                        .foregroundStyle(row.group == .needsYou ? Color.orange.opacity(0.95) : Color.white.opacity(0.55))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    if row.subagents > 0 {
+                        Label("\(row.subagents)", systemImage: "person.2.fill")
+                            .labelStyle(NotchSessionInlineLabel())
+                            .font(.system(size: 9, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.5))
+                            .help(text.subagents(row.subagents))
                     }
                 }
-                if row.canDismiss {
-                    Button { center?.dismiss(row) } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(.white.opacity(hovering ? 0.75 : 0.35))
-                            .frame(width: 18, height: 18)
-                            .background(.white.opacity(hovering ? 0.12 : 0.06), in: Circle())
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(text.dismiss)
-                    .accessibilityLabel(text.dismiss)
+            }
+            if row.canDismiss {
+                Button { center?.dismiss(row) } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(.white.opacity(hovering ? 0.75 : 0.35))
+                        .frame(width: 18, height: 18)
+                        .background(.white.opacity(hovering ? 0.12 : 0.06), in: Circle())
+                        .contentShape(Circle())
                 }
-            }
-            .padding(.horizontal, 6)
-            .frame(height: AgentSessionLayout.rowHeight)
-            .background(background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .allowsHitTesting(row.canJump)
-        .onHover { hovering = $0 }
-        .help(tooltip)
-        .contextMenu {
-            if row.canJump { Button(text.jump) { center?.jump(row) } }
-            if row.canDismiss { Button(text.dismiss) { center?.dismiss(row) } }
-            if row.projectPath != nil || row.sessionID != nil {
-                Button(row.muted ? text.unmuteProject : text.muteProject) { center?.setMuted(!row.muted, row: row) }
+                .buttonStyle(.plain)
+                .help(text.dismiss)
+                .accessibilityLabel(text.dismiss)
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(row.canJump ? .isButton : [])
-        .accessibilityHint(row.canJump ? text.jump : "")
+        .padding(.horizontal, 6)
+        .frame(height: AgentSessionLayout.rowHeight)
+        .background(background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private var background: Color {

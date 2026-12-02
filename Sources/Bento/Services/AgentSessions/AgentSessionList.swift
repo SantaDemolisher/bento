@@ -65,8 +65,13 @@ enum AgentSessionList {
 
     /// The person's thread a delegated child works for. T3 Code does not say
     /// which thread delegated, so it is only known when exactly one T3 Code
-    /// thread runs in the child's project; otherwise nil.
-    static func parent(of child: AgentSession, among sessions: [AgentSession]) -> AgentSession? {
+    /// thread runs in the child's project and no other agent works there,
+    /// since a Codex thread can delegate to Claude too; otherwise nil.
+    static func parent(of child: AgentSession, among sessions: [AgentSession],
+                       live: [AgentLiveSession] = []) -> AgentSession? {
+        let folder = child.cwd.map(AgentLogParser.projectName)
+        guard !live.contains(where: { $0.provider != child.provider && ($0.project == child.project || $0.project == folder) })
+        else { return nil }
         let candidates = sessions.filter {
             !$0.isDelegate && $0.id != child.id && $0.phase != .ended && !$0.closed && $0.context.t3ThreadID != nil
                 && $0.projectPath == child.projectPath
@@ -83,7 +88,7 @@ enum AgentSessionList {
         for session in all {
             if session.isDelegate {
                 guard session.phase != .ended else { continue }
-                if let parent = parent(of: session, among: all) {
+                if let parent = parent(of: session, among: all, live: live) {
                     children[parent.id, default: []].append(session)
                 } else if session.phase.needsYou {
                     // A child whose thread is unknown shows only while it

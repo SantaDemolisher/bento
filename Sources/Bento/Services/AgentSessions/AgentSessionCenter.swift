@@ -286,8 +286,8 @@ final class AgentSessionCenter: ObservableObject {
         return tracker.sessions.values.contains { session in
             // The logs name a session by its folder, hooks by its checkout.
             let folder = session.cwd.map(AgentLogParser.projectName)
-            return (session.project == project || folder == project) && session.phase.isOutcome
-                && now.timeIntervalSince(session.phaseSince) < 2 * 60
+            return (session.project == project || folder == project)
+                && session.lastOutcome.map { now.timeIntervalSince($0) < 2 * 60 } == true
         }
     }
 }
