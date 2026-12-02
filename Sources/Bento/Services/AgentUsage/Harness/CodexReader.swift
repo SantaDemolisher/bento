@@ -39,6 +39,9 @@ struct CodexReader: AgentHarnessReader {
             // `subagent` or `internal`; a person's thread names its client.
             let source = payload["source"] as? [String: Any]
             state.codexSubagent = source?["subagent"] != nil || source?["internal"] != nil
+                // Bento: agent-sessions. Hosts that delegate to Codex, like T3
+                // Code, name their client as the source and mark the thread.
+                || payload["thread_source"] as? String == "subagent"
             // A subagent's session is the thread a person started, however
             // deep it runs; its parent thread stands in when that is missing.
             let root = payload["session_id"] as? String ?? payload["parent_thread_id"] as? String ?? ""

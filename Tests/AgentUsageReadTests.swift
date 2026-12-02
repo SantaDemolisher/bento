@@ -395,6 +395,19 @@ enum AgentUsageReadTests {
                             && host.cursors[file.path]?.state.session == "child-\(index)" && host.store.live.count == 1,
                          "a Codex \(kind) log keeps its own metadata and owns no turn when its parent's is copied after it")
         }
+        // Bento: agent-sessions. A child T3 Code delegates to Codex names T3 as
+        // its client and marks the thread; it is never a session of its own.
+        let delegate = write("t3-delegate.jsonl", [
+            #"{"type":"session_meta","timestamp":\#(now),"payload":{"id":"t3-child","originator":"T3 Code","source":"vscode","thread_source":"subagent"}}"#,
+            #"{"type":"event_msg","timestamp":\#(now),"payload":{"type":"task_started"}}"#
+        ])
+        suite.expect(host.cursors[delegate.path]?.tracksTurns == false && host.store.live.count == 1,
+                     "a Codex thread T3 Code delegated owns no live turn")
+        let personal = write("t3-person.jsonl", [
+            #"{"type":"session_meta","timestamp":\#(now),"payload":{"id":"t3-main","originator":"T3 Code","source":"vscode"}}"#
+        ])
+        suite.expect(host.cursors[personal.path]?.tracksTurns == true,
+                     "a Codex thread a person opened in T3 Code still owns its turns")
         // A subagent's responses count toward its thread's turn and keep it
         // working while the thread only waits on it.
         host.store.closeIdleTurns(now: Date(timeIntervalSince1970: now + 600), after: 120)
