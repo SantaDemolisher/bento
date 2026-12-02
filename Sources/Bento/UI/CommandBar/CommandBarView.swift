@@ -280,9 +280,9 @@ struct CommandBarView: View {
             }
             Group {
                 if case .page = service.mode, case .form(let model)? = navigator.top?.content {
-                    LauncherFormField(model: model, query: $service.query, focused: $searchFocused)
+                    LauncherFormField(model: model, query: service.typedText, focused: $searchFocused)
                 } else {
-                    TextField(fieldPlaceholder, text: $service.query)
+                    TextField(fieldPlaceholder, text: service.typedText)
                         .focused($searchFocused)
                 }
             }
@@ -391,7 +391,7 @@ struct CommandBarView: View {
         VStack(alignment: .leading, spacing: 4) {
             if let entry = service.entry(withID: entryID) {
                 HStack(spacing: 10) {
-                    iconView(entry)
+                    CommandBarRowIcon(entry)
                     Text(entry.title)
                         .font(.system(size: 13, weight: .medium))
                     Spacer()
@@ -415,7 +415,7 @@ struct CommandBarView: View {
         VStack(alignment: .leading, spacing: 4) {
             if let entry = service.entry(withID: entryID) {
                 HStack(spacing: 10) {
-                    iconView(entry)
+                    CommandBarRowIcon(entry)
                     Text(entry.title)
                         .font(.system(size: 13, weight: .medium))
                     Spacer()
@@ -533,36 +533,14 @@ struct CommandBarView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
             }
-            ScrollViewReader { proxy in
-                // The bar shows more than fits when nothing is typed, and a
-                // list with no scrollbar looks like a list that ends there.
-                ScrollView(showsIndicators: service.rows.count > 14) {
-                    LazyVStack(spacing: 1) {
-                        ForEach(Array(service.rows.enumerated()), id: \.element.id) { index, entry in
-                            // Every heading lives in the list, directly above
-                            // the rows it names.
-                            if let heading = service.sectionTitles[index] {
-                                sectionHeader(heading)
-                            }
-                            row(entry, index: index)
-                                .id(entry.id)
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 8)
-                }
-                // A short list makes the panel exactly as tall as it needs to
-                // be. A long one is pinned to its ceiling instead: asking the
-                // layout for the ideal height of a hundred rows would measure
-                // every one of them and throw the laziness away.
-                .frame(maxHeight: Self.listCeiling)
-                .fixedSize(horizontal: false, vertical: service.rows.count <= 14)
-                .frame(minHeight: service.rows.count > 14 ? Self.listCeiling : nil)
-                .onChange(of: service.selectedIndex) { _, index in
-                    guard service.rows.indices.contains(index) else { return }
-                    proxy.scrollTo(service.rows[index].id)
-                }
-            }
+            CommandBarResultsList(
+                rows: service.rows, headings: service.sectionTitles, selectedIndex: service.selectedIndex,
+                layout: CommandBarResultsList.layout(rows: service.rows, headings: service.sectionTitles,
+                                                     subtitle: subtitle),
+                alwaysDark: shownAs != .window,
+                content: content, label: accessibilityLabel,
+                activate: { service.run($0, fromClick: true) },
+                hover: { service.selectFromHover($0) })
         }
     }
 
@@ -595,95 +573,39 @@ struct CommandBarView: View {
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
     }
 
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title.uppercased())
-            .font(.system(size: 9, weight: .bold))
-            .tracking(0.5)
-            .foregroundStyle(.tertiary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 8)
-            .padding(.top, 6)
-            .padding(.bottom, 3)
+    private func subtitle(_ entry: CommandBarEntry) -> CommandBarRowContent.Subtitle {
+        switch entry.trouble {
+        case .needsSetup(let feature, _): return .warning(String(format: text.needsSetupFormat, feature), lines: 1)
+        case .needsPermission: return .warning(text.needsPermissionHint, lines: 1)
+        case .warning(let message):
+            return .warning(message, lines: CommandBarRowPainter.warningLines(
+                message, rowWidth: CommandBarResultsList.rowWidth))
+        // A row under a heading that already names its area carries no
+        // caption at all, which makes the browse list read as one column
+        // of names instead of a wall of repetition.
+        case nil: return entry.subtitle.isEmpty ? .none : .plain(entry.subtitle)
+        }
     }
 
-    private func row(_ entry: CommandBarEntry, index: Int) -> some View {
-        let isSelected = index == service.selectedIndex
-        return Button {
-            // By identity, not by position: a background load can rebuild the
-            // list between the click and this call.
-            service.run(entry, fromClick: true)
-        } label: {
-            HStack(spacing: 10) {
-                iconView(entry)
-                VStack(alignment: .leading, spacing: 1.5) {
-                    titleView(entry)
-                    subtitleView(entry)
-                }
-                Spacer(minLength: 12)
-                if service.commandIsHeld, index < 9 {
-                    // Holding Command turns the list into nine numbered rows.
-                    Text("⌘\(index + 1)")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2.5)
-                        .background(
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .fill(Color.accentColor.opacity(0.12))
-                        )
-                } else if let accessory = entry.launcher?.accessory, entry.answerValue == nil {
-                    // Bento: launcher — which browser, how long ago.
-                    Text(accessory)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                } else if let value = entry.answerValue {
-                    Text(value)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color.accentColor)
-                        .monospacedDigit()
-                } else if let shortcut = service.rowShortcut(for: entry)?.displayString
-                            ?? entry.shortcut?.displayString ?? entry.menuShortcut {
-                    Text(shortcut)
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2.5)
-                        .background(
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .fill(Color.primary.opacity(0.06))
-                        )
-                }
-                Image(systemName: "return")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-                    // Always laid out, only drawn on the selected row: without
-                    // the reserved width every row shifted as the selection
-                    // moved.
-                    .opacity(isSelected ? 1 : 0)
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, entry.isAnswer ? 9 : 7)
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isSelected ? Color.accentColor.opacity(0.14) : .clear)
-            )
-            // The fill alone drowns on the island's solid black, so the
-            // selected row also carries the outline the active category
-            // chip wears.
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(isSelected ? 0.45 : 0), lineWidth: 1)
-            )
+    private func content(_ entry: CommandBarEntry, index: Int) -> CommandBarRowContent {
+        let accessory: CommandBarRowContent.Accessory
+        if service.commandIsHeld, index < 9 {
+            accessory = .number(index + 1)
+        } else if let value = entry.answerValue {
+            accessory = .value(value)
+        } else if let caption = entry.launcher?.accessory {
+            accessory = .caption(caption)
+        } else if let shortcut = service.rowShortcut(for: entry)?.displayString
+                    ?? entry.shortcut?.displayString ?? entry.menuShortcut {
+            accessory = .shortcut(shortcut)
+        } else {
+            accessory = .none
         }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            if hovering { service.selectFromHover(index) }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel(entry))
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        let hasWarning = if case .warning = entry.trouble { true } else { false }
+        return CommandBarRowContent(
+            id: entry.id, title: entry.title, marked: service.highlightOffsets(for: entry),
+            isAnswer: entry.isAnswer, isColor: entry.isColor, subtitle: subtitle(entry), icon: entry.icon,
+            isActive: entry.isActive, hasWarning: hasWarning, accessory: accessory)
     }
 
     /// Everything the eye gets from a row, said in words: the name, where it
@@ -702,138 +624,6 @@ struct CommandBarView: View {
         case nil: break
         }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
-    }
-
-    /// The title with the letters that actually matched in accent, so the row
-    /// shows why it is here. The calculator's result gets the loud treatment.
-    @ViewBuilder
-    private func titleView(_ entry: CommandBarEntry) -> some View {
-        if entry.isAnswer {
-            let font = Font.system(size: 17, weight: .semibold, design: .rounded)
-            Text(entry.title)
-                // Tabular digits keep a sum steady while typing; in a color
-                // value they leave gaps between letters and digits.
-                .font(entry.isColor ? font : font.monospacedDigit())
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        } else {
-            let offsets = service.highlightOffsets(for: entry)
-            if offsets.isEmpty {
-                Text(entry.title)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .help(entry.title)
-            } else {
-                Text(highlighted(entry.title, offsets: offsets))
-                    .font(.system(size: 13, weight: .medium))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-        }
-    }
-
-    private func highlighted(_ title: String, offsets: Set<Int>) -> AttributedString {
-        var result = AttributedString()
-        for (index, character) in title.enumerated() {
-            var piece = AttributedString(String(character))
-            if offsets.contains(index) {
-                piece.foregroundColor = Color.accentColor
-                piece.font = .system(size: 13, weight: .bold)
-            } else {
-                piece.foregroundColor = .primary
-            }
-            result.append(piece)
-        }
-        return result
-    }
-
-    @ViewBuilder
-    private func subtitleView(_ entry: CommandBarEntry) -> some View {
-        switch entry.trouble {
-        case .needsSetup(let featureTitle, _):
-            Text(String(format: text.needsSetupFormat, featureTitle))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.orange)
-                .lineLimit(1)
-        case .needsPermission:
-            Text(text.needsPermissionHint)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.orange)
-                .lineLimit(1)
-        case .warning(let message):
-            Text(message)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.orange)
-                .lineLimit(2)
-        case nil:
-            // A row under a heading that already names its area carries no
-            // caption at all, which makes the browse list read as one column
-            // of names instead of a wall of repetition.
-            if !entry.subtitle.isEmpty {
-                Text(entry.subtitle)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-        }
-    }
-
-    private func iconView(_ entry: CommandBarEntry) -> some View {
-        ZStack(alignment: .topTrailing) {
-            // An app or file icon already has its own shape and padding, so a
-            // plate behind it reads as a second frame; only glyphs get one.
-            if case .symbol(let name) = entry.icon { // Bento: final — a tinted chip per kind of action
-                PanelIconChip(symbol: name, tint: PanelPalette.tint(forSymbol: name), size: 30,
-                              filled: entry.isActive)
-            } else if entry.usesPlateIcon {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(entry.isActive ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.06))
-                    .frame(width: 30, height: 30)
-                    .overlay(iconContent(entry))
-            } else {
-                iconContent(entry)
-                    .frame(width: 30, height: 30)
-            }
-            if entry.isActive {
-                let statusColor: Color = if case .warning = entry.trouble { .orange } else { .green }
-                Circle()
-                    .fill(statusColor)
-                    .frame(width: 7, height: 7)
-                    // A ring keeps the dot legible on top of a colorful icon.
-                    .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.2))
-                    .offset(x: 2.5, y: -2.5)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func iconContent(_ entry: CommandBarEntry) -> some View {
-        switch entry.icon {
-        case .symbol(let name):
-            Image(systemName: name)
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(entry.isActive ? Color.accentColor : Color.primary.opacity(0.85))
-        case .appIcon(let path):
-            Image(nsImage: CommandBarIconCache.icon(forPath: path))
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 28, height: 28)
-        case .clipboardImage(let name):
-            ClipboardThumbnailImage(source: .stored(name: name), contentMode: .fill)
-                .frame(width: 28, height: 28)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-        case .filePath(let path):
-            Image(nsImage: CommandBarIconCache.icon(forPath: path))
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 28, height: 28)
-        case .color(let color):
-            ColorSwatch(color: color, size: 22)
-        }
     }
 
     // MARK: - Empty, argument and confirm states
@@ -867,7 +657,7 @@ struct CommandBarView: View {
         VStack(spacing: 4) {
             if let entry = service.entry(withID: entryID) {
                 HStack(spacing: 10) {
-                    iconView(entry)
+                    CommandBarRowIcon(entry)
                     Text(entry.title)
                         .font(.system(size: 13, weight: .medium))
                     Spacer()
@@ -888,7 +678,7 @@ struct CommandBarView: View {
         VStack(spacing: 6) {
             if let entry = service.entry(withID: entryID) {
                 HStack(spacing: 10) {
-                    iconView(entry)
+                    CommandBarRowIcon(entry)
                     VStack(alignment: .leading, spacing: 1.5) {
                         Text(entry.confirmationPrompt ?? entry.title)
                             .font(.system(size: 13, weight: .semibold))
@@ -1353,6 +1143,31 @@ enum CommandBarIconCache {
         let small = downsampled(full)
         cache.setObject(small, forKey: path as NSString, cost: Int(side * side * 4))
         return small
+    }
+
+    /// The icon if it has been read already. Reading one can wait on the
+    /// disk, so the results show their text first and the icon when it lands.
+    static func cached(_ path: String) -> NSImage? {
+        cache.object(forKey: path as NSString)
+    }
+
+    private static let queue = DispatchQueue(label: "com.sachinmitra.bento.command-bar-icons", qos: .userInitiated)
+
+    /// Reads an icon off the main thread. `completion` runs on it.
+    static func load(_ path: String, completion: @escaping () -> Void) {
+        queue.async {
+            autoreleasepool { _ = icon(forPath: path) }
+            DispatchQueue.main.async(execute: completion)
+        }
+    }
+
+    /// Reads the icons of apps opened from the bar before, with no hurry.
+    static func warm(_ paths: [String]) {
+        DispatchQueue.global(qos: .utility).async {
+            for path in paths.prefix(40) where FileManager.default.fileExists(atPath: path) {
+                autoreleasepool { _ = icon(forPath: path) }
+            }
+        }
     }
 
     private static func downsampled(_ image: NSImage) -> NSImage {

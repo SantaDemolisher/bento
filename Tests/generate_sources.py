@@ -3440,6 +3440,7 @@ def main():
                     ["    static func scan(", "    private static func read(at ", "    static func isCurrent("])
           + "}\nfinal class Contacts: ContactsFixture {\n"
           + declaration(launcher + "LauncherContacts.swift", "    func launcherWillOpen()")
+          + declaration(launcher + "LauncherContacts.swift", "    private func refresh(status:")
           + "}\n"
           + "}\n")
 

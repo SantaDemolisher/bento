@@ -78,11 +78,23 @@ final class LauncherRecentDocumentsProvider: NSObject, LauncherProvider {
     private(set) var searchableEntries: [CommandBarEntry] = []
     private var query: NSMetadataQuery?
     private var lastRead: Date?
+    /// Read on the main thread as the query starts.
+    private var text = FeatureStrings.launcher(.enUS)
+    /// Spotlight is asked and answers here, off the main thread: starting a
+    /// query and reading 150 files from it held up the keys typed meanwhile.
+    private let queue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        queue.qualityOfService = .utility
+        return queue
+    }()
 
     func launcherWillOpen() {
         if let lastRead, Date().timeIntervalSince(lastRead) < 120 { return }
         guard query == nil else { return }
         let query = NSMetadataQuery()
+        query.operationQueue = queue
+        text = FeatureStrings.launcher(L10n.shared.language)
         query.searchScopes = [NSMetadataQueryUserHomeScope]
         let since = Date().addingTimeInterval(-21 * 86_400) as NSDate
         query.predicate = NSPredicate(
@@ -92,15 +104,17 @@ final class LauncherRecentDocumentsProvider: NSObject, LauncherProvider {
         NotificationCenter.default.addObserver(self, selector: #selector(finished),
                                                name: .NSMetadataQueryDidFinishGathering, object: query)
         self.query = query
-        query.start()
+        queue.addOperation { [weak self] in
+            guard !query.start() else { return }
+            DispatchQueue.main.async { self?.query = nil }
+        }
     }
 
     @objc private func finished(_ note: Notification) {
-        guard let query else { return }
+        guard let query = note.object as? NSMetadataQuery else { return }
         query.disableUpdates()
         query.stop()
         NotificationCenter.default.removeObserver(self, name: .NSMetadataQueryDidFinishGathering, object: query)
-        let text = FeatureStrings.launcher(L10n.shared.language)
         let home = NSHomeDirectory()
         var rows: [CommandBarEntry] = []
         let count = min(query.resultCount, 400)
@@ -127,10 +141,12 @@ final class LauncherRecentDocumentsProvider: NSObject, LauncherProvider {
                                              copyText: path)
             rows.append(row)
         }
-        self.query = nil
-        lastRead = Date()
-        searchableEntries = rows
-        LauncherRegistry.shared.providerDidChange()
+        DispatchQueue.main.async {
+            self.query = nil
+            self.lastRead = Date()
+            self.searchableEntries = rows
+            LauncherRegistry.shared.providerDidChange()
+        }
     }
 }
 
@@ -156,9 +172,19 @@ final class LauncherCalendarProvider: LauncherProvider {
     }
 
     func launcherWillOpen() {
-        guard Self.hasAccess else {
+        // Asking macOS about access can hold up the opening bar.
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let hasAccess = Self.hasAccess
+            DispatchQueue.main.async { self?.refresh(hasAccess: hasAccess) }
+        }
+    }
+
+    private func refresh(hasAccess: Bool) {
+        guard hasAccess else {
             lastRead = nil
+            guard !searchableEntries.isEmpty else { return }
             searchableEntries = []
+            LauncherRegistry.shared.providerDidChange()
             return
         }
         if let lastRead, Date().timeIntervalSince(lastRead) < 60 { return }

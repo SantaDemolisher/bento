@@ -14,7 +14,9 @@ import AppKit
 ///
 /// Commands arrive as the notification's object string, one per post:
 /// `open`, `hide`, `query:<text>` (set at once), `type:<text>` (one keystroke
-/// at a time, each measured to its frame), `down`, `up`, `actions`, `run`,
+/// at a time, each measured to its frame), `keys:<text>` (real key events in
+/// the panel, one every 60 ms, each timed from when it was due, so waiting
+/// behind other main-thread work counts; `\n` is Return), `down`, `up`, `actions`, `run`,
 /// `back`, `category:<source>`, `metrics:<path>`, `reset`.
 enum LauncherDevHook {
     static func notificationName(bundleID: String) -> Notification.Name {
@@ -22,6 +24,11 @@ enum LauncherDevHook {
     }
 
     private static var observer: NSObjectProtocol?
+    private static var mainThreadCPUAtReset = 0.0
+
+    private static func mainThreadCPU() -> Double {
+        Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1_000_000
+    }
 
     static func installIfDeveloperBuild() {
         guard AppInfo.isDeveloperBuild, observer == nil,
@@ -50,6 +57,9 @@ enum LauncherDevHook {
         case "type":
             if !service.isVisible { service.show() }
             type(Array(argument), prefix: service.query, index: 0)
+        case "keys":
+            if !service.isVisible { service.show() }
+            pressKeys(argument.replacingOccurrences(of: "\\n", with: "\r"))
         case "down": service.moveSelection(1)
         case "up": service.moveSelection(-1)
         case "actions": service.openActions()
@@ -59,8 +69,14 @@ enum LauncherDevHook {
             service.setCategory(CommandBarSource(rawValue: argument))
         case "reset":
             LauncherMetrics.shared.reset()
+            mainThreadCPUAtReset = mainThreadCPU()
         case "metrics":
             var report = LauncherMetrics.shared.report()
+            // What the main thread worked since the last reset. Unlike the
+            // latencies, it holds still while the rest of the Mac is busy.
+            report["main_thread_cpu_ms"] = ((mainThreadCPU() - mainThreadCPUAtReset) * 10).rounded() / 10
+            report["query"] = service.query
+            report["field"] = service.fieldTextForDevHook ?? "none"
             report["rows"] = service.rows.prefix(12).map { "\($0.id) | \($0.title)" }
             guard !argument.isEmpty,
                   let data = try? JSONSerialization.data(withJSONObject: report,
@@ -89,6 +105,28 @@ enum LauncherDevHook {
             // A short gap stands in for the time between two key presses.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
                 type(characters, prefix: prefix, index: index + 1)
+            }
+        }
+    }
+
+    /// Due times are fixed up front, as a hand's are: a busy main thread
+    /// delivers late keys and their wait counts.
+    private static func pressKeys(_ text: String) {
+        let start = LauncherMetrics.now() + 0.01
+        for (index, character) in text.enumerated() {
+            let due = start + Double(index) * 0.06
+            DispatchQueue.main.asyncAfter(deadline: .now() + (due - LauncherMetrics.now())) {
+                guard let window = NSApp.keyWindow, CommandBarService.shared.isVisible,
+                      let event = NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, characters: String(character), charactersIgnoringModifiers: String(character),
+                        isARepeat: false, keyCode: character == "\r" ? 36 : 0) else {
+                    NSLog("Bento launcher dev hook: key dropped")
+                    return
+                }
+                NSApp.sendEvent(event)
+                LauncherMetrics.afterNextCommit { LauncherMetrics.shared.recordKeystrokeFrame(since: due) }
             }
         }
     }

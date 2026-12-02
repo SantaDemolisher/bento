@@ -21,6 +21,9 @@ enum LauncherTests {
         markdown(suite)
         searchEngines(suite)
         sources(suite)
+        listLayout(suite)
+        recentSearches(suite)
+        landings(suite)
         let extreme = CommandBarUse(count: .max, lastUsed: 0)
         suite.expect(CommandBarUsage.recording(["app": extreme], id: "app", now: 1)["app"]?.count == 999,
                      "recording an imported maximum usage count saturates")
@@ -473,11 +476,82 @@ enum LauncherTests {
         suite.expect(LauncherSearchEngine.from("nonsense") == .google, "unknown engine falls back to Google")
     }
 
+    static func listLayout(_ suite: TestSuite) {
+        typealias Layout = CommandBarListLayout
+        let layout = Layout(rowHeights: [44, 53, 44], headings: [0, 2])
+        suite.expect(layout.headings[0]?.y == 8 && layout.rows[0].y == 29 && layout.rows[1].y == 74
+                     && layout.headings[2]?.y == 128 && layout.rows[2].y == 149 && layout.height == 201,
+                     "rows and headings stack with their spacing and padding: \(layout)")
+        suite.expect(layout.row(at: 29) == 0 && layout.row(at: 72.5) == 0 && layout.row(at: 74) == 1
+                     && layout.row(at: 192.9) == 2,
+                     "a point finds its row")
+        suite.expect([0, 10, 73.5, 130, 193, 500].allSatisfy { layout.row(at: $0) == nil },
+                     "headings, gaps and padding belong to no row")
+        suite.expect(layout.rows(from: 0, to: 20) == 0..<1 && layout.rows(from: 80, to: 130) == 1..<3
+                     && layout.rows(from: 80, to: 127) == 1..<2 && layout.rows(from: 300, to: 400).isEmpty,
+                     "only rows in view are drawn, with one whose heading is")
+        suite.expect(layout.reveal(0) == Layout.Span(y: 0, height: 73) && layout.reveal(1) == Layout.Span(y: 74, height: 53)
+                     && layout.reveal(2) == Layout.Span(y: 128, height: 73),
+                     "reaching a row shows its heading, and the ends show their padding")
+        let empty = Layout(rowHeights: [])
+        suite.expect(empty.row(at: 8) == nil && empty.rows(from: 0, to: 100).isEmpty && empty.height == 16,
+                     "an empty list has nothing to find")
+        let long = Layout(rowHeights: Array(repeating: 44, count: 5000))
+        suite.expect((0..<5000).allSatisfy { long.row(at: long.rows[$0].y + 20) == $0 },
+                     "every row in a long list is found")
+    }
+
+    static func recentSearches(_ suite: TestSuite) {
+        var recent = CommandBarRecentSearches()
+        recent.barClosed(query: "safari", topRowID: "app./Applications/Safari.app")
+        suite.expect(recent.held == nil && recent.searches == ["safari"],
+                     "an ordinary search is kept to go back to, and the next opening starts empty")
+        for id in ["math.result", "math.currency.EUR", "math.time.Asia/Tokyo", "date.result", "color.result"] {
+            recent.barClosed(query: " 12*3 ", topRowID: id)
+            suite.expect(recent.held == "12*3", "a sum or conversion stays in the bar: \(id)")
+        }
+        for id in ["color.preview", "define.word", "app.math", nil] {
+            recent.barClosed(query: "12*3", topRowID: id)
+            suite.expect(recent.held == nil, "anything else starts empty: \(id ?? "no row")")
+        }
+        recent.barClosed(query: "2+2", topRowID: "math.result")
+        recent.barClosed(query: "", topRowID: nil)
+        suite.expect(recent.held == nil, "clearing a sum before closing forgets it")
+        suite.expect(recent.searches == ["2+2", "12*3", "safari"], "newest first, once each: \(recent.searches)")
+        recent.barClosed(query: "SAFARI", topRowID: nil)
+        suite.expect(recent.searches == ["SAFARI", "2+2", "12*3"], "repeating a search moves it up")
+        recent.barClosed(query: "s", topRowID: nil)
+        suite.expect(recent.searches.count == 3, "one letter isn't kept")
+        for index in 0..<30 { recent.barClosed(query: "search \(index)", topRowID: nil) }
+        suite.expect(recent.searches.count == CommandBarRecentSearches.limit && recent.searches.first == "search 29",
+                     "only the last few are kept")
+        recent.barClosed(query: "3+3", topRowID: "math.result", keepsSearch: false)
+        suite.expect(recent.searches.isEmpty && recent.held == "3+3",
+                     "turning the tab off keeps no searches, and still keeps a sum")
+        recent.remember(" magnets ")
+        recent.barClosed(query: "", topRowID: nil)
+        suite.expect(recent.searches == ["magnets"] && recent.held == nil,
+                     "a search cleared with Escape is still there to go back to")
+        recent.clear()
+        suite.expect(recent == CommandBarRecentSearches(), "clearing leaves nothing")
+    }
+
+    static func landings(_ suite: TestSuite) {
+        func due(_ now: Double, first: Double, key: Double) -> Bool {
+            CommandBarLandings.areDue(now: now, firstLanding: first, lastKey: key)
+        }
+        suite.expect(due(10, first: 10, key: 0), "with nobody typing, results join at once")
+        suite.expect(!due(10.1, first: 10, key: 10.05) && due(10.25, first: 10, key: 10.05),
+                     "while someone types, they wait for a pause")
+        suite.expect(due(10.5, first: 10, key: 10.49), "they never wait longer than half a second")
+    }
+
     static func sources(_ suite: TestSuite) {
         let expected: [(CommandBarSource, String)] = [
             (.browserTabs, "tab.x"), (.bookmarks, "bookmark.x"), (.history, "history.x"),
             (.contacts, "contact.x"), (.calendar, "event.x"), (.recentDocuments, "recent.x"),
             (.scriptCommands, "rscript.x"), (.ai, "ai.ask"), (.screenHistory, "recall.x"),
+            (.recentSearches, "typed.0"),
         ]
         for (source, id) in expected {
             suite.expect(CommandBarPreferences.source(ofRowID: id) == source, "\(id) belongs to \(source)")

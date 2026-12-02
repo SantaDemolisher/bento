@@ -593,7 +593,7 @@ enum CommandBarFeatureTests {
             "selection", "links", "files", "killProcess",
             // Bento: launcher — appended, never reordered.
             "browserTabs", "bookmarks", "history", "contacts", "calendar", "recentDocuments",
-            "scriptCommands", "ai", "screenHistory",
+            "scriptCommands", "ai", "screenHistory", "recentSearches",
         ], "source ids are stable (they persist inside the disabled list)")
         // The four rows that open another category are built as the app's
         // own actions, but they carry that category's prefix, so a filter on

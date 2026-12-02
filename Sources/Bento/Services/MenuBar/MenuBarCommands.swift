@@ -49,7 +49,7 @@ enum MenuBarCommands {
                     run: { _ in later { NSWorkspace.shared.open(MenuBarHidingSupport.systemMenuBarSettingsURL) } }))
             }
             // Every live item, opened by name ("tailscale" → its menu).
-            for item in MenuBarInventory.items() where !item.isBento {
+            for item in MenuBarCommandItems.shared.current where !item.isBento {
                 entries.append(CommandBarEntry(
                     id: "menubar.item.\(item.key)",
                     title: item.name,

@@ -16,12 +16,21 @@ final class LauncherContactsProvider: LauncherProvider {
     static var status: CNAuthorizationStatus { CNContactStore.authorizationStatus(for: .contacts) }
 
     func launcherWillOpen() {
+        // Asking macOS about access can hold up the opening bar.
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let status = Self.status
+            DispatchQueue.main.async { self?.refresh(status: status) }
+        }
+    }
+
+    private func refresh(status: CNAuthorizationStatus) {
         let text = FeatureStrings.launcher(L10n.shared.language)
-        switch Self.status {
+        switch status {
         case .authorized:
             break
         case .notDetermined:
             lastRead = nil
+            let alreadyAsks = searchableEntries.first?.id == "contact.allow"
             searchableEntries = [CommandBarEntry(
                 id: "contact.allow", title: "Allow Bento to Search Contacts",
                 subtitle: text.sourceContacts, keywords: "contacts people permission",
@@ -36,10 +45,13 @@ final class LauncherContactsProvider: LauncherProvider {
                         }
                     }
                 })]
+            if !alreadyAsks { LauncherRegistry.shared.providerDidChange() }
             return
         default:
             lastRead = nil
+            guard !searchableEntries.isEmpty else { return }
             searchableEntries = []
+            LauncherRegistry.shared.providerDidChange()
             return
         }
         if let lastRead, Date().timeIntervalSince(lastRead) < 600 { return }

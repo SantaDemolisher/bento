@@ -544,6 +544,8 @@ if (( TEST )); then
         Sources/Bento/Core/SwitcherAppRulesStrings.swift
         Sources/Bento/Services/QuickTools/QuickToolsSupport.swift
         Sources/Bento/Services/CommandBar/CommandBarSupport.swift
+        Sources/Bento/Services/CommandBar/CommandBarListLayout.swift
+        Sources/Bento/Services/CommandBar/CommandBarRecentSearches.swift
         Sources/Bento/Services/CommandBar/CommandBarPreferences.swift
         Sources/Bento/Services/CommandBar/CommandBarUnitCatalog.swift
         Sources/Bento/Services/CommandBar/CommandBarExpressions.swift

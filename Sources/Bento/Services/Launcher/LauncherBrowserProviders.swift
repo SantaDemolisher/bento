@@ -76,13 +76,11 @@ final class LauncherTabsProvider: LauncherProvider {
     func launcherWillOpen() {
         generation &+= 1
         let current = generation
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        let browsers = LauncherBrowser.all.filter { $0.scriptableTabs && running.contains($0.bundleID) }
-        guard !browsers.isEmpty else {
-            searchableEntries = []
-            return
-        }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            // Asking what is running takes milliseconds the opening bar needs.
+            let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+            let browsers = LauncherBrowser.all.filter { $0.scriptableTabs && running.contains($0.bundleID) }
+            guard !browsers.isEmpty else { return }
             var rows: [CommandBarEntry] = []
             for browser in browsers {
                 switch LauncherAutomation.status(bundleID: browser.bundleID) {

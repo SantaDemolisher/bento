@@ -126,7 +126,9 @@ enum CommandBarExtras {
 
     /// A fixed set of destinations, not a file search: the folders every Mac
     /// has, opened in the Finder.
-    static func standardFolders() -> [(name: String, url: URL)] {
+    /// Read once: looking up a name asks Launch Services, which can hold up
+    /// an opening, and the names only change with the Mac's language.
+    static let standardFolders: [(name: String, url: URL)] = {
         let manager = FileManager.default
         let directories: [(FileManager.SearchPathDirectory, String)] = [
             (.downloadsDirectory, "Downloads"),
@@ -147,5 +149,5 @@ enum CommandBarExtras {
         folders.append((manager.displayName(atPath: "/Applications"),
                         URL(fileURLWithPath: "/Applications")))
         return folders
-    }
+    }()
 }

@@ -108,11 +108,50 @@ enum MenuBarInventory {
 
     static var hasNotchedScreen: Bool { freeWidthRightOfNotch() > 0 }
 
+    /// The displays, read on the main thread so the rest can run off it.
+    struct ScreenLayout {
+        let rightEdge: CGFloat?
+        let notch: ClosedRange<CGFloat>?
+        let freeWidthRightOfNotch: Double
+
+        static func current() -> ScreenLayout {
+            ScreenLayout(
+                rightEdge: NSScreen.screens.first?.frame.maxX,
+                notch: NSScreen.screens.compactMap { screen -> ClosedRange<CGFloat>? in
+                    guard screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea,
+                          let right = screen.auxiliaryTopRightArea, left.maxX < right.minX else { return nil }
+                    return left.maxX...right.minX
+                }.first,
+                freeWidthRightOfNotch: MenuBarInventory.freeWidthRightOfNotch())
+        }
+    }
+
     /// The live inventory, rightmost first. With Accessibility it is complete
     /// and measured; without it, it holds the items macOS has remembered a
-    /// position for (every item that was ever moved).
+    /// position for (every item that was ever moved). It asks every running
+    /// app, and one that doesn't answer takes 0.15 s a request, so this can
+    /// take seconds. Use `loadItems` wherever someone is waiting.
     static func items() -> [MenuBarItemInfo] {
-        if accessibilityTrusted, let measured = measuredItems(), !measured.isEmpty {
+        let screens = ScreenLayout.current()
+        return items(measured: accessibilityTrusted ? measuredExtras() : [], screens: screens)
+    }
+
+    /// `items()` without holding the main thread. Call it there. Bento's own
+    /// items are read first, since Accessibility answers for this app on the
+    /// thread that asks. `completion` runs on the main thread.
+    static func loadItems(completion: @escaping ([MenuBarItemInfo]) -> Void) {
+        let screens = ScreenLayout.current()
+        let trusted = accessibilityTrusted
+        let own = trusted ? extras(of: .current) : []
+        DispatchQueue.global(qos: .userInitiated).async {
+            let others = trusted ? measuredExtras(excluding: NSRunningApplication.current.processIdentifier) : []
+            let items = items(measured: own + others, screens: screens)
+            DispatchQueue.main.async { completion(items) }
+        }
+    }
+
+    private static func items(measured found: [MeasuredExtra], screens: ScreenLayout) -> [MenuBarItemInfo] {
+        if let measured = measuredItems(found, screens: screens), !measured.isEmpty {
             return measured
         }
         let raw = rawEntries()
@@ -124,7 +163,7 @@ enum MenuBarInventory {
         }
         let hidden = ownPosition(hiddenDividerName)
         let always = ownPosition(alwaysHiddenDividerName)
-        let notchWidth = freeWidthRightOfNotch()
+        let notchWidth = screens.freeWidthRightOfNotch
         let visibleEntries = live.filter {
             MenuBarLayoutSupport.section(of: $0.position, hiddenDivider: hidden, alwaysHiddenDivider: always) == .visible
         }
@@ -152,50 +191,49 @@ enum MenuBarInventory {
         }
     }
 
-    /// Every app's extras menu bar items read through Accessibility, placed
-    /// in sections by comparing their x with Bento's own dividers.
-    static func measuredItems() -> [MenuBarItemInfo]? {
-        guard let screen = NSScreen.screens.first else { return nil }
-        let own = ProcessInfo.processInfo.processIdentifier
-        struct Found {
-            let app: NSRunningApplication, index: Int, element: AXUIElement, frame: CGRect
-            let measured: MenuBarLayoutSupport.MeasuredAccessibilityItem
-            var title: String { measured.item.title }
-            var identifier: String { measured.item.identifier }
-        }
-        var found: [Found] = []
-        var ownFrames: [String: CGRect] = [:]
-        for app in NSWorkspace.shared.runningApplications where !app.isTerminated {
-            let element = AXUIElementCreateApplication(app.processIdentifier)
-            AXUIElementSetMessagingTimeout(element, 0.15)
-            var extras: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(element, "AXExtrasMenuBar" as CFString, &extras) == .success,
-                  let extras, CFGetTypeID(extras) == AXUIElementGetTypeID() else { continue }
-            var children: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(extras as! AXUIElement, kAXChildrenAttribute as CFString, &children) == .success,
-                  let elements = children as? [AXUIElement] else { continue }
-            let items = elements.map(accessibilityItem)
-            for (index, child) in elements.enumerated() {
-                guard let frame = frame(of: child) else { continue }
-                let item = items[index]
-                if app.processIdentifier == own {
-                    ownFrames[item.identifier.isEmpty ? item.title : item.identifier] = frame
-                }
-                found.append(Found(app: app, index: index, element: child, frame: frame,
-                                   measured: .init(index: index, among: items)))
+    /// One menu bar item as Accessibility reported it.
+    private struct MeasuredExtra {
+        let app: NSRunningApplication, index: Int, element: AXUIElement, frame: CGRect
+        let measured: MenuBarLayoutSupport.MeasuredAccessibilityItem
+        var title: String { measured.item.title }
+        var identifier: String { measured.item.identifier }
+    }
+
+    private static func measuredExtras(excluding pid: pid_t? = nil) -> [MeasuredExtra] {
+        NSWorkspace.shared.runningApplications
+            .filter { !$0.isTerminated && $0.processIdentifier != pid }
+            .flatMap(extras(of:))
+    }
+
+    private static func extras(of app: NSRunningApplication) -> [MeasuredExtra] {
+        let element = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(element, 0.15)
+        var extras: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, "AXExtrasMenuBar" as CFString, &extras) == .success,
+              let extras, CFGetTypeID(extras) == AXUIElementGetTypeID() else { return [] }
+        var children: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(extras as! AXUIElement, kAXChildrenAttribute as CFString, &children) == .success,
+              let elements = children as? [AXUIElement] else { return [] }
+        let items = elements.map(accessibilityItem)
+        return elements.enumerated().compactMap { index, child in
+            frame(of: child).map {
+                MeasuredExtra(app: app, index: index, element: child, frame: $0,
+                              measured: .init(index: index, among: items))
             }
         }
+    }
+
+    /// Every app's extras menu bar items, placed in sections by comparing
+    /// their x with Bento's own dividers.
+    private static func measuredItems(_ found: [MeasuredExtra], screens: ScreenLayout) -> [MenuBarItemInfo]? {
+        guard let right = screens.rightEdge else { return nil }
+        let own = ProcessInfo.processInfo.processIdentifier
         guard !found.isEmpty else { return nil }
         // Bento's dividers: the widest own items when folded, else by label.
         let ownItems = found.filter { $0.app.processIdentifier == own }.sorted { $0.frame.minX < $1.frame.minX }
         let hiddenX = ownItems.first { $0.identifier == hiddenDividerName || $0.title == hiddenDividerLabel }?.frame.maxX
         let alwaysX = ownItems.first { $0.identifier == alwaysHiddenDividerName || $0.title == alwaysHiddenDividerLabel }?.frame.maxX
-        let notch: ClosedRange<CGFloat>? = NSScreen.screens.compactMap { screen -> ClosedRange<CGFloat>? in
-            guard screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea,
-                  let right = screen.auxiliaryTopRightArea, left.maxX < right.minX else { return nil }
-            return left.maxX...right.minX
-        }.first
-        let right = screen.frame.maxX
+        let notch = screens.notch
         return found.filter { $0.app.processIdentifier != own }.map { item in
             let x = item.frame.minX
             let section: MenuBarLayoutSupport.Section =

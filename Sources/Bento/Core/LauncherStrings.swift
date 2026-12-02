@@ -16,6 +16,8 @@ struct LauncherFeatureStrings {
     let sourceScriptCommands: String
     let sourceAI: String
     let sourceScreenHistory: String
+    let sourceRecentSearches: String
+    let clearRecentSearches: String
 
     // Row captions
     let tabCaptionFormat: String
@@ -124,6 +126,8 @@ extension LauncherFeatureStrings {
         sourceScriptCommands: "Script Commands",
         sourceAI: "AI",
         sourceScreenHistory: "Screen History",
+        sourceRecentSearches: "Recent Searches",
+        clearRecentSearches: "Clear Recent Searches",
         tabCaptionFormat: "Open tab · %@",
         bookmarkCaptionFormat: "Bookmark · %@",
         historyCaptionFormat: "History · %@",

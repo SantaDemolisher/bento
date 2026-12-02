@@ -44,6 +44,7 @@ enum LauncherSources {
         case .scriptCommands: return text.sourceScriptCommands
         case .ai: return text.sourceAI
         case .screenHistory: return text.sourceScreenHistory
+        case .recentSearches: return text.sourceRecentSearches
         default: return source.rawValue
         }
     }

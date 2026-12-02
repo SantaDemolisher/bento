@@ -5,7 +5,7 @@ import AppKit
 
 /// One row the command bar can offer: something to find, read and run.
 struct CommandBarEntry: Identifiable {
-    enum Icon {
+    enum Icon: Equatable {
         case symbol(String)
         case appIcon(path: String)
         case clipboardImage(name: String)
@@ -784,7 +784,9 @@ enum CommandBarCatalog {
             let toggles = QuickTogglesService.shared
             let togglesText = FeatureStrings.quickToggles(language)
             let togglesArea = area(.quickToggles)
-            let isDark = toggles.systemAppearanceIsDark ?? false
+            // The WindowServer's answer can take 90 ms on a busy Mac, and this
+            // only words the row. Running it still flips the real switch.
+            let isDark = UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
             entries.append(CommandBarEntry(
                 id: "action.darkMode",
                 title: isDark ? togglesText.darkModeToLight : togglesText.darkModeToDark,
@@ -1091,7 +1093,7 @@ enum CommandBarCatalog {
 
         // The folders every Mac has. A fixed set of destinations, never a
         // search through anyone's files.
-        for folder in CommandBarExtras.standardFolders() {
+        for folder in CommandBarExtras.standardFolders {
             entries.append(CommandBarEntry(
                 id: "folder.\(folder.url.path)",
                 title: folder.name,
@@ -1255,22 +1257,37 @@ enum CommandBarCatalog {
     /// Every installed app as one row. A running app keeps the same row (it
     /// activates instead of launching, which is what the person wants either
     /// way) and wears the live dot.
-    static func appEntries(_ apps: [InstalledApps.InstalledApp],
+    /// What an app's row is searched by and compared with. Romanizing a name
+    /// and resolving a path for every app took most of what rebuilding the
+    /// rows cost, and neither changes until the app itself does.
+    struct AppFacts {
+        let app: InstalledApps.InstalledApp
+        let keywords: String
+        let path: String
+
+        init(_ app: InstalledApps.InstalledApp) {
+            self.app = app
+            path = app.url.standardizedFileURL.path
+            // The title may be localized while the bundle keeps the name the
+            // person learned, and an ideographic title may be easier to type
+            // by sound.
+            keywords = CommandBarSearch.applicationKeywords(
+                title: app.name, diskName: app.url.deletingPathExtension().lastPathComponent,
+                alternateNames: app.alternateNames)
+        }
+    }
+
+    static func appEntries(_ apps: [AppFacts],
                            runningBundleIDs: Set<String>,
                            runningPaths: Set<String>,
                            bar: CommandBarFeatureStrings) -> [CommandBarEntry] {
         // Offering ourselves is a dead end: activating a menu bar app shows
         // nothing, so the row would look broken.
         let ownBundleID = Bundle.main.bundleIdentifier
-        return apps.filter { $0.bundleID != ownBundleID }.map { app in
+        return apps.filter { $0.app.bundleID != ownBundleID }.map { facts in
+            let app = facts.app
             let isRunning = app.bundleID.map { runningBundleIDs.contains($0) } ?? false
-                || runningPaths.contains(app.url.standardizedFileURL.path)
-            // The title may be localized while the bundle keeps the name the
-            // person learned, and an ideographic title may be easier to type
-            // by sound.
-            let diskName = app.url.deletingPathExtension().lastPathComponent
-            let keywords = CommandBarSearch.applicationKeywords(
-                title: app.name, diskName: diskName, alternateNames: app.alternateNames)
+                || runningPaths.contains(facts.path)
             return CommandBarEntry(
                 id: "app.\(app.id)",
                 // Two copies of one app need two rows, so the row is keyed by
@@ -1278,7 +1295,7 @@ enum CommandBarCatalog {
                 stableKey: CommandBarRowShortcuts.appKey(bundleID: app.bundleID, path: app.id),
                 title: app.name,
                 subtitle: bar.kindApp,
-                keywords: keywords,
+                keywords: facts.keywords,
                 icon: .appIcon(path: app.url.path),
                 isActive: isRunning,
                 revealPath: app.url.path,
@@ -1505,37 +1522,28 @@ enum CommandBarCatalog {
         }
 
         if AppFeature.monitorMemory.isAvailable,
-           let memory = cachedMemory, memory.total > 0 {
+           let (used, total, percent) = memoryRowText(cachedMemory) {
             let metric = Defaults.sanitizedMonitorMemoryMetric(
                 UserDefaults.standard.string(forKey: DefaultsKey.monitorMemoryMetric) ?? "")
-            let selected = MetricFormat.selectedMemory(used: memory.used,
-                                                       app: memory.appUsed,
-                                                       metric: metric)
-            let used = MetricFormat.bytes(min(selected, memory.total))
-            let total = MetricFormat.bytes(memory.total)
-            let percent = Int((Double(selected) / Double(memory.total) * 100).rounded())
             entries.append(CommandBarEntry(
                 id: "answer.memory",
                 title: metric == "app" ? s.memoryMetricApp : bar.answerMemoryLabel,
                 subtitle: String(format: bar.answerMemoryFormat, used, total),
                 icon: .symbol("memorychip"),
-                answerValue: "\(percent)%",
+                answerValue: percent,
                 countsUsage: false,
                 run: { _ in copyAnswer("\(used) / \(total)") }))
         }
 
-        if let storage = cachedBootVolumeSpace {
-            let free = MetricFormat.diskBytes(storage.free)
-            let total = MetricFormat.diskBytes(storage.total)
+        if let (free, total, freePercent) = storageRowText(cachedBootVolumeSpace) {
             // The chip carries the headline, the caption the detail: repeating
             // the same number twice on one row reads as a mistake.
-            let freePercent = Int((Double(storage.free) / Double(storage.total) * 100).rounded())
             entries.append(CommandBarEntry(
                 id: "answer.storage",
                 title: bar.answerStorageLabel,
                 subtitle: String(format: bar.answerStorageFormat, free, total),
                 icon: .symbol("internaldrive"),
-                answerValue: "\(freePercent)%",
+                answerValue: freePercent,
                 countsUsage: false,
                 run: { _ in copyAnswer(free) }))
         }
@@ -1585,8 +1593,27 @@ enum CommandBarCatalog {
     /// same reason: both cross into the kernel (IOKit power sources, the mach
     /// VM statistics), and the bar opens on a keystroke.
     static var cachedBattery: BatteryInfo?
-    static var cachedMemory: (used: UInt64, appUsed: UInt64, total: UInt64,
-                              compressed: UInt64, cached: UInt64, swapUsed: UInt64?)?
+    typealias Memory = (used: UInt64, appUsed: UInt64, total: UInt64,
+                        compressed: UInt64, cached: UInt64, swapUsed: UInt64?)
+    static var cachedMemory: Memory?
+
+    /// What the storage row says, or nil when there is no row.
+    static func storageRowText(_ space: (free: UInt64, total: UInt64)?)
+        -> (free: String, total: String, percent: String)? {
+        guard let space else { return nil }
+        return (MetricFormat.diskBytes(space.free), MetricFormat.diskBytes(space.total),
+                "\(Int((Double(space.free) / Double(space.total) * 100).rounded()))%")
+    }
+
+    /// What the memory row says, or nil when there is no row.
+    static func memoryRowText(_ memory: Memory?) -> (used: String, total: String, percent: String)? {
+        guard let memory, memory.total > 0 else { return nil }
+        let metric = Defaults.sanitizedMonitorMemoryMetric(
+            UserDefaults.standard.string(forKey: DefaultsKey.monitorMemoryMetric) ?? "")
+        let selected = MetricFormat.selectedMemory(used: memory.used, app: memory.appUsed, metric: metric)
+        return (MetricFormat.bytes(min(selected, memory.total)), MetricFormat.bytes(memory.total),
+                "\(Int((Double(selected) / Double(memory.total) * 100).rounded()))%")
+    }
 
     static func readBootVolumeSpace() -> (free: UInt64, total: UInt64)? {
         let url = URL(fileURLWithPath: "/")

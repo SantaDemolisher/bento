@@ -43,6 +43,7 @@ enum CommandBarSource: String, CaseIterable, Identifiable {
     case scriptCommands
     case ai
     case screenHistory
+    case recentSearches
 
     var id: String { rawValue }
 
@@ -80,6 +81,7 @@ enum CommandBarSource: String, CaseIterable, Identifiable {
         case .scriptCommands: return "chevron.left.forwardslash.chevron.right"
         case .ai: return "sparkles"
         case .screenHistory: return "rectangle.dashed.and.paperclip"
+        case .recentSearches: return "clock"
         }
     }
 
@@ -114,6 +116,7 @@ enum CommandBarSource: String, CaseIterable, Identifiable {
         case .scriptCommands: return "rscript."
         case .ai: return "ai."
         case .screenHistory: return "recall."
+        case .recentSearches: return "typed."
         }
     }
 }
@@ -221,7 +224,7 @@ enum CommandBarPreferences {
             return 0
         // Bento: launcher — an open tab is as good as an app; what was saved
         // or visited once is a step behind what the Mac holds.
-        case .browserTabs, .scriptCommands, .ai: return 0
+        case .browserTabs, .scriptCommands, .ai, .recentSearches: return 0
         case .bookmarks, .contacts, .calendar: return -20
         case .recentDocuments: return -40
         case .history, .screenHistory: return -70
@@ -257,7 +260,7 @@ enum CommandBarPreferences {
              .folders, .answers, .calculator, .links:
             return true
         // Bento: launcher — a tab, an event or a screen capture is a moment.
-        case .browserTabs, .calendar, .screenHistory: return false
+        case .browserTabs, .calendar, .screenHistory, .recentSearches: return false
         case .bookmarks, .history, .contacts, .recentDocuments, .scriptCommands, .ai: return true
         }
     }
@@ -339,7 +342,7 @@ enum CommandBarPreferences {
              .links, .answers, .calculator:
             return true
         // Bento: launcher
-        case .browserTabs, .calendar, .screenHistory: return false
+        case .browserTabs, .calendar, .screenHistory, .recentSearches: return false
         case .bookmarks, .history, .contacts, .recentDocuments, .scriptCommands, .ai: return true
         }
     }
@@ -401,7 +404,7 @@ enum CommandBarPreferences {
             return false
         // Bento: launcher
         case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
-             .scriptCommands, .ai, .screenHistory:
+             .scriptCommands, .ai, .screenHistory, .recentSearches:
             return false
         }
     }

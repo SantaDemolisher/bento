@@ -36,6 +36,9 @@ if NotchPresentationProbe.isRequested(by: CommandLine.arguments) {
 }
 // Bento: aiusage — prints AI Usage's token breakdown read from local logs.
 AgentUsageBreakdownReport.runIfRequestedAndExit()
+if CommandLine.arguments.contains(LauncherBench.flag) {
+    MainActor.assumeIsolated { LauncherBench.runAndExit() }
+}
 // Offscreen UI snapshots for checking views while the screen is locked.
 if SnapshotRenderer.isRequested(by: CommandLine.arguments) {
     MainActor.assumeIsolated {
