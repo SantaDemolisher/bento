@@ -2300,7 +2300,8 @@ final class CommandBarService: ObservableObject {
         case .clipboard:
             return searchBlock(clipboardRows(matching: trimmed, bar: bar, limit: 40))
         case .actions, .settingsPages, .snippets, .folders, .links,
-             .quitApps, .answers, .calculator, .selection, .files:
+             .quitApps, .answers, .calculator, .selection, .files,
+             .recentSearches:
             return searchBlock(categoryContent(category, bar: bar))
         // Bento: launcher
         case .browserTabs, .bookmarks, .history, .contacts, .calendar, .recentDocuments,
