@@ -126,10 +126,22 @@ enum AgentSourceApp: String, CaseIterable, Hashable, Identifiable {
             self.init(claudeEntrypoint: value)
         case .codex:
             let line = data.prefix { $0 != UInt8(ascii: "\n") }
-            guard let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-                  json["type"] as? String == "session_meta",
-                  let payload = json["payload"] as? [String: Any] else { return nil }
-            self.init(codexOriginator: payload["originator"] as? String)
+            if let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any] {
+                guard json["type"] as? String == "session_meta",
+                      let payload = json["payload"] as? [String: Any] else { return nil }
+                self.init(codexOriginator: payload["originator"] as? String)
+                return
+            }
+            // A first line longer than the head read: the originator sits
+            // near its start, before the long instructions.
+            guard line.count == data.count,
+                  let start = #""type":"session_meta""#.data(using: .utf8), line.range(of: start) != nil,
+                  let marker = #""originator":""#.data(using: .utf8),
+                  let found = line.range(of: marker) else { return nil }
+            let rest = line[found.upperBound...]
+            guard let end = rest.firstIndex(of: UInt8(ascii: "\"")), end - rest.startIndex <= 64,
+                  let value = String(data: rest[..<end], encoding: .utf8) else { return nil }
+            self.init(codexOriginator: value)
         case .opencode, .copilot, .cursor:
             return nil
         }

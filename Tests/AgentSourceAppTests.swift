@@ -73,6 +73,11 @@ enum AgentSourceAppTests {
                      "the Codex CLI names no app")
         suite.expect(AgentSourceApp(logHead: Data("not json\n".utf8), provider: .codex) == nil,
                      "a log that does not start with its metadata names no app")
+        let cut = codex("T3 Code").prefix(150)
+        suite.expect(AgentSourceApp(logHead: Data(cut), provider: .codex) == .t3Code,
+                     "a first line longer than the head read still names its app")
+        suite.expect(AgentSourceApp(logHead: Data(#"{"type":"event_msg","originator":"T3 Code""#.utf8), provider: .codex) == nil,
+                     "a cut line that is not the session's metadata names no app")
 
         func claude(_ entrypoint: String) -> Data {
             Data(("""
