@@ -123,7 +123,7 @@ struct NotchCompanionMark: View {
             downloadIndicator
         case .agents:
             let working = Self.working
-            NotchAgentGlyphRow(providers: working, height: geometry.compactActivityContentHeight,
+            NotchAgentGlyphRow(marks: working, height: geometry.compactActivityContentHeight,
                               availableWidth: geometry.compactActivityWingWidth - Self.inset(.agents, geometry: geometry))
         case .calendar:
             if let countdown = calendar.countdown {
@@ -153,9 +153,13 @@ struct NotchCompanionMark: View {
         .clipped()
     }
 
-    private static var working: [AgentProvider] {
+    private static var working: [AgentMarkSource] {
+        // Bento: agent-source-app. The session list knows each session's app.
+        let marks = AgentSessionCenter.shared.strip.marks
+        if !marks.isEmpty { return marks }
         let live = AgentUsageService.shared.snapshot.live
         return AgentProvider.allCases.filter { provider in live.contains { $0.provider == provider } }
+            .map { AgentMarkSource(provider: $0) }
     }
 
     private static func agentMarkSize(_ working: Int, _ geometry: NotchGeometry) -> CGFloat {

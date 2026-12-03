@@ -25,6 +25,9 @@ struct NotchNotice: Equatable {
     var minimumWings = NotchNoticeWings.zero
     // Bento: agent-sessions. The session a click on this notice jumps to.
     var agentSessionID: String? = nil
+    // Bento: agent-source-app. The app the session runs in, whose icon
+    // stands in for the agent's mark.
+    var agentApp: AgentSourceApp? = nil
 
     enum ClickTarget: Hashable {
         case event(NotchEvent, title: String, detail: String?)
@@ -791,7 +794,7 @@ final class NotchService: ObservableObject {
         case .music:
             return provisional.compactMusicArtworkSide + provisional.compactMusicArtworkInset
         case .agents:
-            let working = AgentSessionCenter.shared.strip.providers.count
+            let working = AgentSessionCenter.shared.strip.marks.count
             let side = NotchTimerSupport.stripAgentMarkSize(height: height, working: working)
             return CGFloat(max(1, working)) * (side * 1.45 + 1) + CGFloat(max(0, working - 1))
                 + provisional.compactActivityEdgeInset(boxHeight: side + 4, radius: (side + 4) / 2)
@@ -833,7 +836,7 @@ final class NotchService: ObservableObject {
         let reading = width.rounded(.up) + provisional.compactActivityEdgeInset(boxHeight: size * 0.72, radius: 0)
         // The marks on the other side, drawn as the strip draws them: two
         // working agents share a smaller size, each in a frame wider than it.
-        let working = AgentSessionCenter.shared.strip.providers.count
+        let working = AgentSessionCenter.shared.strip.marks.count
         let mark = CGFloat(working > 1 ? 11 : 14)
         let frame = mark * 1.45 + 1
         let marks = CGFloat(max(1, working)) * frame + CGFloat(max(0, working - 1))
@@ -1088,7 +1091,7 @@ final class NotchService: ObservableObject {
         let layout = NotchCapsuleLayout.self
         let language = L10n.shared.language
         let download = NotchDownloadService.shared.items.first { $0.active && !$0.completed }
-        let working = AgentSessionCenter.shared.strip.providers.count
+        let working = AgentSessionCenter.shared.strip.marks.count
         switch activity {
         case .music:
             let live = NotchMusicService.shared.playback
@@ -4480,9 +4483,11 @@ final class NotchService: ObservableObject {
             symbol = session.provider.symbol
             detail = AgentFormat.duration(duration, locale: L10n.shared.language.formattingLocale())
         }
+        // Bento: agent-source-app. Name the app the session runs in.
+        let app = session.app
         let shown = show(NotchNotice(event: .agents, title: text.alertTitle(project: session.project, phase: session.phase),
-                                     detail: detail, symbol: symbol, agent: session.provider,
-                                     agentSessionID: session.id))
+                                     detail: app.map { $0.displayName + " · " + detail } ?? detail, symbol: symbol,
+                                     agent: session.provider, agentSessionID: session.id, agentApp: app))
         if shown, case .finished = change { reactMascot(.celebrate) }
     }
 

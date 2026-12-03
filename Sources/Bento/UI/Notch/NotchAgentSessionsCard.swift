@@ -131,6 +131,14 @@ struct NotchAgentSessionRow: View {
                 VStack(alignment: .leading, spacing: urgent ? 3 : 2) {
                     HStack(spacing: 5) {
                         title
+                        if row.app != nil {
+                            // Which app the session runs in, like T3 Code or Antigravity.
+                            Text(row.markSource.displayName)
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.55))
+                                .lineLimit(1)
+                                .fixedSize()
+                        }
                         if let branch = row.branch {
                             Label(branch, systemImage: row.isWorktree ? "square.stack.3d.up" : "arrow.triangle.branch")
                                 .labelStyle(NotchSessionInlineLabel())
@@ -208,7 +216,7 @@ struct NotchAgentSessionRow: View {
                 .frame(width: 22, height: 22)
                 .background(Color.orange.opacity(0.2), in: Circle())
         case .working:
-            NotchAgentGlyph(provider: row.provider, size: 10)
+            NotchAgentGlyph(source: row.markSource, size: 10)
         case .finished:
             Image(systemName: row.symbol)
                 .font(.system(size: 10, weight: .medium))
@@ -232,7 +240,7 @@ struct NotchAgentSessionRow: View {
     }
 
     private var tooltip: String {
-        var parts = [row.title ?? row.project]
+        var parts = [row.title ?? row.project, row.markSource.displayName]
         if !row.model.isEmpty { parts.append(AgentPricing.displayName(row.model)) }
         if row.tokens.output > 0 { parts.append(AgentFormat.tokens(row.tokens.output) + " out") }
         if row.cost > 0 { parts.append(AgentFormat.cost(row.cost)) }

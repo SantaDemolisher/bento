@@ -147,10 +147,23 @@ struct NotchAgentGlyph: View {
     let provider: AgentProvider
     var size: CGFloat = 13
     var working = true
+    /// The app the session runs in: its icon stands in for the agent's mark.
+    var app: AgentSourceApp? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    init(provider: AgentProvider, size: CGFloat = 13, working: Bool = true, app: AgentSourceApp? = nil) {
+        self.provider = provider
+        self.size = size
+        self.working = working
+        self.app = app
+    }
+
+    init(source: AgentMarkSource, size: CGFloat = 13, working: Bool = true) {
+        self.init(provider: source.provider, size: size, working: working, app: source.app)
+    }
+
     var body: some View {
-        NotchAgentGlyphBridge(provider: provider, size: size, animates: working && !reduceMotion)
+        NotchAgentGlyphBridge(provider: provider, app: app, size: size, animates: working && !reduceMotion)
             // Room for the widest mark, the Claude one, drawn past its size.
             .frame(width: size * 1.45 + 1, height: size * 1.45 + 1)
             .accessibilityHidden(true)
@@ -172,6 +185,7 @@ private struct NotchAgentPulseBridge: NSViewRepresentable {
 
 private struct NotchAgentGlyphBridge: NSViewRepresentable {
     let provider: AgentProvider
+    var app: AgentSourceApp?
     let size: CGFloat
     let animates: Bool
 
@@ -180,14 +194,14 @@ private struct NotchAgentGlyphBridge: NSViewRepresentable {
         let image: NSImage?
         let markSize: CGFloat
         let tint: NSColor?
-        switch AgentMarks.mark(for: provider) {
+        switch AgentMarks.mark(for: provider, app: app) {
         case .template(let mark):
             image = mark
             markSize = size * provider.markScale
             tint = NSColor(provider.tint)
         case .icon(let mark):
             image = mark
-            markSize = size * 1.35
+            markSize = size * 1.45
             tint = nil
         case nil:
             image = NSImage(systemSymbolName: provider.symbol, accessibilityDescription: nil)?
@@ -343,12 +357,37 @@ enum AgentMarks {
     }
 
     private static var found: [AgentProvider: Mark?] = [:]
+    private static var foundApps: [AgentSourceApp: NSImage?] = [:]
 
     static func mark(for provider: AgentProvider) -> Mark? {
         if let mark = found[provider] { return mark }
         let mark = lookUp(provider)
         found[provider] = .some(mark)
         return mark
+    }
+
+    /// The app's own icon when the session runs in an app the island names
+    /// and that app is on this Mac; otherwise the agent's mark.
+    static func mark(for provider: AgentProvider, app: AgentSourceApp?) -> Mark? {
+        guard let app else { return mark(for: provider) }
+        if let icon = appIcon(app) { return .icon(icon) }
+        return mark(for: provider)
+    }
+
+    static func appIcon(_ app: AgentSourceApp) -> NSImage? {
+        if let icon = foundApps[app] { return icon }
+        let icon = app.bundleIdentifiers.lazy
+            .compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+            .first
+            .map { url in
+                // An app that hosts more than one product, like ChatGPT
+                // hosting Codex, keeps that product's icon inside it.
+                let bundle = Bundle(url: url)
+                return app.iconResourceNames.lazy.compactMap { bundle?.image(forResource: $0) }.first
+                    ?? NSWorkspace.shared.icon(forFile: url.path)
+            }
+        foundApps[app] = .some(icon)
+        return icon
     }
 
     private static func lookUp(_ provider: AgentProvider) -> Mark? {
@@ -365,6 +404,17 @@ enum AgentMarks {
             return .icon(NSWorkspace.shared.icon(forFile: url.path))
         }
         return nil
+    }
+}
+
+private extension AgentSourceApp {
+    /// Images inside the app that stand for this product better than the
+    /// app's own icon: the Codex app now ships as ChatGPT.
+    var iconResourceNames: [String] {
+        switch self {
+        case .codex: return ["icon-codex-dark-color", "icon-codex-light"]
+        case .claude, .t3Code, .antigravity: return []
+        }
     }
 }
 
@@ -402,9 +452,10 @@ struct NotchAgentMark: View {
     let provider: AgentProvider
     var size: CGFloat = 13
     var tint: Color?
+    var app: AgentSourceApp? = nil
 
     var body: some View {
-        switch AgentMarks.mark(for: provider) {
+        switch AgentMarks.mark(for: provider, app: app) {
         case .template(let image):
             Image(nsImage: image)
                 .renderingMode(.template)
@@ -414,12 +465,13 @@ struct NotchAgentMark: View {
                 .frame(width: size * provider.markScale, height: size * provider.markScale)
                 .foregroundStyle(tint ?? provider.tint)
         case .icon(let image):
-            // App icons keep a margin around their artwork.
+            // App icons keep a margin around their artwork, so they fill the
+            // frame the widest mark needs.
             Image(nsImage: image)
                 .resizable()
                 .interpolation(.high)
                 .scaledToFit()
-                .frame(width: size * 1.35, height: size * 1.35)
+                .frame(width: size * 1.45, height: size * 1.45)
         case nil:
             Image(systemName: provider.symbol)
                 .font(.system(size: size, weight: .semibold))

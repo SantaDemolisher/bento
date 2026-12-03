@@ -9,6 +9,8 @@ import Foundation
 /// sessions run, and how many wait on the person.
 struct AgentSessionStrip: Equatable {
     var providers: [AgentProvider] = []
+    /// One mark per agent and app pair still at work, as the strip draws them.
+    var marks: [AgentMarkSource] = []
     var sessions = 0
     var needsYou = 0
     /// The earliest running turn, for the elapsed reading.
@@ -21,6 +23,7 @@ struct AgentSessionStrip: Equatable {
     init(rows: [AgentSessionRow]) {
         let active = rows.filter { $0.group != .finished }
         providers = AgentProvider.allCases.filter { provider in active.contains { $0.provider == provider } }
+        marks = AgentMarkSource.distinct(active.map(\.markSource))
         sessions = active.count
         needsYou = active.filter { $0.group == .needsYou }.count
         earliest = active.filter { $0.group == .working }.map(\.since).min()
@@ -95,6 +98,9 @@ final class AgentSessionCenter: ObservableObject {
     private var usage: AnyCancellable?
     private var live: [AgentLiveSession] = []
     private var delegated: Set<String> = []
+    /// The app each log names at its start, by path, read once per log.
+    private var logApps: [String: AgentSourceApp] = [:]
+    private var logAppsRead: Set<String> = []
     private var running = false
     private let io = DispatchQueue(label: "com.sachinmitra.bento.agent-sessions", qos: .utility)
     /// Spooled events older than this describe sessions long gone.
@@ -214,6 +220,36 @@ final class AgentSessionCenter: ObservableObject {
         }
     }
 
+    /// Reads, off the main thread, which app wrote each new log: the live
+    /// turns' logs, and the transcripts of hook sessions whose context named
+    /// no app. Rebuilds once a log names one.
+    private func readLogApps() {
+        var wanted: [(path: String, provider: AgentProvider)] = live
+            .filter { $0.provider == .claude || $0.provider == .codex }
+            .map { ($0.id, $0.provider) }
+        for session in tracker.sessions.values where session.app == nil {
+            if let path = session.transcriptPath { wanted.append((path, session.provider)) }
+        }
+        let fresh = wanted.filter { !logAppsRead.contains($0.path) }
+        guard !fresh.isEmpty else { return }
+        if logAppsRead.count > 2000 {
+            logAppsRead.removeAll()
+            logApps.removeAll()
+        }
+        fresh.forEach { logAppsRead.insert($0.path) }
+        io.async { [weak self] in
+            let found = fresh.compactMap { log in
+                AgentSourceApp.read(logPath: log.path, provider: log.provider).map { (log.path, $0) }
+            }
+            guard !found.isEmpty else { return }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                found.forEach { self.logApps[$0.0] = $0.1 }
+                self.rebuild()
+            }
+        }
+    }
+
     static func processIsAlive(_ pid: Int32) -> Bool {
         kill(pid, 0) == 0 || errno == EPERM
     }
@@ -221,7 +257,9 @@ final class AgentSessionCenter: ObservableObject {
     private func rebuild(now: Date = Date()) {
         let shown = Set(NotchAgentSupport.providers())
         let muted = Set(UserDefaults.standard.stringArray(forKey: DefaultsKey.agentSessionsMuted) ?? [])
-        let next = AgentSessionList.rows(sessions: Array(tracker.sessions.values), live: live, now: now, muted: muted)
+        readLogApps()
+        let next = AgentSessionList.rows(sessions: Array(tracker.sessions.values), live: live, now: now, muted: muted,
+                                         apps: logApps)
             .filter { shown.contains($0.provider) }
         if rows != next { rows = next }
         let nextStrip = AgentSessionStrip(rows: next)

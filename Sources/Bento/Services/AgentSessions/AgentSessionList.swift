@@ -36,6 +36,10 @@ struct AgentSessionRow: Identifiable, Equatable {
     var muted = false
     /// The tool a permission is for, for the alert.
     var tool: String?
+    /// The app the session runs in, when it is one the island names.
+    var app: AgentSourceApp?
+
+    var markSource: AgentMarkSource { AgentMarkSource(provider: provider, app: app) }
 
     var canDismiss: Bool { group == .finished }
     /// A row known only from logs has nowhere to go back to.
@@ -77,8 +81,10 @@ enum AgentSessionList {
         return candidates.count == 1 ? candidates[0] : nil
     }
 
+    /// `apps` names the app each log says it was written by, by log path.
     static func rows(sessions: [AgentSession], live: [AgentLiveSession], now: Date,
-                     muted: Set<String> = [], strings: AgentSessionStrings = .enUS) -> [AgentSessionRow] {
+                     muted: Set<String> = [], apps: [String: AgentSourceApp] = [:],
+                     strings: AgentSessionStrings = .enUS) -> [AgentSessionRow] {
         let all = sessions
         var children: [String: [AgentSession]] = [:]
         var mains: [AgentSession] = []
@@ -107,17 +113,20 @@ enum AgentSessionList {
         for session in mains {
             let kids = children[session.id] ?? []
             guard var row = row(for: session, children: kids, now: now, strings: strings) else { continue }
-            if let turn = live.first(where: { matches($0, session) }) {
+            let turn = live.first(where: { matches($0, session) })
+            if let turn {
                 row.model = turn.model
                 row.tokens = turn.tokens
                 row.cost = turn.cost
             }
+            row.app = session.app ?? turn.flatMap { apps[$0.id] } ?? session.transcriptPath.flatMap { apps[$0] }
             row.muted = isMuted(row, in: muted)
             rows.append(row)
         }
         for session in orphans {
             guard var row = row(for: session, children: [], now: now, strings: strings) else { continue }
             row.line = strings.subagentNeedsYou + " · " + row.line
+            row.app = session.app
             row.muted = isMuted(row, in: muted)
             rows.append(row)
         }
@@ -129,6 +138,7 @@ enum AgentSessionList {
             row.model = turn.model
             row.tokens = turn.tokens
             row.cost = turn.cost
+            row.app = apps[turn.id]
             row.muted = isMuted(row, in: muted)
             rows.append(row)
         }

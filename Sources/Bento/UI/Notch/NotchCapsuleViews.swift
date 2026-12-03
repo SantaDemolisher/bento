@@ -148,7 +148,8 @@ struct NotchCapsuleNoticeView: View {
                             size: side, reaction: NotchMascotSupport.reacts() ? reaction : nil)
                 .frame(width: CapsuleLayout.symbolWidth, height: side)
         } else if notice.event == .agents, let agent = notice.agent, notice.symbol == agent.symbol {
-            NotchAgentMark(provider: agent, size: CapsuleLayout.symbolSize).frame(width: CapsuleLayout.symbolWidth)
+            NotchAgentMark(provider: agent, size: CapsuleLayout.symbolSize, app: notice.agentApp)
+                .frame(width: CapsuleLayout.symbolWidth)
         } else if notice.event == .track {
             NotchCapsuleTrackArtwork(side: min(CapsuleLayout.symbolWidth, CapsuleLayout.artworkSide(geometry)))
                 .frame(width: CapsuleLayout.symbolWidth)
@@ -384,11 +385,11 @@ struct NotchCapsuleTimerStrip: View {
 
 /// The working agents' marks, side by side, each in a frame wider than it.
 private struct NotchCapsuleAgentMarks: View {
-    let providers: [AgentProvider]
+    let marks: [AgentMarkSource]
 
     var body: some View {
         HStack(spacing: 1) {
-            ForEach(providers) { NotchAgentGlyph(provider: $0, size: CapsuleLayout.agentMarkSize(working: providers.count)) }
+            ForEach(marks) { NotchAgentGlyph(source: $0, size: CapsuleLayout.agentMarkSize(working: marks.count)) }
         }
     }
 }
@@ -404,6 +405,8 @@ private struct NotchCapsuleCompanionMark: View {
     @ObservedObject private var usage = AgentUsageService.shared
     @ObservedObject private var calendar = NotchCalendarService.shared
     @ObservedObject private var l10n = L10n.shared
+    // Bento: agent-source-app
+    @ObservedObject private var sessions = AgentSessionCenter.shared
 
     var body: some View {
         switch companion {
@@ -417,9 +420,10 @@ private struct NotchCapsuleCompanionMark: View {
                 }
             }
         case .agents:
-            NotchCapsuleAgentMarks(providers: AgentProvider.allCases.filter { provider in
-                usage.snapshot.live.contains { $0.provider == provider }
-            })
+            NotchCapsuleAgentMarks(marks: sessions.strip.marks.isEmpty
+                ? AgentProvider.allCases.filter { provider in usage.snapshot.live.contains { $0.provider == provider } }
+                    .map { AgentMarkSource(provider: $0) }
+                : sessions.strip.marks)
         case .music:
             let side = CapsuleLayout.artworkSide(geometry)
             NotchMusicCover(artwork: music.artwork, side: side, radius: side / 2, source: music.playback?.track)
@@ -449,11 +453,13 @@ struct NotchCapsuleAgentStrip: View {
     // Bento: agent-sessions
     @ObservedObject private var sessions = AgentSessionCenter.shared
 
-    private func working(_ live: [AgentLiveSession]) -> [AgentProvider] {
+    private func working(_ live: [AgentLiveSession]) -> [AgentMarkSource] {
         // As on the attached island: the session list, which counts hook
-        // sessions and leaves out subagents, else the logs' turns.
-        if !sessions.strip.providers.isEmpty { return sessions.strip.providers }
+        // sessions, leaves out subagents and knows each session's app, else
+        // the logs' turns.
+        if !sessions.strip.marks.isEmpty { return sessions.strip.marks }
         return AgentProvider.allCases.filter { provider in live.contains { $0.provider == provider } }
+            .map { AgentMarkSource(provider: $0) }
     }
 
     var body: some View {
@@ -465,12 +471,12 @@ struct NotchCapsuleAgentStrip: View {
         let working = working(live)
         NotchCapsuleRow(size: size, geometry: displayGeometry ?? service.geometry) {
             HStack(spacing: CapsuleLayout.spacing) {
-                NotchCapsuleAgentMarks(providers: working)
+                NotchCapsuleAgentMarks(marks: working)
                 NotchAgentReadoutTimeline(readout: NotchAgentReadout(rawValue: readout) ?? .elapsed) { date in
                     let text = reading(at: date, live: live)
                     Text(text)
                         .font(Font(CapsuleLayout.readingFont as CTFont))
-                        .foregroundStyle(working.first?.tint ?? .white)
+                        .foregroundStyle(working.first?.provider.tint ?? .white)
                         .lineLimit(1).fixedSize()
                         // A reading that gains a digit, like an hour passing,
                         // widens the capsule; the service measures the same.

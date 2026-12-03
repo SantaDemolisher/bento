@@ -93,6 +93,8 @@ struct AgentSession: Identifiable, Equatable {
     }
 
     var branch: String? { context.git?.branch ?? context.git?.commit }
+    /// The app the session runs in, when it is one the island names.
+    var app: AgentSourceApp? { AgentSourceApp(context: context) }
     var isWorktree: Bool { context.git?.linked ?? false }
 }
 

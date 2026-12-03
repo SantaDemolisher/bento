@@ -94,9 +94,14 @@ enum AgentSessionSnapshotFixtures {
     }
 
     static func strip(providers: [AgentProvider], sessions: Int, needsYou: Int) -> some View {
-        HStack(spacing: 0) {
+        strip(marks: providers.map { AgentMarkSource(provider: $0) }, sessions: sessions, needsYou: needsYou)
+    }
+
+    static func strip(marks: [AgentMarkSource], sessions: Int, needsYou: Int) -> some View {
+        let providers = marks.map(\.provider)
+        return HStack(spacing: 0) {
             HStack(spacing: 3) {
-                NotchAgentGlyphRow(providers: providers, height: 18, availableWidth: 60 - NotchAgentSessionCount.width)
+                NotchAgentGlyphRow(marks: marks, height: 18, availableWidth: 60 - NotchAgentSessionCount.width)
                 NotchAgentSessionCount(count: sessions)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

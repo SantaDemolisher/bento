@@ -91,7 +91,7 @@ struct NotchNoticeView: View {
                             .opacity(hidesMascot ? 0 : 1)
                             .animation(nil, value: hidesMascot)
                     } else if notice.event == .agents, let agent = notice.agent, notice.symbol == agent.symbol {
-                        NotchAgentMark(provider: agent, size: 13)
+                        NotchAgentMark(provider: agent, size: 13, app: notice.agentApp)
                     } else if notice.event == .track {
                         NotchTrackArtwork(size: min(18, geometry.stripHeight - 6))
                     } else {

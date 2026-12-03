@@ -725,6 +725,8 @@ if (( TEST )); then
         Sources/Bento/Services/AgentSessions/OrderedJSON.swift
         Sources/Bento/Services/AgentSessions/AgentHookInstaller.swift
         Sources/Bento/Services/AgentSessions/AgentHookServer.swift
+        # Bento: agent-source-app
+        Sources/Bento/Services/AgentSessions/AgentSourceApp.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )

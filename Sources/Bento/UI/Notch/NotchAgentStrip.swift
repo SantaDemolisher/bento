@@ -19,10 +19,12 @@ struct NotchAgentStrip: View {
     @AppStorage(DefaultsKey.notchAgentsLimitDisplay) private var display = NotchAgentLimitDisplay.remaining.rawValue
     @AppStorage(DefaultsKey.notchAgentsLimitFocus) private var focus = NotchAgentLimitFocus.mostUsed.rawValue
 
-    private func working(_ live: [AgentLiveSession]) -> [AgentProvider] {
-        // The session list leaves out subagents and delegated children.
-        if !sessions.strip.providers.isEmpty { return sessions.strip.providers }
+    private func working(_ live: [AgentLiveSession]) -> [AgentMarkSource] {
+        // The session list leaves out subagents and delegated children, and
+        // knows the app each session runs in.
+        if !sessions.strip.marks.isEmpty { return sessions.strip.marks }
         return AgentProvider.allCases.filter { provider in live.contains { $0.provider == provider } }
+            .map { AgentMarkSource(provider: $0) }
     }
 
     var body: some View {
@@ -38,7 +40,7 @@ struct NotchAgentStrip: View {
         // walks the preferences for every font, inset and frame.
         let geometry = displayGeometry ?? service.compactActivityGeometry
         let working = working(live)
-        let tint = working.first?.tint ?? .white
+        let tint = working.first?.provider.tint ?? .white
         let iconSize = NotchTimerSupport.stripAgentMarkSize(height: geometry.compactActivityContentHeight, working: working.count)
         let textSize = NotchAgentSupport.stripTextSize(height: geometry.compactActivityContentHeight)
         let iconInset = !geometry.compactActivityUsesFooter
@@ -52,7 +54,7 @@ struct NotchAgentStrip: View {
                         // More sessions than marks: say how many, beside them.
                         let counted = sessions.strip.sessions > max(1, working.count)
                         HStack(spacing: 3) {
-                            NotchAgentGlyphRow(providers: working, height: geometry.compactActivityContentHeight,
+                            NotchAgentGlyphRow(marks: working, height: geometry.compactActivityContentHeight,
                                               availableWidth: geometry.compactActivityWingWidth - iconInset
                                                 - (counted ? NotchAgentSessionCount.width : 0))
                             if counted { NotchAgentSessionCount(count: sessions.strip.sessions) }
@@ -157,26 +159,36 @@ struct NotchAgentNeedsYouBadge: View {
 }
 
 struct NotchAgentGlyphRow: View {
-    let providers: [AgentProvider]
+    let marks: [AgentMarkSource]
     let height: CGFloat
     let availableWidth: CGFloat
 
+    init(marks: [AgentMarkSource], height: CGFloat, availableWidth: CGFloat) {
+        self.marks = marks
+        self.height = height
+        self.availableWidth = availableWidth
+    }
+
+    init(providers: [AgentProvider], height: CGFloat, availableWidth: CGFloat) {
+        self.init(marks: providers.map { AgentMarkSource(provider: $0) }, height: height, availableWidth: availableWidth)
+    }
+
     var body: some View {
-        let side = NotchTimerSupport.stripAgentMarkSize(height: height, working: providers.count, availableWidth: availableWidth)
-        if side < 8, providers.count > 1, let first = providers.first {
+        let side = NotchTimerSupport.stripAgentMarkSize(height: height, working: marks.count, availableWidth: availableWidth)
+        if side < 8, marks.count > 1, let first = marks.first {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 2) {
-                    NotchAgentGlyph(provider: first, size: 11)
-                    Text("+\(providers.count - 1)")
+                    NotchAgentGlyph(source: first, size: 11)
+                    Text("+\(marks.count - 1)")
                 }
-                Text("×\(providers.count)")
+                Text("×\(marks.count)")
             }
             .font(.system(size: 10, weight: .semibold).monospacedDigit())
             .foregroundStyle(.white)
             .frame(width: max(0, availableWidth), alignment: .leading)
         } else {
             HStack(spacing: 1) {
-                ForEach(providers) { NotchAgentGlyph(provider: $0, size: side) }
+                ForEach(marks) { NotchAgentGlyph(source: $0, size: side) }
             }
         }
     }
