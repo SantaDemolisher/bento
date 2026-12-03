@@ -459,7 +459,15 @@ struct AgentUsageDashboardView: View {
         let used = window.usedFraction
         let resets = AgentLimitSupport.displayedReset(window, now: now)
         let due = window.hasRenewed(at: now)
-        let fraction = display == .remaining ? 1 - used : used
+        let remaining = display == .remaining
+        let fraction = remaining ? window.remainingFraction : used
+        let pace = due ? nil : AgentLimitSupport.pace(for: window, now: now).map {
+            remaining ? 1 - $0.elapsed : $0.elapsed
+        }
+        let usageValue = "\(AgentFormat.percent(fraction)) \(remaining ? "remaining" : "used")"
+        let accessibilityValue = pace.map {
+            "\(usageValue), \(AgentFormat.percent($0)) of window time \(remaining ? "remaining" : "elapsed")"
+        } ?? usageValue
         let title: String
         switch window.kind {
         case .session: title = window.minutes.map { $0 == 300 ? "Session · 5h" : "Session · \($0)m" } ?? "Session"
@@ -482,13 +490,13 @@ struct AgentUsageDashboardView: View {
                         .font(.system(size: 15, weight: .bold, design: .rounded).monospacedDigit())
                         .contentTransition(.numericText(value: fraction))
                         .foregroundStyle(used >= 0.8 ? AnyShapeStyle(barTint) : AnyShapeStyle(.primary))
-                    Text(display == .remaining ? "left" : "used").font(.caption).foregroundStyle(.secondary)
+                    Text(remaining ? "left" : "used").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            AgentGradientBar(fraction: due ? 0 : fraction, gradient: barTint)
+            AgentGradientBar(fraction: due ? 0 : fraction, gradient: barTint, pace: pace)
                 .accessibilityElement()
                 .accessibilityLabel(label)
-                .accessibilityValue(due ? "Waiting for refresh" : "\(AgentFormat.percent(fraction)) \(display == .remaining ? "remaining" : "used")")
+                .accessibilityValue(due ? "Waiting for refresh" : accessibilityValue)
             HStack {
                 if let resets {
                     Label("\(window.estimatedResetsAt != nil ? "Resets in about" : "Resets in") \(AgentFormat.duration(resets.timeIntervalSince(now), locale: .current, units: 2))",
@@ -497,7 +505,7 @@ struct AgentUsageDashboardView: View {
                 }
                 Spacer()
                 if !due {
-                    Text("\(AgentFormat.percent(display == .remaining ? used : 1 - used)) \(display == .remaining ? "used" : "left")")
+                    Text("\(AgentFormat.percent(remaining ? used : window.remainingFraction)) \(remaining ? "used" : "left")")
                 }
             }
             .font(.caption2).foregroundStyle(.secondary)
@@ -795,10 +803,11 @@ struct AgentTokenBreakdownView: View {
     }
 }
 
-/// A capsule bar with a gradient fill that grows smoothly.
+/// The fill shows quota usage. The tick shows the matching share of the time window.
 struct AgentGradientBar: View {
     let fraction: Double
     let gradient: LinearGradient
+    let pace: Double?
 
     var body: some View {
         GeometryReader { proxy in
@@ -807,6 +816,17 @@ struct AgentGradientBar: View {
                 Capsule().fill(gradient)
                     .frame(width: max(fraction > 0 ? 6 : 0, proxy.size.width * min(1, max(0, fraction))))
                     .shadow(color: .black.opacity(0.12), radius: 1, y: 0.5)
+            }
+            .overlay(alignment: .leading) {
+                if let pace {
+                    let markerWidth: CGFloat = 4
+                    Capsule()
+                        .fill(Color.primary)
+                        .overlay { Capsule().strokeBorder(.background, lineWidth: 1) }
+                        .frame(width: markerWidth, height: 13)
+                        .offset(x: max(0, proxy.size.width - markerWidth) * pace)
+                        .accessibilityHidden(true)
+                }
             }
         }
         .frame(height: 7)

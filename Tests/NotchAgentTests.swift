@@ -2448,6 +2448,11 @@ enum NotchAgentTests {
             AgentLimitWindow(id: id, kind: .weekly, minutes: minutes, scope: nil, usedPercent: used,
                              resetsAt: now.addingTimeInterval(resetsIn))
         }
+        let session = AgentLimitWindow(id: "session", kind: .session, minutes: 300, scope: nil, usedPercent: 0,
+                                       resetsAt: now.addingTimeInterval(5 * 3600))
+        suite.expect(AgentLimitSupport.pace(for: session, now: now)?.elapsed == 0
+                        && AgentLimitSupport.pace(for: session, now: now.addingTimeInterval(2.5 * 3600))?.elapsed == 0.5,
+                     "the five-hour pace mark starts at the full allowance and reaches the middle halfway through")
         let half = 3.5 * 86_400
         suite.expect(AgentLimitSupport.pace(for: window(75, resetsIn: half), now: now)?.elapsed == 0.5
                         && AgentLimitSupport.pace(for: window(25, resetsIn: 7 * 86_400 - 60), now: now)?.elapsed == 60.0 / (7 * 86_400),

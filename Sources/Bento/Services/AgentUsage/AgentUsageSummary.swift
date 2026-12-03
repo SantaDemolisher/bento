@@ -546,7 +546,7 @@ enum AgentLimitSupport {
               let resets = displayedReset(window, now: now) else { return nil }
         let length = TimeInterval(minutes) * 60
         let elapsed = now.timeIntervalSince(resets.addingTimeInterval(-length))
-        guard elapsed > 0 else { return nil }
+        guard elapsed >= 0 else { return nil }
         return AgentPace(elapsed: min(1, elapsed / length))
     }
 
