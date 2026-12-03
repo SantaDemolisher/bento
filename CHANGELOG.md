@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.6.2] - 2026-12-03
+
+### Summary
+The island shows which app each AI session runs in: the Claude app, Codex, T3 Code or Antigravity.
+
+### Added
+- Each session's mark on the island is the icon of the app it runs in, so a Codex chat in T3 Code shows T3 Code, not the ChatGPT knot. Sessions in a terminal or editor keep the Claude or ChatGPT mark.
+- The session list names the app beside each session, like "T3 Code · Codex", "Claude" or "Antigravity · Claude", and alerts name it too.
+- Works for Claude Code sessions with hooks and for Claude and Codex sessions Bento reads from their logs.
+
 ## [3.6.1] - 2026-12-02
 
 ### Summary
