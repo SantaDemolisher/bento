@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.6.3] - 2026-12-03
+
+### Summary
+See at a glance whether your AI usage is on pace to last until the next reset.
+
+### Added
+- AI Usage adds a small marker to each timed quota bar. In the Remaining view, it moves left as the reset approaches. If the colored bar ends to its left, you're using quota faster than the window is passing.
+
 ## [3.6.2] - 2026-12-03
 
 ### Summary
