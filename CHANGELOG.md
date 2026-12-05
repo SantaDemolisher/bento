@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.6.4] - 2026-12-04
+
+### Changed
+- The Dynamic Island defaults to the center display. If two displays are equally central, it uses the main display. All Displays is available in Dynamic Island settings.
+- Sections opens from the Island header in the default layout. The Controls and Sections tiles have simpler styling, and the Sections keyboard shortcuts appear in tooltips.
+
+### Fixed
+- Long notifications, device status, and song titles on hover expand evenly on both sides of the Island.
+
 ## [3.6.3] - 2026-12-03
 
 ### Summary
