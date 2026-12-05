@@ -40,8 +40,7 @@ struct NotchNotice: Equatable {
         return .event(event, title: title, detail: level == nil ? detail : nil)
     }
 
-    /// Each side as wide as what it shows, so neither ends in a band of
-    /// empty black: the island reaches further toward its wider side.
+    /// The content's measured widths before both sides are fitted to the wider one.
     var preferredWings: NotchNoticeWings { preferredWings(wrapsMessage: false) }
 
     /// The sides this notice takes beside a camera, as its strip draws them.
@@ -465,6 +464,21 @@ final class NotchService: ObservableObject {
     private init() {
         hotkey.onPress = { [weak self] in self?.toggleFromShortcut() }
     }
+
+#if BENTO_DEVELOPMENT
+    static func snapshot(geometry: NotchGeometry, modules: [NotchModule] = [], sections: Bool = false,
+                         notice: NotchNotice? = nil) -> NotchService {
+        let service = NotchService()
+        service.geometry = geometry
+        service.modules = modules
+        service.homeControls = NotchSupport.controls()
+        service.expanded = notice == nil
+        service.showingSections = sections
+        service.highlightedSection = sections ? modules.first : nil
+        service.notice = notice
+        return service
+    }
+#endif
 
     private var hiddenUntilHover: Bool {
         !hiddenInFullscreen && UserDefaults.standard.bool(forKey: DefaultsKey.notchHideUntilHover)
@@ -1003,27 +1017,13 @@ final class NotchService: ObservableObject {
         if peeking { return geometry.peek }
         if showsCompactActivityPicker { return compactActivityPickerLayout.size }
         if compactActivity != nil {
-            var resting = compactActivityGeometry.compactActivitySize
-            // A strip naming its song reaches further on its cover's side,
-            // where the emphasis has the least room.
-            let named = namedMusicWings
-            if let named { resting.width += named.leading - named.trailing }
-            return hoverEmphasized
-                ? NotchHoverEmphasis.size(from: resting, geometry: geometry,
-                                          reach: named.map { ($0.leading - $0.trailing) / 2 } ?? 0)
-                : resting
+            let activity = compactActivityGeometry
+            var resting = activity.compactActivitySize
+            if let wing = namedMusicWing { resting.width = activity.compactActivityCameraGap + wing * 2 }
+            return hoverEmphasized ? NotchHoverEmphasis.size(from: resting, geometry: geometry) : resting
         }
         let resting = geometry.restingSize(showsContent: idleContent != .none || mascotShows(on: geometry))
         return hoverEmphasized ? NotchHoverEmphasis.size(from: resting, geometry: geometry) : resting
-    }
-
-    /// How far the island's centre sits right of the camera's. Only a closed
-    /// notice beside a camera, or the music strip naming its song, reaches
-    /// further toward its wider side. A capsule runs its strips end to end.
-    var surfaceShift: CGFloat {
-        guard !geometry.floats, !fullscreenCompact, captureControls == nil, !expanded, !dragPlaceholder else { return 0 }
-        if let notice { return noticeExpanded ? 0 : geometry.noticeShift(notice.wings(in: geometry)) }
-        return namedMusicWings.map { ($0.trailing - $0.leading) / 2 } ?? 0
     }
 
     /// The open island around the Command Bar: the bar's width within the
@@ -2706,7 +2706,7 @@ final class NotchService: ObservableObject {
         // what it showed through a reading without one.
         var shown = musicStripSnapshot(for: NotchCompactMusicSnapshot(playback: playback, artwork: artwork,
                                                                       tint: tint, geometry: compactActivityGeometry))
-        shown.namedWing = namedMusicWings?.leading
+        shown.namedWing = namedMusicWing
         shown.namesSong = musicStripNamesSong
         presentedMusic = shown
     }
@@ -2795,9 +2795,7 @@ final class NotchService: ObservableObject {
            !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             NotificationCenter.default.post(name: .notchMascotRestYields, object: nil)
         }
-        var presented = expanded ? expandedGeometry : geometry
-        presented.surfaceShift = surfaceShift
-        windowHost?.present(size: size, geometry: presented, animated: animated,
+        windowHost?.present(size: size, geometry: expanded ? expandedGeometry : geometry, animated: animated,
                             transitionContent: contentTransition,
                             quickAccess: expanded && captureControls == nil && !showingCommandBar && !access.buttons.isEmpty
                                 ? access : nil,
@@ -2829,8 +2827,6 @@ final class NotchService: ObservableObject {
         } else {
             activationRect = (expanded ? expandedGeometry : compactActivityIsVisible ? compactActivityGeometry : geometry)
                 .activationArea(in: size, hasHeader: expanded || peeking, compactActivity: compactActivityIsVisible, expandedHeader: expanded)
-                // Over the camera, wherever a strip reaching to one side puts it.
-                .offsetBy(dx: -surfaceShift, dy: 0)
         }
         let text = FeatureStrings.notch(L10n.shared.language)
         windowHost?.setActivationArea(activationRect, title: expanded ? text.collapse : text.open,
@@ -3105,16 +3101,14 @@ final class NotchService: ObservableObject {
         musicStripNamed && musicStripAnswers(.cover)
     }
 
-    /// Beside a camera, the sides of a strip naming its song: the words and
-    /// the cover on the camera's left, the bars alone on its right. Nil while
-    /// it shows only the cover and the bars, or already shows the song.
-    var namedMusicWings: NotchNoticeWings? {
+    /// The width of each wing while the strip names its song beside the camera.
+    var namedMusicWing: CGFloat? {
         guard musicStripNamesSong, !geometry.floats else { return nil }
         // The song the strip shows, which may still be the one a skip left.
         let live = NotchMusicService.shared.playback
         let track = (heldMusic ?? musicStripStandIn(for: live))?.playback.track ?? live?.track
-        return NotchMusicStripLayout.namedWings(title: track?.title, artist: track?.artist, geometry: compactActivityGeometry,
-                                                room: geometry.compactSideRoom ?? 0)
+        return NotchMusicStripLayout.namedWing(title: track?.title, artist: track?.artist, geometry: compactActivityGeometry,
+                                               room: geometry.compactSideRoom ?? 0)
     }
 
     /// Whether a reading is the song paused from the strip's button, or one
@@ -3636,11 +3630,10 @@ final class NotchService: ObservableObject {
         NotchDisplay(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.notchDisplay) ?? "") ?? .automatic
     }
 
-    /// The displays as the choice of display reads them: which are built in,
-    /// which have a camera housing, and which one has the menu bar.
-    private static func displayLayout(_ screens: [NSScreen]) -> (builtIn: [Bool], notched: [Bool], main: Int) {
+    private static func displayLayout(_ screens: [NSScreen]) -> (builtIn: [Bool], notched: [Bool], frames: [CGRect], main: Int) {
         (screens.map { CGDisplayIsBuiltin($0.notchDisplayID) != 0 },
          screens.map { $0.safeAreaInsets.top > 0 },
+         screens.map(\.frame),
          screens.firstIndex(where: { $0 === NSScreen.withMenuBar }) ?? 0)
     }
 
@@ -3654,7 +3647,7 @@ final class NotchService: ObservableObject {
                 ?? screens.firstIndex { NSMouseInRect(mouse, $0.frame, false) }
         }
         let layout = Self.displayLayout(screens)
-        return NotchSupport.screenIndex(preference: preference, builtIn: layout.builtIn, notched: layout.notched,
+        return NotchSupport.screenIndex(preference: preference, builtIn: layout.builtIn, frames: layout.frames,
                                         main: layout.main, pointer: pointer, hasLid: Self.hasLid)
     }
 
@@ -3663,7 +3656,7 @@ final class NotchService: ObservableObject {
     static func reachesDisplayWithoutNotch(_ preference: NotchDisplay) -> Bool {
         let layout = displayLayout(NSScreen.screens)
         return NotchSupport.reachesDisplayWithoutNotch(preference: preference, builtIn: layout.builtIn,
-                                                       notched: layout.notched, main: layout.main, hasLid: hasLid)
+                                                       notched: layout.notched, frames: layout.frames, main: layout.main, hasLid: hasLid)
     }
 
     /// With the chosen display away, as the built-in one with the lid closed,

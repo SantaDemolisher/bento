@@ -123,7 +123,7 @@ enum NotchMusicVisibilityTests {
                                      safeAreaTop: 32, cameraWidth: 180, compactSideRoom: 100)
         var expandedSize: CGSize { geometry.expanded }
         var capsuleSurfaceSize: CGSize? { nil }
-        var namedMusicWings: NotchNoticeWings?
+        var namedMusicWing: CGFloat?
         var musicStripHeldSong: NotchPlaybackContext?
         var showsCopies = false
         var captureControlsLayout: NotchCaptureControlsLayout {
@@ -406,11 +406,9 @@ enum NotchMusicVisibilityTests {
         service.notice = notice
         suite.expect(service.surfaceSize == service.geometry.noticeSize(wings: notice.wings(in: service.geometry))
                && service.surfaceSize.width > service.geometry.notice.width
-               && service.surfaceShift == service.geometry.noticeShift(notice.wings(in: service.geometry))
-               && service.surfaceShift < 0,
-               "a device notice widens the actual presentation toward its longer name")
+               && service.geometry.frame(for: service.surfaceSize).midX == service.geometry.screen.midX,
+               "a device notice widens the actual presentation equally on both sides")
         service.notice = nil
-        suite.expect(service.surfaceShift == 0, "the island returns to the camera's centre once the notice ends")
         suite.expect(service.surfaceSize == service.compactActivityGeometry.compactActivitySize,
                "dismissing a device notice restores the underlying activity's width")
         service.hasKeepAwakeActivity = true
@@ -428,8 +426,7 @@ enum NotchMusicVisibilityTests {
                      && service.compactGeometry(for: .calendar).compactActivityWingWidth == 72,
                      "an event beside music takes the wings its pair needs, and alone keeps room for its title")
 
-        // The music strip naming its song reaches further on its cover's side
-        // only, and the camera keeps the gap between its sides.
+        // A named song gets equal wings around the camera.
         let naming = Service()
         naming.geometry = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1470, height: 956), safeAreaTop: 32,
                                         cameraWidth: 180, menuBarHeight: 32, compactSideRoom: 100)
@@ -439,35 +436,25 @@ enum NotchMusicVisibilityTests {
         reader.playback = .init(isPlaying: true)
         let plainStrip = naming.surfaceSize
         let musicWing = naming.compactActivityGeometry.compactActivityWingWidth
-        suite.expect(naming.compactActivity == .music && musicWing > 0 && naming.surfaceShift == 0,
-                     "precondition: the music strip rests beside the camera with even wings")
-        naming.namedMusicWings = NotchNoticeWings(leading: musicWing + 120, trailing: musicWing)
-        suite.expect(naming.surfaceSize == CGSize(width: plainStrip.width + 120, height: plainStrip.height)
-                     && naming.surfaceShift == -60,
-                     "a strip naming its song grows only toward its cover, and its centre moves half as far")
-        naming.hoverEmphasized = true
-        suite.expect(naming.surfaceSize == NotchHoverEmphasis.size(
-                        from: CGSize(width: plainStrip.width + 120, height: plainStrip.height), geometry: naming.geometry,
-                        reach: 60)
-                     && naming.surfaceShift == -60,
-                     "the hover emphasis grows around the named strip without moving its centre")
-        // Four points short of the menus on the named side, the pulse grows by those four.
+        suite.expect(naming.compactActivity == .music && musicWing > 0,
+                     "precondition: the music strip rests beside the camera")
         let room = naming.geometry.compactSideRoom!
-        naming.namedMusicWings = NotchNoticeWings(leading: room - 4, trailing: musicWing)
-        suite.expect(naming.surfaceSize.width == plainStrip.width + (room - 4 - musicWing) + 8,
-                     "its pulse stops at the menus on the named side, the side with the least room")
-        naming.namedMusicWings = NotchNoticeWings(leading: musicWing + 120, trailing: musicWing)
+        let namedWing = room - 4
+        naming.namedMusicWing = namedWing
+        let namedSize = CGSize(width: plainStrip.width + (namedWing - musicWing) * 2, height: plainStrip.height)
+        suite.expect(naming.surfaceSize == namedSize
+                     && naming.geometry.frame(for: naming.surfaceSize).midX == naming.geometry.screen.midX,
+                     "a strip naming its song grows both wings equally")
+        naming.hoverEmphasized = true
+        suite.expect(naming.surfaceSize.width == namedSize.width + 8,
+                     "the hover emphasis grows both wings to the available menu space")
         naming.notice = notice
-        suite.expect(naming.surfaceShift == naming.geometry.noticeShift(notice.wings(in: naming.geometry)),
-                     "a notice over the strip keeps its own sides")
+        suite.expect(naming.surfaceSize == naming.geometry.noticeSize(wings: notice.wings(in: naming.geometry)),
+                     "a notice over the strip uses its own centered width")
         naming.notice = nil
-        naming.expanded = true
-        suite.expect(naming.surfaceShift == 0, "the open island stays on the camera's centre")
-        naming.expanded = false
         naming.hoverEmphasized = false
-        naming.namedMusicWings = nil
-        suite.expect(naming.surfaceSize == plainStrip && naming.surfaceShift == 0,
-                     "taking the name back restores the even strip on the camera's centre")
+        naming.namedMusicWing = nil
+        suite.expect(naming.surfaceSize == plainStrip, "taking the name back restores the original strip width")
         // A song paused from the strip's button stays while the pointer does.
         let pausedSong = NotchPlaybackContext(pid: 42, revision: UUID())
         reader.playback = .init(isPlaying: false, commandContext: pausedSong)

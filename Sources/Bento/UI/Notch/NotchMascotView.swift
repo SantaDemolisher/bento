@@ -1300,16 +1300,15 @@ struct NotchMascotActivityVisit: ViewModifier {
         let rightWing = track?.mirrored == true && visit?.kind.watchesTimer == false
         // Beside a strip naming its song, the black starts where the words
         // end, which the cover's inset leaves less room before than spacing.
-        let clearance = ownStrip && !rightWing && service.namedMusicWings != nil
+        let clearance = ownStrip && !rightWing && service.namedMusicWing != nil
             ? max(0, NotchMusicStripLayout.coverInset(service.compactActivityGeometry) - NotchMusicStripLayout.spacing) : 0
         content
             .opacity(stepsAside ? 0 : 1)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: stepsAside)
             .overlay(alignment: .top) {
                 // Handed back with the strip, halfway home, so what it covered
-                // returns as it goes behind the camera. Laid out on the
-                // companion's own track, which stays on the camera however far
-                // a strip reaches to one side.
+                // returns as it goes behind the camera. The companion's track
+                // stays centered over the camera while the strip grows.
                 if ownWing, service.mascotStepsAside, let track, let hidden {
                     Color.black
                         .frame(width: rightWing ? track.width - hidden.upperBound : max(0, hidden.lowerBound - clearance),

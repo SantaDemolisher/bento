@@ -14,6 +14,7 @@ struct NotchView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.notchSettingsPreview) private var preview
     private var text: NotchStrings { FeatureStrings.notch(l10n.language) }
 
     var body: some View {
@@ -42,8 +43,8 @@ struct NotchView: View {
             // stops scrolling between cards and the island loses focus. A fill
             // too faint to see takes hit tests and keeps the surface in this
             // window, as the opaque black of a black island does.
-            .background(shape.offset(x: service.surfaceShift).fill(Color.black.opacity(0.01)))
-            .contentShape(shape.offset(x: service.surfaceShift))
+            .background(shape.fill(Color.black.opacity(0.01)))
+            .contentShape(shape)
             // The backdrop is a separate, non-interactive hosting view. Claim
             // empty space here so SwiftUI keeps the taps that land on it. This
             // draws nothing, so it does not hold a click in this window at the
@@ -149,10 +150,7 @@ struct NotchView: View {
                             NotchNoticeView(notice: notice, geometry: service.geometry, hidesMascot: service.mascotBridging)
                         }
                     }
-                    // Beside a camera the notice reaches further toward its
-                    // wider side, and takes clicks all the way to its end.
-                    .contentShape(Rectangle().offset(x: floats ? 0
-                        : service.geometry.noticeShift(notice.wings(in: service.geometry))))
+                    .contentShape(Rectangle())
                 }
                 // A floating capsule lights up under the pointer. Beside a
                 // camera the wash would outline the housing, so the notch keeps
@@ -316,7 +314,7 @@ struct NotchView: View {
             // Opening the island makes its panel key, so Keyboard navigation would ring
             // the first control. Show the ring once keyboard input begins.
             .focusEffectDisabled(!service.showsKeyboardFocus)
-            .onAppear { UpdateService.shared.checkIfStale() }
+            .onAppear { if !preview { updates.checkIfStale() } }
     }
 
     private var pageName: String {

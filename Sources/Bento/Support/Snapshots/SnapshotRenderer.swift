@@ -32,6 +32,8 @@ enum SnapshotCatalog {
             + agentsessions
             // Bento: sourceapp
             + sourceapp
+            // Bento: island
+            + island
     }
 
     /// Proves the renderer itself works.

@@ -46,14 +46,9 @@ struct NotchNoticeView: View {
         }
         .foregroundStyle(.white)
         .frame(height: geometry.stripHeight)
-        // Each side is as wide as what it shows, so the island reaches
-        // further toward the wider one and the camera's gap stays over it.
-        .offset(x: (wings.trailing - wings.leading) / 2)
-        // A new reading that needs another width, as a level passing 99%,
-        // moves its mark and meter with the island's steady ease, not ahead of it.
-        // Keyed on the notice's own widths, so a display change does not ease it.
+        // A changing width moves its contents with the island's steady ease.
         .animation(reduceMotion ? nil : .spring(duration: NotchMotion.steadyWidth.duration, bounce: 0),
-                   value: notice.preferredWings)
+                   value: notice.preferredWings.widest)
         .transaction { $0.disablesAnimations = false }
         // Another kind of notice is drawn anew at its place, as the island
         // springs to it, rather than easing out of the last one's layout.

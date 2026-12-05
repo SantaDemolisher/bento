@@ -4,6 +4,7 @@
 import Foundation
 
 struct NotchEditorStrings {
+    var centerDisplay: String { "Center display" }
     let layout: String
     let content: String
     let activity: String

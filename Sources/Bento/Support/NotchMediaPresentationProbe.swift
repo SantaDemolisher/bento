@@ -14,7 +14,7 @@ enum NotchMediaPresentationProbe {
         let defaults: UserDefaults
         let media = MediaService(replacesExistingOutputs: false)
         let workspace = MediaWorkspaceSelection()
-        let shortcuts = NotchQuickAccessConfiguration.initial
+        let shortcuts = NotchPresentationProbe.quickAccessFixture
         @Published var height: CGFloat?
         weak var host: NotchWindowHost?
         var trace: [String] = []
@@ -108,7 +108,7 @@ enum NotchMediaPresentationProbe {
         backing.panel.ignoresMouseEvents = true
         backing.panel.orderFrontRegardless()
         backing.present(size: CGSize(width: geometry.expanded.width, height: 300), geometry: geometry,
-                        animated: false, quickAccess: .initial)
+                        animated: false, quickAccess: NotchPresentationProbe.quickAccessFixture)
         advance(0.1)
         for height: CGFloat in [620, 320, 520] {
             let from = backing.visibleFrame.height

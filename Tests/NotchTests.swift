@@ -1041,13 +1041,12 @@ enum NotchTests {
                         suite.expect(notice.level != nil || width(notice.detail) <= content(wings.trailing),
                                "a device name and a charge percentage fit the opposite wing in \(language)")
                         let size = geometry.noticeSize(wings: wings)
-                        var shifted = geometry
-                        shifted.surfaceShift = geometry.noticeShift(wings)
-                        let frame = shifted.frame(for: size)
-                        suite.expect(size.width == wings.leading + wings.trailing + geometry.cameraWidth && size.height == height
+                        let frame = geometry.frame(for: size)
+                        suite.expect(wings.leading == wings.trailing && abs(frame.midX - screen.midX) < 0.001
+                               && size.width == wings.leading + wings.trailing + geometry.cameraWidth && size.height == height
                                && screen.contains(frame)
                                && abs(frame.minX + wings.leading - (screen.midX - geometry.cameraWidth / 2)) < 0.001,
-                               "content-sized notices keep the camera's gap over it, the menu height and the display bounds")
+                               "notices leave equal wings around the camera and stay inside the display")
                     }
                 }
             }
@@ -1124,7 +1123,7 @@ enum NotchTests {
                                                           width("Oi", layout.messageFont).rounded(.up) + layout.inset + layout.air)
                      && reply.preferredWings.trailing < reply.preferredWings.leading
                      && short.preferredWings.trailing < short.preferredWings.leading,
-                     "a one-word message leaves no band of empty black beside it")
+                     "the measured width of a one-word message stays smaller than the sender width")
         let wrapping = banner("Ana", "Chego em 10 minutos, me espera na entrada")
         let wrapped = wrapping.preferredWings(wrapsMessage: true).trailing
         suite.expect(wrapping.preferredWings.trailing == layout.wingRange.upperBound
@@ -1154,10 +1153,9 @@ enum NotchTests {
                                          cameraWidth: physical ? 180 : 0, menuBarHeight: 32)
             let compact = geometry.noticeSize(wings: short.preferredWings)
             let widest = geometry.noticeSize(wings: long.preferredWings)
-            var shifted = geometry
-            shifted.surfaceShift = geometry.noticeShift(long.preferredWings)
-            suite.expect(compact.width == geometry.cameraWidth + short.preferredWings.leading + short.preferredWings.trailing
-                         && compact.width < widest.width && screen.contains(shifted.frame(for: widest)),
+            suite.expect(compact.width == geometry.cameraWidth + 2 * short.preferredWingWidth
+                         && compact.width < widest.width && screen.contains(geometry.frame(for: widest))
+                         && geometry.frame(for: widest).midX == screen.midX,
                          "a short banner narrows around the camera, and the widest stays on the display")
         }
     }
@@ -1614,52 +1612,52 @@ enum NotchTests {
                && words > Layout.wordsWidth(title: "Midnight City", artist: nil) - 0.001
                && Layout.wordsWidth(title: "Hi", artist: "A much longer artist name") > Layout.wordsWidth(title: "Hi", artist: nil),
                "the words take the wider of the title and the artist, measured once per song")
-        let named = Layout.namedWings(title: "Midnight City", artist: " M83 ", geometry: compactMusic, room: .infinity)
+        let named = Layout.namedWing(title: "Midnight City", artist: " M83 ", geometry: compactMusic, room: .infinity)
         let expected = (Layout.endInset + words + Layout.spacing + wing - inset).rounded(.up)
-        suite.expect(named == NotchNoticeWings(leading: expected, trailing: wing),
-               "the named side holds the words and the cover as it rests, and the bars keep their side")
+        suite.expect(named == expected,
+               "both wings fit the words and leave the cover in its resting position")
         if let named {
             // The view keeps the cover's gap to the camera, wing - inset - side, and gives the words the rest.
-            let room = named.leading - Layout.endInset - Layout.spacing - (wing - inset)
+            let room = named - Layout.endInset - Layout.spacing - (wing - inset)
             suite.expect(room >= words && room < words + 1,
                    "with the cover as far from the camera as it rests, the words keep their whole width")
         }
-        let long = Layout.namedWings(title: String(repeating: "A very long song title ", count: 12), artist: nil,
+        let long = Layout.namedWing(title: String(repeating: "A very long song title ", count: 12), artist: nil,
                                      geometry: compactMusic, room: .infinity)
-        suite.expect(long == NotchNoticeWings(leading: Layout.maximumWing, trailing: wing),
+        suite.expect(long == Layout.maximumWing,
                "a long title stops at a notice's widest side and ends in an ellipsis")
-        suite.expect(Layout.namedWings(title: String(repeating: "A very long song title ", count: 12), artist: nil,
-                                       geometry: compactMusic, room: 120.6) == NotchNoticeWings(leading: 120, trailing: wing)
-               && Layout.namedWings(title: "Midnight City", artist: "M83", geometry: compactMusic, room: wing) == nil
-               && Layout.namedWings(title: "Midnight City", artist: "M83", geometry: compactMusic, room: -1) == nil,
+        suite.expect(Layout.namedWing(title: String(repeating: "A very long song title ", count: 12), artist: nil,
+                                       geometry: compactMusic, room: 120.6) == 120
+               && Layout.namedWing(title: "Midnight City", artist: "M83", geometry: compactMusic, room: wing) == nil
+               && Layout.namedWing(title: "Midnight City", artist: "M83", geometry: compactMusic, room: -1) == nil,
                "the named side stops at the menus beside the island, and with no room past the cover the song stays unnamed")
         let narrowScreen = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 420, height: 300), safeAreaTop: 32,
                                          cameraWidth: 180, menuBarHeight: 24, compactSideRoom: 100).compactMusicGeometry
-        let edge = Layout.namedWings(title: String(repeating: "Long ", count: 40), artist: nil, geometry: narrowScreen,
+        let edge = Layout.namedWing(title: String(repeating: "Long ", count: 40), artist: nil, geometry: narrowScreen,
                                      room: .infinity)
-        suite.expect(edge.map { narrowScreen.cameraWidth / 2 + $0.leading <= narrowScreen.screen.width / 2 - 12 } == true,
+        suite.expect(edge.map { narrowScreen.cameraWidth / 2 + $0 <= narrowScreen.screen.width / 2 - 12 } == true,
                "the named side stops short of the display's edge")
-        suite.expect(Layout.namedWings(title: nil, artist: "M83", geometry: compactMusic, room: .infinity) == nil
-               && Layout.namedWings(title: "", artist: "M83", geometry: compactMusic, room: .infinity) == nil,
+        suite.expect(Layout.namedWing(title: nil, artist: "M83", geometry: compactMusic, room: .infinity) == nil
+               && Layout.namedWing(title: "", artist: "M83", geometry: compactMusic, room: .infinity) == nil,
                "a song without a title is not named")
-        suite.expect(Layout.namedWings(title: "Midnight City", artist: "   ", geometry: compactMusic, room: .infinity)
-                     == Layout.namedWings(title: "Midnight City", artist: nil, geometry: compactMusic, room: .infinity),
+        suite.expect(Layout.namedWing(title: "Midnight City", artist: "   ", geometry: compactMusic, room: .infinity)
+                     == Layout.namedWing(title: "Midnight City", artist: nil, geometry: compactMusic, room: .infinity),
                "a blank artist leaves only the title to measure")
         var crowded = compactMusic
         crowded.compactSideRoom = 0
-        suite.expect(Layout.namedWings(title: "Midnight City", artist: "M83", geometry: crowded.compactMusicGeometry,
+        suite.expect(Layout.namedWing(title: "Midnight City", artist: "M83", geometry: crowded.compactMusicGeometry,
                                        room: .infinity) == nil,
                "a strip whose wings gave way to the menus has no cover to name the song beside")
         let simulated = NotchGeometry(screen: screen, safeAreaTop: 0, cameraWidth: 0, menuBarHeight: 24,
                                       compactSideRoom: 100).compactMusicGeometry
         suite.expect(Layout.fillsCameraGap(simulated)
-               && Layout.namedWings(title: "Midnight City", artist: "M83", geometry: simulated, room: .infinity) == nil,
+               && Layout.namedWing(title: "Midnight City", artist: "M83", geometry: simulated, room: .infinity) == nil,
                "a simulated camera already names the song between its wings")
         let short = NotchGeometry(screen: screen, safeAreaTop: 24, cameraWidth: 180, menuBarHeight: 24,
                                   compactSideRoom: 100).compactMusicGeometry
         let titleOnly = Layout.wordsWidth(title: "Midnight City", artist: nil)
         suite.expect(!Layout.showsArtist(short) && Layout.showsArtist(compactMusic)
-               && Layout.namedWings(title: "Midnight City", artist: "A much longer artist name", geometry: short, room: .infinity)?.leading
+               && Layout.namedWing(title: "Midnight City", artist: "A much longer artist name", geometry: short, room: .infinity)
                   == (Layout.endInset + titleOnly + Layout.spacing + short.compactActivityWingWidth - Layout.coverInset(short))
                      .rounded(.up),
                "a strip too short for a second line names only the title and measures only it")
@@ -2222,19 +2220,21 @@ enum NotchTests {
         suite.expect(!NotchSupport.routes(.microphone, in: defaults), "a removed microphone mute announces nothing in the island")
         defaults.set(true, forKey: AppFeature.micMute.availabilityKey)
         defaults.set(false, forKey: DefaultsKey.notchTrackChange)
-        let initialLayout = NotchQuickAccessConfiguration.current(in: defaults)
-        suite.expect(initialLayout.buttons.filter { $0.side == .left }.compactMap(\.action) == [.explore, .module(.timer)]
-               && initialLayout.buttons.filter { $0.side == .right }.compactMap(\.action) == [.settings, .module(.mixer)]
-               && initialLayout.buttons.filter { $0.side == .bottom }.compactMap(\.action) == [.module(.music)],
-               "a fresh layout places Explore and Timer left, Settings and Mixer right, and music below")
-        suite.expect(initialLayout == NotchQuickAccessConfiguration.current(in: defaults),
-               "default buttons keep stable identities across preference refreshes")
+        suite.expect(NotchQuickAccessConfiguration.current(in: defaults).buttons.isEmpty,
+                     "the stock layout keeps navigation inside the island and shows no floating buttons")
+        var initialLayout = NotchQuickAccessConfiguration(side: .left, actions: [.explore, .module(.timer)])
+        initialLayout.buttons += [
+            NotchQuickButton(action: .settings, side: .right),
+            NotchQuickButton(action: .module(.mixer), side: .right),
+            NotchQuickButton(action: .module(.music), side: .bottom),
+        ]
+        defaults.set(initialLayout.encoded, forKey: DefaultsKey.notchQuickAccessLayout)
         defaults.set(false, forKey: AppFeature.mixer.availabilityKey)
         defaults.set(false, forKey: AppFeature.notchTimer.availabilityKey)
         suite.expect(NotchQuickAccessConfiguration.current(in: defaults).actions == [.explore, .settings, .module(.music)]
                && !NotchQuickAction.module(.mixer).isAvailable(in: defaults)
                && !NotchQuickAction.control(.mixer).isAvailable(in: defaults),
-               "uninstalled utilities leave no default buttons or available mixer actions")
+               "uninstalled utilities hide their saved floating buttons and mixer actions")
         suite.expect(NotchQuickAccessConfiguration.stored(in: defaults) == initialLayout,
                "uninstalling a utility preserves its configured position")
         defaults.set(true, forKey: AppFeature.mixer.availabilityKey)
@@ -2265,6 +2265,7 @@ enum NotchTests {
         defaults.set("", forKey: DefaultsKey.notchHiddenModules)
         suite.expect(NotchQuickAccessConfiguration.current(in: defaults) == initialLayout,
                "a section switched back on returns its button to its place")
+        defaults.removeObject(forKey: DefaultsKey.notchQuickAccessLayout)
         suite.expect(NotchSupport.canRest(with: .music, in: defaults) && NotchSupport.idleContent(in: defaults) == .music,
                "the island rests with a waiting choice again once its section is back")
         let saved = [DefaultsKey.notchEnabled, AppFeature.notchAgents.availabilityKey, DefaultsKey.notchAgentsEnabled,
@@ -3190,32 +3191,6 @@ enum NotchTests {
                          && steady.duration > NotchMotion.frames(from: from, to: to).duration,
                          "a notice fitting a new reading moves more gently than the island's springs")
         }
-        // Equal total widths still move when the longer notice wing changes sides.
-        let sameSize = CGSize(width: 380, height: 32)
-        for start: CGFloat in [-120, 120] {
-            let motion = NotchMotion.frames(from: sameSize, to: sameSize, offset: start)
-            let offsets = motion.keyTimes.map {
-                NotchMotion.offset(at: $0 * motion.duration, from: sameSize, to: sameSize, start: start)
-            }
-            suite.expect(motion.sizes.allSatisfy { $0 == sameSize }
-                         && offsets.first == start && abs(offsets.last ?? .infinity) <= NotchMotion.settledDistance
-                         && zip(offsets, offsets.dropFirst()).allSatisfy { abs($1) <= abs($0) }
-                         && abs(NotchMotion.offset(at: 0.09, from: sameSize, to: sameSize, start: start)) < abs(start)
-                         && motion.duration > 0.3,
-                         "an equal-width notice moves its centre smoothly in either direction while its size stays put")
-        }
-        suite.expect(NotchMotion.offset(at: 0, from: sameSize, to: sameSize, start: 0) == 0,
-                     "an unchanged notice with no shift stays in place")
-        for (from, to) in [(CGSize(width: 315, height: 32), CGSize(width: 329, height: 32)),
-                           (CGSize(width: 329, height: 32), CGSize(width: 315, height: 32))] {
-            for steady in [false, true] {
-                let time: TimeInterval = 0.09
-                let size = NotchMotion.size(at: time, from: from, to: to, steady: steady)
-                let expected = 60 * (1 - (size.width - from.width) / (to.width - from.width))
-                suite.expect(abs(NotchMotion.offset(at: time, from: from, to: to, start: 60, steady: steady) - expected) < 0.001,
-                             "a notice changing width still moves its centre with that same width spring")
-            }
-        }
         for (from, to) in [(roomy.collapsed, roomy.expanded), (idle, roomy.notice), (roomy.expanded, roomy.collapsed),
                            (roomy.notice, idle), (CGSize(width: roomy.collapsed.width, height: 0), roomy.peek),
                            (roomy.expanded, CGSize(width: roomy.collapsed.width, height: 0))] {
@@ -3332,10 +3307,8 @@ enum NotchTests {
                          && opening.continued(to: CGSize(width: 616, height: field.height - 20), at: retarget) == nil,
                          "a motion turning back starts again from where it is drawn")
             suite.expect(NotchMotionTimeline(from: idle, to: roomy.notice, begin: 0, steady: true)
-                             .continued(to: roomy.expanded, at: 0.05) == nil
-                         && NotchMotionTimeline(from: idle, to: roomy.notice, begin: 0, offset: 40)
                              .continued(to: roomy.expanded, at: 0.05) == nil,
-                         "a width easing without a swing, or a centre on its way, starts again as it always has")
+                         "a width easing without a swing starts the resize from its current width")
             let late = opening.rebased(to: 10.02)
             suite.expect(late.begin == 10.02 && (0...40).allSatisfy { step in
                              let time = 10 + Double(step) / 100
@@ -3503,85 +3476,63 @@ enum NotchTests {
         let shortTarget = shortMedia.expandedSize(module: .files, fileMediaHeight: 600)
         suite.expect(shortTarget.height <= shortScreen.height - 48 && shortScreen.contains(shortMedia.frame(for: shortTarget)),
                "the larger media workspace preserves the screen margin on shorter displays")
+        let left = CGRect(x: -1920, y: 0, width: 1920, height: 1080)
+        let middle = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let right = CGRect(x: 1920, y: 80, width: 1920, height: 1080)
+        let displayFrames = [right, left, middle]
+        suite.expect(NotchSupport.screenIndex(preference: .automatic, builtIn: [false, true, false],
+                                              frames: displayFrames, main: 0) == 2,
+                     "the automatic island chooses the center display even with a notch or the main display elsewhere")
+        suite.expect(NotchSupport.screenIndex(preference: .automatic, builtIn: [true, false],
+                                              frames: [left, middle], main: 1) == 1,
+                     "two equal displays fall back to the main display")
         suite.expect(NotchSupport.screenIndex(preference: .automatic, builtIn: [false, true],
-                                       notched: [false, true], main: 0) == 1,
-               "automatic uses the notched built-in screen even with external main display")
-        suite.expect(NotchSupport.screenIndex(preference: .builtIn, builtIn: [false],
-                                       notched: [false], main: 0) == nil,
-               "closed-lid mode hides the island when the selected built-in display is unavailable")
-        suite.expect(NotchSupport.screenIndex(preference: .automatic, builtIn: [false, false],
-                                       notched: [false, false], main: 1) == 1
-                     && NotchSupport.screenIndex(preference: .builtIn, builtIn: [false, false],
-                                       notched: [false, false], main: 1) == nil,
-               "external-only setups use the primary display automatically but hide a built-in-only island")
-        suite.expect(NotchSupport.screenIndex(preference: .builtIn, builtIn: [false, true],
-                                       notched: [false, true], main: 0) == 1,
-               "the built-in choice returns to the laptop display when the lid opens")
-        suite.expect(NotchSupport.screenIndex(preference: .builtIn, builtIn: [false, false],
-                                       notched: [false, false], main: 1, hasLid: false) == 1
-                     && NotchSupport.screenIndex(preference: .builtIn, builtIn: [true, false],
-                                       notched: [false, false], main: 1, hasLid: false) == 0,
-               "a Mac without a lid keeps the built-in choice on the main display, or on its own built-in panel")
-        suite.expect(NotchSupport.screenIndex(preference: .main, builtIn: [], notched: [], main: 0) == nil,
-               "no connected displays means no panel")
-        suite.expect(NotchSupport.screenIndex(preference: .main, builtIn: [true, false, false],
-                                       notched: [true, false, false], main: 2) == 2,
-               "the main display choice follows the display with the menu bar, even beside a notched built-in screen")
-        suite.expect(NotchSupport.screenIndex(preference: .pointer, builtIn: [true, false],
-                                       notched: [true, false], main: 0, pointer: 1) == 1
-                     && NotchSupport.screenIndex(preference: .pointer, builtIn: [true, false],
-                                       notched: [true, false], main: 0, pointer: 0) == 0,
-               "the pointer choice uses the display it follows, notched or not")
-        suite.expect(NotchSupport.screenIndex(preference: .pointer, builtIn: [false, false],
-                                       notched: [false, false], main: 1) == 1
-                     && NotchSupport.screenIndex(preference: .pointer, builtIn: [false, false],
-                                       notched: [false, false], main: 1, pointer: 2) == 1,
-               "without a display to follow, the pointer choice keeps the main display")
-        suite.expect(NotchSupport.screenIndex(preference: .pointer, builtIn: [false],
-                                       notched: [false], main: 0, pointer: 0) == 0,
-               "the pointer choice still shows the island in closed-lid mode")
-        let layouts: [([Bool], [Bool], Int)] = [([true, false], [true, false], 0), ([false, false], [false, false], 1),
-                                                ([false], [false], 0), ([true, false, false], [true, false, false], 2), ([], [], 0)]
-        for (builtIn, notched, main) in layouts {
+                                              frames: [middle.offsetBy(dx: 0, dy: 1080), middle], main: 1) == 1,
+                     "vertically aligned displays use the main display")
+        suite.expect(NotchSupport.screenIndex(preference: .automatic, builtIn: [false],
+                                              frames: [left], main: 0) == 0,
+                     "automatic picks the remaining display when the other displays disconnect")
+        suite.expect(NotchSupport.screenIndex(preference: .main, builtIn: [], frames: [], main: 0) == nil,
+                     "no connected displays means no panel")
+        suite.expect(NotchSupport.screenIndex(preference: .main, builtIn: [false, true, false],
+                                              frames: displayFrames, main: 0) == 0,
+                     "the explicit main display choice follows the display with the menu bar")
+        suite.expect(NotchSupport.screenIndex(preference: .builtIn, builtIn: [false, true, false],
+                                              frames: displayFrames, main: 0) == 1,
+                     "the built-in choice selects the laptop display")
+        suite.expect(NotchSupport.screenIndex(preference: .builtIn, builtIn: [false], frames: [left], main: 0) == nil
+                     && NotchSupport.screenIndex(preference: .builtIn, builtIn: [false],
+                                                 frames: [left], main: 0, hasLid: false) == 0,
+                     "built-in uses the main display on a desktop and hides the island on a closed laptop")
+        for preference in [NotchDisplay.pointer, .all] {
             for pointer in [nil, 0, 1, 2, 5] as [Int?] {
-                suite.expect(NotchSupport.screenIndex(preference: .all, builtIn: builtIn, notched: notched, main: main,
-                                                      pointer: pointer)
-                             == NotchSupport.screenIndex(preference: .pointer, builtIn: builtIn, notched: notched, main: main,
-                                                         pointer: pointer),
-                             "with every display chosen, the island that responds follows the pointer")
+                let expected = pointer == 1 ? 1 : pointer == 2 ? 2 : 0
+                suite.expect(NotchSupport.screenIndex(preference: preference, builtIn: [false, true, false],
+                                                      frames: displayFrames, main: 0, pointer: pointer) == expected,
+                             "both pointer-based modes use the followed display and fall back to the main display")
             }
         }
-        // The shape for displays without a notch shows only where the island can rest.
-        suite.expect(!NotchSupport.reachesDisplayWithoutNotch(preference: .automatic, builtIn: [true, false],
-                                                              notched: [true, false], main: 1),
-               "automatic keeps a notched laptop's island off its monitor, even the main one")
-        suite.expect(NotchSupport.reachesDisplayWithoutNotch(preference: .automatic, builtIn: [false],
-                                                             notched: [false], main: 0),
-               "automatic reaches the monitor once the lid closes")
-        suite.expect(!NotchSupport.reachesDisplayWithoutNotch(preference: .builtIn, builtIn: [true, false],
-                                                              notched: [true, false], main: 1),
-               "the built-in choice keeps the island on its camera")
-        suite.expect(!NotchSupport.reachesDisplayWithoutNotch(preference: .builtIn, builtIn: [false],
-                                                              notched: [false], main: 0),
-               "the built-in choice reaches no monitor while the lid is closed")
-        suite.expect(NotchSupport.reachesDisplayWithoutNotch(preference: .builtIn, builtIn: [true, false],
-                                                             notched: [false, false], main: 1),
-               "a built-in screen without a notch floats the island itself")
-        suite.expect(NotchSupport.reachesDisplayWithoutNotch(preference: .builtIn, builtIn: [false, false],
-                                                             notched: [false, false], main: 1, hasLid: false),
-               "a Mac without a lid keeps the built-in choice on its main display")
-        suite.expect(NotchSupport.reachesDisplayWithoutNotch(preference: .main, builtIn: [true, false],
-                                                             notched: [true, false], main: 1)
-                     && !NotchSupport.reachesDisplayWithoutNotch(preference: .main, builtIn: [true, false],
-                                                                 notched: [true, false], main: 0),
-               "the main display choice reaches a monitor only when it has the menu bar")
+        suite.expect(NotchSupport.reachesDisplayWithoutNotch(preference: .automatic, builtIn: [false, true, false],
+                                                             notched: [false, true, false], frames: displayFrames, main: 0)
+                     && !NotchSupport.reachesDisplayWithoutNotch(preference: .automatic, builtIn: [false, false, true],
+                                                                 notched: [false, false, true], frames: displayFrames, main: 0),
+                     "the shape setting uses the same center display as the automatic island")
+        suite.expect(!NotchSupport.reachesDisplayWithoutNotch(preference: .builtIn, builtIn: [false], notched: [false],
+                                                              frames: [left], main: 0)
+                     && NotchSupport.reachesDisplayWithoutNotch(preference: .builtIn, builtIn: [false], notched: [false],
+                                                                frames: [left], main: 0, hasLid: false),
+                     "the built-in choice can reach an external monitor on a Mac without a lid")
+        suite.expect(NotchSupport.reachesDisplayWithoutNotch(preference: .main, builtIn: [true, false], notched: [true, false],
+                                                             frames: [left, middle], main: 1)
+                     && !NotchSupport.reachesDisplayWithoutNotch(preference: .main, builtIn: [true, false], notched: [true, false],
+                                                                 frames: [left, middle], main: 0),
+                     "the main display choice reaches a display without a notch when that display is main")
         for preference in [NotchDisplay.pointer, .all] {
             suite.expect(NotchSupport.reachesDisplayWithoutNotch(preference: preference, builtIn: [true, false],
-                                                                 notched: [true, false], main: 0),
-                   "the pointer can take the island to a monitor: \(preference)")
-            suite.expect(!NotchSupport.reachesDisplayWithoutNotch(preference: preference, builtIn: [true],
-                                                                  notched: [true], main: 0),
-                   "no display without a notch is reached when none is connected: \(preference)")
+                                                                 notched: [true, false], frames: [left, middle], main: 0)
+                         && !NotchSupport.reachesDisplayWithoutNotch(preference: preference, builtIn: [true],
+                                                                     notched: [true], frames: [left], main: 0),
+                         "the pointer modes can reach any connected display without a notch")
         }
         // Settings asks that rule with the displays connected now, and its
         // button switches to every display (issue #1711).
@@ -3592,7 +3543,7 @@ enum NotchTests {
         suite.expect(notchSettings.contains("if enabled, !NotchService.reachesDisplayWithoutNotch(NotchDisplay(rawValue: display) ?? .automatic) {")
                      && notchSettings.contains("Button(text.showOnAllDisplays) { display = NotchDisplay.all.rawValue }")
                      && notchServiceSource.contains("NotchSupport.reachesDisplayWithoutNotch(preference: preference, builtIn: layout.builtIn,")
-                     && notchServiceSource.contains("notched: layout.notched, main: layout.main, hasLid: hasLid)"),
+                     && notchServiceSource.contains("notched: layout.notched, frames: layout.frames, main: layout.main, hasLid: hasLid)"),
                "the Displays without a notch card offers All displays only while the chosen display keeps the island off them")
         suite.expect(NotchSupport.shouldReplace(.volume, with: .brightness), "continuous controls can replace each other")
         suite.expect(!NotchSupport.shouldReplace(.volume, with: .clipboard), "copy does not interrupt a volume adjustment")

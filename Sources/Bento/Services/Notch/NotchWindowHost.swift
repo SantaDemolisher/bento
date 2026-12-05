@@ -339,11 +339,6 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
                 .path(in: CGRect(x: 0, y: 0, width: previousWidth, height: 0)).cgPath
             : canvas.visiblePath
         let sameScreen = geometry.screen == currentGeometry.screen
-        // Where the island's centre is now, relative to the camera's; pixel
-        // rounding of a centred island is not a shift.
-        let previousShift = currentGeometry.surfaceShift
-        let drawnShift = canvas.visibleShift.map { abs($0 - previousShift) < 1 ? previousShift : $0 } ?? previousShift
-        let startShift = revealing ? 0 : drawnShift
         animationGeneration += 1
         let generation = animationGeneration
         targetSize = size
@@ -358,22 +353,17 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         // Only a width change eases steadily; anything that also grows taller
         // keeps the island's usual springs.
         let steady = steady && drawn.height == size.height
-        // Each frame's centre, from the new one, even when only the shift changes.
-        let startOffset = startShift - geometry.surfaceShift
         // A resize under way whose target moves on the way it was going
         // carries on at its speed. Started again from where it was drawn, it
         // stalled; and asked for while SwiftUI drew new content, it reached the
         // screen only with that content and began from where it had been.
-        let carried = isAnimating && !revealing && !steady && !withdrawing && startOffset == 0
+        let carried = isAnimating && !revealing && !steady && !withdrawing
             ? canvas.carriedMotion(to: size, at: CACurrentMediaTime()) : nil
         let start = carried?.start ?? drawn
-        let motion = carried?.frames() ?? NotchMotion.frames(from: start, to: size, steady: steady, offset: startOffset)
-        let offsets = motion.keyTimes.map {
-            $0 == 1 ? 0 : NotchMotion.offset(at: motion.duration * $0, from: start, to: size, start: startOffset, steady: steady)
-        }
+        let motion = carried?.frames() ?? NotchMotion.frames(from: start, to: size, steady: steady)
         // Room for the swing past a larger target, and for everything already reserved.
         var envelope = NotchMotion.envelope(from: start, to: size)
-        let reach = zip(motion.sizes, offsets).map { $0.width + 2 * abs($1) }.max() ?? 0
+        let reach = motion.sizes.map(\.width).max() ?? 0
         envelope.width = max(envelope.width, reach.rounded(.up))
         let tallest = motion.sizes.map(\.height).max() ?? 0
         envelope.height = max(envelope.height, tallest.rounded(.up))
@@ -394,8 +384,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         // installed. Until then the silhouette and its material keep the
         // shape on screen instead of showing the target for a frame.
         canvas.motionStart = start
-        canvas.motionStartOffset = startOffset
-        defer { canvas.motionStart = nil; canvas.motionStartOffset = 0 }
+        defer { canvas.motionStart = nil }
         canvas.stopMotion()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -409,7 +398,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         guard generation == animationGeneration else { CATransaction.commit(); return }
         // Each frame is the island's own silhouette at that size, so its
         // corners and shoulders stay true while the sides swing apart.
-        let paths = zip(motion.sizes, offsets).map { canvas.silhouettePath(for: $0, offset: $1) }
+        let paths = motion.sizes.map { canvas.silhouettePath(for: $0) }
         // The floating controls emerge once the island reaches its size, while it still swings.
         if quickAccessConfiguration != nil {
             quickAccessContainer?.motion.setVisible(true, animated: canAnimate,
@@ -434,7 +423,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         isAnimating = true
         canvas.animate(animation, from: paths.first, motion: carried ?? NotchMotionTimeline(
             from: start, to: size, begin: animation.beginTime > 0 ? animation.beginTime : CACurrentMediaTime(),
-            steady: steady, offset: startOffset))
+            steady: steady))
         CATransaction.commit()
         // The window already has its new frame; its layers go out at once,
         // not at the end of this turn of the run loop, so the screen never
@@ -728,13 +717,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     }
 
     var visibleFrame: CGRect {
-        var frame = currentGeometry.frame(for: canvas.visibleSize ?? targetSize)
-        // A moving island's centre may still be on its way to the new one;
-        // pixel rounding of one at rest is not a shift.
-        if let shift = canvas.visibleShift, abs(shift - currentGeometry.surfaceShift) >= 1 {
-            frame.origin.x += shift - currentGeometry.surfaceShift
-        }
-        return frame
+        currentGeometry.frame(for: canvas.visibleSize ?? targetSize)
     }
 
     /// The island's own surface, without the floating controls beside it.
@@ -774,7 +757,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         var backingReady = false
         container.nextProbeLayout = { [weak self] in
             guard let self else { return }
-            self.present(size: size, geometry: geometry, animated: true, quickAccess: .initial)
+            self.present(size: size, geometry: geometry, animated: true, quickAccess: NotchPresentationProbe.quickAccessFixture)
             backingReady = self.contentCanvasSize.height + 0.5 >= size.height
         }
         container.needsLayout = true
@@ -1457,10 +1440,9 @@ private final class NotchCanvas: NSView {
     }
 
     /// The island's silhouette at `size`, at its place in the reserved area,
-    /// in the mask layer's own coordinates. A moving island whose centre is
-    /// still on its way to the camera's, or away from it, is `offset` from there.
-    func silhouettePath(for size: CGSize, offset: CGFloat = 0) -> CGPath {
-        var translation = CGAffineTransform(translationX: islandX(size) + offset - silhouette.frame.minX, y: 0)
+    /// in the mask layer's own coordinates.
+    func silhouettePath(for size: CGSize) -> CGPath {
+        var translation = CGAffineTransform(translationX: islandX(size) - silhouette.frame.minX, y: 0)
         let path = NotchShape(attached: true, radius: NotchLayout.surfaceRadius(height: size.height),
                               floatingGap: floatingGap)
             .path(in: CGRect(origin: .zero, size: size)).cgPath
@@ -1483,7 +1465,6 @@ private final class NotchCanvas: NSView {
 
     func animate(_ animation: CAAnimation, from: CGPath?, motion: NotchMotionTimeline? = nil) {
         motionStart = nil
-        motionStartOffset = 0
         motionTimeline = motion
         silhouette.path = silhouettePath(for: contentSize)
         silhouetteSize = contentSize
@@ -1539,21 +1520,11 @@ private final class NotchCanvas: NSView {
         backdropTicks += 1
         guard let timeline = motionTimeline else { synchronizeBackdrop(); return }
         let time = max(target, timeline.begin)
-        setBackdropContour(inCanvas(silhouettePath(for: timeline.size(at: time), offset: timeline.offset(at: time))))
+        setBackdropContour(inCanvas(silhouettePath(for: timeline.size(at: time))))
     }
 
     /// The size shown while a resize is being prepared, before its motion.
     var motionStart: CGSize?
-    /// How far that size's centre still sits from the island's new one.
-    var motionStartOffset: CGFloat = 0
-
-    /// How far the drawn island's centre sits right of the display's.
-    var visibleShift: CGFloat? {
-        guard let path = visiblePath, let centre = stageCentreX?() else { return nil }
-        let box = path.boundingBoxOfPath
-        guard !box.isNull, box.width > 0 else { return nil }
-        return box.midX - centre
-    }
 
     fileprivate func synchronizeBackdrop() {
         // Immediately use the final model path after stopping the scheduler;
@@ -1882,7 +1853,7 @@ private final class NotchCanvas: NSView {
             edge.frame = maskFrame
         }
         silhouetteSize = motionStart ?? contentSize
-        silhouette.path = silhouettePath(for: silhouetteSize, offset: motionStart == nil ? 0 : motionStartOffset)
+        silhouette.path = silhouettePath(for: silhouetteSize)
         edge.path = silhouette.path
         updateContrast()
         // Keep foreground layout fixed inside the reserved reveal area. Only

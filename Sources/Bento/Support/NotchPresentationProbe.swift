@@ -10,6 +10,14 @@ import QuartzCore
 /// clipboard, keyboard input or hardware controls. Tests keep the window
 /// invisible; the separate, explicitly requested notice preview is visible.
 enum NotchPresentationProbe {
+    static let quickAccessFixture = NotchQuickAccessConfiguration(buttons: [
+        NotchQuickButton(action: .explore, side: .left),
+        NotchQuickButton(action: .module(.timer), side: .left),
+        NotchQuickButton(action: .settings, side: .right),
+        NotchQuickButton(action: .module(.mixer), side: .right),
+        NotchQuickButton(action: .module(.music), side: .bottom),
+    ])
+
     /// Exercise the production backdrop, including its native glass rendering,
     /// without changing the app's preferences or making the test windows visible.
     private static func surface(_ presentation: NotchBackdropPresentation) -> AnyView {
@@ -87,14 +95,14 @@ enum NotchPresentationProbe {
                                       quickAccess: { _, _ in AnyView(Color.clear) })
             host.panel.alphaValue = 0
             host.setMouseEventsIgnored(ignored)
-            host.present(size: geometry.expanded, geometry: geometry, animated: false, quickAccess: .initial)
+            host.present(size: geometry.expanded, geometry: geometry, animated: false, quickAccess: quickAccessFixture)
             host.panel.orderFrontRegardless()
 
             if !host.orderOutForRelocation() || host.panel.isVisible || !host.canRelocateOnScreen()
                 || !host.orderOutForRelocation() {
                 failures.append("a repeated display move lost its pending native arrival")
             }
-            host.present(size: geometry.expanded, geometry: geometry, animated: false, quickAccess: .initial)
+            host.present(size: geometry.expanded, geometry: geometry, animated: false, quickAccess: quickAccessFixture)
             host.orderFrontForRelocation()
             if !host.panel.isVisible || host.panel.ignoresMouseEvents != ignored || host.panel.alphaValue != 0
                 || host.panel.holdsWave || host.contentProbeOpacity != 1 {
@@ -109,7 +117,7 @@ enum NotchPresentationProbe {
                 || host.quickAccessProbeInteractive || host.panel.holdsWave {
                 failures.append("hiding during relocation did not finish the ordinary hide lifecycle")
             }
-            host.present(size: geometry.expanded, geometry: geometry, animated: false, quickAccess: .initial)
+            host.present(size: geometry.expanded, geometry: geometry, animated: false, quickAccess: quickAccessFixture)
             host.orderFrontForRelocation()
             if !host.panel.isVisible || host.panel.ignoresMouseEvents != ignored || host.panel.alphaValue != 0
                 || host.contentProbeOpacity != 1 || !host.quickAccessProbeInteractive {
@@ -160,12 +168,12 @@ enum NotchPresentationProbe {
             // the destination and releases the waiters exactly once.
             host.present(size: geometry.collapsed, geometry: geometry, animated: false)
             host.present(size: geometry.expanded, geometry: geometry, animated: true,
-                         transitionContent: .reveal, quickAccess: .initial)
+                         transitionContent: .reveal, quickAccess: quickAccessFixture)
             var settled = 0
             host.whenSettled { settled += 1 }
             advance(0.06)
             _ = host.orderOutForRelocation()
-            host.present(size: away.expanded, geometry: away, animated: true, quickAccess: .initial)
+            host.present(size: away.expanded, geometry: away, animated: true, quickAccess: quickAccessFixture)
             advance(0.04)
             if host.panel.isVisible || settled != 1 || host.contentProbeOpacity != 1 {
                 failures.append("a screen change during animation revealed early or retained its old transition")
@@ -203,7 +211,7 @@ enum NotchPresentationProbe {
             for (index, size) in [geometry.expanded, geometry.expanded, geometry.peek].enumerated() {
                 host.panel.orderOut(nil)
                 host.present(size: size, geometry: geometry, animated: true,
-                             quickAccess: .initial, revealFromHidden: true, usesGlass: true)
+                             quickAccess: quickAccessFixture, revealFromHidden: true, usesGlass: true)
                 if host.quickAccessProbeInteractive && !reduceMotion {
                     failures.append("hidden reveal exposed floating controls before the island")
                 }
@@ -242,7 +250,7 @@ enum NotchPresentationProbe {
                 failures.append("departing island or floating controls retained mouse input")
             }
             host.present(size: geometry.expanded, geometry: geometry, animated: true,
-                         quickAccess: .initial, revealFromHidden: true, usesGlass: true)
+                         quickAccess: quickAccessFixture, revealFromHidden: true, usesGlass: true)
             host.panel.orderFrontRegardless()
             advance(1)
             if !host.panel.isVisible || abs(host.visibleFrame.height - geometry.expanded.height) > 0.5
@@ -255,7 +263,7 @@ enum NotchPresentationProbe {
                 failures.append("settled withdrawal left a window or floating control active")
             }
             host.present(size: geometry.expanded, geometry: geometry, animated: true,
-                         quickAccess: .initial, revealFromHidden: true, usesGlass: true)
+                         quickAccess: quickAccessFixture, revealFromHidden: true, usesGlass: true)
             host.panel.orderFrontRegardless()
             advance(0.08)
             host.hide(animated: true)
@@ -320,10 +328,8 @@ enum NotchPresentationProbe {
         let notice = NotchNotice(event: .accessory, title: FeatureStrings.notchActivities(L10n.shared.language).connected,
                                 detail: title, symbol: NotchAccessorySupport.symbol(name: title, majorClass: 0x04, minorClass: 0x06))
         let size = geometry.noticeSize(wings: notice.wings(in: geometry))
-        var shifted = geometry
-        shifted.surfaceShift = geometry.noticeShift(notice.wings(in: geometry))
         let content = NotchNoticeView(notice: notice, geometry: geometry)
-            .frame(width: size.width, height: size.height).background(Color.black.offset(x: shifted.surfaceShift))
+            .frame(width: size.width, height: size.height).background(Color.black)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         let idle = geometry.restingSize(showsContent: false)
         let host = NotchWindowHost(content: AnyView(content), geometry: geometry, size: idle)
@@ -331,7 +337,7 @@ enum NotchPresentationProbe {
         host.panel.title = "Connection preview"
         host.panel.orderFrontRegardless()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-            host.present(size: size, geometry: shifted, animated: true, transitionContent: .reveal)
+            host.present(size: size, geometry: geometry, animated: true, transitionContent: .reveal)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1 + NotchEvent.accessory.duration) {
             host.present(size: idle, geometry: geometry, animated: true, transitionContent: .dismiss)
@@ -382,7 +388,7 @@ enum NotchPresentationProbe {
         host.panel.alphaValue = restingAlpha
         host.panel.ignoresMouseEvents = true
         host.panel.orderFrontRegardless()
-        host.present(size: geometry.expanded, geometry: geometry, animated: false, quickAccess: .initial, usesGlass: true)
+        host.present(size: geometry.expanded, geometry: geometry, animated: false, quickAccess: quickAccessFixture, usesGlass: true)
         // A plain window shows the mode itself: on the desktop its new size
         // reads back at once, in Mission Control the previous size lingers.
         let witness = NSWindow(contentRect: CGRect(x: screen.frame.minX, y: screen.frame.minY, width: 2, height: 2),
@@ -424,7 +430,7 @@ enum NotchPresentationProbe {
             || host.containsHover(CGPoint(x: screen.frame.midX, y: screen.frame.maxY)) {
             failures.append("the island still covers desktop names or accepts hover in Mission Control")
         }
-        for (size, access) in [(geometry.collapsed, nil), (geometry.expanded, NotchQuickAccessConfiguration.initial),
+        for (size, access) in [(geometry.collapsed, nil), (geometry.expanded, quickAccessFixture),
                                (geometry.collapsed, nil)] {
             let concealedBefore = host.concealedFrameChanges
             host.present(size: size, geometry: geometry, animated: true,
@@ -895,60 +901,26 @@ enum NotchPresentationProbe {
             host.present(size: geometry.collapsed, geometry: geometry, animated: true, transitionContent: .dismiss)
             advance(0.55)
         }
-        // A notice whose sides differ reaches further toward its wider one,
-        // its centre travelling with its width, so the camera's gap stays put.
         if !capsule {
-            func drawnShift() -> CGFloat { host.visibleFrame.midX - screen.frame.midX }
-            let lopsided = NotchNoticeWings(leading: 160, trailing: 40)
-            var shifted = geometry
-            shifted.surfaceShift = geometry.noticeShift(lopsided)
-            let size = geometry.noticeSize(wings: lopsided)
-            host.present(size: size, geometry: shifted, animated: true, transitionContent: .reveal)
-            if !reduceMotion, abs(drawnShift()) > 1 { failures.append("a lopsided notice jumped sideways as it began") }
-            advance(0.09)
-            if !reduceMotion, !(drawnShift() < -0.5 && drawnShift() > shifted.surfaceShift + 0.5) {
-                failures.append("a lopsided notice's centre did not travel with its width")
-            }
-            advance(0.6)
-            if !matchesNativeFrame(host.panel.frame, shifted.frame(for: size)) || abs(drawnShift() - shifted.surfaceShift) > 0.5 {
-                failures.append("a lopsided notice did not settle toward its wider side")
-            }
-            // Swapping equally wide notices still moves their centre. The
-            // shift cannot be inferred from width when that width stays put.
-            var equalWidth = geometry
-            equalWidth.surfaceShift = geometry.noticeShift(NotchNoticeWings(leading: 40, trailing: 160))
-            for destination in [equalWidth, shifted] {
-                let before = drawnShift()
-                host.present(size: size, geometry: destination, animated: true, steady: true)
-                if !reduceMotion, abs(drawnShift() - before) > 1 {
-                    failures.append("an equal-width notice replacement jumped sideways as it began")
+            let large = geometry.noticeSize(wings: NotchNoticeWings(leading: 160, trailing: 40))
+            let same = geometry.noticeSize(wings: NotchNoticeWings(leading: 40, trailing: 160))
+            let small = geometry.noticeSize(wings: NotchNoticeWings(leading: 40, trailing: 120))
+            for (size, transition) in [(large, NotchContentTransition.reveal), (same, .replace),
+                                       (small, .replace), (geometry.collapsed, .dismiss)] {
+                host.present(size: size, geometry: geometry, animated: true, transitionContent: transition)
+                for _ in 0..<6 {
+                    advance(0.015)
+                    let panelFrame = host.panel.frame
+                    if let bounds = host.silhouetteProbePath?.boundingBoxOfPath, !bounds.isEmpty,
+                       abs(panelFrame.minX + bounds.midX - screen.frame.midX) > 1 {
+                        failures.append("a notice moved off center while changing width")
+                        break
+                    }
                 }
-                advance(0.09)
-                let moving = drawnShift()
-                if !reduceMotion, !(moving > min(before, destination.surfaceShift) + 0.5
-                                    && moving < max(before, destination.surfaceShift) - 0.5) {
-                    failures.append("an equal-width notice replacement has no intermediate centre")
-                }
-                checkBackdrop(host, failures: &failures)
                 advance(0.6)
-                if !matchesNativeFrame(host.panel.frame, destination.frame(for: size))
-                    || abs(drawnShift() - destination.surfaceShift) > 0.5 {
-                    failures.append("an equal-width notice replacement did not settle at its new centre")
+                if !matchesNativeFrame(host.panel.frame, geometry.frame(for: size)) {
+                    failures.append("a notice did not settle at its centered width")
                 }
-            }
-            let mirrored = NotchNoticeWings(leading: 40, trailing: 120)
-            var other = geometry
-            other.surfaceShift = geometry.noticeShift(mirrored)
-            host.present(size: geometry.noticeSize(wings: mirrored), geometry: other, animated: true, transitionContent: .replace)
-            if !reduceMotion, abs(drawnShift() - shifted.surfaceShift) > 1 {
-                failures.append("a lopsided notice jumped sideways as another replaced it")
-            }
-            advance(0.6)
-            if abs(drawnShift() - other.surfaceShift) > 0.5 { failures.append("a replacing notice did not settle toward its own wider side") }
-            host.present(size: geometry.collapsed, geometry: geometry, animated: true, transitionContent: .dismiss)
-            advance(0.6)
-            if !matchesNativeFrame(host.panel.frame, geometry.frame(for: geometry.collapsed)) || abs(drawnShift()) > 0.5 {
-                failures.append("closing a lopsided notice did not return the island to the camera")
             }
         }
         noticeHeightLimit = nil

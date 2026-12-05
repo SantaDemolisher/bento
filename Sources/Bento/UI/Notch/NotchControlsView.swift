@@ -406,8 +406,8 @@ enum NotchTileAccent {
     }
 }
 
-/// A glyph in its own circle over a two-line label, the shape every shortcut
-/// rail in the island shares. A live reading, such as a running timer's
+/// A glyph over a two-line label. A selected action also gets a circular fill.
+/// A live reading, such as a running timer's
 /// clock, takes the first line and leaves the title one line below it.
 struct NotchActionTile: View {
     let symbol: String
@@ -429,7 +429,7 @@ struct NotchActionTile: View {
                     .foregroundStyle(active ? accent.glyph : .white.opacity(0.85))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 40, height: 40)
-                    .background(active ? accent.fill : Color.white.opacity(0.075), in: Circle())
+                    .background(active ? accent.fill : Color.clear, in: Circle())
                     .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: symbol)
                 label
                     .frame(maxWidth: .infinity)

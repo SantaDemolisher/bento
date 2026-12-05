@@ -106,6 +106,7 @@ struct NotchClipboardPastePress: Equatable {
 }
 
 enum NotchDisplay: String, CaseIterable {
+    /// `automatic` uses the center of the arranged desktop.
     /// `pointer` moves the closed island to the display the pointer is on.
     /// `all` does too, and every other display shows the closed island.
     case automatic, builtIn, main, pointer, all
@@ -723,11 +724,9 @@ struct NotchHoverState {
 }
 
 enum NotchHoverEmphasis {
-    /// `reach` is how much further than half the width one side goes, as a
-    /// strip naming its song does on its cover's side.
-    static func size(from resting: CGSize, geometry: NotchGeometry, reach: CGFloat = 0) -> CGSize {
+    static func size(from resting: CGSize, geometry: NotchGeometry) -> CGSize {
         // Keep the pulse inside the measured free menu-bar space on each side.
-        let occupiedWing = max(0, (resting.width - geometry.cameraWidth) / 2) + reach
+        let occupiedWing = max(0, (resting.width - geometry.cameraWidth) / 2)
         let freeSide = max(0, (geometry.compactSideRoom ?? 0) - occupiedWing)
         let growth = min(10, freeSide)
         // A capsule stretches along the bar and stays inside it.
@@ -741,9 +740,8 @@ enum NotchMusicStripPart: Equatable {
     case cover, bars
 }
 
-/// The closed music strip beside a camera. Named, its left side grows from
-/// the island's curved end with the title and the artist, and the cover keeps
-/// its place beside the camera, as do the bars on the other side.
+/// The closed music strip beside a camera. Both sides grow when naming the
+/// song, while the cover and playback control keep their positions.
 enum NotchMusicStripLayout {
     static let titleFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
     static let artistFont = NSFont.systemFont(ofSize: 9, weight: .medium)
@@ -795,25 +793,24 @@ enum NotchMusicStripLayout {
     /// The left side while the strip names its song: the words from the curved
     /// end, then the cover as far from the camera as it rests at the end of
     /// its own wing. Never narrower than that wing.
-    static func namedWing(title: String, artist: String?, geometry: NotchGeometry) -> CGFloat {
+    private static func preferredNamedWing(title: String, artist: String?, geometry: NotchGeometry) -> CGFloat {
         let wing = geometry.compactActivityWingWidth
         let shown = showsArtist(geometry) ? artist : nil
         let named = endInset + wordsWidth(title: title, artist: shown) + spacing + wing - coverInset(geometry)
         return max(wing, min(maximumWing, named.rounded(.up)))
     }
 
-    /// The strip's sides while it names its song, short of the display's edge
+    /// The width of each side while it names its song, short of the display's edge
     /// and of the menus, which leave the island `room` beside the camera.
     /// Nil when the strip has no wings, already shows the song between them,
     /// or the song has no title to name.
-    static func namedWings(title: String?, artist: String?, geometry: NotchGeometry,
-                           room: CGFloat) -> NotchNoticeWings? {
+    static func namedWing(title: String?, artist: String?, geometry: NotchGeometry, room: CGFloat) -> CGFloat? {
         let wing = geometry.compactActivityWingWidth
         guard wing > 0, !fillsCameraGap(geometry), let title, !title.isEmpty else { return nil }
         let artist = artist?.trimmingCharacters(in: .whitespaces)
-        let named = namedWing(title: title, artist: artist?.isEmpty == false ? artist : nil, geometry: geometry)
-        let leading = min(named, geometry.noticeWingWidth(preferred: named), max(0, room).rounded(.down))
-        return leading > wing ? NotchNoticeWings(leading: leading, trailing: wing) : nil
+        let named = preferredNamedWing(title: title, artist: artist?.isEmpty == false ? artist : nil, geometry: geometry)
+        let fitted = min(named, geometry.noticeWingWidth(preferred: named), max(0, room).rounded(.down))
+        return fitted > wing ? fitted : nil
     }
 }
 
@@ -1417,13 +1414,6 @@ struct NotchQuickAccessConfiguration: Equatable, Codable {
     var buttons: [NotchQuickButton]
     private var version = 1
     static let maximumPerSide = 3
-    static let initial = Self(buttons: [
-        NotchQuickButton(id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!, action: .explore, side: .left),
-        NotchQuickButton(id: UUID(uuidString: "00000000-0000-4000-8000-000000000002")!, action: .module(.timer), side: .left),
-        NotchQuickButton(id: UUID(uuidString: "00000000-0000-4000-8000-000000000003")!, action: .settings, side: .right),
-        NotchQuickButton(id: UUID(uuidString: "00000000-0000-4000-8000-000000000004")!, action: .module(.mixer), side: .right),
-        NotchQuickButton(id: UUID(uuidString: "00000000-0000-4000-8000-000000000005")!, action: .module(.music), side: .bottom),
-    ])
     var actions: [NotchQuickAction] { buttons.compactMap(\.action) }
     var hasBottom: Bool { buttons.contains { $0.side == .bottom } }
 
@@ -1467,7 +1457,7 @@ struct NotchQuickAccessConfiguration: Equatable, Codable {
         // These retired keys have no registration defaults, so even an empty
         // saved value is an explicit legacy choice rather than a fresh install.
         let legacyKeys = [DefaultsKey.notchQuickAccessSide, DefaultsKey.notchQuickAccessSecond, DefaultsKey.notchQuickAccessThird]
-        guard legacyKeys.contains(where: { defaults.object(forKey: $0) != nil }) else { return .initial }
+        guard legacyKeys.contains(where: { defaults.object(forKey: $0) != nil }) else { return Self(buttons: []) }
         let side = NotchQuickAccessSide(rawValue: defaults.string(forKey: DefaultsKey.notchQuickAccessSide) ?? "") ?? .left
         var actions: [NotchQuickAction] = [.explore]
         for key in [DefaultsKey.notchQuickAccessSecond, DefaultsKey.notchQuickAccessThird] {
@@ -2154,16 +2144,22 @@ enum NotchSupport {
     /// never has one, so that choice keeps the main display. The pointer
     /// choice takes the display it last followed the pointer to, if any, and
     /// so does the choice of every display for the island that responds.
-    static func screenIndex(preference: NotchDisplay, builtIn: [Bool], notched: [Bool], main: Int,
+    static func screenIndex(preference: NotchDisplay, builtIn: [Bool], frames: [CGRect], main: Int,
                             pointer: Int? = nil, hasLid: Bool = true) -> Int? {
-        guard !builtIn.isEmpty, builtIn.count == notched.count else { return nil }
-        let fallback = builtIn.indices.contains(main) ? main : 0
+        guard !frames.isEmpty, builtIn.count == frames.count else { return nil }
+        let fallback = frames.indices.contains(main) ? main : 0
         switch preference {
         case .main: return fallback
         case .builtIn: return builtIn.firstIndex(of: true) ?? (hasLid ? nil : fallback)
         case .automatic:
-            return builtIn.indices.first { builtIn[$0] && notched[$0] }
-                ?? notched.firstIndex(of: true) ?? fallback
+            let desktop = frames.reduce(CGRect.null) { $0.union($1) }
+            // Use the horizontal center of the arrangement. The main display
+            // wins a tie, including two equal displays or a vertical stack.
+            return frames.indices.min { lhs, rhs in
+                let left = abs(frames[lhs].midX - desktop.midX)
+                let right = abs(frames[rhs].midX - desktop.midX)
+                return left == right ? lhs == fallback && rhs != fallback : left < right
+            }
         case .pointer, .all: return pointer.flatMap { builtIn.indices.contains($0) ? $0 : nil } ?? fallback
         }
     }
@@ -2172,11 +2168,11 @@ enum NotchSupport {
     /// shape chosen for those displays shows. The pointer can take it to any
     /// display; otherwise the chosen display decides, and one with a camera,
     /// or a built-in screen closed under its lid, keeps it off all of them.
-    static func reachesDisplayWithoutNotch(preference: NotchDisplay, builtIn: [Bool], notched: [Bool], main: Int,
-                                           hasLid: Bool = true) -> Bool {
-        guard notched.contains(false) else { return false }
+    static func reachesDisplayWithoutNotch(preference: NotchDisplay, builtIn: [Bool], notched: [Bool],
+                                           frames: [CGRect], main: Int, hasLid: Bool = true) -> Bool {
+        guard frames.count == notched.count, notched.contains(false) else { return false }
         if preference == .pointer || preference == .all { return true }
-        guard let index = screenIndex(preference: preference, builtIn: builtIn, notched: notched, main: main,
+        guard let index = screenIndex(preference: preference, builtIn: builtIn, frames: frames, main: main,
                                       hasLid: hasLid) else { return false }
         return !notched[index]
     }
@@ -2224,8 +2220,7 @@ struct NotchMenuBarMeasurements {
 
 /// Screen coordinates stay in points, including displays to the left or above
 /// the primary display. No model name or pixel density is assumed.
-/// The two sides of a closed notice beside the camera, each as wide as
-/// what it shows.
+/// The measured or fitted widths beside a closed notice's camera gap.
 struct NotchNoticeWings: Equatable {
     var leading: CGFloat
     var trailing: CGFloat
@@ -2235,9 +2230,6 @@ struct NotchNoticeWings: Equatable {
 
 struct NotchGeometry: Equatable {
     let screen: CGRect
-    /// How far the island's centre sits right of the camera's: a closed
-    /// notice reaches further toward its wider side. Zero everywhere else.
-    var surfaceShift: CGFloat = 0
     let cameraWidth: CGFloat
     let physicalCamera: CGRect?
     /// The island's camera region, including optional menu-bar coverage,
@@ -2633,21 +2625,14 @@ struct NotchGeometry: Equatable {
         max(0, (noticeSize(wingWidth: preferred).width - noticeCameraGap) / 2)
     }
 
-    /// Each side as wide as it asks, short of the display's edge.
+    /// Fit the wider reading on both sides so the camera stays centered.
     func noticeWings(_ preferred: NotchNoticeWings) -> NotchNoticeWings {
-        NotchNoticeWings(leading: noticeWingWidth(preferred: preferred.leading),
-                         trailing: noticeWingWidth(preferred: preferred.trailing))
+        let wing = noticeWingWidth(preferred: preferred.widest)
+        return NotchNoticeWings(leading: wing, trailing: wing)
     }
 
     func noticeSize(wings preferred: NotchNoticeWings) -> CGSize {
-        let wings = noticeWings(preferred)
-        return CGSize(width: noticeCameraGap + wings.leading + wings.trailing, height: stripHeight)
-    }
-
-    /// How far a notice's centre sits from the camera's, toward its wider side.
-    func noticeShift(_ preferred: NotchNoticeWings) -> CGFloat {
-        let wings = noticeWings(preferred)
-        return (wings.trailing - wings.leading) / 2
+        noticeSize(wingWidth: preferred.widest)
     }
     /// A held notification opens as a card about as wide as a native banner,
     /// never wider than the island itself.
@@ -2826,7 +2811,7 @@ struct NotchGeometry: Equatable {
     }
     var appPanelSize: CGSize { contentSize(for: expandedSize(module: .tools, panel: true)) }
     func frame(for size: CGSize) -> CGRect {
-        CGRect(x: screen.midX + surfaceShift - size.width / 2,
+        CGRect(x: screen.midX - size.width / 2,
                y: screen.maxY - floatingDrop - size.height,
                width: size.width, height: size.height)
     }
@@ -2953,16 +2938,14 @@ enum NotchMotion {
         return sides.isEmpty ? 0 : time
     }
 
-    /// When the size and centre stay within `settledDistance` of their targets for good.
-    static func settlingTime(from: CGSize, to: CGSize, steady: Bool = false, offset startOffset: CGFloat = 0) -> TimeInterval {
+    /// When the size stays within `settledDistance` of its target for good.
+    static func settlingTime(from: CGSize, to: CGSize, steady: Bool = false) -> TimeInterval {
         let step = 1.0 / 240
         var settled = step
         var time = step
         while time < 2 {
             let size = size(at: time, from: from, to: to, steady: steady)
-            let offset = offset(at: time, from: from, to: to, start: startOffset, steady: steady)
-            if abs(size.width - to.width) > settledDistance || abs(size.height - to.height) > settledDistance
-                || abs(offset) > settledDistance {
+            if abs(size.width - to.width) > settledDistance || abs(size.height - to.height) > settledDistance {
                 settled = time + step
             }
             time += step
@@ -2970,20 +2953,10 @@ enum NotchMotion {
         return settled
     }
 
-    /// How far a moving island's centre still sits from its new one. It
-    /// travels with the width's spring, or eases on its own when two notices
-    /// have the same total width but different sides.
-    static func offset(at time: TimeInterval, from: CGSize, to: CGSize, start: CGFloat, steady: Bool = false) -> CGFloat {
-        guard start != 0 else { return 0 }
-        let spring = from.width == to.width ? steadyWidth : spring(from: from.width, to: to.width, width: true, steady: steady)
-        return start * CGFloat(1 - spring.progress(at: time))
-    }
-
-    /// Sizes at a steady rate, ending exactly at `to`, and where each falls
-    /// within the duration, including a centre still on its way there.
+    /// Sizes at a steady rate, ending exactly at `to`, and where each falls within the duration.
     static func frames(from: CGSize, to: CGSize,
-                       steady: Bool = false, offset: CGFloat = 0) -> (sizes: [CGSize], keyTimes: [Double], duration: TimeInterval) {
-        let duration = settlingTime(from: from, to: to, steady: steady, offset: offset)
+                       steady: Bool = false) -> (sizes: [CGSize], keyTimes: [Double], duration: TimeInterval) {
+        let duration = settlingTime(from: from, to: to, steady: steady)
         let count = max(1, Int((duration * 120).rounded(.up)))
         let keyTimes = (0...count).map { Double($0) / Double(count) }
         let sizes = keyTimes.map { $0 == 1 ? to : size(at: duration * $0, from: from, to: to, steady: steady) }
@@ -3026,28 +2999,21 @@ struct NotchMotionTimeline: Equatable {
     /// When its latest move began, and the size there.
     private(set) var begin: CFTimeInterval
     private(set) var start: CGSize
-    /// A width easing without a swing, and how far the centre still sat from
-    /// its new one. A motion with either is never carried on.
+    /// A width easing without a swing. Such a motion is never carried on.
     let steady: Bool
-    let offset: CGFloat
 
-    init(from: CGSize, to: CGSize, begin: CFTimeInterval, steady: Bool = false, offset: CGFloat = 0) {
+    init(from: CGSize, to: CGSize, begin: CFTimeInterval, steady: Bool = false) {
         width = [Leg(begin: begin, from: from.width, to: to.width)]
         height = [Leg(begin: begin, from: from.height, to: to.height)]
         self.begin = begin
         start = from
         self.steady = steady
-        self.offset = offset
     }
 
     var target: CGSize { CGSize(width: width.last?.to ?? start.width, height: height.last?.to ?? start.height) }
 
     func size(at time: CFTimeInterval) -> CGSize {
         CGSize(width: value(of: width, at: time, width: true), height: value(of: height, at: time, width: false))
-    }
-
-    func offset(at time: CFTimeInterval) -> CGFloat {
-        NotchMotion.offset(at: time - begin, from: start, to: target, start: offset, steady: steady)
     }
 
     /// The same motion with its latest move beginning at `time`: Core
@@ -3064,9 +3030,9 @@ struct NotchMotionTimeline: Equatable {
     }
 
     /// This motion headed for `size` from `time` on, or nil when a side turns
-    /// back, or the motion eases without a swing or moves its centre.
+    /// back, or the motion eases without a swing.
     func continued(to size: CGSize, at time: CFTimeInterval) -> NotchMotionTimeline? {
-        guard !steady, offset == 0, let width = continued(width, to: size.width, at: time),
+        guard !steady, let width = continued(width, to: size.width, at: time),
               let height = continued(height, to: size.height, at: time) else { return nil }
         var next = self
         next.width = width

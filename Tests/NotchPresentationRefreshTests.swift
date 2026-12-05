@@ -251,16 +251,20 @@ enum NotchPresentationRefreshContract {
         var surfaceSize: CGSize {
             if fullscreenCompact { return geometry.restingSize(showsContent: false) }
             if captureControls != nil { return captureControlsCollapsed ? geometry.collapsed : geometry.peek }
-            if !expanded, compactActivityIsVisible { return compactActivityGeometry.compactActivitySize }
+            if !expanded, compactActivityIsVisible {
+                let geometry = compactActivityGeometry
+                var size = geometry.compactActivitySize
+                if let wing = namedMusicWing { size.width = geometry.compactActivityCameraGap + wing * 2 }
+                return size
+            }
             if !expanded { return geometry.collapsed }
             return expandedGeometry.expandedSize(module: selected, capturePreviewHeight: captureContent == nil ? nil : captureContentHeight,
                                          timerHasSession: session.hasSession,
                                          timerMode: session.hasSession ? session.mode : mode)
         }
-        var surfaceShift: CGFloat = 0
         var musicStripFitsInPlace = false
         var musicStripShowsControl = false
-        var namedMusicWings: NotchNoticeWings?
+        var namedMusicWing: CGFloat?
         var musicStripNamesSong = false
         var musicStripStandIn: NotchCompactMusicSnapshot?
         func musicStripSnapshot(for reading: NotchCompactMusicSnapshot) -> NotchCompactMusicSnapshot {
@@ -307,15 +311,18 @@ enum NotchPresentationRefreshContract {
         strip.compactActivityIsVisible = true
         strip.compactActivity = .music
         strip.refreshPresentation(animated: false)
-        let centred = strip.windowHost!.activationRect
+        let plainFrame = strip.geometry.frame(for: strip.surfaceSize)
+        let plainButton = strip.windowHost!.activationRect.offsetBy(dx: plainFrame.minX, dy: plainFrame.minY)
+        strip.namedMusicWing = 140
         strip.musicStripFitsInPlace = true
-        strip.surfaceShift = -60
         strip.refreshPresentation()
         suite.expect(strip.windowHost?.steady == true && !strip.musicStripFitsInPlace,
                      "naming the song eases the strip to its width once, without a swing")
-        suite.expect(strip.windowHost!.activationRect == centred.offsetBy(dx: 60, dy: 0)
-                     && strip.windowHost!.activationRect.width == strip.geometry.cameraWidth,
-                     "the camera's button stays over the camera while the strip reaches further left")
+        let namedFrame = strip.geometry.frame(for: strip.surfaceSize)
+        let namedButton = strip.windowHost!.activationRect.offsetBy(dx: namedFrame.minX, dy: namedFrame.minY)
+        suite.expect(namedFrame.width > plainFrame.width && plainButton == namedButton
+                     && namedButton.width == strip.geometry.cameraWidth,
+                     "the camera's button stays over the camera as a song is named")
         strip.refreshPresentation()
         suite.expect(strip.windowHost?.steady == false, "later refreshes take the island's usual motion again")
         strip.compactActivity = .timer
@@ -398,10 +405,10 @@ enum NotchPresentationRefreshContract {
         leaving.expanded = false
         leaving.compactActivityIsVisible = true
         leaving.compactActivity = .music
-        leaving.namedMusicWings = NotchNoticeWings(leading: 140, trailing: 38)
+        leaving.namedMusicWing = 140
         leaving.musicStripNamesSong = true
         leaving.rememberPresentedMusic(playback: NotchPlayback(track: 1), artwork: nil, tint: nil)
-        leaving.namedMusicWings = nil
+        leaving.namedMusicWing = nil
         leaving.musicStripNamesSong = false
         leaving.compactActivity = nil
         leaving.compactActivityIsVisible = false

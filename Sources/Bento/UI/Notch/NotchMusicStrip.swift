@@ -9,7 +9,7 @@ struct NotchCompactMusicSnapshot {
     let artwork: NSImage?
     let tint: NotchArtworkTint?
     let geometry: NotchGeometry
-    /// The left side of a strip that was naming its song.
+    /// The width of each wing while the strip was naming its song.
     var namedWing: CGFloat? = nil
     /// A capsule that was naming its song for the pointer.
     var namesSong = false
@@ -64,9 +64,9 @@ struct NotchMusicStrip: View {
     /// A simulated camera has room for the track even when its wings disappear.
     private var fillsCameraGap: Bool { Layout.fillsCameraGap(geometry) }
     private var showsArtist: Bool { Layout.showsArtist(geometry) }
-    /// The left side while the pointer has the song named, nil otherwise. A
+    /// The width of each wing while the pointer has the song named, nil otherwise. A
     /// strip on its way out keeps the name it had, which leaves with it.
-    private var namedWing: CGFloat? { live ? service.namedMusicWings?.leading : snapshot?.namedWing }
+    private var namedWing: CGFloat? { live ? service.namedMusicWing : snapshot?.namedWing }
     private var showsControl: Bool { live && service.musicStripShowsControl }
     /// A click's request shows at once, before the player says so.
     private var playing: Bool { (live ? service.musicStripRequest : nil) ?? playback?.isPlaying == true }
@@ -105,6 +105,7 @@ struct NotchMusicStrip: View {
                 .frame(width: wing, height: geometry.compactActivityContentHeight, alignment: .trailing)
                 .contentShape(Rectangle())
                 .onHover { if live { service.hoverMusicStrip(.bars, entered: $0) } }
+                .frame(width: named ?? wing, alignment: .leading)
             }
             .frame(height: geometry.compactActivityContentHeight)
             .modifier(NotchMusicSwipeFeedback(enabled: snapshot == nil))
@@ -117,10 +118,6 @@ struct NotchMusicStrip: View {
             if !service.toggleMusicStripSong() { service.openActivity(.music) }
         }
         .help(title)
-        // Named, the strip reaches further left. Laid out as wide on both
-        // sides, it keeps the camera's gap over the camera, while the button
-        // keeps to the strip, which takes clicks only in its own frame.
-        .frame(width: (named ?? wing) * 2 + geometry.compactActivityCameraGap, alignment: .leading)
     }
 
     /// The bars, or the button they become while the pointer rests on them.
