@@ -72,6 +72,22 @@ enum AgentClaudeServerTests {
                         && limits?.windows.first?.resetsAt == AgentTimestamp.parse("2026-10-15T10:39:59.973389Z")
                         && limits?.windows.first?.estimatedResetsAt == nil,
                      "structured CLI usage preserves account-wide percentages, model windows and exact resets")
+        var fields = result()["rate_limits"] as! [String: Any]
+        fields["model_scoped"] = [
+            NSNull(), ["display_name": "Fable", "utilization": true],
+            ["display_name": " Fable ", "utilization": 37, "resets_at": "2026-10-18T07:00:00Z"],
+            ["display_name": "fable", "utilization": 38], ["display_name": "Opus", "utilization": 71],
+            ["display_name": "Expired", "utilization": 99, "resets_at": "2026-10-14T07:00:00Z"],
+            ["display_name": " ", "utilization": 50]
+        ] as [Any]
+        let scoped = AgentClaudeServer.limits(["rate_limits_available": true, "rate_limits": fields], observed: now)
+        let reset = AgentTimestamp.parse("2026-10-18T07:00:00Z")!
+        let fable = AgentLimitWindow(id: "claude.model.fable", kind: .weekly, minutes: 10_080,
+                                     scope: "Fable", usedPercent: 37, resetsAt: reset)
+        suite.expect(scoped?.windows == (limits?.windows ?? []) + [fable],
+                     "the Claude and overview cards receive one Fable allowance with its own usage and reset")
+        suite.expect(AgentClaudeServer.current(scoped, now: reset)?.windows.contains(fable) != true,
+                     "Fable usage expires at its reported weekly reset")
         suite.expect(AgentClaudeServer.limits(["rate_limits_available": false], observed: now) == nil
                         && AgentClaudeServer.limits(["rate_limits_available": true, "rate_limits": NSNull()], observed: now) == nil,
                      "unsupported or unavailable accounts never produce invented limits")

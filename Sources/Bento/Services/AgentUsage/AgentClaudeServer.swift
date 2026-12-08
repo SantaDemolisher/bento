@@ -139,24 +139,35 @@ enum AgentClaudeServer {
     static func limits(_ result: [String: Any], observed: Date) -> AgentLimits? {
         guard result["rate_limits_available"] as? Bool == true,
               let limits = result["rate_limits"] as? [String: Any] else { return nil }
-        let windows: [AgentLimitWindow] = [
-            ("five_hour", AgentLimitWindow.Kind.session, 300, nil as String?),
-            ("seven_day", .weekly, 10_080, nil),
-            ("seven_day_opus", .weekly, 10_080, "Opus"),
-            ("seven_day_sonnet", .weekly, 10_080, "Sonnet")].compactMap { key, kind, minutes, scope in
-                guard let window = limits[key] as? [String: Any],
-                      let percent = window["utilization"] as? NSNumber,
-                      CFGetTypeID(percent) != CFBooleanGetTypeID(), percent.doubleValue.isFinite else { return nil }
-                // An idle window has no renewal yet and keeps its percentage,
-                // as in the Claude app's history; one that renewed before the
-                // reading says nothing about the window now.
-                let resets = window["resets_at"].flatMap { $0 is NSNull ? nil : $0 }
-                let end = (resets as? String).flatMap(AgentTimestamp.parse)
-                guard resets == nil || end.map({ $0 > observed }) == true else { return nil }
-                let id = ["five_hour": "fh", "seven_day": "sd", "seven_day_opus": "so", "seven_day_sonnet": "sn"][key]!
-                return AgentLimitWindow(id: "claude.\(id)", kind: kind, minutes: minutes, scope: scope,
-                                        usedPercent: min(100, max(0, percent.doubleValue)), resetsAt: end)
-            }
+        func window(_ value: Any?, id: String, kind: AgentLimitWindow.Kind, minutes: Int,
+                    scope: String?) -> AgentLimitWindow? {
+            guard let row = value as? [String: Any],
+                  let percent = row["utilization"] as? NSNumber,
+                  CFGetTypeID(percent) != CFBooleanGetTypeID(), percent.doubleValue.isFinite else { return nil }
+            // Idle windows have no renewal date. A window that already reset is stale.
+            let resets = row["resets_at"].flatMap { $0 is NSNull ? nil : $0 }
+            let end = (resets as? String).flatMap(AgentTimestamp.parse)
+            guard resets == nil || end.map({ $0 > observed }) == true else { return nil }
+            return AgentLimitWindow(id: "claude.\(id)", kind: kind, minutes: minutes, scope: scope,
+                                    usedPercent: min(100, max(0, percent.doubleValue)), resetsAt: end)
+        }
+        var windows = [
+            window(limits["five_hour"], id: "fh", kind: .session, minutes: 300, scope: nil),
+            window(limits["seven_day"], id: "sd", kind: .weekly, minutes: 10_080, scope: nil),
+            window(limits["seven_day_opus"], id: "so", kind: .weekly, minutes: 10_080, scope: "Opus"),
+            window(limits["seven_day_sonnet"], id: "sn", kind: .weekly, minutes: 10_080, scope: "Sonnet")
+        ].compactMap { $0 }
+        // Claude Code supplies Fable and other named weekly allowances in model_scoped.
+        // Keep one row per model even when the CLI also returns its older named field.
+        var scopes = Set(windows.compactMap { $0.scope?.lowercased() })
+        for case let row as [String: Any] in limits["model_scoped"] as? [Any] ?? [] {
+            guard let name = (row["display_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty else { continue }
+            let key = name.lowercased()
+            guard let limit = window(row, id: "model.\(key)", kind: .weekly, minutes: 10_080, scope: name),
+                  scopes.insert(key).inserted else { continue }
+            windows.append(limit)
+        }
         guard !windows.isEmpty else { return nil }
         return AgentLimits(provider: .claude, windows: windows, observedAt: observed, source: .account)
     }

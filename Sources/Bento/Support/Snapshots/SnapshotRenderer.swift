@@ -35,6 +35,7 @@ enum SnapshotCatalog {
             // Bento: island
             + island
             + islandDrag
+            + fable
     }
 
     /// Proves the renderer itself works.
