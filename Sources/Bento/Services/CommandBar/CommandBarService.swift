@@ -163,6 +163,7 @@ final class CommandBarService: ObservableObject {
     var farewell = NotchMascotMood.wink
 
     private let hotkey = QuickToolHotkey(id: 20)
+    private let spotlightShortcut = CommandBarSpotlightShortcut()
     private var rowHotkeys: [String: QuickToolHotkey] = [:]
     private var panel: NSPanel?
     private var keyMonitor: Any?
@@ -289,7 +290,24 @@ final class CommandBarService: ObservableObject {
 
     private init() {
         queryHabitStore.reload(UserDefaults.standard.string(forKey: DefaultsKey.commandBarQueryHabits))
-        hotkey.onPress = { [weak self] in self?.toggle() }
+        hotkey.onPress = { [weak self] in
+            guard let self else { return }
+            // Repair the live claim if the tap couldn't intercept this press.
+            if CommandBarSpotlightShortcut.isConfigured,
+               SymbolicHotKeys.isEnabled?(CommandBarSpotlightShortcut.symbolicHotKeyID) == true {
+                SystemShortcutTakeover.claim(DefaultsKey.commandBarShortcut,
+                                             shortcut: CommandBarSpotlightShortcut.combination)
+            }
+            self.toggle()
+        }
+        spotlightShortcut.onPress = { [weak self] in
+            guard self?.hotkey.isRegistered == true, !ShortcutCapture.isCapturing else { return false }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.hotkey.isRegistered, !ShortcutCapture.isCapturing else { return }
+                self.toggle()
+            }
+            return true
+        }
         scriptRunner.onResult = { [weak self] in self?.refreshResults() }
         fileSearch.onResult = { [weak self] in self?.refreshResults() }
         // Bento: launcher
@@ -308,10 +326,14 @@ final class CommandBarService: ObservableObject {
                                             fallback: .commandBarDefault)
         shortcutRegistrationFailed = !hotkey.sync(enabled: enabled, shortcut: shortcut,
                                                   storageKey: DefaultsKey.commandBarShortcut)
+        let usesSpotlightTap = enabled && hotkey.isRegistered && CommandBarSpotlightShortcut.isConfigured
+        Permissions.shared.monitorCommandBarAccessibility(usesSpotlightTap)
+        spotlightShortcut.sync(enabled: usesSpotlightTap)
         reloadPreferenceCaches()
         syncRowHotkeys()
         if enabled { scheduleWarmUp() }
         if !available {
+            NotchTimerService.shared.stopLauncherSession()
             hide()
             panel = nil
             // Uninstalled means uninstalled: the catalog, the app scan and the
@@ -388,6 +410,8 @@ final class CommandBarService: ObservableObject {
 
     func suspend() {
         pendingAppShortcut.cancel()
+        Permissions.shared.monitorCommandBarAccessibility(false)
+        spotlightShortcut.stop()
         hotkey.unregister()
         for hotkey in rowHotkeys.values { hotkey.unregister() }
         rowHotkeys = [:]
@@ -505,6 +529,8 @@ final class CommandBarService: ObservableObject {
         let id = UUID()
         presentationID = id
         presentationLifecycle.beginHome(id)
+        timerChanges = NotchTimerService.shared.$session.removeDuplicates().dropFirst()
+            .sink { [weak self] _ in self?.scheduleAnswerRefresh(for: id) }
         clearIndex()
         rows = []
         sectionTitles = [:]
@@ -824,6 +850,7 @@ final class CommandBarService: ObservableObject {
         LauncherRegistry.shared.launcherDidClose()
         providerEntries = LauncherRegistry.shared.allEntries
         micMuteChanges = nil
+        timerChanges = nil
         // Cleared first, so the island closing under the bar does not close it again.
         let presented = presentation
         presentation = .window
@@ -1674,6 +1701,7 @@ final class CommandBarService: ObservableObject {
     }
     private var builtEmojiInputs: EmojiInputs?
     private var micMuteChanges: AnyCancellable?
+    private var timerChanges: AnyCancellable?
 
     private func rebuildCatalog(index: Bool = true) {
         if isVisible && AppFeature.micMute.isAvailable {
@@ -2460,6 +2488,13 @@ final class CommandBarService: ObservableObject {
     private func searchRows(for trimmed: String) -> [CommandBarEntry] {
         fallbackStart = nil
         let bar = FeatureStrings.commandBar(L10n.shared.language)
+        if (activeCategory == nil || activeCategory == .actions), isEnabled(.actions),
+           !hiddenCache.contains("action.launcher.timer"),
+           let minutes = LauncherTimerQuery.minutes(in: trimmed) {
+            scriptRunner.cancelPending()
+            fileSearch.cancelPending()
+            return [LauncherBuiltins.timerEntry(minutes: minutes, id: "action.launcher.timer.duration", countsUsage: false)]
+        }
         // Inside a category, typing filters that category and nothing else:
         // no answer row, no caps per kind, just the ranking over one list.
         if let category = activeCategory {

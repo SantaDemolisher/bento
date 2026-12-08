@@ -37,9 +37,16 @@ enum MenuBarTitleHitTest {
         let bounds = button.bounds.insetBy(dx: -4, dy: -4)
         let frame = itemFrame ?? button.accessibilityFrame()
         let pointer = pointer()
-        if frame.width > 0, frame.height > 0, frame.insetBy(dx: -4, dy: -4).contains(pointer) {
+        let padded = frame.insetBy(dx: -4, dy: -4)
+        // The status item can be shorter than the menu bar. macOS still
+        // sends it clicks in the strip above it, including the screen edge.
+        let top = pointer.y > padded.maxY && pointer.x >= frame.minX && pointer.x <= frame.maxX
+            ? NSScreen.screens.first { $0.frame.contains(CGPoint(x: pointer.x, y: frame.midY)) }?.frame.maxY
+            : nil
+        if frame.width > 0, frame.height > 0,
+           (padded.contains(pointer) || top.map { pointer.y <= $0 && $0 - frame.maxY <= 24 } == true) {
             let x = (pointer.x - frame.minX) / frame.width * button.bounds.width
-            let up = (pointer.y - frame.minY) / frame.height * button.bounds.height
+            let up = min(1, max(0, (pointer.y - frame.minY) / frame.height)) * button.bounds.height
             return CGPoint(x: x, y: button.isFlipped ? button.bounds.height - up : up)
         }
         let point = button.convert(event.locationInWindow, from: nil)
@@ -57,18 +64,20 @@ enum MenuBarTitleHitTest {
                                      titleRect: cell.titleRect(forBounds: button.bounds)))
     }
 
-    /// Picks the line first, then the nearest part across it. Gaps and the
-    /// button's edges therefore belong to something, and a short part of a line
-    /// keeps the space above and below it.
+    /// Within the title's lines, the nearer line wins. In the padding above
+    /// or below, align with the reading at that x before breaking a tie by line.
     static func mark(at point: CGPoint, icon: CGRect?, regions: [Region]) -> String? {
         func distance(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
             max(low - value, value - high, 0)
         }
         func across(_ rect: CGRect) -> CGFloat { distance(point.x, rect.minX, rect.maxX) }
         func down(_ rect: CGRect) -> CGFloat { distance(point.y, rect.minY, rect.maxY) }
-        let nearest = regions.min {
-            (down($0.frame), across($0.frame)) < (down($1.frame), across($1.frame))
+        let inPadding = regions.allSatisfy { point.y < $0.frame.minY }
+            || regions.allSatisfy { point.y > $0.frame.maxY }
+        func distance(to rect: CGRect) -> (CGFloat, CGFloat) {
+            inPadding ? (across(rect), down(rect)) : (down(rect), across(rect))
         }
+        let nearest = regions.min { distance(to: $0.frame) < distance(to: $1.frame) }
         guard let nearest else { return nil }
         if let icon, across(icon) <= across(nearest.frame) { return nil }
         return nearest.mark

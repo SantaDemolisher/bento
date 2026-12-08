@@ -8,6 +8,7 @@ struct CommandBarSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = CommandBarService.shared
     @ObservedObject private var secureInput = SecureInputMonitor.shared
+    @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.commandBarShortcutEnabled) private var shortcutEnabled = false
     @AppStorage(DefaultsKey.commandBarCompactMode) private var compactMode = false
     @AppStorage(DefaultsKey.commandBarEmojiSkinTone) private var emojiSkinTone = ""
@@ -109,6 +110,12 @@ struct CommandBarSettings: View {
                     Text(l10n.s.shortcutUnavailable)
                         .font(.caption)
                         .foregroundStyle(.orange)
+                }
+                if shortcutEnabled, CommandBarSpotlightShortcut.isConfigured, !permissions.accessibility {
+                    Text("Allow Accessibility so ⌘Space opens only Command Bar.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button(l10n.s.permissionOpenSettings) { permissions.openAccessibilitySettings() }
                 }
                 if secureInput.holder != .off {
                     SecureInputRow()

@@ -49,26 +49,66 @@ enum LauncherBuiltins {
             run: { _ in LauncherSchedule.open() })
         schedule.launcher = LauncherRowDetail(primaryActionTitle: text.primaryOpen)
         rows.append(schedule)
-        if AppFeature.notchTimer.isAvailable {
-            // "timer 12" passes 12 through the bar's own number argument.
-            rows.append(CommandBarEntry(
-                id: "action.launcher.timer",
-                title: "Start Timer",
-                subtitle: text.timerCaption,
-                keywords: "timer countdown minutes",
-                icon: .symbol("timer"),
-                numericRange: NotchTimerSupport.minuteRange,
-                run: { value in NotchTimerService.shared.start(mode: .timer, minutes: value ?? 5) }))
-            for minutes in [25] {
-                rows.append(CommandBarEntry(
-                    id: "action.launcher.timer\(minutes)",
-                    title: String(format: text.startTimerFormat, "\(minutes) min"),
-                    subtitle: text.timerCaption,
-                    keywords: "timer countdown \(minutes)m \(minutes) minutes pomodoro",
-                    icon: .symbol("timer"),
-                    run: { _ in NotchTimerService.shared.start(mode: .timer, minutes: minutes) }))
-            }
+        rows.append(CommandBarEntry(id: "action.launcher.airdrop", title: "Open AirDrop",
+                                    subtitle: text.systemCaption, keywords: "share send files nearby Finder",
+                                    icon: .symbol("airplayaudio"), run: { _ in
+            NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app/Contents/Applications/AirDrop.app"))
+        }))
+        rows.append(CommandBarEntry(id: "action.launcher.timer", title: "Start Timer",
+                                    subtitle: text.timerCaption, keywords: "set timer countdown minutes",
+                                    icon: .symbol("timer"), numericRange: NotchTimerSupport.minuteRange,
+                                    run: { startTimer(.timer, minutes: $0 ?? 5) }))
+        rows.append(timerEntry(minutes: 25, id: "action.launcher.timer25"))
+        rows.append(CommandBarEntry(id: "action.launcher.stopwatch", title: "Start Stopwatch",
+                                    subtitle: text.timerCaption, keywords: "stopwatching count up elapsed time",
+                                    icon: .symbol("stopwatch"), run: { _ in startTimer(.stopwatch) }))
+        rows.append(contentsOf: timerControls())
+        return rows
+    }
+
+    static func timerEntry(minutes: Int, id: String, countsUsage: Bool = true) -> CommandBarEntry {
+        let text = FeatureStrings.launcher(L10n.shared.language)
+        return CommandBarEntry(id: id,
+                               title: String(format: text.startTimerFormat, "\(minutes) min"),
+                               subtitle: text.timerCaption, keywords: "timer countdown \(minutes)m \(minutes) minutes",
+                               icon: .symbol("timer"), countsUsage: countsUsage,
+                               run: { _ in startTimer(.timer, minutes: minutes) })
+    }
+
+    private static func startTimer(_ mode: NotchTimerMode, minutes: Int = 5) {
+        let timer = NotchTimerService.shared
+        guard timer.start(mode: mode, minutes: minutes, fromLauncher: true) else {
+            QuickToolHUD.show(icon: "timer", message: "Finish or dismiss the current session first.")
+            return
         }
+        let title = mode == .stopwatch ? "Stopwatch started" : "Timer started · \(minutes) min"
+        QuickToolHUD.show(icon: mode == .stopwatch ? "stopwatch" : "timer", message: title)
+    }
+
+    private static func timerControls() -> [CommandBarEntry] {
+        let timer = NotchTimerService.shared
+        let session = timer.session
+        guard session.hasSession, !session.isFocusOwned, session.mode != .pomodoro else { return [] }
+        let name = session.countsUp ? "Stopwatch" : "Timer"
+        let prefix = "action.launcher.\(name.lowercased())"
+        let symbol = session.countsUp ? "stopwatch" : "timer"
+        var rows = [CommandBarEntry(id: "\(prefix).status", title: "Show \(name) Status",
+                                    subtitle: NotchTimerSupport.clockText(for: session, at: timer.now),
+                                    keywords: "remaining time elapsed \(name)", icon: .symbol(symbol),
+                                    run: { _ in
+            let reading = NotchTimerSupport.clockText(for: timer.session, at: timer.now)
+            QuickToolHUD.show(icon: symbol, message: "\(name) · \(reading)")
+        })]
+        if session.isRunning || session.isPaused {
+            rows.append(CommandBarEntry(id: "\(prefix).\(session.isPaused ? "resume" : "pause")",
+                                        title: "\(session.isPaused ? "Resume" : "Pause") \(name)",
+                                        subtitle: name, icon: .symbol(session.isPaused ? "play" : "pause"),
+                                        run: { _ in timer.pauseOrResume() }))
+        }
+        let verb = session.completed ? "Dismiss" : session.countsUp ? "Reset" : "Stop"
+        rows.append(CommandBarEntry(id: "\(prefix).\(verb.lowercased())", title: "\(verb) \(name)",
+                                    subtitle: name, keywords: "cancel stop clear reset \(name)", icon: .symbol("stop"),
+                                    run: { _ in timer.cancel() }))
         return rows
     }
 }

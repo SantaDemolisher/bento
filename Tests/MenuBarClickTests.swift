@@ -37,6 +37,7 @@ enum MenuBarClickTests {
         combinedTemperatures(suite, defaults: defaults)
         gapsAndEdges(suite)
         stackedLines(suite)
+        topPadding(suite)
         missingReadings(suite)
         pointerPosition(suite)
         statusItemClicks(suite)
@@ -366,6 +367,16 @@ enum MenuBarClickTests {
         suite.expect(target(button.bounds.maxX, in: button) == .metric(.memory), "what is drawn takes its place")
     }
 
+    private static func topPadding(_ suite: TestSuite) {
+        let readings = [
+            MenuBarTitleHitTest.Region(mark: "battery", frame: CGRect(x: 5, y: 4, width: 20, height: 9)),
+            MenuBarTitleHitTest.Region(mark: "wifi", frame: CGRect(x: 29, y: 13, width: 14, height: 9)),
+        ]
+        suite.expect(MenuBarTitleHitTest.mark(at: CGPoint(x: 35, y: 0), icon: nil, regions: readings) == "wifi"
+                     && MenuBarTitleHitTest.mark(at: CGPoint(x: 15, y: 0), icon: nil, regions: readings) == "battery",
+                     "the upper padding opens the reading in that column even with uneven lines")
+    }
+
     // MARK: Clicks
 
     private static func event(_ type: NSEvent.EventType, at point: NSPoint, age: TimeInterval = 0) -> NSEvent? {
@@ -415,6 +426,13 @@ enum MenuBarClickTests {
         suite.expect(near(left, 3, flipped ? height - 2 : 2)
                         && near(right, button.bounds.width - 3, flipped ? 2 : height - 2),
                      "the pointer's place on the item decides, on both axes, not where the click event says it was")
+        if let screen = NSScreen.screens.first {
+            let item = CGRect(x: screen.frame.midX, y: screen.frame.maxY - 32, width: button.bounds.width, height: 24)
+            MenuBarTitleHitTest.pointer = { NSPoint(x: item.minX + 7, y: screen.frame.maxY - 1) }
+            suite.expect(near(MenuBarTitleHitTest.point(of: event(.leftMouseUp, at: middle), in: button, itemFrame: item),
+                              7, flipped ? 0 : height),
+                         "the screen edge above the item still uses the pointer's horizontal position")
+        }
         MenuBarTitleHitTest.pointer = { NSPoint(x: -10_000, y: -10_000) }
     }
 

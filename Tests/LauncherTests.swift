@@ -23,6 +23,7 @@ enum LauncherTests {
         markdown(suite)
         searchEngines(suite)
         siteSearches(suite)
+        timerQueries(suite)
         sources(suite)
         listLayout(suite)
         recentSearches(suite)
@@ -48,6 +49,15 @@ enum LauncherTests {
                      "switcher takeover leaves a Globe-modified native Tab binding alone")
         suite.expect(SystemShortcutTakeoverSupport.ids(matching: space, in: [spotlight, globe]) == [64],
                      "taking over Command-Space leaves Globe-Command-Space alone")
+    }
+
+    private static func timerQueries(_ suite: TestSuite) {
+        for query in ["timer 15", "set a timer for 15 minutes", "15 minute timer", "Start a 15-minute timer", "TIMER 15m"] {
+            suite.expect(LauncherTimerQuery.minutes(in: query) == 15, "\(query) starts a 15-minute timer")
+        }
+        for query in ["stopwatch", "timer 0", "timer 181", "12 minutes", "12 minutes timer article"] {
+            suite.expect(LauncherTimerQuery.minutes(in: query) == nil, "\(query) is not a timer duration command")
+        }
     }
 
     // MARK: - Matching

@@ -58,6 +58,7 @@ final class Permissions: ObservableObject {
     private var activationObserver: NSObjectProtocol?
     private var defaultsObserver: NSObjectProtocol?
     private var permissionSurfaceDemands: Set<UUID> = []
+    private var commandBarUsesAccessibility = false
     private var currentPollInterval: TimeInterval?
 
     private init() {
@@ -92,7 +93,7 @@ final class Permissions: ObservableObject {
     }
 
     private var desiredPollInterval: TimeInterval? {
-        let accessibilityIsNeeded = AppFeature.activeFeatures(using: .accessibility)
+        let accessibilityIsNeeded = commandBarUsesAccessibility || AppFeature.activeFeatures(using: .accessibility)
             .contains { $0.monitorsPermissionChanges }
         let screenRecordingIsNeeded = AppFeature.activeFeatures(using: .screenRecording)
             .contains { $0.monitorsPermissionChanges }
@@ -102,6 +103,12 @@ final class Permissions: ObservableObject {
             screenRecordingIsNeeded: screenRecordingIsNeeded,
             accessibilityIsGranted: accessibility,
             screenRecordingIsGranted: screenRecording)
+    }
+
+    func monitorCommandBarAccessibility(_ needed: Bool) {
+        guard commandBarUsesAccessibility != needed else { return }
+        commandBarUsesAccessibility = needed
+        scheduleActivePermissionPolling()
     }
 
     private func scheduleActivePermissionPolling() {

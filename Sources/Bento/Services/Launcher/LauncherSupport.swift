@@ -3,6 +3,18 @@
 
 import Foundation
 
+enum LauncherTimerQuery {
+    private static let verbFirst = #/(?i)(?:(?:set|start)\h+(?:(?:a|the)\h+)?)?timer\h+(?:for\h+)?([0-9]+)(?:\h*(?:min(?:ute)?s?|m))?/#
+    private static let durationFirst = #/(?i)(?:(?:set|start)\h+(?:a\h+)?)?([0-9]+)[\h-]*(?:min(?:ute)?s?|m)\h+timer/#
+
+    static func minutes(in query: String) -> Int? {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let digits = (text.wholeMatch(of: verbFirst) ?? text.wholeMatch(of: durationFirst))?.1,
+              let minutes = Int(digits), NotchTimerSupport.minuteRange.contains(minutes) else { return nil }
+        return minutes
+    }
+}
+
 /// What the launcher knows about a row beyond its title: where it leads,
 /// what Return is called for it, and what a preview or a copy should use.
 struct LauncherRowDetail {

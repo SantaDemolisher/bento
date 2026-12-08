@@ -14,6 +14,7 @@ final class NotchTimerService: ObservableObject {
     /// Wakes for the last seconds of a countdown, which the companion watches.
     private var countdownTask: Task<Void, Never>?
     private var suspended = true
+    private var launchedFromCommandBar = false
     private let alert = NotchTimerAlert()
     private init() {}
 
@@ -30,21 +31,31 @@ final class NotchTimerService: ObservableObject {
         return Double(parts.seconds) + Double(parts.attoseconds) / 1e18
     }
 
+    private var runsWithoutIsland: Bool { launchedFromCommandBar && AppFeature.commandBar.isAvailable }
+
     func syncWithPreferences() {
-        guard NotchTimerSupport.isEnabled() || session.isFocusOwned else { stop(); return }
+        guard NotchTimerSupport.isEnabled() || session.isFocusOwned || runsWithoutIsland else { stop(); return }
         suspended = false
         finishIfDue(at: now)
         if session.completed { alert.start(enabled: NotchTimerSupport.isSoundEnabled()) }
         scheduleCompletion()
     }
 
-    func start(mode: NotchTimerMode, minutes: Int) {
-        guard !suspended, NotchTimerSupport.isEnabled() else { return }
-        guard !session.hasSession else { return }
+    @discardableResult
+    func start(mode: NotchTimerMode, minutes: Int, fromLauncher: Bool = false) -> Bool {
+        guard fromLauncher ? AppFeature.commandBar.isAvailable : (!suspended && NotchTimerSupport.isEnabled()) else { return false }
+        finishIfDue(at: now)
+        // A new launcher timer can dismiss a finished countdown, but a
+        // running or paused session (including Focus) must be ended explicitly.
+        if fromLauncher, session.completed, session.mode == .timer, !session.isFocusOwned { cancel() }
+        guard !session.hasSession else { return false }
+        launchedFromCommandBar = fromLauncher
+        suspended = false
         alert.stop()
         session.start(mode: mode, minutes: minutes, now: now, configuration: .load())
         scheduleCompletion()
         NotchService.shared.reactMascot(.ready)
+        return true
     }
 
     @discardableResult
@@ -70,7 +81,7 @@ final class NotchTimerService: ObservableObject {
 
     func pauseOrResume() {
         guard !session.isFocusLocked, !suspended,
-              NotchTimerSupport.isEnabled() || session.isFocusOwned else { return }
+              NotchTimerSupport.isEnabled() || session.isFocusOwned || runsWithoutIsland else { return }
         let time = now
         finishIfDue(at: time)
         if session.isRunning { session.pause(at: time) }
@@ -79,7 +90,7 @@ final class NotchTimerService: ObservableObject {
     }
 
     func startNext() {
-        guard !suspended, NotchTimerSupport.isEnabled() || session.isFocusOwned else { return }
+        guard !suspended, NotchTimerSupport.isEnabled() || session.isFocusOwned || runsWithoutIsland else { return }
         guard session.canStartNext else { return }
         alert.stop()
         session.startNext(at: now)
@@ -94,10 +105,11 @@ final class NotchTimerService: ObservableObject {
         countdownTask?.cancel(); countdownTask = nil
         NotchService.shared.endMascotCountdown(retreating: false)
         session.cancel()
+        launchedFromCommandBar = false
     }
 
     func suspend() {
-        guard !session.isFocusOwned else { return }
+        guard !session.isFocusOwned, !runsWithoutIsland else { return }
         suspended = true
         alert.suspend()
         completionTask?.cancel(); completionTask = nil
@@ -106,9 +118,13 @@ final class NotchTimerService: ObservableObject {
     }
 
     func stop() {
-        guard !session.isFocusOwned else { return }
+        guard !session.isFocusOwned, !runsWithoutIsland else { return }
         suspend()
         cancel()
+    }
+
+    func stopLauncherSession() {
+        if launchedFromCommandBar { cancel() }
     }
 
     private func finishIfDue(at time: TimeInterval) {
@@ -118,9 +134,11 @@ final class NotchTimerService: ObservableObject {
         NotchService.shared.endMascotCountdown(retreating: false)
         let text = FeatureStrings.notchActivities(L10n.shared.language)
         let reaction = NotchMascotSupport.timerReaction(finishing: session.phase)
-        NotchService.shared.show(NotchNotice(event: .timer,
-            title: session.cycleFinished ? text.pomodoroFinished : text.finished,
-            detail: text.phase(session.phase), symbol: "timer", mascot: reaction))
+        let title = session.cycleFinished ? text.pomodoroFinished : text.finished
+        if !NotchService.shared.show(NotchNotice(event: .timer, title: title,
+                detail: text.phase(session.phase), symbol: "timer", mascot: reaction)), runsWithoutIsland {
+            QuickToolHUD.show(icon: "timer", message: title)
+        }
         // It takes the news in the notice, or where it is when the notice cannot show.
         NotchService.shared.reactMascot(reaction)
         alert.start(enabled: NotchTimerSupport.isSoundEnabled())
@@ -135,7 +153,7 @@ final class NotchTimerService: ObservableObject {
             do { try await Task.sleep(for: .seconds(remaining), clock: .continuous) }
             catch { return }
             guard let self, !Task.isCancelled, !self.suspended,
-                  self.session.isFocusOwned || NotchTimerSupport.isEnabled() else { return }
+                  self.session.isFocusOwned || self.runsWithoutIsland || NotchTimerSupport.isEnabled() else { return }
             self.completionTask = nil
             self.finishIfDue(at: self.now)
         }
