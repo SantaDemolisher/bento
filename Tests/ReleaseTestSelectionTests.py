@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Bento contributors
+
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+planner = runpy.run_path(str(ROOT / "Tools/release_tests.py"))
+
+
+class ReleaseTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.index = planner["test_index"]()
+
+    def plan(self, *paths):
+        return planner["commands"](paths, self.index)[0]
+
+    def test_fable_patch(self):
+        steps = self.plan("Sources/Bento/Services/AgentUsage/AgentClaudeServer.swift",
+                          "Tests/AgentClaudeServerTests.swift", "CHANGELOG.md",
+                          "Sources/Bento/Support/Snapshots/Snapshots+fable.swift")
+        self.assertEqual(steps, [["./build.sh", "--test-suite=agents", "--test-suite=ai-usage",
+                                  "--test-suite=repository", "--test-suite=updates"]])
+
+    def test_union_nested_test_owners_and_known_cross_feature_contracts(self):
+        step, = self.plan("Tests/ShelfDropRoutingTests.swift", "Sources/Bento/Services/Audio/AppVolumeMixer.swift",
+                          "Sources/Bento/UI/Settings/NotchAgentsSettings.swift")
+        for suite in ("shelf", "media-layout", "mixer", "settings", "agents", "notch"):
+            self.assertIn("--test-suite=" + suite, step)
+        self.assertEqual(len(step), len(set(step)))
+        self.assertNotIn("--test", step)
+
+    def test_unknown_or_shared_file_widens_whole_run(self):
+        for path in ["build.sh", "Tests/generate_sources.py", "Tests/MetricsTests.swift",
+                     "Sources/Bento/Core/Defaults.swift", "Sources/Bento/Services/NewFeature/New.swift",
+                     "Sources/Bento/Services/AgentUsage/schema.json", "Tests/RemovedTest.swift"]:
+            self.assertEqual(self.plan("Tests/AgentClaudeServerTests.swift", path)[-1], ["./build.sh", "--test"])
+
+    def test_focused_fixture_and_missing_history(self):
+        paths = ["Tests/generate_sources.py"]
+        suites, _ = planner["selection"](paths, self.index, {"ShelfDropRoutingContract"})
+        self.assertIn("shelf", suites)
+        self.assertIn("media-layout", suites)
+        self.assertIsNone(planner["selection"](paths, self.index, {"UnknownContract"})[0])
+        self.assertEqual(planner["commands"](None, self.index)[0][-1], ["./build.sh", "--test"])
+
+    def test_standalone_checks_and_release_tooling(self):
+        steps = self.plan("Tests/PreferenceCleanupTests.sh", planner["CONVERTER"], "Tools/release.sh")
+        self.assertIn(["Tests/PreferenceCleanupTests.sh"], steps)
+        self.assertTrue(any("Tests/FileToolsConverterTests.py" in step for step in steps))
+        self.assertTrue(any("Tests/ReleaseTestSelectionTests.py" in step for step in steps))
+        self.assertIn("--test-suite=file-tools", steps[-1])
+        self.assertEqual(planner["commands"]([], self.index, full=True)[0][-1], ["./build.sh", "--test"])
+
+    def test_suite_names_are_runnable(self):
+        import re
+        registered = set(re.findall(r'^\s*\("([\w-]+)", \{', (ROOT / planner["RUNNER"]).read_text(), re.M))
+        for mapping in (planner["AREAS"], planner["COMPONENTS"]):
+            for names in mapping.values():
+                self.assertLessEqual(set(names.split()), registered)
+        self.assertLessEqual(planner["BASELINE"], registered)
+        for suites in self.index[2].values():
+            self.assertLessEqual(suites, registered)
+
+    def test_diff_includes_both_sides_of_rename_and_ignores_worktree(self):
+        import plistlib
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = dict(os.environ, GIT_AUTHOR_NAME="Test", GIT_COMMITTER_NAME="Test",
+                       GIT_AUTHOR_EMAIL="test@localhost", GIT_COMMITTER_EMAIL="test@localhost")
+            def git(*args):
+                subprocess.run(["git", *args], cwd=root, env=env, check=True, capture_output=True)
+            git("init", "-q")
+            info = root / "Resources/Info.plist"
+            info.parent.mkdir()
+            values = {"CFBundleVersion": "1", "CFBundleShortVersionString": "1.0"}
+            info.write_bytes(plistlib.dumps(values))
+            (root / "before").touch()
+            git("add", ".")
+            git("commit", "-qm", "base")
+            git("tag", "base")
+            git("mv", "before", "after")
+            values["CFBundleVersion"] = "2"
+            info.write_bytes(plistlib.dumps(values))
+            git("commit", "-qam", "stamp and rename")
+            (root / "uncommitted").touch()
+            diff = planner["changed_paths"]
+            from unittest.mock import patch
+            with patch.dict(diff.__globals__, ROOT=root):
+                self.assertEqual(diff("base", "HEAD"), ["after", "before"])
+                self.assertIsNone(diff("missing", "HEAD"))
+                self.assertIsNone(diff("HEAD", "base"))
+                values["SomeOtherKey"] = "changed"
+                info.write_bytes(plistlib.dumps(values))
+                git("commit", "-qam", "metadata")
+                self.assertIn("Resources/Info.plist", diff("base", "HEAD"))
+
+
+if __name__ == "__main__":
+    unittest.main()

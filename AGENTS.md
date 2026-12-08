@@ -37,6 +37,7 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
   `major`, an exact version, plus optional notes). It tests, builds, signs a DMG,
   tags, pushes and publishes the release. Any test failure stops it, so keep the
   screen unlocked and awake while it runs.
+- Releases test the committed diff from the previous release tag. Preview the selected suites with `python3 Tools/release_tests.py v<previous-version>`; for a push, use its base commit. Shared infrastructure and unknown changes run the full suite. Use `Tools/release.sh --full-tests` to force it.
 - Release symbols are private unstripped executables kept under
   `~/Library/Application Support/Bento/Release Symbols/<version>/<build>/<UUID>/Bento`.
   Match the crash report's Bento image UUID, then run

@@ -19,6 +19,11 @@ cd "${0:A:h}/.."
 
 REPOSITORY="SantaDemolisher/bento"
 PLIST="Resources/Info.plist"
+test_options=()
+if [[ "${1:-}" == "--full-tests" ]]; then
+    test_options+=(--full)
+    shift
+fi
 BUMP="${1:-patch}"
 NOTES="${2:-}"
 
@@ -46,7 +51,8 @@ trap restore_plist ERR
 
 echo "▸ Testing…"
 LOG="$(mktemp)"
-if ! ./build.sh --test >"$LOG" 2>&1; then
+if ! python3 Tools/release_tests.py "v$current" "${test_options[@]}" --run 2>&1 \
+    | tee "$LOG" | awk '/^(Full Swift suite:|Release tests:|TESTS OK)/ { print; fflush() }'; then
     # Any failure stops the release. Some tests measure real windows, so run
     # this with the screen unlocked and awake.
     grep -A12 "TESTS FAILED" "$LOG" || tail -30 "$LOG"
@@ -54,6 +60,7 @@ if ! ./build.sh --test >"$LOG" 2>&1; then
     restore_plist
     exit 1
 fi
+rm -f "$LOG"
 echo "▸ Building…"
 ./build.sh >/dev/null
 APP="build/stage/Bento.app"
