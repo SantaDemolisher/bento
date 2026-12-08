@@ -28,6 +28,8 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
 
 ## Shipping updates
 
+- Ship completed user-facing fixes and features as public Bento updates once verified.
+
 - The public repo is github.com/SantaDemolisher/bento (`origin`, branch `main`).
   Installed copies check its GitHub Releases and offer new ones. Nothing installs
   until someone clicks, and only updates signed by team QGS5WC3XA6 are accepted.

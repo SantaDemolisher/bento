@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.6.6] - 2026-12-08
+
+### Fixed
+
+- AI Usage shows the weekly Fable allowance in both the Claude tab and the All overview when Claude Code reports it, including the percentage used and the time until reset.
+
 ## [3.6.5] - 2026-12-08
 
 ### Fixed
