@@ -6,7 +6,9 @@ import Foundation
 /// The coding agents whose session logs the island reads. Their names are
 /// product names and stay untranslated.
 enum AgentProvider: String, CaseIterable, Identifiable, Codable {
-    case claude, codex, opencode, copilot, cursor
+    case claude, codex, opencode, copilot, cursor, gemini
+
+    static let usageProviders: [Self] = [.claude, .codex, .gemini]
 
     var id: String { rawValue }
 
@@ -17,6 +19,7 @@ enum AgentProvider: String, CaseIterable, Identifiable, Codable {
         case .opencode: return "OpenCode"
         case .copilot: return "GitHub Copilot"
         case .cursor: return "Cursor"
+        case .gemini: return "Gemini"
         }
     }
 
@@ -27,11 +30,12 @@ enum AgentProvider: String, CaseIterable, Identifiable, Codable {
         case .opencode: return "terminal"
         case .copilot: return "infinity"
         case .cursor: return "cursorarrow"
+        case .gemini: return "sparkles"
         }
     }
 
     /// Whether the provider records a plan allowance in its local logs.
-    var reportsLimits: Bool { self != .copilot && self != .cursor }
+    var reportsLimits: Bool { self != .copilot && self != .cursor && self != .gemini }
 
     /// Whether the local usage reader counts each tool call.
     var reportsToolCalls: Bool { self == .claude || self == .codex }

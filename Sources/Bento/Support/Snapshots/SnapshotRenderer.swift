@@ -36,6 +36,7 @@ enum SnapshotCatalog {
             + island
             + islandDrag
             + fable
+            + quickControls
     }
 
     /// Proves the renderer itself works.

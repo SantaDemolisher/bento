@@ -86,7 +86,7 @@ final class AgentUsageDashboard: ObservableObject {
             return
         }
         let pin = Pin(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.agentUsagePin) ?? "") ?? .off
-        providers = NotchAgentSupport.providers()
+        providers = NotchAgentSupport.usageProviders()
         let pinned = pin.providers.filter(providers.contains)
         let showsClaude = (windowVisible && providers.contains(.claude)) || pinned.contains(.claude)
         if showsClaudeQuotas != showsClaude {
@@ -126,7 +126,7 @@ final class AgentUsageDashboard: ObservableObject {
             }
         case .claude:
             AgentUsageService.shared.checkClaudeAccount()
-        case .opencode, .copilot, .cursor:
+        case .opencode, .copilot, .cursor, .gemini:
             break
         }
         refreshStatus(force: true)

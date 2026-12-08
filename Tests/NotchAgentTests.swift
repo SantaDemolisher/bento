@@ -21,6 +21,7 @@ enum NotchAgentTests {
         openCodeParsing(suite)
         CopilotAgentTests.run(suite)
         CursorAgentTests.run(suite)
+        geminiUsage(suite)
         HarnessReaderContractTests.run(suite)
         timestamps(suite)
         summary(suite)
@@ -49,6 +50,41 @@ enum NotchAgentTests {
     }
 
     private static func line(_ json: String) -> Data { Data(json.utf8) }
+
+    private static func geminiUsage(_ suite: TestSuite) {
+        let home = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: UUID().uuidString)
+        let rootFolder = home.appending(path: ".gemini/tmp", directoryHint: .isDirectory)
+        let chats = rootFolder.appending(path: "project/chats", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let json = chats.appending(path: "session-fixture.json")
+        let jsonl = chats.appending(path: "session-fixture.jsonl")
+        let message = #"{"type":"gemini","timestamp":"2026-09-22T12:01:00Z","id":"reply","model":"gemini-2.5-pro","tokens":{"input":100,"cached":40,"output":20,"thoughts":9,"tool":3},"content":"discard"}"#
+        do {
+            try FileManager.default.createDirectory(at: chats, withIntermediateDirectories: true)
+            try line(#"{"sessionId":"session","projectHash":"hash","messages":[\#(message)]}"#).write(to: json)
+            try line(#"{"sessionId":"session","projectHash":"hash"}"# + "\n" + message + "\n" + message + "\n").write(to: jsonl)
+            try line("{}").write(to: rootFolder.appending(path: "auth.json"))
+        } catch {
+            suite.expect(false, "Gemini fixtures write successfully")
+            return
+        }
+        let roots = AgentLogRoot.all(home: home, providers: [.gemini])
+        let files = AgentLogReader.discover(roots, since: .distantPast)
+        suite.expect(Set(files.map { URL(fileURLWithPath: $0.path).lastPathComponent }) == [json.lastPathComponent, jsonl.lastPathComponent],
+                     "Gemini discovery only reads the CLI's session files")
+        let store = AgentUsageStore()
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        for file in files {
+            let cursor = AgentLogCursor(path: file.path, provider: .gemini)
+            AgentLogReader.readAppended(cursor) { bytes in
+                store.apply(GeminiReader().parse(bytes, state: &cursor.state, now: now), file: file.path,
+                            provider: .gemini, tracksTurns: false, modified: now, now: now)
+            }
+        }
+        suite.expect(store.records.count == 1
+                        && store.records.first?.tokens == AgentTokens(input: 63, cacheRead: 40, output: 29, reasoning: 9),
+                     "Gemini CLI usage counts cached input, thoughts and tool prompt tokens once across log formats")
+    }
 
     private static func claudeAssistant(id: String = "msg_1", request: String = "req_1", model: String = "claude-opus-5-5",
                                         stop: String = "tool_use", output: Int = 225, time: String = "2026-09-21T23:42:45.078Z",
@@ -3285,22 +3321,25 @@ enum NotchAgentTests {
         suite.expect(NotchAgentSupport.cards(in: defaults) == [.trend, .spend, .limits, .live, .models, .resets],
                      "the saved order ignores unknown and repeated cards and appends new ones")
         defaults.set(false, forKey: DefaultsKey.notchAgentsCodex)
-        suite.expect(NotchAgentSupport.providers(in: defaults) == [.claude, .opencode, .copilot, .cursor], "an agent can be left out")
+        suite.expect(NotchAgentSupport.usageProviders(in: defaults) == [.claude, .gemini], "the usage provider list excludes legacy providers")
+        suite.expect(NotchAgentSupport.providers(in: defaults) == [.claude, .opencode, .copilot, .cursor, .gemini],
+                     "the Dynamic Island and Agent Sessions keep their providers")
         defaults.set(false, forKey: DefaultsKey.notchAgentsOpenCode)
-        suite.expect(NotchAgentSupport.providers(in: defaults) == [.claude, .copilot, .cursor], "OpenCode keeps its own preference")
+        suite.expect(!NotchAgentSupport.providers(in: defaults).contains(.opencode), "OpenCode keeps its session preference")
         defaults.set(false, forKey: DefaultsKey.notchAgentsCopilot)
-        suite.expect(NotchAgentSupport.providers(in: defaults) == [.claude, .cursor], "Copilot keeps its own preference")
+        suite.expect(!NotchAgentSupport.providers(in: defaults).contains(.copilot), "Copilot keeps its session preference")
         var installed = AgentUsageSnapshot(loaded: true)
         installed.cursorProjectsFound = true
         suite.expect(NotchAgentSupport.pageProviders(snapshot: installed, hasCodexAccounts: false, hasClaudeAccount: false,
                                                      in: defaults) == [.cursor],
-                     "the grid and its window can show Cursor before the first recorded turn")
+                     "the Dynamic Island still shows Cursor when its projects folder is available")
         defaults.set(false, forKey: DefaultsKey.notchAgentsCursor)
-        installed.seen.insert(.cursor)
+        installed.seen = [.cursor, .gemini]
         suite.expect(NotchAgentSupport.pageProviders(snapshot: installed, hasCodexAccounts: false, hasClaudeAccount: true,
-                                                     in: defaults) == [.claude],
-                     "an existing directory or prior activity cannot bring a disabled Cursor back onto the page")
-        suite.expect(NotchAgentSupport.providers(in: defaults) == [.claude], "multiple agents can be left out")
+                                                     in: defaults) == [.claude, .gemini],
+                     "the usage page includes Gemini after its first reading")
+        defaults.set(false, forKey: DefaultsKey.notchAgentsGemini)
+        suite.expect(NotchAgentSupport.usageProviders(in: defaults) == [.claude], "Gemini usage can be switched off")
         defaults.set("unknown", forKey: DefaultsKey.notchAgentsLimitFocus)
         suite.expect(NotchAgentSupport.limitFocus(in: defaults) == .mostUsed, "an unknown limit choice shows the most used")
         defaults.set(NotchAgentLimitFocus.weekly.rawValue, forKey: DefaultsKey.notchAgentsLimitFocus)
@@ -3313,6 +3352,7 @@ enum NotchAgentTests {
                      "alerts follow their switches and a budget must be positive")
 
         let keys = [DefaultsKey.notchAgentsEnabled, DefaultsKey.notchAgentsClaude, DefaultsKey.notchAgentsCodex,
+                    DefaultsKey.notchAgentsGemini,
                     DefaultsKey.notchAgentsOpenCode, DefaultsKey.notchAgentsCopilot, DefaultsKey.notchAgentsCursor,
                     DefaultsKey.notchAgentsCardOrder, DefaultsKey.notchAgentsHiddenCards, DefaultsKey.notchAgentsPeriod,
                     DefaultsKey.notchAgentsLimitDisplay, DefaultsKey.notchAgentsLimitFocus, DefaultsKey.notchAgentsLiveActivity, DefaultsKey.notchAgentsReadout,
@@ -3396,9 +3436,8 @@ enum NotchAgentTests {
     private static func formatting(_ suite: TestSuite) {
         for language in AppLanguage.allCases {
             let copy = FeatureStrings.notchAgents(language)
-            let lists = [copy.hubDescription, copy.settingsDescription, copy.empty, FeatureStrings.notchEditor(language).agentsSummary]
-            suite.expect(lists.allSatisfy { $0.components(separatedBy: "Cursor").count == 2 },
-                         "each provider list names Cursor once in \(language.rawValue)")
+            suite.expect(copy.settingsDescription.contains("Gemini CLI"),
+                         "the settings describe Gemini's source in \(language.rawValue)")
         }
         let english = Locale(identifier: "en_US")
         let portuguese = Locale(identifier: "pt_BR")

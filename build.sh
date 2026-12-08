@@ -354,6 +354,7 @@ if (( TEST )); then
         Sources/Bento/Services/AgentUsage/Harness/OpenCodeReader.swift
         Sources/Bento/Services/AgentUsage/Harness/CopilotReader.swift
         Sources/Bento/Services/AgentUsage/Harness/CursorReader.swift
+        Sources/Bento/Services/AgentUsage/Harness/GeminiReader.swift
         Sources/Bento/Services/AgentUsage/Harness/CursorTranscriptAccess.swift
         Sources/Bento/Services/AgentUsage/AgentUsageSummary.swift
         Sources/Bento/Services/AgentUsage/AgentUsageStore.swift

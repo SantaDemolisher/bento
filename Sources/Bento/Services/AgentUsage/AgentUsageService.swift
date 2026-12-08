@@ -507,9 +507,10 @@ final class AgentUsageService: ObservableObject {
             } else {
                 exists = stat(path, &info) == 0
             }
-            let cursorRewrite = cursor.provider == .cursor && exists && AgentLogCursor.modificationDate(info) != cursor.modified
+            let snapshotRewrite = (cursor.provider == .cursor || cursor.provider == .gemini) && exists
+                && AgentLogCursor.modificationDate(info) != cursor.modified
             guard !exists || UInt64(max(0, info.st_size)) != cursor.offset
-                    || UInt64(info.st_ino) != cursor.identity || cursorRewrite else { continue }
+                    || UInt64(info.st_ino) != cursor.identity || snapshotRewrite else { continue }
             if read(path, provider: cursor.provider) { changed = true }
         }
         return changed
@@ -590,7 +591,7 @@ final class AgentUsageService: ObservableObject {
             changed = true
             let isSubagent = provider == .opencode && !cursor.state.parentSession.isEmpty
             let turnFile = provider == .opencode && !cursor.state.session.isEmpty ? "\(path)#\(cursor.state.session)" : path
-            let tracksTurns = isSubagent ? false : cursor.tracksTurns
+            let tracksTurns = provider != .gemini && !isSubagent && cursor.tracksTurns
             let parent = isSubagent ? "\(path)#\(cursor.state.parentSession)"
                 : cursor.parent ?? cursor.codexParent(among: cursors)
             let finished = store.apply(entries, file: turnFile, provider: provider, tracksTurns: tracksTurns,

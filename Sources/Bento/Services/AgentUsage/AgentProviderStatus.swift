@@ -18,7 +18,7 @@ struct AgentProviderStatus: Equatable, Sendable {
         case .claude: host = "status.claude.com"
         case .cursor: host = "status.cursor.com"
         case .copilot: host = "www.githubstatus.com"
-        case .opencode: return nil
+        case .opencode, .gemini: return nil
         }
         return URL(string: "https://" + host)
     }

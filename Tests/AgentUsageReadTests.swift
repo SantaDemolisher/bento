@@ -111,6 +111,7 @@ enum AgentUsageReadTests {
         catch { suite.expect(false, "the streaming fixture creates its folder: \(error)"); return }
         let now = Date()
         let timestamp = now.timeIntervalSince1970
+        geminiWatcher(suite, folder: folder, timestamp: timestamp)
         let cases: [(AgentProvider, [String])] = [
             (.claude, [
                 #"{"type":"user","timestamp":\#(timestamp),"sessionId":"s","message":{"content":"work"}}"#,
@@ -152,6 +153,7 @@ enum AgentUsageReadTests {
                 case .opencode: entries += AgentLogParser.parseOpenCode(line, state: &cursor.state, now: now)
                 case .copilot: entries += AgentLogParser.parseCopilot(line, state: &cursor.state, now: now)
                 case .cursor: entries += AgentLogParser.parseCursor(line, state: &cursor.state, now: now)
+                case .gemini: entries += GeminiReader().parse(line, state: &cursor.state, now: now)
                 }
             }
             if provider == .copilot {
@@ -240,6 +242,27 @@ enum AgentUsageReadTests {
         watcher.filesChanged([], rescan: true)
         suite.expect(Set(watcher.cursors.keys) == [real.path] && watcher.store.records.count == 1,
                      "Copilot rescans use the same path boundary and do not duplicate live activity")
+    }
+
+    private static func geminiWatcher(_ suite: TestSuite, folder: URL, timestamp: TimeInterval) {
+        let root = AgentLogRoot(provider: .gemini, url: AgentLogRoot.canonical(folder))
+        let host = Host()
+        host.watchedRoots = [root]
+        let chats = root.url.appending(path: "demo/chats")
+        let file = chats.appending(path: "session-new.json")
+        let unrelated = chats.appending(path: "preferences.json")
+        let bytes = Data(#"{"sessionId":"new","messages":[{"id":"a","type":"gemini","timestamp":\#(timestamp),"tokens":{"input":42}}]}"#.utf8)
+        do {
+            try FileManager.default.createDirectory(at: chats, withIntermediateDirectories: true)
+            try bytes.write(to: file)
+            try bytes.write(to: unrelated)
+        } catch {
+            suite.expect(false, "the Gemini watcher fixtures can be written")
+            return
+        }
+        host.filesChanged([file.path, unrelated.path], rescan: false)
+        suite.expect(Set(host.cursors.keys) == [file.path] && host.store.records.first?.tokens.input == 42,
+                     "a new Gemini JSON session is counted from its file event without admitting other JSON files")
     }
 
     private static func cursorPolling(_ suite: TestSuite, folder: URL, now: Date) {

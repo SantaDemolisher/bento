@@ -56,7 +56,7 @@ struct LiveAgentUsageDashboard: View {
         switch provider {
         case .codex: return currentProfile?.checking ?? (codex.checking || codex.redeeming)
         case .claude: return usage.claudeAccountChecking
-        case .opencode, .copilot, .cursor: return false
+        case .opencode, .copilot, .cursor, .gemini: return false
         }
     }
 
@@ -278,9 +278,11 @@ struct AgentUsageDashboardView: View {
                 VStack(spacing: 12) {
                     ForEach(limit.windows) { window in allowance(window, now: now, tint: tint) }
                 }
-            } else {
+            } else if provider.reportsLimits {
                 Text(updating ? "Checking account usage…" : "No account quotas for \(provider.displayName).")
                     .font(.callout).foregroundStyle(.secondary)
+            } else if provider == .gemini {
+                Text("Local Gemini CLI sessions").font(.callout).foregroundStyle(.secondary)
             }
             if let failure {
                 Label(failure, systemImage: "exclamationmark.triangle.fill")
@@ -406,7 +408,7 @@ struct AgentUsageDashboardView: View {
                 VStack(spacing: 10) {
                     ForEach(limit.windows) { window in allowance(window, now: now, tint: itemTint) }
                 }
-            } else {
+            } else if item.reportsLimits {
                 Text(detail?.updating == true ? "Checking account usage…" : "No account quotas for \(item.displayName).")
                     .font(.callout).foregroundStyle(.secondary)
             }
@@ -417,9 +419,11 @@ struct AgentUsageDashboardView: View {
             if today.requests > 0 || today.cost > 0 {
                 HStack(spacing: 6) {
                     Text("Today").foregroundStyle(.secondary)
-                    Text(AgentFormat.cost(today.cost, partial: today.partialCost))
-                        .fontWeight(.semibold).foregroundStyle(itemTint.gradient)
-                    Text("·").foregroundStyle(.tertiary)
+                    if item != .gemini {
+                        Text(AgentFormat.cost(today.cost, partial: today.partialCost))
+                            .fontWeight(.semibold).foregroundStyle(itemTint.gradient)
+                        Text("·").foregroundStyle(.tertiary)
+                    }
                     Text("\(AgentFormat.tokens(today.tokens)) tokens").foregroundStyle(.secondary)
                     Spacer()
                 }
@@ -568,7 +572,9 @@ struct AgentUsageDashboardView: View {
         let usage = snapshot.usage(chosen)
         let breakdown = AgentUsageBreakdown.forProvider(provider, in: usage)
         let history = chosen == .today ? snapshot.hours : Array(snapshot.days.suffix(chosen.days))
-        let models = usage.models.filter { $0.provider == provider }.sorted { $0.totals.cost > $1.totals.cost }.prefix(4)
+        let showsCost = provider != .gemini
+        let models = usage.models.filter { $0.provider == provider }
+            .sorted { $0.totals.weight(byCost: showsCost) > $1.totals.weight(byCost: showsCost) }.prefix(4)
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Local Usage").font(.system(size: 12, weight: .semibold))
@@ -585,11 +591,11 @@ struct AgentUsageDashboardView: View {
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 heroStats(breakdown)
-                AgentTokenBreakdownView(breakdown: breakdown, tint: tint)
+                AgentTokenBreakdownView(breakdown: breakdown, tint: tint, showsCost: showsCost)
                 if history.contains(where: { ($0.byProvider[provider]?.cost ?? 0) > 0 }) {
                     costChart(history, hourly: chosen == .today)
                 }
-                if !models.isEmpty { modelRows(Array(models), total: breakdown.cost) }
+                if !models.isEmpty { modelRows(Array(models), total: showsCost ? breakdown.cost : Double(breakdown.tokens), showsCost: showsCost) }
             }
         }
         .padding(12)
@@ -599,7 +605,9 @@ struct AgentUsageDashboardView: View {
 
     private func heroStats(_ b: AgentUsageBreakdown) -> some View {
         HStack(spacing: 0) {
-            hero(AgentFormat.cost(b.cost, partial: b.partialCost), "Est. API Cost", value: b.cost, emphasized: true)
+            if provider != .gemini {
+                hero(AgentFormat.cost(b.cost, partial: b.partialCost), "Est. API Cost", value: b.cost, emphasized: true)
+            }
             hero(AgentFormat.tokens(b.tokens), "Tokens", value: Double(b.tokens))
             hero(b.requests.formatted(), "Requests", value: Double(b.requests))
             if provider.reportsToolCalls {
@@ -647,16 +655,16 @@ struct AgentUsageDashboardView: View {
         }
     }
 
-    private func modelRows(_ models: [AgentShare], total: Double) -> some View {
+    private func modelRows(_ models: [AgentShare], total: Double, showsCost: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Models").font(.caption2).foregroundStyle(.secondary)
             ForEach(models) { model in
-                let share = total > 0 ? model.totals.cost / total : 0
+                let share = total > 0 ? model.totals.weight(byCost: showsCost) / total : 0
                 HStack(spacing: 8) {
                     Text(model.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
                     Spacer(minLength: 4)
                     Text(AgentFormat.tokens(model.totals.tokens.total)).foregroundStyle(.secondary)
-                    Text(AgentFormat.cost(model.totals)).frame(minWidth: 52, alignment: .trailing)
+                    if showsCost { Text(AgentFormat.cost(model.totals)).frame(minWidth: 52, alignment: .trailing) }
                 }
                 .font(.system(size: 11).monospacedDigit())
                 .background(alignment: .leading) {
@@ -704,6 +712,7 @@ struct AgentTokenBreakdownView: View {
     @Environment(\.colorScheme) private var colorScheme
     let breakdown: AgentUsageBreakdown
     let tint: AgentProviderTint
+    let showsCost: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -729,9 +738,11 @@ struct AgentTokenBreakdownView: View {
                 if breakdown.webSearchCost > 0 { feeRow("Web Search", cost: breakdown.webSearchCost) }
                 if breakdown.otherCost > 0 { feeRow("Other Charges", cost: breakdown.otherCost) }
             }
-            Text(footnote)
-                .font(.caption2).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if showsCost || breakdown.cacheReadShare > 0 {
+                Text(footnote)
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -752,9 +763,11 @@ struct AgentTokenBreakdownView: View {
             Text(AgentFormat.tokens(part.tokens))
                 .foregroundStyle(muted ? .secondary : .primary)
                 .contentTransition(.numericText(value: Double(part.tokens)))
-            Text(part.cost.map { AgentFormat.cost($0) } ?? "—")
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 52, alignment: .trailing)
+            if showsCost {
+                Text(part.cost.map { AgentFormat.cost($0) } ?? "—")
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 52, alignment: .trailing)
+            }
         }
         .font(.system(size: 11.5, weight: muted ? .regular : .medium).monospacedDigit())
         .help(part.tokens.formatted() + " tokens")
@@ -779,16 +792,17 @@ struct AgentTokenBreakdownView: View {
             Text(title)
             Spacer()
             Text(value)
-            Color.clear.frame(width: 52, height: 1)
+            if showsCost { Color.clear.frame(width: 52, height: 1) }
         }
         .font(.system(size: 10.5).monospacedDigit())
         .foregroundStyle(.secondary)
     }
 
     private var footnote: String {
+        let share = AgentFormat.percent(breakdown.cacheReadShare)
+        if !showsCost { return "\(share) of tokens read from the prompt cache." }
         let read = breakdown.part(.cacheRead)
         guard read.tokens > 0 else { return "Estimated at API list prices." }
-        let share = AgentFormat.percent(breakdown.cacheReadShare)
         let cost = breakdown.cost > 0 ? (read.cost ?? 0) / breakdown.cost : 0
         return "Cache reads are context re-read from the prompt cache, billed at a small fraction of the input price: \(share) of tokens, \(AgentFormat.percent(cost)) of cost."
     }
@@ -855,6 +869,9 @@ struct AgentProviderTint {
         case .cursor:
             primary = Color(red: 0.32, green: 0.40, blue: 0.52)
             secondary = Color(red: 0.55, green: 0.64, blue: 0.78)
+        case .gemini:
+            primary = Color(red: 0.22, green: 0.52, blue: 0.95)
+            secondary = Color(red: 0.81, green: 0.37, blue: 0.70)
         }
     }
 

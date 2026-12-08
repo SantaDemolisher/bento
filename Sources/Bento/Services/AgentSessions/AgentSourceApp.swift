@@ -142,7 +142,7 @@ enum AgentSourceApp: String, CaseIterable, Hashable, Identifiable {
             guard let end = rest.firstIndex(of: UInt8(ascii: "\"")), end - rest.startIndex <= 64,
                   let value = String(data: rest[..<end], encoding: .utf8) else { return nil }
             self.init(codexOriginator: value)
-        case .opencode, .copilot, .cursor:
+        case .opencode, .copilot, .cursor, .gemini:
             return nil
         }
     }

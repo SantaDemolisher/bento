@@ -11,9 +11,7 @@ struct AgentUsageDashboardSettings: View {
     @AppStorage(DefaultsKey.notchAgentsCodex) private var codex = true
     @AppStorage(DefaultsKey.notchAgentsClaude) private var claude = true
     @AppStorage(DefaultsKey.notchAgentsClaudeProfile) private var claudeProfile = ""
-    @AppStorage(DefaultsKey.notchAgentsOpenCode) private var openCode = true
-    @AppStorage(DefaultsKey.notchAgentsCopilot) private var copilot = true
-    @AppStorage(DefaultsKey.notchAgentsCursor) private var cursor = true
+    @AppStorage(DefaultsKey.notchAgentsGemini) private var gemini = true
 
     var body: some View {
         Form {
@@ -45,9 +43,9 @@ struct AgentUsageDashboardSettings: View {
             Section("Providers") {
                 Toggle("Codex", isOn: $codex)
                 Toggle("Claude", isOn: $claude)
-                Toggle("OpenCode", isOn: $openCode)
-                Toggle("GitHub Copilot", isOn: $copilot)
-                Toggle("Cursor", isOn: $cursor)
+                Toggle("Gemini", isOn: $gemini)
+                Text("Gemini usage comes from Gemini CLI session logs on this Mac.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Text("These choices also apply to the Dynamic Island’s Agents page.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -59,7 +57,7 @@ struct AgentUsageDashboardSettings: View {
             }
         }
         .formStyle(.grouped)
-        .onChange(of: [codex, claude, openCode, copilot, cursor]) { _, _ in syncSurfaces() }
+        .onChange(of: [codex, claude, gemini]) { _, _ in syncSurfaces() }
         .onChange(of: claudeProfile) { _, _ in syncSurfaces() }
     }
 

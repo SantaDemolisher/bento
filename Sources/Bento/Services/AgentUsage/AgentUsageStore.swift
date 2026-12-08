@@ -651,7 +651,7 @@ struct AgentLogRoot: Equatable {
         } : []
         return claude + [(AgentProvider.codex, ".codex/sessions"), (.codex, ".codex/archived_sessions"),
          (.opencode, ".local/share/opencode"), (.copilot, ".copilot/session-state"),
-         (.cursor, ".cursor/projects")].compactMap { provider, path in
+         (.cursor, ".cursor/projects"), (.gemini, ".gemini/tmp")].compactMap { provider, path in
             guard providers.contains(provider) else { return nil }
             return AgentLogRoot(provider: provider, url: canonical(home.appending(path: path, directoryHint: .isDirectory)))
         }
@@ -676,8 +676,15 @@ struct AgentLogRoot: Equatable {
         let prefix = url.path + "/"
         guard path.hasPrefix(prefix) else { return false }
         if provider == .opencode { return path == url.appending(path: AgentOpenCodeReader.database).path }
-        guard path.hasSuffix(".jsonl") else { return false }
         let parts = path.dropFirst(prefix.count).split(separator: "/", omittingEmptySubsequences: false)
+        if provider == .gemini {
+            guard (3...4).contains(parts.count), !parts[0].isEmpty, !parts[0].hasPrefix("."), parts[1] == "chats" else { return false }
+            let name = parts[parts.count - 1]
+            return parts.count == 3
+                ? name.hasPrefix("session-") && (name.hasSuffix(".json") || name.hasSuffix(".jsonl"))
+                : !parts[2].isEmpty && !parts[2].hasPrefix(".") && !name.hasPrefix(".") && name.hasSuffix(".jsonl")
+        }
+        guard path.hasSuffix(".jsonl") else { return false }
         if provider == .copilot {
             return parts.count == 2 && !parts[0].isEmpty && !parts[0].hasPrefix(".") && parts[1] == "events.jsonl"
         }
@@ -988,7 +995,7 @@ enum AgentLogReader {
     static func isLog(_ path: String) -> Bool {
         let name = (path as NSString).lastPathComponent
         if name == AgentOpenCodeReader.database || name == AgentOpenCodeReader.database + "-wal" { return true }
-        return path.hasSuffix(".jsonl")
+        return path.hasSuffix(".jsonl") || path.hasSuffix(".json")
     }
 
     /// Cursor can replace a transcript at the end of a turn. During a replay,
@@ -1172,7 +1179,8 @@ enum AgentLogReader {
             }
             guard let enumerator = FileManager.default.enumerator(at: root.url, includingPropertiesForKeys: keys,
                                                                   options: [.skipsPackageDescendants]) else { continue }
-            for case let url as URL in enumerator where url.path.hasSuffix(".jsonl") {
+            for case let url as URL in enumerator where url.pathExtension == "jsonl"
+                || (root.provider == .gemini && url.pathExtension == "json") {
                 include(url, from: root)
             }
         }
@@ -1192,12 +1200,39 @@ enum AgentLogReader {
             AgentOpenCodeReader.readAppended(cursor, since: horizon, shouldContinue: shouldContinue, line: line)
             return
         }
+        if cursor.provider == .gemini, cursor.path.hasSuffix(".json") {
+            readGeminiSnapshot(cursor, line: line)
+            return
+        }
         if cursor.provider == .cursor {
             guard let file = cursor.cursorAccess?.openFile(at: cursor.path) else { return }
             readRegularFile(cursor, secured: file, shouldContinue: shouldContinue, including: including, line: line)
         } else {
             readRegularFile(cursor, secured: nil, shouldContinue: shouldContinue, including: including, line: line)
         }
+    }
+
+    private static func readGeminiSnapshot(_ cursor: AgentLogCursor, line: (Data) -> Void) {
+        // These older files are rewritten in place. Admit one complete JSON
+        // document per change, with a bounded read for a malformed transcript.
+        let descriptor = open(cursor.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else { return }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        let limit = 32 * 1024 * 1024
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_size > 0, info.st_size <= limit else { return }
+        let size = UInt64(info.st_size)
+        let modified = AgentLogCursor.modificationDate(info)
+        let identity = UInt64(info.st_ino)
+        guard identity != cursor.identity || size != cursor.offset || modified != cursor.modified,
+              let data = try? handle.read(upToCount: Int(size) + 1), data.count == size,
+              AgentLogParser.object(data) != nil else { return }
+        cursor.startOver(identity: identity)
+        cursor.offset = size
+        cursor.modified = modified
+        cursor.fingerprintRead(descriptor: descriptor)
+        line(data)
     }
 
     private static func readRegularFile(_ cursor: AgentLogCursor, secured: CursorTranscriptAccess.File?,

@@ -103,6 +103,10 @@ enum NotchAgentSupport {
         }
     }
 
+    static func usageProviders(in defaults: UserDefaults = .standard) -> [AgentProvider] {
+        AgentProvider.usageProviders.filter { defaults.object(forKey: key(for: $0)) as? Bool ?? true }
+    }
+
     static func pageProviders(snapshot: AgentUsageSnapshot, hasCodexAccounts: Bool, hasClaudeAccount: Bool,
                               in defaults: UserDefaults = .standard) -> [AgentProvider] {
         providers(in: defaults).filter { provider in
@@ -120,6 +124,7 @@ enum NotchAgentSupport {
         case .opencode: return DefaultsKey.notchAgentsOpenCode
         case .copilot: return DefaultsKey.notchAgentsCopilot
         case .cursor: return DefaultsKey.notchAgentsCursor
+        case .gemini: return DefaultsKey.notchAgentsGemini
         }
     }
 
