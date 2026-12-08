@@ -12,6 +12,8 @@ enum ShelfDropRoutingContract {
         struct Feature { var isAvailable = true }
     }
     enum NotchSupport {
+        static var showsDragHint = true
+        static func revealsShelfDrag() -> Bool { showsDragHint }
         static var enabled = true
         static var visibleModules: [NotchModule] = [.files]
         static func isEnabled() -> Bool { enabled }
@@ -58,19 +60,26 @@ enum ShelfDropRoutingContract {
         var captureControls: Int?
         var modules: [NotchModule] = [.files]
         var heldDrag = true
-        var dragPlaceholder = true
+        var dragPlaceholder = false
+        var expanded = false, peeking = false, waitingForFileDragEntry = false
+        var watchesHiddenHover = false
         weak var directMediaDropWorkspace: AnyObject?
         var choosingFileDropDestination = false
         var targetsMediaDrop = false
         var pinned = false
         var geometry = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 32, cameraWidth: 180)
         var expandedGeometry: NotchGeometry { geometry }
-        var surfaceSize: CGSize { geometry.expandedSize(module: .files) }
+        var surfaceSize: CGSize {
+            if expanded { return geometry.expandedSize(module: .files) }
+            if dragPlaceholder { return NotchFileToolsSupport.dropHintSize(in: geometry, offersMedia: choosingFileDropDestination) }
+            return geometry.collapsed
+        }
         var opened: [NotchModule] = []
         var reactions: [NotchMascotReaction] = []
-        func refreshPresentation() {}
+        func refreshPresentation(animated: Bool = true) {}
         func reactMascot(_ reaction: NotchMascotReaction, patience: TimeInterval = 8) { reactions.append(reaction) }
         func open(_ module: NotchModule, pinned: Bool = false, takeFocus: Bool = true) {
+            expanded = true
             opened.append(module)
             if pinned { self.pinned = true }
         }
@@ -130,7 +139,7 @@ enum ShelfDropRoutingTests {
                 suite.expect(!promised || shelf.deliveredItems == ["file", "note"],
                        "ordinary file and note companions remain attached to a promised delivery")
                 suite.expect(notch.opened == (accepted ? [.files] : [])
-                       && notch.heldDrag == !accepted && notch.dragPlaceholder == !accepted,
+                       && notch.heldDrag == !accepted && !notch.dragPlaceholder,
                        "only accepted deliveries open files and release the island placeholder")
                 suite.expect(notch.reactions == (accepted ? [.celebrate] : []),
                        "the companion cheers only a file that landed")
@@ -177,6 +186,26 @@ enum ShelfDropRoutingTests {
         }
         Context.AppFeature.shelf.isAvailable = true
         Context.UserDefaults.standard.enabled = true
+        let island = Context.Notch()
+        let strip = island.geometry.frame(for: island.geometry.collapsed)
+        let center = CGPoint(x: strip.midX, y: strip.midY)
+        let folder = CGPoint(x: strip.midX, y: strip.minY - 1)
+        island.updateHiddenFileDrag(true, at: folder)
+        island.updateHiddenFileDrag(true, at: center)
+        suite.expect(!island.dragPlaceholder, "Finder drags cannot enlarge a visible island through the global monitor")
+        island.watchesHiddenHover = true
+        island.updateHiddenFileDrag(true, at: folder)
+        suite.expect(!island.dragPlaceholder, "a folder immediately below a hidden island stays available")
+        island.updateHiddenFileDrag(true, at: center)
+        suite.expect(island.dragPlaceholder && !island.expanded, "entering the hidden strip reveals a compact drop target")
+        island.updateHiddenFileDrag(true, at: folder)
+        suite.expect(!island.dragPlaceholder, "leaving before native entry withdraws the hidden target")
+        Context.NotchSupport.showsDragHint = false
+        island.updateHiddenFileDrag(true, at: center)
+        island.beginFileDrop(board)
+        suite.expect(!island.dragPlaceholder && !island.expanded && island.accept(board),
+                     "with the hint disabled an ordinary drop still lands without opening a page first")
+        Context.NotchSupport.showsDragHint = true
         mediaDrops(suite)
     }
 
@@ -220,8 +249,9 @@ enum ShelfDropRoutingTests {
                     notch.beginFileDrop(board)
                     suite.expect(notch.choosingFileDropDestination == (tool != nil),
                            "only complete compatible file batches offer optimization: \(urls.map(\.lastPathComponent))")
-                    let area = NotchFileToolsSupport.mediaDropArea(in: notch.geometry, size: notch.surfaceSize)
+                    let area = NotchFileToolsSupport.mediaDropArea(in: notch.geometry, size: notch.surfaceSize, compact: !notch.expanded)
                     _ = notch.updateFileDrop(at: optimize ? CGPoint(x: area.midX, y: area.midY) : CGPoint(x: 40, y: area.midY))
+                    suite.expect(!notch.expanded && notch.dragPlaceholder, "entering with a file keeps the full page closed")
                     let accepted = notch.accept(board)
                     let files = Context.NotchFileToolsService.shared
                     suite.expect(accepted && files.mediaSession?.tool == (optimize ? tool : nil),
@@ -251,7 +281,7 @@ enum ShelfDropRoutingTests {
                 board.writeObjects([image as NSURL])
                 let notch = Context.Notch()
                 notch.beginFileDrop(board)
-                let area = NotchFileToolsSupport.mediaDropArea(in: notch.geometry, size: notch.surfaceSize)
+                let area = NotchFileToolsSupport.mediaDropArea(in: notch.geometry, size: notch.surfaceSize, compact: !notch.expanded)
                 _ = notch.updateFileDrop(at: CGPoint(x: area.midX, y: area.midY))
                 let files = Context.NotchFileToolsService.shared
                 switch revoked {
@@ -288,7 +318,7 @@ enum ShelfDropRoutingTests {
                     repeatDrop.beginFileDrop(board)
                     suite.expect(repeatDrop.choosingFileDropDestination,
                            "every new compatible drag offers both destinations even with an existing media workspace")
-                    let area = NotchFileToolsSupport.mediaDropArea(in: repeatDrop.geometry, size: repeatDrop.surfaceSize)
+                    let area = NotchFileToolsSupport.mediaDropArea(in: repeatDrop.geometry, size: repeatDrop.surfaceSize, compact: !repeatDrop.expanded)
                     _ = repeatDrop.updateFileDrop(at: CGPoint(x: optimize ? area.midX : 40, y: area.midY))
                     suite.expect(repeatDrop.accept(board) && files.mediaPresented == optimize && repeatDrop.pinned == initiallyPinned,
                            "each drop follows its new destination and leaves the user's pin choice untouched")
@@ -305,7 +335,7 @@ enum ShelfDropRoutingTests {
                 suite.expect(files.mediaContentHeight == 240, "hiding extra media controls shrinks the recorded content height")
                 files.media.state = .running
                 repeatDrop.beginFileDrop(board)
-                let area = NotchFileToolsSupport.mediaDropArea(in: repeatDrop.geometry, size: repeatDrop.surfaceSize)
+                let area = NotchFileToolsSupport.mediaDropArea(in: repeatDrop.geometry, size: repeatDrop.surfaceSize, compact: !repeatDrop.expanded)
                 suite.expect(repeatDrop.choosingFileDropDestination
                        && !repeatDrop.updateFileDrop(at: CGPoint(x: area.midX, y: area.midY)),
                        "running media keeps the chooser available but cannot be overwritten by another drop")
@@ -327,22 +357,30 @@ enum ShelfDropRoutingTests {
                 board.writeObjects([image as NSURL])
                 let destination = Context.Notch()
                 let canvas = Context.Canvas()
-                canvas.visibleRect = CGRect(origin: .zero, size: destination.surfaceSize)
+                canvas.visibleRect = CGRect(x: 90, y: 0, width: destination.surfaceSize.width,
+                                            height: destination.surfaceSize.height)
                 canvas.dropActions = Context.NotchFileDropActions(
                     canAccept: destination.canAcceptFileDrop,
-                    enter: { destination.beginFileDrop($0) },
+                    enter: { [weak canvas] in
+                        destination.beginFileDrop($0)
+                        canvas?.visibleRect.size = destination.surfaceSize
+                    },
                     accept: { destination.accept($0) },
                     exit: { destination.endFileDrop() },
                     update: { destination.updateFileDrop(at: $0) })
-                let area = NotchFileToolsSupport.mediaDropArea(in: destination.geometry, size: destination.surfaceSize)
                 var drag = Context.NSDraggingInfo(draggingPasteboard: board, draggingDestinationWindow: nil,
-                                                  draggingLocation: CGPoint(x: 40, y: area.midY))
+                                                  draggingLocation: CGPoint(x: canvas.visibleRect.midX, y: 5))
+                drag.draggingLocation.y = canvas.visibleRect.maxY + 1
+                suite.expect(canvas.draggingUpdated(drag) == [] && !destination.dragPlaceholder,
+                       "passing one point below the resting strip leaves Finder in control")
+                drag.draggingLocation.y = 5
                 suite.expect(canvas.draggingUpdated(drag) == .copy && !destination.targetsMediaDrop,
                        "native dragging starts on the shelf side")
-                drag.draggingLocation = CGPoint(x: area.midX, y: area.midY)
+                let area = NotchFileToolsSupport.mediaDropArea(in: destination.geometry, size: destination.surfaceSize, compact: true)
+                drag.draggingLocation = CGPoint(x: canvas.visibleRect.minX + area.midX, y: area.midY)
                 suite.expect(canvas.draggingUpdated(drag) == .copy && destination.targetsMediaDrop,
                        "moving across the island highlights the media destination")
-                drag.draggingLocation = finishOutside ? CGPoint(x: -1, y: -1) : CGPoint(x: 40, y: area.midY)
+                drag.draggingLocation = finishOutside ? CGPoint(x: -1, y: -1) : CGPoint(x: canvas.visibleRect.minX + 40, y: area.midY)
                 suite.expect(canvas.performDragOperation(drag) == !finishOutside
                        && Context.NotchFileToolsService.shared.mediaSession == nil,
                        "the release point is rechecked even when the last drag update targeted media")

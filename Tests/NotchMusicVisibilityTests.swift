@@ -89,6 +89,7 @@ enum NotchMusicVisibilityTests {
         var noticeExpanded = false
         var noticeWork: DispatchWorkItem?
         var dragPlaceholder = false
+        var choosingFileDropDestination = false
         var hasTimerActivity = false
         var hasWatchActivity = false
         var hasDownloadActivity = false

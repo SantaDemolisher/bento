@@ -8,11 +8,18 @@ import UniformTypeIdentifiers
 enum NotchFileToolsSupport {
     static let dropSpacing: CGFloat = 12
 
-    static func mediaDropArea(in geometry: NotchGeometry, size: CGSize) -> CGRect {
+    static let dropRowHeight: CGFloat = 30
+
+    static func dropHintSize(in geometry: NotchGeometry, offersMedia: Bool) -> CGSize {
+        let width = offersMedia ? geometry.peek.width : min(geometry.peek.width, max(208, geometry.collapsed.width))
+        return CGSize(width: width, height: geometry.safeContentTop + dropRowHeight + 8)
+    }
+
+    static func mediaDropArea(in geometry: NotchGeometry, size: CGSize, compact: Bool = false) -> CGRect {
         let content = geometry.contentSize(for: size)
         return CGRect(x: size.width / 2 + dropSpacing / 2,
-                      y: geometry.pageTopInset,
-                      width: max(0, (content.width - dropSpacing) / 2), height: content.height)
+                      y: compact ? geometry.safeContentTop : geometry.pageTopInset,
+                      width: max(0, (content.width - dropSpacing) / 2), height: compact ? dropRowHeight : content.height)
     }
 
     static func optimizationTool(for urls: [URL]) -> MediaTool? {

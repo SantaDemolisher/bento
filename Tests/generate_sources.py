@@ -2256,6 +2256,8 @@ def main():
           + declaration("Sources/Bento/Services/Notch/NotchFileToolsService.swift", "    func showMedia(")
           + "}\nfinal class Notch: NotchState {\n"
           + declaration(notch, "    func canAcceptFileDrop(")
+          + declaration(notch, "    func tracksHiddenFileDrag(")
+          + declaration(notch, "    func updateHiddenFileDrag(")
           + declaration(notch, "    func beginFileDrop(")
           + declaration(notch, "    func updateFileDrop(")
           + declaration(notch, "    func endFileDrop(")
@@ -2265,6 +2267,8 @@ def main():
           + "var visibleRect = CGRect(x: 0, y: 0, width: 440, height: 400)\n"
           + "func convert(_ point: CGPoint, from: Int?) -> CGPoint { point }\n"
           + "func containsVisiblePoint(_ point: CGPoint) -> Bool { visibleRect.contains(point) }\n"
+          + "var contentSize = CGSize.zero\nfunc islandX(_ size: CGSize) -> CGFloat { visibleRect.minX }\n"
+          + declaration(canvas, "    private func dropLocation(")
           + declaration(canvas, "    func beginDrop(")
           + declaration(canvas, "    func finishDrop(")
           + declaration(canvas, "    override func draggingUpdated(").replace("override func", "func", 1)

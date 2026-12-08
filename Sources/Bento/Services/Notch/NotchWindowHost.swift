@@ -1276,11 +1276,15 @@ private final class NotchCanvas: NSView {
 
     func setFileDropActions(_ actions: NotchFileDropActions?) {
         let wasEnabled = dropActions != nil
+        let previous = dropActions
         dropActions = actions
         guard wasEnabled != (actions != nil) else { return }
         unregisterDraggedTypes()
         if actions != nil { registerForDraggedTypes(ShelfService.tileDropTypes) }
-        else { acceptingDrag = false }
+        else if acceptingDrag {
+            acceptingDrag = false
+            previous?.exit()
+        }
     }
 
     func beginDrop(_ pasteboard: NSPasteboard, localSource: Bool) -> NSDragOperation {
@@ -1297,6 +1301,11 @@ private final class NotchCanvas: NSView {
         return dropActions?.accept(pasteboard) == true
     }
 
+    private func dropLocation(_ sender: NSDraggingInfo) -> CGPoint {
+        let point = convert(sender.draggingLocation, from: nil)
+        return CGPoint(x: point.x - islandX(contentSize), y: point.y)
+    }
+
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         draggingUpdated(sender)
     }
@@ -1307,7 +1316,7 @@ private final class NotchCanvas: NSView {
             return []
         }
         let operation = acceptingDrag ? .copy : beginDrop(sender.draggingPasteboard, localSource: sender.draggingSource != nil)
-        if acceptingDrag, dropActions?.update?(convert(sender.draggingLocation, from: nil)) == false { return [] }
+        if acceptingDrag, dropActions?.update?(dropLocation(sender)) == false { return [] }
         return operation
     }
 
@@ -1316,13 +1325,17 @@ private final class NotchCanvas: NSView {
         dropActions?.exit()
     }
 
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        if acceptingDrag { draggingExited(sender) }
+    }
+
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         guard containsVisiblePoint(convert(sender.draggingLocation, from: nil)) else {
             acceptingDrag = false
             dropActions?.exit()
             return false
         }
-        if acceptingDrag, dropActions?.update?(convert(sender.draggingLocation, from: nil)) == false {
+        if acceptingDrag, dropActions?.update?(dropLocation(sender)) == false {
             acceptingDrag = false
             dropActions?.exit()
             return false

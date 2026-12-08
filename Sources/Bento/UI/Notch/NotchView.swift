@@ -79,6 +79,15 @@ struct NotchView: View {
         NotchShape.island(height: service.surfaceSize.height, geometry: service.geometry)
     }
 
+    private func dropChoice(_ title: String, symbol: String, selected: Bool) -> some View {
+        Label(title, systemImage: symbol)
+            .font(.system(size: 12, weight: .medium))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.white.opacity(selected ? 0.2 : 0.07), in: Capsule())
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     @ViewBuilder private var surface: some View {
         if service.fullscreenCompact {
             Color.clear.accessibilityHidden(true)
@@ -106,7 +115,14 @@ struct NotchView: View {
             }
         } else if service.dragPlaceholder {
             Group {
-                if service.mascotOn {
+                if service.choosingFileDropDestination {
+                    HStack(spacing: NotchFileToolsSupport.dropSpacing) {
+                        dropChoice(text.files, symbol: "tray.and.arrow.down", selected: !service.targetsMediaDrop)
+                        dropChoice(FeatureStrings.notchFiles(l10n.language).optimizeMedia, symbol: "wand.and.stars",
+                                   selected: service.targetsMediaDrop)
+                            .opacity(NotchFileToolsService.shared.canAcceptMediaDrop ? 1 : 0.5)
+                    }
+                } else if service.mascotOn {
                     // The companion stands by the hint and watches the file come.
                     HStack(spacing: 8) {
                         NotchMascotView(look: NotchMascotSupport.look(), size: 20, followsDrag: true)
@@ -119,14 +135,17 @@ struct NotchView: View {
                 }
             }
                 .font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 52)
+                .frame(maxWidth: .infinity)
+                .frame(height: NotchFileToolsSupport.dropRowHeight)
                 .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(.white.opacity(0.24),
+                    if !service.choosingFileDropDestination {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(.white.opacity(0.24),
                                       style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-                        .allowsHitTesting(false)
+                            .allowsHitTesting(false)
+                    }
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, NotchLayout.horizontalInset)
                 .padding(.top, service.geometry.safeContentTop)
         } else if let notice = service.stripNotice {
             if service.noticeExpanded, let content = notice.notification {

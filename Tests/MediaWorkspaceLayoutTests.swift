@@ -316,6 +316,7 @@ enum MediaWorkspaceLayoutTests {
             let selection = DropFixture()
             let receiver = Input(acceptsDirectDrops: true, fixture: selection)
             let notch = Routing.Notch()
+            notch.expanded = true // The active media card is on an open page.
             notch.directMediaDropWorkspace = selection
             for shelfEnabled in [false, true] {
                 Routing.UserDefaults.standard.enabled = shelfEnabled

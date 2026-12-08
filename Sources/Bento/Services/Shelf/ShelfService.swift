@@ -481,8 +481,10 @@ final class ShelfService: ObservableObject {
                 }
                 self.dragBeganInDock = self.dragBeganInDock || self.eventBelongsToDock(event)
                 if NotchSupport.routesShelf() {
-                    if self.automaticOpenAllowed, self.isContentDragActive() {
-                        NotchService.shared.fileDragChanged(true)
+                    let point = NSEvent.mouseLocation
+                    if NotchService.shared.tracksHiddenFileDrag(at: point),
+                       self.automaticOpenAllowed, self.isContentDragActive() {
+                        NotchService.shared.updateHiddenFileDrag(true, at: point)
                     }
                     self.startDockedWatchdog()
                     return
@@ -508,7 +510,7 @@ final class ShelfService: ObservableObject {
     }
 
     private func stopDragMonitor() {
-        NotchService.shared.fileDragChanged(false)
+        NotchService.shared.updateHiddenFileDrag(false, at: NSEvent.mouseLocation)
         if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
         mouseMonitor = nil
         shakeSamples.removeAll()
@@ -580,7 +582,7 @@ final class ShelfService: ObservableObject {
     /// on the drag pasteboard, so a later gesture with an unseen start cannot
     /// mistake it for fresh content.
     private func closeDragGesture() {
-        if !isInternalDragActive { NotchService.shared.fileDragChanged(false) }
+        if !isInternalDragActive { NotchService.shared.updateHiddenFileDrag(false, at: NSEvent.mouseLocation) }
         sawGestureStart = false
         dragBaselineChangeCount = NSPasteboard(name: .drag).changeCount
         dragRestingChangeCount = dragBaselineChangeCount

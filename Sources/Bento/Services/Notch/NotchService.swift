@@ -133,6 +133,7 @@ final class NotchService: ObservableObject {
     private let hotkey = QuickToolHotkey(id: 81)
     @Published private(set) var peeking = false
     @Published private(set) var dragPlaceholder = false
+    private var waitingForFileDragEntry = false
     weak var directMediaDropWorkspace: MediaWorkspaceSelection?
     @Published private(set) var choosingFileDropDestination = false
     @Published private(set) var targetsMediaDrop = false
@@ -467,12 +468,15 @@ final class NotchService: ObservableObject {
 
 #if BENTO_DEVELOPMENT
     static func snapshot(geometry: NotchGeometry, modules: [NotchModule] = [], sections: Bool = false,
+                         dropHint: Bool = false, mediaDrop: Bool = false,
                          notice: NotchNotice? = nil) -> NotchService {
         let service = NotchService()
         service.geometry = geometry
         service.modules = modules
         service.homeControls = NotchSupport.controls()
-        service.expanded = notice == nil
+        service.dragPlaceholder = dropHint
+        service.choosingFileDropDestination = mediaDrop
+        service.expanded = notice == nil && !dropHint
         service.showingSections = sections
         service.highlightedSection = sections ? modules.first : nil
         service.notice = notice
@@ -494,7 +498,7 @@ final class NotchService: ObservableObject {
 
     /// Full screen keeps a clickable black cutout until the user opens it.
     var fullscreenCompact: Bool {
-        hiddenInFullscreen && !expanded && !peeking
+        hiddenInFullscreen && !expanded && !peeking && !dragPlaceholder
     }
 
     /// A simulated cutout covers no camera, so in full screen it stays out
@@ -1008,7 +1012,9 @@ final class NotchService: ObservableObject {
             return captureControlsLayout.size
         }
         if expanded { return showingCommandBar ? commandBarSurfaceSize : expandedSize }
-        if dragPlaceholder { return CGSize(width: geometry.peek.width, height: geometry.safeContentTop + 66) }
+        if dragPlaceholder {
+            return NotchFileToolsSupport.dropHintSize(in: geometry, offersMedia: choosingFileDropDestination)
+        }
         if let notice {
             guard noticeExpanded else { return geometry.noticeSize(wings: notice.wings(in: geometry)) }
             return geometry.notificationPreviewSize(
@@ -1193,7 +1199,7 @@ final class NotchService: ObservableObject {
         // Requested file work can continue while locked, but disabling its
         // feature must still cancel it before presentation resumes.
         NotchFileToolsService.shared.syncWithPreferences()
-        if !NotchFileToolsService.shared.offersMediaDrop { endFileDrop() }
+        if choosingFileDropDestination, !NotchFileToolsService.shared.offersMediaDrop { endFileDrop() }
         // Paused while the island is away, the section still stops at once
         // when it is turned off.
         if !NotchAgentSupport.monitorsUsage() {
@@ -1675,7 +1681,7 @@ final class NotchService: ObservableObject {
                       !self.expanded, !self.peeking, !self.pinned, !self.heldDrag, !self.keepsWorkingSurface,
                       !self.showsCompactActivityPicker,
                       self.captureControls == nil, (self.notice == nil || self.hiddenUntilHover), !self.dragPlaceholder,
-                      self.hoverOpeningEnabled,
+                      NSEvent.pressedMouseButtons & 1 == 0, self.hoverOpeningEnabled,
                       self.windowHost?.blocksHoverReveal() == false,
                       self.geometry.contains(NSEvent.mouseLocation, in: self.watchesHiddenHover ? self.geometry.collapsed : self.surfaceSize) else { return }
                 // Following the closed island ends as it opens or peeks.
@@ -2080,20 +2086,29 @@ final class NotchService: ObservableObject {
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)
     }
 
-    func fileDragChanged(_ active: Bool, internalDrag: Bool = false) {
-        guard running, !suspended, internalDrag || NotchSupport.routesShelf() else { return }
-        heldDrag = active && internalDrag
-        if !heldDrag { shelfDragExitWork?.cancel(); shelfDragExitWork = nil }
-        if active, !internalDrag, NotchSupport.revealsShelfDrag(), !expanded {
-            mutatePresentation { dragPlaceholder = true; peeking = false }
-        } else if !active {
-            mutatePresentation { dragPlaceholder = false }
+    /// Only a hidden strip needs the global drag monitor. AppKit handles visible islands.
+    func tracksHiddenFileDrag(at point: CGPoint) -> Bool {
+        waitingForFileDragEntry || (acceptsUserInteraction && watchesHiddenHover && captureControls == nil
+            && geometry.contains(point, in: geometry.collapsed))
+    }
+
+    func updateHiddenFileDrag(_ active: Bool, at point: CGPoint) {
+        if waitingForFileDragEntry {
+            if !active || !geometry.contains(point, in: geometry.collapsed) { endFileDrop() }
+        } else if active, tracksHiddenFileDrag(at: point), NotchSupport.revealsShelfDrag() {
+            waitingForFileDragEntry = true
+            dragPlaceholder = true
+            refreshPresentation()
+        }
+    }
+
+    func fileDragChanged(_ active: Bool, internalDrag: Bool) {
+        guard running, !suspended, internalDrag else { return }
+        heldDrag = active
+        if !active {
+            shelfDragExitWork?.cancel(); shelfDragExitWork = nil
             inside = windowHost?.containsHover(NSEvent.mouseLocation) == true
             if !inside, !pinned { hover(false) }
-        }
-        // The companion in the drop hint watches the file come.
-        if active, dragPlaceholder, NotchMascotSupport.isEnabled() {
-            NotificationCenter.default.post(name: .notchMascotDragMoved, object: nil)
         }
     }
 
@@ -2351,24 +2366,33 @@ final class NotchService: ObservableObject {
 
     func beginFileDrop(_ pasteboard: NSPasteboard) {
         guard canAcceptFileDrop(pasteboard) else { return }
+        waitingForFileDragEntry = false
         choosingFileDropDestination = NotchFileToolsService.shared.mediaDropContent(for: pasteboard) != nil
         targetsMediaDrop = false
-        open(.files, takeFocus: false)
+        if expanded {
+            open(.files, takeFocus: false)
+        } else if choosingFileDropDestination || NotchSupport.revealsShelfDrag() {
+            dragPlaceholder = true
+            peeking = false
+            refreshPresentation()
+        }
     }
 
     @discardableResult
     func updateFileDrop(at point: CGPoint) -> Bool {
         let targeted = choosingFileDropDestination
-            && NotchFileToolsSupport.mediaDropArea(in: expandedGeometry, size: surfaceSize).contains(point)
+            && NotchFileToolsSupport.mediaDropArea(in: expandedGeometry, size: surfaceSize, compact: !expanded).contains(point)
         if targetsMediaDrop != targeted { targetsMediaDrop = targeted }
         return !targeted || NotchFileToolsService.shared.canAcceptMediaDrop
     }
 
     func endFileDrop() {
-        let changed = choosingFileDropDestination
-        if changed { choosingFileDropDestination = false }
+        waitingForFileDragEntry = false
+        let changed = choosingFileDropDestination || dragPlaceholder
+        if dragPlaceholder { dragPlaceholder = false }
+        if choosingFileDropDestination { choosingFileDropDestination = false }
         if targetsMediaDrop { targetsMediaDrop = false }
-        if changed, acceptsUserInteraction { refreshPresentation() }
+        if changed, acceptsUserInteraction { refreshPresentation(animated: expanded) }
     }
 
     func keepFileInteractionOpen(_ active: Bool) {
@@ -3716,7 +3740,13 @@ final class NotchService: ObservableObject {
                     self.endFileDrop()
                     self.hover(self.windowHost?.contains(NSEvent.mouseLocation) == true)
                 },
-                update: { [weak self] in self?.updateFileDrop(at: $0) == true }))
+                update: { [weak self] point in
+                    guard let self else { return false }
+                    if self.dragPlaceholder, !self.choosingFileDropDestination, NotchMascotSupport.isEnabled() {
+                        NotificationCenter.default.post(name: .notchMascotDragMoved, object: nil)
+                    }
+                    return self.updateFileDrop(at: point)
+                }))
         } else { windowHost?.setFileDropActions(nil) }
         panel?.sharingType = NotchSupport.showsInCaptures() ? .readOnly : .none
         updateFullscreenVisibility(displayID: screen.notchDisplayID)
