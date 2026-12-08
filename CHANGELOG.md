@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.6.5] - 2026-12-08
+
+### Fixed
+
+- Dragging a file in Finder leaves nearby folders accessible. The Dynamic Island shows a compact drop target only when the pointer reaches it. Moving away dismisses the target, and dropping opens Files.
+
 ## [3.6.4] - 2026-12-04
 
 ### Changed
