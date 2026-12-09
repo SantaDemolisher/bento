@@ -216,7 +216,7 @@ extension OnboardingView {
 }
 #endif
 
-// MARK: - Step 1: welcome & language
+// MARK: - Step 1: welcome
 
 private struct WelcomeStep: View {
     @ObservedObject private var l10n = L10n.shared
@@ -242,15 +242,6 @@ private struct WelcomeStep: View {
             .frame(height: 220)
 
             VStack(alignment: .leading, spacing: 16) {
-                Picker(l10n.s.obLanguageLabel, selection: $l10n.language) {
-                    ForEach(AppLanguage.allCases) { language in
-                        Text(language.displayName).tag(language)
-                    }
-                }
-                // A menu (not segmented): with nine languages a segmented control
-                // would overflow, and several names are in their own script.
-                .pickerStyle(.menu)
-
                 // Bento: onboarding — what Bento is for.
                 featureRow(icon: "command",
                            title: text.welcomeLauncherTitle,
