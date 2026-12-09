@@ -36,10 +36,8 @@ final class FinderCutPaste: ObservableObject {
         let failed: Int
     }
 
-    /// Live state of a move that left its volume (a real copy, not a rename),
-    /// so the HUD can show a progress bar for large transfers (issue #168).
-    /// `fraction` is nil when the batch's byte total is unknown (directories
-    /// in the mix), which the HUD renders as an indeterminate bar.
+    /// A move that left its volume (a real copy). `fraction` is nil when the
+    /// byte total is unknown (directories), shown as an indeterminate bar.
     struct MoveProgress: Equatable {
         let completed: Int
         let total: Int
@@ -139,7 +137,8 @@ final class FinderCutPaste: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.handleApplicationActivation()
+            guard let self, self.cutPasteEnabled else { return }
+            self.refreshPanel()
         }
     }
 
@@ -148,11 +147,6 @@ final class FinderCutPaste: ObservableObject {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
             appObserver = nil
         }
-    }
-
-    private func handleApplicationActivation() {
-        guard cutPasteEnabled else { return }
-        refreshPanel()
     }
 
     // MARK: - Event tap
@@ -288,11 +282,8 @@ final class FinderCutPaste: ObservableObject {
     /// Runs on the main thread, so reading `marked` and the pasteboard here is
     /// race-free.
     private func handle(event: CGEvent) -> Unmanaged<CGEvent>? {
-        // Accessibility gone (e.g. reset): the AX focus check below would hang
-        // inside the tap and freeze the keyboard, so pass the keystroke through.
-        // Cached here to keep a live TCC round-trip off the per-keystroke path;
-        // the live check sits right before the AX focus lookup, where it runs
-        // only for an actual ⌘X/C/V in Finder.
+        // Without Accessibility the AX focus check would hang inside the tap.
+        // The cached flag keeps a live TCC check off the per-keystroke path.
         guard Permissions.shared.accessibility else { return Unmanaged.passUnretained(event) }
 
         let flags = event.flags
@@ -347,19 +338,15 @@ final class FinderCutPaste: ObservableObject {
     /// back to Finder as the same standard paste shortcut.
     private func pasteImageAsync(targetPID: pid_t, expectedChangeCount: Int) {
         imagePasteInProgress = true
-        GeneralPasteboardAccess.shared.async { [weak self] in
+        let finish: (ImagePasteResult) -> Void = { [weak self] result in
+            DispatchQueue.main.async { self?.finishImagePaste(targetPID: targetPID, result: result) }
+        }
+        GeneralPasteboardAccess.shared.async {
             let pasteboard = NSPasteboard.general
-            guard pasteboard.changeCount == expectedChangeCount else {
-                DispatchQueue.main.async {
-                    self?.finishImagePaste(targetPID: targetPID, result: .notImage)
-                }
-                return
-            }
             let identifiers = (pasteboard.types ?? []).map(\.rawValue)
-            guard let identifier = FinderPasteImageSupport.preferredImageType(in: identifiers) else {
-                DispatchQueue.main.async {
-                    self?.finishImagePaste(targetPID: targetPID, result: .notImage)
-                }
+            guard pasteboard.changeCount == expectedChangeCount,
+                  let identifier = FinderPasteImageSupport.preferredImageType(in: identifiers) else {
+                finish(.notImage)
                 return
             }
             guard let source = pasteboard.data(forType: NSPasteboard.PasteboardType(identifier)),
@@ -370,17 +357,13 @@ final class FinderCutPaste: ObservableObject {
                     : bitmap.representation(using: .png, properties: [:]),
                   png.count <= Self.maxRawImageBytes
             else {
-                DispatchQueue.main.async {
-                    self?.finishImagePaste(targetPID: targetPID, result: .failed)
-                }
+                finish(.failed)
                 return
             }
 
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            DispatchQueue.global(qos: .userInitiated).async {
                 guard let path = FinderBridge.insertionLocationPath() else {
-                    DispatchQueue.main.async {
-                        self?.finishImagePaste(targetPID: targetPID, result: .failed)
-                    }
+                    finish(.failed)
                     return
                 }
                 let directory = URL(fileURLWithPath: path, isDirectory: true)
@@ -389,13 +372,9 @@ final class FinderCutPaste: ObservableObject {
                                                          fm: FileManager.default)
                 do {
                     try png.write(to: destination, options: .atomic)
-                    DispatchQueue.main.async {
-                        self?.finishImagePaste(targetPID: targetPID, result: .saved)
-                    }
+                    finish(.saved)
                 } catch {
-                    DispatchQueue.main.async {
-                        self?.finishImagePaste(targetPID: targetPID, result: .failed)
-                    }
+                    finish(.failed)
                 }
             }
         }
@@ -438,19 +417,14 @@ final class FinderCutPaste: ObservableObject {
     /// paste shortcuts must be left to the system (e.g. renaming a file).
     private func isEditingText() -> Bool {
         let system = AXUIElementCreateSystemWide()
-        // No cap here: on the system-wide element a timeout is the default for
-        // every question this process asks, whoever asks it (#938).
         var focused: CFTypeRef?
         guard AXUIElementCopyAttributeValue(system, "AXFocusedUIElement" as CFString, &focused) == .success,
               let focused,
-              // Type-check before casting: this runs inside the event tap, so
-              // an unexpected CF type must degrade gracefully, never crash.
               CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
         let element = focused as! AXUIElement
         var roleRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, "AXRole" as CFString, &roleRef) == .success,
               let role = roleRef as? String else { return false }
-        // Stable public AX role strings; literals dodge CFString/String import quirks.
         return ["AXTextField", "AXTextArea", "AXComboBox", "AXSecureTextField"].contains(role)
     }
 
@@ -724,26 +698,11 @@ final class FinderCutPaste: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8, execute: work)
     }
 
+    /// The HUD shows marks only while Finder is in front, and a result or
+    /// a running move anywhere.
     private func refreshPanel() {
-        guard showHUD else {
-            panel?.orderOut(nil)
-            return
-        }
-        if marked.isEmpty, lastResult == nil, moveProgress == nil {
-            panel?.orderOut(nil)
-        } else if !isFinderFrontmost && lastResult == nil && moveProgress == nil {
-            panel?.orderOut(nil)
-        } else {
-            showPanel()
-        }
-    }
-
-    private func showPanel() {
-        guard showHUD else {
-            panel?.orderOut(nil)
-            return
-        }
-        guard isFinderFrontmost || lastResult != nil || moveProgress != nil else {
+        let busy = lastResult != nil || moveProgress != nil
+        guard showHUD, busy || (!marked.isEmpty && isFinderFrontmost) else {
             panel?.orderOut(nil)
             return
         }
@@ -779,13 +738,9 @@ final class FinderCutPaste: ObservableObject {
     }
 }
 
-/// Reads the current Finder selection and the folder a paste would land in,
-/// sending the Apple Events IN-PROCESS (see `AppleScriptRunner`) so the Finder
-/// Automation consent is attributed to this app — stable across updates and
-/// re-requested if it was lost — which is why the cut HUD had stopped appearing
-/// for some users. Same Finder Automation permission as before; nothing new.
-/// Callers run this off the main thread so a slow Finder never blocks the UI or
-/// the event taps.
+/// Reads the Finder selection and the folder a paste would land in. The Apple
+/// Events go in-process (`AppleScriptRunner`) so Finder Automation consent is
+/// attributed to this app. Callers stay off the main thread.
 enum FinderBridge {
     private static let finderBundleID = "com.apple.finder"
 
