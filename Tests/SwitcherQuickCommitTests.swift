@@ -4,12 +4,7 @@
 import AppKit
 import CoreGraphics
 
-/// The production source prefetch runs beside window-server metadata. These
-/// checks exercise the unchanged candidate rules, reusable capture and history
-/// reconciliation while generations and window sets can change.
-///
-/// These checks look at what the walk produced: the windows it listed, the
-/// app it named as the source, and what it did when the session was gone.
+/// The production source prefetch runs beside window-server metadata.
 enum SwitcherQuickCommitTests {
     typealias Enumerator = SwitcherFullscreenScopeTests.Enumerator
     typealias Bridge = SwitcherFullscreenScopeTests.Bridge
@@ -68,8 +63,7 @@ enum SwitcherQuickCommitTests {
         }
         // App 1 owns two windows, so the session's source has to be measured
         // against its focused window rather than against the first window the
-        // list happens to hold. App 2 owns one, and app 12 is a process the
-        // window server names that the running-apps snapshot cannot see.
+        // list happens to hold.
         let apps = (1...2).map { id in
             Enumerator.AppSnapshot(pid: pid_t(id), bundleIdentifier: "test.app.\(id)",
                                    localizedName: "App \(id)", isRegular: true, isHidden: false,
@@ -90,9 +84,7 @@ enum SwitcherQuickCommitTests {
         Enumerator.answers[2] = described([2])
 
         // The window server can name a process that owns a window without
-        // being a registered application. The running-apps snapshot cannot see
-        // it, so the walk has to learn about it from the window server's own
-        // list and still ask that app about its windows.
+        // being a registered application.
         Enumerator.RunningApplication.apps[12] = .init()
         Enumerator.raw.append(surface(id: 12, owner: 12))
         Enumerator.answers[12] = described([12])
@@ -112,9 +104,7 @@ enum SwitcherQuickCommitTests {
         suite.expect(Set(slowApp.items.compactMap(\.windowID)) == [1, 2, 3, 12],
                      "an unanswered app retains its CG window without erasing other apps")
 
-        // The source of a session is the window the user is looking at. An
-        // app with more than one window is measured against its focused
-        // window, not against the first window the list happens to hold.
+        // The source of a session is the window the user is looking at.
         var sourceItem: SwitcherItem?
         let sourceSnapshot = Enumerator.Snapshot(
             accessibilityGranted: false, runningApps: apps, ownWindowTitles: [:],

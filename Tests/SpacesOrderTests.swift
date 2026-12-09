@@ -580,9 +580,7 @@ enum SpacesOrderTests {
         dock.changeAfterFirstRead = .on
         hold.syncWithPreferences()
         let noticeDeadline = Date().addingTimeInterval(3)
-        // Publication and recovery cleanup run on different queues. Wait for
-        // both before the next case reuses these preferences. The watch keeps
-        // reading until then, so a busy Mac can add harmless reads.
+        // Publication and recovery cleanup run on different queues.
         while (defaults.bool(forKey: enabled) || defaults.object(forKey: marker) != nil),
               Date() < noticeDeadline {
             NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.activeSpaceDidChangeNotification,
@@ -594,12 +592,6 @@ enum SpacesOrderTests {
                      "a Space change after rearranging is turned back on turns the feature off")
 
         // Letting go publishes the toggle on main and clears recovery on the service queue.
-        // Starts a let-go with `trigger`, checks that nothing changed while the
-        // main run loop is not running, then runs it until the marker is gone
-        // and the toggle reads off. Reports, for each of those two changes,
-        // whether its expected thread delivered a notification. The marker
-        // cleanup and toggle publication can overlap, so either notification
-        // may already see both values changed.
         func letGoOnMain(_ dock: FakeDock, _ trigger: () -> Void)
             -> (heldUntilMain: Bool, markerOnMain: Bool?, toggleOnMain: Bool?) {
             let lock = NSLock()

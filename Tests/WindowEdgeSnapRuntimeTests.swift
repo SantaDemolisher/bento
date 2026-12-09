@@ -7,15 +7,8 @@ import Foundation
 
 private typealias EdgeSnapGeometry = WindowEdgeSnapSupport
 
-/// The production pointer callback, tracking, lookup, target and release bodies
-/// are extracted on every test build, and so is the move gesture's callback with
-/// its arming and promotion, which hands a modifier move over to the tracking. Scheduling, window server snapshots, AX,
-/// screens, preferences, the preview and the final snap placement are replaced.
-/// Drag restoration, its frame matching and its release completion run their
-/// production bodies against controlled AX reads and writes, and
-/// every AX call is counted by where it is asked: on the lookup queue, or on the
-/// main run loop that also serves the event taps. Events are passed directly,
-/// never posted, and timers run on the test's clock.
+/// The production pointer callback, tracking, lookup, target and release bodies are extracted on every test build, and
+/// so is the move gesture's callback with its arming and promotion, which hands a modifier move over to the tracking.
 enum WindowEdgeSnapRuntimeTests {
     static var accessibilityGranted = true
     static var canBePlaced = true
@@ -31,9 +24,7 @@ enum WindowEdgeSnapRuntimeTests {
     /// Seconds since the test began, on which events are stamped and timers
     /// come due. Only a test or a timer moves it.
     static var clock: TimeInterval = 0
-    /// The real uptime when the test began. An event timestamp is read in
-    /// nanoseconds or in machine ticks by whichever lands nearer the real
-    /// clock, so the test's events are stamped close to it.
+    /// The real uptime when the test began.
     static var clockStart: TimeInterval = 0
     /// Off for a test about events posted with no timestamp.
     static var stampsEvents = true
@@ -176,9 +167,7 @@ enum WindowEdgeSnapRuntimeTests {
                                     enabledZones: enabledZones, layout: layout)
         }
     }
-    /// The displays the real target lookup sees, in AppKit coordinates. The
-    /// right edge of the first is a wall unless a test puts the second past
-    /// it, which makes it a seam.
+    /// The displays the real target lookup sees, in AppKit coordinates.
     final class NSScreen {
         let frame: CGRect
         let visibleFrame: CGRect

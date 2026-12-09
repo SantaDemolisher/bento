@@ -5,8 +5,6 @@ import Foundation
 import os
 
 /// Production request and publication bodies are extracted by generate_sources.
-/// This scheduler can pause after generation reservation but before enqueue.
-/// Persistence is separate from the cache, without touching system preferences.
 enum SpacesOrderRequestContract {
     static var errors = 0
 

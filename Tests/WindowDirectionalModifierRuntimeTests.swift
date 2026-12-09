@@ -6,8 +6,7 @@ import CoreGraphics
 import Foundation
 
 /// The production observer, startup, update, finish and cancellation bodies are
-/// extracted on every test build. Only scheduling, system snapshots and AX/UI
-/// dependencies are replaced. Events are passed directly, never posted.
+/// extracted on every test build.
 enum WindowDirectionalModifierRuntimeTests {
     static var accessibilityGranted = true
 

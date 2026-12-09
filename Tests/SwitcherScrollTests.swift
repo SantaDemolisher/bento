@@ -5,8 +5,6 @@ import AppKit
 import SwiftUI
 
 /// The generated strips, reveal method and search pipeline come from production.
-/// Synthetic entries and same-sized empty tiles isolate native scrolling. Windows
-/// stay unordered; no screenshots, key events, capture or real app actions occur.
 enum SwitcherScrollContract {
     typealias SwitcherItem = Item
 
