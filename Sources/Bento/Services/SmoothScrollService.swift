@@ -289,70 +289,48 @@ final class SmoothScrollService: ObservableObject {
                     sourceProcessID: sourceProcessID)
             })
         let shiftPressed = glideFlags.contains(.maskShift)
+        let userStep = Double(SmoothScrollSupport.sanitizedStep(
+            defaults.integer(forKey: DefaultsKey.smoothScrollStep)))
+        let verticalDelta = ScrollWheelAxisDelta(event, axis: .vertical)
+        let horizontalDelta = ScrollWheelAxisDelta(event, axis: .horizontal)
         let vertical: Double
         let horizontal: Double
         let step: Double
         if traits.isContinuous {
             // Already in pixels; no Shift redirect, since the system never
             // translates continuous events and apps see the replayed flag.
-            let userStep = Double(SmoothScrollSupport.sanitizedStep(
-                defaults.integer(forKey: DefaultsKey.smoothScrollStep)))
-            let verticalFixedPoint = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
-            let verticalPoint = Double(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1))
-            let horizontalFixedPoint = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2)
-            let horizontalPoint = Double(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2))
-            if let linearLinesPerNotch {
-                vertical = SmoothScrollSupport.linearContinuousDistance(
-                    fixedPointDelta: verticalFixedPoint, pointDelta: verticalPoint,
-                    step: userStep, linesPerNotch: linearLinesPerNotch) * invertVertical
-                horizontal = SmoothScrollSupport.linearContinuousDistance(
-                    fixedPointDelta: horizontalFixedPoint, pointDelta: horizontalPoint,
-                    step: userStep, linesPerNotch: linearLinesPerNotch) * invertHorizontal
-            } else {
-                vertical = SmoothScrollSupport.continuousDistance(
-                    fixedPointDelta: verticalFixedPoint, pointDelta: verticalPoint,
-                    step: userStep) * invertVertical
-                horizontal = SmoothScrollSupport.continuousDistance(
-                    fixedPointDelta: horizontalFixedPoint, pointDelta: horizontalPoint,
-                    step: userStep) * invertHorizontal
+            func distance(_ delta: ScrollWheelAxisDelta) -> Double {
+                guard let linearLinesPerNotch else {
+                    return SmoothScrollSupport.continuousDistance(
+                        fixedPointDelta: delta.fixedPoint, pointDelta: Double(delta.point), step: userStep)
+                }
+                return SmoothScrollSupport.linearContinuousDistance(
+                    fixedPointDelta: delta.fixedPoint, pointDelta: Double(delta.point),
+                    step: userStep, linesPerNotch: linearLinesPerNotch)
             }
+            vertical = distance(verticalDelta) * invertVertical
+            horizontal = distance(horizontalDelta) * invertHorizontal
             step = 1
         } else {
-            // The fixed-point field carries the fractional ticks that
-            // high-resolution wheels report while the integer field reads 0.
-            let verticalLine = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
-            let verticalFixedPoint = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
-            let verticalPoint = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)
-            let horizontalLine = event.getIntegerValueField(.scrollWheelEventDeltaAxis2)
-            let horizontalFixedPoint = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2)
-            let horizontalPoint = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2)
-            var verticalTicks = SmoothScrollSupport.ticks(line: Double(verticalLine),
-                                                          fixedPoint: verticalFixedPoint)
-            var horizontalTicks = SmoothScrollSupport.ticks(line: Double(horizontalLine),
-                                                            fixedPoint: horizontalFixedPoint)
             // Linear scrolling counts notches, not the distance macOS scaled
             // them to, so a slow notch weighs as much as a fast one.
-            if let linearLinesPerNotch {
-                verticalTicks = ScrollWheelSupport.linearLines(
-                    ticks: ScrollWheelSupport.discreteTicks(line: verticalLine,
-                                                            fixedPoint: verticalFixedPoint,
-                                                            point: verticalPoint),
-                    linesPerNotch: linearLinesPerNotch)
-                horizontalTicks = ScrollWheelSupport.linearLines(
-                    ticks: ScrollWheelSupport.discreteTicks(line: horizontalLine,
-                                                            fixedPoint: horizontalFixedPoint,
-                                                            point: horizontalPoint),
+            func ticks(_ delta: ScrollWheelAxisDelta) -> Double {
+                guard let linearLinesPerNotch else {
+                    return SmoothScrollSupport.ticks(line: Double(delta.line), fixedPoint: delta.fixedPoint)
+                }
+                return ScrollWheelSupport.linearLines(
+                    ticks: ScrollWheelSupport.discreteTicks(line: delta.line, fixedPoint: delta.fixedPoint,
+                                                            point: delta.point),
                     linesPerNotch: linearLinesPerNotch)
             }
             let axes = SmoothScrollSupport.axes(
-                vertical: verticalTicks,
-                horizontal: horizontalTicks,
+                vertical: ticks(verticalDelta),
+                horizontal: ticks(horizontalDelta),
                 shiftPressed: shiftPressed
             )
             vertical = axes.vertical * invertVertical
             horizontal = axes.horizontal * invertHorizontal
-            step = Double(SmoothScrollSupport.sanitizedStep(
-                defaults.integer(forKey: DefaultsKey.smoothScrollStep)))
+            step = userStep
         }
         guard vertical != 0 || horizontal != 0 else {
             return Unmanaged.passUnretained(event)
