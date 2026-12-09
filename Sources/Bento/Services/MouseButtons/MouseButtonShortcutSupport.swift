@@ -3,28 +3,17 @@
 
 import Foundation
 
-/// The pure half of the mouse button shortcuts feature: which buttons can
-/// carry a shortcut, how the mappings persist and who owns a button when two
-/// features could answer the same click.
 enum MouseButtonShortcutSupport {
-    /// Buttons a shortcut can live on. CoreGraphics numbers left, right and
-    /// middle as 0, 1 and 2; everything from 3 up is an extra button (3 and 4
-    /// are the standard Back and Forward side buttons). Left and right never
-    /// arrive as extra-button events, and the middle button stays with its
-    /// own feature, so mappings start at 3.
+    /// Extra buttons; 0-2 are left, right and middle, 3 and 4 Back and Forward.
     static let buttonRange: ClosedRange<Int64> = 3...31
 
     static let backButtonNumber: Int64 = 3
     static let forwardButtonNumber: Int64 = 4
-    /// Negative values cannot collide with CoreGraphics mouse button numbers.
-    /// They let the existing persisted dictionary represent the two directions
-    /// of a side wheel without adding another preference or storage format.
+    /// Negative, so side-wheel directions share the button mapping dictionary.
     static let sideWheelLeftInput: Int64 = -2
     static let sideWheelRightInput: Int64 = -1
 
-    /// A wheel driver can emit several horizontal packets for one physical
-    /// move. Keep the first packet for each direction in that burst and let a
-    /// quiet gap begin a new move, without a timer or work between events.
+    /// Fires each direction once per burst of packets; a quiet gap starts a new move.
     struct SideWheelGestureGate {
         static let quietNanoseconds: UInt64 = 250_000_000
 
@@ -65,17 +54,12 @@ enum MouseButtonShortcutSupport {
             || buttonRange.contains(input)
     }
 
-    /// Whether an extra mouse button is physically down right now. This is
-    /// used only to recover state after the system disabled an event tap: an
-    /// Up may have bypassed the tap while it was off, so stale consumed state
-    /// must survive only for buttons that are still held.
     static func isPressed(_ button: Int64, pressedButtons: Int) -> Bool {
         guard button >= 0, button < Int64(Int.bitWidth) else { return false }
         return pressedButtons & (1 << Int(button)) != 0
     }
 
-    /// Resolves only horizontal mouse-wheel movement. Vertical scrolling stays
-    /// ordinary scrolling, and the caller first excludes touch gestures.
+    /// Resolves only horizontal mouse-wheel movement; the caller excludes touch.
     static func sideWheelInput(isContinuous: Bool,
                                vertical: (line: Double, fixedPoint: Double, point: Double),
                                horizontal: (line: Double, fixedPoint: Double, point: Double)) -> Int64? {
@@ -103,10 +87,7 @@ enum MouseButtonShortcutSupport {
         return horizontalDelta > 0 ? sideWheelLeftInput : sideWheelRightInput
     }
 
-    /// Mappings persist as a plain dictionary of button number to the same
-    /// storage form every other shortcut in the app uses. Anything that does
-    /// not parse (a hand-edited plist, an imported backup from a newer
-    /// version) is dropped rather than trusted.
+    /// Entries that do not parse are dropped.
     static func decode(_ raw: [String: String]?) -> [Int64: GlobalShortcut] {
         guard let raw else { return [:] }
         var mappings: [Int64: GlobalShortcut] = [:]
@@ -126,9 +107,7 @@ enum MouseButtonShortcutSupport {
         return raw
     }
 
-    /// Whether a button fires its shortcut right now, given plain readers so
-    /// the rule is testable without touching real defaults. The radial menu
-    /// keeps its summoner: a wheel button never doubles as a shortcut.
+    /// The radial menu keeps its summoner button.
     static func firesShortcut(for button: Int64,
                               isAvailable: Bool,
                               isEnabled: Bool,
@@ -138,24 +117,14 @@ enum MouseButtonShortcutSupport {
         return mappings[button]
     }
 
-    /// Whether this feature currently owns the button, for either of the two
-    /// jobs it can give one: pressing a shortcut, or driving the Spaces and
-    /// Mission Control drag. Mouse navigation asks this from its own tap and
-    /// lets an owned button through, the same contract it already keeps with
-    /// the radial menu; pure defaults reads, so asking never wakes the
-    /// service.
+    /// Whether this feature owns the button (shortcut or Spaces drag), so
+    /// mouse navigation lets it through. Defaults reads only.
     static func claimsButton(_ button: Int64, defaults: UserDefaults = .standard) -> Bool {
         guard defaults.bool(forKey: AppFeature.mouseButtonShortcuts.availabilityKey),
               !RadialMenuSupport.claimsMouseButton(button, defaults: defaults) else { return false }
-        // Runs inside a HID tap callback during side-button drags: look up
-        // just this button's entry instead of decoding the whole dictionary.
         return hasActiveShortcut(button, defaults) || spacesGestureButton(defaults) == button
     }
 
-    /// The button the Spaces and Mission Control drag is bound to right now,
-    /// or nil when the gesture is off, unbound, or the button already belongs
-    /// to a shortcut or to the radial menu. Defaults reads only, so both taps
-    /// can ask on the hot path.
     static func spacesGestureButton(_ defaults: UserDefaults = .standard) -> Int64? {
         MouseSpacesGestureSupport.boundButton(
             isAvailable: defaults.bool(forKey: AppFeature.mouseButtonShortcuts.availabilityKey),
@@ -165,8 +134,7 @@ enum MouseButtonShortcutSupport {
             claimedByWheel: { RadialMenuSupport.claimsMouseButton($0, defaults: defaults) })
     }
 
-    /// A stored shortcut that would really fire. A mapping left behind while
-    /// the shortcut switch is off is inert, so it holds no claim on a button.
+    /// A mapping left behind while the switch is off holds no claim.
     private static func hasActiveShortcut(_ button: Int64, _ defaults: UserDefaults) -> Bool {
         guard canMap(button), defaults.bool(forKey: DefaultsKey.mouseButtonShortcutsEnabled) else { return false }
         let raw = defaults.dictionary(forKey: DefaultsKey.mouseButtonShortcuts) as? [String: String]
@@ -174,15 +142,11 @@ enum MouseButtonShortcutSupport {
         return GlobalShortcut(storageValue: stored) != nil
     }
 
-    /// The rows in Settings sort by button number so the list never reorders
-    /// itself between visits.
     static func sortedButtons(_ mappings: [Int64: GlobalShortcut]) -> [Int64] {
         mappings.keys.sorted()
     }
 
-    /// What a button is called across the feature: the two standard side
-    /// buttons by their job, anything above by the count printed on mouse
-    /// software (button number 5 is the sixth button of the mouse).
+    /// Side buttons by their job, others by the 1-based count mouse software prints.
     static func buttonName(for button: Int64, strings: MouseButtonFeatureStrings) -> String {
         switch button {
         case 2: return strings.middleButtonName
