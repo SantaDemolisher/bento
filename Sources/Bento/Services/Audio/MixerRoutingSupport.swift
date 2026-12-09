@@ -27,12 +27,8 @@ struct MixerRowIdentity: Equatable {
 
 /// Decides which engine build may be installed when it lands.
 ///
-/// Building a tap takes tens of milliseconds off the main thread, and the
-/// mixer can throw every engine away in the meantime (the output device
-/// changed, the feature was switched off). Each build carries the token it
-/// started with and is installed only while that token is still the row's
-/// current one, so a late build is discarded instead of leaving a second live
-/// tap on the same app rendering the sound twice.
+/// Building a tap takes tens of milliseconds off the main thread, and the mixer can throw every
+/// engine away in the meantime (the output device changed, the feature was switched off).
 struct MixerEngineBuilds {
     private var tokens: [String: Int] = [:]
     private var nextToken = 1
@@ -106,15 +102,13 @@ struct MixerEngineRecovery {
 
 /// Arbitrates the refresh passes that read the audio HAL.
 ///
-/// Reading device and process properties is done off the main thread, because
-/// a device being reconfigured can hold a single read for as long as the audio
-/// daemon holds that device. What comes back is published on the main thread,
-/// and this decides which pass gets to do that.
+/// Reading device and process properties is done off the main thread, because a device being
+/// reconfigured can hold a single read for as long as the audio daemon holds that device. What
+/// comes back is published on the main thread, and this decides which pass gets to do that.
 ///
-/// Three rules, in the same spirit as the engine build tokens above: only one
-/// pass reads at a time, a request that arrives while a pass is reading is
-/// remembered and runs once it lands, and a pass whose generation is no longer
-/// current is dropped instead of publishing what it saw.
+/// Three rules, in the same spirit as the engine build tokens above: only one pass reads at a time,
+/// a request that arrives while a pass is reading is remembered and runs once it lands, and a pass
+/// whose generation is no longer current is dropped instead of publishing what it saw.
 struct MixerRefreshCoordinator {
     private(set) var generation = 0
     private(set) var isReading = false
@@ -185,12 +179,9 @@ enum MixerRoutingSupport {
 
     /// The gain an app's slider position is played at.
     ///
-    /// Loudness is heard on a logarithmic scale, so a slider used as the gain
-    /// itself keeps nearly all of its audible range in the bottom fifth: 50%
-    /// was only 6 dB down and hardly sounded quieter. Squaring the position
-    /// puts 50% at -12 dB and 25% at -24 dB, with silence still at 0 and an
-    /// untouched level at 100%. The boost range stays linear, so 200% is the
-    /// same +6 dB it always was.
+    /// Loudness is heard on a logarithmic scale, so a slider used as the gain itself keeps nearly
+    /// all of its audible range in the bottom fifth: 50% was only 6 dB down and hardly sounded
+    /// quieter.
     static func gain(forVolume volume: Double) -> Float {
         // Squaring would turn a level below zero into a positive gain.
         guard volume.isFinite else { return 1 }
@@ -209,41 +200,22 @@ enum MixerRoutingSupport {
     /// measured.
     static let maximumTapLevelCompensation: Double = 4
 
-    /// How much louder a tapped app has to be played to sound as it does
-    /// untouched.
+    /// How much louder a tapped app has to be played to sound as it does untouched.
     ///
-    /// The stereo mixdown tap divides what it hears by the number of channel
-    /// pairs of the output an app plays to, a known system issue
-    /// (FB13479345). On an eight channel output, like a TV over HDMI or an
-    /// audio interface, the app reached the mixer at a quarter of its level,
-    /// so 95% sounded far quieter than 100% and even 200% stayed below it. A
-    /// stereo output loses nothing, and neither does an aggregate of stereo
-    /// devices, because each device inside it is divided on its own.
+    /// The stereo mixdown tap divides what it hears by the number of channel pairs of the output an
+    /// app plays to, a known system issue (FB13479345).
     ///
-    /// `streamChannels` hold, for each output the app plays to right now,
-    /// the width of the stream carrying its stereo pair. Only that stream
-    /// counts, not every stream of the device. Nobody has measured a device
-    /// with several streams, and the narrower count is the safer guess. A
-    /// silent app plays nowhere and has nothing to correct. An app on several
-    /// outputs gets the smallest correction, since a larger one would lift
-    /// the others above their own level. An output that cannot be read (nil)
-    /// counts as stereo, so it can only lower the correction, never lift it.
+    /// `streamChannels` hold, for each output the app plays to right now, the width of the stream
+    /// carrying its stereo pair.
     static func tapLevelCompensation(streamChannels: [Int?]) -> Double {
         guard let fewest = streamChannels.map({ $0 ?? 2 }).filter({ $0 > 0 }).min() else { return 1 }
         return min(max(Double(fewest) / 2, 1), maximumTapLevelCompensation)
     }
 
-    /// What a watch stores before it reads how wide the outputs of a tapped
-    /// app are, or nil to keep the correction it has.
+    /// What a watch stores before it reads how wide the outputs of a tapped app are, or nil to keep
+    /// the correction it has.
     ///
-    /// A move stores no correction first. A new output can be slow to answer
-    /// while it starts, and no correction is the level that is never too
-    /// loud. A silent app keeps its correction while the default output is
-    /// still among its last outputs, so it resumes there at the right level
-    /// from its first buffer. Otherwise it may resume somewhere else, and no
-    /// correction is the safe level again. `defaultOutputDevices` lists the
-    /// devices inside the default output when it is an aggregate, the way an
-    /// app's own outputs list them, and is empty when it cannot be read.
+    /// A move stores no correction first.
     static func tapLevelBeforeReading(devices: Set<AudioObjectID>,
                                       lastDevices: Set<AudioObjectID>,
                                       defaultOutputDevices: Set<AudioObjectID>) -> Double? {
@@ -548,16 +520,10 @@ enum MixerRoutingSupport {
     /// Window used to fold a row's comings and goings into one decision.
     static let engineChurnCoalescingWindow: Double = 0.2
 
-    /// How long to keep an engine whose row has no audio object left; nil
-    /// means let it go now.
+    /// How long to keep an engine whose row has no audio object left; nil means let it go now.
     ///
-    /// An app that recreates its audio unit between clips loses its audio
-    /// object and gets a new one moments later, which used to cost a tap
-    /// teardown and a rebuild per notification. Nothing is audible in that
-    /// gap (there is no live object to attenuate), so the tap is kept for a
-    /// short window and the churn folds into a single decision. A row that
-    /// still has an object is never delayed: sound is only attenuated while a
-    /// tap covers the object that is playing.
+    /// An app that recreates its audio unit between clips loses its audio object and gets a new one
+    /// moments later, which used to cost a tap teardown and a rebuild per notification.
     static func engineTeardownDelay(hasAudioObjects: Bool,
                                     lastChangeAt: Double?,
                                     now: Double,
@@ -1021,13 +987,8 @@ final class TapLevelRamp {
 
 /// Names Core Audio listener registrations by number.
 ///
-/// A listener registered with a plain callback gets its client pointer back
-/// on a HAL thread, and a callback can still be on its way when its owner
-/// goes away. The pointer is a number looked up here, never an address, so a
-/// late callback finds nothing rather than freed memory, and the owner is
-/// held weakly, so a registration the HAL never gives back keeps nothing
-/// alive. A listener block is no way out: handing one back for removal is
-/// reported done while it keeps firing (measured 2026-10-07).
+/// A listener registered with a plain callback gets its client pointer back on a HAL thread, and a
+/// callback can still be on its way when its owner goes away.
 enum AudioListenerClients {
     private struct Entry {
         weak var owner: AnyObject?

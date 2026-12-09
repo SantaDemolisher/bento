@@ -4,13 +4,11 @@
 import Combine
 import Foundation
 
-/// A user-triggered internet speed test: latency, then download, then upload,
-/// using Cloudflare's public speed endpoints (the same backend speed.cloudflare.com
-/// uses). Time-boxed so it stays bounded on any connection. No third-party
-/// framework; no user data ever leaves the machine (the upload body is zeros).
+/// A user-triggered internet speed test: latency, then download, then upload, using Cloudflare's
+/// public speed endpoints (the same backend speed.cloudflare.com uses).
 ///
-/// All mutable state is touched only on the session's serial delegate queue;
-/// published values are pushed to the main thread.
+/// All mutable state is touched only on the session's serial delegate queue; published values are
+/// pushed to the main thread.
 final class SpeedTest: NSObject, ObservableObject {
     static let shared = SpeedTest()
 

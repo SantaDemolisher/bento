@@ -64,11 +64,9 @@ struct MixerHiddenApp: Identifiable, Equatable {
 
 /// Per-app volume control, something macOS does not offer natively.
 ///
-/// For every app the user turns down or routes to a specific output, a muted
-/// CoreAudio process tap removes the app's sound from the original output, and
-/// an aggregate device re-renders the tapped stream with the chosen gain. Apps
-/// at 100% follow their original outputs unless routing is requested. An
-/// active equalizer also uses these taps for supported unadjusted streams.
+/// For every app the user turns down or routes to a specific output, a muted CoreAudio process tap
+/// removes the app's sound from the original output, and an aggregate device re-renders the tapped
+/// stream with the chosen gain.
 final class AppVolumeMixer: ObservableObject {
     static let shared = AppVolumeMixer()
 
@@ -176,16 +174,10 @@ final class AppVolumeMixer: ObservableObject {
     /// wants is dropped rather than publishing state that is already out of date.
     private var refresh = MixerRefreshCoordinator()
     private let buildQueue = DispatchQueue(label: "com.sachinmitra.bento.mixer", qos: .userInitiated)
-    /// Every CoreAudio property read runs here, and every HAL notification is
-    /// delivered here. Reads serialize behind the audio daemon's device state,
-    /// so while a device is being reconfigured (headphones pairing, an
-    /// interface renegotiating, a display with audio waking) a single read can
-    /// wait for as long as the daemon holds that device — and a reconfiguration
-    /// is exactly what fires the listeners in the first place.
+    /// Every CoreAudio property read runs here, and every HAL notification is delivered here.
     ///
-    /// Deliberately not `buildQueue`: creating a tap and its aggregate device
-    /// takes far longer than reading a property, and the panel must never wait
-    /// behind one to learn which devices exist.
+    /// Deliberately not `buildQueue`: creating a tap and its aggregate device takes far longer than
+    /// reading a property, and the panel must never wait behind one to learn which devices exist.
     enum OutputKeyResult: Equatable {
         case applied, superseded, unconfirmed, fallback
         var handled: Bool { self != .fallback }
@@ -356,17 +348,12 @@ final class AppVolumeMixer: ObservableObject {
 
     /// What the audio system calls when something changes.
     ///
-    /// Deliberately the smallest possible answer: the system decides which
-    /// thread this arrives on and it is not always the same one, so all it
-    /// does is ask the main thread for a refresh and return. Everything the
-    /// refresh then reads from the audio system happens away from the main
+    /// Deliberately the smallest possible answer: the system decides which thread this arrives on
+    /// and it is not always the same one, so all it does is ask the main thread for a refresh and
+    /// return. Everything the refresh then reads from the audio system happens away from the main
     /// thread.
     ///
     /// This is the plain callback rather than the closure form on purpose.
-    /// Handing a closure back to be removed never matches the one that was
-    /// registered: the call answers that it worked and the listener stays,
-    /// which measured as two live registrations after one removal and one
-    /// re-registration. Matching on this function and the pointer below works.
     private static let listenerCallback: AudioObjectPropertyListenerProc = { _, _, _, client in
         guard let client else { return noErr }
         let mixer = Unmanaged<AppVolumeMixer>.fromOpaque(client).takeUnretainedValue()
@@ -1365,13 +1352,10 @@ final class AppVolumeMixer: ObservableObject {
         }
     }
 
-    /// Main-thread only. Engine creation happens off-main (CoreAudio object
-    /// setup takes tens of milliseconds) and lands back here exactly once.
+    /// Main-thread only.
     ///
-    /// A tap mutes the app on the real output and replays it through the
-    /// aggregate, so an engine that goes away for even a moment hands the app
-    /// straight back to the speakers at full volume. Replacements are built
-    /// first and the old engine is stopped only once the new one is running.
+    /// A tap mutes the app on the real output and replays it through the aggregate, so an engine
+    /// that goes away for even a moment hands the app straight back to the speakers at full volume.
     private func applyRouting(for app: MixerApp) {
         guard !stopped else { return }
         guard !app.isBypassed else {
@@ -2219,14 +2203,12 @@ final class AppVolumeMixer: ObservableObject {
         _ = outputRestoration.wait(timeout: .now() + .seconds(1))
     }
 
-    /// Brings the running engines in line with the current app list: drops
-    /// taps for apps that stopped playing, retargets taps whose process set
-    /// changed (new helper spawned), and applies saved volumes to newcomers.
+    /// Brings the running engines in line with the current app list: drops taps for apps that
+    /// stopped playing, retargets taps whose process set changed (new helper spawned), and applies
+    /// saved volumes to newcomers.
     ///
-    /// A tap is never torn down to be rebuilt right after: the replacement is
-    /// built first (applyRouting) and the old one stops once it is running.
-    /// Rows that keep changing fold into a single trailing rebuild instead of
-    /// one per notification.
+    /// A tap is never torn down to be rebuilt right after: the replacement is built first
+    /// (applyRouting) and the old one stops once it is running.
     private func reconcileEngines(with apps: [MixerApp]) {
         let apps = Self.coalescingAppsWithDuplicateIDs(apps + backgroundEqualizerApps)
         // Only while AirPlay is offered, so this never creates the manager.
@@ -3031,18 +3013,13 @@ private extension GainEngine {
 /// Keeps a tap's level correct for the outputs its processes play to.
 ///
 /// The stereo mixdown tap loses level according to that output
-/// (`MixerRoutingSupport.tapLevelCompensation`), and the app can move to
-/// another one while the engine keeps running, as when headphones take over
-/// from a TV. Each move is announced on the app's process objects, so the
-/// correction is read again at once, off the audio thread. Without that, an
-/// app moving from a wide output to a stereo one would play several times
-/// too loud until something else refreshed it.
+/// (`MixerRoutingSupport.tapLevelCompensation`), and the app can move to another one while the
+/// engine keeps running, as when headphones take over from a TV. Each move is announced on the
+/// app's process objects, so the correction is read again at once, off the audio thread.
 ///
-/// A tap that mixes every process but a few, like the screen recorder's,
-/// follows them as they come and go, since a video started mid recording can
-/// play through a process that was not there before. Only the processes that
-/// arrived or left change their listeners, and a change that leaves the
-/// watch's processes as they were costs no read.
+/// A tap that mixes every process but a few, like the screen recorder's, follows them as they come
+/// and go, since a video started mid recording can play through a process that was not there
+/// before.
 final class LevelCompensationWatch {
     /// Touched only on `queue` once the watch follows the process list.
     private var objects: [AudioObjectID]

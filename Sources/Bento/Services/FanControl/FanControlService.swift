@@ -496,13 +496,9 @@ final class FanControlService: ObservableObject {
         return status == .enabled
     }
 
-    /// Used by the complete-uninstall path from its background queue. The
-    /// daemon is removed only after it confirms automatic control, so teardown
-    /// can never kill the recovery mechanism while a manual session remains.
+    /// Used by the complete-uninstall path from its background queue.
     ///
-    /// Reports whether the daemon is actually gone. A caller that tells someone
-    /// the app was fully removed has no other way to know: the registration
-    /// outlives the bundle, so a silent failure here reads as success forever.
+    /// Reports whether the daemon is actually gone.
     @discardableResult
     static func restoreAndUnregisterForRemoval() -> Bool {
         let service = appService

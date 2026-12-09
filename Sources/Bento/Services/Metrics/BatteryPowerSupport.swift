@@ -59,14 +59,10 @@ enum BatteryPowerSupport {
         }
     }
 
-    /// The bolt belongs to external power, not to a charge in progress. A Mac
-    /// held at a charge limit, and a Mac sitting at full on its adapter, both
-    /// report `isCharging` false while still running off the adapter, so a
-    /// plain battery there is indistinguishable from an unplugged one.
+    /// The bolt belongs to external power, not to a charge in progress.
     ///
-    /// A charge in progress keeps the bolt on its own, so an adapter the system
-    /// has not reported yet still reads as external power rather than dropping
-    /// back to a level.
+    /// A charge in progress keeps the bolt on its own, so an adapter the system has not reported
+    /// yet still reads as external power rather than dropping back to a level.
     static func menuBarSymbol(percent: Int, isCharging: Bool, externalConnected: Bool) -> String {
         if isCharging || externalConnected { return "battery.100.bolt" }
         switch percent {

@@ -4,12 +4,10 @@
 import AppKit
 import Combine
 
-/// Hides menu bar items behind a chevron, Ice/Bartender style, without any
-/// permission: two divider status items that grow to 10 000 pt push every item
-/// to their left off the bar. Items are arranged by Command-dragging them
-/// across the dividers (macOS's own gesture), or from Settings.
+/// Hides menu bar items behind a chevron, Ice/Bartender style, without any permission: two divider
+/// status items that grow to 10 000 pt push every item to their left off the bar.
 ///
-///   [always hidden] ┊ [hidden] │ [visible …] ‹ [Bento]
+/// [always hidden] ┊ [hidden] │ [visible …] ‹ [Bento]
 ///
 /// Off, it creates no status items, installs no monitors and runs no timers.
 final class MenuBarManager: NSObject, ObservableObject {

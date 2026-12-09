@@ -45,21 +45,9 @@ struct BrightnessDisplay: Identifiable, Equatable {
     var audio: Audio? = nil
 }
 
-/// Brightness sliders for every display, built-in and external. The built-in
-/// panel and Apple displays go through the system brightness pipeline; other
-/// external monitors are driven over DDC/CI, the same protocol their own
-/// buttons use, addressed per display through its I2C service.
+/// Brightness sliders for every display, built-in and external.
 ///
 /// Turning display control off removes its screen observer and brightness routes.
-/// An accepted speaker unmute finishes verification on its original connection.
-/// Pending restores keep wake and lid observation until they succeed.
-/// Keyboard light state is read when Quick toggles opens or one of
-/// its global shortcuts is pressed.
-/// While display control is on, the service observes screen changes, unlock
-/// and sleep/wake events, with no standing timers. Everything else
-/// happens when a slider moves, a panel opens or the Mac wakes. All I2C work
-/// runs on a serial queue with the pacing displays need, and slider drags
-/// coalesce to the newest value per display.
 final class BrightnessService: ObservableObject {
     static let shared = BrightnessService()
     private static let sharedKeyboardLightBridge = KeyboardLightBridge()
@@ -1641,15 +1629,9 @@ final class BrightnessService: ObservableObject {
 
     /// Moves a display one step from where it actually is.
     ///
-    /// A step is only as good as the value it starts from, and a remembered
-    /// one goes out of date on its own: the monitor has buttons of its own,
-    /// and its level is read once when the routes are built, which can be a
-    /// moment when the panel answers badly. Starting from a stale value and
-    /// writing the result is what threw a monitor sitting at 80% down to one
-    /// step above nothing (issue #370). So a step that follows a pause asks
-    /// the monitor where it is first, exactly as the system-routed path
-    /// already did; steps in a burst keep using the running value, so holding
-    /// a key stays smooth and does not put a read between every press.
+    /// A step is only as good as the value it starts from, and a remembered one goes out of date on
+    /// its own: the monitor has buttons of its own, and its level is read once when the routes are
+    /// built, which can be a moment when the panel answers badly.
     private func step(_ displayID: CGDirectDisplayID,
                       method: BrightnessDisplay.Method,
                       delta: Double,

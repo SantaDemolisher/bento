@@ -7,17 +7,9 @@ import Foundation
 /// Automatically selects the highest-priority connected audio device.
 ///
 /// Maintains independent ordered lists for system outputs and microphones.
-/// When a higher-priority device connects, it becomes active. When the active
-/// device disconnects, the next available prioritized device takes over. When
-/// no prioritized device is available, the current macOS selection is left
-/// alone, and so is a device the lists have not ranked yet: it joins first
-/// when macOS switches to it, and below the other hardware when it does not.
 ///
-/// The feature has its own enable flags for output and input, so one can be
-/// automated while the other stays under manual control. It reuses the
-/// device enumeration and default-device writes owned by `AppVolumeMixer` and
-/// `AudioInputDeviceManager` without starting per-app process taps or audio
-/// capture.
+/// The feature has its own enable flags for output and input, so one can be automated while the
+/// other stays under manual control.
 final class AudioPriorityService: ObservableObject {
     static let shared = AudioPriorityService()
 

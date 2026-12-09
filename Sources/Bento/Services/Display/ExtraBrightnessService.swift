@@ -5,25 +5,16 @@ import AppKit
 import Metal
 import QuartzCore
 
-/// Pushes the built-in XDR display past its regular maximum brightness by
-/// using the panel's HDR headroom for everything on screen.
+/// Pushes the built-in XDR display past its regular maximum brightness by using the panel's HDR
+/// headroom for everything on screen.
 ///
-/// Mechanism: click-through overlay windows covering the screen (its two
-/// halves, see `ExtraBrightnessSupport.overlayFrames`) each hold a Metal layer
-/// whose compositing filter is "multiply". The layer renders a solid gray
-/// above 1.0 in extended linear sRGB, so the window server multiplies every
-/// pixel beneath it into the extended range the panel reserves for HDR:
-/// whites get brighter, blacks stay black, contrast is preserved. Showing
-/// extended range content is also exactly what makes macOS engage the
-/// panel's headroom, so the overlay bootstraps itself: it starts with a
-/// small boost and ramps up as the reported headroom rises.
+/// Mechanism: click-through overlay windows covering the screen (its two halves, see
+/// `ExtraBrightnessSupport.overlayFrames`) each hold a Metal layer whose compositing filter is
+/// "multiply".
 ///
-/// Rendering uses public APIs; window placement uses the island's runtime-
-/// resolved private Space helper, with the previous placement as a fallback.
-/// macOS controls the panel: thermal or power pressure can shrink the
-/// headroom at any time and the poll adapts.
-/// The overlay dies with the app, so no display state can outlive a crash.
-/// No windows, timers or observers exist while the feature is off.
+/// Rendering uses public APIs; window placement uses the island's runtime- resolved private Space
+/// helper, with the previous placement as a fallback. macOS controls the panel: thermal or power
+/// pressure can shrink the headroom at any time and the poll adapts.
 final class ExtraBrightnessService: ObservableObject {
     static let shared = ExtraBrightnessService()
 
@@ -263,19 +254,15 @@ final class ExtraBrightnessService: ObservableObject {
         NSRect(x: screen.frame.maxX - 1, y: screen.frame.minY, width: 1, height: 1)
     }
 
-    /// Neither window list option works for finding the blocked sheet
-    /// directly: `.optionOnScreenOnly` never lists it, because failing to
-    /// reach the screen while this overlay is up is the bug itself, and
-    /// `.optionAll` carries dozens of stale windows AMSUIPaymentViewService
-    /// leaves registered from earlier purchase attempts long after they are
-    /// dismissed (confirmed live: over 60 on a machine used for nothing but
-    /// this repro), so owner name alone over-matches indefinitely.
+    /// Neither window list option works for finding the blocked sheet directly:
+    /// `.optionOnScreenOnly` never lists it, because failing to reach the screen while this overlay
+    /// is up is the bug itself, and `.optionAll` carries dozens of stale windows
+    /// AMSUIPaymentViewService leaves registered from earlier purchase attempts long after they are
+    /// dismissed (confirmed live: over 60 on a machine used for nothing but this repro), so owner
+    /// name alone over-matches indefinitely.
     ///
-    /// SecurityAgent owns the Touch ID / password panel for admin prompts
-    /// and is a real running application for as long as its panel is up, so
-    /// it can be checked directly. The Mac App Store's purchase sheet has no
-    /// equally clean signal, so this falls back to the one thing already
-    /// confirmed to fix that case: the Store itself being frontmost.
+    /// SecurityAgent owns the Touch ID / password panel for admin prompts and is a real running
+    /// application for as long as its panel is up, so it can be checked directly.
     private static func systemAuthorizationUIIsActive() -> Bool {
         if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.SecurityAgent").isEmpty {
             return true

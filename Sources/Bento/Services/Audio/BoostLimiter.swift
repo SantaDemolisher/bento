@@ -4,23 +4,17 @@
 import CoreAudio
 import Foundation
 
-/// Keeps boosted audio inside the output's range without chopping the tops
-/// off the waveform.
+/// Keeps boosted audio inside the output's range without chopping the tops off the waveform.
 ///
-/// A boost above 100% pushes loud material past full scale, and clamping the
-/// overshoot sample by sample flattens every peak into a burst of harsh
-/// crackle for as long as the sound stays loud (issue #326). What a booster
-/// needs instead is a peak limiter: quiet passages get the full boost, and
-/// when a peak would not fit, the whole signal is momentarily turned down by
-/// just enough, which the ear reads as loudness rather than distortion.
+/// A boost above 100% pushes loud material past full scale, and clamping the overshoot sample by
+/// sample flattens every peak into a burst of harsh crackle for as long as the sound stays loud
+/// (issue #326).
 ///
-/// The envelope rises instantly, so no sample ever lands above the ceiling,
-/// and it falls back exponentially, so the gain does not chatter between two
-/// nearby peaks. All channels of a frame share one gain: reducing them
-/// together keeps the stereo image where it was.
+/// The envelope rises instantly, so no sample ever lands above the ceiling, and it falls back
+/// exponentially, so the gain does not chatter between two nearby peaks.
 ///
-/// One instance belongs to one audio stream. `process` runs on the realtime
-/// audio thread; it allocates nothing and touches only this value.
+/// One instance belongs to one audio stream. `process` runs on the realtime audio thread; it
+/// allocates nothing and touches only this value.
 struct BoostLimiter {
     /// Loudest sample the limiter lets out, about half a decibel below full
     /// scale so the device never receives a sample at the very edge.
@@ -30,14 +24,10 @@ struct BoostLimiter {
     /// music breathe naturally instead of pumping.
     static let releaseMilliseconds: Double = 160
 
-    /// How much of the previous level survives one sample, so that the
-    /// recovery lasts the same fraction of a second whatever the rate.
+    /// How much of the previous level survives one sample, so that the recovery lasts the same
+    /// fraction of a second whatever the rate.
     ///
-    /// This lives outside the limiter on purpose. A device can change its
-    /// rate while the audio path stays up, which is exactly what a headset
-    /// does when a call takes the microphone, and the engine has to be able
-    /// to hand the limiter a new figure without reaching into the state the
-    /// audio thread is using. An unreadable rate falls back to the common one.
+    /// This lives outside the limiter on purpose.
     static func release(sampleRate: Double) -> Float {
         let rate = sampleRate.isFinite && sampleRate >= 8000 ? sampleRate : 48000
         return Float(exp(-1000.0 / (rate * releaseMilliseconds)))

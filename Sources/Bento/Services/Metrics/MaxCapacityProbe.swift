@@ -3,16 +3,10 @@
 
 import Foundation
 
-/// Reads the battery "Maximum Capacity" percentage exactly as macOS System
-/// Information shows it. On Apple Silicon that figure is a smoothed value Apple
-/// computes, not a raw capacity ratio, so dividing IORegistry capacities never
-/// quite matches System Report. The only way to match it is to read the same
-/// source macOS does: `system_profiler SPPowerDataType`.
+/// Reads the battery "Maximum Capacity" percentage exactly as macOS System Information shows it.
 ///
-/// That call is slow (seconds) and the value changes over weeks, not seconds, so
-/// it runs off the hot path on a utility queue and is cached. Callers read the
-/// cached value and fall back to the IORegistry ratio when it isn't available
-/// (no battery, or a macOS that doesn't expose the field, e.g. some betas).
+/// That call is slow (seconds) and the value changes over weeks, not seconds, so it runs off the
+/// hot path on a utility queue and is cached.
 final class MaxCapacityProbe {
     static let shared = MaxCapacityProbe()
 

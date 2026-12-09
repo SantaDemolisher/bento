@@ -5,10 +5,8 @@ import Foundation
 
 /// Decides when a reading over its limit deserves a notification.
 ///
-/// A single sample proves nothing: a short burst can push the hottest core
-/// sensor or the CPU load past the limit and be gone again before the panel
-/// is even open. The alert waits for the reading to hold across separate
-/// samples, one gate per metric.
+/// A single sample proves nothing: a short burst can push the hottest core sensor or the CPU load
+/// past the limit and be gone again before the panel is even open.
 struct SustainedAlertGate {
     /// How long the reading has to hold.
     static let sustainedSeconds: TimeInterval = 12

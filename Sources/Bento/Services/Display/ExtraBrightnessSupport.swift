@@ -4,14 +4,12 @@
 import CoreGraphics
 import Foundation
 
-/// Pure math for the extra brightness boost, kept free of AppKit and Metal so
-/// the unit tests can pin its behavior.
+/// Pure math for the extra brightness boost, kept free of AppKit and Metal so the unit tests can
+/// pin its behavior.
 ///
-/// The boost is a fullscreen overlay whose Metal layer composites with a
-/// multiply filter: every pixel beneath is multiplied by a gray above 1.0 in
-/// extended range, which pushes regular content into the brightness the XDR
-/// panel reserves for HDR. Blacks stay black and contrast is preserved, since
-/// multiplication only scales.
+/// The boost is a fullscreen overlay whose Metal layer composites with a multiply filter: every
+/// pixel beneath is multiplied by a gray above 1.0 in extended range, which pushes regular content
+/// into the brightness the XDR panel reserves for HDR.
 enum ExtraBrightnessSupport {
     /// The overlay needs to show extended range content before macOS engages
     /// the panel's headroom, so the first frame renders this small boost;

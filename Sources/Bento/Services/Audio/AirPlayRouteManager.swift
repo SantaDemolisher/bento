@@ -102,10 +102,8 @@ final class AirPlayRouteManager: NSObject, ObservableObject {
 
     /// Starts tracking the picked speaker while the mixer runs. Main thread.
     ///
-    /// Nothing wakes up on a schedule for someone who never uses AirPlay: the
-    /// context announces when its output devices change. Only while a stream
-    /// is live does a slow check back that up, so a speaker that disappears
-    /// without a notification still hands its apps back to the Mac.
+    /// Nothing wakes up on a schedule for someone who never uses AirPlay: the context announces
+    /// when its output devices change.
     func activate(onChange: @escaping () -> Void) {
         dispatchPrecondition(condition: .onQueue(.main))
         self.onChange = onChange
@@ -343,10 +341,8 @@ final class AirPlayRouteManager: NSObject, ObservableObject {
 
     /// Main thread: whether any app routed to AirPlay is producing sound.
     ///
-    /// The renderer otherwise streams silence for as long as an app is
-    /// routed, and to the speaker that is playback: phones keep showing the
-    /// Mac as playing. Like a paused player, the stream stops once nothing
-    /// routed has played for a while, and starts again with the next sound.
+    /// The renderer otherwise streams silence for as long as an app is routed, and to the speaker
+    /// that is playback: phones keep showing the Mac as playing.
     func routedAudioChanged(active: Bool) {
         dispatchPrecondition(condition: .onQueue(.main))
         streamLock.lock()
@@ -730,12 +726,9 @@ final class AirPlayFeedDriver: @unchecked Sendable {
 // MARK: - Ring Buffer & Streaming Pipeline
 
 /// Lock-free single-producer / single-consumer ring buffer for interleaved stereo Float32 frames.
-/// Realtime-safe for the Core Audio IO proc producer.
 ///
-/// Positions are 64-bit frame counts that only ever grow, so they never wrap
-/// in practice (a 32-bit count overflowed after about 12 hours at 48 kHz).
-/// Positions and samples live in manually allocated memory: the IO thread
-/// never goes through Swift array or property access.
+/// Positions are 64-bit frame counts that only ever grow, so they never wrap in practice (a 32-bit
+/// count overflowed after about 12 hours at 48 kHz).
 final class AudioRingBuffer: @unchecked Sendable {
     fileprivate let equalizerPreset: (() -> MixerEqualizerPreset)?
     private let capacityFrames: Int

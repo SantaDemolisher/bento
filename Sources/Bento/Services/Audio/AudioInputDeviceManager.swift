@@ -454,13 +454,11 @@ final class AudioInputDeviceManager: ObservableObject {
         }
     }
 
-    /// Hands the system input back the way it was found. Only when the app is
-    /// still the last one to have set it: if something else picked a
-    /// microphone since, that choice stays.
+    /// Hands the system input back the way it was found.
     ///
-    /// Deliberately synchronous on the main thread even though it reads and
-    /// writes the HAL: `stop()` runs while the app is quitting, so the system
-    /// setting has to go back before the process does.
+    /// Deliberately synchronous on the main thread even though it reads and writes the HAL:
+    /// `stop()` runs while the app is quitting, so the system setting has to go back before the
+    /// process does.
     private func restoreOriginalInputDevice() {
         guard let originalUID = inputDeviceBeforeOverride,
               let appliedUID = appliedInputDeviceUID else { return }
