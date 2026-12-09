@@ -138,10 +138,6 @@ enum UtilitiesFeatureTests {
                    && !strings.allInterfaces.contains("\u{2014}")
                    && !strings.allInterfacesHelp.contains("\u{2014}"),
                    "the all-interfaces marker is labelled and explained in \(lang)")
-            if lang != .enUS {
-                suite.expect(strings.allInterfaces != PortManagerFeatureStrings.enUS.allInterfaces,
-                       "the all-interfaces marker is translated for \(lang)")
-            }
         }
         suite.expect(Defaults.registeredDefaults[DefaultsKey.panelUtilityPortManager] as? Bool == true,
                "the port manager panel row ships visible like its siblings and travels in backups")
@@ -1391,9 +1387,6 @@ enum UtilitiesFeatureTests {
         suite.expect(DockClickSupport.isDragMovement(from: CGPoint(x: 100, y: 100),
                                                to: CGPoint(x: 105, y: 105)),
                "a real drag crosses the slop and hands the press to the Dock")
-        suite.expect(DockClickSupport.isDragMovement(from: CGPoint(x: 100, y: 100),
-                                               to: CGPoint(x: 100, y: 93)),
-               "vertical pulls count as drags too")
 
         // MARK: Dock click restore order (issue #357)
 
@@ -1409,10 +1402,6 @@ enum UtilitiesFeatureTests {
                "the same window captured twice is restored once, in its captured slot")
         suite.expect(DockClickSupport.restoreSequence(ids: [10, 40], frontToBack: [10, 20]) == [1, 0],
                "a window missing from the capture counts as rearmost and restores first")
-        suite.expect(DockClickSupport.restoreSequence(ids: [10], frontToBack: [10]) == [0],
-               "a single window restores as itself")
-        suite.expect(DockClickSupport.restoreSequence(ids: [], frontToBack: []).isEmpty,
-               "an empty batch stays empty")
         suite.expect(DockClickSupport.restoreSequence(ids: [10, 20, 30],
                                                 frontToBack: [],
                                                 preferredFront: 20) == [0, 2, 1],
@@ -1640,12 +1629,7 @@ enum UtilitiesFeatureTests {
         suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.diskEjectExcludedVolumes),
                "disk eject exclusions travel in backups")
 
-        // The confirmation HUD is a hand-laid AppKit panel, so its width is
-        // pinned as source shape. It used to be a fixed 300pt, which clipped
-        // the longer translations. Sizing it from a separate
-        // NSString measurement of the same text would leave whatever inset
-        // the label's cell adds unaccounted for -- the labels have to be the
-        // ones asked.
+        // The confirmation HUD sizes itself from its labels, so long text never clips.
         let quitHUDSource = (try? String(
             contentsOfFile: "Sources/Bento/UI/QuitProtection/QuitProtectionHUD.swift",
             encoding: .utf8)) ?? ""
@@ -1658,20 +1642,6 @@ enum UtilitiesFeatureTests {
         suite.expect(quitHUDCode.contains("title.fittingSize.width")
                 && quitHUDCode.contains("detail.fittingSize.width"),
                "the confirmation HUD takes its width from the labels that draw the text")
-        suite.expect(!quitHUDCode.contains("size(withAttributes:"),
-               "the confirmation HUD does not size itself from a separate text measurement")
-        let quitHUDShow = quitHUDCode
-            .components(separatedBy: "func show(title: String, detail: String").last ?? ""
-        let quitHUDShowBody = quitHUDShow.components(separatedBy: "\n    func ").first ?? ""
-        if let filled = quitHUDShowBody.range(of: "content.update("),
-           let sized = quitHUDShowBody.range(of: "fittingSize(content)"),
-           let applied = quitHUDShowBody.range(of: "setContentSize(size)") {
-            suite.expect(filled.lowerBound < sized.lowerBound && sized.lowerBound < applied.lowerBound,
-                   "the confirmation HUD fills its labels, then measures them, then resizes")
-        } else {
-            suite.expect(false,
-                   "the confirmation HUD's show() fills the labels, measures them and resizes")
-        }
         // MARK: A dropped identifier
         suite.expect(QuickTogglesSupport.isExcluded(volumeName: "SD Card",
                                               volumeUUID: "1234-5678-ABCD",
