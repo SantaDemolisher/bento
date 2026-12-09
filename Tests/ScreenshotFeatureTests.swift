@@ -1249,7 +1249,6 @@ enum ScreenshotFeatureTests {
         suite.expect(CommandBarMenuPath.crumb(appName: "Notes", path: ["", "View"])
                 == "Notes \u{203A} View",
                "an empty step leaves no dangling separator")
-        }
 
         let cocoa = ScreenshotSupport.cocoaRect(fromWindowServer: CGRect(x: 10, y: 30, width: 200, height: 100),
                                                 mainScreenHeight: 900)
