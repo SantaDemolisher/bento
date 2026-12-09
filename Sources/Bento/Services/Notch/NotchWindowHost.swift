@@ -752,19 +752,6 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         quickAccessContainer?.needsLayout = true
     }
 
-    func probePresentDuringLayout(size: CGSize, geometry: NotchGeometry) -> Bool {
-        guard let container = quickAccessContainer else { return false }
-        var backingReady = false
-        container.nextProbeLayout = { [weak self] in
-            guard let self else { return }
-            self.present(size: size, geometry: geometry, animated: true, quickAccess: NotchPresentationProbe.quickAccessFixture)
-            backingReady = self.contentCanvasSize.height + 0.5 >= size.height
-        }
-        container.needsLayout = true
-        container.layoutSubtreeIfNeeded()
-        return backingReady
-    }
-
     var contentProbeOpacity: Float { canvas.contentProbeOpacity }
     var contentProbeAnimating: Bool { canvas.contentProbeAnimating }
     var contentProbeAlpha: CGFloat { canvas.contentProbeAlpha }

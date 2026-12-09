@@ -27,13 +27,6 @@ if CommandLine.arguments.contains("--uninstall") {
 }
 
 #if BENTO_DEVELOPMENT
-// A probe mode on its own would otherwise launch the whole app, and TCC kills
-// that from a shell whose host app lacks a Bluetooth usage description. The
-// commands above come first, so `--selftest` beside a probe mode runs the
-// selftest, not the probe.
-if NotchPresentationProbe.isRequested(by: CommandLine.arguments) {
-    NotchPresentationProbe.runAndExit()
-}
 // Bento: aiusage — prints AI Usage's token breakdown read from local logs.
 AgentUsageBreakdownReport.runIfRequestedAndExit()
 if CommandLine.arguments.contains(LauncherBench.flag) {
