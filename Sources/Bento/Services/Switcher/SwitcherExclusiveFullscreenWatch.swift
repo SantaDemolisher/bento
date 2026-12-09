@@ -68,8 +68,7 @@ final class SwitcherExclusiveFullscreenWatch {
     func refresh(environmentChanged: Bool = false) {
         guard timer != nil else { return }
         if reading {
-            // Timer ticks may share a read. An activation, display change or
-            // restart needs a new sample even if the frontmost PID is the same.
+            // Timer ticks may share a read.
             if environmentChanged { needsFreshRead = true }
             return
         }

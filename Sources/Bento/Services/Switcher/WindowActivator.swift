@@ -391,8 +391,7 @@ enum WindowActivator {
                                             pid: pid_t) -> AXUIElement? {
         let axApp = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(axApp, 0.35)
-        // Observation runs before a hop and on every focus retry. Leave the
-        // remote scan to an explicit window action instead of repeating it here.
+        // Observation runs before a hop and on every focus retry.
         return axElement(windowID: windowID,
                          in: axApp)
     }
@@ -1453,8 +1452,7 @@ enum WindowActivator {
             return .sourceMinimized
         }
 
-        // Do not pull the source back over an already-active target. Keep the
-        // target raise below: foreground/focus alone does not prove it is onscreen.
+        // Do not pull the source back over an already-active target.
         let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let targetIsFrontmost = frontmostPID == targetPID || frontmostPID == targetWindowOwnerPID
         if targetIsFrontmost,
@@ -1498,7 +1496,6 @@ enum WindowActivator {
             return .unresolved
         }
         // Only confirmed source placement and target operations finish staging.
-        // Otherwise the next retry pass stages it again.
         let staged = minimizedResult == .success
             && sourceReady
             && targetRaiseResult == .success

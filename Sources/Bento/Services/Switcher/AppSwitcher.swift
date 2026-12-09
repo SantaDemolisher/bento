@@ -48,8 +48,7 @@ final class AppSwitcher: ObservableObject {
     }
     @Published private(set) var grid = SwitcherGrid.empty
     @Published private(set) var iconRowLayout = SwitcherIconRowLayout.empty
-    /// First icon currently shown in an overflow row. The row steps this
-    /// index by one when the pointer parks on the last visible icon.
+    /// First icon currently shown in an overflow row.
     @Published private(set) var iconRowFirstVisibleIndex = 0
     @Published private(set) var searchQuery = ""
     /// True once S pinned the search field open.
@@ -168,12 +167,10 @@ final class AppSwitcher: ObservableObject {
     /// The placement screen's visible frame from the last layout pass, so
     /// browsing never asks the window server for the pointer's screen again.
     private var sessionPlacementVisibleFrame: CGRect?
-    /// The card currently under the pointer. Kept separate from selection so
-    /// a middle click on panel chrome can never close an unrelated window.
+    /// The card currently under the pointer.
     private var hoveredWindowIndex: Int?
     private var scrollNavigation = SwitcherScrollNavigation()
-    /// A protected Q or W waiting for its second press. Tied to the item that
-    /// was selected when it started, so moving on never confirms by surprise.
+    /// A protected Q or W waiting for its second press.
     private struct PendingLetterConfirmation {
         let action: SwitcherLetterAction
         let itemID: String
@@ -821,8 +818,7 @@ final class AppSwitcher: ObservableObject {
                 return true
             }
             guard needsRecovery else { return Unmanaged.passUnretained(event) }
-            // Quartz has stopped filtering. Keep it that way until main can
-            // discard the session that may have missed a click or key release.
+            // Quartz has stopped filtering.
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.lifecycleLock.withLock({ !self.shouldStopTapThread && self.tap === currentTap })
                 else { return }
@@ -957,8 +953,7 @@ final class AppSwitcher: ObservableObject {
                 isEscape: isEscape)
             if decision == .cancelAndSwallow {
                 if let target = routePendingSessionStart?.activatingWindow {
-                    // The activation has already started. Return the original key only once the
-                    // final destination has observed focus. Keep guarding later keys until then.
+                    // The activation has already started.
                     if !isEscape, routePendingStarts.count == 1, let id = target.windowID,
                        let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier,
                        frontPID == target.pid || frontPID == target.windowOwnerPID,
@@ -1171,8 +1166,7 @@ final class AppSwitcher: ObservableObject {
 
     // MARK: - Session lifecycle
 
-    /// The tap returns before main adopts the remembered list. A modifier
-    /// released during that handoff commits the selection without showing UI.
+    /// The tap returns before main adopts the remembered list.
     private func beginPendingSession(generation: UInt64) {
         guard routeLock.withLock({
             routeQuickWindowCommit != generation && SwitcherSupport.isCurrentSessionStart(
@@ -1317,7 +1311,6 @@ final class AppSwitcher: ObservableObject {
     }
 
     /// The app can focus a new window before either inventory observer catches up.
-    /// Keep this answer private to the key press that requested it.
     private func readFrontAppWindows(origin: SessionOrigin) {
         let generation = origin.generation
         let deadline = ProcessInfo.processInfo.systemUptime + 1
@@ -1616,8 +1609,7 @@ final class AppSwitcher: ObservableObject {
         if hoveredWindowIndex == index { hoveredWindowIndex = nil }
     }
 
-    /// Icon-row hover. Selects the tile unless hover selection is ignored,
-    /// then only the last visible overflow icon may start the one-by-one slide.
+    /// Icon-row hover.
     func hoverSelectIconRow(index: Int) {
         hoverSelect(index: index)
         guard hoverAnchor == nil else { return }
@@ -1907,8 +1899,7 @@ final class AppSwitcher: ObservableObject {
 
     private func finishClosingWindow(itemID: String, windowID: CGWindowID, pid: pid_t,
                                      attempt: Int, generation: UInt64) {
-        // Closing can finish after Escape and another shortcut press. Only
-        // the session that requested it may change its list or pending commit.
+        // Closing can finish after Escape and another shortcut press.
         guard sessionActive,
               routeLock.withLock({ sessionStartGeneration == generation }) else { return }
         guard sessionItems.contains(where: { $0.id == itemID }) else {
@@ -2094,8 +2085,7 @@ final class AppSwitcher: ObservableObject {
                 guard routePendingSessionStart?.generation == quickCommit else { return false }
                 routePendingStarts[0].activatingWindow = selection
             }
-            // Publish the target and record the switch together. A prior observation of the
-            // same window must not release a key before this activation takes focus.
+            // Publish the target and record the switch together.
             recordUse(selection, previous: previousWindowID, focusPID: frontAppSession ? handoffSourcePID : nil,
                       sourceRequest: sourceRequest)
             return true
@@ -2519,8 +2509,7 @@ final class AppSwitcher: ObservableObject {
             itemCount: iconRowItemCount,
             delta: delta
         )
-        // Publish the new hover target first. Sliding the row fires a hover-end
-        // on the previous last icon, and that must not cancel this step.
+        // Publish the new hover target first.
         iconRowEdgeHoverIndex = nextIcon
         iconRowFirstVisibleIndex = nextFirst
         if let nextSelection = selectionIndex(forIconRowIndex: nextIcon) {

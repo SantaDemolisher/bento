@@ -61,8 +61,7 @@ struct WindowFocusHistory {
         guard let current, current.focusPID == pid || current.pid == (appPID ?? pid), let lastFocus else {
             return FrontAppFocus(windowID: nil, observedWindows: observed, latest: nil, recentSwitch: nil)
         }
-        // Reconciliation can omit a newly focused window. Keep its observation for
-        // invalidating older reads, but only offer a focus hint that is still present.
+        // Reconciliation can omit a newly focused window.
         let present = recent.first == .window(lastFocus.windowID, current)
         let recentSwitch: (CGWindowID, CGWindowID)?
         if present, let switchedAt = lastFocus.switchedAt,
@@ -165,7 +164,6 @@ struct WindowFocusHistory {
             switch $0 {
             case .window(let id, _): return !windows.contains(id)
             // The running-app snapshot can predate a launch notification.
-            // Only an actual termination removes activation evidence.
             case .app: return false
             }
         }
@@ -200,7 +198,6 @@ struct WindowFocusHistory {
     }
 
     /// Resolve an unresolved activation to that app's best available entry.
-    /// This does not promote its other windows or replace confirmed focus.
     func order(_ entries: [WindowUseOrder.Entry], baseline: [Int]) -> [Int] {
         var result: [Int] = []
         var seen = Set<Int>()
@@ -245,12 +242,10 @@ struct WindowFocusHistory {
 /// The rules that turn "what the user used, and when" into the order the
 /// switcher shows.
 enum WindowUseOrder {
-    /// How many windows are remembered. Well past any realistic session, and
-    /// small enough that the lookups stay trivial.
+    /// How many windows are remembered.
     static let limit = 256
 
-    /// One entry to place. `windowID` is nil for an app entry with no window,
-    /// which can never appear in the window history and is placed by its app.
+    /// One entry to place.
     struct Entry: Equatable {
         let windowID: CGWindowID?
         let pid: pid_t

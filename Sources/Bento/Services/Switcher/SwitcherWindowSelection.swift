@@ -14,7 +14,6 @@ enum SwitcherWindowSelection {
             storedValue: UserDefaults.standard.dictionary(forKey: DefaultsKey.switcherAppRules))
         guard !rules.isEmpty else { return false }
         // A regular app identifies itself even before its first window arrives.
-        // An embedded helper's windows use the host app's rule.
         let bundleIdentifier = regularBundleIdentifier ?? remembered.items.first {
             $0.windowOwnerPID == pid || $0.pid == pid
         }.flatMap { remembered.bundleIdentifiers[$0.pid] }

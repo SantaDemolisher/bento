@@ -117,8 +117,7 @@ final class WindowServerCaptureQueue: @unchecked Sendable {
         return time - turnStartedAt < Self.slowCapture
     }
 
-    /// Whether a capture asked for now would get a turn. A caller can keep
-    /// what it last saw instead of reading a refusal as a missing window.
+    /// Whether a capture asked for now would get a turn.
     var acceptsCaptures: Bool { lock.withLock { acceptsTurns(at: now()) } }
 
     /// Starts a turn, asking the check again first when its last prompt
@@ -169,7 +168,6 @@ final class WindowServerCaptureQueue: @unchecked Sendable {
     }
 
     /// Captures come back only after the check answers promptly again.
-    /// Logged, since thumbnails and Watch otherwise just stop for a while.
     private func pauseAfterSlowTurn(at time: TimeInterval, took: TimeInterval, reason: String) {
         slowTurns += 1
         let pause = Self.pause(afterSlowTurns: slowTurns)

@@ -22,7 +22,6 @@ enum WindowGestureState: Equatable {
 }
 
 /// What the pointer tap saw, reduced to the facts the decision needs.
-/// `tracked` means the event belongs to the button that started the press.
 enum WindowGestureInput: Equatable {
     case buttonDown(sameButton: Bool, chordMatched: Bool)
     case buttonDragged(tracked: Bool, pastSlop: Bool)
@@ -529,8 +528,7 @@ struct WindowEdgeSnapPointerTrail {
     /// A pointer with no event for this long has stopped, whatever its last
     /// speed was.
     static let stillAfter: TimeInterval = 0.1
-    /// The most samples kept. The span ages samples out only while event
-    /// times move on, and this covers it even at 8000 Hz polling.
+    /// The most samples kept.
     static let capacity = 512
 
     private var samples: [(time: TimeInterval, point: CGPoint)] = []
@@ -617,7 +615,6 @@ enum WindowEdgeSnapSupport {
     }
 
     /// Separate Spaces off is the only configuration where displays span.
-    /// An absent preference is Apple's default: one Space per display.
     static func displaysSpan(_ value: Bool?) -> Bool {
         value ?? false
     }
@@ -866,8 +863,7 @@ enum WindowEdgeSnapSupport {
     }
 }
 
-/// The pointer layout mode also accepts a held modifier chord. Ordinary global
-/// shortcuts retain their key requirement and their existing storage format.
+/// The pointer layout mode also accepts a held modifier chord.
 enum WindowDirectionalTrigger: Equatable {
     case key(GlobalShortcut)
     case modifiers(GlobalShortcutModifiers)
@@ -949,8 +945,7 @@ enum WindowDirectionalModifierInputPolicy {
     }
 }
 
-/// Button history follows the same passive stream as the chord. A button
-/// released before a delayed callback still counts as held at the chord's press.
+/// Button history follows the same passive stream as the chord.
 struct WindowDirectionalModifierButtons {
     private(set) var mask: UInt32 = 0
     var isPressed: Bool { mask != 0 }

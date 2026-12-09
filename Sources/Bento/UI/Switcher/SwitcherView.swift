@@ -584,8 +584,7 @@ struct SwitcherView: View {
         }
     }
 
-    /// The icons wrapped at the user's column cap. Rows past what the screen
-    /// holds scroll, following the selection like the card grid does.
+    /// The icons wrapped at the user's column cap.
     private func wrappedIconRows<Content: View>(tileWidth: CGFloat,
                                                 @ViewBuilder content: () -> Content) -> some View {
         let layout = switcher.iconRowLayout

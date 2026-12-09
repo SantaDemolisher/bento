@@ -320,8 +320,7 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
     }
 }
 
-/// The configurable spacing around snapped windows (issue #1068). Values are
-/// in pixels, offering standard spacing presets (0 to 128 px).
+/// The configurable spacing around snapped windows (issue #1068).
 enum WindowLayoutGaps {
     static let presets: [Int] = [0, 8, 16, 32, 64, 128]
 
@@ -1009,8 +1008,7 @@ enum WindowLayoutGeometry {
         return ordered[destination]
     }
 
-    /// Prefer the display that contains the most window area. When a window
-    /// is wholly off-screen, recover it on the closest display.
+    /// Prefer the display that contains the most window area.
     static func bestDisplayIndex(for window: CGRect, frames: [CGRect]) -> Int? {
         func distanceSquared(to frame: CGRect) -> CGFloat {
             let dx = window.midX - min(max(window.midX, frame.minX), frame.maxX)
@@ -1060,8 +1058,7 @@ struct WindowLayoutWindowKey: Hashable {
     let windowID: CGWindowID
 }
 
-/// Recent placements for each window. It stays in memory for this app session
-/// and is bounded so repeated layout shortcuts cannot grow it indefinitely.
+/// Recent placements for each window.
 struct WindowLayoutHistory {
     static let perWindowLimit = 20
 

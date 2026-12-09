@@ -222,8 +222,7 @@ struct WindowEdgeSnapZonePicker: View {
     }
 }
 
-/// One drop area on the map. It draws where its placement puts the window and
-/// opens the area's menu when clicked.
+/// One drop area on the map.
 private struct WindowEdgeSnapAreaButton: View {
     let action: WindowLayoutAction
     let isOn: Bool
@@ -301,8 +300,7 @@ private enum WindowEdgeSnapMenuEntry {
     case separator
 }
 
-/// Opens an area's menu right under the area. AppKit draws the menu, so the
-/// area keeps its own drawing on every supported macOS.
+/// Opens an area's menu right under the area.
 private final class WindowEdgeSnapMenuAnchor: NSObject {
     weak var view: NSView?
     private var handlers: [() -> Void] = []
@@ -422,8 +420,7 @@ struct WindowGestureModifierPicker: View {
         } else {
             next.insert(modifier)
         }
-        // At least one deliberate modifier stays selected. Shift is reserved
-        // for the resize variant and is shown in the action hint below.
+        // At least one deliberate modifier stays selected.
         guard next.hasPrimaryModifier else { return }
         storageValue = WindowGestureSupport.storageValue(for: next)
     }

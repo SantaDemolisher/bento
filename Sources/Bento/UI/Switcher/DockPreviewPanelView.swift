@@ -342,8 +342,7 @@ private struct DockPreviewPanelContent: View {
     private func revealSelection(_ windowID: CGWindowID?, proxy: ScrollViewProxy) {
         guard let windowID,
               let selected = windows.first(where: { $0.windowID == windowID }) else { return }
-        // Hover only highlights. Recentering each card that crosses the pointer
-        // during a scroll feeds another jump into the gesture.
+        // Hover only highlights.
         withAnimation(.easeOut(duration: 0.15)) {
             proxy.scrollTo(selected.id, anchor: .center)
         }

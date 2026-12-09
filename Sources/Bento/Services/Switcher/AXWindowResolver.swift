@@ -6,7 +6,6 @@ import CoreGraphics
 import Foundation
 
 /// Resolves an Accessibility window element to its WindowServer id and vice versa.
-/// Exported by ApplicationServices and SkyLight / HIServices; used by macOS window switchers.
 @_silgen_name("_AXUIElementGetWindow")
 private func _AXUIElementGetWindow(_ element: AXUIElement,
                                    _ windowID: UnsafeMutablePointer<CGWindowID>) -> AXError
@@ -116,7 +115,6 @@ enum AXWindowResolver {
     }
 
     /// Adapts the shared scan for activation, position and minimize callers.
-    /// Restore their ordinary timeout after the short lookup requests.
     private static func resolveRemoteElement(windowID: CGWindowID, pid: pid_t) -> AXUIElement? {
         guard let element = elementsOnHiddenSpace(windowIDs: [windowID], pid: pid)[windowID],
               AXUIElementSetMessagingTimeout(element, 0.35) == .success else { return nil }

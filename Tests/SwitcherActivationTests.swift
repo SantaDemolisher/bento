@@ -21,8 +21,7 @@ enum SwitcherActivationTests {
         func reset() { pending.removeAll() }
     }
 
-    /// The production cancellation guard installs monitors here. Emitting an
-    /// event invokes their actual handlers without posting input to the system.
+    /// The production cancellation guard installs monitors here.
     final class InputEvent {
         typealias EventTypeMask = NSEvent.EventTypeMask
         let type: NSEvent.EventType

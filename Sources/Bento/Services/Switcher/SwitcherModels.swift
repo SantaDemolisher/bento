@@ -95,11 +95,9 @@ struct SwitcherItem: Identifiable, Equatable {
     let id: String
     var title: String
     let appName: String
-    /// The regular app represented by this entry. App grouping, icons, MRU,
-    /// activation and quit actions use this process.
+    /// The regular app represented by this entry.
     let pid: pid_t
-    /// The process that actually owns `windowID`. Multi-process apps can render
-    /// their user-facing windows in an embedded accessory helper.
+    /// The process that actually owns `windowID`.
     let windowOwnerPID: pid_t
     /// The backing CGWindow: thumbnails and AX raising go through it.
     let windowID: CGWindowID?

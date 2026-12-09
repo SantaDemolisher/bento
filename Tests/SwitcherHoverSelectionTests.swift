@@ -732,7 +732,6 @@ enum SwitcherHoverSelectionTests {
         }
 
         // Whichever request reaches the native call first holds the queue.
-        // Both clients use the shared provider and its real refresh loop.
         let provider = WindowPreviewProvider.shared
         for dockFirst in [false, true] {
             Fake.reset(holding: [dockFirst ? 3 : 1])

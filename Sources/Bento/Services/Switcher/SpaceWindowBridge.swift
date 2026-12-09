@@ -118,7 +118,6 @@ enum SpaceWindowBridge {
         }
 
         /// With separate Spaces, only the island's display controls visibility.
-        /// A shared Space applies to every display even if its UUID is absent.
         func isFullscreen(on displayID: CGDirectDisplayID, separateSpaces: Bool) -> Bool {
             let candidates = separateSpaces ? displays.filter { $0.displayID == displayID } : displays
             return candidates.contains { display in
@@ -132,15 +131,13 @@ enum SpaceWindowBridge {
         var orderedSpacesPerDisplay: [[UInt64]] { displays.map(\.spaces) }
         /// The Space currently showing on each display.
         var visibleSpaces: Set<UInt64> { Set(displays.compactMap(\.currentSpace)) }
-        /// Native fullscreen Spaces. Managed-display dictionaries use type 4
-        /// for these and type 0 for ordinary desktops on current macOS.
+        /// Native fullscreen Spaces.
         var fullscreenSpaces: Set<UInt64> {
             displays.reduce(into: []) { $0.formUnion($1.fullscreenSpaces) }
         }
     }
 
-    /// Captures AppKit's display identity while the caller is on main. The
-    /// resulting values are safe to carry to window-enumeration workers.
+    /// Captures AppKit's display identity while the caller is on main.
     static func displayIDsByUUID() -> [String: CGDirectDisplayID] {
         var map: [String: CGDirectDisplayID] = ["Main": CGMainDisplayID()]
         for screen in NSScreen.screens {
@@ -159,7 +156,6 @@ enum SpaceWindowBridge {
     }
 
     /// Resolves Space topology using display values captured by the caller.
-    /// This overload does not access AppKit and is safe for worker queues.
     static func topology(displayIDsByUUID: [String: CGDirectDisplayID]) -> Topology? {
         guard connection != 0, let copyManagedDisplaySpaces,
               let displayDicts = copyManagedDisplaySpaces(connection)?
@@ -232,8 +228,7 @@ enum SpaceWindowBridge {
 
     // MARK: - Window tags
 
-    // The last argument is a set of options, not a window count. Bit 0 asks
-    // for titles, which nothing here reads.
+    // The last argument is a set of options, not a window count.
     private typealias WindowQueryFunction =
         @convention(c) (ConnectionID, CFArray, UInt64) -> Unmanaged<CFTypeRef>?
     private typealias WindowQueryResultFunction = @convention(c) (CFTypeRef) -> Unmanaged<CFTypeRef>?
@@ -405,8 +400,7 @@ enum SpaceWindowBridge {
                                   replacing focusedWindowID: CGWindowID?,
                                   while isCurrent: @escaping () -> Bool,
                                   completion: @escaping (Bool) -> Void) {
-        // The no-raise activation is optional. The focus-record handoff still
-        // needs the process and the event transport.
+        // The no-raise activation is optional.
         guard isCurrent(), processForPID != nil, postEventRecord != nil else {
             completion(false)
             return
@@ -527,8 +521,7 @@ enum SpaceWindowBridge {
                              flags: SpaceHopSupport.eventFlags(fromCarbonModifiers: modifiers))
     }
 
-    /// Replays one press of a Spaces shortcut. The modifiers must match the
-    /// registered combination exactly or the system ignores the press.
+    /// Replays one press of a Spaces shortcut.
     static func pressSpaceShortcut(_ shortcut: SpaceShortcut) {
         guard let down = CGEvent(keyboardEventSource: nil, virtualKey: shortcut.keyCode, keyDown: true),
               let up = CGEvent(keyboardEventSource: nil, virtualKey: shortcut.keyCode, keyDown: false)

@@ -190,8 +190,7 @@ enum SpacesOrderRequestContract {
                      && publication.dock.writes.isEmpty,
                      "failed off persistence and a reentrant sync cannot discard recovery")
 
-        // The cached toggle is already false. The retry must still confirm its
-        // durable off before it grants cleanup, including after a crash here.
+        // The cached toggle is already false.
         publication.defaults.synchronizeSucceeds = true
         DispatchQueue.main.flushOne()
         suite.expect(publication.defaults.durable[enabled] as? Bool == false

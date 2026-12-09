@@ -6,7 +6,6 @@ import ApplicationServices
 import CoreGraphics
 
 /// Runs the production window walk against window-server and AX snapshots.
-/// No real windows, preferences or desktop changes are needed.
 enum SwitcherFullscreenScopeTests {
     enum Enumerator {
         typealias SpaceWindowBridge = SwitcherFullscreenScopeTests.Bridge
@@ -255,7 +254,6 @@ enum SwitcherFullscreenScopeTests {
              kCGWindowName as String: "Window \(id)"]
         }
         // AX-only fullscreen and ordinary siblings exercise the second pass.
-        // App 6 has an AX fullscreen flag while topology still says desktop.
         for id: CGWindowID in [1, 2, 4, 5, 6] {
             let window = Enumerator.AccessibilityWindowSnapshot(
                 title: "Window \(id)", frame: id == 1 ? CGRect(x: 0, y: 0, width: 600, height: 400) : frame,
@@ -359,8 +357,7 @@ enum SwitcherFullscreenScopeTests {
         suite.expect(!enumerate(currentSpaceOnly: true).items.contains { $0.windowID == 3 },
                      "an unmatched cycle-excluded fullscreen helper stays out")
 
-        // App 1 also plays a fullscreen video on another desktop. With one
-        // entry per app, its window here must stay the entry to pick.
+        // App 1 also plays a fullscreen video on another desktop.
         Bridge.windowServerTags = [:]
         Bridge.memberships = [7: [1], 8: [3]]
         func browser(_ order: [CGWindowID], minimized: Bool = false) {

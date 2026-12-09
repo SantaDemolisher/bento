@@ -6,8 +6,7 @@ import CoreFoundation
 import Foundation
 
 enum SpacesOrderTests {
-    /// A Dock that only exists in memory. The live system is never built here,
-    /// so nothing in this suite can reach the real preference or the Dock.
+    /// A Dock that only exists in memory.
     final class FakeDock {
         var value: SpacesRearrangeSetting
         var writable = true
@@ -684,8 +683,7 @@ enum SpacesOrderTests {
         suite.expect(hold.restoreForRemoval() && dock.value == .on,
                      "the preserved newer hold still restores the original setting")
 
-        // Production removal runs in the background. Defaults notifications
-        // delivered to main must be able to finish while removal waits.
+        // Production removal runs in the background.
         (hold, dock) = make(.off, marker: on)
         let removalHold = hold
         var removalNoticesOnMain = true

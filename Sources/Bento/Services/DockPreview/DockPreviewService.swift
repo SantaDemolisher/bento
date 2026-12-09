@@ -761,8 +761,7 @@ final class DockPreviewService: ObservableObject {
         cancelPendingHide()
         previewCaptureTask?.cancel()
         previewCaptureTask = nil
-        // Remove the surface before publishing empty content. During a Space
-        // transition, an animated dismissal can otherwise carry a blank panel.
+        // Remove the surface before publishing empty content.
         panel?.orderOut(nil)
         releaseDockAutohideHold()
         tearDownVisuals()
@@ -931,8 +930,7 @@ final class DockPreviewService: ObservableObject {
                                                   screenVisibleFrame: screenVisibleFrame,
                                                   orientation: preferences.orientation,
                                                   gap: gap)
-        // The Dock's work area can expand after it hides. Keep the panel's
-        // Dock-facing edge where it opened, while still fitting the screen.
+        // The Dock's work area can expand after it hides.
         switch preferences.orientation {
         case .bottom: frame.origin.y = panel.frame.minY
         case .left: frame.origin.x = panel.frame.minX
@@ -1415,8 +1413,7 @@ private struct PendingHover {
     let app: NSRunningApplication
     let iconFrame: CGRect
     let workItem: DispatchWorkItem
-    /// The reading armed by `schedulePrefetch`. Nil until it lands, and dropped
-    /// with the hover it belongs to.
+    /// The reading armed by `schedulePrefetch`.
     var prefetchWorkItem: DispatchWorkItem?
     var windows: [SwitcherItem]?
 }

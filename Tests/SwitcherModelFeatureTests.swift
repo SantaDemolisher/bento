@@ -377,8 +377,7 @@ enum SwitcherModelFeatureTests {
             && optionGuards.contains(GlobalShortcut(keyCode: Int64(kVK_ANSI_Q), modifiers: [.option, .command])),
             "custom session modifiers remain required while extra Command cannot leak a quit")
 
-        // Modifier-up may precede or follow the second Carbon callback. Both
-        // openings must be protected before either replay reaches the tap.
+        // Modifier-up may precede or follow the second Carbon callback.
         let existingGuards = Set(optionGuards)
         let commandGuards = SwitcherSupport.secureInputActionShortcuts(
             for: commandTab, excluding: existingGuards, keyLabel: { _, _, _ in nil })
@@ -563,7 +562,6 @@ enum SwitcherModelFeatureTests {
                        "restoring a current backup preserves the explicit Scratchpad visibility choice")
             }
             // A restore clears every exportable key before applying the backup.
-            // Old backups have a controls list but no migration marker.
             for key in SettingsBackupSupport.exportKeys() { migrationDefaults.removeObject(forKey: key) }
             migrationDefaults.set("microphone,panel", forKey: hiddenControlsKey)
             Defaults.hideScratchpadControlOnce(in: migrationDefaults)

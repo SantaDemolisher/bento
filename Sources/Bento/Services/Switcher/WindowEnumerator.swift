@@ -5,19 +5,16 @@ import AppKit
 import ApplicationServices
 import CoreGraphics
 
-/// One session's window list. Capture IDs before asking Accessibility, then
-/// fetch their metadata beside the AX batch. Both answers can be read again.
+/// One session's window list.
 final class WindowServerWindowList {
     private let lock = NSLock()
     private var windowInfo: [[String: Any]] = []
     private let identifiersCaptured = DispatchGroup()
     private let captured = DispatchGroup()
     /// Focus-history revision sampled before this capture's window-server query.
-    /// Nil when the caller did not pair one; the walk then reads its own.
     let historyRevision: UUID?
 
-    // Two in-flight calls allow a fresh session past one cancelled system
-    // call. Queued cancelled sessions do no work; threads cannot grow unbounded.
+    // Two in-flight calls allow a fresh session past one cancelled system call.
     private static let captureQueue: OperationQueue = {
         let queue = OperationQueue()
         queue.name = "com.sachinmitra.bento.switcher.window-server-metadata"
@@ -122,8 +119,7 @@ enum WindowEnumerator {
     private static let minimumSize = CGSize(width: 80, height: 60)
     /// Hard cap to keep the switcher readable and captures cheap.
     private static let maximumCount = 48
-    /// AX calls normally return in a few milliseconds. A process that cannot
-    /// answer within this ceiling must not hold the switcher behind it.
+    /// AX calls normally return in a few milliseconds.
     private static let messagingTimeout: Float = 0.1
     /// Aggregate worker cap across every concurrent Dock, preview, Command Bar,
     /// and Switcher Accessibility batch.
@@ -328,8 +324,7 @@ enum WindowEnumerator {
                     isCancelled: isCancelled)
     }
 
-    /// A front-app shortcut reads its own candidates and z-order. Background discovery can
-    /// still be catching up with windows the user just opened.
+    /// A front-app shortcut reads its own candidates and z-order.
     static func readFrontAppSelection(
         snapshot: Snapshot, frontmostPID: pid_t, displayScope: DisplayScope?, knownWindowIDs: Set<CGWindowID>,
         isRetry: Bool = false, confirmsFocusBehindFront: (CGWindowID, CGWindowID) -> Bool = { _, _ in false },
@@ -369,8 +364,7 @@ enum WindowEnumerator {
             return matches ? last : nil
         }
         if laggingSwitch == nil, let top, let ax, ax != top {
-            // A hover can focus a document without raising it. Both readings must agree
-            // before using that order; a newly appearing window may still be taking focus.
+            // A hover can focus a document without raising it.
             guard visibleIDs.contains(ax), knownWindowIDs.contains(ax), knownWindowIDs.contains(top),
                   hint == nil || hint == ax, confirmsFocusBehindFront(ax, top) else { return empty }
         }
@@ -385,7 +379,6 @@ enum WindowEnumerator {
         let reportedSource = laggingSwitch?.windowID ?? ax ?? top ?? (inspectorFocused ? visible.first?.windowID : hint)
         let source = reportedSource.flatMap { id in visible.first { $0.windowID == id } }
         // A background scan can prune the latest observation before this shortcut starts.
-        // Wait for that source to be accounted for instead of trusting an older visible window.
         if observed.windowID == nil, let last = observedDocument, last != reportedSource,
            !((inspectorFocused || visible.isEmpty) && capturedIDs.contains(last)) { return empty }
         guard !isCancelled(), source != nil || visible.isEmpty else { return empty }
@@ -753,7 +746,6 @@ enum WindowEnumerator {
             return resolved
         }
         // The window cycle questions the window server is asked per surface.
-        // They are wrapped here so each one can be counted on its own.
         func isExcludedFromWindowCycle(_ windowID: CGWindowID) -> Bool {
             let excluded = SpaceWindowBridge.isExcludedFromWindowCycle(windowID)
             return excluded
@@ -855,7 +847,6 @@ enum WindowEnumerator {
             let axSnapshot = accessibilityWindows[windowOwnerPID]
             let axWindow = axSnapshot?.byID[CGWindowID(windowID)]
             // A screen-sized ordinary window must not bypass desktop scope.
-            // Only AX fullscreen state or a native fullscreen Space qualifies.
             if excludeForSpaceScope(windowID, appPID: appPID,
                                     isNativeFullscreen: axWindow?.isNativeFullscreen ?? false) { continue }
             let isAppHidden = hiddenAppPIDs.contains(appPID)
@@ -868,7 +859,6 @@ enum WindowEnumerator {
                     windowSpaces: spaces(of: CGWindowID(windowID)),
                     isHiddenWithApp: isHiddenWithApp(CGWindowID(windowID)))
             // Accessibility may list only the owner's visible-Space windows.
-            // A sibling in that list says nothing about this window's existence.
             let hiddenSpaceSurfaceIsWitnessed = isOnHiddenSpace(CGWindowID(windowID))
             let witness = axSnapshot.map {
                 SwitcherSupport.accessibilityWitness(
@@ -992,8 +982,7 @@ enum WindowEnumerator {
             isOnHiddenSpace: isOnHiddenSpace,
             resolveSource: resolveSource,
             isCancelled: isCancelled)
-        // Space lookups are comparatively expensive. Resolve badges only for
-        // the entries whose apps survived grouping and the visible cap.
+        // Space lookups are comparatively expensive.
         if marksHiddenSpaces {
             list.items = list.items.map { window in
                 guard let windowID = window.windowID else { return window }
@@ -1260,8 +1249,7 @@ enum WindowEnumerator {
         var result: [pid_t: AccessibilityWindowSnapshotList] = [:]
         var pendingQueries = orderedPIDs.count
         let resultLock = NSCondition()
-        // A remote app can consume its whole messaging timeout. The shared
-        // worker cap bounds aggregate concurrency across simultaneous callers.
+        // A remote app can consume its whole messaging timeout.
         var operations: [BlockOperation] = []
         for pid in orderedPIDs {
             let operation = BlockOperation()
@@ -1496,8 +1484,7 @@ enum WindowEnumerator {
         }
     }
 
-    /// Hidden-Space title recovery needs only this attribute. The regular
-    /// enumeration keeps its batched AccessibilityWindowAttributes snapshot.
+    /// Hidden-Space title recovery needs only this attribute.
     private static func accessibilityTitle(for window: AXUIElement) -> String {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &value) == .success else {

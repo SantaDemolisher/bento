@@ -7,7 +7,6 @@ import Foundation
 import os
 
 /// How the Dock arranges Spaces, as its `mru-spaces` preference reads.
-/// A missing key is the system default, which rearranges by most recent use.
 enum SpacesRearrangeSetting: Equatable {
     case absent, on, off
     /// Forced by a management profile or stored as something other than a
@@ -148,8 +147,7 @@ enum SpacesOrderSupport {
     }
 }
 
-/// Every system touch point, injected. No defaults on the init, so a test can
-/// never reach the real Dock.
+/// Every system touch point, injected.
 struct SpacesOrderSystem {
     /// The current `mru-spaces` state.
     var read: () -> SpacesRearrangeSetting
@@ -202,15 +200,12 @@ final class SpacesOrderHold {
     /// Serial, so preference writes and a restart never overlap.
     private let queue = DispatchQueue(label: "com.sachinmitra.bento.spaces-order")
     private let queueKey = DispatchSpecificKey<Bool>()
-    /// A newer request invalidates a reply before its queued work starts. The
-    /// main-thread toggle write can notify observers that request another sync.
+    /// A newer request invalidates a reply before its queued work starts.
     private let requestLock = NSRecursiveLock()
     private var requestGeneration: UInt64 = 0
-    /// A cached off value is not enough to release recovery. This remains set
-    /// until that off value has synchronized or a newer choice starts a hold.
+    /// A cached off value is not enough to release recovery.
     private var pendingLetGoOwner: UInt64?
-    /// Only the serial queue changes recovery ownership. Equal marker strings
-    /// from different holds must still have different identities.
+    /// Only the serial queue changes recovery ownership.
     private var markerGeneration: UInt64 = 0
     /// Observers for the moments a change made in System Settings shows up:
     /// a Space change and the app coming forward. Touched only on `queue`.
@@ -276,8 +271,7 @@ final class SpacesOrderHold {
             && defaults.bool(forKey: DefaultsKey.spacesOrderEnabled)
     }
 
-    /// Follows the toggle and the hub's availability. The wanted state is read
-    /// when the work runs, so rapid toggles settle on the last one.
+    /// Follows the toggle and the hub's availability.
     func syncWithPreferences() {
         let generation = newRequest()
         queue.async { [self] in
@@ -330,8 +324,7 @@ final class SpacesOrderHold {
                 let generation = self.currentRequest()
                 self.queue.async { [weak self] in
                     guard let self, !self.watchTokens.isEmpty else { return }
-                    // Keep watching until the reply is accepted. A newer
-                    // request may discard a reply already waiting on main.
+                    // Keep watching until the reply is accepted.
                     _ = self.letGoIfRearrangingReturnedOnQueue(generation: generation)
                 }
             })
@@ -351,8 +344,7 @@ final class SpacesOrderHold {
         shared.restoreForRemoval()
     }
 
-    /// Puts this hold's owed setting back, waiting for the change. True when
-    /// nothing was owed, without touching the Dock.
+    /// Puts this hold's owed setting back, waiting for the change.
     func restoreForRemoval() -> Bool {
         // Checked on the queue, behind any sync still waiting to hold, so a
         // marker that sync is about to write is seen and put back too.
@@ -381,8 +373,7 @@ final class SpacesOrderHold {
         let current = system.read()
         guard generation == currentRequest(), current != .unreadable else { return false }
         if resumesAfterFailedPublication {
-            // Turning the feature back on is a new choice. Retire only the
-            // unfinished handoff, then preserve the setting this hold finds.
+            // Turning the feature back on is a new choice.
             requestLock.lock()
             guard generation == requestGeneration else {
                 requestLock.unlock()
@@ -423,7 +414,6 @@ final class SpacesOrderHold {
             let result = apply(rearranging: false, removeKey: false, current: current, held: held)
             guard result.done else {
                 // A failed synchronization can still have changed the value.
-                // Only a confirmed unchanged value lets this new marker go.
                 if marker == nil, result.unchanged { clearMarker() }
                 return false
             }
@@ -482,8 +472,7 @@ final class SpacesOrderHold {
         }
     }
 
-    /// Write the preference before restarting the Dock. Avoid an unconfirmed
-    /// live request that could arrive after restoration or removal completed.
+    /// Write the preference before restarting the Dock.
     private func apply(rearranging: Bool, removeKey: Bool, current: SpacesRearrangeSetting,
                        held: SpacesOrderSupport.RestartJournal?) -> (done: Bool, wrote: Bool, unchanged: Bool) {
         let value: SpacesRearrangeSetting = removeKey ? .absent : (rearranging ? .on : .off)
@@ -494,8 +483,7 @@ final class SpacesOrderHold {
                                                             dockRuns: dockRuns, wrote: (held?.wrote ?? []) + [value]))
         else { return (false, false, true) }
         guard system.write(removeKey ? nil : rearranging) else {
-            // A false synchronization result does not undo SetValue. Read it
-            // back before deciding whether this attempt changed anything.
+            // A false synchronization result does not undo SetValue.
             let after = system.read()
             if after == current { saveJournal(held) }
             return (false, after == value, after == current)

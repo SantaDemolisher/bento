@@ -87,7 +87,6 @@ final class WindowUseTracker {
     }
 
     /// A grouped switch can commit before the source app's new window is listed.
-    /// Resolve that use at its original position, behind any newer activations.
     func confirmSwitchSource(_ window: CGWindowID, replacing previous: CGWindowID, for request: WindowFocusHistory.Request) {
         stateLock.withLock {
             guard recording, window != previous, let anchor = windowHistory.firstIndex(of: previous),
@@ -250,8 +249,7 @@ final class WindowUseTracker {
         }
     }
 
-    /// Hands work to the watcher's run loop. The result says whether the work
-    /// was handed over at all: a watcher that is not running drops it.
+    /// Hands work to the watcher's run loop.
     @discardableResult
     private func performOnWatcher(_ work: @escaping () -> Void) -> Bool {
         guard let runLoop = lifecycleLock.withLock({ watcherRunLoop }) else { return false }
@@ -368,8 +366,7 @@ final class WindowUseTracker {
     }
 
     private func scheduleRetry(_ request: WindowFocusHistory.Request, attempt: Int, reason: String = "") {
-        // A launch may not yet serve AX. Three one-shot retries, no idle polling.
-        // The request is not read at all once the attempts are used up.
+        // A launch may not yet serve AX.
         let withinLimit = attempt < 3
         let requestIsCurrent: Bool = withinLimit ? stateLock.withLock({ recording && focusHistory.current == request }) : false
         guard withinLimit, requestIsCurrent else {
@@ -419,7 +416,6 @@ final class WindowUseTracker {
             return
         }
         // Main-window notifications may name a window that does not have focus.
-        // Read actual focus and reject replies from an older activation.
         _ = tracker.readFocusedWindow(for: request)
     }
 

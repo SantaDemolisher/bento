@@ -18,8 +18,7 @@ enum WindowServerWindowHitTest {
 }
 
 enum WindowServerTrafficLightHitTest {
-    // Cheap WindowServer gate before AX hit-testing. Some apps can stall when
-    // queried through Accessibility in the middle of ordinary mouse clicks.
+    // Cheap WindowServer gate before AX hit-testing.
     static func candidate(at point: CGPoint,
                           button: TrafficLightButton,
                           pidIsEligible: (pid_t) -> Bool = { _ in true }) -> TrafficLightCandidate? {

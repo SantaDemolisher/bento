@@ -4,8 +4,7 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// Production selection methods run against synthetic windows. Key events are
-/// inspected in memory, never posted to the desktop or registered as hotkeys.
+/// Production selection methods run against synthetic windows.
 enum SwitcherAllWindowsTests {
     final class Model {
         var windows: [SwitcherItem] = []

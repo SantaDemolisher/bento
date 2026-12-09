@@ -72,8 +72,7 @@ final class WindowEnumeratorAccessibilityPrefetch<Element> {
                 return nil
             }
             guard started else {
-                // The read never got a worker. Give it up so the caller asks
-                // the app itself instead of waiting behind a full queue.
+                // The read never got a worker.
                 abandoned = true
                 readOperation?.cancel()
                 lock.unlock()

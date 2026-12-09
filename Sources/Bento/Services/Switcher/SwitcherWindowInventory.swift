@@ -17,7 +17,6 @@ struct SwitcherInventorySpaces {
 
 final class SwitcherWindowInventory {
     /// Group selection can finish before the source app's announced windows arrive.
-    /// Keep the history entry addressable until those particular discoveries finish.
     final class GroupedSource {
         let request: WindowFocusHistory.Request
         let representative: SwitcherItem

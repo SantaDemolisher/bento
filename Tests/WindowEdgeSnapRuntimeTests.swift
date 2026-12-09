@@ -256,8 +256,7 @@ enum WindowEdgeSnapRuntimeTests {
     }
     static func AXUIElementPerformAction(_ window: Window, _ action: CFString) {}
 
-    /// Every question to the window's app. Asked from the main run loop it
-    /// holds the taps until that app answers.
+    /// Every question to the window's app.
     static func countAX() {
         if onLookupQueue {
             lookupQueueAX += 1
@@ -475,8 +474,7 @@ enum WindowEdgeSnapRuntimeTests {
         DispatchQueue.main.jobs.removeFirst()()
     }
 
-    /// Deliver one event without advancing the clock. Queued work normally
-    /// runs before the next event, unless the main queue is being held up.
+    /// Deliver one event without advancing the clock.
     @discardableResult
     private static func hand(_ host: Host, _ type: CGEventType, _ point: CGPoint,
                              flags: CGEventFlags = [], runQueuedJobs: Bool = true) -> Bool {
@@ -534,8 +532,7 @@ enum WindowEdgeSnapRuntimeTests {
         carry(host, gesture, to: point, windowFollows: windowFollows)
     }
 
-    /// A gesture step. A move writes the window under the pointer itself,
-    /// unless the app is still behind with it.
+    /// A gesture step.
     private static func carry(_ host: Host, _ gesture: WindowPointerGesture, to point: CGPoint,
                               windowFollows: Bool = true) {
         if case .move = gesture.kind, windowFollows {

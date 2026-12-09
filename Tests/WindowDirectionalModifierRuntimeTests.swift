@@ -248,7 +248,6 @@ enum WindowDirectionalModifierRuntimeTests {
         }
 
         // The physical click or scroll already finished before the chord callback.
-        // Test both queue schedules, with startup still pending or already running.
         for startBeforePointerCallback in [false, true] {
             for pointerType in [CGEventType.leftMouseDown, .scrollWheel] {
                 CGEventSource.clicks = 1

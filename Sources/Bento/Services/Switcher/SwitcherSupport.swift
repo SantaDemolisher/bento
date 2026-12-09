@@ -6,8 +6,7 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
-/// Carbon callbacks own input before their replay reaches the tap. Cancelling
-/// that interval invalidates every queued press without releasing a newer one.
+/// Carbon callbacks own input before their replay reaches the tap.
 struct SwitcherSecureInputReplayState {
     private(set) var generation: UInt64 = 0
     private(set) var pendingCount = 0
@@ -37,8 +36,7 @@ struct SwitcherSecureInputReplayState {
     }
 }
 
-/// A shortcut already owned while the window list is being assembled. The
-/// tap can cancel it or add navigation without waiting for Accessibility.
+/// A shortcut already owned while the window list is being assembled.
 struct SwitcherPendingSessionStart {
     let generation: UInt64
     let shortcut: GlobalShortcut
@@ -233,7 +231,6 @@ final class SwitcherActivationTargetWindow {
     }
 
     /// The window's minimized state as the app's Accessibility reports it.
-    /// Nil when the app cannot answer at all.
     static func minimizedState(of axWindow: AXUIElement) -> Bool? {
         var minimized: CFTypeRef?
         guard AXUIElementCopyAttributeValue(axWindow, kAXMinimizedAttribute as CFString, &minimized) == .success,
@@ -283,8 +280,7 @@ final class SwitcherSourceStagingState {
     }
 }
 
-/// Initial AX observations run on the observation lane; retry decisions run
-/// on main. Once a pass sees a newer user action, later passes cannot reclaim the old target.
+/// Initial AX observations run on the observation lane; retry decisions run on main.
 final class SwitcherWindowFocusRetryState {
     let targetStartedMinimized: Bool
     private let targetWindowID: CGWindowID
@@ -305,8 +301,7 @@ final class SwitcherWindowFocusRetryState {
         self.targetWasObservedRestored = targetWasObservedRestored
     }
 
-    /// A restored-at-start target already satisfies retry state. Minimized
-    /// targets need the observation so later user minimization stops retries.
+    /// A restored-at-start target already satisfies retry state.
     func observeInitialMinimizedState(_ readMinimizedState: () -> Bool?) {
         guard targetStartedMinimized else { return }
         observe(targetMinimizedState: readMinimizedState())
@@ -713,8 +708,7 @@ struct SwitcherIconRowLayout: Equatable {
         let visibleIconCount = wraps ? appCount : min(appCount, fitByWidth)
         let width = contentWidth + padding * 2
         let shortcutHintHeight = showsShortcutHints ? hintGap + hintHeight : 0
-        // Rows beyond what the screen holds scroll. Budget for the taller of
-        // the two things above the icons, so either mode fits.
+        // Rows beyond what the screen holds scroll.
         let aboveIcons = max(previewHeight + previewGap, simpleTitleHeight + simpleTitleGap)
         let rowBudget = screenVisibleFrame.height * 0.85 - aboveIcons - shortcutHintHeight - padding * 2
             - searchTopInset
@@ -824,8 +818,7 @@ enum SwitcherSupport {
     /// Cadence for later one-icon steps while the pointer stays parked.
     static let iconRowEdgeHoverRepeatInterval: TimeInterval = 0.20
 
-    /// Duration of the one-icon slide. Slightly slower than the previous
-    /// 0.15s center jump so the newly revealed icon can still be aimed at.
+    /// Duration of the one-icon slide.
     static let iconRowEdgeHoverAnimationDuration: TimeInterval = 0.18
 
     static func firstValuesByPID<Value>(_ pairs: [(pid_t, Value)]) -> [pid_t: Value] {
@@ -854,8 +847,7 @@ enum SwitcherSupport {
         iconRowMode || simpleMode
     }
 
-    /// Hover follows the pointer unless that is turned off. Click, the keyboard
-    /// and an overflowing icon row's edge slide select through other paths.
+    /// Hover follows the pointer unless that is turned off.
     static func hoverMovesSelection(ignoreHoverSelection: Bool) -> Bool {
         !ignoreHoverSelection
     }
@@ -865,7 +857,6 @@ enum SwitcherSupport {
     }
 
     /// The simple switcher follows the existing one-entry-per-app choice.
-    /// With grouping off or a window-scoped session, its row represents windows directly.
     static func usesWindowRow(simpleMode: Bool,
                               mergeWindowsByApp: Bool,
                               sessionScope: SwitcherSessionScope) -> Bool {
@@ -932,8 +923,7 @@ enum SwitcherSupport {
             ?? candidates.first(where: { $0.windowID == nil })
     }
 
-    /// Fresh focus can lead the independent use history. Promote only a source
-    /// that survived the visibility rules; a source on another display stays out.
+    /// Fresh focus can lead the independent use history.
     static func orderedForSession(_ items: [SwitcherItem], currentID: String?) -> [SwitcherItem] {
         guard let currentID, let index = items.firstIndex(where: { $0.id == currentID }) else { return items }
         var ordered = items
@@ -971,8 +961,7 @@ enum SwitcherSupport {
         }
     }
 
-    /// Existing shortcuts win a conflicting imported preference. The new shortcut
-    /// is absent until enabled, so it cannot claim Option-Tab during an upgrade.
+    /// Existing shortcuts win a conflicting imported preference.
     static func shortcutMatch(event: CGEvent,
                                appsShortcut: GlobalShortcut,
                                windowShortcut: GlobalShortcut,
@@ -997,8 +986,7 @@ enum SwitcherSupport {
         return nil
     }
 
-    /// Where a window-scoped session starts. The foreground window sits first,
-    /// so index 1 is the next window to switch to; a lone window stays at 0.
+    /// Where a window-scoped session starts.
     static func initialWindowScopedSelectionIndex(itemCount: Int,
                                                   hasForegroundItem: Bool,
                                                   reversed: Bool) -> Int {
@@ -1008,8 +996,7 @@ enum SwitcherSupport {
         return itemCount > 1 ? 1 : 0
     }
 
-    /// Shift means backward only for a physical-key match. Some keyboard
-    /// layouts need Shift merely to type the shortcut's displayed character.
+    /// Shift means backward only for a physical-key match.
     static func windowNavigationDelta(positionalMatch: Bool,
                                       shiftIsNavigationModifier: Bool,
                                       shiftHeld: Bool) -> Int {
@@ -1224,7 +1211,6 @@ enum SwitcherSupport {
     }
 
     /// Windows belong to the display containing most of their frame.
-    /// Windowless apps and off-display windows have no current display.
     static func itemsOnDisplay(_ items: [SwitcherItem],
                                displayBounds: [CGRect],
                                targetIndex: Int) -> [SwitcherItem] {
@@ -1261,7 +1247,6 @@ enum SwitcherSupport {
     }
 
     /// A partial Accessibility list cannot veto windows on another desktop.
-    /// Still reject unmatched visible surfaces and helpers excluded from cycling.
     static func keepsUnmatchedWindow(isOnHiddenSpace: Bool,
                                      isConfirmedHiddenAppWindow: Bool,
                                      isExcludedFromWindowCycle: Bool,
@@ -1516,8 +1501,7 @@ enum SwitcherSupport {
         return first
     }
 
-    /// Hovering a middle icon must not move the row. Only the last visible
-    /// icon on a side, and only while more icons wait beyond it, may step.
+    /// Hovering a middle icon must not move the row.
     static func iconRowEdgeHoverDelta(hoveredIndex: Int,
                                       firstVisibleIndex: Int,
                                       visibleCount: Int,
@@ -1831,8 +1815,7 @@ enum SwitcherSupport {
         })
     }
 
-    /// Source app for delayed focus checks. Fall back to the foreground app
-    /// captured by the caller so an unrelated activation can end the retry.
+    /// Source app for delayed focus checks.
     static func focusRetrySourcePID(sessionSourcePID: pid_t?,
                                     handoffSourcePID: pid_t?,
                                     targetPID: pid_t,
@@ -1884,8 +1867,7 @@ enum SwitcherSupport {
               !knownWindowIDs.isEmpty,
               !targetAppWindowIDs().isSubset(of: knownWindowIDs) else { return true }
         let focusedWindowID = targetAppFocusedWindowID()
-        // Accessibility can wait on the other process. Validate against the
-        // separately sampled foreground after that query when one is supplied.
+        // Accessibility can wait on the other process.
         if !ignoresForeground, frontmostAfterFocusQueryPID == nil, frontmostPID() != targetPID {
             return false
         }
@@ -2005,7 +1987,6 @@ enum SwitcherSupport {
             let modifiers = GlobalShortcutModifiers(rawValue: mask)
             guard modifiers.intersection(shortcut.modifiers) == shortcut.modifiers else { continue }
             // Control and Option do not select a different character table.
-            // Resolve each table once before this Carbon callback returns.
             let layout = modifiers.intersection([.command, .shift])
             if actionKeysByLayout[layout] == nil {
                 actionKeysByLayout[layout] = (Int64(0)...127).filter { keyCode in

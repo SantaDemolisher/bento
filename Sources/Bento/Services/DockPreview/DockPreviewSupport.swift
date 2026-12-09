@@ -161,8 +161,7 @@ enum DockPreviewSupport {
         quitAppOnClose ? .quitApp : .closeWindow
     }
 
-    /// Reorders Dock Preview cards. Last-use keeps the enumerator’s MRU order;
-    /// creation sorts by ascending window ID (a stable creation-time proxy).
+    /// Reorders Dock Preview cards.
     static func orderedWindows(_ windows: [SwitcherItem],
                                order: DockPreviewWindowOrder) -> [SwitcherItem] {
         switch order {

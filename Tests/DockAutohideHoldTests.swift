@@ -5,8 +5,7 @@ import CoreGraphics
 import Foundation
 
 enum DockAutohideHoldTests {
-    // Session methods are extracted from production on every test build. Only
-    // event-tap installation and workspace notifications are replaced here.
+    // Session methods are extracted from production on every test build.
     enum Workspace {
         static let shared = WorkspaceCenter()
         static let activeSpaceDidChangeNotification = Notification.Name("hold.space")
