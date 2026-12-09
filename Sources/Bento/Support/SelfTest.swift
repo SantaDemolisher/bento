@@ -54,17 +54,12 @@ enum SelfTest {
             warnings.append("AppleSMC unavailable")
         }
 
-        // The recorder's macOS-conflict check reads the WindowServer's live
-        // shortcut table through private calls; when they are gone it falls
-        // back to the preferences plist and loses factory keys such as ⌘⇧4.
+        // Private calls; without them shortcut conflicts miss factory keys such as ⌘⇧4.
         if SymbolicHotKeys.liveEntries()?.isEmpty != false {
             warnings.append("symbolic hotkey table unavailable; shortcut conflicts fall back to the plist")
         }
 
-        // Per-app AirPlay drives private AVFoundation routing objects (the
-        // default shared output context and the picker and renderer bindings).
-        // When an update removes one, the mixer quietly stops offering AirPlay
-        // on the systems it is offered on.
+        // Per-app AirPlay relies on private AVFoundation routing objects.
         if #available(macOS 27, *), !AirPlayRouteManager.shared.isAvailable {
             warnings.append("AirPlay routing unavailable; the mixer does not offer AirPlay")
         }
@@ -108,16 +103,13 @@ enum SelfTest {
             if image.size != BlackHoleGlyph.pointSize {
                 failures.append("Keep Awake icon size \(style.rawValue)")
             }
-            // image.size stays correct even when the symbol inside it is scaled
-            // too large, so an overflow only shows as ink clipped by the canvas.
+            // An oversized symbol keeps image.size but shows as clipped ink.
             if inkTouchesEdge(of: image) {
                 failures.append("Keep Awake icon \(style.rawValue) is clipped by its canvas")
             }
         }
 
-        // A symbol chosen for the menu bar shares the active symbols' canvas,
-        // so every one the gallery offers must fit it; a name this Mac lacks
-        // must leave the mark, never an empty item.
+        // Every gallery symbol must fit the canvas; an unknown name falls back to the mark.
         for name in Defaults.menuBarIconGallery {
             guard let symbol = BlackHoleGlyph.customMark(named: name) else {
                 failures.append("menu bar gallery symbol \(name)")
@@ -134,9 +126,6 @@ enum SelfTest {
         }
 
         // Tools/MakeIcon.swift writes the glyph PNGs at BlackHoleGlyph.pointSize.
-        // Changing the canvas in one and not the other would squash the glyph.
-        // Asked for with no symbol name, since the glyph in use may be a
-        // symbol chosen in the menu bar settings.
         if Bundle.main.url(forResource: "MenuBarIcon", withExtension: "png") == nil {
             warnings.append("menu bar glyph asset not bundled")
         } else if let rep = BlackHoleGlyph.mark(symbolName: "")?
@@ -219,8 +208,7 @@ enum SensorDump {
             } else {
                 component = "cpu"
             }
-            // Diagnostic output, read by whoever ran the self-test and by
-            // scripts, so it stays on a decimal point wherever it runs.
+            // POSIX locale: scripts parse this output.
             print(String(format: "%-11@  %@  %@  %6.2f",
                          locale: Locale(identifier: "en_US_POSIX"),
                          component as NSString, key.name, key.dataType, value))

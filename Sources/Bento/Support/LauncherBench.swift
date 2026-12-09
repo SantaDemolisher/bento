@@ -7,12 +7,8 @@ import SwiftUI
 
 /// Dev-only: `BentoDeveloper --launcher-bench` times opening the launcher and
 /// typing in it, from the search to the drawn frame, and prints JSON. Its
-/// window is invisible and never takes the keyboard, so it can run while
-/// someone uses the Mac. Build with BENTO_DEV_OPTIMIZE=1. Main-thread CPU time
-/// is the steadier number on a busy Mac. Wall time also counts waiting for
-/// other apps. Opening covers Home's preparation and frame, not the window
-/// itself: `LauncherDevHook` times that. The terminal's permissions apply,
-/// so with Accessibility allowed there it reads other apps as the app does.
+/// window is invisible and never takes the keyboard. Build with
+/// BENTO_DEV_OPTIMIZE=1; main-thread CPU time is the steadier number.
 enum LauncherBench {
     static let flag = "--launcher-bench"
 
