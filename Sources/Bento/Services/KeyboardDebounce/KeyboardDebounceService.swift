@@ -16,7 +16,6 @@ final class KeyboardDebounceService: ObservableObject {
     private let eventLock = NSLock()
     private let lifecycleLock = NSLock()
     private var tap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
     private var tapRunLoop: CFRunLoop?
     private var tapThread: Thread?
     private var shouldStopTapThread = false
@@ -64,12 +63,8 @@ final class KeyboardDebounceService: ObservableObject {
             state.reset()
         }
 
-        // The new thread is created and assigned to tapThread inside the same
-        // critical section as the decision: a stop() must never observe
-        // tapThread == nil while a start is committed, or it would reset
-        // shouldStopTapThread and let the new thread enable a tap whose
-        // "running" publish is then dropped as stale — a live tap with the
-        // feature showing disabled.
+        // Decide and assign tapThread in one critical section, so a stop()
+        // never sees a committed start as no thread at all.
         let startState = lifecycleLock.withLock { () -> (thread: Thread?, publishRunning: Bool, generation: UInt) in
             if tapThread != nil {
                 if shouldStopTapThread {
@@ -171,7 +166,6 @@ final class KeyboardDebounceService: ObservableObject {
             let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
             lifecycleLock.withLock {
                 self.tap = tap
-                runLoopSource = source
             }
             CFRunLoopAddSource(runLoop, source, .commonModes)
             CGEvent.tapEnable(tap: tap, enable: true)
@@ -208,7 +202,6 @@ final class KeyboardDebounceService: ObservableObject {
         lifecycleLock.withLock {
             let shouldRestart = pendingStartAfterStop
             tap = nil
-            runLoopSource = nil
             tapRunLoop = nil
             tapThread = nil
             shouldStopTapThread = false
@@ -237,10 +230,8 @@ final class KeyboardDebounceService: ObservableObject {
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             eventLock.withLock { state.reset() }
-            // stop() switches the tap off itself, and that can still be
-            // reported here like a disable by the system. A stop under way
-            // has nothing to recover: syncing would start the tap again under
-            // a suspend(), which Cleaning Mode counts on.
+            // A disable caused by stop() must not restart the tap: Cleaning
+            // Mode relies on suspend() sticking.
             let currentTap = lifecycleLock.withLock { shouldStopTapThread ? nil : tap }
             if SessionActivity.shared.isActive, AXIsProcessTrusted(), let currentTap {
                 CGEvent.tapEnable(tap: currentTap, enable: true)
@@ -250,8 +241,7 @@ final class KeyboardDebounceService: ObservableObject {
             return Unmanaged.passUnretained(event)
         }
 
-        // Keys this app posts (a Quit Protection confirmation, text a snippet
-        // retypes) follow a real press on purpose and are not chatter.
+        // Keys this app posts follow a real press on purpose.
         guard type == .keyDown || type == .keyUp, !OwnKeyEvent.isPosted(event) else {
             return Unmanaged.passUnretained(event)
         }
