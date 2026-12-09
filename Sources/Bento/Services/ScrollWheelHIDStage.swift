@@ -4,16 +4,9 @@
 import CoreGraphics
 import Foundation
 
-/// Watches the HID stage for the wheel taps that sit further down, so they can
-/// leave remote scrolling alone (see `ScrollWheelHIDStageLedger`).
-///
-/// The tap only notes each wheel event and hands it on untouched. It is an
-/// active tap rather than a listener because the window server waits for an
-/// active tap before passing the event on: the note is always there by the
-/// time the event reaches the annotated stage, which a listener, told
-/// asynchronously, could not promise. It lives on the pointer thread with the
-/// other taps in the path of every wheel event, and only while a wheel tap
-/// wants it.
+/// Notes each wheel event at the HID stage so the wheel taps further down
+/// can leave remote scrolling alone (`ScrollWheelHIDStageLedger`). An active
+/// tap, not a listener, so the note is in before the event moves on.
 final class ScrollWheelHIDStage {
     static let shared = ScrollWheelHIDStage()
 
@@ -22,8 +15,7 @@ final class ScrollWheelHIDStage {
         case wheelTap
     }
 
-    /// Guards everything below; the callback runs on the pointer thread, the
-    /// wheel taps ask from theirs and the main thread arms and tears down.
+    /// Guards everything below: pointer thread, wheel taps and main all use it.
     private let lock = NSLock()
     private var ledger = ScrollWheelHIDStageLedger()
     private var clients = Set<Client>()
@@ -34,18 +26,15 @@ final class ScrollWheelHIDStage {
 
     private init() {}
 
-    /// Whether `event` came in at the HID stage. Answers yes while nothing
-    /// is watching, so the wheel features never go dead with this tap.
+    /// Whether `event` came in at the HID stage (yes while nothing watches).
     func passed(_ event: CGEvent) -> Bool {
         let timestamp = event.timestamp
         let sourceProcessID = event.getIntegerValueField(.eventSourceUnixProcessID)
         return lock.withLock { ledger.passed(timestamp, sourceProcessID: sourceProcessID) }
     }
 
-    /// Main thread. Each wheel tap asks for the watch while it runs; the tap
-    /// goes back with the last one, and with them when the session switches
-    /// away. A failed create gets one more try half a second later, as the
-    /// wheel taps' own do, and again on the next request.
+    /// Main thread. The tap lives while any wheel tap wants it; a failed
+    /// create gets one retry.
     func setWatching(_ wanted: Bool, for client: Client) {
         let (port, source) = lock.withLock { () -> (CFMachPort?, CFRunLoopSource?) in
             if wanted {
@@ -81,9 +70,6 @@ final class ScrollWheelHIDStage {
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
-            // Without the watch remote scroll counts as local, so a create
-            // that failed during the session handoff gets another look once
-            // the switch settles.
             guard !creationRetryUsed else { return }
             creationRetryUsed = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
@@ -102,14 +88,12 @@ final class ScrollWheelHIDStage {
             PointerTapRunLoop.add(createdSource)
         }
         CGEvent.tapEnable(tap: created, enable: true)
-        // Nothing is noted before the tap is on, so until then every event
-        // still counts as having come through.
+        // Until the tap is on, every event still counts as local.
         lock.withLock { ledger.isWatching = true }
     }
 
     private func handle(type: CGEventType, event: CGEvent) {
-        // Re-armed like the wheel taps, except in a session that was switched
-        // away from, where they are about to hand this tap back.
+        // Re-arm, except in a switched-away session.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if SessionActivity.shared.isActive, let port = lock.withLock({ tap }) {
                 CGEvent.tapEnable(tap: port, enable: true)
