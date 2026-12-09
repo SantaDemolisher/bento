@@ -105,9 +105,7 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
         defaults.set(raw, forKey: DefaultsKey.menuBarMetricOrder)
     }
 
-    /// The hub feature this metric belongs to; temperatures ride with their
-    /// parent metric. A pinned metric whose feature is off in the hub stays
-    /// pinned in defaults but stops rendering (and sampling) until it returns.
+    /// The hub feature this metric belongs to (temperatures ride with their parent).
     var feature: AppFeature {
         switch self {
         case .cpu, .cpuTemperature: return .monitorCPU
@@ -240,12 +238,8 @@ enum MenuBarBlockStyle {
     case readable, dense
 }
 
-/// Builds the compact content shown next to the icon.
-///
-/// Output is a list of segments so two consumers stay in sync: the status item
-/// turns them into a colored attributed string, and the onboarding preview into
-/// SwiftUI views. Labels are intentionally abbreviated because the menu bar is
-/// a scarce space, especially on notched MacBooks.
+/// Builds the compact content shown next to the icon, as segments shared by the status item
+/// and the onboarding preview.
 enum MenuBarRenderer {
     private static let stackedFontSize: CGFloat = 9.4
     private static let singleLineFontSize: CGFloat = 11.6
@@ -633,9 +627,7 @@ enum MenuBarRenderer {
         return segments
     }
 
-    /// The colored attributed string for the status item. Only alert/status dots
-    /// get fixed colors; text and image-backed metric blocks use dynamic system
-    /// colors so they follow the menu bar appearance over each wallpaper.
+    /// The attributed string for the status item; only alert dots get fixed colors.
     static func attributed(for snapshot: SystemSnapshot,
                            metrics: [MenuBarMetric],
                            allowStacked: Bool = true,
@@ -696,10 +688,7 @@ enum MenuBarRenderer {
         return result
     }
 
-    /// macOS 26 lays out button titles dominated by tall attachments about
-    /// 0.25pt higher than macOS 27, where every block offset below was
-    /// calibrated; older systems get a downward nudge so the blocks center
-    /// on the menu bar like the system's own icons.
+    /// macOS 26 lays out tall attachments ~0.25pt higher than macOS 27, where offsets were calibrated.
     private static let legacyBlockAttachmentNudge: CGFloat = {
         if #unavailable(macOS 27) { return -0.25 }
         return 0
@@ -776,9 +765,7 @@ enum MenuBarRenderer {
                                        pressure: pressure)
         let attachment = NSTextAttachment()
         attachment.image = image
-        // The gauge outline fills the image symmetrically, so the offset
-        // centers the image itself on the status font's box (ascender
-        // 11.21, descender -2.45 at 11.6pt).
+        // Centers the gauge image on the status font's box (ascender 11.21, descender -2.45 at 11.6pt).
         attachment.bounds = NSRect(x: 0,
                                    y: (style == .readable ? -6.6 : -5.6) + legacyBlockAttachmentNudge,
                                    width: image.size.width,
@@ -835,10 +822,7 @@ enum MenuBarRenderer {
                                          style: MenuBarBlockStyle,
                                          pressure: MemoryPressure?,
                                          warning: BatteryWarning) -> NSImage {
-        // Compact spacing hugs the value's digit count (with a stability
-        // floor, see MenuBarSpacingSupport) instead of the metric's absolute
-        // maximum; the reserve participates in the cache key, so both modes
-        // cache correctly side by side.
+        // The reserve is part of the cache key, so both spacing modes cache side by side.
         let minimumValue = MenuBarMetricSpacing.current == .compact
             ? MenuBarSpacingSupport.compactReserve(label: label, value: value)
             : reservedValue
@@ -1074,11 +1058,7 @@ enum MenuBarRenderer {
             if let symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
                 .withSymbolConfiguration(symbolConfig) {
                 let symbolSize = symbol.size
-                // draw(in:) stretches the image to exactly fill the rect, so
-                // clamping only the width while leaving height at
-                // the symbol's full natural size squished wide glyphs like
-                // the battery icon. Scale both dimensions together to keep
-                // the glyph's own proportions.
+                // Scale both dimensions together so wide glyphs keep their proportions.
                 let scale = min(symbolWidth / symbolSize.width, 1)
                 let drawSize = NSSize(width: symbolSize.width * scale, height: symbolSize.height * scale)
                 let symbolRect = NSRect(x: 0,

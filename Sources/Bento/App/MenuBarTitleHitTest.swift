@@ -19,16 +19,9 @@ enum MenuBarTitleHitTest {
     /// The pointer on screen, in AppKit's coordinates. Tests replace it.
     static var pointer: () -> NSPoint = { NSEvent.mouseLocation }
 
-    /// Where `event` clicked in `button`, or nil for a press with no position,
-    /// such as one from VoiceOver or the keyboard. AppKit can still report the
-    /// previous mouse event then, so an old event or one outside the button
-    /// doesn't count.
-    ///
-    /// macOS 27 draws status items in another process and hands the app a
-    /// click without the place it landed: every click came in at the middle of
-    /// the item. So the pointer is read against where the item is on screen,
-    /// which Accessibility knows (`itemFrame`, by default the button's own
-    /// accessibility frame). The event's own position is the fallback.
+    /// Where `event` clicked in `button`, or nil for a press with no position (VoiceOver, keyboard).
+    /// macOS 27 reports every click at the item's middle, so the pointer is read against the item's
+    /// Accessibility frame, with the event's own position as the fallback.
     static func point(of event: NSEvent?, in button: NSView, itemFrame: CGRect? = nil,
                       now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> CGPoint? {
         guard let event,

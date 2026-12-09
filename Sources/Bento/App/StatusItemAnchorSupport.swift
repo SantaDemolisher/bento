@@ -5,29 +5,14 @@ import AppKit
 import CoreGraphics
 import Foundation
 
-/// Pure geometry for anchoring the panel to a status item whose window frame
-/// may be lying. macOS 27 can leave a (re)created status item's window frame
-/// stranded at the slot it was born in (the far right of the status area)
-/// while the icon is drawn — and clicked — at the user's arranged spot, and
-/// the mismatch survives relaunches. A popover anchored through that frame
-/// opens against the screen edge instead of under the icon. The click that is
-/// opening the panel is the one position the window server vouches for, so it
-/// outranks the reported frame when the two clearly disagree.
-///
-/// A menu bar set to hide itself parks that same window outside the visible
-/// area once the bar slides away, which strands the panel in the same way the
-/// moment its content changes height. Both cases are handled by pinning the
-/// panel to an anchor captured while the bar was still up.
+/// Pure geometry for anchoring the panel to a status item whose frame may be lying. macOS 27 can
+/// strand a status window at the slot it was born in while the icon draws elsewhere, and an
+/// auto-hiding bar parks it off screen; the opening click and a pinned anchor win over that frame.
 enum StatusItemAnchorSupport {
-    /// Slack past the button's half-width before a click counts as drift: a
-    /// click anywhere inside the button must never trigger a correction, and
-    /// the margin absorbs the item's expanded hit area plus a sloppy click on
-    /// its edge. A genuinely stale frame sits a hundred points or more away.
+    /// Slack past the button's half-width before a click counts as drift.
     static let clickDriftSlack: Double = 24
 
-    /// How far the popover's positioning rect must shift on x so the panel
-    /// anchors at the click, or nil when the click agrees with the reported
-    /// frame (the healthy case, which must stay byte-for-byte untouched).
+    /// How far to shift the positioning rect so the panel anchors at the click, or nil when they agree.
     static func anchorDriftX(clickX: Double,
                              reportedMidX: Double,
                              buttonWidth: Double) -> Double? {
@@ -36,23 +21,14 @@ enum StatusItemAnchorSupport {
         return drift
     }
 
-    /// How far down from the top of a screen a status item's window can sit and
-    /// still describe a menu bar. Clears the taller bar drawn around a camera
-    /// housing with room to spare, while staying far from any ordinary window.
-    /// Measured off the screen's own top edge, never off the area left over
-    /// after the bar: a fullscreen screen reserves nothing, and a band derived
-    /// from the visible area would collapse there and reject a status item
-    /// revealed on hover exactly while it is on screen and clickable.
+    /// How far below a screen's top edge a status window still counts as in the menu bar, measured
+    /// from the screen's top so a fullscreen bar revealed on hover still counts.
     static let menuBarBand: CGFloat = 48
 
     /// Breathing room kept between the panel and the edges of the usable area.
     static let panelEdgeMargin: CGFloat = 8
 
-    /// Whether a status item's reported window frame is worth anchoring to.
-    /// A bar that hides itself parks its window out of the visible area, so
-    /// the frame still exists but points nowhere, and a panel positioned
-    /// through it collapses into a screen corner. A frame only counts when it
-    /// has real size and its middle sits in the bar band of an attached screen.
+    /// Whether a status item's frame is worth anchoring to: real size, middle in an attached bar band.
     static func isTrustworthyStatusFrame(_ frame: CGRect,
                                          screenFrames: [CGRect] = NSScreen.screens.map(\.frame),
                                          band: CGFloat = menuBarBand) -> Bool {
@@ -63,9 +39,7 @@ enum StatusItemAnchorSupport {
         }
     }
 
-    /// A freshly created status item is born with a zero-height window and
-    /// only settles into the menu bar a moment later (issue #1394). Treating
-    /// that birth frame as "hidden" makes recovery race macOS placement.
+    /// A newborn status item has a zero-height window for a moment (#1394).
     static func isSettlingStatusFrame(_ frame: CGRect?) -> Bool {
         guard let frame else { return true }
         if frame.width <= 0, frame.height <= 0 { return true }
@@ -97,13 +71,8 @@ enum StatusItemAnchorSupport {
         eventWindowNumber > 0 && eventWindowNumber == panelWindowNumber
     }
 
-    /// Opening the panel activates Bento so its controls take keys, which
-    /// makes it the frontmost app for as long as nothing else claims focus.
-    /// Once the panel is gone, the app that was in front before it opened gets
-    /// activation back, but only when the person dismissed the panel with
-    /// nothing taking over, and has not moved on meanwhile: another app is
-    /// already in front, or one of Bento's own windows (Settings,
-    /// Feedback, an editor) took focus from the panel.
+    /// Whether closing the panel hands activation back to the app that was in front: only after a
+    /// plain dismissal, and not if another app or a Bento window has taken focus.
     static func shouldReturnActivation(to sourcePID: pid_t?,
                                        ownPID: pid_t,
                                        frontmostPID: pid_t?,
@@ -115,14 +84,8 @@ enum StatusItemAnchorSupport {
         return !ownWindowIsKey
     }
 
-    /// Whether handing activation back would pull the person to another
-    /// desktop. The app in front can have its windows only on a desktop that
-    /// is not showing, for example after a switch to an empty desktop before
-    /// the panel opened, and activating it then travels back there. Each entry
-    /// lists the Spaces of one of the app's windows. A window on no Space is a
-    /// leftover surface and does not count, so an app with no windows open
-    /// still gets activation back, and so does one whenever the visible Spaces
-    /// are unknown.
+    /// Whether handing activation back would switch desktops: true only when every window of the app is
+    /// on a Space that isn't showing (no-Space windows and unknown Spaces don't count).
     static func handbackWouldSwitchDesktop(windowSpaces: [[UInt64]],
                                            visibleSpaces: Set<UInt64>?) -> Bool {
         guard let visibleSpaces else { return false }
@@ -132,12 +95,8 @@ enum StatusItemAnchorSupport {
         }
     }
 
-    /// The app to hand activation back to after a change seen while the panel
-    /// is open. The panel joins every desktop and stays up when Bento
-    /// deactivates, so the person can move on without closing it. Another app
-    /// becoming active replaces the remembered one; Bento itself taking
-    /// activation back (a click in the panel) keeps it. A desktop switch drops
-    /// it, since activating it later would travel back to the desktop it is on.
+    /// The app to hand back to after a change while the panel is open: another app replaces it,
+    /// Bento itself keeps it, a desktop switch drops it.
     static func panelActivationSource<App>(after change: PanelActivationChange<App>,
                                            current: App?,
                                            isOwnApp: (App) -> Bool) -> App? {
@@ -149,11 +108,7 @@ enum StatusItemAnchorSupport {
         }
     }
 
-    /// Where an open panel belongs for a cached anchor: centered on the
-    /// anchor's horizontal middle with its top edge held, so content that
-    /// grows or shrinks (switching panel tabs) extends downward instead of
-    /// being placed again from a status item frame that may since have been
-    /// parked away. Kept inside the usable area with a margin.
+    /// Where an open panel belongs: centered on the anchor with its top held, inside the usable area.
     static func pinnedPanelFrame(size: CGSize,
                                  anchorMidX: CGFloat,
                                  anchorTop: CGFloat,
@@ -177,10 +132,7 @@ enum StatusItemAnchorSupport {
     }
 }
 
-/// Why the menu bar panel closed. Only a plain dismissal hands activation back
-/// to the app that was in front: an action starts its work right after the
-/// close (often opening another app), and an outside click can land on
-/// something that does not take activation, such as another menu bar item.
+/// Why the menu bar panel closed. Only a plain dismissal hands activation back.
 enum PanelCloseReason {
     /// Esc while the panel has focus.
     case escape

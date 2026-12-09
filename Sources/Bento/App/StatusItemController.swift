@@ -16,10 +16,7 @@ final class StatusItemController {
     var onFileDrop: (([URL]) -> Void)?
 
     private(set) var statusItem: NSStatusItem!
-    /// The optional "show latest copy" item: same shape as a metric item —
-    /// independent, opt-in and separately clickable — but not itself a
-    /// MenuBarMetric, since its content comes from ClipboardHistoryService
-    /// rather than a SystemSnapshot reading.
+    /// The optional "show latest copy" item, fed by ClipboardHistoryService.
     private var clipboardPreviewStatusItem: NSStatusItem?
     private var metricStatusItems: [String: NSStatusItem] = [:]
     private var metricStatusItemFocus: [String: MenuBarMetric] = [:]
@@ -34,9 +31,7 @@ final class StatusItemController {
     /// Mirrors only the island's fullscreen presentation state. A notification
     /// avoids loading NotchService when its feature was never installed.
     private(set) var islandHiddenInFullscreen = false
-    /// True while the app itself keeps the main item out of the bar, for
-    /// Dynamic Island or for separate metrics, as opposed to macOS dropping
-    /// it. Recovery leaves such an item alone.
+    /// True while the app itself keeps the main item out of the bar; recovery leaves it alone.
     private(set) var mainItemHiddenByChoice = false
     private var heldMicBadgeActive: Bool?
     private var heldKeepAwakeSignal: Bool?
@@ -45,20 +40,12 @@ final class StatusItemController {
     /// How many readings in a row each metric has failed to render, so an
     /// item is kept through a hiccup but not forever.
     private var metricEmptyRenders: [String: Int] = [:]
-    /// How many metric items are actually showing a reading. An item kept
-    /// through a hiccup shows nothing, so it must not be what makes the main
-    /// item step aside: that would leave the menu bar with nothing to click.
+    /// Metric items actually showing a reading; an empty one must not make the main item step aside.
     private var renderedMetricItemCount = 0
-    /// True while a refresh is running. Anything the menu bar announces back
-    /// to us in the middle of one is a consequence of that same work, so it
-    /// is answered once afterwards rather than on top of it.
+    /// True while a refresh runs; menu bar announcements during it are answered once afterwards.
     private var isRefreshing = false
     private var refreshRequestedWhileRunning = false
-    /// True once the clipboard preview's own subscriptions are wired up.
-    /// Merely referencing ClipboardHistoryService.shared brings the whole
-    /// service to life — its saved history file and image folder included —
-    /// so bind() only touches it once the feature is actually available,
-    /// rather than for every launch regardless of whether anyone uses it.
+    /// Set once the clipboard preview is wired up; touching the service earlier would load its history.
     private var clipboardBindingsInstalled = false
     private static let mainAutosaveName = "BentoMenuBarItem"
     private static let metricAutosavePrefix = "BentoMetric"
@@ -107,24 +94,12 @@ final class StatusItemController {
         syncSectionStatusItems()
     }
 
-    /// Creates the status item and configures its button. The menu bar item is the
-    /// app's entry point unless the person lets Dynamic Island stand in for it, so
-    /// an empty behavior set keeps it from being dragged off the bar (reordering
-    /// still works), and forcing isVisible undoes any hidden state macOS may have
-    /// persisted. If it ever goes missing, re-opening the app recovers access (see
-    /// applicationShouldHandleReopen) and the "Show menu bar icon" button in
-    /// Settings rebuilds it.
+    /// Creates the status item. An empty behavior set keeps it from being dragged off the bar
+    /// (reordering still works), and isVisible undoes hidden state macOS may have persisted.
     private func installStatusItem() {
-        // Nothing here may touch the saved placement. 3.3.3 retired a legacy
-        // 64pt offset on every launch and took working coordinates with it;
-        // giving up a spot is now something only an explicit recovery does.
-        //
-        // A fresh NSStatusItem starts blank; the memoized icon state belongs
-        // to the previous instance and must not suppress the first apply.
+        // Never touch the saved placement here. A fresh item starts blank, so reset the memoized icon state.
         lastIconStateKey = ""
-        // Recovery must place the full content from the start. A square slot
-        // can fit while its expanded title is dropped, leaving a stale frame
-        // that incorrectly makes the recovery look successful.
+        // Recovery must place the full content, or a fitting square slot looks like success.
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         // A stable identity so macOS remembers the item's position across launches
         // and across rebuilds, instead of re-placing it at the crowded default spot.
@@ -150,24 +125,15 @@ final class StatusItemController {
         updateIconAppearance()
     }
 
-    /// Tears the status item down and builds a fresh one, dropping the hidden state
-    /// macOS remembered for it so the rebuilt one is not put straight back out of
-    /// sight — while keeping the spot the person arranged, which a brand new
-    /// identity would throw away.
+    /// Rebuilds the item, dropping macOS's remembered hidden state but keeping the arranged spot.
     func recreateStatusItem() {
-        // The item goes away first: AppKit writes its placement and remembered
-        // visibility back under its own name as it is removed, which would put
-        // back whatever was cleared a moment earlier.
+        // Remove first: AppKit writes placement and visibility back as the item is removed.
         if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
         StatusItemPlacementSupport.clearRememberedVisibility(in: .standard)
         installStatusItem()
     }
 
-    /// Starts the item over under a brand new identity, giving up the saved
-    /// position along with everything else macOS remembered about it. Last
-    /// resort: the item lands wherever macOS puts a first-time item, which on
-    /// a crowded bar can be a worse place than the one it came from, so this
-    /// is only for an icon that stayed away after keeping its spot.
+    /// Last resort: start over under a new identity, giving up the saved position too.
     func resetStatusItemPlacementIdentity() {
         if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
         StatusItemPlacementSupport.bumpPlacementGeneration(in: .standard)
@@ -229,11 +195,8 @@ final class StatusItemController {
         defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
                                                                   object: nil,
                                                                   queue: .main) { [weak self] _ in
-            // Showing a status item writes its own remembered position into
-            // this same domain and announces it right there on the stack, so
-            // reacting immediately would call back into the work that is
-            // still running. The reply waits for the next turn of the run
-            // loop, and a burst of writes collapses into one.
+            // Showing an item writes and announces its position in this domain while we're still on the
+            // stack, so reply next turn and collapse bursts.
             self?.scheduleSettingsSync()
         }
     }
@@ -253,13 +216,8 @@ final class StatusItemController {
         }
     }
 
-    /// Wires up the clipboard preview's own subscriptions the first time the
-    /// feature is actually available — at launch if it already is, or the
-    /// moment a settings change (installing it from the hub, included) makes
-    /// it so. Referencing ClipboardHistoryService.shared any earlier would
-    /// bring the service to life for every launch, reading its saved history
-    /// file and scanning its image folder even for someone who never turned
-    /// the feature on.
+    /// Wires up the clipboard preview the first time the feature is available, so the service never
+    /// loads for people who don't use it.
     private func bindClipboardPreviewIfAvailable() {
         guard !clipboardBindingsInstalled, AppFeature.clipboardHistory.isAvailable else { return }
         clipboardBindingsInstalled = true
@@ -272,20 +230,6 @@ final class StatusItemController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.syncClipboardPreviewItem() }
             .store(in: &cancellables)
-    }
-
-    deinit {
-        // The controller lives for the whole process today, but tear down cleanly
-        // so a future "recreate the status item" path can't leak a firing timer or
-        // a block observer that outlives this instance.
-        titleTimer?.invalidate()
-        if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
-        for item in metricStatusItems.values {
-            NSStatusBar.system.removeStatusItem(item)
-        }
-        if let clipboardPreviewStatusItem {
-            NSStatusBar.system.removeStatusItem(clipboardPreviewStatusItem)
-        }
     }
 
     /// Keeps the background sampler in step with the menu bar settings: it runs
@@ -338,10 +282,8 @@ final class StatusItemController {
         heldKeepAwakeSignal ?? currentKeepAwakeSignal
     }
 
-    /// Keeps the variable-width mic badge, and whether Keep Awake brings the
-    /// hidden glyph back, unchanged while any status item is anchoring an
-    /// open panel: either one would resize or show an item and move the
-    /// panel with it. The current state is rendered after it closes.
+    /// Keeps the mic badge and Keep Awake glyph unchanged while an item anchors an open panel,
+    /// so the panel doesn't move; the current state is rendered after it closes.
     func setMicBadgeHeld(_ held: Bool) {
         if held {
             guard heldMicBadgeActive == nil else { return }
@@ -357,13 +299,8 @@ final class StatusItemController {
         refresh()
     }
 
-    /// Reflects keep-awake state and an available update in the icon. Updates
-    /// keep the blue attention glyph; an active session uses the chosen icon.
-    /// With the mute indicator option on, a red slashed mic joins the glyph
-    /// while Mic Mute is on, whatever the underlying state. The
-    /// glyph can also hide entirely while metrics render in the title (user
-    /// option); the decision reads the button's actual title, so it must run
-    /// AFTER refresh() writes it — refresh() calls this at its end.
+    /// Reflects keep-awake state, updates and the mic mute badge in the icon. Reads the button's
+    /// title, so refresh() calls this after writing it.
     private func updateIconAppearance() {
         guard let button = statusItem?.button else { return }
         let defaults = UserDefaults.standard
@@ -385,10 +322,7 @@ final class StatusItemController {
             metricsEnabled: MenuBarMetric.anyEnabled(in: defaults),
             renderedTitleLength: button.attributedTitle.length,
             mustShowForSignal: signal || keepAwakeSignal)
-        // In the separate-items mode the metrics are their own clickable
-        // items, so hiding means the whole main item steps aside instead of
-        // just its image (which is all that item has). With Dynamic Island
-        // standing in, the item goes whenever it has no text of its own.
+        // In separate-items mode, or with Dynamic Island standing in, the whole item steps aside.
         let mainItemHidden = (islandHides && button.attributedTitle.length == 0)
             || MenuBarSpacingSupport.shouldHideMainStatusItem(
                 optionEnabled: optionEnabled,
@@ -399,9 +333,7 @@ final class StatusItemController {
         mainItemHiddenByChoice = mainItemHidden
         let keepAwakeActive = KeepAwakeManager.shared.isActive
 
-        // refresh() runs on every monitor tick and lands here; re-rendering
-        // the same image every 2 seconds would be wasted composition, so the
-        // image is only touched when some ingredient actually changed.
+        // Only re-render the image when an ingredient changed; this runs every monitor tick.
         let stateKey = [String(hidden), String(mainItemHidden), String(updateAvailable),
                         String(keepAwakeActive), KeepAwakeIconTint.current.rawValue,
                         KeepAwakeActiveIcon.current.rawValue, BlackHoleGlyph.chosenSymbolName,
@@ -481,9 +413,7 @@ final class StatusItemController {
     }
     #endif
 
-    /// The item a right-click menu opens from: the main one while it is in
-    /// the bar, otherwise the item that was clicked. A menu set on an item
-    /// that is out of the bar has nowhere on screen to open from.
+    /// The item a right-click menu opens from: the main one while it is in the bar, else the clicked one.
     func menuHost(for button: NSStatusBarButton?) -> NSStatusItem {
         guard !statusItem.isVisible, let button else { return statusItem }
         let others = [clipboardPreviewStatusItem].compactMap { $0 } + Array(metricStatusItems.values)
@@ -491,9 +421,7 @@ final class StatusItemController {
         return others.first { $0.button === button } ?? statusItem
     }
 
-    /// Bento: settingslinks — the Settings a right-click on `button` opens:
-    /// a separate metric item's feature, the clipboard preview's, or nil for
-    /// Bento's own icon.
+    /// Bento: settingslinks — the Settings a right-click on `button` opens, or nil for Bento's own icon.
     func settingsDestination(for button: NSStatusBarButton?) -> FeatureSettingsDestination? {
         guard let button, button !== statusItem.button else { return nil }
         if button === clipboardPreviewStatusItem?.button { return AppFeature.clipboardHistory.settingsDestination }
@@ -531,9 +459,7 @@ final class StatusItemController {
                        showsCountdown: defaults.bool(forKey: DefaultsKey.showCountdown),
                        endDate: manager.endDate)
 
-        // Compose the title from the keep-awake countdown (when shown) followed by
-        // the pinned live metrics. Built attributed so the memory pressure dot can
-        // carry its green/yellow/red color; all other runs stay adaptive.
+        // Keep-awake countdown then pinned metrics; attributed so the memory pressure dot keeps its color.
         let title = NSMutableAttributedString()
         var includesCountdown = false
         if manager.isActive, defaults.bool(forKey: DefaultsKey.showCountdown) {
@@ -566,10 +492,7 @@ final class StatusItemController {
             }
         }
 
-        // Every write below invalidates the button's layout and redraws the
-        // status window even when the value is identical — and this runs on
-        // every monitor tick and defaults change. Rounded metric strings
-        // repeat most ticks, so skipping no-op writes skips that churn.
+        // Skip no-op writes: each one relayouts and redraws the status window every tick.
         if statusItem.length != NSStatusItem.variableLength {
             statusItem.length = NSStatusItem.variableLength
         }
@@ -582,11 +505,7 @@ final class StatusItemController {
                 button.imagePosition = .imageOnly
             }
         } else {
-            // The leading space separates the glyph from the text; with the
-            // glyph hidden by the metrics-only option or by Dynamic Island it
-            // would be pure dead padding on the item's left edge. Same
-            // decision inputs as updateIconAppearance, with a sentinel length:
-            // the title is known non-empty on this branch.
+            // No leading space when the glyph is hidden (same inputs as updateIconAppearance).
             let updateAvailable: Bool
             if case .available = UpdateService.shared.state {
                 updateAvailable = true
@@ -650,9 +569,7 @@ final class StatusItemController {
             button.toolTip = toolTip
         }
 
-        // The icon decision depends on the title just written (the glyph may
-        // hide only while metrics actually render), so it re-runs here — the
-        // one place where title and icon can never get out of step.
+        // The icon decision depends on the title just written, so it re-runs here.
         updateIconAppearance()
     }
 
@@ -776,10 +693,7 @@ final class StatusItemController {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.autosaveName = "\(Self.metricAutosavePrefix).\(group.id)"
         item.behavior = []
-        // Registered before it is shown: showing it writes its remembered
-        // position and announces that write while this call is still on the
-        // stack, and an unregistered item would be built all over again by
-        // whoever answers that announcement.
+        // Register before showing: showing announces a position write while this call is on the stack.
         metricStatusItems[group.id] = item
         metricStatusItemFocus[group.id] = group.focusMetric
         item.isVisible = true
@@ -831,9 +745,7 @@ final class StatusItemController {
 
     // MARK: - Pinned tab items
 
-    /// Bento: section-pins — one icon per pinned tab that the panel shows,
-    /// in the order they were pinned. A tab hidden from the panel, or whose
-    /// features are all off, keeps its pin but leaves the bar until it returns.
+    /// Bento: section-pins — one icon per pinned tab the panel shows, in pin order.
     private func syncSectionStatusItems() {
         let wanted = MenuBarPinSupport.Store(defaults: .standard, metricKey: { _ in nil }).sections
             .compactMap(PanelSectionID.init(rawValue:))
@@ -903,18 +815,11 @@ final class StatusItemController {
 
     // MARK: - Clipboard preview item
 
-    /// Creates or removes the clipboard preview item for the feature itself
-    /// being on or off, and keeps its text current while it exists — hidden
-    /// rather than removed when there is simply nothing to show, so it never
-    /// sits in the bar as a bare empty gap.
-    /// Runs on every entries/isRunning change and on every settings sync, so
-    /// toggling the option or the character limit takes effect immediately.
+    /// Creates or removes the clipboard preview item and keeps its text current; hidden rather than
+    /// removed when there is nothing to show.
     private func syncClipboardPreviewItem() {
         let defaults = UserDefaults.standard
-        // Checked before ever touching ClipboardHistoryService.shared: merely
-        // referencing it brings the whole service to life — its saved history
-        // file and image folder included — and this runs on every settings
-        // change, not just clipboard ones.
+        // Checked before touching ClipboardHistoryService.shared, which would load its history.
         guard AppFeature.clipboardHistory.isAvailable,
               defaults.bool(forKey: DefaultsKey.clipboardHistoryEnabled),
               defaults.bool(forKey: DefaultsKey.clipboardHistoryMenuBarPreview)
@@ -928,22 +833,8 @@ final class StatusItemController {
             return
         }
 
-        // The feature itself is on; keep the item itself alive even with
-        // nothing to show right now (e.g. right after Clear All) rather than
-        // removing it — macOS does not reliably restore a dragged position
-        // for an item recreated later, so removing it would land it back at
-        // the default spot the next time something is copied. Hidden rather
-        // than shown blank, though: an empty title would otherwise sit in
-        // the bar as a bare gap.
-        //
-        // No fallback to recentEntries here: latestPasteboardEntry is
-        // matched against the pasteboard's real content as soon as history
-        // starts watching (at launch, and whenever the feature is toggled
-        // back on) and kept correct from then on (nil means the pasteboard
-        // was actually cleared, or the last change was deliberately not
-        // recorded), so falling back to history would undo exactly that —
-        // e.g. auto clear wiping the pasteboard while the entry stays in
-        // history.
+        // Keep the item alive (hidden) with nothing to show: macOS doesn't reliably restore a dragged
+        // position for a recreated item. No fallback to recentEntries: nil means the pasteboard was cleared.
         let entry = history.latestPasteboardEntry
         let maxCharacters = Defaults.sanitizedClipboardMenuBarPreviewLength(
             defaults.integer(forKey: DefaultsKey.clipboardHistoryMenuBarPreviewLength))
@@ -957,10 +848,7 @@ final class StatusItemController {
             item.isVisible = entry != nil
         }
         guard let button = item.button else { return }
-        // A non-nil empty image, not the metric items' actual glyph: same
-        // reasoning as their own emptyStatusImage use, so this text also
-        // dims correctly on an inactive display instead of staying full
-        // strength beside metrics that do.
+        // A non-nil empty image so the text dims on an inactive display like the metric items.
         if button.image !== Self.emptyStatusImage {
             button.image = Self.emptyStatusImage
         }
@@ -974,12 +862,7 @@ final class StatusItemController {
         if button.title != text {
             button.title = text
         }
-        // menuBarText again rather than entry.preview directly: preview's
-        // .files case joins every file name with no bound of its own, so a
-        // large batch of files would otherwise make an unbounded tooltip.
-        // tooltipCharacters, not previewCharacters: previewCharacters is
-        // sized for a list row's three lines, which would still let a whole
-        // page of copied prose through as a hover tooltip.
+        // menuBarText bounds file lists; tooltipCharacters keeps a page of prose out of the tooltip.
         let tooltip = entry?.menuBarText(maxCharacters: ClipboardHistoryEditing.tooltipCharacters) ?? ""
         if button.toolTip != tooltip {
             button.toolTip = tooltip
@@ -990,9 +873,7 @@ final class StatusItemController {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.autosaveName = Self.clipboardPreviewAutosaveName
         item.behavior = []
-        // Registered before it is shown, for the same reason as
-        // installMetricStatusItem: showing it writes and announces its
-        // remembered position while this call is still on the stack.
+        // Registered before it is shown, as in installMetricStatusItem.
         clipboardPreviewStatusItem = item
         item.isVisible = true
         if let button = item.button {
@@ -1022,19 +903,12 @@ final class StatusItemController {
     }
 }
 
-/// The official mark, bundled as a template image so the idle state adapts to
-/// light and dark menu bars. Active states can use real colors for attention.
-/// A system symbol named in the menu bar settings can take the mark's place.
+/// The bundled template mark, or a system symbol chosen in the menu bar settings.
 enum BlackHoleGlyph {
-    /// Logical size of the glyph in the menu bar, in points. Wide because the
-    /// mark is ~1.97:1 and sized from its height. Tools/MakeIcon.swift writes
-    /// the bundled PNGs at this size; `--selftest` checks the two still agree.
+    /// Glyph size in points (mark is ~1.97:1); Tools/MakeIcon.swift and `--selftest` agree on it.
     static let pointSize = NSSize(width: 26, height: 20)
 
-    /// Requested ink height for the active states' system symbols. A compact
-    /// symbol has to stand taller than the wide mark to read as the same size,
-    /// matching the menu bar's other compact icons at ~15 pt. Antialiasing
-    /// costs about a point of what is asked for here.
+    /// Ink height for active-state symbols, taller so they read as the same size as the wide mark.
     private static let symbolHeight: CGFloat = 16
 
     /// Both scale representations go into one NSImage — loading the 1x file
@@ -1066,9 +940,7 @@ enum BlackHoleGlyph {
         customMark(named: symbolName) ?? base
     }
 
-    /// A system symbol on the canvas the active symbols use, or nil when
-    /// this Mac has no symbol by that name: a typo, or a name from a newer
-    /// macOS that came with a settings backup.
+    /// A system symbol on the active canvas, or nil when this Mac has no symbol by that name.
     static func customMark(named name: String) -> NSImage? {
         guard !name.isEmpty else { return nil }
         return fixedSizeSymbol(named: name)
@@ -1096,12 +968,7 @@ enum BlackHoleGlyph {
         return tintedImage(source, color: color) ?? fallback(active: true)
     }
 
-    /// System symbols have different natural widths. Center them inside the
-    /// same canvas as the app glyph so activation never shifts nearby items.
-    ///
-    /// Sized by the symbol's ink rather than its bounding box: SF Symbols pad
-    /// their box by different amounts, so fitting the box leaves each style a
-    /// different, smaller size than asked for.
+    /// Centers a symbol in the glyph canvas, sized by its ink rather than its padded bounding box.
     private static func fixedSizeSymbol(named name: String, drop: CGFloat = 0,
                                         weight: NSFont.Weight = .semibold) -> NSImage? {
         guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
@@ -1142,9 +1009,7 @@ enum BlackHoleGlyph {
               let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
-        // The context comes from the rep's pixel dimensions, so it draws in
-        // pixels; fill the whole bitmap and scale the bounds back down. A
-        // point-sized rect here would only cover a corner of it.
+        // The context draws in pixels; fill the whole bitmap.
         image.draw(in: NSRect(x: 0, y: 0, width: CGFloat(wide), height: CGFloat(high)))
         NSGraphicsContext.restoreGraphicsState()
 
@@ -1171,11 +1036,8 @@ enum BlackHoleGlyph {
         return tintedImage(glyph, color: .systemBlue) ?? fallback(active: true)
     }
 
-    /// The given state image with a red slashed microphone beside it, shown
-    /// while the mute indicator option is on and Mic Mute is active. The badge
-    /// is a real color, so the composite can't stay a template image; the
-    /// drawing handler runs against the destination appearance, which keeps a
-    /// template underlying glyph legible on both light and dark menu bars.
+    /// The state image with a red slashed mic beside it; not a template, but drawn against the
+    /// destination appearance so the glyph stays legible.
     static func micMutedImage(over underlying: NSImage?) -> NSImage? {
         guard let underlying else { return nil }
         guard let badge = NSImage(systemSymbolName: "mic.slash.fill",

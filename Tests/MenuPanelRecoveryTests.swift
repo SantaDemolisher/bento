@@ -30,7 +30,6 @@ enum MenuPanelRecoveryTests {
     final class NSWindow {
         static let didMoveNotification = Notification.Name("move")
         static let didResizeNotification = Notification.Name("resize")
-        static let didUpdateNotification = Notification.Name("update")
         var frame: CGRect
         var screen: NSScreen? = NSScreen.screens.first
         var windowNumber = 71
@@ -279,11 +278,6 @@ enum MenuPanelRecoveryTests {
             static var messages: [String] = []
             static func log(_ message: String) { messages.append(message) }
         }
-        let presentationLogStart = menuBarLog.messages.count
-        var presentationLogs: [String] {
-            menuBarLog.messages.dropFirst(presentationLogStart).filter { $0.hasPrefix("panel open show=") }
-        }
-        var presentationLogFlushes: Int { presentationLogs.count }
         func configurePopoverWindow(_ window: NSWindow) {}
         func animatePopoverOpen(_ window: NSWindow) {}
         @discardableResult func useStablePopoverPositioningViewIfNeeded(_ window: NSWindow) -> Bool { false }
@@ -553,7 +547,6 @@ enum MenuPanelRecoveryTests {
             expect(host.popoverLastFrame == window.frame, "later movement refreshes the recovery frame")
             host.popoverCloseIsAppRequested = true; close(host)
             expect(NotificationCenter.default.observers.isEmpty, "normal close leaves no geometry observer")
-            expect(host.presentationLogFlushes == 1, "close flushes presentation diagnostics without waiting for the timer")
         }
         do {
             let host = setup(present: false)
@@ -587,15 +580,14 @@ enum MenuPanelRecoveryTests {
                    "missing-close recovery clears interaction holds from the closed panel")
             let anchor = host.popoverAnchor?.midX
             let observerCount = NotificationCenter.default.observers.count
-            let flushes = host.presentationLogFlushes
             PanelInteractionState.shared.viewKeepsPopoverOpen = true
             host.popoverDidClose(Notification(name: Notification.Name("lateDidClose")))
             expect(host.monitors && host.popoverAnchor?.midX == anchor
                    && NotificationCenter.default.observers.count == observerCount
-                   && host.presentationLogFlushes == flushes && host.activationTracking
+                   && host.activationTracking
                    && PanelInteractionState.shared.viewKeepsPopoverOpen
                    && host.lastMenuBarClick == .metric(.cpu) && ProcessUsageService.shared.releases == 0,
-                   "a late didClose leaves the reopened panel, diagnostics and interaction state intact")
+                   "a late didClose leaves the reopened panel and interaction state intact")
             notifyCloses(host)
             host.closePopoverNow(animated: true, reason: .statusItem, completion: nil)
             host.popoverDidClose(Notification(name: Notification.Name("lateDidCloseDuringFade")))
@@ -642,7 +634,7 @@ enum MenuPanelRecoveryTests {
                    && !PanelInteractionState.shared.preventsPopoverDismissal
                    && host.lastMenuBarClick == nil && ProcessUsageService.shared.releases == 1,
                    "failed missing-close recovery releases the old panel once with a late callback and reentry \(reentrant)")
-            expect(completions == 1 && host.presentationLogFlushes == 1 && source.activations == 1,
+            expect(completions == 1 && source.activations == 1,
                    "failed missing-close recovery completes its action, report and activation handback once")
         }
         for switchingAnchor in [false, true] {
@@ -944,7 +936,6 @@ enum MenuPanelRecoveryTests {
                    "moving the panel between metric anchors keeps activation and its tracking")
         }
         runMenuBarClicks(setup: { setup(present: false) }, notifyCloses: notifyCloses, expect)
-        runPresentationDiagnostics(expect)
     }
 
     /// Clicks with the popover: what opens it, moves it and closes it, and
@@ -1096,72 +1087,6 @@ enum MenuPanelRecoveryTests {
             host.popover.close()
             expect(!host.popover.isShown && host.lastMenuBarClick == nil,
                    "a close Bento didn't ask for forgets the last click too")
-        }
-    }
-
-    static func runPresentationDiagnostics(_ expect: (Bool, String) -> Void) {
-        func setup() -> Host {
-            DispatchQueue.main = Queue(); NotificationCenter.default = Center(); NSAnimationContext.completions = []
-            NSScreen.screens = [NSScreen()]; NSApp = Application(); NSWorkspace.shared = NSWorkspace()
-            MenuPanelFocus.shared = MenuPanelFocus(); SystemMonitor.shared = SystemMonitor()
-            ProcessUsageService.shared = ProcessUsageService(); PanelInteractionState.shared = PanelInteractionState()
-            let host = Host()
-            host.showPopover(animate: false, activate: false)
-            return host
-        }
-        do {
-            let host = setup()
-            let window = host.popover.contentViewController!.view.window!
-            NotificationCenter.default.post(name: NSWindow.didUpdateNotification, window: window)
-            let firstUpdate = host.panelPresentation?.firstUpdate
-            NotificationCenter.default.post(name: NSWindow.didUpdateNotification, window: window)
-            expect(firstUpdate != nil && host.panelPresentation?.firstUpdate == firstUpdate,
-                   "presentation diagnostics retain the first observed update")
-            window.frame.size.height = 620
-            NotificationCenter.default.post(name: NSWindow.didResizeNotification, window: window)
-            NotificationCenter.default.post(name: NSWindow.didMoveNotification, window: window)
-            NotificationCenter.default.post(name: NSWindow.didResizeNotification, window: NSWindow(.zero))
-            expect(host.panelPresentation?.openingHeight == 500 && host.panelPresentation?.finalHeight == 620
-                       && host.panelPresentation?.resizes == 1,
-                   "presentation diagnostics count only resizes from the watched window")
-            let timer = DispatchQueue.main.delayedJobs.removeFirst()
-            timer(); timer()
-            expect(host.presentationLogFlushes == 1
-                       && host.presentationLogs[0].contains("postShowHeight=500->620 postShowResizes=1"),
-                   "the presentation timer reports the observed geometry once")
-            expect(host.panelPresentation == nil && host.panelPresentationObservers.isEmpty,
-                   "logging a presentation removes its observation state")
-        }
-        do {
-            let host = setup()
-            let window = host.popover.contentViewController!.view.window!
-            let oldTimer = DispatchQueue.main.delayedJobs[0]
-            let oldCallbacks = NotificationCenter.default.observers.filter { observation in
-                host.panelPresentationObservers.contains { $0 === observation.token }
-            }.map { $0.body }
-            host.beginPanelPresentationWatch(window: window, startedAt: ProcessInfo.processInfo.systemUptime,
-                                             showDuration: 0.0123)
-            let serial = host.panelPresentation?.serial
-            expect(host.presentationLogFlushes == 1 && host.panelPresentationObservers.count == 2,
-                   "replacing a presentation flushes its pending report and replaces its observers")
-            oldTimer()
-            oldCallbacks.forEach { $0(Notification(name: NSWindow.didResizeNotification, object: window)) }
-            expect(host.presentationLogFlushes == 1 && host.panelPresentation?.serial == serial
-                       && host.panelPresentation?.resizes == 0 && host.panelPresentation?.firstUpdate == nil,
-                   "old timers and callbacks cannot alter a replacement watching the same window")
-            window.frame.size.height = 700
-            NotificationCenter.default.post(name: NSWindow.didResizeNotification, window: window)
-            host.popoverCloseIsAppRequested = true
-            host.popover.isShown = false
-            host.popoverWillClose(Notification(name: Notification.Name("willClose")))
-            host.popoverDidClose(Notification(name: Notification.Name("didClose")))
-            DispatchQueue.main.drainDelayed()
-            expect(host.presentationLogFlushes == 2
-                       && host.presentationLogs[1].contains("show=12.3ms firstUpdate=none")
-                       && host.presentationLogs[1].contains("postShowHeight=500->700 postShowResizes=1"),
-                   "close flushes the current presentation once even without a window update")
-            expect(NotificationCenter.default.observers.isEmpty && host.panelPresentation == nil,
-                   "closing the panel removes geometry and presentation observers")
         }
     }
 }

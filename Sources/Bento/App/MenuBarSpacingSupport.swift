@@ -3,10 +3,7 @@
 
 import Foundation
 
-/// How tightly the menu bar metric blocks pack together. The standard reserve
-/// keeps every number rock-steady by sizing blocks for their largest possible
-/// value, which reads as wide gaps on short values (user feedback); compact
-/// hugs the current number instead.
+/// How tightly the menu bar metric blocks pack: standard reserves the largest value, compact hugs it.
 enum MenuBarMetricSpacing: String, CaseIterable {
     case standard, compact
 
@@ -15,10 +12,7 @@ enum MenuBarMetricSpacing: String, CaseIterable {
         return MenuBarMetricSpacing(rawValue: Defaults.sanitizedMenuBarMetricSpacing(raw)) ?? .standard
     }
 }
-/// How percentage based monitor readings appear in the menu bar. Values keep
-/// the existing numeric blocks; bars replace CPU, GPU, memory and disk usage
-/// with a compact vertical gauge. Readings without a fixed 0...100 scale stay
-/// numeric in either mode.
+/// How percentage readings appear in the menu bar: numbers, or vertical bars for 0...100 scales.
 enum MenuBarMetricAppearance: String, CaseIterable {
     case values, bars
 
@@ -140,32 +134,20 @@ enum MenuBarUsageBarSupport {
 }
 
 enum MenuBarSpacingSupport {
-    /// Idle CPU/GPU readings live right at the one-to-two digit boundary
-    /// (4% one tick, 10% the next); reserving the bare current digit count
-    /// made the whole bar wobble on every crossing. Two digits cover 0-99
-    /// without ever moving.
+    /// Two digits cover idle readings crossing 9%→10% without the bar wobbling.
     static let compactMinimumDigits = 2
 
-    /// Highest digit count each block has shown this session, so a spike to
-    /// three digits widens that block once and keeps it there instead of
-    /// letting the width oscillate while the value hovers at the boundary.
-    /// Touched only on the main thread (status item refresh and the settings
-    /// preview both render there).
+    /// Highest digit count each block has shown this session (main thread only).
     private static var digitHighWater: [String: Int] = [:]
 
-    /// A finite Keep Awake countdown is the only menu-bar content whose text
-    /// changes just because time passed. Everything else refreshes from its
-    /// publisher or preference change, so no timer should live at rest.
+    /// A finite Keep Awake countdown is the only text that changes with time alone.
     static func needsTitleRefreshTimer(keepAwakeActive: Bool,
                                        showsCountdown: Bool,
                                        hasEndDate: Bool) -> Bool {
         keepAwakeActive && showsCountdown && hasEndDate
     }
 
-    /// The reserve compact mode uses for a metric block: the current value's
-    /// shape, widened to at least `compactMinimumDigits` digits and to the
-    /// block's session high-water mark. Stable by construction; still far
-    /// narrower than reserving each metric's absolute maximum.
+    /// Compact reserve: the current value's shape, widened to the minimum and the session high.
     static func compactReserve(label: String, value: String) -> String {
         let digits = value.filter(\.isNumber).count
         let floor = compactFloor(currentDigits: digits, highWater: digitHighWater[label])
@@ -177,10 +159,7 @@ enum MenuBarSpacingSupport {
         max(currentDigits, compactMinimumDigits, highWater ?? 0)
     }
 
-    /// A same-width stand-in for the value ("14%" gives "88%"), padded with
-    /// extra digits in front of the first number until `minimumDigits` is
-    /// met ("4%" with a minimum of 2 gives "88%"). Values without digits are
-    /// returned shape-for-shape.
+    /// A same-width stand-in ("14%" → "88%"), padded to `minimumDigits` ("4%", 2 → "88%").
     static func digitMatchedReserve(for value: String, minimumDigits: Int = 0) -> String {
         var out = ""
         var digitCount = value.filter(\.isNumber).count
@@ -206,17 +185,8 @@ enum MenuBarSpacingSupport {
         }
     }
 
-    /// Whether the app glyph may hide so the menu bar shows metrics only
-    /// (user request). Every gate protects the same invariant: the status
-    /// item must never end up with no image and no text, and hiding must
-    /// never swallow a signal the user opted into.
-    /// - `metricsEnabled` keeps a countdown-only title from hiding the glyph.
-    /// - `renderedTitleLength` covers the launch gap where metrics are on
-    ///   but the first sample has not landed yet (empty title).
-    /// - `separateMetrics` keeps the glyph when metrics live in their own
-    ///   status items and the main one would otherwise be empty.
-    /// - `mustShowForSignal` brings the glyph back while it carries a signal
-    ///   (update available, a running Keep Awake, mic muted indicator).
+    /// Whether the glyph may hide so the bar shows metrics only. The item must never end up with no
+    /// image and no text, and hiding must never swallow a signal (update, Keep Awake, mic muted).
     static func shouldHideStatusIcon(optionEnabled: Bool,
                                      separateMetrics: Bool,
                                      metricsEnabled: Bool,
@@ -229,19 +199,13 @@ enum MenuBarSpacingSupport {
             && !mustShowForSignal
     }
 
-    /// Whether a running Keep Awake session needs the glyph that metrics
-    /// hide: the tinted or swapped glyph is the session's only mark there.
-    /// Untinted, the app's own mark looks the same idle and active.
+    /// Whether a running Keep Awake session needs the glyph: the tinted or swapped glyph is its only mark.
     static func keepAwakeSignals(active: Bool, tint: KeepAwakeIconTint, style: KeepAwakeActiveIcon) -> Bool {
         active && (tint != .none || style != .bento)
     }
 
-    /// Whether the whole main status item may hide in the separate-items
-    /// mode, where each metric is its own clickable item and the main one
-    /// carries only the glyph. It may only vanish while at least one metric
-    /// item is actually installed (the panel stays reachable through them),
-    /// its own title is empty (an active countdown renders there and must
-    /// not disappear), and no signal needs the glyph back.
+    /// Whether the main item may hide in separate-items mode: needs an installed metric item, an
+    /// empty own title and no signal.
     static func shouldHideMainStatusItem(optionEnabled: Bool,
                                          separateMetrics: Bool,
                                          metricItemsShown: Int,
@@ -254,31 +218,17 @@ enum MenuBarSpacingSupport {
             && !mustShowForSignal
     }
 
-    /// Whether Dynamic Island takes the glyph's place (user request). The
-    /// island itself opens Settings and the panel, so the glyph may go for as
-    /// long as the island runs. If the island hides in fullscreen, the icon
-    /// returns for access to the app even when both options were saved before
-    /// this behavior existed. Signals also bring it back, and text the main
-    /// item carries (metrics, a countdown) keeps the item.
+    /// Whether Dynamic Island takes the glyph's place while it runs; signals and text keep the item.
     static func islandHidesStatusIcon(in defaults: UserDefaults, hiddenInFullscreen: Bool = false) -> Bool {
         defaults.bool(forKey: DefaultsKey.notchHidesMenuBarIcon)
             && NotchSupport.isEnabled(in: defaults)
             && !hiddenInFullscreen
     }
 
-    /// How many refreshes in a row a metric may render nothing before its item
-    /// goes. Long enough to ride out a sensor that skips a tick, short enough
-    /// that a reading which stops for good does not leave an empty slot behind.
-    /// Refreshes come from the monitor tick and from anything else that redraws
-    /// the bar, so this is a small number of seconds, not an exact delay.
+    /// Refreshes in a row a metric may render nothing before its item goes.
     static let emptyMetricRendersBeforeRemoval = 5
 
-    /// Whether a pinned metric keeps its own item in the menu bar right now.
-    /// A reading that is momentarily unavailable renders nothing for a tick,
-    /// and taking the item away and putting it back for that is both a
-    /// visible flicker and the churn the menu bar copes with worst. An item
-    /// that already exists stays and goes blank, until the reading has been
-    /// missing long enough to call it gone.
+    /// Whether a pinned metric keeps its item: a momentary gap blanks it rather than removing it.
     static func keepsMetricStatusItem(hasRenderedTitle: Bool,
                                       itemExists: Bool,
                                       consecutiveEmptyRenders: Int = 0) -> Bool {
@@ -311,9 +261,7 @@ enum StatusItemPlacementSupport {
         "NSStatusItem Preferred Position \(autosaveName)"
     }
 
-    /// The visibility macOS remembers for one item identity, in both the
-    /// spellings it has used. Left behind, either keeps the item marked as
-    /// hidden, which is the state the recovery exists to undo.
+    /// The visibility macOS remembers for one item identity, in both spellings it has used.
     private static func clearRememberedVisibility(of name: String, in defaults: UserDefaults) {
         defaults.removeObject(forKey: "NSStatusItem Visible \(name)")
         defaults.removeObject(forKey: "NSStatusItem VisibleCC \(name)")
@@ -328,21 +276,15 @@ enum StatusItemPlacementSupport {
         clearPreferredPosition(of: name, in: defaults)
     }
 
-    /// Undoes a remembered hidden state while leaving the arranged position
-    /// alone. An item that starts over with no saved position is born at the
-    /// left end of the status area, against the notch, which is the first
-    /// zone macOS drops from a crowded bar (issue #167) — so the spot the
-    /// person already arranged is worth far more than a fresh identity, and
-    /// is only given up when keeping it demonstrably fails.
+    /// Undoes a remembered hidden state but keeps the arranged position: a fresh identity is born
+    /// against the notch, the first zone a crowded bar drops (#167).
     static func clearRememberedVisibility(in defaults: UserDefaults) {
         clearRememberedVisibility(of: mainAutosaveName(in: defaults), in: defaults)
     }
 
     static func bumpPlacementGeneration(in defaults: UserDefaults) {
         let previousGeneration = placementGeneration(in: defaults)
-        // Sweep every identity this install may have minted. Leaving Visible /
-        // Preferred keys behind for older generations is how recovery quietly
-        // accumulates junk without helping the next attempt (#1394).
+        // Sweep every identity this install may have minted (#1394).
         for generation in 0...previousGeneration {
             clearAllRememberedState(of: autosaveName(forGeneration: generation), in: defaults)
         }
@@ -352,20 +294,13 @@ enum StatusItemPlacementSupport {
         clearAllRememberedState(of: nextName, in: defaults)
     }
 
-    /// Whether a status item's window frame says the icon is actually in a
-    /// menu bar. Intersecting a screen is not enough: an item macOS declines
-    /// to place at all (macOS 26 with the app switched off under System
-    /// Settings > Menu Bar > "Allow in the Menu Bar") keeps its window at the
-    /// bottom-left origin of the main display, sized like a real item, which
-    /// intersects that screen and used to pass for "appeared" (#1394). Only a
-    /// frame sitting in the menu bar band of an attached screen counts.
+    /// Whether a status item's frame sits in the menu bar band of an attached screen. An item macOS
+    /// won't place keeps a full-size window at the main display's origin (#1394).
     static func isPlacedStatusFrame(_ frame: CGRect, screenFrames: [CGRect]) -> Bool {
         StatusItemAnchorSupport.isTrustworthyStatusFrame(frame, screenFrames: screenFrames)
     }
 
-    /// While macOS is still settling a newborn status window, recovery must
-    /// keep waiting instead of escalating to an identity reset or the
-    /// "still hidden" alert (#1394).
+    /// A newborn status window is still settling; keep waiting (#1394).
     static func shouldKeepWaitingForSettlement(isOnScreen: Bool,
                                                isSettling: Bool,
                                                settlingGraceLeft: Int) -> Bool {

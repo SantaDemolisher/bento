@@ -3,12 +3,8 @@
 
 import AppKit
 
-/// Bridges the pure feature catalog to the live singletons. Every binding is
-/// a closure, so merely mentioning a feature never instantiates its service:
-/// a service only comes to life when its binding runs, and syncAtLaunch skips
-/// unavailable features entirely — switched off in the hub means nothing
-/// loads and nothing runs after the next launch. Main thread only, like the
-/// services it drives.
+/// Bridges the feature catalog to the live singletons. Bindings are closures, so a service only
+/// comes to life when its binding runs; unavailable features are skipped at launch. Main thread only.
 final class FeatureRuntime: ObservableObject {
     static let shared = FeatureRuntime()
 
@@ -16,42 +12,24 @@ final class FeatureRuntime: ObservableObject {
     /// re-read the catalog when it moves.
     @Published private(set) var revision = 0
 
-    /// Every feature that came to life in THIS process: available at launch
-    /// or installed later in the session. A feature uninstalled mid-session
-    /// stops working immediately, but its (inert) singleton only leaves
-    /// memory on the next launch — this set is what the hub's restart banner
-    /// keys off, including the install-then-uninstall-again case.
+    /// Every feature that came to life in this process; the hub's restart banner keys off it.
     private var loadedThisSession = Set(AppFeature.allCases.filter(\.isAvailable))
 
-    /// What was installed when the app came up and has not been installed
-    /// again since. A feature installed later in the session, a reinstall
-    /// included, has not had its chance yet, so it is never offered for
-    /// uninstalling as unused until the next launch.
+    /// Installed at launch and not reinstalled since; only these can be offered as unused.
     private var offerableThisSession = Set(AppFeature.allCases.filter(\.isAvailable))
 
     private init() {}
 
-    /// True while something that loaded this session is now uninstalled, so
-    /// a restart would actually unload it. Features already uninstalled when
-    /// the app came up never loaded, so they need no restart.
+    /// True while something loaded this session is now uninstalled, so a restart would unload it.
     var needsRestartToUnload: Bool {
         loadedThisSession.contains { !$0.isAvailable }
     }
 
-    /// Relaunches the app in place: a detached helper waits for this process
-    /// to be gone and only then reopens it, so the fresh instance starts
-    /// without the uninstalled features.
-    ///
-    /// It waits for the process rather than for a fixed moment because
-    /// quitting flushes the clipboard history and every other pending write
-    /// first: a reopen that arrives while the app is still here does nothing,
-    /// and the restart ends as a plain quit.
+    /// Relaunches in place: a detached helper waits for this process to exit (after pending writes
+    /// flush), then reopens the app.
     func relaunchApp() {
         let path = Bundle.main.bundlePath
-        // Its own session: the reopen fires after we terminate, so the child
-        // has to outlive the session it was started from. It gives up if we
-        // are somehow still here after twenty seconds, so a quit that never
-        // happens cannot reopen the app long afterwards.
+        // Its own session so it outlives ours; gives up after twenty seconds.
         let script = """
             waited=0
             while kill -0 "$1" 2>/dev/null && [ "$waited" -lt 100 ]; do
@@ -73,36 +51,20 @@ final class FeatureRuntime: ObservableObject {
 
     var availableCount: Int { AppFeature.allCases.filter(\.isAvailable).count }
 
-    /// How many features this Mac can end up with. Counting against the whole
-    /// catalog instead would leave the hub's install-all button forever one
-    /// short of its own disabled condition on a Mac missing some hardware.
-    /// An install that predates the check still counts, so the tally can
-    /// never read more installed than installable.
+    /// How many features this Mac can end up with, counting existing installs as installable.
     var installableCount: Int {
         AppFeature.allCases.filter { $0.isHardwareSupported || $0.isAvailable }.count
     }
 
-    /// The one gate every install passes, whichever surface asks: the hub
-    /// row, the hub's install-all button, a preset and the first-run picker
-    /// all decide here. A feature the Mac cannot run never installs, so a
-    /// disabled row cannot be walked around from the button above it.
-    ///
-    /// Uninstalls are never refused and an existing install is never revoked:
-    /// the check reads hardware and can be wrong, and a wrong answer that
-    /// strands someone's settings costs far more than one that leaves a
-    /// feature reporting itself unsupported.
+    /// The one gate every install passes. A feature the Mac cannot run never installs; uninstalls
+    /// are never refused and existing installs never revoked, since the hardware check can be wrong.
     private func mayFlip(_ feature: AppFeature, to available: Bool) -> Bool {
         guard feature.isAvailable != available else { return false }
         return !available || feature.isHardwareSupported
     }
 
-    /// Flipping availability runs each feature's binding immediately, in the
-    /// order given: off tears every resource down on the spot, while a first
-    /// install turns on the feature's main control. Saved choices survive a
-    /// reinstall. One row, the "all" buttons and the Dynamic Island leaving
-    /// with its extensions all pass through here, with one revision bump.
-    /// Install all leaves enable keys alone: it would otherwise switch on
-    /// intrusive features nobody picked, such as focus follows mouse.
+    /// Flips availability and runs each binding in order: off tears down, a first install turns on
+    /// the main control. Install all leaves enable keys alone so intrusive features stay off.
     func setAvailable(_ features: [AppFeature], _ available: Bool,
                       enablingFirstInstalls: Bool = true) {
         var changed = false
@@ -131,17 +93,12 @@ final class FeatureRuntime: ObservableObject {
         if changed { finishAvailabilityChange() }
     }
 
-    /// Applies a hub preset: its features become the installed set, with
-    /// their enable keys switched on so they work right away, and everything
-    /// else uninstalls. Nothing is deleted, so any feature returns with one
-    /// click, settings intact.
+    /// Applies a hub preset: its features install with enable keys on, the rest uninstall (settings kept).
     func apply(_ preset: FeaturePreset) {
         replaceAvailable(with: preset.features, enabling: preset.enableKeys)
     }
 
-    /// Replaces the installed set after the first-run picker. It uses the same
-    /// availability layer as the hub, so unselected features disappear without
-    /// losing any of their settings.
+    /// Replaces the installed set after the first-run picker, keeping every feature's settings.
     func replaceAvailable(with selected: Set<AppFeature>, enabling keys: [String] = []) {
         for key in keys {
             UserDefaults.standard.set(true, forKey: key)
@@ -160,11 +117,7 @@ final class FeatureRuntime: ObservableObject {
             }
             Self.bindings[feature]?()
         }
-        // Features that stayed installed still need a sync: their enable
-        // keys may have just flipped on. Syncs are idempotent, so a repeat
-        // for the ones handled above costs nothing. A selected feature the
-        // gate refused is not installed, so it is skipped like any other
-        // unavailable one and its service never comes to life.
+        // Features that stayed installed still need a sync (idempotent); refused ones are skipped.
         for feature in selected where feature.isAvailable {
             Self.bindings[feature]?()
         }
@@ -225,19 +178,14 @@ final class FeatureRuntime: ObservableObject {
         }
     }
 
-    /// One bump for Settings, and the Command Bar drops rows of features that
-    /// just left the hub so a pin cannot linger as a bare id. A Command Bar
-    /// that is not installed has already dropped all of them in its own sync,
-    /// so it is not asked and its service is never built just to be told.
+    /// One bump for Settings; an installed Command Bar drops rows of features that just left the hub.
     private func finishAvailabilityChange() {
         revision += 1
         if AppFeature.commandBar.isAvailable { CommandBarService.shared.noteHubChange() }
         if AppFeature.notch.isAvailable { NotchService.shared.syncWithPreferences() }
     }
 
-    /// What each feature must re-evaluate when its availability (or a
-    /// permission it depends on) changes. Most on-demand tools have no binding;
-    /// Media only binds so uninstalling it can cancel work already in flight.
+    /// What each feature re-evaluates when its availability or a permission changes.
     private static let bindings: [AppFeature: () -> Void] = [
         // Bento: menubar
         .menuBarManager: { MenuBarManager.shared.syncWithPreferences() },
@@ -277,9 +225,7 @@ final class FeatureRuntime: ObservableObject {
         },
         .clipboardHistory: {
             ClipboardHistoryService.shared.syncWithPreferences()
-            // Auto clear rides the clipboard feature's availability but not its
-            // capture toggle: uninstalling the feature stops it, turning history
-            // off does not.
+            // Auto clear follows the feature's availability, not its capture toggle.
             ClipboardAutoClearService.shared.syncWithPreferences()
         },
         .mediaTools: {
@@ -322,9 +268,7 @@ final class FeatureRuntime: ObservableObject {
             SoundOutputSwitcher.shared.syncWithPreferences()
         },
         .audioPriority: {
-            // Priority owns no sibling CoreAudio listener stack. Keep the
-            // shared system-device observers alive even when Volume mixer is
-            // not installed, then start/stop the policy that consumes them.
+            // Keep the shared system-device observers alive even without the mixer installed.
             AppVolumeMixer.shared.syncWithPreferences()
             AudioInputDeviceManager.shared.syncWithPreferences()
             AudioPriorityService.shared.syncWithPreferences()
@@ -451,11 +395,7 @@ final class FeatureRuntime: ObservableObject {
     }
 }
 
-/// Hardware a feature needs and this Mac may not have. One switch answers
-/// both questions, so a feature can never be unsupported without a reason to
-/// show for it, and a feature added here can never grey a row silently.
-/// It lives beside the runtime rather than in the catalog because the answer
-/// comes from a service, and the catalog stays a pure description.
+/// Hardware a feature needs and this Mac may not have, with a reason to show for it.
 extension AppFeature {
     /// Why this Mac cannot run the feature, ready to show. `nil` when it can,
     /// or when the feature depends on no hardware at all.
@@ -471,11 +411,7 @@ extension AppFeature {
 
     var isHardwareSupported: Bool { hardwareUnsupportedReason == nil }
 
-    /// Why a feature list must refuse to install this feature, ready to show
-    /// as a tooltip. `nil` once it is installed: the check reads hardware and
-    /// can be wrong, so it is never allowed to strand an existing install
-    /// behind a greyed row. Both the hub and the first-run picker read this,
-    /// so neither can drift from the gate in `FeatureRuntime`.
+    /// Why a feature list must refuse to install this feature, as a tooltip; nil once installed.
     var installBlockedReason: String? {
         isAvailable ? nil : hardwareUnsupportedReason
     }
