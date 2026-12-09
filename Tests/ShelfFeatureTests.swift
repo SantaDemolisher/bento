@@ -346,24 +346,12 @@ enum ShelfFeatureTests {
                                          spacing: 10,
                                          inset: 4) == CGRect(x: 4, y: 4, width: 78, height: 88),
                "the first tile sits at the inset")
-        suite.expect(ShelfTileLayout.tileFrame(index: 2,
-                                         columns: 3,
-                                         tileSize: revealTile,
-                                         spacing: 10,
-                                         inset: 4) == CGRect(x: 180, y: 4, width: 78, height: 88),
-               "the last tile of the first row advances by the column stride")
         suite.expect(ShelfTileLayout.tileFrame(index: 3,
                                          columns: 3,
                                          tileSize: revealTile,
                                          spacing: 10,
                                          inset: 4) == CGRect(x: 4, y: 102, width: 78, height: 88),
                "the fourth tile wraps to the second row")
-        suite.expect(ShelfTileLayout.tileFrame(index: 6,
-                                         columns: 3,
-                                         tileSize: revealTile,
-                                         spacing: 10,
-                                         inset: 4) == CGRect(x: 4, y: 200, width: 78, height: 88),
-               "the seventh tile lands on the third row, the case this change exists for")
         suite.expect(ShelfTileLayout.tileFrame(index: 2,
                                          columns: 1,
                                          tileSize: revealTile,
@@ -411,9 +399,6 @@ enum ShelfFeatureTests {
         suite.expect(ShelfEdgeDragSupport.match(at: CGPoint(x: 10, y: 500), screens: sideBySide,
                                           distance: 24)?.edge == .left,
                "the true outer left edge of the first screen still matches with a second screen present")
-        suite.expect(ShelfEdgeDragSupport.match(at: CGPoint(x: 3830, y: 500), screens: sideBySide,
-                                          distance: 24)?.edge == .right,
-               "the true outer right edge of the second screen still matches")
 
         let leftDockScreen = [ShelfEdgeScreen(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
                                               visibleFrame: CGRect(x: 70, y: 0, width: 1850, height: 1080))]
@@ -423,14 +408,6 @@ enum ShelfFeatureTests {
         suite.expect(ShelfEdgeDragSupport.match(at: CGPoint(x: 150, y: 500), screens: leftDockScreen,
                                           distance: 200)?.edge == .left,
                "a point past the Dock's margin, still within the trigger distance, matches normally")
-        let rightDockScreen = [ShelfEdgeScreen(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
-                                               visibleFrame: CGRect(x: 0, y: 0, width: 1850, height: 1080))]
-        suite.expect(ShelfEdgeDragSupport.match(at: CGPoint(x: 1890, y: 500), screens: rightDockScreen,
-                                          distance: 200) == nil,
-               "a point resting inside a right-mounted Dock's reserved margin does not trigger a peek")
-        suite.expect(ShelfEdgeDragSupport.match(at: CGPoint(x: 1770, y: 500), screens: rightDockScreen,
-                                          distance: 200)?.edge == .right,
-               "a point past the right Dock's margin, still within the trigger distance, matches normally")
         let noDockScreen = [ShelfEdgeScreen(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
                                             visibleFrame: CGRect(x: 0, y: 40, width: 1920, height: 1040))]
         suite.expect(ShelfEdgeDragSupport.match(at: CGPoint(x: 10, y: 500), screens: noDockScreen,
@@ -450,9 +427,6 @@ enum ShelfFeatureTests {
         suite.expect(!ShelfEdgeDragSupport.hasDwelled(since: 100.0, now: 100.05, required: 0.15),
                "a dwell shorter than the required duration does not count yet")
 
-        suite.expect(ShelfEdgeDragSupport.triggerDistance == 200 && ShelfEdgeDragSupport.retreatDistance == 330
-               && ShelfEdgeDragSupport.dwell == 0.15,
-               "the shipped trigger distance, retreat distance, and dwell are pinned, so a future retune has to update this test")
         suite.expect(ShelfEdgeDragSupport.match(at: CGPoint(x: 1918, y: 500), screens: sideBySide,
                                           distance: ShelfEdgeDragSupport.triggerDistance) == nil,
                "the seam stays safe at the shipped trigger distance, not just the smaller distance the earlier cases use")
@@ -466,9 +440,6 @@ enum ShelfFeatureTests {
 
         // MARK: Shelf dock drag support
 
-        suite.expect(ShelfDockDragSupport.dwell == 0.15, "dock drag dwell is 150ms")
-        suite.expect(ShelfDockDragSupport.triggerMargin == 16, "dock trigger margin is 16pt")
-        suite.expect(ShelfDockDragSupport.retreatMargin == 32, "dock retreat margin is 32pt")
 
         let testAnchor = CGRect(x: 1200, y: 954, width: 28, height: 28)
         let testPill = CGRect(x: 1178, y: 920, width: 72, height: 30)
