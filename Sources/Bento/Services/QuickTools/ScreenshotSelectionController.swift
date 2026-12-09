@@ -1850,6 +1850,16 @@ private struct FullScreenCaptureButton: View {
 }
 
 /// The backing plate the capture chrome draws behind its text.
+private extension View {
+    func captureChrome<S: InsettableShape>(_ shape: S, material: Material = .regularMaterial,
+                                           shadow: (opacity: Double, radius: CGFloat, y: CGFloat))
+        -> some View {
+        background(CaptureChromeBackdrop(material: material, shape: shape))
+            .overlay { shape.strokeBorder(Color.primary.opacity(0.10), lineWidth: 1) }
+            .shadow(color: .black.opacity(shadow.opacity), radius: shadow.radius, y: shadow.y)
+    }
+}
+
 private struct CaptureChromeBackdrop<S: Shape>: View {
     let material: Material
     let shape: S
@@ -1939,14 +1949,8 @@ private struct CaptureGuideView: View {
         }
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(CaptureChromeBackdrop(
-            material: .regularMaterial,
-            shape: RoundedRectangle(cornerRadius: 16, style: .continuous)))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.22), radius: 18, y: 7)
+        .captureChrome(RoundedRectangle(cornerRadius: 16, style: .continuous),
+                       shadow: (0.22, 18, 7))
         .allowsHitTesting(false)
     }
 
@@ -2034,13 +2038,8 @@ private struct UnifiedCaptureGuideContent: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 30)
-        .background(CaptureChromeBackdrop(material: .ultraThinMaterial,
-                                          shape: Capsule(style: .continuous)))
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
+        .captureChrome(Capsule(style: .continuous), material: .ultraThinMaterial,
+                       shadow: (0.16, 10, 4))
     }
 
     private var escapeHint: some View {
@@ -2053,14 +2052,8 @@ private struct UnifiedCaptureGuideContent: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 10)
         .frame(height: options.showsCaptureMenu ? 56 : 30)
-        .background(CaptureChromeBackdrop(
-            material: .regularMaterial,
-            shape: RoundedRectangle(cornerRadius: 14, style: .continuous)))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
+        .captureChrome(RoundedRectangle(cornerRadius: 14, style: .continuous),
+                       shadow: (0.18, 12, 5))
     }
 
     private var captureModePalette: some View {
@@ -2070,14 +2063,8 @@ private struct UnifiedCaptureGuideContent: View {
             }
         }
         .padding(4)
-        .background(CaptureChromeBackdrop(
-            material: .regularMaterial,
-            shape: RoundedRectangle(cornerRadius: 14, style: .continuous)))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
+        .captureChrome(RoundedRectangle(cornerRadius: 14, style: .continuous),
+                       shadow: (0.18, 12, 5))
     }
 
     private func captureModeButton(_ tool: ScreenCaptureTool) -> some View {
@@ -2187,12 +2174,7 @@ private struct RecorderSelectionAudioControls: View {
         .buttonStyle(.bordered)
         .controlSize(.small)
         .padding(4)
-        .background(CaptureChromeBackdrop(material: .regularMaterial,
-                                          shape: Capsule(style: .continuous)))
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
+        .captureChrome(Capsule(style: .continuous),
+                       shadow: (0.16, 10, 4))
     }
 }
