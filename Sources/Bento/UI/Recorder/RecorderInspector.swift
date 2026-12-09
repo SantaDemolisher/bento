@@ -261,27 +261,29 @@ struct RecorderInspector: View {
 
     // MARK: - One zoom
 
+    private func backButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(strings.backToOptions)
+                    .font(.system(size: 11, weight: .medium))
+                Spacer()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(Color.accentColor)
+        .keyboardShortcut(.escape, modifiers: [])
+    }
+
     /// Exactly four rows, and four is the ceiling. A zoom has more knobs than
     /// this in theory; showing them turns a timeline into a control panel.
     private func selectedZoomSection(_ segment: RecorderTimeline.ZoomSegment) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             // The way back has to be a labelled thing, not a bare glyph:
             // otherwise selecting a zoom feels like a door that locks.
-            Button {
-                model.selectZoom(nil)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(strings.backToOptions)
-                        .font(.system(size: 11, weight: .medium))
-                    Spacer()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(Color.accentColor)
-            .keyboardShortcut(.escape, modifiers: [])
+            backButton { model.selectZoom(nil) }
             sectionTitle(strings.thisZoomLabel)
             valueSlider(title: strings.zoomAmountLabel,
                         value: segment.amount,
@@ -329,21 +331,7 @@ struct RecorderInspector: View {
 
     private func selectedTextSection(_ overlay: RecorderTextOverlay) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button {
-                model.selectLaneItem(.text, id: nil)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(strings.backToOptions)
-                        .font(.system(size: 11, weight: .medium))
-                    Spacer()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(Color.accentColor)
-            .keyboardShortcut(.escape, modifiers: [])
+            backButton { model.selectLaneItem(.text, id: nil) }
             sectionTitle(strings.thisTextLabel)
 
             TextField(strings.textPlaceholder, text: Binding(
@@ -418,21 +406,7 @@ struct RecorderInspector: View {
     /// here is how big it is, how solid it is and where it sits.
     private func selectedImageSection(_ overlay: RecorderImageOverlay) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button {
-                model.selectLaneItem(.image, id: nil)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(strings.backToOptions)
-                        .font(.system(size: 11, weight: .medium))
-                    Spacer()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(Color.accentColor)
-            .keyboardShortcut(.escape, modifiers: [])
+            backButton { model.selectLaneItem(.image, id: nil) }
             sectionTitle(strings.thisImageLabel)
 
             Text(URL(fileURLWithPath: overlay.path).lastPathComponent)
@@ -487,21 +461,7 @@ struct RecorderInspector: View {
     /// typed here: a blur that misses by a few pixels is not a blur.
     private var selectedBlurSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button {
-                model.selectLaneItem(.blur, id: nil)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(strings.backToOptions)
-                        .font(.system(size: 11, weight: .medium))
-                    Spacer()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(Color.accentColor)
-            .keyboardShortcut(.escape, modifiers: [])
+            backButton { model.selectLaneItem(.blur, id: nil) }
             sectionTitle(strings.thisBlurLabel)
 
             Button {

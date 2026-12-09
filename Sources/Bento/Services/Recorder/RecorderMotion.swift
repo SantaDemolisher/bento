@@ -75,28 +75,21 @@ enum RecorderMotion {
     static func resampledVisibility(_ samples: [Sample],
                                     frameRate: Int,
                                     duration: Double) -> [Bool] {
-        let count = max(1, Int((duration * Double(max(1, frameRate))).rounded()))
-        guard !samples.isEmpty else { return Array(repeating: true, count: count) }
-        var result: [Bool] = []
-        result.reserveCapacity(count)
-        var cursor = 0
-        let step = 1.0 / Double(max(1, frameRate))
-        for index in 0..<count {
-            let time = Double(index) * step
-            while cursor + 1 < samples.count, samples[cursor + 1].time <= time {
-                cursor += 1
-            }
-            result.append(samples[cursor].isPointerVisible)
-        }
-        return result
+        nearest(samples, frameRate: frameRate, duration: duration, empty: true) { $0.isPointerVisible }
     }
 
     /// Which pointer image is on screen at each output frame. Nearest in time,
     /// never interpolated: a shape either is or is not the one being shown.
     static func resampledShapes(_ samples: [Sample], frameRate: Int, duration: Double) -> [Int] {
+        nearest(samples, frameRate: frameRate, duration: duration, empty: 0) { $0.shapeIndex }
+    }
+
+    /// The latest sample at or before each output frame.
+    private static func nearest<Value>(_ samples: [Sample], frameRate: Int, duration: Double,
+                                       empty: Value, _ value: (Sample) -> Value) -> [Value] {
         let count = max(1, Int((duration * Double(max(1, frameRate))).rounded()))
-        guard !samples.isEmpty else { return Array(repeating: 0, count: count) }
-        var result: [Int] = []
+        guard !samples.isEmpty else { return Array(repeating: empty, count: count) }
+        var result: [Value] = []
         result.reserveCapacity(count)
         var cursor = 0
         let step = 1.0 / Double(max(1, frameRate))
@@ -105,7 +98,7 @@ enum RecorderMotion {
             while cursor + 1 < samples.count, samples[cursor + 1].time <= time {
                 cursor += 1
             }
-            result.append(samples[cursor].shapeIndex)
+            result.append(value(samples[cursor]))
         }
         return result
     }
