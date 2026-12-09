@@ -204,17 +204,26 @@ final class CameraPreviewService: ObservableObject {
                     self.state = .unavailable
                 })
         }
+        configure(session, request: request, device: device, starting: true)
+    }
+
+    /// Swaps the session's input for `device`, starting a new session when asked.
+    private func configure(_ session: AVCaptureSession, request: CameraPreviewRequest,
+                           device: AVCaptureDevice, starting: Bool) {
         sessionQueue.async { [weak self] in
             guard !request.isCancelled else { return }
             session.beginConfiguration()
-            if session.canSetSessionPreset(.medium) { session.sessionPreset = .medium }
+            if starting, session.canSetSessionPreset(.medium) { session.sessionPreset = .medium }
+            for input in session.inputs {
+                session.removeInput(input)
+            }
             if let input = try? AVCaptureDeviceInput(device: device),
                session.canAddInput(input) {
                 session.addInput(input)
             }
             session.commitConfiguration()
             let hasInput = !session.inputs.isEmpty
-            if hasInput, !request.isCancelled {
+            if starting, hasInput, !request.isCancelled {
                 session.startRunning()
             }
             let isRunning = hasInput && session.isRunning
@@ -260,25 +269,7 @@ final class CameraPreviewService: ObservableObject {
             AVCaptureDevice.userPreferredCamera = device
         }
         guard let session, let request = sessionRequest else { return }
-        sessionQueue.async { [weak self] in
-            guard !request.isCancelled else { return }
-            session.beginConfiguration()
-            for input in session.inputs {
-                session.removeInput(input)
-            }
-            if let input = try? AVCaptureDeviceInput(device: device),
-               session.canAddInput(input) {
-                session.addInput(input)
-            }
-            session.commitConfiguration()
-            let hasInput = !session.inputs.isEmpty
-            let isRunning = hasInput && session.isRunning
-            DispatchQueue.main.async {
-                guard let self, self.isPresented, self.session === session else { return }
-                self.state = isRunning ? .running : .unavailable
-                if !isRunning { self.stopSession() }
-            }
-        }
+        configure(session, request: request, device: device, starting: false)
     }
 
     private func refreshDevices() {
