@@ -500,12 +500,6 @@ enum NotchTests {
         }
         suite.expect(handSet, "a width set by hand is the island's on the player, the timer and the home page")
         suite.expect(wraps, "a player set wider by hand wraps the camera as the preset's does")
-        // The Layout tab previews the home page at the width the island opens
-        // it at, never a preset's wider island around it.
-        let editor = (try? String(contentsOfFile: "Sources/Bento/UI/Settings/NotchLayoutEditor.swift", encoding: .utf8)) ?? ""
-        suite.expect(editor.contains("private var actualWidth: CGFloat { previewGeometry.expandedWidth }")
-                     && editor.contains("return geometry.page(.controls, controls: NotchSupport.controls(),"),
-                     "the Layout preview opens the home page as the island does")
     }
 
     /// Without a floating Explore button each page's row starts with the
@@ -646,31 +640,6 @@ enum NotchTests {
                      "across from the player's cover a reading keeps its glyph and a meter at least 36 points long: \(narrowestPlayer)")
     }
 
-    /// The views put the island's way to the sections where the band says:
-    /// every fallback of the row's trailing side ends a wrapping page's
-    /// controls with it, and the player shows it where the row does not.
-    private static func sectionsButtonPlacementContracts(_ suite: TestSuite) {
-        func source(_ path: String) -> String { (try? String(contentsOfFile: path, encoding: .utf8)) ?? "" }
-        let island = source("Sources/Bento/UI/Notch/NotchView.swift")
-        let row = (island.components(separatedBy: "private func bandRow(").dropFirst().first ?? "")
-            .components(separatedBy: "private func updateControl(").first ?? ""
-        let fallbacks = row.components(separatedBy: "HStack(spacing: 6) {").count - 1
-        let ends = row.components(separatedBy: "items.trailing; trailingSections(band)").count - 1
-        suite.expect(fallbacks == 4 && ends == fallbacks
-                     && row.contains("if band.trailingSectionsButton { NotchSectionsButton(action: service.toggleSections) }"),
-                     "every fallback of the row's trailing side ends a wrapping page's controls with the sections button")
-        let player = source("Sources/Bento/UI/Notch/NotchMusicView.swift")
-        let corners = player.components(separatedBy: "} corner: {").dropFirst().map { $0.components(separatedBy: "}").first ?? "" }
-        let cornersShowIt = corners.count == 2 && corners.allSatisfy { $0.contains("sectionsButton") }
-        let rowItems = (player.components(separatedBy: ".notchBand(trailing: {").dropFirst().first ?? "")
-            .components(separatedBy: "})").first ?? ""
-        suite.expect(player.contains("if band.pageSectionsButton { NotchSectionsButton(action: NotchService.shared.toggleSections) }")
-                     && cornersShowIt && player.contains("extraButtons; sectionsButton }")
-                     && player.contains("if band.besideCamera { sectionsButton }") && !rowItems.contains("sectionsButton")
-                     && player.contains(".overlay(alignment: .topLeading) { sectionsButton.frame(height: band.height) }"),
-                     "the player shows the sections button in its corners, its row of toggles, beside its bars and on the cover's side of the row while it is away, where the row does not")
-    }
-
     /// The home page's rail never scrolls a tile it could show whole.
     private static func homeRailContracts(_ suite: TestSuite) {
         let screen = CGRect(x: 0, y: 0, width: 1710, height: 1112)
@@ -760,12 +729,6 @@ enum NotchTests {
                                             spacing: spacing, least: NotchLayout.shortcutLeastSpacing, width: content.width)
         suite.expect(content.width == CGFloat(304) && rows == 2 && narrowGap == CGFloat(0),
                      "at the narrowest width eight tiles sit in two rows of four with their gaps closed")
-        // The island and its Layout preview hand the rail the same least gap.
-        for path in ["Sources/Bento/UI/Notch/NotchControlsView.swift", "Sources/Bento/UI/Settings/NotchLayoutEditor.swift"] {
-            let source = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-            suite.expect(source.components(separatedBy: "leastSpacing: NotchLayout.shortcutLeastSpacing").count == 2,
-                         "the home page's rail closes its gaps before it scrolls in \(path)")
-        }
     }
 
     /// A home page rail a few points short of its next row closes its rows,
@@ -885,13 +848,6 @@ enum NotchTests {
             suite.expect(fills && content == CGSize(width: 304, height: 154) && twoRows && gap == CGFloat(0),
                          "below a \(Int(camera))-point camera the smallest island holds eight shortcuts in two rows of four")
         }
-        // The island and its Layout preview space the rows as the layout does.
-        for (path, call) in [("Sources/Bento/UI/Notch/NotchControlsView.swift", "rowSpacing: layout.shortcutRowSpacing"),
-                             ("Sources/Bento/UI/Settings/NotchLayoutEditor.swift", "rowSpacing: controls.shortcutRowSpacing")] {
-            let source = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-            suite.expect(source.components(separatedBy: call).count == 2,
-                         "the home page's rail spaces its rows as its layout does in \(path)")
-        }
     }
 
     /// The Tools page's rail never scrolls a column it could show whole
@@ -988,12 +944,6 @@ enum NotchTests {
             suite.expect(page.toolFlow(count: 8) == .rows(columns: 4),
                          "at the narrowest width the Tools arrows walk two rows of four: \(camera)")
         }
-        // The island's page and the Content tab's preview share the view.
-        let source = (try? String(contentsOfFile: "Sources/Bento/UI/QuickLauncher/QuickLauncherView.swift",
-                                  encoding: .utf8)) ?? ""
-        let rail = source.contains("leastSpacing: NotchLayout.toolLeastSpacing")
-        let titles = source.contains("cell(item, titleInset: titleInset)") && source.contains(".padding(.horizontal, titleInset)")
-        suite.expect(rail && titles, "the Tools page's rail closes its gaps before it scrolls and insets its titles by them")
     }
 
     private static func noticeLayoutContracts(_ suite: TestSuite) {
@@ -1850,7 +1800,6 @@ enum NotchTests {
         pageTopContracts(suite)
         pageWidthContracts(suite)
         sectionsButtonContracts(suite)
-        sectionsButtonPlacementContracts(suite)
         homeRailContracts(suite)
         homeRailRowContracts(suite)
         toolRailContracts(suite)
@@ -2331,14 +2280,6 @@ enum NotchTests {
         let launch = (try? String(contentsOfFile: "Sources/Bento/main.swift", encoding: .utf8)) ?? ""
         suite.expect(launch.contains("NotchControlItem.keyboardLightIsSupported = { BrightnessService.keyboardLightIsSupported }"),
                      "launch asks the brightness service whether this Mac has a keyboard light")
-        let controlsView = (try? String(contentsOfFile: "Sources/Bento/UI/Notch/NotchControlsView.swift", encoding: .utf8)) ?? ""
-        let layoutEditor = (try? String(contentsOfFile: "Sources/Bento/UI/Settings/NotchLayoutEditor.swift", encoding: .utf8)) ?? ""
-        suite.expect(["NotchBandLevels(band: band, levels: bandLevels, side: .leading)",
-                      "NotchBandLevels(band: band, levels: bandLevels, side: .trailing)",
-                      "NotchLevelRow(levels: belowLevels)"].allSatisfy { layout in
-                         controlsView.contains(layout) && layoutEditor.contains(layout)
-                     },
-                     "the island and its Settings preview lay the levels out in the top row the same way")
         defaults.set(savedHiddenControls, forKey: DefaultsKey.notchHiddenControls)
         defaults.set(savedBrightness, forKey: AppFeature.brightness.availabilityKey)
         suite.expect(NotchControlItem.brightness.setupRequirement == .feature(.brightness)

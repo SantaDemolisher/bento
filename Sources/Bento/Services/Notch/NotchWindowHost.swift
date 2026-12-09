@@ -53,9 +53,6 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     private var restoresKeyAfterRelocation = false
     private var settledActions: [() -> Void] = []
     private(set) var targetSize: CGSize
-    private(set) var resizeCount = 0
-    private(set) var concealedFrameChanges = 0
-    private(set) var missionControlFrameProbeCount = 0
 
     init(content: AnyView, geometry: NotchGeometry, size: CGSize,
          background: (NotchBackdropPresentation) -> AnyView = { _ in AnyView(Color.black) },
@@ -320,7 +317,6 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         let generation = animationGeneration
         targetSize = size
         currentGeometry = geometry
-        resizeCount += 1
         guard canAnimate, sameScreen || revealing, let previousPath else {
             settle()
             return
@@ -498,7 +494,6 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         guard frameProbe.serverAnimatesFrames(level: panel.level, screen: currentGeometry.screen),
               generation == animationGeneration, panel.isVisible else { return false }
         concealedForFrameChange = true
-        concealedFrameChanges += 1
         restoresKeyAfterFrameChange = panel.isKeyWindow
         panel.orderOut(nil)
         CATransaction.flush()
@@ -622,7 +617,6 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     }
 
     private func sampleMissionControl() {
-        missionControlFrameProbeCount += 1
         let probe = frameProbe ?? NotchFrameProbe(collectionBehavior: panel.collectionBehavior)
         frameProbe = probe
         if probe.serverAnimatesFrames(level: panel.level, screen: currentGeometry.screen) {
@@ -694,89 +688,6 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
 
     func setActivationArea(_ rect: CGRect, title: String, willPress: @escaping () -> Void, activate: @escaping () -> Void) {
         canvas.setActivationArea(rect, title: title, willPress: willPress, activate: activate)
-    }
-
-#if BENTO_DEVELOPMENT
-    func probeOnNextLayout(_ action: @escaping () -> Void) {
-        quickAccessContainer?.nextProbeLayout = action
-        quickAccessContainer?.needsLayout = true
-    }
-
-    func probePresentDuringLayout(size: CGSize, geometry: NotchGeometry) -> Bool {
-        guard let container = quickAccessContainer else { return false }
-        var backingReady = false
-        container.nextProbeLayout = { [weak self] in
-            guard let self else { return }
-            self.present(size: size, geometry: geometry, animated: true, quickAccess: NotchPresentationProbe.quickAccessFixture)
-            backingReady = self.contentCanvasSize.height + 0.5 >= size.height
-        }
-        container.needsLayout = true
-        container.layoutSubtreeIfNeeded()
-        return backingReady
-    }
-
-    var contentProbeOpacity: Float { canvas.contentProbeOpacity }
-    var contentProbeAnimating: Bool { canvas.contentProbeAnimating }
-    var contentProbeAlpha: CGFloat { canvas.contentProbeAlpha }
-    var contentProbeReplacing: Bool { canvas.contentProbeReplacing }
-    var contentProbeBlurred: Bool { canvas.contentProbeBlurred }
-    var contentProbeGrowing: Bool { canvas.contentProbeGrowing }
-    var contentProbeGrowthDrift: CGFloat { canvas.contentProbeGrowthDrift }
-    var backdropProbeFrame: CGRect { canvas.backdropProbeFrame }
-    var backdropProbeIndependent: Bool { canvas.backdropProbeIndependent }
-    var backdropProbeFollowsSilhouette: Bool { canvas.backdropProbeFollowsSilhouette }
-    var silhouetteProbePath: CGPath? { canvas.visiblePath }
-    var silhouetteProbeFloatingGap: CGFloat? { canvas.floatingGap }
-    var outlineProbeAllRound: Bool { canvas.outlineProbeAllRound }
-    /// The size the running resize started from.
-    var motionProbeStart: CGSize? { canvas.motionProbeStart }
-    var backdropProbeContour: Path { canvas.backdropPresentation.contour }
-    var backdropProbeUsesGlass: Bool { canvas.usesGlass }
-    var backdropProbeOpenness: Double { canvas.backdropPresentation.openness }
-    var outlineProbeOpacity: Float { canvas.outlineProbeOpacity }
-    var outlineProbeWidth: CGFloat { canvas.outlineProbeWidth }
-    var outlineProbeTopOpen: Bool { canvas.outlineProbeTopOpen }
-    /// Nil where this macOS has no overlay Spaces to offer.
-    var overlayProbeHolds: Bool? { overlaySpace.map { $0.probeHolds(panel) } }
-    var backdropProbeScheduled: Bool { canvas.backdropDisplayLink != nil }
-    var backdropProbeTicks: Int { canvas.backdropTicks }
-    func synchronizeBackdropProbe() { canvas.synchronizeBackdrop() }
-
-    var quickAccessProbeTrackingAreas: Int { quickAccessContainer?.trackingAreas.count ?? 0 }
-    var quickAccessProbeInteractive: Bool { quickAccessContainer?.motion.interactive == true }
-    var quickAccessProbeCenters: [CGPoint] {
-        guard let container = quickAccessContainer else { return [] }
-        let motion = container.motion
-        return motion.placements.map { placement in
-            panel.convertPoint(toScreen: container.quickView.convert(placement.center(progress: 1), to: nil))
-        }
-    }
-
-    /// The floating layer's opacity at a screen point, drawn offscreen.
-    func quickAccessProbeOpacity(at screenPoint: CGPoint) -> CGFloat? {
-        guard let view = quickAccessContainer?.quickView,
-              let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
-        view.cacheDisplay(in: view.bounds, to: bitmap)
-        let point = view.convert(panel.convertPoint(fromScreen: screenPoint), from: nil)
-        let scale = CGFloat(bitmap.pixelsWide) / max(1, view.bounds.width)
-        // Bitmap rows run from the top.
-        let row = view.isFlipped ? point.y : view.bounds.height - point.y
-        return bitmap.colorAt(x: Int(point.x * scale), y: Int(row * scale))?.alphaComponent
-    }
-
-    func beginProbeDrop(_ pasteboard: NSPasteboard, localSource: Bool = false) -> NSDragOperation {
-        canvas.beginDrop(pasteboard, localSource: localSource)
-    }
-    func finishProbeDrop(_ pasteboard: NSPasteboard) -> Bool { canvas.finishDrop(pasteboard) }
-#endif
-
-    /// The area reserved for the island inside the window.
-    var contentCanvasSize: CGSize { canvas.bounds.size }
-    /// The fixed stage the island's content is laid out on.
-    var contentStageSize: CGSize { canvas.hostedSize }
-
-    var contentTopOnScreen: CGFloat {
-        panel.convertPoint(toScreen: canvas.contentTopInWindow).y
     }
 
     func close() {
@@ -960,9 +871,6 @@ private final class NotchQuickAccessContainer: NSView {
     var gutter: CGFloat = 0 { didSet { needsLayout = true } }
     var bottomInset: CGFloat = 0 { didSet { needsLayout = true } }
     private var stage = CGSize.zero
-#if BENTO_DEVELOPMENT
-    var nextProbeLayout: (() -> Void)?
-#endif
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
 
@@ -987,11 +895,6 @@ private final class NotchQuickAccessContainer: NSView {
     override func layout() {
         super.layout()
         updateFrames()
-#if BENTO_DEVELOPMENT
-        let probe = nextProbeLayout
-        nextProbeLayout = nil
-        probe?()
-#endif
     }
 
     func updateFrames() {
@@ -1054,7 +957,6 @@ private final class NotchCanvas: NSView {
     private var stage = CGSize.zero
     private(set) var backdropDisplayLink: CADisplayLink?
     private lazy var backdropTick = NotchBackdropTick(canvas: self)
-    private(set) var backdropTicks = 0
     private let activationButton = NotchActivationButton()
     private var activationRect = CGRect.zero
     private var hoverTrackingArea: NSTrackingArea?
@@ -1184,18 +1086,6 @@ private final class NotchCanvas: NSView {
     /// The inner half of the widest outline stroke, left undrawn at the top.
     static let outlineTopGap: CGFloat = 1
 
-    var outlineProbeOpacity: Float { edge.opacity }
-    var outlineProbeWidth: CGFloat { edge.lineWidth }
-    var outlineProbeTopOpen: Bool {
-        guard let mask = edge.mask else { return false }
-        return mask.frame.minY >= edge.lineWidth / 2 && mask.frame.minY <= Self.outlineTopGap
-    }
-    /// Nothing of the outline is masked, as around a floating capsule.
-    var outlineProbeAllRound: Bool {
-        guard let mask = edge.mask else { return true }
-        return mask.frame.minY < -edge.lineWidth
-    }
-
     func setFileDropActions(_ actions: NotchFileDropActions?) {
         let wasEnabled = dropActions != nil
         let previous = dropActions
@@ -1264,34 +1154,6 @@ private final class NotchCanvas: NSView {
         return finishDrop(sender.draggingPasteboard)
     }
 
-#if BENTO_DEVELOPMENT
-    var contentProbeOpacity: Float { contentVisibility.presentation()?.opacity ?? contentVisibility.opacity }
-    var contentProbeAnimating: Bool { contentVisibility.animation(forKey: "notch.opacity") != nil }
-    var contentProbeAlpha: CGFloat { host.alphaValue }
-    var contentProbeReplacing: Bool { host.layer?.animation(forKey: kCATransition) != nil }
-    var contentProbeBlurred: Bool { host.layer?.filters?.isEmpty == false }
-    var contentProbeGrowing: Bool { host.layer?.animation(forKey: Self.arrivalScaleKey) != nil }
-    /// How far growing content's top centre has left the island's.
-    var contentProbeGrowthDrift: CGFloat {
-        guard let layer = host.layer, let transform = layer.presentation()?.transform else { return 0 }
-        let anchor = CGPoint(x: layer.anchorPoint.x * layer.bounds.width, y: layer.anchorPoint.y * layer.bounds.height)
-        let top = CGPoint(x: layer.bounds.midX, y: layer.contentsAreFlipped() ? layer.bounds.minY : layer.bounds.maxY)
-        let x = (top.x - anchor.x) * transform.m11 + (top.y - anchor.y) * transform.m21 + transform.m41 + anchor.x
-        let y = (top.x - anchor.x) * transform.m12 + (top.y - anchor.y) * transform.m22 + transform.m42 + anchor.y
-        return hypot(x - top.x, y - top.y)
-    }
-    var backdropProbeFrame: CGRect { backdropPresentation.contour.boundingRect }
-    var backdropProbeFollowsSilhouette: Bool {
-        visiblePath.map { backdropPresentation.contour == backdropContour($0) } ?? false
-    }
-    var backdropProbeIndependent: Bool {
-        host.layer?.mask === contentVisibility && backdrop.layer?.mask == nil
-            && (backdrop.layer?.presentation()?.opacity ?? backdrop.layer?.opacity) == 1
-    }
-#endif
-
-    var hostedSize: CGSize { host.frame.size }
-    var contentTopInWindow: CGPoint { host.convert(.zero, to: nil) }
 
     private static let motionKey = "notch.resize"
     private static let departureKey = "notchDeparture"
@@ -1384,7 +1246,6 @@ private final class NotchCanvas: NSView {
     /// The resize the silhouette is running, to draw the material for the
     /// frame about to be shown rather than the one already on screen.
     private var motionTimeline: NotchMotionTimeline?
-    var motionProbeStart: CGSize? { motionTimeline?.start }
 
     /// The running resize headed for `size` from `time` on, as Core Animation
     /// times it, or nil when it has not reached the screen or cannot carry on.
@@ -1446,7 +1307,6 @@ private final class NotchCanvas: NSView {
     /// SwiftUI draws the material a frame after it is told, while the mask
     /// moves in step with the screen.
     fileprivate func advanceBackdrop(to target: CFTimeInterval) {
-        backdropTicks += 1
         guard let timeline = motionTimeline else { synchronizeBackdrop(); return }
         let time = max(target, timeline.begin)
         setBackdropContour(inCanvas(silhouettePath(for: timeline.size(at: time))))

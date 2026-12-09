@@ -426,23 +426,10 @@ enum NotchLayout {
         return path
     }
 
-    /// Content clearance under a camera of the usual height.
-    static let nominalContentTop: CGFloat = 42
-
     static func preferredWidth(_ layout: NotchSize, custom: CGFloat) -> CGFloat {
         switch layout {
         case .compact: return 480
         case .spacious: return 560
-        case .custom: return custom
-        }
-    }
-
-    /// The island as a preset presents it on a display whose camera leaves
-    /// the usual clearance; custom keeps the chosen height.
-    static func nominalHeight(_ layout: NotchSize, custom: CGFloat) -> CGFloat {
-        switch layout {
-        case .compact: return nominalContentTop + chromeHeight + compactContentHeight
-        case .spacious: return nominalContentTop + chromeHeight + spaciousContentHeight
         case .custom: return custom
         }
     }

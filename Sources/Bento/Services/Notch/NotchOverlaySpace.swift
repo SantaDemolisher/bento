@@ -74,22 +74,6 @@ final class NotchOverlaySpace {
                    [NSNumber(value: space)] as CFArray)
     }
 
-#if BENTO_DEVELOPMENT
-    /// The window server's own answer: the window belongs to this Space and
-    /// to no desktop a swipe could move.
-    func probeHolds(_ window: NSWindow) -> Bool {
-        typealias CopyFunction = @convention(c) (ConnectionID, Int32, CFArray) -> Unmanaged<CFArray>?
-        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGSCopySpacesForWindows") else { return false }
-        let copy = unsafeBitCast(symbol, to: CopyFunction.self)
-        // 0x7 lists the desktops; 0x8 adds Spaces like this one.
-        func spaces(_ mask: Int32) -> Set<UInt64> {
-            Set((copy(bridge.connection, mask, [NSNumber(value: window.windowNumber)] as CFArray)?
-                .takeRetainedValue() as? [NSNumber])?.map(\.uint64Value) ?? [])
-        }
-        return spaces(0xF) == [space] && spaces(0x7).isEmpty
-    }
-#endif
-
     /// Windows leave before the Space goes: a window whose only Space is
     /// destroyed would belong to none and never show again.
     func close() {
