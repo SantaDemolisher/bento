@@ -445,12 +445,9 @@ final class ScreenshotService: ObservableObject {
                     return [.pin]
                 case .copy:
                     return self.copyDirect(capture) ? [.copy] : []
-                case .save:
-                    guard let outcome = self.saveDirect(capture) else { return [] }
-                    saved = outcome
-                    return [.save]
-                case .saveAndCopy:
-                    guard let result = self.saveAndCopyDirect(capture) else { return [] }
+                case .save, .saveAndCopy:
+                    guard let result = self.saveDirect(capture, copy: action == .saveAndCopy)
+                    else { return [] }
                     saved = result.outcome
                     return result.copied ? [.save, .copy] : [.save]
                 case .discard:
@@ -490,13 +487,8 @@ final class ScreenshotService: ObservableObject {
             return AutomaticActionResult(
                 performed: copyDirect(capture) ? [.copy] : [],
                 saved: nil)
-        case .save:
-            guard let outcome = saveDirect(capture) else {
-                return AutomaticActionResult(performed: [], saved: nil)
-            }
-            return AutomaticActionResult(performed: [.save], saved: outcome)
-        case .saveAndCopy:
-            guard let result = saveAndCopyDirect(capture) else {
+        case .save, .saveAndCopy:
+            guard let result = saveDirect(capture, copy: defaultAction == .saveAndCopy) else {
                 return AutomaticActionResult(performed: [], saved: nil)
             }
             return AutomaticActionResult(
@@ -749,32 +741,9 @@ final class ScreenshotService: ObservableObject {
         return true
     }
 
-    private func saveDirect(_ capture: ScreenshotSelectionController.Capture) -> SaveOutcome? {
-        guard let export = flatten(capture),
-              let file = ScreenshotImageFile.encode(export, preferredFormat: .png,
-                                                    optimize: FileAutomation.screenshotOptimizationEnabled)
-        else { return nil }
-        let (url, consumedNumber) = Self.saveDestination(strings: strings, fileExtension: file.format.fileExtension)
-        do {
-            try file.data.write(to: url, options: .atomic)
-            ScreenshotSupport.markAsScreenCapture(url)
-            QuickToolHUD.show(icon: "camera.viewfinder",
-                              message: String(format: strings.savedHUDFormat,
-                                              url.deletingLastPathComponent().lastPathComponent))
-            return SaveOutcome(url: url, consumedNumber: consumedNumber)
-        } catch {
-            if let consumedNumber {
-                Self.rewindNumberSequence(toReuse: consumedNumber)
-            }
-            NSSound.beep()
-            return nil
-        }
-    }
-
-    /// The copy half is reported honestly: when the pasteboard write fails
-    /// the HUD keeps the plain saved message, so the caller leaves the Copy
-    /// button available instead of claiming work that never happened.
-    private func saveAndCopyDirect(_ capture: ScreenshotSelectionController.Capture)
+    /// When the pasteboard write fails the HUD keeps the plain saved message,
+    /// so the caller leaves the Copy button available.
+    private func saveDirect(_ capture: ScreenshotSelectionController.Capture, copy: Bool)
         -> (outcome: SaveOutcome, copied: Bool)? {
         guard let export = flatten(capture),
               let file = ScreenshotImageFile.encode(export, preferredFormat: .png,
@@ -792,7 +761,7 @@ final class ScreenshotService: ObservableObject {
             return nil
         }
 
-        let copied = ScreenshotEditorController.copyFile(
+        let copied = copy && ScreenshotEditorController.copyFile(
             url, payload: ScreenshotEditorController.clipboardPayload(
                 from: export, png: file.format == .png
                     ? file.data : ScreenshotRenderer.pngData(from: export.image, scale: export.scale)))
