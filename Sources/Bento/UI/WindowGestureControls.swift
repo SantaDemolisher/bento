@@ -3,9 +3,7 @@
 
 import SwiftUI
 
-/// The screen map of the drop areas. Each area draws where it puts the window,
-/// and a click opens its menu: on or off, which placement, and for an edge
-/// how many areas it is split into.
+/// The screen map of the drop areas.
 struct WindowEdgeSnapZonePicker: View {
     @Binding var disabledZonesStorage: String
     @Binding var zoneActionsStorage: String

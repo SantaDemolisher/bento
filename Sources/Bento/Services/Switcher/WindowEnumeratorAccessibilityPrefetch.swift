@@ -6,26 +6,6 @@ import Foundation
 
 /// One app's Accessibility window query, asked while the enumeration's
 /// preparation is still going on.
-///
-/// The application level `kAXWindows` read is the one call in an
-/// Accessibility batch that can take a whole messaging timeout: an app that
-/// does not answer holds the whole batch for that timeout. The switcher paid
-/// for it after every other preparation step, so the timeout landed on the
-/// time the user waited after letting go of the shortcut. Asking the source
-/// app after WindowServer has fixed its candidate IDs lets that wait run beside
-/// metadata collection and preparation. The batch consumes this same answer
-/// instead of asking the app a second time.
-///
-/// Window IDs are captured before Accessibility; full metadata and the per
-/// window classification still meet in the batch. Per-window reads retain the
-/// original normal-level, screen-frame and bundle-identity inputs.
-///
-/// The read runs at most once, whatever the number of callers that wait for
-/// it. A read that was given up before it started never runs, so a caller
-/// that asks the app itself afterwards never asks an app that is still being
-/// asked. A read that is already in flight is not interrupted: an
-/// Accessibility call cannot be taken back, and the answer it produces is
-/// reported as it came.
 final class WindowEnumeratorAccessibilityPrefetch<Element> {
     /// The application level answer: the window list the app reported and the
     /// error the read came with.
@@ -80,12 +60,6 @@ final class WindowEnumeratorAccessibilityPrefetch<Element> {
     }
 
     /// The answer, waiting for the read when it is in flight.
-    ///
-    /// A read that has not started is given up: it never got a worker, and
-    /// the caller asks the app itself, exactly as it would have without the
-    /// early read. The read is cancelled with it, so the app is never asked
-    /// twice. A read that is in flight is waited for, because an
-    /// Accessibility call cannot be taken back.
     func answer() -> Query? {
         lock.lock()
         while true {
@@ -111,10 +85,6 @@ final class WindowEnumeratorAccessibilityPrefetch<Element> {
     }
 
     /// Gives up a read that has not started yet.
-    ///
-    /// The walk that owns this read calls this when it gives the read up, so
-    /// a read that is still queued is taken out of the shared queue instead
-    /// of asking the app for an answer nobody waits for.
     func abandon() {
         lock.lock()
         if !started, storedAnswer == nil {
@@ -126,9 +96,7 @@ final class WindowEnumeratorAccessibilityPrefetch<Element> {
     }
 
     /// The read's handle, so the walk that owns this read can cancel it with
-    /// the rest of its Accessibility work. A read that is already in flight
-    /// cannot be taken back; cancelling the handle keeps a read that is still
-    /// queued from asking an app nobody waits for.
+    /// the rest of its Accessibility work.
     var operation: BlockOperation? {
         lock.lock()
         defer { lock.unlock() }
@@ -138,10 +106,6 @@ final class WindowEnumeratorAccessibilityPrefetch<Element> {
 
 extension WindowEnumeratorAccessibilityPrefetch where Element == AXUIElement {
     /// Asks the app for its Accessibility window list.
-    ///
-    /// The read runs on the shared Accessibility queue, so it takes one of the
-    /// same bounded workers a batch takes, and it is bounded by the same
-    /// messaging timeout.
     static func start(for pid: pid_t,
                        timeout: Float,
                        queue: OperationQueue,

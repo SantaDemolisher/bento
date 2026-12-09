@@ -223,9 +223,7 @@ private struct DockPreviewPanelContent: View {
         HStack(spacing: 7) {
             dragTitleArea
             windowNavigationButtons(proxy: proxy)
-            // Both belong to the pinned panel alone. A hovered panel is
-            // dismissed by moving off it, and pinning one is a named item in
-            // any card's menu.
+            // Both belong to the pinned panel alone.
             if isPinned {
                 Button {
                     onTogglePinned()
@@ -265,8 +263,7 @@ private struct DockPreviewPanelContent: View {
 
             HStack(spacing: 7) {
                 // A hovered panel sits above the Dock icon the pointer is
-                // resting on. A pinned panel outlives that pointer and has to
-                // name itself.
+                // resting on.
                 if isPinned {
                     if let icon = windows.first?.appIcon {
                         Image(nsImage: icon)
@@ -420,13 +417,7 @@ private struct DockPreviewCard: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .padding(DockPreviewSupport.cardThumbnailInset)
                 } else if let icon = window.appIcon {
-                    // Drawn as a watermark, not as content. Every card in a
-                    // panel belongs to the app whose Dock icon opened it, and
-                    // that icon is already in the header, so this says nothing
-                    // new — it only fills the space until a capture lands. At
-                    // full strength the capture replacing it reads as a jump;
-                    // at this weight it reads as the space filling in, and it
-                    // costs no transition, so nothing takes longer.
+                    // Drawn as a watermark, not as content.
                     Image(nsImage: icon)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
@@ -472,9 +463,7 @@ private struct DockPreviewCard: View {
         }
         .padding(DockPreviewSupport.cardPadding)
         .frame(width: DockPreviewSupport.cardWidth, height: DockPreviewSupport.cardHeight)
-        // The selection animates on the two layers that draw it. Animating
-        // the card instead put every child in the transaction, so arriving on a
-        // card re-composited the shadowed app badge and it blinked once.
+        // The selection animates on the two layers that draw it.
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(isSelected ? Color.white.opacity(0.14) : Color.clear)
@@ -536,17 +525,10 @@ private struct DockPreviewCard: View {
     }
 
     /// The title and the two window controls, side by side under the picture.
-    /// The controls used to float over the thumbnail in a capsule a third of
-    /// its height. The room they take here is held whether or not they are
-    /// drawn, so the title does not shift as the pointer arrives.
     private var titleBand: some View {
         HStack(alignment: .top, spacing: 4) {
             VStack(alignment: .leading, spacing: 2) {
-                // Full strength whether or not the card is selected. The App
-                // Switcher dims an unselected name because a grid of them is
-                // read at a glance and the selection has to carry; a Dock
-                // preview holds the windows of one app, where the name is the
-                // only thing telling them apart.
+                // Full strength whether or not the card is selected.
                 ScrollingTitle(text: window.displayTitle,
                                weight: isSelected ? .semibold : .regular,
                                width: DockPreviewSupport.cardTitleTextWidth,

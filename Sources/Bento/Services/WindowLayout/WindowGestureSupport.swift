@@ -28,10 +28,7 @@ enum WindowGestureInput: Equatable {
     case buttonDragged(tracked: Bool, pastSlop: Bool)
     case buttonUp(tracked: Bool)
     case otherEvent
-    /// The system switched the tap off. Unlike every other input this one does
-    /// not mean the press is still under way: while the tap was off its events
-    /// went straight to the app, so whether the button is still down has to be
-    /// asked separately.
+    /// The system switched the tap off.
     case tapDisabled(buttonStillDown: Bool)
     case accessibilityLost
 }
@@ -70,10 +67,7 @@ enum WindowGestureSupport {
     static let moveModifierMask: GlobalShortcutModifiers = [.control, .option, .command]
 
     /// How far the pointer may wander between press and release and still
-    /// count as a plain click. Below it the press is handed back to the app
-    /// untouched, so a modifier click keeps working everywhere; past it the
-    /// press becomes a window gesture. Deliberately its own constant: tuning
-    /// one pointer feature must never move another.
+    /// count as a plain click.
     static let dragSlop: CGFloat = 6
 
     static func exceedsDragSlop(from origin: CGPoint, to point: CGPoint) -> Bool {
@@ -84,8 +78,7 @@ enum WindowGestureSupport {
 
     /// The whole custody rule in one pure function, so every path that takes
     /// or returns a press is provable without Accessibility, a tap or a
-    /// window. A press is only ever kept while it may still become a gesture,
-    /// and a press that never became one is always given back exactly once.
+    /// window.
     static func decide(state: WindowGestureState,
                        input: WindowGestureInput) -> WindowGestureDecision {
         switch state {
@@ -104,18 +97,10 @@ enum WindowGestureSupport {
                 return tracked ? .replayThenPass : .flushThenPass
             case .buttonDown(let sameButton, _):
                 // Same button pressing again means its release never arrived.
-                // The app never saw that press, so dropping it leaves nothing
-                // half done, and replaying it here would click at a stale
-                // spot. A different button means the first one is still held
-                // and its release is still coming, so that press has to go
-                // back or the app would get a release it never pressed.
                 return sameButton ? .restartAsIdle : .flushThenRestart
             case .tapDisabled(let buttonStillDown):
                 // Giving the press back only closes into a whole click if a
-                // release is still coming. With the button already up, the
-                // release went to the app while the tap was off, so handing
-                // the press back now would leave it pressed with nothing to
-                // lift it.
+                // release is still coming.
                 return buttonStillDown ? .flushThenPass : .dropState
             case .otherEvent, .accessibilityLost:
                 return .flushThenPass
@@ -141,9 +126,7 @@ enum WindowGestureSupport {
         storageValue(for: defaultModifiers)
     }
 
-    /// Invalid or empty values fall back to a deliberate two-key gesture. A
-    /// primary modifier is required so Shift by itself can never take over
-    /// ordinary range selection and text dragging throughout the system.
+    /// Invalid or empty values fall back to a deliberate two-key gesture.
     static func modifiers(from storedValue: String?) -> GlobalShortcutModifiers {
         guard let storedValue else { return defaultModifiers }
         var modifiers: GlobalShortcutModifiers = []
@@ -184,9 +167,7 @@ enum WindowGestureSupport {
                 y: original.y + pointerNow.y - pointerStart.y)
     }
 
-    /// Divides the window into nine intuitive regions. Corners resize in two
-    /// axes and edge regions in one. The center chooses its nearest edge, so
-    /// resizing from anywhere in the window always has a visible result.
+    /// Divides the window into nine intuitive regions.
     static func resizeEdges(at point: CGPoint, in frame: CGRect) -> WindowGestureResizeEdges {
         guard frame.width > 0, frame.height > 0 else { return [] }
         let localX = min(max(point.x - frame.minX, 0), frame.width)
@@ -214,10 +195,7 @@ enum WindowGestureSupport {
         return candidates.min { $0.0 < $1.0 }?.1 ?? .right
     }
 
-    /// AX window coordinates use a top-left origin. Resizing a top or left
-    /// edge therefore moves the origin while keeping the opposite edge fixed.
-    /// The minimum is only a safety floor; apps remain free to enforce a
-    /// larger minimum through Accessibility.
+    /// AX window coordinates use a top-left origin.
     static func resizedFrame(from original: CGRect,
                              pointerStart: CGPoint,
                              pointerNow: CGPoint,
@@ -246,8 +224,7 @@ enum WindowGestureSupport {
     }
 
     /// Reanchors the far edge after an app applies a larger minimum size than
-    /// the requested frame. Right and bottom resizing keep the original origin;
-    /// left and top resizing derive it from the size the app actually accepted.
+    /// the requested frame.
     static func anchoredOrigin(original: CGRect,
                                requestedOrigin: CGPoint,
                                acceptedSize: CGSize,
@@ -262,9 +239,7 @@ enum WindowGestureSupport {
         return origin
     }
 
-    /// Returns no position mutation for the right and bottom edges. Keeping
-    /// that distinction explicit prevents Accessibility from publishing an
-    /// unnecessary intermediate frame during continuous resizing.
+    /// Returns no position mutation for the right and bottom edges.
     static func anchoredOriginIfNeeded(original: CGRect,
                                        requestedOrigin: CGPoint,
                                        acceptedSize: CGSize,
@@ -335,10 +310,7 @@ enum WindowDirectionalGestureSupport {
         return .bottomRight
     }
 
-    /// Holding the ring open keeps keys auto-repeating. Those repeats must not
-    /// force maximize/minimize, or the default ⌃⌥Space binding fights the
-    /// pointer aim (#1566). The event is still swallowed so repeats do not
-    /// leak to the front app.
+    /// Holding the ring open keeps keys auto-repeating.
     static func shouldApplyKeyboardManualOverride(isAutorepeat: Bool) -> Bool {
         !isAutorepeat
     }
@@ -357,8 +329,7 @@ struct WindowEdgeSnapScreen: Equatable {
 }
 
 /// The eight drop zones around the screen: four corners and four edges, each
-/// edge holding one or more areas. Raw values are persisted, so they stay
-/// stable even if the visual arrangement changes later.
+/// edge holding one or more areas.
 enum WindowEdgeSnapZone: String, CaseIterable {
     case topLeft, top, topRight
     case left, right
@@ -379,8 +350,7 @@ enum WindowEdgeSnapZone: String, CaseIterable {
     }
 
     /// The top and bottom edges split into areas side by side, the left and
-    /// right edges into areas stacked from top to bottom. A corner is always
-    /// one area.
+    /// right edges into areas stacked from top to bottom.
     var isHorizontalEdge: Bool { self == .top || self == .bottom }
     var isVerticalEdge: Bool { self == .left || self == .right }
 
@@ -407,9 +377,7 @@ enum WindowEdgeSnapZone: String, CaseIterable {
 }
 
 /// The placements a drop area can use, in the families Settings lists them
-/// in. Each one fills a fixed part of the screen, so a drag can preview it.
-/// Center, full screen, restore and the display moves depend on the window or
-/// leave the screen, so they are left out.
+/// in.
 enum WindowEdgeSnapPlacementGroup: CaseIterable {
     case halves, thirds, quarterRows, quarterColumns, sixths, corners, other
 
@@ -449,10 +417,7 @@ enum WindowEdgeSnapPlacementGroup: CaseIterable {
     static let placements = Set(allCases.flatMap(\.actions))
 }
 
-/// What each drop area does. A corner holds one placement, and a straight
-/// edge holds one for each area it is split into, from left to right or from
-/// top to bottom. Only areas changed from their default are stored, as
-/// `zone=action` entries with `+` between the areas of a split edge.
+/// What each drop area does.
 struct WindowEdgeSnapLayout: Equatable {
     static let maximumParts = 4
     static let standard = WindowEdgeSnapLayout()
@@ -508,9 +473,7 @@ struct WindowEdgeSnapLayout: Equatable {
 
     /// A split edge starts with the screen's equal columns along the top or
     /// bottom, or its equal rows along a side, so each area places the window
-    /// in the column or row it sits on. Going back to one area brings the
-    /// default back, and picking the count an edge already has keeps its
-    /// placements.
+    /// in the column or row it sits on.
     mutating func setPartCount(_ count: Int, for zone: WindowEdgeSnapZone) {
         guard count != actions(for: zone).count else { return }
         let parts: [WindowLayoutAction]
@@ -557,14 +520,11 @@ struct WindowEdgeSnapTarget: Equatable {
 }
 
 /// The pointer's recent path during a drag, kept just long enough to tell
-/// how fast it is moving. One event can follow another by a millisecond, so
-/// speed is read over a short span rather than between two events.
+/// how fast it is moving.
 struct WindowEdgeSnapPointerTrail {
     /// How far back the speed reaches.
     static let span: TimeInterval = 0.05
-    /// The least time a reading divides by. A mouse can report every
-    /// millisecond, and the point it nudges while its button comes up must
-    /// not read as a crossing.
+    /// The least time a reading divides by.
     static let minimumSpan: TimeInterval = 0.02
     /// A pointer with no event for this long has stopped, whatever its last
     /// speed was.
@@ -646,12 +606,7 @@ enum WindowEdgeSnapSupport {
     }
 
     /// The system's edge tiling choices arrive enabled when their preference
-    /// has never been written. Keeping this pure makes the conflict gate
-    /// testable without changing somebody's desktop settings.
-    ///
-    /// When displays span (Separate Spaces off) those switches are greyed
-    /// out and the system's own tiling is inert, even if a key was written
-    /// as enabled. The warning's instruction is unreachable then (issue #1079).
+    /// has never been written.
     static func systemTilingEnabled(valueFor: (String) -> Bool?,
                                     displaysSpan: Bool = false,
                                     optionHeld: Bool = false) -> Bool {
@@ -681,9 +636,7 @@ enum WindowEdgeSnapSupport {
     }
 
     /// Where a window that returns to `restoreSize` goes once the pointer has
-    /// pulled it out of its snapped place. The pointer keeps its relative spot
-    /// along the title bar and its distance below the window's top, and the
-    /// result stays on the display under the pointer. All in Quartz points.
+    /// pulled it out of its snapped place.
     static func restoredFrame(snapped: CGRect,
                               restoreSize: CGSize,
                               pointerStart: CGPoint,
@@ -713,17 +666,13 @@ enum WindowEdgeSnapSupport {
     }
 
     /// The top-edge gesture also arrives enabled before its preference is
-    /// written. The event tap keeps a confirmed window drag away from the
-    /// physical top while edge snapping uses the menu bar's lower boundary.
+    /// written.
     static func systemTopWindowOverviewDragEnabled(value: Bool?) -> Bool {
         value ?? true
     }
 
     /// Keeps a confirmed window drag one point inside the display while the
-    /// pointer is pressed against its top edge. The snap target still sees the
-    /// edge, but the system never receives the exact coordinate that opens its
-    /// window overview. Callers must only use this after proving that a window,
-    /// rather than content inside it, is moving.
+    /// pointer is pressed against its top edge.
     static func locationAvoidingSystemTopDrag(_ point: CGPoint,
                                               screenFrames: [CGRect],
                                               enabledZones: Set<WindowEdgeSnapZone> =
@@ -753,10 +702,6 @@ enum WindowEdgeSnapSupport {
     }
 
     /// A pointer drag is only a window move after the same window follows it.
-    /// Content drags leave the frame still, while native resizing keeps at
-    /// least two frame edges anchored. Neither may turn into a placement just
-    /// because the pointer ends at a screen edge. A tiled window restoring its
-    /// old size while it starts moving is still a move.
     static func classify(initialFrame: CGRect,
                          currentFrame: CGRect,
                          pointerStart: CGPoint,
@@ -782,20 +727,7 @@ enum WindowEdgeSnapSupport {
         return alignment >= 0.6 && ratio >= 0.2 && ratio <= 1.8 ? .moving : .unrelated
     }
 
-    /// Resolves the hot zone under an AppKit-coordinate pointer. Screen frames
-    /// choose the reachable edge; visible frames keep the result clear of the
-    /// menu bar and Dock.
-    ///
-    /// A seam two displays share counts only while the pointer is slow across
-    /// it, the way macOS tiling tells aiming from passing: a window dragged
-    /// through at speed crosses to the next display, and one slowed down
-    /// there tiles. An edge with nothing beyond it is a wall that stops the
-    /// pointer, so it counts at any speed, and a window flung at it and let
-    /// go at once still tiles. Speed along an edge never counts, so sliding
-    /// from a half to a corner keeps the preview.
-    ///
-    /// An edge split into areas divides its length between the corners
-    /// equally, the way the map in Settings draws it.
+    /// Resolves the hot zone under an AppKit-coordinate pointer.
     static func target(at point: CGPoint,
                        screens: [WindowEdgeSnapScreen],
                        velocity: CGVector = .zero,
@@ -810,9 +742,7 @@ enum WindowEdgeSnapSupport {
             let first = distanceSquared(from: point, to: $0.element.frame)
             let second = distanceSquared(from: point, to: $1.element.frame)
             guard first == second else { return first < second }
-            // On a seam both displays are at distance zero. The one holding
-            // the pointer wins, and an otherwise equal pair keeps the order
-            // the system gave, which sorting alone does not promise.
+            // On a seam both displays are at distance zero.
             let holdsFirst = holds($0.element.frame, point)
             guard holdsFirst == holds($1.element.frame, point) else { return holdsFirst }
             return $0.offset < $1.offset
@@ -923,10 +853,7 @@ enum WindowEdgeSnapSupport {
         return sharesVerticalEdge && sharesHorizontalEdge
     }
 
-    /// Which display an AppKit coordinate belongs to. The pointer lives in
-    /// Quartz space, where each display owns its left and top rows, so a seam
-    /// coordinate belongs to the display on its right or, once y is flipped,
-    /// to the one below it.
+    /// Which display an AppKit coordinate belongs to.
     private static func holds(_ frame: CGRect, _ point: CGPoint) -> Bool {
         point.x >= frame.minX && point.x < frame.maxX
             && point.y > frame.minY && point.y <= frame.maxY
@@ -983,16 +910,13 @@ enum WindowDirectionalTrigger: Equatable {
 
 extension GlobalShortcutModifiers {
     /// A bare Command, Option or Control chord collides with ordinary app
-    /// shortcuts and modifier-clicks. Shift may join a trigger, but it does
-    /// not make a single primary modifier safe on its own.
+    /// shortcuts and modifier-clicks.
     var isValidWindowDirectionalTrigger: Bool {
         intersection([.control, .option, .command]).rawValue.nonzeroBitCount >= 2
     }
 }
 
-/// Passive policy for the modifier chord that arms pointer layout. Modifier
-/// changes and shortcut-cancelling keys are observed without holding the event
-/// while the main queue looks up or places a window.
+/// Passive policy for the modifier chord that arms pointer layout.
 enum WindowDirectionalModifierTapSupport {
     static let options: CGEventTapOptions = .listenOnly
     static let eventMask: CGEventMask = {
@@ -1010,8 +934,7 @@ enum WindowDirectionalModifierTapSupport {
 }
 
 /// Native modifier-click, scroll and keyboard input always wins over a
-/// modifier-only pointer layout. Kept pure so input custody stays covered
-/// without manufacturing system-wide events in tests.
+/// modifier-only pointer layout.
 enum WindowDirectionalModifierInputPolicy {
     static func canBegin(mouseButtonPressed: Bool,
                          pointerInputSinceArm: Bool) -> Bool {
@@ -1062,8 +985,7 @@ struct WindowDirectionalModifierButtons {
 }
 
 /// Event-source counters catch a quick click or scroll that completes while
-/// the main queue is still waiting to start the deferred gesture. Reading the
-/// counters also catches input that arrives during synchronous target lookup.
+/// the main queue is still waiting to start the deferred gesture.
 struct WindowDirectionalModifierPointerSnapshot: Equatable {
     let leftMouseDown: UInt32
     let rightMouseDown: UInt32
@@ -1095,9 +1017,7 @@ enum WindowDirectionalModifierStartupOutcome<Value> {
     case targetUnavailable
 }
 
-/// Orders the active observation and custody checks around target lookup. The
-/// injected seams let tests introduce pointer input at either race boundary
-/// without posting real system events.
+/// Orders the active observation and custody checks around target lookup.
 enum WindowDirectionalModifierStartupGuard {
     static func resolve<Value>(
         armedAt: WindowDirectionalModifierPointerSnapshot?,

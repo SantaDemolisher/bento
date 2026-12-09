@@ -79,16 +79,6 @@ final class WindowServerWindowList {
 
 /// Builds the list of switchable windows from the window server and
 /// Accessibility.
-///
-/// `CGWindowListCopyWindowInfo` is queried with `.optionAll` so windows that
-/// are minimized or parked on other Spaces are included when WindowServer
-/// exposes them. Fullscreen windows on other Spaces can be missing from that
-/// list, so Accessibility supplies a second pass for real app windows by id.
-/// The result is then ordered by how recently each window was used (see
-/// `WindowUseTracker`), so the switcher matches the system ⌘Tab toggle.
-/// Window titles require Screen Recording on modern macOS; Bento's own
-/// titled windows use NSWindow metadata so Settings remains reachable even
-/// though the app is a menu-bar accessory.
 enum WindowEnumerator {
     struct DisplayScope: Sendable {
         let bounds: [CGRect]
@@ -130,10 +120,7 @@ enum WindowEnumerator {
 
     /// Window surfaces larger than this are considered real, switchable windows.
     private static let minimumSize = CGSize(width: 80, height: 60)
-    /// Hard cap to keep the switcher readable and captures cheap. Sized to the
-    /// thumbnail cache in `WindowPreviewProvider`, which already budgets for
-    /// this many previews. `visibleSelectionIndices` spends the budget so every
-    /// app keeps an entry before any app gets a second one.
+    /// Hard cap to keep the switcher readable and captures cheap.
     private static let maximumCount = 48
     /// AX calls normally return in a few milliseconds. A process that cannot
     /// answer within this ceiling must not hold the switcher behind it.
@@ -147,16 +134,11 @@ enum WindowEnumerator {
         queue.maxConcurrentOperationCount = maximumConcurrentQueries
         return queue
     }()
-    /// Ceiling on the whole batch. The Switcher waits on its serial session
-    /// queue, which must stay bounded for later shortcuts. The five synchronous
-    /// `listWindows(for:)` Dock and switcher callers still run on main, so this
-    /// bound also prevents their walks from stalling main and the event taps
-    /// (issues #971 and #189).
+    /// Ceiling on the whole batch.
     private static let accessibilityBatchBudget: TimeInterval = 5.0
 
     /// The apps one walk works with, after window-server owners have been
-    /// merged into the running-apps snapshot. Accessibility is asked once,
-    /// for this set, and a source prefetch never adds a process to it.
+    /// merged into the running-apps snapshot.
     private struct WalkApps {
         let runningApps: [AppSnapshot]
         let regularApps: [pid_t: String]
@@ -186,9 +168,6 @@ enum WindowEnumerator {
     }
 
     /// The apps of one walk, and the ones it asks through Accessibility.
-    ///
-    /// The regular process owns the app identity, but an embedded accessory
-    /// process can own its real windows. Query both sides of that mapping.
     private static func walkApps(runningApps: [AppSnapshot],
                                  ownPID: pid_t,
                                  filterPID: pid_t?) -> WalkApps {
@@ -198,10 +177,9 @@ enum WindowEnumerator {
         }
         regularApps[pid_t(ownPID)] = AppInfo.name
         // Programs hosted by a compatibility layer (bottles) run in bare
-        // loader processes: no bundle, sometimes not even a regular
-        // activation policy, and Accessibility describes their windows with no
-        // standard subrole. Track those pids so the guards below treat their
-        // real windows as switchable instead of hiding the app (issue #274).
+        // loader processes: no bundle, sometimes not even a regular activation
+        // policy, and Accessibility describes their windows with no standard
+        // subrole.
         var compatibilityLayerPids: Set<pid_t> = []
         for app in runningApps where SwitcherSupport.isCompatibilityLayerApp(
             bundleIdentifier: app.bundleIdentifier,
@@ -237,11 +215,7 @@ enum WindowEnumerator {
     }
 
     /// Queues the source app's Accessibility window list on the shared worker
-    /// cap. The worker waits for this capture's window ids before the read, so
-    /// the caller does not block and the list cannot precede the CG candidates
-    /// it will be checked against. Nil when this source would not have been
-    /// asked: no permission, not a regular app, this process, or a walk that
-    /// is already gone.
+    /// cap.
     static func beginSourcePrefetch(for pid: pid_t,
                                     isRegular: Bool,
                                     accessibilityGranted: Bool,
@@ -298,15 +272,6 @@ enum WindowEnumerator {
 
     /// `scopedToFrontmostPID` is set for a session that shows only the front
     /// app's windows; the cap then spends its slots on that app alone.
-    ///
-    /// `sourcePID` names the session source. `sourcePrefetch` is that app's
-    /// window list when the caller already queued it; otherwise a qualifying
-    /// source is read after the window-server metadata, on the same worker
-    /// cap. The read never adds an app to the candidate set.
-    ///
-    /// `windowServerCapture` is a window server list the caller already
-    /// started. The source read may overlap its metadata fetch. A walk without
-    /// one starts its own.
     static func enumerateSwitcherWindows(groupByApp: Bool,
                                          preservingGroupedWindows: Bool,
                                          snapshot: Snapshot,
@@ -620,10 +585,7 @@ enum WindowEnumerator {
                             currentSpaceOnly: Bool = false,
                             marksHiddenSpaces: Bool = false,
                             snapshot: Snapshot) -> [SwitcherItem] {
-        // An entry for the app itself belongs to the switcher alone. A
-        // Dock preview is opened by pointing at one app's icon,
-        // so a card naming that app says nothing the pointer did not, and
-        // picking it would only repeat the Dock click.
+        // An entry for the app itself belongs to the switcher alone.
         listWindows(filterPID: pid,
                     maximumCount: maximumCount,
                     windowlessApps: .off,
@@ -665,9 +627,6 @@ enum WindowEnumerator {
             return WindowList(items: [], sourceItems: [])
         }
         // A capture started before this walk already fixed its window ids.
-        // Use the revision sampled then, so reconcile does not treat that
-        // older set as the world at walk time. A walk that starts its own
-        // capture still samples immediately before the query.
         let capture: WindowServerWindowList
         let historyRevision: UUID
         if let windowServerCapture {
@@ -682,8 +641,7 @@ enum WindowEnumerator {
         }
         let ownPid = ProcessInfo.processInfo.processIdentifier
         // The source read, when one was queued, waits for window ids inside
-        // its own worker and overlaps this metadata fetch. The batch below
-        // still starts only after the metadata and the full candidate set.
+        // its own worker and overlaps this metadata fetch.
         var prefetch = sourcePrefetch
         defer { prefetch?.abandon() }
         guard let raw = capture.take(isCancelled: isCancelled) else {
@@ -770,19 +728,12 @@ enum WindowEnumerator {
 
         var seen = Set<CGWindowID>()
         var windows: [SwitcherItem] = []
-        // Apps whose windows exist but were left out on purpose. They must
-        // never look windowless afterwards: handing them an entry of their own
-        // would put back exactly what the user asked to hide, and picking it
-        // would carry them to the desktop they chose to stay away from.
+        // Apps whose windows exist but were left out on purpose.
         var withheldPIDs = Set<pid_t>()
 
         // Accessibility cannot describe windows parked on a Space that is not
         // visible, so the ghost veto below needs the window server as a second
-        // witness. A partial Accessibility list cannot veto a sibling, but a
-        // dismissed surface can retain its desktop assignment. Check whether
-        // an unmatched window is still ordered in as well as cycle-eligible.
-        // Resolved lazily and cached, so fully Accessibility-confirmed lists
-        // pay nothing.
+        // witness.
         var topologyResolved = false
         var topology: SpaceWindowBridge.Topology?
         var windowSpaces: [CGWindowID: [UInt64]] = [:]
@@ -845,9 +796,7 @@ enum WindowEnumerator {
         }
         // Accessibility leaves windows on a hidden Space out of the app's list,
         // so without Screen Recording they have no title and show only the
-        // app's name. Their elements are still reachable by remote token,
-        // looked up once per app on first need. Token lookups and title reads
-        // share one deadline across all apps.
+        // app's name.
         var hiddenSpaceTitles: [pid_t: [CGWindowID: String]] = [:]
         let hiddenSpaceTitleDeadline = ProcessInfo.processInfo.systemUptime + AXWindowResolver.remoteLookupBudget
         func hiddenSpaceTitle(of windowID: CGWindowID, ownerPID: pid_t) -> String {
@@ -878,9 +827,7 @@ enum WindowEnumerator {
         func excludeForSpaceScope(_ windowID: CGWindowID, appPID: pid_t,
                                   isNativeFullscreen: Bool) -> Bool {
             guard currentSpaceOnly, isOnHiddenSpace(windowID) else { return false }
-            // Native fullscreen creates a separate Space. The switcher's
-            // fullscreen choice keeps those windows reachable across desktops;
-            // Dock Preview retains its own strict current-desktop scope.
+            // Native fullscreen creates a separate Space.
             if includesFullscreenAcrossSpaces,
                isNativeFullscreen || isOnFullscreenSpace(windowID) { return false }
             withheldPIDs.insert(appPID)
@@ -890,9 +837,7 @@ enum WindowEnumerator {
         // No cap during enumeration: the raw window-server order is not
         // "visible first" (windows parked on other Spaces can come before the
         // frontmost app), so truncating here silently drops whole apps on
-        // busy Macs (issue #172). Everything is collected, ordered by the
-        // activation MRU, and only then trimmed, so the cap always cuts the
-        // least recently used tail.
+        // busy Macs (issue #172).
         for info in raw {
             guard let layer = (info[kCGWindowLayer as String] as? NSNumber)?.intValue, layer == 0,
                   let windowID = (info[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
@@ -931,9 +876,7 @@ enum WindowEnumerator {
                     isUnanswered: $0.everyWindowUnanswered || $0.unansweredIDs.contains(CGWindowID(windowID)))
             }
             // With no Accessibility witness, the owner was too busy to answer
-            // or is shutting down. That used to wave every one of its surfaces
-            // through, closed windows included (issue #807), so the window
-            // server's own leftover signature decides instead.
+            // or is shutting down.
             guard SwitcherSupport.keepsSurface(
                 witness: witness,
                 keepsUnmatched: {
@@ -994,12 +937,7 @@ enum WindowEnumerator {
             }
 
             // Off-screen *and* untitled windows are usually invisible helpers
-            // (web pickers, framework shells), not something to switch to. But
-            // fullscreen windows on another Space can be reported off-screen
-            // and untitled by WindowServer; if Accessibility confirms the same
-            // window id, keep it switchable and fall back to the app name.
-            // Windows the window server places on a hidden Space are equally
-            // real even when untitled (their titles need Screen Recording).
+            // (web pickers, framework shells), not something to switch to.
             if !isOnScreen && displayTitle.isEmpty && axWindow == nil
                 && !hiddenSpaceSurfaceIsWitnessed && !isConfirmedHiddenAppWindow { continue }
 
@@ -1124,8 +1062,6 @@ enum WindowEnumerator {
         } ?? filtered
         let groupedBackingWindows = groupByApp && preservingGroupedWindows ? scoped : []
         // Current-desktop mode keeps fullscreen windows from other desktops.
-        // One of them stands in for its app only when the app has no window
-        // here, so picking the app never moves the user to another desktop.
         func groupedByApp(_ items: [SwitcherItem]) -> [SwitcherItem] {
             SwitcherSupport.groupWindowsByApp(items, isOnHiddenSpace: { item in
                 guard currentSpaceOnly, let windowID = item.windowID else { return false }
@@ -1157,9 +1093,7 @@ enum WindowEnumerator {
         } else {
             backingOrdered = []
         }
-        // Focus observation runs independently of the use history. Resolve the
-        // current window before discarding candidates, so a fresh focus reading
-        // can still correct a history that has not caught up.
+        // Focus observation runs independently of the use history.
         let sourceCandidates = sourceItems ?? (backingOrdered.isEmpty ? ordered
             : SwitcherSupport.expandGroupedWindows(orderedWindows: backingOrdered, representatives: ordered))
         guard !isCancelled() else { return WindowList(items: [], sourceItems: []) }
@@ -1170,16 +1104,13 @@ enum WindowEnumerator {
         if ordered.count > maximumCount {
             // One entry per app first, then the remaining slots: an app with
             // many windows must never push another app off the list entirely
-            // (issue #172). A session scoped to the front app caps that app's
-            // own windows instead.
+            // (issue #172).
             result = SwitcherSupport
                 .visibleSelectionIndices(items: ordered, limit: maximumCount,
                                          frontmostPID: scopedToFrontmostPID)
                 .map { ordered[$0] }
             // Asking for the desktop app alone names one entry, so that entry must
-            // not vanish just because the list happens to be full. Asking for every
-            // windowless app is a bulk choice instead, and there the cap keeps
-            // cutting the least recently used tail exactly as it does for windows.
+            // not vanish just because the list happens to be full.
             if windowlessApps == .finder,
                !result.contains(where: { $0.windowID == nil }),
                let desktopEntry = ordered.first(where: { $0.windowID == nil }) {
@@ -1195,11 +1126,7 @@ enum WindowEnumerator {
     }
 
     /// WindowServer can keep stale, titled surfaces around after some apps close
-    /// tabs or windows. Cross-checking against Accessibility removes those ghosts
-    /// while preserving minimized windows and windows on other Spaces. When the
-    /// owner cannot answer Accessibility at all (busy or terminating), surfaces
-    /// that are off screen and belong to no Space are leftovers by the same
-    /// definition instead of trusted blindly (issue #807).
+    /// tabs or windows.
     private struct AccessibilityWindowSnapshot {
         let title: String
         let frame: CGRect?
@@ -1226,8 +1153,6 @@ enum WindowEnumerator {
     }
 
     /// One remote read supplies both the visibility decision and the snapshot.
-    /// Reading these separately cost ten attribute round trips per ordinary
-    /// window, and repeated timeouts kept the panel behind busy apps (#2348).
     private struct AccessibilityWindowAttributes {
         enum Attribute: Int, CaseIterable {
             case role, subrole, fullscreen, minimized, position, size, title
@@ -1318,9 +1243,7 @@ enum WindowEnumerator {
                                              normalLevelWindowIDs: Set<CGWindowID>,
                                              screenFrames: [CGRect],
                                              isCancelled: @escaping () -> Bool = { false },
-                                             /// The early read one app brought to this batch. Only
-                                             /// the app it belongs to uses it; every other
-                                             /// app is asked as it always was.
+                                             /// The early read one app brought to this batch.
                                              prefetch: WindowEnumeratorAccessibilityPrefetch<AXUIElement>? = nil) -> [pid_t: AccessibilityWindowSnapshotList] {
         defer { prefetch?.abandon() }
         guard accessibilityGranted else {
@@ -1351,9 +1274,7 @@ enum WindowEnumerator {
                     resultLock.unlock()
                 }
                 // The early read answers the application level question for
-                // the app it belongs to, so that app is not asked twice. The
-                // wait happens here, beside the other workers, so a read that
-                // is still in flight does not hold the whole batch.
+                // the app it belongs to, so that app is not asked twice.
                 let prefetchedQuery: WindowEnumeratorAccessibilityPrefetch<AXUIElement>.Query?
                 if let read = prefetch, read.pid == pid {
                     prefetchedQuery = read.answer()
@@ -1377,19 +1298,12 @@ enum WindowEnumerator {
             accessibilityQueryQueue.addOperation(operation)
         }
         // The early read is this walk's Accessibility work too: when the batch
-        // gives up, the read is cancelled with the rest of it. A read that is
-        // already in flight cannot be taken back, but it is never carried
-        // into the next walk.
+        // gives up, the read is cancelled with the rest of it.
         if let prefetchOperation = prefetch?.operation {
             operations.append(prefetchOperation)
         }
         // On timeout or Switcher cancellation, cancel only this batch's
-        // retained handles. A running PID query stops after its current
-        // bounded AX call, while the answers already in hand are returned. An
-        // app missing from that map reads downstream like an app that could
-        // not answer Accessibility, which every caller already handles.
-        // The budget starts here, after metadata and the full candidate set,
-        // and covers this one batch.
+        // retained handles.
         let deadline = Date(timeIntervalSinceNow: accessibilityBatchBudget)
         resultLock.lock()
         while pendingQueries > 0, !isCancelled() {
@@ -1415,27 +1329,19 @@ enum WindowEnumerator {
                                              screenFrames: [CGRect],
                                              isCancelled: () -> Bool,
                                              /// The early read's answer for this app, when one
-                                             /// was made before the batch. The app is not asked
-                                             /// again then, and the per window reading below
-                                             /// runs exactly as it always did, with the window
-                                             /// server's own answers.
+                                             /// was made before the batch.
                                              prefetchedQuery: WindowEnumeratorAccessibilityPrefetch<AXUIElement>.Query? = nil) -> AccessibilityWindowSnapshotList? {
         guard !isCancelled() else { return nil }
         let app = AXUIElementCreateApplication(pid)
         // An app that is not servicing its run loop would hold every AX call
-        // for the default timeout. The Switcher's serial session queue
-        // must stay available for later shortcuts. The five synchronous
-        // listWindows(for:) Dock and switcher callers run on main, where a long
-        // wait also stalls the event taps (issue #189).
+        // for the default timeout.
         AXUIElementSetMessagingTimeout(app, messagingTimeout)
         var axWindows: [AXUIElement] = []
         let windowsResult: AXError
         let axWindowList: [AXUIElement]?
         if let prefetchedQuery {
             // The early read already asked this app, and its answer is used
-            // as it came. The per window reading below still runs with the
-            // window server's own answers, so nothing about which windows
-            // count changes.
+            // as it came.
             windowsResult = prefetchedQuery.error
             axWindowList = prefetchedQuery.windows
         } else {
@@ -1496,10 +1402,7 @@ enum WindowEnumerator {
                 guard !isCancelled() else { return nil }
                 // The main and focused window are almost always ones the
                 // window list already described, and usually the same window
-                // as each other. CFEqual answers that locally, while
-                // the attribute read contacts the other process to reach a
-                // window we would then drop. Rejected and timed-out windows
-                // must not be read again either.
+                // as each other.
                 if read(window) == .userFacing {
                     axWindows.append(window)
                 }
@@ -1518,8 +1421,7 @@ enum WindowEnumerator {
                                                      rejectedWindowIDs: rejectedWindowIDs,
                                                      unansweredIDs: unansweredIDs)
         // An app that answers with zero user-facing windows normally vetoes
-        // its CG surfaces as stale ghosts. Windows that timed out escape that
-        // veto one by one, and the rest keep it.
+        // its CG surfaces as stale ghosts.
         if axWindows.isEmpty {
             switch SwitcherSupport.emptyAccessibilityAnswer(
                 acceptsUndescribedSubroles: acceptsUndescribedSubroles,
@@ -1655,9 +1557,7 @@ enum WindowEnumerator {
                 && frameLooksFullscreen(attributes.frame, screenFrames: screenFrames)
             // Apps that draw their own window chrome — game clients, DAWs,
             // compatibility layers — ship borderless windows, which
-            // Accessibility reports as an undescribed AXWindow. Only the
-            // window server can say whether such a surface is one of those
-            // real windows or an overlay floating above them.
+            // Accessibility reports as an undescribed AXWindow.
             let windowID = role == (kAXWindowRole as String)
                 ? AXWindowResolver.windowID(for: window)
                 : nil
@@ -1726,14 +1626,6 @@ enum WindowEnumerator {
 
     /// Adds the apps that are running with no window to switch to, so the list
     /// can offer what the system switcher offers.
-    ///
-    /// Missing from the window list is not proof on its own. Accessibility is
-    /// blind to windows parked on a desktop that is not visible, and an app
-    /// busy enough not to answer reports nothing either; both would be handed
-    /// an entry saying they have no window when they do. Only an app that
-    /// answered and described zero user-facing windows qualifies, which is
-    /// also what keeps menu bar agents, embedded helpers and programs running
-    /// through a compatibility layer out of the list.
     private static func appendWindowlessApps(to windows: inout [SwitcherItem],
                                              mode: SwitcherWindowlessApps,
                                              runningApps: [AppSnapshot],

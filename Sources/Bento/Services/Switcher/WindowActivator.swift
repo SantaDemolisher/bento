@@ -6,9 +6,7 @@ import ApplicationServices
 
 private let switcherAXPressedNotification = "AXPressed"
 
-/// Shared by the pending writes of one window selection. A later click or
-/// keystroke belongs to the user even when no other Bento activation ran.
-/// The queued work owns this guard; its monitors disappear with the last pass.
+/// Shared by the pending writes of one window selection.
 final class SwitcherActivationWriteGuard {
     private let lock = NSLock()
     private var active = true
@@ -55,24 +53,13 @@ final class SwitcherActivationWriteGuard {
 
 /// Brings a switcher selection to the front: unminimizes if needed, makes the
 /// exact window the app's focused/main Accessibility window and activates the
-/// owning app. The initial exact-window path fronts the window synchronously,
-/// then performs remote Accessibility focus off the keyboard callback.
+/// owning app.
 enum WindowActivator {
     private static let focusRetryDelay = WindowFocusHistory.switchConfirmationInterval
     private static let fullscreenFocusRetryDelays: [TimeInterval] = [0.18, 0.38, 0.68]
     fileprivate static let activationAXQueue = DispatchQueue(label: "com.sachinmitra.bento.switcher-activation-ax",
                                                                qos: .userInitiated)
-    /// Reads of another process run here. A read can wait for the whole
-    /// Accessibility timeout of an app that does not answer, and it never
-    /// changes what the user sees. Keeping it off the write lane is what stops
-    /// a stalled read of the previous switch from standing in front of the
-    /// next switch's first focus.
-    ///
-    /// The lane is serial on purpose. The observations of one activation have
-    /// an order — the initial minimized observation answers before the passes
-    /// that compare against it — and a serial lane keeps that order without
-    /// a second mechanism. The price is that a stalled read holds up the next
-    /// activation's observations, never its first focus.
+    /// Reads of another process run here.
     fileprivate static let activationObservationQueue = DispatchQueue(
         label: "com.sachinmitra.bento.switcher-activation-observation",
         qos: .userInitiated)
@@ -84,9 +71,7 @@ enum WindowActivator {
     private static var activationGeneration: UInt64 = 0
     private static var activationGenerationsByPID: [pid_t: UInt64] = [:]
 
-    /// Runs one observation on the observation lane. The caller keeps the
-    /// decision that follows on the main thread and the writes that follow
-    /// the decision on the write lane.
+    /// Runs one observation on the observation lane.
     fileprivate static func runObservation(_ work: @escaping () -> Void) {
         activationObservationQueue.async(execute: work)
     }
@@ -101,8 +86,6 @@ enum WindowActivator {
                          windowServerSnapshot: SwitcherWindowServerSnapshot? = nil) {
         let generation = supersedePendingActivations(for: item.pid)
         // The source window is staged behind the target once per activation.
-        // The state belongs to this generation: a later activation starts with
-        // an unstaged source.
         let stagingState = SwitcherSourceStagingState(generation: generation)
 
         if item.pid == ProcessInfo.processInfo.processIdentifier {
@@ -114,8 +97,7 @@ enum WindowActivator {
             return
         }
         // Only the delayed focus guards may treat a caller's handoff app as
-        // the source. The minimize restore, source staging and Space hops stay
-        // limited to the App Switcher session source.
+        // the source.
         let retrySourcePID = SwitcherSupport.focusRetrySourcePID(
             sessionSourcePID: sourcePID,
             handoffSourcePID: handoffSourcePID,
@@ -153,19 +135,13 @@ enum WindowActivator {
             }
             return
         }
-        // The list's own answer is a hint, not evidence. The state is read
-        // fresh on every switch, including when the list already said the
-        // window is minimized: the list was taken when the switch began, and
-        // the user can have restored the window since. Only an answer that
-        // came back "restored" can count as restored; a state neither source
-        // can answer falls back to the list instead of becoming an answer.
+        // The list's own answer is a hint, not evidence.
         let itemReportedMinimized = item.isMinimized
         // One Accessibility element for the target window, shared by the
         // steps of this activation: the minimized-state read, the
         // minimize/restore observer and the window preparation all need the
         // very same window, and an app answers its window list once per
-        // copy. The element is resolved for the exact window id and lives
-        // inside this activation only.
+        // copy.
         let targetWindow = SwitcherActivationTargetWindow(windowID: windowID) {
             targetWindowElement(windowID: windowID,
                                 pid: windowOwnerPID)
@@ -176,9 +152,7 @@ enum WindowActivator {
         let targetStartedMinimized = liveMinimizedState ?? itemReportedMinimized
         // A window parked on a Space that is not visible cannot be reached by
         // the Accessibility passes below; the hop travels there first and then
-        // runs the same focus pass on arrival (issue #339). A minimized window
-        // keeps its Accessibility element and can be deminiaturized directly
-        // on the regular path without relying on Space shortcuts being enabled.
+        // runs the same focus pass on arrival (issue #339).
         let spaceHopStarted = !targetStartedMinimized
             && SpaceHop.beginIfNeeded(windowID: windowID,
                                       appPID: item.pid,
@@ -188,9 +162,7 @@ enum WindowActivator {
         if spaceHopStarted {
             return
         }
-        // Keep the baseline before prepare/front. A current all-ID query can
-        // validate the earlier complete owner map without copying every
-        // window's properties again. Any new ID or missing target falls back.
+        // Keep the baseline before prepare/front.
         let initialSnapshotTaken = retry || sourceWasFullscreen || item.isFullscreen
         var knownWindowIDs: Set<CGWindowID> = []
         var usedValidatedSnapshot = false
@@ -219,11 +191,7 @@ enum WindowActivator {
                                     generation: generation,
                                     targetWindow: targetWindow)
         // Preparing a minimized window here would deminiaturize it while its
-        // app is still in the background. The window server shows the
-        // restoring window above the old app, then drops it beneath that app
-        // again until activation, which reads as a flash. Leave the window
-        // alone: the exact-window front below activates its app, and the
-        // focus pass restores and focuses the window once the app is front.
+        // app is still in the background.
         if !targetStartedMinimized {
             prepareWindowForActivation(windowID: windowID, pid: windowOwnerPID,
                                        generation: generation,
@@ -331,9 +299,7 @@ enum WindowActivator {
         activate(item, retry: retry, handoffSourcePID: handoffSourcePID)
     }
 
-    /// Why a focused-window read ended the way it did. The Accessibility
-    /// error is the one the read already produced, so naming it costs no
-    /// extra query.
+    /// Why a focused-window read ended the way it did.
     private enum FocusedWindowOutcome {
         /// No query was made: the process is not trusted for Accessibility.
         case notReadUntrusted
@@ -357,9 +323,7 @@ enum WindowActivator {
         focusedWindowReading(for: pid).windowID
     }
 
-    /// The single focused-window read every caller shares. It keeps the
-    /// Accessibility error and the reason a read came back empty, so a log
-    /// can report what was observed without asking the app a second time.
+    /// The single focused-window read every caller shares.
     private static func focusedWindowReading(for pid: pid_t) -> FocusedWindowReading {
         guard AXIsProcessTrusted() else {
             return FocusedWindowReading(windowID: nil, axError: nil, outcome: .notReadUntrusted)
@@ -423,11 +387,6 @@ enum WindowActivator {
 
     /// The Accessibility element of one window of an app, resolved for the
     /// exact window id.
-    ///
-    /// The list read keeps the 350 ms the rest of the activation path uses.
-    /// A shorter bound made a slow app give up on the shared resolution and
-    /// then pay the same wait again when preparation asked for the list a
-    /// second time, so the element is resolved once at this timeout instead.
     private static func targetWindowElement(windowID: CGWindowID,
                                             pid: pid_t) -> AXUIElement? {
         let axApp = AXUIElementCreateApplication(pid)
@@ -440,16 +399,6 @@ enum WindowActivator {
 
     /// The fresh minimized state of an activation target, and where it came
     /// from.
-    ///
-    /// The window server answers this without the other app's help, so an
-    /// ordinary target never waits on the Accessibility of an app that is busy
-    /// answering something else. That read used to hold the main thread for
-    /// as long as the app took, which was the longest wait between the
-    /// release of the shortcut and the first focus. When the window server has
-    /// no answer the app's own Accessibility still reads the state, with its
-    /// permission and unresolved semantics unchanged: an answer that cannot
-    /// be resolved stays unknown. The state is always read fresh, never taken
-    /// from the switcher's own older item.
     static func activationMinimizedState(target: SwitcherActivationTargetWindow,
                                          pid: pid_t)
         -> (state: Bool?, source: SwitcherMinimizedStateSource) {
@@ -472,9 +421,7 @@ enum WindowActivator {
     }
 
     /// The same check for a target whose element is shared with the other
-    /// steps of the same activation. The window lookup and the attribute
-    /// read are timed apart, so a slow answer is told apart from a slow list
-    /// and a slow id lookup.
+    /// steps of the same activation.
     static func windowMinimizedState(target: SwitcherActivationTargetWindow,
                                      pid: pid_t)
         -> (state: Bool?, element: AXUIElement?) {
@@ -487,11 +434,6 @@ enum WindowActivator {
     }
 
     /// Moves a window's top-left corner to a global Accessibility point.
-    ///
-    /// Our own windows are refused rather than special-cased: reading this
-    /// process's own Accessibility tree from the main thread is the one call
-    /// that can deadlock, and Bento has no Dock icon to drag a preview
-    /// from in the first place.
     @discardableResult
     static func setWindowOrigin(_ origin: CGPoint, windowID: CGWindowID, pid: pid_t) -> Bool {
         guard Permissions.shared.accessibility,
@@ -504,14 +446,7 @@ enum WindowActivator {
         return AXUIElementSetAttributeValue(axWindow, kAXPositionAttribute as CFString, value) == .success
     }
 
-    /// Puts a window where a drag dropped it. Every window takes the same four
-    /// steps in the same order whatever state it was in, because a drop that
-    /// stops to check on a minimized window feels like a different gesture from
-    /// a drop that does not. Un-minimizing a window that is already out returns
-    /// immediately, so the step costs one attribute read.
-    ///
-    /// The position goes on before the window is restored: the restore then
-    /// ends at the drop point rather than flying to the window's old place.
+    /// Puts a window where a drag dropped it.
     @discardableResult
     static func place(_ item: SwitcherItem, origin: CGPoint, pointer: CGPoint) -> Bool {
         guard Permissions.shared.accessibility,
@@ -529,10 +464,7 @@ enum WindowActivator {
         return placed
     }
 
-    /// Hands the keyboard to a window a drag just placed. Dropping a window
-    /// somewhere is a request to use it, and the app-level activation that
-    /// follows raises the app without saying which of its windows the user was
-    /// pointing at.
+    /// Hands the keyboard to a window a drag just placed.
     static func focusPlacedWindow(_ item: SwitcherItem) {
         guard let windowID = item.windowID,
               item.windowOwnerPID != ProcessInfo.processInfo.processIdentifier
@@ -601,8 +533,7 @@ enum WindowActivator {
         AutoQuitService.shared.recordProgrammaticCloseRequest(pid: appPID)
         let result = AXUIElementPerformAction(closeButton, kAXPressAction as CFString)
         // A save dialog may keep an action callback inside a modal loop until
-        // it times out. The request can already have arrived; never press again
-        // or leave fullscreen merely because its answer was cannotComplete.
+        // it times out.
         return result == .success || result == .cannotComplete
     }
 
@@ -627,10 +558,7 @@ enum WindowActivator {
         return AXUIElementSetAttributeValue(axWindow, "AXFullScreen" as CFString, kCFBooleanFalse) == .success
     }
 
-    /// Keeps the regular close path immediate. A fullscreen window first leaves
-    /// fullscreen, a hidden app is temporarily revealed, and a hidden-Space
-    /// target the lookup missed reuses the verified Space hop; each path polls
-    /// until Accessibility can close that exact window.
+    /// Keeps the regular close path immediate.
     static func closeWindowIncludingHiddenState(_ item: SwitcherItem,
                                                 completion: @escaping (Bool) -> Void) {
         windowCloseGeneration &+= 1
@@ -734,8 +662,7 @@ enum WindowActivator {
     }
 
     /// Prefer the selected window, but retain cooperative activation when the
-    /// private request or the Accessibility raise cannot be delivered. For
-    /// generation-guarded commits, remote focus runs off the key callback.
+    /// private request or the Accessibility raise cannot be delivered.
     private static func activateApp(_ app: NSRunningApplication,
                                     plan: SwitcherActivationPlan,
                                     windowID: CGWindowID? = nil,
@@ -892,9 +819,7 @@ enum WindowActivator {
                                               stagingState: SwitcherSourceStagingState,
                                               observedFrontmostPID: pid_t?) {
         // A confirmed staging already left the source window behind the
-        // target. Staging it again asks both apps for their window list a
-        // second time, and only a source that came back to the front is no
-        // longer behind the target.
+        // target.
         guard !SwitcherSupport.shouldSkipSourceStaging(outcome: stagingState.lastOutcome,
                                                        frontmostPID: observedFrontmostPID,
                                                        sourcePID: sourcePID) else {
@@ -952,10 +877,7 @@ enum WindowActivator {
             ? targetPID
             : frontmostPID
         // A minimized target only skips the focused-window read while its
-        // restoration is still unconfirmed. Once this pass reads the window as
-        // restored, it is treated like any other target: read the focused
-        // window so the delayed pass can stand down instead of raising an
-        // already focused window a second time.
+        // restoration is still unconfirmed.
         let minimizedStillRestoring = state.targetStartedMinimized
             && readings.minimizedState != false
         if stopsWhenTargetFocused,
@@ -1096,10 +1018,7 @@ enum WindowActivator {
                                             generation: generation,
                                             writeGuard: writeGuard)
                                 // The source window is only in front again when
-                                // the user went back to it. The target's own
-                                // activation in this round brought the target
-                                // forward, so the source is behind it unless
-                                // the observation above said otherwise.
+                                // the user went back to it.
                                 scheduleSourceStaging(
                                     targetWindowID: windowID,
                                     targetPID: targetPID,
@@ -1299,9 +1218,7 @@ enum WindowActivator {
             },
             targetMinimizedState: readings.minimizedState,
             targetAppWindowIDs: readings.targetWindowIDs,
-            // Use the same all-windows scope as the snapshot. The on-screen
-            // list can lag a new window that Accessibility already reports
-            // as focused.
+            // Use the same all-windows scope as the snapshot.
             targetAppFocusedWindowID: readings.focusedWindowID,
             targetWindowIsFocused: readings.focusedWindowID == windowID,
             stopsWhenTargetFocused: stopsWhenTargetFocused,
@@ -1428,8 +1345,6 @@ enum WindowActivator {
         AXUIElementSetMessagingTimeout(axApp, 0.35)
         // The element this activation already resolved for the same window
         // is used as it is; a step that runs on its own resolves its own.
-        // Asking the target object here keeps the resolution behind the
-        // guards: a preparation that returns early never asks the app.
         let axWindow: AXUIElement
         if let providedWindow = target?.element() {
             guard isCurrent() else { return false }
@@ -1533,9 +1448,7 @@ enum WindowActivator {
         guard isCurrent() else {
             return .unresolved
         }
-        // A minimized source window cannot sit behind the target yet. An
-        // unreadable minimized state is not a minimized window, so the staging
-        // still runs, but it cannot be confirmed either.
+        // A minimized source window cannot sit behind the target yet.
         if minimizedResult == .success, (sourceMinimized as? Bool) == true {
             return .sourceMinimized
         }
@@ -1610,10 +1523,7 @@ enum WindowActivator {
         return (frontWindow[kCGWindowNumber as String] as? CGWindowID) == windowID
     }
 
-    // AXMinimized changes at the start of the Dock animation. Its completion
-    // notification is the boundary for focus writes, not that early state read.
-    // Generated switcher passes wait on the AX lane, never the keyboard callback.
-    // Unsupported/missing notifications retain the normal focus fallback.
+    // AXMinimized changes at the start of the Dock animation.
     private static func restoreWindowBeforeFocus(_ window: AXUIElement,
                                                  pid: pid_t,
                                                  generation: UInt64?,
@@ -1732,8 +1642,7 @@ enum WindowActivator {
     }
 
     /// Ask the exact hidden-Space window to travel before application activation
-    /// or synthetic input can select a sibling. Success acknowledges the raise;
-    /// SpaceHop still verifies arrival and falls back if no travel takes place.
+    /// or synthetic input can select a sibling.
     static func raiseWindowOnHiddenSpace(windowID: CGWindowID, pid: pid_t) -> Bool {
         guard Permissions.shared.accessibility,
               pid > 0, pid != ProcessInfo.processInfo.processIdentifier else { return false }
@@ -1757,12 +1666,6 @@ enum WindowActivator {
 
     /// Focus pass run by SpaceHop once the target window's Space became
     /// visible and Accessibility can finally describe the window.
-    ///
-    /// Its pulses run up to a second after the switch, long enough for the
-    /// user to open a window in the app they just reached — Command-N right
-    /// after switching away from a fullscreen app lands here. They consult the
-    /// same guard as every other delayed pass, so a window the app did not
-    /// have when the hop began ends them instead of being covered.
     static func focusAfterSpaceHop(windowID: CGWindowID,
                                    appPID: pid_t,
                                    windowOwnerPID: pid_t,
@@ -1803,11 +1706,6 @@ enum WindowActivator {
     }
 
     /// Finds the Accessibility element of one window of an app.
-    ///
-    /// The shared resolver answers the published window list first and, when a
-    /// pid is supplied, falls back to a bounded remote lookup for a window the
-    /// app does not describe there. A caller that only observes never supplies
-    /// the pid, so an observation does not pay for the remote scan.
     private static func axElement(windowID: CGWindowID, in axApp: AXUIElement, pid: pid_t? = nil) -> AXUIElement? {
         AXWindowResolver.element(for: windowID, in: axApp, pid: pid)
     }
@@ -1841,8 +1739,6 @@ enum WindowActivator {
 }
 
 /// Waits for an explicit close to become possible, then observes its result.
-/// A delivered request is never repeated. A remaining off-Space or hidden
-/// window is revealed so the user can answer its save dialog.
 fileprivate final class SwitcherPendingWindowClose {
     private static let pollInterval: TimeInterval = 0.1
     private static let timeout: TimeInterval = 4.0
@@ -2156,13 +2052,7 @@ fileprivate final class SwitcherWindowMinimizeRestore {
         }
         guard shouldScheduleTeardown else { return }
 
-        // AX callbacks belong to the main runloop. Detach the source on that
-        // runloop first, then release the observer in the same turn while this
-        // block still owns self. The callback refcon is unretained. Full
-        // destruction does not send AXObserverRemoveNotification: the target
-        // process drops the client when the observer port dies. A later path
-        // that keeps the observer and drops only some notifications must still
-        // remove those notifications; this activation has no such path.
+        // AX callbacks belong to the main runloop.
         DispatchQueue.main.async { [self] in
             if let workspaceObserver {
                 NSWorkspace.shared.notificationCenter.removeObserver(workspaceObserver)

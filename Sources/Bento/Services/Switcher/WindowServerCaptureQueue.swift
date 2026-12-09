@@ -6,19 +6,7 @@ import os
 
 /// Lets one window capture reach the system at a time, ScreenCaptureKit work
 /// included, and keeps the synchronous window-server calls off Swift's
-/// cooperative executor. Cancellation releases the caller, but an in-flight
-/// system call keeps its place until it actually returns. A cancelled queued
-/// request never captures.
-///
-/// Every capture has the system check Screen Recording for this app, and the
-/// window server can wait for that check on its main thread. When the check
-/// stalls (tccd took over a minute under heavy load in issue #1863), a
-/// window-server capture gives up on ScreenCaptureKit after 30 seconds and
-/// asks the window server directly, which then waits on the same check until
-/// macOS's 40-second watchdog ends the session. So a capture starts only soon
-/// after the check answered promptly, a slow answer or a slow capture pauses
-/// captures for longer each time, and nothing waits behind a turn that has
-/// not come back.
+/// cooperative executor.
 final class WindowServerCaptureQueue: @unchecked Sendable {
     /// The check usually answers in about ten milliseconds.
     static let slowPermissionCheck: TimeInterval = 0.5
@@ -38,8 +26,6 @@ final class WindowServerCaptureQueue: @unchecked Sendable {
 
     /// `TCCAccessPreflight` puts the Screen Recording check to tccd from this
     /// app itself: it never prompts, and nothing else waits on its answer.
-    /// Nil where the symbol is missing; the queue then only has its pauses
-    /// to go by.
     static let screenRecordingCheck: (() -> Void)? = {
         guard let framework = dlopen("/System/Library/PrivateFrameworks/TCC.framework/TCC", RTLD_LAZY),
               let symbol = dlsym(framework, "TCCAccessPreflight")
@@ -77,8 +63,7 @@ final class WindowServerCaptureQueue: @unchecked Sendable {
     }
 
     /// ScreenCaptureKit work takes a turn like a window-server call and holds
-    /// it until it returns. It must not capture through this queue itself,
-    /// which would wait on its own turn.
+    /// it until it returns.
     func perform<Value>(waitingForOtherCaptures: Bool = true,
                         _ operation: @escaping () async -> Value?) async -> Value? {
         await submit(waitingForOtherCaptures: waitingForOtherCaptures) { finish in

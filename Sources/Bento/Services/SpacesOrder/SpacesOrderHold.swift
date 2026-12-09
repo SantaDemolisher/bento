@@ -67,9 +67,7 @@ enum SpacesOrderSupport {
         case restart
     }
 
-    /// What the Dock keeps doing while a restart is owed. It reads the
-    /// preference only when it starts, so until then it runs what it ran
-    /// before the preference was written.
+    /// What the Dock keeps doing while a restart is owed.
     enum DockState: String {
         case rearranging, fixed
 
@@ -91,10 +89,7 @@ enum SpacesOrderSupport {
         var wrote: [SpacesRearrangeSetting]
 
         /// Only what can still be checked counts: the same Dock process has to
-        /// be running and the preference has to read as one of these writes. A
-        /// Dock that restarted since has read the preference, and any other
-        /// value is a change made through the Dock's own call, which the Dock
-        /// applied itself, or a write that never landed.
+        /// be running and the preference has to read as one of these writes.
         func holds(dockPID current: pid_t?, reads: SpacesRearrangeSetting) -> Bool {
             dockPID > 0 && current == dockPID && wrote.contains(reads)
         }
@@ -121,17 +116,7 @@ enum SpacesOrderSupport {
         }
     }
 
-    /// One step toward the wanted state. A marker means the feature holds
-    /// rearranging off, whether it turned it off or found it off, so finding it
-    /// on again while the feature is on is the user taking back control in
-    /// System Settings. The feature then lets go instead of turning it off over
-    /// their choice.
-    ///
-    /// `dockRuns` is set while a Dock restart is owed and its journal still
-    /// holds. The preference is then the feature's own write, which the Dock
-    /// never read, so it is never taken for a change made in System Settings:
-    /// the restart runs only when the preference already says what is wanted,
-    /// and otherwise the latest toggle is applied over it.
+    /// One step toward the wanted state.
     static func step(wanted: Bool, current: SpacesRearrangeSetting, marker: String?,
                      dockRuns: DockState? = nil) -> Step {
         guard current != .unreadable else { return .none }
@@ -207,13 +192,6 @@ extension SpacesOrderSystem {
 
 /// Keeps Spaces in a fixed order by turning off the Dock's rearranging by
 /// recent use, and puts the user's own setting back when the feature lets go.
-///
-/// What to put back is saved before the first change, so a crash or an
-/// uninstall from the Features hub is recovered by the next sync. An ordinary
-/// quit restores nothing: the setting lives on disk, and restoring it on every
-/// quit would change the Dock twice per session. Rearranging turned back on in
-/// System Settings turns the feature off, noticed at the next Space change or
-/// when the app comes forward.
 final class SpacesOrderHold {
     static let shared = SpacesOrderHold(defaults: .standard, system: .live)
 
@@ -310,17 +288,13 @@ final class SpacesOrderHold {
             if !completed {
                 Self.log.error("Space rearranging did not change (fixed order wanted: \(wanted, privacy: .public))")
             }
-            // Read again: the toggle may have changed while the work ran. A
-            // let-go handed to the main thread settles the watch once the
-            // toggle is off.
+            // Read again: the toggle may have changed while the work ran.
             watch(isWanted)
         }
     }
 
     /// Lets go when the user has turned rearranging back on while the feature
-    /// held it off. It never turns rearranging off itself, so a hold still
-    /// waiting for its sync is left to that sync. True when it let go or
-    /// handed the let-go to the main thread.
+    /// held it off.
     @discardableResult
     func letGoIfRearrangingReturned() -> Bool {
         let generation = currentRequest()
@@ -365,8 +339,7 @@ final class SpacesOrderHold {
     }
 
     /// A marker left behind while the feature is uninstalled, for instance by
-    /// a crash during its removal from the hub, is settled at launch. An
-    /// installed feature is synced by its own binding.
+    /// a crash during its removal from the hub, is settled at launch.
     static func recoverIfNeeded() {
         guard hasPendingRestore, !AppFeature.spacesOrder.isAvailable else { return }
         shared.syncWithPreferences()
@@ -391,9 +364,7 @@ final class SpacesOrderHold {
         }
     }
 
-    /// Takes one step toward the wanted state. False when a system change
-    /// failed; the marker and an owed restart then still describe what is
-    /// owed.
+    /// Takes one step toward the wanted state.
     @discardableResult
     func reconcile(wanted: Bool) -> Bool {
         let generation = newRequest()
@@ -466,9 +437,7 @@ final class SpacesOrderHold {
         case .release(let removeKey):
             let result = apply(rearranging: true, removeKey: removeKey, current: current, held: held)
             // Once the user's setting is back in the preference nothing more is
-            // owed to them, so a later change of theirs stands. A restart the
-            // Dock still owes is left to the journal. Without the write the
-            // marker stays, so the next sync tries again.
+            // owed to them, so a later change of theirs stands.
             if result.wrote { clearMarker() }
             return result.done
         case .forget:
@@ -481,9 +450,7 @@ final class SpacesOrderHold {
         }
     }
 
-    /// Only the toggle is published on main. Recovery stays on the serial
-    /// queue, and its identity keeps an accepted reply from clearing a newer
-    /// hold. No worker waits for this reply, including during removal.
+    /// Only the toggle is published on main.
     private func letGo(generation: UInt64) {
         let owner = markerGeneration
         DispatchQueue.main.async { [self] in
@@ -521,9 +488,7 @@ final class SpacesOrderHold {
                        held: SpacesOrderSupport.RestartJournal?) -> (done: Bool, wrote: Bool, unchanged: Bool) {
         let value: SpacesRearrangeSetting = removeKey ? .absent : (rearranging ? .on : .off)
         // Saved before the preference changes, so an interruption before the
-        // write or before the restart is still recovered by the next sync. A
-        // Dock that still owes a restart runs what it ran; any other runs what
-        // the preference says now, the opposite of this change.
+        // write or before the restart is still recovered by the next sync.
         let dockRuns = held?.dockRuns ?? (rearranging ? .fixed : .rearranging)
         guard saveJournal(SpacesOrderSupport.RestartJournal(dockPID: held?.dockPID ?? system.dockPID() ?? 0,
                                                             dockRuns: dockRuns, wrote: (held?.wrote ?? []) + [value]))

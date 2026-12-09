@@ -5,8 +5,6 @@ import Darwin
 import Foundation
 
 /// A temporary, opt-in change to the Dock preference, owned by one hover session.
-/// CoreDock has no public equivalent. Resolve it at runtime so its removal does
-/// not prevent the app (or the normal Dock preview) from working.
 final class DockAutohideHold {
     private let defaults: UserDefaults
     private let readAutohide: () -> Bool?

@@ -14,10 +14,7 @@ private enum SwitcherIconStyle {
     static let thumbnailBackground = Color.primary.opacity(0.055)
 }
 
-/// A panel of the icon row. Those panels float on the desktop on their own
-/// instead of sitting inside one backdrop like the window grid, so each one
-/// draws its own: Liquid Glass when the app's setting asks for it, the solid
-/// surface otherwise.
+/// A panel of the icon row.
 private struct SwitcherIconRowSurface: View {
     let cornerRadius: CGFloat
     let fill: Color
@@ -669,12 +666,8 @@ struct SwitcherView: View {
         return switcher.windows[switcher.selectedIndex]
     }
 
-    /// A search can resize the strip without moving the selection, and closing
-    /// a window can replace the selected item at the same index. Reveal after
-    /// the viewport's actual geometry changes, allowing its native scroll view
-    /// to finish resizing before the queued reveal reads the current selection.
-    /// Resize corrections are unanimated. SwiftUI before macOS 26 can also drop
-    /// animated reveals during rapid navigation, so use immediate scrolling there.
+    /// A search can resize the strip without moving the selection, and closing a
+    /// window can replace the selected item at the same index.
     private func revealSelection(in proxy: ScrollViewProxy, animated: Bool) {
         let index = switcher.selectedIndex
         guard switcher.windows.indices.contains(index) else { return }
@@ -934,9 +927,7 @@ private struct SwitcherWindowPreviewTile: View {
             .frame(width: SwitcherIconRowLayout.previewCardWidth - 16,
                    height: SwitcherIconRowLayout.previewCardHeight - (minimalPreviews ? 16 : 38))
 
-            // The header above already names the app. A window with no name of
-            // its own would only say it again under its own thumbnail, and two
-            // such windows would say it twice, which tells nobody anything.
+            // The header above already names the app.
             if !minimalPreviews, let detail = window.windowDetail(noOpenWindow: l10n.s.switcherNoOpenWindow) {
                 Text(detail)
                     .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
@@ -1051,9 +1042,6 @@ private struct WindowCard: View {
     private static let appBadgeSize: CGFloat = 32
     /// App artwork is drawn on the system icon grid, which leaves a clear
     /// margin around it (measured at 9.4% of the side on every app checked).
-    /// The frame hangs past the row by that much so the artwork itself, and
-    /// not its empty margin, lines up with the card edge and with the status
-    /// badges across the row.
     private static let appBadgeArtworkInset: CGFloat = (appBadgeSize * 0.094).rounded()
 
     var body: some View {
@@ -1162,9 +1150,7 @@ private struct WindowCard: View {
                                                otherDesktop: l10n.s.switcherOtherDesktop))
     }
 
-    /// An app with no window has nothing to take a thumbnail of. Saying so
-    /// under a larger icon is what separates this card from a capture that did
-    /// not arrive, which is exactly what a lone icon in an empty well reads as.
+    /// An app with no window has nothing to take a thumbnail of.
     private var appEntryMark: some View {
         VStack(spacing: 9) {
             if let icon = window.appIcon {

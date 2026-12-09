@@ -90,9 +90,7 @@ enum WindowSwitchMinimizedPlacement: String, CaseIterable {
     case hidden
 }
 
-/// One selectable entry in the switcher. Most entries are real user-facing
-/// windows; Finder can also appear as an app entry when it has no windows, so
-/// the user can still switch to the desktop/menu bar like the system switcher.
+/// One selectable entry in the switcher.
 struct SwitcherItem: Identifiable, Equatable {
     let id: String
     var title: String
@@ -113,8 +111,7 @@ struct SwitcherItem: Identifiable, Equatable {
     let isOnHiddenSpace: Bool
     /// Window-server coordinates, top-left origin: `kCGWindowBounds`, or the
     /// Accessibility position and size when the window server has no usable
-    /// bounds. Never an AppKit (bottom-left) frame, so it can be compared with
-    /// `CGDisplayBounds` directly. `.zero` for an entry without a window.
+    /// bounds.
     let frame: CGRect
 
     /// The window whose thumbnail represents this entry.
@@ -129,9 +126,7 @@ struct SwitcherItem: Identifiable, Equatable {
         isAppEntry ? noOpenWindow : displayTitle
     }
 
-    /// The line under an app's name, when there is one worth reading. A window
-    /// titled after its own app would only repeat the line above it, which is
-    /// the same rule `displaySubtitle` already applies the other way round.
+    /// The line under an app's name, when there is one worth reading.
     func windowDetail(noOpenWindow: String) -> String? {
         if isAppEntry { return noOpenWindow }
         return displaySubtitle == nil ? nil : displayTitle
@@ -157,8 +152,7 @@ struct SwitcherItem: Identifiable, Equatable {
     }
 
     /// Whether this entry stands for the app itself because it has no window
-    /// to switch to. Those entries have no thumbnail to draw and no window to
-    /// name, so several places have to present them differently.
+    /// to switch to.
     var isAppEntry: Bool { windowID == nil }
 
     /// A hidden app follows the minimized-windows placement only when the
@@ -167,12 +161,7 @@ struct SwitcherItem: Identifiable, Equatable {
         isMinimized || (treatHiddenAppsLikeMinimized && isAppHidden)
     }
 
-    /// What the screen reader hears. An app entry replaces the window title
-    /// with its state on screen, so the label has to carry that state too or
-    /// the entry sounds identical to a window of the same app.
-    ///
-    /// Lives on the model rather than beside one view: the Dock preview card
-    /// draws the same badges and owes its reader the same sentence.
+    /// What the screen reader hears.
     func spokenLabel(noOpenWindow: String,
                      hiddenApp: String,
                      otherDesktop: String) -> String {

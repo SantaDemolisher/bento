@@ -4,8 +4,7 @@
 import AppKit
 
 /// A game can change its window level or size without activating a new app,
-/// Space or display mode. Watch independently of switcher sessions and their
-/// filtered window lists. Only the WindowServer read runs off the main thread.
+/// Space or display mode.
 final class SwitcherExclusiveFullscreenWatch {
     typealias Read = (pid_t, @escaping (Bool?) -> Void) -> Void
 

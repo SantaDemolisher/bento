@@ -5,8 +5,6 @@ import CoreGraphics
 import Foundation
 
 /// Activation is useful evidence even before Accessibility can name a window.
-/// Keep it in the same timeline as focus, rather than filing a missed window
-/// behind every window seen earlier. Access is serialized by the tracker lock.
 struct WindowFocusHistory {
     struct Request: Equatable {
         let pid: pid_t
@@ -124,9 +122,7 @@ struct WindowFocusHistory {
             case .window(_, let pending): return pending == request
             }
         }) else { return false }
-        // Never move a window behind a newer confirmed use. Otherwise insert
-        // it at the anchor and discard its older occurrence, retaining the
-        // previous window's place when this is an intra-app focus change.
+        // Never move a window behind a newer confirmed use.
         recent.insert(.window(window, request), at: anchor)
         var seen = Set<CGWindowID>()
         recent = recent.filter { use in
@@ -247,8 +243,7 @@ struct WindowFocusHistory {
 }
 
 /// The rules that turn "what the user used, and when" into the order the
-/// switcher shows. Kept free of AppKit so the ordering can be tested on its
-/// own: getting this wrong is invisible in a build and obvious in daily use.
+/// switcher shows.
 enum WindowUseOrder {
     /// How many windows are remembered. Well past any realistic session, and
     /// small enough that the lookups stay trivial.
@@ -267,13 +262,6 @@ enum WindowUseOrder {
     }
 
     /// Positions for `entries`, most recently used first.
-    ///
-    /// A window the user actually focused is placed by that history alone, so
-    /// the entry right after the current one is always the window used before
-    /// it, whichever app owns it. Windows never seen focused cannot be ranked
-    /// that way, so they follow, most recently used app first and then in the
-    /// window server's front-to-back order — which is where an untouched
-    /// window's own recency lives.
     static func order(_ entries: [Entry],
                       windowHistory: [CGWindowID],
                       appHistory: [pid_t],
@@ -335,9 +323,7 @@ enum WindowUseOrder {
         return map
     }
 
-    /// Moves a window to the front of the history. `previous` becomes second,
-    /// which is what makes a quick repeat of the shortcut toggle straight back
-    /// to where the user came from.
+    /// Moves a window to the front of the history.
     static func promoting(_ windowID: CGWindowID,
                           previous: CGWindowID? = nil,
                           in history: [CGWindowID],
@@ -353,11 +339,6 @@ enum WindowUseOrder {
     }
 
     /// The history after the switcher committed to `target`.
-    ///
-    /// An entry standing for an app with no window of its own still moves the
-    /// window the user came from to the front: with nothing to switch to on
-    /// the other side, that window is now the most recently used one there is,
-    /// and a quick repeat of the shortcut has to find it there.
     static func promoting(target: CGWindowID?,
                           previous: CGWindowID?,
                           in history: [CGWindowID],
@@ -379,12 +360,6 @@ enum WindowUseOrder {
 
     /// Drops windows that no longer exist and files any window that was never
     /// focused while the history was being kept.
-    ///
-    /// Front-to-back order supplies both the very first history — a session
-    /// that starts with nothing remembered is still ordered sensibly, instead
-    /// of by the arbitrary order the window server hands out — and the place
-    /// for windows that appeared without ever taking focus, which are by
-    /// definition older than everything already known.
     static func reconciled(_ history: [CGWindowID],
                            existing: Set<CGWindowID>,
                            frontToBack: [CGWindowID],

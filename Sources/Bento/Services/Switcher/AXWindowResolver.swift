@@ -33,8 +33,6 @@ enum AXWindowResolver {
     static let remoteLookupBudget: TimeInterval = 0.15
 
     /// Resolves the Accessibility element representing `windowID` within `axApp`.
-    /// Some apps omit off-Space and fullscreen windows from their published list.
-    /// Check main and focused references before opting into remote lookup.
     static func element(for windowID: CGWindowID, in axApp: AXUIElement, pid: pid_t? = nil) -> AXUIElement? {
         var appPID: pid_t = 0
         guard windowID != 0,
@@ -68,8 +66,7 @@ enum AXWindowResolver {
     }
 
     /// A pointer callback cannot pay an ordinary timeout for every published
-    /// window. Share one deadline across the list, references and candidates,
-    /// and stop at the first unanswered message. Never probe remote tokens.
+    /// window.
     static func publishedElement(for windowID: CGWindowID, in axApp: AXUIElement,
                                  deadline: TimeInterval) -> AXUIElement? {
         var pid: pid_t = 0
@@ -110,9 +107,7 @@ enum AXWindowResolver {
         return nil
     }
 
-    /// A matching child reports its containing window's id too. Verify the role
-    /// before returning an action target. Each exact object gets its own timeout;
-    /// the matching published reference adds at most one role request.
+    /// A matching child reports its containing window's id too.
     private static func actionElement(_ candidate: AXUIElement, matching windowID: CGWindowID) -> AXUIElement? {
         guard AXUIElementSetMessagingTimeout(candidate, 0.35) == .success,
               self.windowID(for: candidate) == windowID,
@@ -128,12 +123,7 @@ enum AXWindowResolver {
         return element
     }
 
-    /// Finds exact AXWindow roots in one bounded scan per app. The undocumented
-    /// token contains pid, a zero word, the Cocoa marker, then the element id.
-    /// Each IPC uses the remaining deadline; an unresponsive app discards the
-    /// batch so callers cannot start title reads against that same stalled app.
-    /// The deadline cannot interrupt a synchronous system call already in flight.
-    /// Partial answers retain short timeouts so title reads can share this budget.
+    /// Finds exact AXWindow roots in one bounded scan per app.
     static func elementsOnHiddenSpace(windowIDs: Set<CGWindowID>, pid: pid_t,
                                       budget: TimeInterval = remoteLookupBudget,
                                       isCancelled: () -> Bool = { false }) -> [CGWindowID: AXUIElement] {

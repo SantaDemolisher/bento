@@ -3,44 +3,18 @@
 
 import AppKit
 
-/// Takes a switcher or dock-preview selection to a window that lives on a
-/// Space the user is not looking at (issue #339). The hop runs in stages, each
-/// verified against the window server and escalating only when the previous
-/// stage did not make the window's Space visible:
-///
-///  1. Accessibility is asked to raise the exact window, including windows an
-///     app omits from its published list, and the app is activated cooperatively.
-///     A successful raise or an app with no visible window gets time to travel
-///     natively. Otherwise the window server fronts the target before stepping.
-///  2. If the Space still is not visible, the user's own "move a space"
-///     shortcut is replayed (key and modifiers read from the system, honoring
-///     remaps; skipped entirely when the user disabled it), one step at a
-///     time, checking after each press that the Space actually changed.
-///  3. Once the window's Space is visible, Accessibility can finally see the
-///     window and the regular focus pass raises it.
-///
-/// Waiting is done by watching the window server, never by sleeping a fixed
-/// amount. The new Space is only reported once its animation finishes, so a
-/// single check at a chosen moment either fires before the arrival or costs
-/// more time than the switch actually took.
-///
-/// Every stage degrades to plain app activation, which is what happened before
-/// these windows were listed at all. The object only exists for the couple of
-/// seconds an activation takes and cancels itself when a newer activation
-/// starts.
+/// Takes a switcher or dock-preview selection to a window that lives on a Space
+/// the user is not looking at (issue #339).
 final class SpaceHop {
     private static var current: SpaceHop?
 
     /// How often the window server is asked whether the Space arrived, and how
-    /// long a single switch is given before the hop escalates or gives up. The
-    /// switch animation is reported after roughly half a second, so the window
-    /// leaves room for a slower machine without ever pressing again mid flight.
+    /// long a single switch is given before the hop escalates or gives up.
     private static let arrivalPollInterval: TimeInterval = 0.05
     private static let arrivalTimeout: TimeInterval = 1.2
 
     /// Hands the activation over to a hop when the selected window sits on a
-    /// hidden Space. Returns false when the regular activation path should
-    /// proceed.
+    /// hidden Space.
     static func beginIfNeeded(windowID: CGWindowID,
                               appPID: pid_t,
                               windowOwnerPID: pid_t,
@@ -111,8 +85,7 @@ final class SpaceHop {
             SpaceWindowBridge.frontWindow(windowID, ownerPID: windowOwnerPID)
         }
         // frontWindow's synthetic press or activating all windows can divert
-        // native travel to a sibling. Hand off keyboard focus cooperatively
-        // even when the app already has a visible window.
+        // native travel to a sibling.
         let options: NSApplication.ActivationOptions =
             appIsAlreadyHere || directRaiseSucceeded ? [] : [.activateAllWindows]
         ActivationHandoff.yield(to: app)
@@ -144,9 +117,7 @@ final class SpaceHop {
         case stalled
     }
 
-    /// Watches the window server after a travel attempt. The new Space is only
-    /// reported once its animation ends, so this waits for the outcome instead
-    /// of guessing how long that takes.
+    /// Watches the window server after a travel attempt.
     private func waitForTravel(from visibleBefore: Set<UInt64>,
                                 deadline: DispatchTime? = nil,
                                 then completion: @escaping (TravelOutcome) -> Void) {
@@ -247,10 +218,8 @@ final class SpaceHop {
         }
     }
 
-    /// Accessibility starts describing the window shortly after its Space
-    /// becomes visible; a couple of pulses cover the settling time. Only the
-    /// first one raises unconditionally; the others retry unless the target's
-    /// Space is visible and it is the focused window of the process that owns it, with that process in front.
+    /// Accessibility starts describing the window shortly after its Space becomes visible; a couple of pulses
+    /// cover the settling time.
     private func focusOnArrival() {
         let writeGuard = self.writeGuard ?? SwitcherActivationWriteGuard()
         self.writeGuard = writeGuard

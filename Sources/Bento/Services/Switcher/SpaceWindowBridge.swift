@@ -7,15 +7,6 @@ import ApplicationServices
 /// Window-server queries and requests around Spaces, resolved at runtime so a
 /// macOS that drops a symbol degrades to the previous behavior (windows on
 /// other Spaces stay invisible and unreachable) instead of failing to launch.
-///
-/// Accessibility cannot describe a window parked on a Space that is not
-/// visible: the app's window list omits it and direct element access is
-/// refused (measured on macOS 26 and 27). The window server is the only
-/// witness that such a window exists, and the only reliable tell between a
-/// real parked window and a stale leftover surface: real windows normally
-/// belong to at least one Space, leftovers belong to none. Some auxiliary
-/// surfaces share a Space with a real window but explicitly opt out of window
-/// cycling, so their window-server tag is checked separately.
 enum SpaceWindowBridge {
     private typealias ConnectionID = UInt32
 
@@ -72,8 +63,6 @@ enum SpaceWindowBridge {
     }()
 
     /// Unlike on-screen visibility, ordering survives a move to another desktop.
-    /// A dismissed surface can retain its desktop assignment without being ordered.
-    /// Keep an unavailable query distinct from an explicit ordered-out answer.
     static func isWindowOrderedIn(_ windowID: CGWindowID) -> Bool? {
         guard connection != 0, let windowIsOrderedIn else { return nil }
         var ordered: UInt8 = 0
@@ -90,11 +79,7 @@ enum SpaceWindowBridge {
         return unsafeBitCast(symbol, to: CopySpacesFunction.self)
     }()
 
-    /// Whether `spaces(of:)` can actually answer in this session. Callers use
-    /// it to tell "this surface belongs to no Space" (the leftover signature)
-    /// apart from "the Space queries are unavailable here", so a macOS that
-    /// drops the private symbol keeps the pre-existing behavior instead of
-    /// misreading every window as a leftover (issue #807).
+    /// Whether `spaces(of:)` can actually answer in this session.
     static var canResolveSpaces: Bool {
         connection != 0 && copySpacesForWindows != nil
     }
@@ -105,9 +90,7 @@ enum SpaceWindowBridge {
         resolvedSpaces(of: windowID) ?? []
     }
 
-    /// An empty answer confirms a surface belongs to no Space. Nil means the
-    /// query is unavailable or failed for this window; callers deciding whether
-    /// to quit an app must not mistake that uncertainty for a closed window.
+    /// An empty answer confirms a surface belongs to no Space.
     static func resolvedSpaces(of windowID: CGWindowID) -> [UInt64]? {
         guard connection != 0, let copySpacesForWindows else { return nil }
         let mask: Int32 = 0x7
@@ -214,8 +197,7 @@ enum SpaceWindowBridge {
     }()
 
     /// The Space showing on the display under `pointer`, an AppKit screen
-    /// point. Nil when the Space queries are unavailable, so callers can carry
-    /// on without moving anything rather than guessing at a destination.
+    /// point.
     static func visibleSpace(near pointer: CGPoint) -> UInt64? {
         guard let topology = topology() else { return nil }
         let screen = NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) } ?? NSScreen.main
@@ -228,9 +210,7 @@ enum SpaceWindowBridge {
         return NSScreen.screensHaveSeparateSpaces ? nil : topology.displays.first?.currentSpace
     }
 
-    /// Brings one window onto the Space the pointer's display is showing. A
-    /// window dropped from another desktop otherwise takes the position it was
-    /// given and stays where nobody can see it.
+    /// Brings one window onto the Space the pointer's display is showing.
     @discardableResult
     static func moveToVisibleSpace(_ windowID: CGWindowID, near pointer: CGPoint) -> Bool {
         guard connection != 0,
@@ -243,8 +223,7 @@ enum SpaceWindowBridge {
     }
 
     /// Whether the window sits on at least one Space and none of them is
-    /// visible. False when the Space queries are unavailable, so every caller
-    /// falls back to the pre-existing behavior.
+    /// visible.
     static func isParkedOnHiddenSpace(_ windowID: CGWindowID, visibleSpaces: Set<UInt64>? = nil) -> Bool {
         guard let visible = visibleSpaces ?? topology()?.visibleSpaces else { return false }
         return SpaceHopSupport.isParkedOnHiddenSpace(windowSpaces: spaces(of: windowID),
@@ -285,9 +264,7 @@ enum SpaceWindowBridge {
     }()
 
     /// The window server's tags for each window among `windowIDs` that still
-    /// exists. On macOS 27 `CGSGetWindowTags` reads zeros for any window of
-    /// another app, so the tags come from one batched window query, which
-    /// still answers for every app. Nil when that query is missing.
+    /// exists.
     private static func windowTags(of windowIDs: [CGWindowID]) -> [CGWindowID: UInt64]? {
         guard connection != 0, let windowQuery else { return nil }
         // An empty list would answer with unrelated windows.
@@ -309,10 +286,7 @@ enum SpaceWindowBridge {
         if let tags = windowTags(of: [windowID])?[windowID], tags != 0 {
             return SpaceHopSupport.isExcludedFromWindowCycle(windowTags: tags)
         }
-        // The batched query was measured on macOS 27 only. Without its
-        // answer, or with one of zeros, the per-window read keeps the flag
-        // where it answered before; on macOS 27 it reads zeros for other
-        // apps, so nothing hides.
+        // The batched query was measured on macOS 27 only.
         guard connection != 0, let getWindowTags else { return false }
         var tags = [UInt32](repeating: 0, count: 2)
         return tags.withUnsafeMutableBufferPointer { buffer in
@@ -326,18 +300,14 @@ enum SpaceWindowBridge {
     }
 
     /// The windows among `windowIDs` that the window server hid along with
-    /// their app. Nil when the window query is missing or answers without any
-    /// tag, and before macOS 26, where the tag has not been observed, so
-    /// callers keep their earlier behavior.
+    /// their app.
     static func windowsHiddenWithApp(among windowIDs: [CGWindowID]) -> Set<CGWindowID>? {
         guard #available(macOS 26.0, *), let tags = windowTags(of: windowIDs) else { return nil }
         return SpaceHopSupport.windowsHiddenWithApp(windowTags: tags)
     }
 
     /// Whether the window server holds the window minimized in the Dock, even
-    /// for an app Accessibility cannot read. Nil when the query is unavailable
-    /// or withholds tags, and before macOS 26, where the tag has not been
-    /// observed. A window absent from a successful query no longer exists.
+    /// for an app Accessibility cannot read.
     static func isMinimized(_ windowID: CGWindowID) -> Bool? {
         guard #available(macOS 26.0, *), let windows = windowTags(of: [windowID]) else { return nil }
         guard let tags = windows[windowID] else { return false }
@@ -346,11 +316,7 @@ enum SpaceWindowBridge {
     }
 
     /// Whether the window server holds the window minimized in the Dock, when
-    /// it answers. Nil when the answer is unknown: the query is unavailable,
-    /// the system is older than the tag, the server withheld the answer, or
-    /// the window is not among the answered ones. The two-valued
-    /// `isMinimized(_:)` keeps its earlier "false when unknown" contract;
-    /// this one keeps an unknown answer apart from a restored window.
+    /// it answers.
     static func minimizedState(of windowID: CGWindowID) -> Bool? {
         guard #available(macOS 26.0, *),
               let tags = windowTags(of: [windowID])?[windowID],
@@ -368,9 +334,7 @@ enum SpaceWindowBridge {
 
     /// The window `windowID` is attached to as a child window, such as the
     /// browser window under its address bar suggestions or the window a
-    /// popover hangs from. Accessibility lists a child window as one more
-    /// window of the app and cannot tell the two apart. Nil for a window
-    /// attached to nothing, and when the window server cannot answer.
+    /// popover hangs from.
     static func parentWindowID(of windowID: CGWindowID) -> CGWindowID? {
         guard connection != 0, let windowQuery, let iteratorParentID,
               let query = windowQuery.query(connection, [NSNumber(value: windowID)] as CFArray,
@@ -409,20 +373,7 @@ enum SpaceWindowBridge {
     }()
 
     /// Asks the window server to bring the process forward with this exact
-    /// window as the one that comes up front, marked as user-initiated. Older
-    /// macOS also travels to the window's Space; current macOS ignores the
-    /// Space part, which is why SpaceHop verifies the outcome and escalates.
-    /// Native apps also receive a lone press to make the window key, aimed
-    /// far past the bottom-right of any window. Wine must never receive this
-    /// press: a game capturing the mouse treats it as a button held down. A
-    /// point just outside the frame lands on the invisible resize border, and
-    /// the repeated focus pass then finished a resize that dragged the
-    /// window's top-left corner to the screen's own. An all-ones (NaN) point
-    /// is turned back into (0, 0) by some apps, which then click whatever sits
-    /// at their top-left corner; a far positive point keeps any such fallback
-    /// on the opposite corner.
-    /// Returns false when the window server did not take the request, so the
-    /// caller can fall back to app-level activation.
+    /// window as the one that comes up front, marked as user-initiated.
     @discardableResult
     static func frontWindow(_ windowID: CGWindowID, ownerPID: pid_t) -> Bool {
         guard let setFrontProcess, let processForPID else { return false }
@@ -449,13 +400,7 @@ enum SpaceWindowBridge {
     }
 
     /// Hands the keyboard to a window and leaves the stacking order alone,
-    /// with the focus handoff window managers use for this. Within the app
-    /// already in front, the window server moves focus only once the old
-    /// window hears it lost focus and the new one that it gained it. Some apps
-    /// miss the pair when it arrives at once, so the second half waits 40 ms
-    /// without blocking the main thread. If the hover is no longer current
-    /// when it ends, the old window gets its focus back only if it still
-    /// verifiably holds it.
+    /// with the focus handoff window managers use for this.
     static func focusWithoutRaise(_ windowID: CGWindowID, ownerPID: pid_t,
                                   replacing focusedWindowID: CGWindowID?,
                                   while isCurrent: @escaping () -> Bool,
@@ -495,9 +440,7 @@ enum SpaceWindowBridge {
     }
 
     /// Tries activation without ordering windows, then sends the focus record
-    /// even when that activation is unavailable or refused. Failure must not
-    /// fall back to frontWindow: its user-generated activation and mouse press
-    /// can raise the window when the user disabled raising.
+    /// even when that activation is unavailable or refused.
     private static func makeKeyWithoutRaise(_ windowID: CGWindowID, ownerPID: pid_t) -> Bool {
         if let setFrontProcess, let processForPID, postEventRecord != nil {
             var psn = ProcessSerialNumber()
@@ -547,9 +490,7 @@ enum SpaceWindowBridge {
     }
 
     /// The two Mission Control overviews, by their system symbolic hotkey ids
-    /// (32 is "Mission Control", 33 is "Application windows"). The window
-    /// server refuses software-simulated touch gestures, so an overview is
-    /// opened the same way the keyboard opens it (issue #1012).
+    /// (32 is "Mission Control", 33 is "Application windows").
     enum SpaceOverview {
         case missionControl
         case appExpose
@@ -563,15 +504,12 @@ enum SpaceWindowBridge {
     }
 
     /// The key combination the system itself has registered for moving one
-    /// Space over, honoring user remaps. Nil when the shortcut is disabled or
-    /// unreadable, in which case no synthetic travel is attempted.
+    /// Space over, honoring user remaps.
     static func spaceShortcut(_ direction: SpaceDirection) -> SpaceShortcut? {
         registeredShortcut(direction.hotKeyID)
     }
 
-    /// The same lookup for the overviews. Nil when the user switched that
-    /// shortcut off in System Settings, which is the one honest answer: with
-    /// no registered combination there is nothing to press.
+    /// The same lookup for the overviews.
     static func overviewShortcut(_ overview: SpaceOverview) -> SpaceShortcut? {
         registeredShortcut(overview.hotKeyID)
     }
