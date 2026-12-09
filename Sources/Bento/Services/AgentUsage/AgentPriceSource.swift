@@ -3,10 +3,8 @@
 
 import Foundation
 
-/// Where the price list comes from: the copy inside the app, the last one
-/// downloaded, and the one published with the project, fetched at most once a
-/// day while the AI section is on and the person keeps prices up to date. The
-/// request carries no usage and nothing from this Mac.
+/// Where the price list comes from: the shipped copy, the last download, and the published list,
+/// fetched at most daily when the person keeps prices current. Nothing from this Mac is sent.
 enum AgentPriceSource {
     static let remote = URL(string: "https://raw.githubusercontent.com/SantaDemolisher/bento/main/Resources/agent-prices.json")!
     static let refreshInterval: TimeInterval = 86_400

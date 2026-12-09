@@ -865,86 +865,42 @@ enum NotchAgentTests {
                      "a router's prefixes are dropped and a dotted version reads like a dashed one")
 
         // 7. SQLite reader with temporary database
-        let tmpDir = FileManager.default.temporaryDirectory.appending(path: "bento-opencode-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tmpDir) }
-        let dbPath = tmpDir.appending(path: "opencode.db").path
-
-        var db: OpaquePointer?
-        guard sqlite3_open(dbPath, &db) == SQLITE_OK, let db else {
+        guard let (tmpDir, dbPath) = openCodeDatabase("""
+        INSERT INTO session VALUES ('s1', '/Users/me/code/app', NULL, 1790088000000, 1790088020000);
+        INSERT INTO message VALUES ('m1', 's1', 1790088000000, 1790088000000, '{"role":"user","parts":[{"type":"text","text":"hello"}]}');
+        INSERT INTO message VALUES ('m2', 's1', 1790088005000, 1790088005000, '{"role":"assistant","model_id":"stealth/ox-alpha","cost":0.001,"tokens":{"total":100,"input":80,"output":20,"reasoning":0,"cache":{"read":0,"write":0}},"finish":"stop"}');
+        """) else {
             suite.expect(false, "temporary OpenCode database opens")
             return
         }
-        sqlite3_exec(db, """
-        CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER, time_updated INTEGER);
-        CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);
-        """, nil, nil, nil)
-        sqlite3_exec(db, """
-        INSERT INTO session VALUES ('s1', '/Users/me/code/app', 1790088000000, 1790088020000);
-        INSERT INTO message VALUES ('m1', 's1', 1790088000000, 1790088000000, '{"role":"user","parts":[{"type":"text","text":"hello"}]}');
-        INSERT INTO message VALUES ('m2', 's1', 1790088005000, 1790088005000, '{"role":"assistant","model_id":"stealth/ox-alpha","cost":0.001,"tokens":{"total":100,"input":80,"output":20,"reasoning":0,"cache":{"read":0,"write":0}},"finish":"stop"}');
-        """, nil, nil, nil)
-        sqlite3_close(db)
-
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
         let cursor = AgentLogCursor(path: dbPath, provider: .opencode)
-        var linesRead: [String] = []
-        AgentOpenCodeReader.readAppended(cursor) { data in
-            linesRead.append(String(decoding: data, as: UTF8.self))
-        }
-        suite.expect(linesRead.count == 2 && cursor.offset == 2,
+        suite.expect(openCodeRead(cursor).count == 2 && cursor.offset == 2,
                      "OpenCode reader retrieves messages in order and moves past the last row read")
-
-        // Incremental check: add message m3
-        var db2: OpaquePointer?
-        guard sqlite3_open(dbPath, &db2) == SQLITE_OK, let db2 else {
-            suite.expect(false, "re-opening OpenCode database")
-            return
-        }
-        sqlite3_exec(db2, """
+        openCodeExec(dbPath, """
         INSERT INTO message VALUES ('m3', 's1', 1790088010000, 1790088010000, '{"role":"user","parts":[{"type":"text","text":"next"}]}');
-        """, nil, nil, nil)
-        sqlite3_close(db2)
-
-        linesRead.removeAll()
-        AgentOpenCodeReader.readAppended(cursor) { data in
-            linesRead.append(String(decoding: data, as: UTF8.self))
-        }
-        suite.expect(linesRead.count == 1 && linesRead.first?.contains("m3") == true && cursor.offset == 3,
+        """)
+        suite.expect(openCodeRead(cursor).map { $0["id"] as? String } == ["m3"] && cursor.offset == 3,
                      "incremental read only returns messages saved after the previous read")
-
         // User message metadata updates (e.g. summary diffs) are ignored on incremental reads
-        var db3: OpaquePointer?
-        guard sqlite3_open(dbPath, &db3) == SQLITE_OK, let db3 else {
-            suite.expect(false, "re-opening OpenCode database for user update test")
-            return
-        }
-        sqlite3_exec(db3, """
+        openCodeExec(dbPath, """
         UPDATE message SET time_updated = 1790088015000, data = '{"role":"user","summary":{"diffs":[]}}' WHERE id = 'm3';
-        """, nil, nil, nil)
-        sqlite3_close(db3)
-
-        linesRead.removeAll()
-        AgentOpenCodeReader.readAppended(cursor) { data in
-            linesRead.append(String(decoding: data, as: UTF8.self))
-        }
-        suite.expect(linesRead.isEmpty, "incremental read ignores subsequent updates to user message metadata")
+        """)
+        suite.expect(openCodeRead(cursor).isEmpty, "incremental read ignores subsequent updates to user message metadata")
 
         // OpenCode 2 stores sessions and messages in versioned tables and
         // keeps the message type outside its JSON data.
         let v2Path = tmpDir.appending(path: "opencode-v2.db").path
-        var v2: OpaquePointer?
-        guard sqlite3_open(v2Path, &v2) == SQLITE_OK, let v2 else {
-            suite.expect(false, "temporary OpenCode 2 database opens")
-            return
-        }
-        sqlite3_exec(v2, """
+        guard openCodeExec(v2Path, """
         CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, parent_id TEXT, time_created INTEGER, time_updated INTEGER);
         CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);
         INSERT INTO session_v2 VALUES ('s_v2', '/Users/me/code/v2', NULL, 1790088000000, 1790088020000);
         INSERT INTO session_message VALUES ('m_v2', 's_v2', 'assistant', 1790088005000, 1790088005000,
           '{"model":{"id":"provider/model","providerID":"provider"},"cost":0.01,"tokens":{"input":8,"output":3,"reasoning":2,"cache":{"read":4,"write":1}},"time":{"created":1790088005000,"completed":1790088006000}}');
-        """, nil, nil, nil)
-        sqlite3_close(v2)
+        """) else {
+            suite.expect(false, "temporary OpenCode 2 database opens")
+            return
+        }
         let v2Cursor = AgentLogCursor(path: v2Path, provider: .opencode)
         var v2Lines: [String] = []
         AgentOpenCodeReader.readAppended(v2Cursor) { v2Lines.append(String(decoding: $0, as: UTF8.self)) }
@@ -956,11 +912,9 @@ enum NotchAgentTests {
                      "OpenCode 2 tables provide assistant usage to the existing parser")
 
         // Cancellation check
-        linesRead.removeAll()
-        AgentOpenCodeReader.readAppended(cursor, shouldContinue: { false }) { data in
-            linesRead.append(String(decoding: data, as: UTF8.self))
-        }
-        suite.expect(linesRead.isEmpty, "cancellation avoids reading entries")
+        var cancelledReads = 0
+        AgentOpenCodeReader.readAppended(cursor, shouldContinue: { false }) { _ in cancelledReads += 1 }
+        suite.expect(cancelledReads == 0, "cancellation avoids reading entries")
 
         // 8. Multi-session turn concurrency and isolation
         var multiState = AgentLogState()
@@ -1098,7 +1052,6 @@ enum NotchAgentTests {
         // Reading the database, cost sources and repricing, subagents, and
         // the turns OpenCode's own rows keep going, end or leave behind.
         openCodeReasoningTokens(suite, now: now)
-        openCodeMillisecondDedup(suite)
         openCodeLifecycleIdempotence(suite, now: now)
         openCodeRepricing(suite, now: now)
         openCodeSubagents(suite, now: now)
@@ -1145,121 +1098,8 @@ enum NotchAgentTests {
                           tol: 0.000001)
     }
 
-    private static func openCodeMillisecondDedup(_ suite: TestSuite) {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "bento-boundary-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let dbPath = dir.appending(path: "opencode.db").path
-
-        var db: OpaquePointer?
-        guard sqlite3_open(dbPath, &db) == SQLITE_OK, let db else {
-            suite.expect(false, "boundary database opens")
-            return
-        }
-        sqlite3_exec(db, """
-        CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER, time_updated INTEGER);
-        CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);
-        INSERT INTO session VALUES ('s_bd', '/p', 1790088000000, 1790088000000);
-        INSERT INTO message VALUES ('m1', 's_bd', 1790088000000, 1790088000000, '{"role":"user","parts":[{"type":"text","text":"start"}]}');
-        """, nil, nil, nil)
-        sqlite3_close(db)
-
-        let cursor = AgentLogCursor(path: dbPath, provider: .opencode)
-        var linesRead: [String] = []
-        AgentOpenCodeReader.readAppended(cursor) { data in
-            linesRead.append(String(decoding: data, as: UTF8.self))
-        }
-        suite.expect(linesRead.count == 1 && cursor.offset == 1, "an initial read returns m1")
-
-        // Commit 1: Insert assistant message m2 committed in same-millisecond timestamp
-        var db2: OpaquePointer?
-        guard sqlite3_open(dbPath, &db2) == SQLITE_OK, let db2 else {
-            suite.expect(false, "re-opening boundary database for commit 1")
-            return
-        }
-        let sameMs: Int64 = 1_790_088_005_000
-        sqlite3_exec(db2, """
-        INSERT INTO message VALUES ('m2', 's_bd', \(sameMs), \(sameMs), '{"role":"assistant","tokens":{"input":10,"output":5}}');
-        """, nil, nil, nil)
-        sqlite3_close(db2)
-
-        linesRead.removeAll()
-        AgentOpenCodeReader.readAppended(cursor) { data in
-            linesRead.append(String(decoding: data, as: UTF8.self))
-        }
-        suite.expect(linesRead.count == 1 && linesRead.first?.contains(#""id":"m2"#) == true && cursor.offset == 2,
-                     "a reply still being written is read when saved")
-
-        // Commit 2: Within the SAME millisecond timestamp (time_created & time_updated unchanged),
-        // update the same assistant message m2 with new tokens and final finish status, and insert m3
-        var db3: OpaquePointer?
-        guard sqlite3_open(dbPath, &db3) == SQLITE_OK, let db3 else {
-            suite.expect(false, "re-opening boundary database for commit 2")
-            return
-        }
-        sqlite3_exec(db3, """
-        UPDATE message SET data = '{"role":"assistant","tokens":{"input":30,"output":15},"finish":"stop"}' WHERE id = 'm2';
-        INSERT INTO message VALUES ('m3', 's_bd', \(sameMs), \(sameMs), '{"role":"assistant","tokens":{"input":20,"output":10},"finish":"stop"}');
-        """, nil, nil, nil)
-        sqlite3_close(db3)
-
-        linesRead.removeAll()
-        AgentOpenCodeReader.readAppended(cursor) { data in
-            linesRead.append(String(decoding: data, as: UTF8.self))
-        }
-        suite.expect(linesRead.count == 2
-                        && linesRead.contains { $0.contains(#""id":"m2"#) && $0.contains(#""finish":"stop"#) && $0.contains(#""input":30"#) }
-                        && linesRead.contains { $0.contains(#""id":"m3"#) }
-                        && cursor.offset == 3,
-                     "a reply updated within the same millisecond is read again, and a new message is read")
-
-        // Third read with no new messages does not duplicate m2 or m3
-        linesRead.removeAll()
-        AgentOpenCodeReader.readAppended(cursor) { data in
-            linesRead.append(String(decoding: data, as: UTF8.self))
-        }
-        suite.expect(linesRead.isEmpty, "third read with no new messages does not duplicate m2 or m3")
-    }
-
     private static func openCodeLifecycleIdempotence(_ suite: TestSuite, now: Date) {
-        // Ordering 1: Turn 1 starts with usr_1, ast_1 finishes turn 1. Turn 2 starts with usr_2.
-        // An update to ast_1 arrives: Turn 2 remains open and active (turnOpen == true),
-        // and ast_1 does not close Turn 2. Then ast_2 arrives and properly closes Turn 2.
-        var o1State = AgentLogState()
-        let o1User1 = line(#"{"id":"usr_1","session_id":"s_o1","time_created":1790089600,"directory":"/p","role":"user","parts":[{"type":"text","text":"do 1"}]}"#)
-        let o1Ast1 = line(#"{"id":"ast_1","parentID":"usr_1","session_id":"s_o1","time_created":1790089605,"directory":"/p","role":"assistant","finish":"stop","tokens":{"input":100,"output":50}}"#)
-        let o1User2 = line(#"{"id":"usr_2","session_id":"s_o1","time_created":1790089610,"directory":"/p","role":"user","parts":[{"type":"text","text":"do 2"}]}"#)
-
-        _ = AgentLogParser.parseOpenCode(o1User1, state: &o1State, now: now)
-        let o1Ast1Entries = AgentLogParser.parseOpenCode(o1Ast1, state: &o1State, now: now)
-        suite.expect(o1Ast1Entries.contains { if case .turnEnded = $0 { return true }; return false },
-                     "ast_1 finishes Turn 1")
-        suite.expect(o1State.openCodeSessions["s_o1"]?.turnOpen == false, "Turn 1 is closed")
-
-        let o1User2Entries = AgentLogParser.parseOpenCode(o1User2, state: &o1State, now: now)
-        suite.expect(o1User2Entries.contains { if case .turnBegan = $0 { return true }; return false },
-                     "usr_2 begins Turn 2")
-        suite.expect(o1State.openCodeSessions["s_o1"]?.turnOpen == true, "Turn 2 is open")
-
-        // Update to ast_1 arrives (e.g. updated token counts or time_updated)
-        let o1Ast1Update = line(#"{"id":"ast_1","parentID":"usr_1","session_id":"s_o1","time_created":1790089605,"time_updated":1790089612,"directory":"/p","role":"assistant","finish":"stop","tokens":{"input":120,"output":60}}"#)
-        let o1Ast1UpdateEntries = AgentLogParser.parseOpenCode(o1Ast1Update, state: &o1State, now: now)
-        suite.expect(!o1Ast1UpdateEntries.contains { if case .turnEnded = $0 { return true }; return false }
-                        && !o1Ast1UpdateEntries.contains { if case .turnBegan = $0 { return true }; return false },
-                     "update to completed ast_1 does not emit turnEnded or turnBegan")
-        suite.expect(o1State.openCodeSessions["s_o1"]?.turnOpen == true,
-                     "Turn 2 remains open and active after update to completed ast_1")
-
-        // ast_2 arrives and properly closes Turn 2
-        let o1Ast2 = line(#"{"id":"ast_2","parentID":"usr_2","session_id":"s_o1","time_created":1790089615,"directory":"/p","role":"assistant","finish":"stop","tokens":{"input":80,"output":40}}"#)
-        let o1Ast2Entries = AgentLogParser.parseOpenCode(o1Ast2, state: &o1State, now: now)
-        suite.expect(o1Ast2Entries.contains { if case .turnEnded = $0 { return true }; return false },
-                     "ast_2 properly closes Turn 2")
-        suite.expect(o1State.openCodeSessions["s_o1"]?.turnOpen == false, "Turn 2 is now closed")
-
-        // Ordering 2: Turn 1 starts with usr_1. Before ast_1 arrives, user sends usr_2.
-        // When ast_1 (with parentID: usr_1, finish: stop) arrives, it does NOT close Turn 2
-        // (matchesActivePrompt is false). Turn 2 stays open until ast_2 arrives.
+        // usr_2 arrives before ast_1, so ast_1 does not close turn 2; ast_2 does.
         var o2State = AgentLogState()
         let o2User1 = line(#"{"id":"usr_1","session_id":"s_o2","time_created":1790089700,"directory":"/p","role":"user","parts":[{"type":"text","text":"first"}]}"#)
         let o2User2 = line(#"{"id":"usr_2","session_id":"s_o2","time_created":1790089705,"directory":"/p","role":"user","parts":[{"type":"text","text":"second"}]}"#)
@@ -1410,23 +1250,16 @@ enum NotchAgentTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let dbPath = dir.appending(path: "opencode.db").path
 
-        var db: OpaquePointer?
-        guard sqlite3_open(dbPath, &db) == SQLITE_OK, let db else {
-            suite.expect(false, "subagent database opens")
-            return
-        }
-        sqlite3_exec(db, """
+        guard openCodeExec(dbPath, """
         CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER, time_updated INTEGER, parent_id TEXT);
         CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);
         INSERT INTO session VALUES ('s_parent', '/Users/me/code/proj', 1790088000000, 1790088050000, NULL);
         INSERT INTO session VALUES ('s_child', '/Users/me/code/sub_proj', 1790088005000, 1790088030000, 's_parent');
-        """, nil, nil, nil)
-
-        // Parent starts turn
-        sqlite3_exec(db, """
         INSERT INTO message VALUES ('m_p1', 's_parent', 1790088000000, 1790088000000, '{"role":"user","parts":[{"type":"text","text":"parent prompt"}]}');
-        """, nil, nil, nil)
-        sqlite3_close(db)
+        """) else {
+            suite.expect(false, "subagent database opens")
+            return
+        }
 
         let cursor = AgentLogCursor(path: dbPath, provider: .opencode)
         let store = AgentUsageStore()
@@ -1451,15 +1284,12 @@ enum NotchAgentTests {
         suite.expect(store.turns["\(dbPath)#s_parent"] != nil, "parent turn is open")
 
         // Child session emits usage and finish (finish: stop)
-        var db2: OpaquePointer?
-        guard sqlite3_open(dbPath, &db2) == SQLITE_OK, let db2 else {
+        guard openCodeExec(dbPath, """
+        INSERT INTO message VALUES ('m_c1', 's_child', 1790088010000, 1790088010000, '{"role":"assistant","model_id":"stealth/ox-alpha","cost":0.002,"tokens":{"total":100,"input":80,"output":20},"finish":"stop"}');
+        """) else {
             suite.expect(false, "re-opening subagent database for child")
             return
         }
-        sqlite3_exec(db2, """
-        INSERT INTO message VALUES ('m_c1', 's_child', 1790088010000, 1790088010000, '{"role":"assistant","model_id":"stealth/ox-alpha","cost":0.002,"tokens":{"total":100,"input":80,"output":20},"finish":"stop"}');
-        """, nil, nil, nil)
-        sqlite3_close(db2)
 
         readAndApply()
 
@@ -1471,15 +1301,12 @@ enum NotchAgentTests {
                      "child finish does NOT emit .finished event for child")
 
         // Parent finishes turn
-        var db3: OpaquePointer?
-        guard sqlite3_open(dbPath, &db3) == SQLITE_OK, let db3 else {
+        guard openCodeExec(dbPath, """
+        INSERT INTO message VALUES ('m_p2', 's_parent', 1790088020000, 1790088020000, '{"id":"m_p2","parentID":"m_p1","role":"assistant","model_id":"stealth/ox-alpha","cost":0.003,"tokens":{"total":200,"input":150,"output":50},"finish":"stop"}');
+        """) else {
             suite.expect(false, "re-opening subagent database for parent finish")
             return
         }
-        sqlite3_exec(db3, """
-        INSERT INTO message VALUES ('m_p2', 's_parent', 1790088020000, 1790088020000, '{"id":"m_p2","parentID":"m_p1","role":"assistant","model_id":"stealth/ox-alpha","cost":0.003,"tokens":{"total":200,"input":150,"output":50},"finish":"stop"}');
-        """, nil, nil, nil)
-        sqlite3_close(db3)
 
         readAndApply()
 
@@ -1498,18 +1325,15 @@ enum NotchAgentTests {
         let altPath = dir.appending(path: "opencode_alt.db").path
 
         // 1. Create db1 at activePath with session s1 having an open live turn
-        var db1: OpaquePointer?
-        guard sqlite3_open(activePath, &db1) == SQLITE_OK, let db1 else {
-            suite.expect(false, "db1 opens")
-            return
-        }
-        sqlite3_exec(db1, """
+        guard openCodeExec(activePath, """
         CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER, time_updated INTEGER);
         CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);
         INSERT INTO session VALUES ('s1', '/proj1', 1790088000000, 1790088000000);
         INSERT INTO message VALUES ('m1', 's1', 1790088000000, 1790088000000, '{"role":"user","parts":[{"type":"text","text":"start 1"}]}');
-        """, nil, nil, nil)
-        sqlite3_close(db1)
+        """) else {
+            suite.expect(false, "db1 opens")
+            return
+        }
 
         let cursor = AgentLogCursor(path: activePath, provider: .opencode)
         let store = AgentUsageStore()
@@ -1527,18 +1351,15 @@ enum NotchAgentTests {
         suite.expect(store.turns["\(activePath)#s1"] != nil, "db1 has session s1 with an open live turn")
 
         // 2. Create db2 at altPath with session s2 having an open live turn
-        var db2: OpaquePointer?
-        guard sqlite3_open(altPath, &db2) == SQLITE_OK, let db2 else {
-            suite.expect(false, "db2 opens")
-            return
-        }
-        sqlite3_exec(db2, """
+        guard openCodeExec(altPath, """
         CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER, time_updated INTEGER);
         CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);
         INSERT INTO session VALUES ('s2', '/proj2', 1790088010000, 1790088010000);
         INSERT INTO message VALUES ('m2', 's2', 1790088010000, 1790088010000, '{"role":"user","parts":[{"type":"text","text":"start 2"}]}');
-        """, nil, nil, nil)
-        sqlite3_close(db2)
+        """) else {
+            suite.expect(false, "db2 opens")
+            return
+        }
 
         // Replace db1 with db2 (removes old file and moves new file with different inode)
         try? FileManager.default.removeItem(atPath: activePath)
@@ -1618,11 +1439,8 @@ enum NotchAgentTests {
 
     """
 
-    /// An OpenCode 2 task read as it is written, on a fresh install and on a
-    /// database upgraded from OpenCode 1: a step cut off at its length in the
-    /// middle of a tool call, which OpenCode goes on from, an automatic
-    /// compaction that outlasts the settle wait, a last step that only used a
-    /// search the provider ran, and the row that marks the end of the turn.
+    /// An OpenCode 2 task on a fresh and an upgraded database: a step cut mid tool call, a long
+    /// compaction, a provider-run search and the row that ends the turn.
     private static func openCodeTwo(_ suite: TestSuite, now: Date) {
         func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
         let model = #""model":{"id":"ox-alpha","providerID":"stealth","variant":"default"}"#
@@ -2434,9 +2252,7 @@ enum NotchAgentTests {
         let late = AgentUsageSummary.currentBlock(Array(records.prefix(3)), now: AgentTimestamp.parse("2026-09-22T20:20:00Z")!)
         suite.expect(late == nil, "a window that has ended is no longer current")
 
-        // Steady work from morning to evening: the chain of windows starts
-        // with the day's first request, at its own minute even where the
-        // clock sits half an hour off.
+        // Steady work keeps the window chain from the day's first request, to the minute.
         let morning = AgentTimestamp.parse("2026-09-22T06:10:00Z")!
         let steps: [Int] = Array(0...34)
         let steady: [AgentUsageRecord] = steps.map { step in

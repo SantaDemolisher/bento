@@ -5,13 +5,11 @@ import CoreServices
 import Darwin
 import Foundation
 
-/// Everything read so far, one record per response. Not thread-safe: the
-/// usage service confines it to its own queue.
+/// Everything read so far, one record per response. Confined to the usage service's queue.
 final class AgentUsageStore {
     private(set) var records: [AgentUsageRecord] = []
     private var billables: [AgentBillable] = []
-    /// The logs each response was read from: most in one, a resumed or
-    /// archived session's again in another.
+    /// The logs each response was read from; a resumed or archived session repeats some.
     private var sources: [[String]] = []
     private var index: [String: Int] = [:]
     /// Only responses present in multiple Cursor transcripts need per-file readings.
@@ -24,8 +22,7 @@ final class AgentUsageStore {
     private var codexPlanObserved = Date.distantPast
     /// Open turns by log file.
     private(set) var turns: [String: AgentLiveSession] = [:]
-    /// Turns gone quiet, by log file: not shown as working, but work that
-    /// resumes after an approval or a long command goes on with them.
+    /// Quiet turns by log file: not shown as working, but resumed work continues them.
     private(set) var waiting: [String: AgentLiveSession] = [:]
     /// Claude turns whose process was seen running, by log file.
     private var registered: Set<String> = []
@@ -35,16 +32,11 @@ final class AgentUsageStore {
     private var replies: [String: Date] = [:]
     /// Off while the logs are first read, so history never replays as news.
     var reportsTransitions = false
-    /// A turn that ended longer ago than this is history found late, like a
-    /// session an agent moved to its archive, not news.
+    /// A turn that ended longer ago than this is history found late, not news.
     static let lateEnd: TimeInterval = 5 * 60
-    /// How long the Mac stays offline, awake, before Claude's turns end:
-    /// after a short drop, as when it changes networks, Claude goes on.
+    /// How long the Mac stays offline, awake, before Claude's turns end.
     static let offlineGrace: TimeInterval = 20
-    /// How long a quiet turn waits for its work to resume before it is over.
-    /// A new Codex task always opens a turn of its own, but a Claude session
-    /// resumed after its process was killed reads like work going on, so a
-    /// Claude turn waits only an hour.
+    /// A resumed Claude session can look like ongoing work, so its quiet turn waits only an hour.
     static func resumeWindow(for provider: AgentProvider) -> TimeInterval {
         provider == .claude ? 3600 : 6 * 3600
     }
@@ -103,8 +95,7 @@ final class AgentUsageStore {
         for entry in entries {
             switch entry {
             case .usage(let key, let record, let billable):
-                // Copilot's session totals and Cursor's occasional metered replies
-                // do not describe a complete live turn.
+                // Copilot's session totals and Cursor's metered replies do not describe a live turn.
                 let historyOnly = provider == .copilot || (provider == .cursor && key.hasPrefix("cursor-transcript:"))
                 let turn = historyOnly ? nil : tracksTurns ? file : parent
                 add(record, billable: billable, key: key, source: file, turn: turn, subagent: !tracksTurns)
@@ -121,23 +112,19 @@ final class AgentUsageStore {
                 }
                 guard records[position].model.isEmpty else { continue }
                 records[position].model = model
-                // Incremental token updates keep the same model; attribution
-                // changes instead rebuild model buckets from the records.
+                // A model change rebuilds model buckets from the records.
                 summary.invalidate()
             case .limits(let reading):
                 updateLimits(reading)
             case .plan(let plan, let date):
-                // An archived session read again from its start holds an
-                // older plan than the one in use.
+                // An archived session read again holds an older plan than the one in use.
                 guard codexPlanObserved <= date else { continue }
                 codexPlan = plan
                 codexPlanObserved = date
             case .turnBegan(let date):
                 guard tracksTurns else { continue }
                 settled[file] = nil
-                // A log rewritten in place is read again from its start; the
-                // turn it already holds keeps what its responses added, which
-                // the second reading skips as repeats.
+                // A log rewritten in place keeps the turn it already holds.
                 if let turn = turns[file] ?? waiting[file], abs(turn.started.timeIntervalSince(date)) < 1 { continue }
                 waiting[file] = nil
                 turns[file] = AgentLiveSession(id: file, provider: provider, started: date,
@@ -189,8 +176,7 @@ final class AgentUsageStore {
         return events
     }
 
-    /// A log removed while its turn ran, like a deleted chat, ends that turn
-    /// without a notice: nothing finished. True when one was showing.
+    /// A log removed mid-turn ends that turn without a notice. True when one was showing.
     @discardableResult
     func forget(file: String) -> Bool {
         waiting[file] = nil
@@ -206,9 +192,7 @@ final class AgentUsageStore {
         return removed
     }
 
-    /// `source` is the log the response was read from; `file` names the log
-    /// whose turn it counts toward. A subagent's responses leave that turn's
-    /// model and project alone.
+    /// `source` is the log read; `file` is the log whose turn it counts toward.
     private func add(_ record: AgentUsageRecord, billable: AgentBillable, key: String, source: String,
                      turn file: String?, subagent: Bool) {
         var delta = record.tokens
@@ -245,18 +229,7 @@ final class AgentUsageStore {
             combined.isAggregate = combined.isAggregate || billable.isAggregate
             if merged == old.tokens && combined == previous && date == old.date {
                 if record.provider == .opencode {
-                    let newCost: Double?
-                    let isReported: Bool
-                    if record.reportedCost {
-                        newCost = record.cost
-                        isReported = true
-                    } else if old.reportedCost {
-                        newCost = old.cost
-                        isReported = true
-                    } else {
-                        newCost = record.cost ?? old.cost
-                        isReported = false
-                    }
+                    let (newCost, isReported) = Self.openCodeCost(record, old: old, estimate: record.cost ?? old.cost)
                     if newCost != old.cost || isReported != old.reportedCost {
                         summary.recordChanged(at: position, previous: old, billable: billables[position])
                         let extra = (newCost ?? 0) - (old.cost ?? 0)
@@ -275,23 +248,9 @@ final class AgentUsageStore {
             }
             if date == old.date { summary.recordChanged(at: position, previous: old, billable: billables[position]) } else { summary.invalidate() }
             let priced = AgentPricing.cost(combined, model: old.model, at: hasEventTimestamp ? date : nil)
-            let newCost: Double?
-            let isReported: Bool
-            if record.provider == .opencode {
-                if record.reportedCost {
-                    newCost = record.cost
-                    isReported = true
-                } else if old.reportedCost {
-                    newCost = old.cost
-                    isReported = true
-                } else {
-                    newCost = priced.cost ?? record.cost ?? old.cost
-                    isReported = false
-                }
-            } else {
-                newCost = priced.cost
-                isReported = false
-            }
+            let (newCost, isReported) = record.provider == .opencode
+                ? Self.openCodeCost(record, old: old, estimate: priced.cost ?? record.cost ?? old.cost)
+                : (priced.cost, false)
             delta = merged - old.tokens
             extra = (newCost ?? 0) - (old.cost ?? 0)
             billables[position] = combined
@@ -309,8 +268,7 @@ final class AgentUsageStore {
             if record.provider == .cursor { cursorKeyCountChanged(for: record.session, by: 1) }
         }
         guard let file else { return }
-        // Noted before the turn check, which skips a reply dated before its
-        // turn started: the model answered all the same.
+        // Noted before the turn check: the model answered even if dated before the turn.
         replies[file] = max(replies[file] ?? record.date, record.date)
         guard var turn = turns[file] ?? waiting[file],
               record.date >= turn.started.addingTimeInterval(-1) else { return }
@@ -328,8 +286,15 @@ final class AgentUsageStore {
         turns[file] = turn
     }
 
-    /// A call already stored from a copy: the emitting log's live turn still
-    /// owes it, independent of the order the logs were read in.
+    /// OpenCode's reported charge wins over an estimate, from either copy.
+    private static func openCodeCost(_ record: AgentUsageRecord, old: AgentUsageRecord,
+                                     estimate: Double?) -> (Double?, Bool) {
+        if record.reportedCost { return (record.cost, true) }
+        if old.reportedCost { return (old.cost, true) }
+        return (estimate, false)
+    }
+
+    /// A call already stored from a copy still counts toward this log's live turn.
     private func creditToolCall(_ key: String, record: AgentUsageRecord, file: String) {
         guard var turn = turns[file] ?? waiting[file],
               record.date >= turn.started.addingTimeInterval(-1),
@@ -373,9 +338,7 @@ final class AgentUsageStore {
         }
     }
 
-    /// Copies can contain different streamed prefixes. Choose one whole reading
-    /// so a copied transcript cannot synthesize new totals or move between projects
-    /// according to scan order.
+    /// Choose one whole reading so copies cannot combine into new totals.
     @discardableResult
     private func selectCursorCopy(at position: Int) -> Bool {
         guard let winner = cursorCopies[position]?.min(by: { lhs, rhs in
@@ -401,8 +364,7 @@ final class AgentUsageStore {
         return true
     }
 
-    /// Prices every response again, after a newer list arrives. List-derived
-    /// rows recalculate against the new prices, while reported provider charges stay intact.
+    /// Prices every response again after a newer list arrives; reported charges stay.
     func reprice() {
         summary.invalidate()
         for position in records.indices {
@@ -410,8 +372,7 @@ final class AgentUsageStore {
             let billable = billables[position]
             let date = billable.hasEventTimestamp ? records[position].date : nil
             let priced = AgentPricing.cost(billable, model: records[position].model, at: date)
-            // A zero OpenCode recorded for a model the list still does not
-            // know stays that reply's cost.
+            // A zero OpenCode recorded for a model the list does not know stays its cost.
             let recordedZero = records[position].provider == .opencode && records[position].cost == 0
             records[position].cost = priced.cost ?? (recordedZero ? 0 : nil)
             records[position].savings = priced.savings
@@ -422,8 +383,7 @@ final class AgentUsageStore {
         limits[reading.provider] = reading
     }
 
-    /// Keeps the newer of two readings of an account, whichever way each
-    /// one arrived.
+    /// Keeps the newer of two readings of an account.
     func updateLimits(_ reading: AgentLimits) {
         if (limits[reading.provider]?.observedAt ?? .distantPast) <= reading.observedAt {
             limits[reading.provider] = reading
@@ -434,10 +394,7 @@ final class AgentUsageStore {
         limits[provider] = nil
     }
 
-    /// A turn that has written nothing for this long is not being worked on:
-    /// its process ended without a word, or it waits on something outside.
-    /// It waits aside for a while, since work can resume after an approval
-    /// or a long command.
+    /// Turns silent this long wait aside, since work can resume after an approval.
     func closeIdleTurns(now: Date, after idle: TimeInterval) {
         for (file, turn) in turns where now.timeIntervalSince(turn.lastActivity) >= idle {
             turns[file] = nil
@@ -447,10 +404,7 @@ final class AgentUsageStore {
         replies = replies.filter { turns[$0.key] != nil || waiting[$0.key] != nil }
     }
 
-    /// A turn whose last step ended expecting more, with nothing after it
-    /// for a while, stopped there, as when OpenCode's loop stops on a
-    /// rejected tool call: it ends without a notice, since nothing finished.
-    /// True when one was showing.
+    /// Ends turns whose last step expected more but nothing followed, without a notice.
     @discardableResult
     func closeSettledTurns(now: Date) -> Bool {
         var removed = false
@@ -462,13 +416,7 @@ final class AgentUsageStore {
         return removed
     }
 
-    /// A Claude session quit or killed in the middle of a turn, as when its
-    /// terminal closes, writes nothing that ends the turn. Its process
-    /// record says so sooner than the quiet wait: the record names a process
-    /// that no longer runs, or a record seen running is gone. A session that
-    /// keeps no record waits as before. At launch, a turn the logs left open
-    /// without a record is over too, once the records could be read. True
-    /// when a turn was showing.
+    /// Ends Claude turns whose process record shows it quit or was killed. True when one was showing.
     @discardableResult
     func closeEndedTurns(_ processes: AgentSessionRegistry, atLaunch: Bool = false) -> Bool {
         registered.formIntersection(turns.keys)
@@ -486,16 +434,8 @@ final class AgentUsageStore {
         return closed
     }
 
-    /// Claude Code retries for minutes without a word while the Mac is
-    /// offline, then gives up; until it does, its turn would count on. Once
-    /// the Mac, offline since `offline`, has been awake that way for
-    /// `offlineGrace`, Claude's turns end without a notice, quiet ones too,
-    /// so a retry that gets through opens a turn of its own. A turn whose
-    /// model replied since then runs on a model on the Mac, and a turn in
-    /// `running` waits on a command that runs here. A Codex turn opens only
-    /// when its task starts, so it could not come back while the task goes
-    /// on, and nothing shows that Copilot retries without a word: both are
-    /// left alone. True when a turn was showing.
+    /// Ends Claude turns once the Mac has been offline `offlineGrace`, unless a model
+    /// replied since or a command in `running` holds it. True when one was showing.
     @discardableResult
     func closeOfflineTurns(since offline: Date, lasting elapsed: TimeInterval,
                            keeping running: @autoclosure () -> Set<String> = []) -> Bool {
@@ -514,9 +454,7 @@ final class AgentUsageStore {
 
     var showsClaudeTurn: Bool { turns.values.contains { $0.provider == .claude } }
 
-    /// What is kept between launches: every counter the logs gave, and none
-    /// of their text. OpenCode's database is read again at each launch, so
-    /// nothing it gave is kept.
+    /// Counters kept between launches, never log text. OpenCode is read again each launch.
     struct Saved: Equatable {
         struct Record: Equatable {
             let key: String
@@ -568,10 +506,7 @@ final class AgentUsageStore {
         keepRecords { records[$0].date >= date }
     }
 
-    /// Takes back what logs gone or rewritten since they were read gave, as
-    /// reading every log from its start would: a response only they held
-    /// goes, one another log also holds stays. Their turns end without a
-    /// notice.
+    /// Takes back what gone or rewritten logs gave; their turns end without a notice.
     @discardableResult
     func forget(files: Set<String>) -> Bool {
         var changed = false
@@ -641,8 +576,7 @@ struct AgentLogRoot: Equatable {
     let provider: AgentProvider
     let url: URL
 
-    /// Canonical, because file events report real paths: a folder kept as a
-    /// link elsewhere, as dotfile setups do, would otherwise never match.
+    /// Canonical, because file events report real paths, as for symlinked dotfile folders.
     static func all(home: URL = FileManager.default.homeDirectoryForCurrentUser,
                     claudeProfile: ClaudeAccountProfile = ClaudeAccountProfile(),
                     providers: Set<AgentProvider> = Set(AgentProvider.allCases)) -> [AgentLogRoot] {
@@ -657,8 +591,7 @@ struct AgentLogRoot: Equatable {
         }
     }
 
-    /// The path the file system reports for `url`; the path as given while
-    /// nothing exists there yet.
+    /// The path the file system reports for `url`, or `url` while nothing exists there.
     static func canonical(_ url: URL) -> URL {
         guard let resolved = realpath(url.path, nil) else { return url }
         defer { free(resolved) }
@@ -697,8 +630,7 @@ struct AgentLogRoot: Equatable {
     }
 }
 
-/// The two on-disk layouts for one Cursor session. Newer versions may leave
-/// the old flat copy in place after moving a conversation into its own folder.
+/// Both on-disk layouts for one Cursor session; newer versions may leave the flat copy behind.
 struct CursorTranscriptFiles {
     let flat: URL
     let nested: URL
@@ -728,9 +660,7 @@ struct CursorTranscriptFiles {
         return nil
     }
 
-    /// On a move or deletion, remove the old cursor, turn and activity
-    /// together before reading the selected copy. A change to either filename
-    /// can be the first event macOS delivers.
+    /// On a move or deletion, drop the old copy's cursor and turn before reading the selected one.
     func select(root: URL, cursors: inout [String: AgentLogCursor], store: AgentUsageStore) -> (path: String?, changed: Bool) {
         let selected = preferred(in: CursorTranscriptAccess(root: root))?.path
         var removed = false
@@ -744,16 +674,13 @@ struct CursorTranscriptFiles {
     }
 }
 
-/// The Claude sessions with a process, from the `sessions/<pid>.json` record
-/// Claude Code keeps beside its logs while it runs. A process that exits
-/// removes its record; one that is killed leaves it behind.
+/// Claude sessions with a process, from the `sessions/<pid>.json` records Claude Code keeps.
 struct AgentSessionRegistry: Equatable {
     /// Session ids, which name their log files, with a running process.
     var running: Set<String> = []
     /// Session ids whose recorded process no longer runs.
     var ended: Set<String> = []
-    /// False when a record could not be read, as while it is being written,
-    /// so a missing session proves nothing.
+    /// False when a record could not be read, so a missing session proves nothing.
     var complete = true
     /// A sessions folder could be listed, so this Claude Code keeps records.
     var listed = false
@@ -771,8 +698,7 @@ struct AgentSessionRegistry: Equatable {
                     registry.complete = false
                     continue
                 }
-                // A session run in a container or virtual machine that shares
-                // this folder names a process this Mac cannot see.
+                // A session in a container or VM names a process this Mac cannot see.
                 if let domain = json["pidDomain"] as? String, domain != "darwin" { continue }
                 if isRunning(Int32(clamping: pid)) { registry.running.insert(session) } else { registry.ended.insert(session) }
             }
@@ -813,12 +739,9 @@ final class AgentLogCursor {
     /// Restored copies share one archived total. Replay to recover each file's own contribution.
     var needsUsageReplay = false
     var modified = Date.distantPast
-    /// Set when the log turned out replaced, cut short or written again after
-    /// part of it was read. What its old contents gave is still counted, so
-    /// its progress is not saved: the next launch reads it as rewritten.
+    /// The log was replaced or rewritten after it was read, so its progress is not saved.
     private(set) var restarted = false
-    /// The log of the thread a Codex subagent works for, and how many logs
-    /// there were when it was looked for. Not saved: a relaunch looks again.
+    /// The Codex thread's log and the log count when it was looked for. Not saved.
     private var codexParentLog: String?
     private var codexParentSearch = -1
 
@@ -831,10 +754,7 @@ final class AgentLogCursor {
         if provider == .cursor { CursorReader.adopt(path: path, into: &state) }
     }
 
-    /// The log whose turn a Codex subagent's responses count toward. It can
-    /// be read after the subagent's or move, and a reverted thread goes on in
-    /// a new log, so it is looked for again when a log turns up or the one
-    /// found goes away; the one written last is the thread's current log.
+    /// The log whose turn a Codex subagent counts toward: the thread's most recently written log.
     func codexParent(among cursors: [String: AgentLogCursor]) -> String? {
         guard provider == .codex, !state.codexRoot.isEmpty, !tracksTurns else { return nil }
         if codexParentSearch != cursors.count || codexParentLog.map({ cursors[$0] == nil }) == true {
@@ -864,8 +784,7 @@ final class AgentLogCursor {
         return true
     }
 
-    /// Where reading stopped, at a line boundary: a line still being written
-    /// is read again whole from the file.
+    /// Where reading stopped, at a line boundary.
     struct Saved: Equatable {
         let path: String
         let provider: AgentProvider
@@ -874,20 +793,16 @@ final class AgentLogCursor {
         let discarding: Bool
         let modified: Date
         let state: AgentLogState
-        /// Tells the log that was read from one rewritten in place, which
-        /// keeps its inode.
+        /// Tells the log read from one rewritten in place, which keeps its inode.
         let fingerprint: UInt64
-        /// Cursor's fingerprint covers every committed byte. Its edge sample
-        /// is a shortcut for an unchanged file with no outstanding checks.
+        /// Cursor's edge sample is a shortcut for an unchanged file with no outstanding checks.
         let cursorSample: UInt64?
     }
 
-    /// The fingerprint taken right after reading, so saved progress
-    /// describes the bytes as they were read, not as they are when saving.
+    /// Taken right after reading, so saved progress describes the bytes as read.
     private var fingerprinted: (offset: UInt64, identity: UInt64, value: UInt64)?
 
-    /// Where a resumed read picks up: the start of a line still being
-    /// written, or past a line too long to keep.
+    /// Where a resumed read picks up: a partial line's start, or past an oversized line.
     fileprivate var boundary: UInt64 { discarding ? offset : offset - UInt64(pending.count) }
 
     /// Reads the log again from its start.
@@ -926,9 +841,7 @@ final class AgentLogCursor {
              + TimeInterval(file.st_mtimespec.tv_nsec) / 1_000_000_000)
     }
 
-    /// False once the log no longer holds what was read: written again in
-    /// place, perhaps past where reading stopped, which its size and inode
-    /// alone do not show.
+    /// False once the log was rewritten in place, which size and inode alone do not show.
     func holdsWhatWasRead(descriptor: Int32?) -> Bool {
         guard let taken = fingerprinted, taken.identity == identity else { return true }
         return fingerprint(upTo: taken.offset, descriptor: descriptor) == taken.value
@@ -948,9 +861,7 @@ final class AgentLogCursor {
                      cursorSample: provider == .cursor && !cursorPrefix.needsVerification ? sample : nil)
     }
 
-    /// Nil when the path no longer holds the log that was read up to the
-    /// saved offset: replaced by another file, or cut short and written
-    /// again in place.
+    /// Nil when the path no longer holds the log read up to the saved offset.
     convenience init?(saved: Saved, cursorRoot: URL? = nil, shouldContinue: () -> Bool = { true }) {
         let sample: UInt64
         if saved.provider == .cursor {
@@ -978,8 +889,7 @@ final class AgentLogCursor {
         if provider == .cursor { cursorPrefix = CursorTranscriptPrefix(restoring: saved.fingerprint) }
     }
 
-    /// Claude Code keeps a session's subagents in `<session>/subagents/`,
-    /// beside the session's own `<session>.jsonl`.
+    /// Claude Code keeps subagents in `<session>/subagents/` beside `<session>.jsonl`.
     static func parent(of path: String) -> String? {
         guard let range = path.range(of: "/subagents/", options: .backwards) else { return nil }
         return String(path[..<range.lowerBound]) + ".jsonl"
@@ -988,8 +898,7 @@ final class AgentLogCursor {
 
 enum AgentLogReader {
     static let chunkSize = 4 << 20
-    /// A line longer than this is a pasted file or a tool's output, never a
-    /// usage record; it is skipped rather than held in memory.
+    /// Longer lines are pasted files or tool output, never usage, and are skipped.
     static let maximumLine = 32 << 20
 
     static func isLog(_ path: String) -> Bool {
@@ -998,9 +907,7 @@ enum AgentLogReader {
         return path.hasSuffix(".jsonl") || path.hasSuffix(".json")
     }
 
-    /// Cursor can replace a transcript at the end of a turn. During a replay,
-    /// keep only the final turn. Only a turn that was already open can finish
-    /// with a notice, using the start observed before the rewrite.
+    /// A replayed Cursor transcript keeps only its final turn; only an already open turn finishes with a notice.
     static func readCursor(_ cursor: AgentLogCursor, into store: AgentUsageStore, now: Date,
                            since horizon: Date = .distantPast, shouldContinue: () -> Bool = { true }, report: (AgentUsageEvent) -> Void) -> Bool {
         guard shouldContinue() else { return false }
@@ -1024,8 +931,7 @@ enum AgentLogReader {
                         modified: cursor.modified, now: now).forEach(report)
         }
         readRegularFile(cursor, secured: file, shouldContinue: shouldContinue, onRestart: {
-            // After a cache restore there is no in-memory prompt fingerprint.
-            // An atomic replacement may still contain the saved file prefix.
+            // After a cache restore, an atomic replacement may still contain the saved prefix.
             if previous.turnOpen && previousPrompt == nil && cursor.offset > 0 {
                 guard let matches = CursorTranscriptPrefix.matches(file, upTo: cursor.boundary, checksum: cursor.cursorPrefix.boundaryChecksum,
                                                                    shouldContinue: shouldContinue) else { return false }
@@ -1078,8 +984,7 @@ enum AgentLogReader {
         if cursor.state.turnOpen, let start = replayStart, let last = cursor.state.cursorLastActivity {
             if !sameTurn || (store.turns[cursor.path] == nil && store.waiting[cursor.path] == nil) {
                 store.forget(file: cursor.path)
-                // An attached file can already contain history. The clock on a
-                // newly observed live turn starts at its last write.
+                // An attached file can hold history; a newly seen live turn starts at its last write.
                 apply([.turnBegan(store.reportsTransitions ? moment : start)])
             }
             apply([.turnActive(last), .turnContext(model: "", project: cursor.state.project)])
@@ -1090,13 +995,10 @@ enum AgentLogReader {
         return changed || previous.cursorLastActivity != cursor.state.cursorLastActivity
     }
 
-    /// A hash of the log's first and last few kilobytes before `offset`, and
-    /// of the offset itself. A log rewritten with a different start, or
-    /// different lines just before where reading stopped, no longer matches.
+    /// A hash of the log's first and last few kilobytes before `offset`, and the offset.
     /// Nil when the file cannot be read that far.
     static func fingerprint(_ path: String, upTo offset: UInt64) -> UInt64? {
-        // Without O_NONBLOCK a FIFO named like a log would block the open,
-        // and a stop waiting for the usage queue with it.
+        // Without O_NONBLOCK a FIFO named like a log would block the open.
         let descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK)
         guard descriptor >= 0 else { return nil }
         defer { close(descriptor) }
@@ -1124,10 +1026,7 @@ enum AgentLogReader {
         return hash
     }
 
-    /// Log files changed since `horizon`, newest last so live turns settle
-    /// on the most recent state. Claude subagents come after every session,
-    /// so the turn each one works for already stands when its responses are
-    /// read.
+    /// Logs changed since `horizon`, newest last; Claude subagents after their sessions.
     static func discover(_ roots: [AgentLogRoot], since horizon: Date) -> [(path: String, provider: AgentProvider)] {
         var found: [(path: String, provider: AgentProvider, modified: Date, subagent: Bool)] = []
         let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
@@ -1139,8 +1038,7 @@ enum AgentLogReader {
             found.append((url.path, root.provider, modified, subagent))
         }
         for root in roots {
-            // Cursor keeps tools, terminals and canvases beside transcripts.
-            // Enumerate only the two expected directory levels under the root.
+            // Enumerate only the two expected directory levels under Cursor's root.
             if root.provider == .cursor {
                 let access = CursorTranscriptAccess(root: root.url)
                 for project in access.entries(at: []) {
@@ -1158,8 +1056,7 @@ enum AgentLogReader {
                 continue
             }
             guard root.exists else { continue }
-            // OpenCode keeps its database beside the snapshots, clones and
-            // logs of its data folder, which are never walked.
+            // Only OpenCode's database is checked; its data folder is never walked.
             if root.provider == .opencode {
                 let path = root.url.appending(path: AgentOpenCodeReader.database).path
                 if let modified = AgentOpenCodeReader.modified(path), modified >= horizon {
@@ -1167,10 +1064,7 @@ enum AgentLogReader {
                 }
                 continue
             }
-            // A Copilot session can contain a complete workspace checkout,
-            // databases and checkpoints. Its log has one fixed shallow path;
-            // recursively walking the workspace can delay the first snapshot
-            // indefinitely on a large repository.
+            // Copilot sessions can hold whole checkouts, so only the fixed log path is checked.
             if root.provider == .copilot {
                 let sessions = (try? FileManager.default.contentsOfDirectory(
                     at: root.url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
@@ -1188,10 +1082,7 @@ enum AgentLogReader {
             .map { ($0.path, $0.provider) }
     }
 
-    /// Reads what was appended since the last call and hands over each
-    /// complete line. A replaced or truncated file starts over.
-    /// A database has no files to leave out, so its first read starts at
-    /// `horizon` instead.
+    /// Reads what was appended since the last call; a replaced or truncated file starts over.
     static func readAppended(_ cursor: AgentLogCursor, since horizon: Date = .distantPast,
                              shouldContinue: () -> Bool = { true },
                              including: ((Data, Range<Int>) -> Bool)? = nil, line: (Data) -> Void) {
@@ -1213,8 +1104,7 @@ enum AgentLogReader {
     }
 
     private static func readGeminiSnapshot(_ cursor: AgentLogCursor, line: (Data) -> Void) {
-        // These older files are rewritten in place. Admit one complete JSON
-        // document per change, with a bounded read for a malformed transcript.
+        // Rewritten in place: one complete JSON document per change, with a bounded read.
         let descriptor = open(cursor.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
         guard descriptor >= 0 else { return }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
@@ -1267,8 +1157,7 @@ enum AgentLogReader {
         do { try handle.seek(toOffset: cursor.offset) } catch { return }
         while cursor.offset < size, shouldContinue() {
             let wanted = Int(min(UInt64(chunkSize), size - cursor.offset))
-            // A first read can cover gigabytes; each chunk and what was parsed
-            // from it are released before the next one.
+            // Each chunk and what was parsed from it are released before the next one.
             let read: Bool = autoreleasepool {
                 guard let chunk = try? handle.read(upToCount: wanted), !chunk.isEmpty else { return false }
                 cursor.offset += UInt64(chunk.count)
@@ -1280,16 +1169,13 @@ enum AgentLogReader {
         }
     }
 
-    /// Skip unrelated payloads before copying a line. Only top-level event
-    /// types count, including in whitespace-formatted logs or nested results.
+    /// Skips unrelated payloads before copying a line; only top-level event types count.
     static func copilotHistoryLine(_ buffer: Data, range: Range<Int>) -> Bool {
         guard let type = AgentLogObject(buffer, range: range)?.string("type") else { return false }
         return AgentLogParser.copilotEvent(type)
     }
 
-    /// Streams every structural event so responses keep their original date
-    /// and model, and the final turn state is restored. The line filter keeps
-    /// unrelated workspace output from being copied or decoded.
+    /// Streams structural events so responses keep their date and model.
     static func readCopilotHistory(_ cursor: AgentLogCursor, shouldContinue: () -> Bool = { true },
                                    line: (Data) -> Void) {
         readAppended(cursor, shouldContinue: shouldContinue, including: copilotHistoryLine, line: line)
@@ -1304,8 +1190,7 @@ enum AgentLogReader {
         var lines: [Range<Int>] = []
         buffer.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return }
-            // What was carried over holds no line break; a long line is
-            // not searched again with every chunk it spans.
+            // A long line is not searched again with every chunk it spans.
             var position = cursor.pending.count
             while position < count, let found = memchr(base + position, 0x0A, count - position) {
                 let end = base.distance(to: UnsafeRawPointer(found))
@@ -1323,8 +1208,7 @@ enum AgentLogReader {
                 line(buffer.subdata(in: range))
             }
         }
-        // Once a line is oversized, scan only for its terminator. Retaining
-        // subsequent fragments would rebuild a buffer we can never deliver.
+        // Once a line is oversized, scan only for its terminator.
         if cursor.discarding || count - start > maximumLine {
             cursor.pending = Data()
             cursor.discarding = true
@@ -1334,9 +1218,7 @@ enum AgentLogReader {
     }
 }
 
-/// File-level change notifications for the log folders, delivered on the
-/// usage queue. The system coalesces bursts, so a busy agent costs one
-/// callback a second at most.
+/// Coalesced file change notifications for the log folders, on the usage queue.
 final class AgentLogWatcher {
     private var stream: FSEventStreamRef?
     private let queue: DispatchQueue
@@ -1353,8 +1235,7 @@ final class AgentLogWatcher {
     func start(_ paths: [String]) -> Bool {
         stop()
         guard !paths.isEmpty else { return false }
-        // The stream holds the watcher until it is released, so a callback
-        // already queued can never outlive it.
+        // The stream holds the watcher, so a queued callback never outlives it.
         var context = FSEventStreamContext(
             version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
             retain: { info in

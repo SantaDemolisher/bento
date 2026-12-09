@@ -33,9 +33,7 @@ final class AgentCodexResetService: ObservableObject {
 
     private let queue = DispatchQueue(label: "com.sachinmitra.bento.codex-resets", qos: .userInitiated)
     private var attempted = Date.distantPast
-    /// A Terminal window's PATH, asked of the login shell only when the
-    /// person looks again for a Codex that was not found: that runs their
-    /// shell's startup files.
+    /// A login shell's PATH, asked only when the person looks again for a missing Codex.
     private var shellPath: String?
     /// One use of a reset, kept until the server answers it, so trying the
     /// same use again after a lost reply never spends a second one.
@@ -126,9 +124,7 @@ final class AgentCodexResetService: ObservableObject {
             pending = nil
             finished = Finished(outcome: outcome, date: Date())
         case .failure(.unreachable), .failure(.refused):
-            // No outcome came back. Codex also answers with an error when its
-            // own request to the account timed out or its reply was lost, so
-            // the use may have happened on the way: it keeps its key.
+            // No outcome: the use may have happened, so the key is kept.
             finished = Finished(outcome: nil, date: Date())
         case .failure(let failure):
             pending = nil

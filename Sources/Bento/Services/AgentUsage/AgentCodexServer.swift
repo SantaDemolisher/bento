@@ -38,9 +38,7 @@ struct AgentCodexAccountOverview: Equatable {
     let checkedAt: Date
 }
 
-/// Codex's own server, started for one short conversation at a time, answers
-/// for the account. It signs in with Codex's credentials, which Bento
-/// never reads, and hears only the questions asked here.
+/// Codex's own server, started for one short conversation, answers for the account with its own credentials.
 enum AgentCodexServer {
     enum Failure: Error, Equatable {
         /// Neither the Codex app nor its command-line tool is on this Mac.
@@ -68,9 +66,7 @@ enum AgentCodexServer {
     static let checkTimeout: TimeInterval = 20
     static let redeemTimeout: TimeInterval = 30
 
-    /// Where the tool can be: inside the desktop app, in its current layout
-    /// and its earlier one, then where the official installer, Homebrew and
-    /// npm put it, then along a shell's PATH when one was asked for.
+    /// Where the tool can be: inside the desktop app, then installer, Homebrew and npm locations, then a shell's PATH.
     static func candidates(apps: [URL], home: URL, searchPath: String? = nil) -> [URL] {
         let bundled = apps.flatMap { app in
             ["Contents/Resources/codex-cli/bin/codex", "Contents/Resources/codex"].map {
@@ -96,9 +92,7 @@ enum AgentCodexServer {
         HomebrewEnvironment.loginShellExports(shellPath: HomebrewCommandBuilder.currentShellPath)["PATH"]
     }
 
-    /// An app opened from Finder has only the system folders on its PATH,
-    /// and a tool installed with npm needs `node`, which sits beside it or
-    /// on the shell's PATH.
+    /// An app opened from Finder has only system folders on its PATH, and an npm tool needs `node`.
     static func environment(for executable: URL, searchPath: String?,
                             base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
         var environment = base
@@ -148,9 +142,7 @@ enum AgentCodexServer {
                                          credits: credits, resets: resets, checkedAt: now)
     }
 
-    /// Uses one reset, the one `credit` names or else the account's next,
-    /// and reads the account again, which a lost reply may have changed too.
-    /// The same `key` for a second try of one use never spends two.
+    /// Uses one reset (`credit`'s or the next) and reads the account again. Retrying with the same `key` never spends two.
     static func redeem(_ executable: URL, environment: [String: String], credit: String?,
                        key: String) -> (outcome: Result<Outcome, Failure>, summary: AgentCodexResetSummary?) {
         guard let conversation = AgentCodexConversation(executable, environment: environment,

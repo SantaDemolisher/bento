@@ -32,10 +32,8 @@ struct CodexProfileLimitsState: Equatable, Identifiable {
     }
 }
 
-/// The limits of each Codex home the person added, kept apart from the
-/// provider-wide reading of the logs and in memory only. One home is checked
-/// at a time: when the AI page shows them and they are due, or when a card
-/// or Settings asks, and never while the island is away or Codex is off.
+/// Limits of each Codex home the person added, in memory only, checked one at a time and never
+/// while the island is away or Codex is off.
 final class CodexProfileLimitsService: ObservableObject {
     typealias Reader = (CodexAccountProfile, _ searchPath: String?, BoundedProcessCancellation)
         -> Result<CodexAccountReading, CodexAccountUsageError>
@@ -59,9 +57,7 @@ final class CodexProfileLimitsService: ObservableObject {
     private var visible: Bool {
         (notchVisible && showsNotchAccounts) || (dashboardVisible && supportsDashboardAccounts)
     }
-    /// A Terminal window's PATH, asked of the login shell only when the
-    /// person checks again for a Codex that was not found, as on the Resets
-    /// card: that runs their shell's startup files.
+    /// A login shell's PATH, asked only when the person checks again for a missing Codex.
     private var shellPath: String?
 
     init(defaults: UserDefaults = .standard, reader: Reader? = nil,

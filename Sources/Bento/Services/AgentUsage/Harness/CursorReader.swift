@@ -24,10 +24,8 @@ struct CursorReader: AgentHarnessReader {
             state.cursorPromptCount += 1
             let timestamp = Self.promptTimestamp(envelope)
             state.cursorPromptTimestamp = timestamp?.date
-            // Cursor's prompt tag has minute precision. Measure a new turn
-            // from observation so a short task cannot earn a long-task alert.
-            // When attaching mid-turn, the latest possible start within that
-            // minute gives a lower bound on the elapsed time.
+            // Cursor's prompt time has minute precision, so a turn is timed from observation, taking the
+            // latest start in that minute when attaching mid-turn, so a short task never earns a long-task alert.
             let date = replaying ? min(timestamp?.latest ?? now, now) : now
             var entries: [AgentLogEntry] = []
             if state.turnOpen { entries.append(.turnEnded(date, completed: false, duration: nil)) }

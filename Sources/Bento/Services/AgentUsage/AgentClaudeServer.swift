@@ -3,11 +3,8 @@
 
 import Foundation
 
-/// Reads the same account-wide data as /usage through Claude Code's structured
-/// control protocol. Claude handles authentication itself, including refreshing
-/// its sign-in. No user message, model request, MCP server or tool is run, and
-/// no hook but those an organization manages, which our `disableAllHooks`
-/// cannot turn off.
+/// Reads the account-wide data /usage shows through Claude Code's control protocol. No message,
+/// model request, MCP server, tool or unmanaged hook runs; Claude handles its own sign-in.
 enum AgentClaudeServer {
     enum Failure: Error, Equatable {
         case missing, needsSignIn, outdated, unreachable
@@ -34,10 +31,7 @@ enum AgentClaudeServer {
     /// there too.
     static let networkSettings = ["HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS"]
 
-    /// How long after the last check Claude Code is asked again. Each check
-    /// in a row without an answer doubles the wait, up to the one for what
-    /// only the person can fix, so a setup that never answers, as a Claude
-    /// Code too old for the check's options, is rarely started.
+    /// How long after the last check Claude Code is asked again; each unanswered check doubles it.
     static func interval(after failure: Failure?, repeated: Int = 1, pageVisible: Bool) -> TimeInterval {
         switch failure {
         case nil: return pageVisible ? freshness : backgroundFreshness
@@ -46,10 +40,8 @@ enum AgentClaudeServer {
         }
     }
 
-    /// Where Claude Code can be: where its installer, Homebrew and npm put
-    /// it, along the app's PATH, then where Node version managers, Bun and
-    /// pnpm keep global tools. The Claude app's own copy is left out: it has
-    /// no sign-in of its own to check with.
+    /// Where Claude Code can be: installer, Homebrew and npm locations, the PATH, then Node version
+    /// managers, Bun and pnpm. The Claude app's copy has no sign-in of its own.
     static func candidates(home: URL, searchPath: String? = nil) -> [URL] {
         // One list per line: Swift 6.0.3 cannot type-check them as one sum in time.
         var folders: [String] = [home.appending(path: ".local/bin").path,
@@ -59,9 +51,7 @@ enum AgentClaudeServer {
         return folders.map { URL(fileURLWithPath: $0, isDirectory: true).appending(path: "claude") }
     }
 
-    /// The folders that keep npm's global tools beside the Node that runs
-    /// them, each manager's newest Node first, and Volta's, Bun's and pnpm's
-    /// own. A Claude Code that needs Node finds it on this list too.
+    /// Folders holding npm's global tools beside each manager's Node (newest first), plus Volta, Bun and pnpm.
     static func toolFolders(home: URL) -> [String] {
         let path = { (relative: String) -> String in home.appending(path: relative).path }
         let fnm: [String] = ["Library/Application Support/fnm", ".local/share/fnm", ".fnm"].map(path)
@@ -89,10 +79,8 @@ enum AgentClaudeServer {
         .map(\.path)
     }
 
-    /// The PATH a check gives Claude Code: `path`, the one the app gives
-    /// Codex, then the version managers' folders. A Claude Code that runs on
-    /// Node, as one in `~/.claude/local` does, finds one there, while the
-    /// tools the system has still come from the system.
+    /// The PATH a check gives Claude Code: `path`, then the version managers' folders, so a
+    /// Node-based Claude Code finds Node.
     static func searchPath(after path: String, home: URL) -> String {
         ([path] + toolFolders(home: home)).joined(separator: ":")
     }
@@ -105,14 +93,10 @@ enum AgentClaudeServer {
         }
     }
 
-    /// The app's environment for a check: Claude Code never updates itself
-    /// from one, and the opt-outs and the proxy the person keeps in its user
-    /// settings apply as in their own sessions. The profile owns the sign-in.
+    /// The environment for a check: no self-update, the person's opt-outs and proxy apply, and the profile owns the sign-in.
     static func environment(_ base: [String: String], home: URL,
                             profile: ClaudeAccountProfile = ClaudeAccountProfile()) -> [String: String] {
-        // The app may itself have been launched by another agent or account.
-        // Its tokens, provider routing and config overrides must not replace
-        // the chosen profile's own sign-in. Network settings still apply.
+        // Another agent's tokens, routing and config overrides must not replace the profile's sign-in.
         var environment = base.filter {
             optOuts.contains($0.key) || (!$0.key.hasPrefix("CLAUDE_") && !$0.key.hasPrefix("ANTHROPIC_"))
         }
@@ -172,10 +156,7 @@ enum AgentClaudeServer {
         return AgentLimits(provider: .claude, windows: windows, observedAt: observed, source: .account)
     }
 
-    /// Expires each window without inventing zero usage after a reset. Remote
-    /// work may already have spent part of the next window before we ask again.
-    /// A window without a renewal lasts as it would in the Claude app's
-    /// history: a session's length, or a day.
+    /// Expires each window without inventing zero usage; a window without a renewal lasts a session or a day.
     static func current(_ reading: AgentLimits?, now: Date) -> AgentLimits? {
         guard var reading else { return nil }
         let age = now.timeIntervalSince(reading.observedAt)

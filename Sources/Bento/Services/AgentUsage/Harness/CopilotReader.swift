@@ -3,10 +3,7 @@
 
 import Foundation
 
-/// Reads the append-only event log Copilot CLI and the GitHub Copilot app
-/// share. Only session context, turn boundaries and cumulative model
-/// counters are decoded; prompts, replies, reasoning and tool arguments are
-/// ignored.
+/// Reads Copilot's shared event log: only session context, turn boundaries and counters are decoded.
 struct CopilotReader: AgentHarnessReader {
     var provider: AgentProvider { .copilot }
 
@@ -95,9 +92,7 @@ struct CopilotReader: AgentHarnessReader {
         let call = data.string("apiCallId").flatMap { $0.isEmpty ? nil : $0 }
         let message = data.string("messageId").flatMap { $0.isEmpty ? nil : $0 }
             ?? envelope.string("id") ?? String(date.timeIntervalSince1970)
-        // Each API call can emit several messages. Older logs lack apiCallId,
-        // so they retain message-level deduplication. Namespace IDs by kind
-        // and agent so independent calls cannot collide with those fallbacks.
+        // Dedupe by API call, or by message in logs without apiCallId, namespaced so the two never collide.
         let request = (agent.map { "agent:\($0)" } ?? "root") + ":"
             + (call.map { "api:\($0)" } ?? "message:\(message)")
         let key = "copilot:\(state.session):\(request):activity"
@@ -133,9 +128,7 @@ struct CopilotReader: AgentHarnessReader {
         let unresolved = state.copilotRequests["", default: 0]
         var missing = max(0, deficits.reduce(0) { $0 + $1.count } - unresolved)
         var requests: [String: Int] = [:]
-        // Unknown responses can cover any model's deficit, but only once
-        // across the whole session. Attribute only the excess that must be
-        // this model; retain ambiguous requests in the unknown bucket.
+        // Unknown responses cover any model's deficit once per session; only the excess is attributed here.
         for deficit in deficits {
             let certain = max(0, deficit.count - unresolved)
             requests[deficit.model] = certain

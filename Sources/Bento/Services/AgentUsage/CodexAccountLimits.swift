@@ -28,9 +28,7 @@ struct CodexAccountProfile: Codable, Equatable, Identifiable {
         (try? JSONEncoder().encode(profiles)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
     }
 
-    /// Only metadata is looked at: Codex, not Bento, opens the sign-in.
-    /// A home with only a config is valid too, since Codex can keep its
-    /// sign-in in the Keychain.
+    /// Only metadata is checked; a home with only a config is valid, as Codex can keep its sign-in in the Keychain.
     var canonicalDirectory: URL? {
         guard directory.hasPrefix("/") else { return nil }
         let manager = FileManager.default
@@ -132,9 +130,7 @@ enum CodexAccountUsageReader {
         return result
     }
 
-    /// Asks only for the account and its limits, never refreshing its
-    /// sign-in on purpose and never using a reset. A Codex from before resets
-    /// still reports limits, so none are required.
+    /// Asks only for the account and its limits, never refreshing the sign-in or using a reset.
     static func read(_ profile: CodexAccountProfile, executable: URL, searchPath: String?,
                      cancellation: BoundedProcessCancellation,
                      timeout: TimeInterval = AgentCodexServer.checkTimeout) -> Result<CodexAccountReading, CodexAccountUsageError> {

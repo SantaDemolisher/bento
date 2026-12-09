@@ -4,11 +4,8 @@
 import Darwin
 import Foundation
 
-/// One conversation with an agent CLI over its standard input and output,
-/// a JSON message a line. Every answer waits on one deadline, so a server
-/// that stalls costs the conversation's time at most. Blocks its caller:
-/// run it on a work queue of its own. One given a cancellation also ends
-/// as soon as that is cancelled, and is gone once `end()` returns.
+/// One blocking conversation with an agent CLI, a JSON message per line, under one deadline.
+/// Run it on its own queue; a cancellation ends it, and it is gone once `end()` returns.
 class AgentCLIConversation {
     /// Far above any answer here; a server that writes more is not one.
     private static let maximumBuffer = 4 << 20
