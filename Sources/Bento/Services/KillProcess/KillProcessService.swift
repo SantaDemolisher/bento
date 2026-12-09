@@ -26,11 +26,8 @@ struct KillProcessEntry: Identifiable, Equatable {
     var id: pid_t { pid }
 }
 
-/// Lists every running process (via `ps`, the same source
-/// `ProcessUsageService` uses for the resource breakdown) and kills,
-/// force-kills, restarts, or tears down whole process trees. Backs both the
-/// Kill Process settings page and its Command Bar rows, which share this
-/// service's cache instead of shelling out twice.
+/// Lists every running process (via `ps`) and kills, force-kills, restarts or
+/// tears down process trees, for the settings page and Command Bar rows alike.
 final class KillProcessService: ObservableObject {
     static let shared = KillProcessService()
 
@@ -58,10 +55,8 @@ final class KillProcessService: ObservableObject {
     @Published private(set) var sortAscending: Bool
     @Published private(set) var groupRelated: Bool
     @Published private(set) var isRefreshing = false
-    /// True once a `ps` snapshot has completed successfully at least once, so
-    /// the view can tell "still loading for the first time" apart from
-    /// "search matched nothing" - both look like an empty `entries` array
-    /// otherwise.
+    /// Whether a `ps` snapshot has ever loaded, so "loading" and "no match"
+    /// can be told apart.
     @Published private(set) var hasLoadedOnce = false
 
     private let cacheLock = NSLock()
@@ -110,9 +105,8 @@ final class KillProcessService: ObservableObject {
         }
     }
 
-    /// Column-header sorting: clicking the active column flips direction,
-    /// clicking a different one switches to it at that column's natural
-    /// default direction (highest-first for CPU/memory/PID, A-Z for name).
+    /// Clicking the active column flips direction; another column starts at
+    /// its natural direction (A-Z for name, highest first otherwise).
     func toggleSort(_ value: SortBy) {
         if sortBy == value {
             sortAscending.toggle()
@@ -130,13 +124,8 @@ final class KillProcessService: ObservableObject {
         refresh(force: true)
     }
 
-    /// Refreshes the process list off the main thread and republishes on the
-    /// main thread. `force` bypasses the freshness cache, so a kill's
-    /// reconciling refresh and an explicit tap of the refresh button always
-    /// see the current state. `completion` always fires on the main thread,
-    /// even when the cache was already fresh, so a caller that needs the
-    /// current snapshot (the Command Bar's lazy load) can sequence off it
-    /// instead of guessing at a delay.
+    /// Refreshes the list off the main thread. `force` bypasses the freshness
+    /// cache; `completion` always fires on main, even when the cache was fresh.
     func refresh(force: Bool = false, completion: (() -> Void)? = nil) {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { self.refresh(force: force, completion: completion) }
@@ -161,9 +150,7 @@ final class KillProcessService: ObservableObject {
                     completion?()
                     return
                 }
-                // A failed or empty `ps` call (transient - a timeout under
-                // load, a hiccup) must never wipe a list that was already
-                // showing good data; only a genuine snapshot replaces it.
+                // A failed `ps` never wipes a list already showing good data.
                 if let rows {
                     self.entries = rows
                     self.hasLoadedOnce = true
@@ -231,9 +218,8 @@ final class KillProcessService: ObservableObject {
         }
     }
 
-    /// Sends the direct-kill signal to every pid, then escalates every pid
-    /// that came back EPERM through a single `AdminShell` prompt, so killing
-    /// several processes owned by another user asks for the password once.
+    /// Signals every pid directly, then escalates the EPERM ones through a
+    /// single `AdminShell` prompt.
     private func killBatch(_ targets: [KillTarget],
                            force: Bool,
                            adminPromptProcessName: String) -> Set<pid_t> {
@@ -289,10 +275,7 @@ final class KillProcessService: ObservableObject {
         }
     }
 
-    /// Removes killed rows immediately so the list feels responsive, then
-    /// reconciles with a real `ps` snapshot shortly after - long enough for
-    /// the kernel to have reaped the process, short enough nobody notices
-    /// the wait.
+    /// Drops killed rows at once, then reconciles with a real snapshot.
     private func finishKill(removed: Set<pid_t>, completion: (() -> Void)? = nil) {
         DispatchQueue.main.async {
             if !removed.isEmpty {
@@ -305,15 +288,8 @@ final class KillProcessService: ObservableObject {
         }
     }
 
-    /// Every descendant of `pid`, walked in memory from a single `ps` parent
-    /// table. The BFS used to run `pgrep -P` once per pid it had found, so
-    /// tearing down a tree of a few hundred processes forked that many short
-    /// lived helpers one after another - seconds of stalling while the list
-    /// had already dropped the rows.
-    ///
-    /// A grandchild forked between this snapshot and the signal is missed;
-    /// the per-pid `pgrep` walk raced the same way, and `killBatch` still
-    /// re-checks every target's identity before it signals anything.
+    /// Every descendant of `pid`, from one `ps` parent table. `killBatch`
+    /// re-checks every target's identity before signalling.
     private static func descendants(of pid: pid_t) -> [pid_t] {
         let listing = Shell.run("/bin/ps", ["-eo", "pid,ppid"])
         guard listing.status == 0 else { return [] }
@@ -333,9 +309,8 @@ final class KillProcessService: ObservableObject {
         !entry.isProtected && entry.bundleURL != nil && entry.startedAt != nil
     }
 
-    /// Terminates the app, waits for the real termination notification (not
-    /// a fixed delay), then relaunches it - the same sequence
-    /// `CommandBarService.restart` uses for its own restart row.
+    /// Terminates the app, waits for its termination notification, then
+    /// relaunches it.
     func restart(_ entry: KillProcessEntry) {
         guard !entry.isProtected,
               let url = entry.bundleURL,
@@ -367,11 +342,9 @@ final class KillProcessService: ObservableObject {
     }
 
     private func completeRestart() {
-        guard let url = pendingRestartURL else {
-            cancelPendingRestart()
-            return
-        }
+        let url = pendingRestartURL
         cancelPendingRestart()
+        guard let url else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { [weak self] _, _ in
             self?.refresh(force: true)
         }
@@ -433,9 +406,7 @@ final class KillProcessService: ObservableObject {
 
     // MARK: - Snapshot
 
-    /// Nil on a failed or clearly-wrong snapshot (a timed-out or non-zero
-    /// `ps`, or zero rows parsed - never legitimately true on a running Mac),
-    /// so a transient hiccup can be told apart from an actually-empty list.
+    /// Nil on a failed `ps` or zero rows, so a hiccup isn't mistaken for an empty list.
     private static func snapshot(grouped: Bool) -> [KillProcessEntry]? {
         let result = Shell.run("/bin/ps", ["-eo", "pid,ppid,pcpu,rss,comm"])
         guard result.status == 0 else { return nil }
@@ -480,9 +451,7 @@ final class KillProcessService: ObservableObject {
         return rows
     }
 
-    /// Folds helper processes under the app responsible for them, summing
-    /// their CPU/memory - the same grouping `ProcessUsageService` applies to
-    /// the resource breakdown, reused here via `ResponsibleProcess`.
+    /// Folds helper processes under their responsible app, summing CPU/memory.
     private static func groupedByApp(_ rows: [KillProcessEntry]) -> [KillProcessEntry] {
         var byOwner: [pid_t: [KillProcessEntry]] = [:]
         for row in rows {
