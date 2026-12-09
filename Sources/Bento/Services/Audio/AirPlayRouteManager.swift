@@ -107,9 +107,7 @@ final class AirPlayRouteManager: NSObject, ObservableObject {
     func activate(onChange: @escaping () -> Void) {
         dispatchPrecondition(condition: .onQueue(.main))
         self.onChange = onChange
-        Self.snapshotLock.lock()
-        Self.snapshotIsListed = isAvailable
-        Self.snapshotLock.unlock()
+        Self.snapshotLock.withLock { Self.snapshotIsListed = isAvailable }
         guard isAvailable, let context = routingContext else { return }
         refreshActiveDevice()
         if contextObservers.isEmpty {
@@ -133,9 +131,7 @@ final class AirPlayRouteManager: NSObject, ObservableObject {
         pollTimer = nil
         idleCheck?.cancel()
         idleCheck = nil
-        streamLock.lock()
-        idleTimer.forgetSilence()
-        streamLock.unlock()
+        streamLock.withLock { idleTimer.forgetSilence() }
         onChange = nil
         Self.snapshotLock.lock()
         Self.snapshotIsListed = false
@@ -404,9 +400,7 @@ final class AirPlayRouteManager: NSObject, ObservableObject {
     /// so updates that arrive out of order still settle on the right answer.
     private func updateStreamCheck() {
         dispatchPrecondition(condition: .onQueue(.main))
-        streamLock.lock()
-        let streaming = airPlayRenderer != nil
-        streamLock.unlock()
+        let streaming = streamLock.withLock { airPlayRenderer != nil }
         let wanted = AirPlayAvailability.runsBackupCheck(rendererRunning: streaming, mixerActive: onChange != nil,
                                                          available: isAvailable)
         if wanted, pollTimer == nil {
@@ -425,9 +419,7 @@ final class AirPlayRouteManager: NSObject, ObservableObject {
     /// Main thread. A renderer already replaced reports nothing about the
     /// speaker the current one plays to.
     private func rendererFailed(_ renderer: AirPlayRenderer) {
-        streamLock.lock()
-        let current = airPlayRenderer === renderer
-        streamLock.unlock()
+        let current = streamLock.withLock { airPlayRenderer === renderer }
         if current { reportStreamingFailure() }
     }
 
@@ -942,15 +934,11 @@ final class MixingAudioSource: @unchecked Sendable {
     /// Only the feed queue reads a ring, so only it may move the read
     /// position; this just hands it the position to move to.
     func setBuffer(_ buffer: AudioRingBuffer, forKey key: String, startingAt position: Int64? = nil) {
-        lock.lock()
-        resamplers[key] = LinearResampler(buffer: buffer, startingAt: position)
-        lock.unlock()
+        lock.withLock { resamplers[key] = LinearResampler(buffer: buffer, startingAt: position) }
     }
 
     func removeBuffer(forKey key: String) {
-        lock.lock()
-        resamplers.removeValue(forKey: key)
-        lock.unlock()
+        lock.withLock { resamplers[key] = nil }
     }
 
     var isEmpty: Bool {
@@ -960,9 +948,7 @@ final class MixingAudioSource: @unchecked Sendable {
     }
 
     func readFrames(into buffer: UnsafeMutablePointer<Int16>, frameCount: Int) {
-        lock.lock()
-        let lanes = Array(resamplers.values)
-        lock.unlock()
+        let lanes = lock.withLock { Array(resamplers.values) }
 
         let samples = frameCount * 2
         if mixBus.count < samples {

@@ -1045,9 +1045,7 @@ final class BrightnessService: ObservableObject {
     /// positively names another monitor.
     private func canRestoreDisplay(_ id: CGDirectDisplayID) -> Bool {
         guard let current = Self.restorationDisplayFingerprint(id) else { return true }
-        stateLock.lock()
-        let original = managedDisabledDisplays[id]?.restorationFingerprint
-        stateLock.unlock()
+        let original = stateLock.withLock { managedDisabledDisplays[id]?.restorationFingerprint }
         return original == nil || original == current
     }
 
@@ -1191,9 +1189,7 @@ final class BrightnessService: ObservableObject {
     /// Switches every display this process disabled back on. Main thread only,
     /// like every other reconfiguration here.
     private func restoreManagedDisplays() {
-        stateLock.lock()
-        let ids = managedDisabledIDs
-        stateLock.unlock()
+        let ids = stateLock.withLock { managedDisabledIDs }
         for id in ids {
             deferredRestoration.keep(id)
             guard restoreDisplay(id) == .success else { continue }
@@ -1586,9 +1582,7 @@ final class BrightnessService: ObservableObject {
                                                                systemTarget: systemTarget)
         else { return leaveToSystem() }
 
-        stateLock.lock()
-        let route = routes[displayID]
-        stateLock.unlock()
+        let route = stateLock.withLock { routes[displayID] }
         guard let route, followsPointer || route.method == .system else { return leaveToSystem() }
         if route.method == .system {
             // Same rule the media keys follow, so both kinds of keyboard behave alike: the built-in
@@ -1835,9 +1829,7 @@ final class BrightnessService: ObservableObject {
             return leaveToSystem()
         }
 
-        stateLock.lock()
-        let route = routes[displayID]
-        stateLock.unlock()
+        let route = stateLock.withLock { routes[displayID] }
         guard let route else { return leaveToSystem() }
         if route.method == .system {
             // The system's own key handling only ever steps its native target, never the display
@@ -1968,9 +1960,7 @@ final class BrightnessService: ObservableObject {
                 self.refresh(force: true)
                 return
             }
-            self.stateLock.lock()
-            let stillDisabled = candidates.filter { self.managedDisabledIDs.contains($0) }
-            self.stateLock.unlock()
+            let stillDisabled = self.stateLock.withLock { candidates.filter { self.managedDisabledIDs.contains($0) } }
             defer { self.pendingDisplayIDs.subtract(candidates) }
             guard !stillDisabled.isEmpty else { return }
             self.performHeadlessDisplayRestoration(candidates: stillDisabled)
@@ -1985,9 +1975,7 @@ final class BrightnessService: ObservableObject {
         var restored: CGDirectDisplayID?
         var failure: DisplayControlFailure = .closedLid
         for id in candidates {
-            stateLock.lock()
-            let stillDisabled = managedDisabledIDs.contains(id)
-            stateLock.unlock()
+            let stillDisabled = stateLock.withLock { managedDisabledIDs.contains(id) }
             guard stillDisabled else { continue }
             if discardReplacedDisplay(id) {
                 failure = .failed
@@ -2116,9 +2104,7 @@ final class BrightnessService: ObservableObject {
     private func reapplyManagedDisplayDisables() -> Bool {
         guard running, !displayPowerIsSuspended else { return false }
         var reapplied = false
-        stateLock.lock()
-        let disabled = managedDisabledDisplays
-        stateLock.unlock()
+        let disabled = stateLock.withLock { managedDisabledDisplays }
         for (id, display) in disabled.sorted(by: { $0.key < $1.key }) {
             guard !deferredRestoration.ids.contains(id), !pendingDisplayIDs.contains(id) else { continue }
             if !display.isBuiltIn {
@@ -2206,9 +2192,7 @@ final class BrightnessService: ObservableObject {
             let isActive = activeTopology.contains(id)
 
             if !isActive {
-                stateLock.lock()
-                let level = rememberedLevel(for: id) ?? 1.0
-                stateLock.unlock()
+                let level = stateLock.withLock { rememberedLevel(for: id) ?? 1.0 }
                 built.append(BrightnessDisplay(id: id, name: name, isBuiltIn: isBuiltIn,
                                                method: nil, isActive: false,
                                                brightness: level, readable: false))
@@ -2223,9 +2207,7 @@ final class BrightnessService: ObservableObject {
                read(id, &level) == 0, level >= 0, level <= 1 {
                 // The system pipeline answers for this display (built-in panel or an Apple external
                 // display).
-                stateLock.lock()
-                let remembered = rememberedLevel(for: id)
-                stateLock.unlock()
+                let remembered = stateLock.withLock { rememberedLevel(for: id) }
                 let trusted = asleep ? (remembered ?? Double(level)) : Double(level)
                 built.append(BrightnessDisplay(id: id, name: name, isBuiltIn: isBuiltIn,
                                                method: .system, isActive: true,
@@ -2233,9 +2215,7 @@ final class BrightnessService: ObservableObject {
                 newRoutes[id] = Route(method: .system, service: nil, maximum: 100,
                                       chipAddress: BrightnessSupport.chipAddress)
                 if !asleep {
-                    stateLock.lock()
-                    levelKnownAt[id] = Date()
-                    stateLock.unlock()
+                    stateLock.withLock { levelKnownAt[id] = Date() }
                 }
                 continue
             }
@@ -2385,9 +2365,7 @@ final class BrightnessService: ObservableObject {
                     if wantsExtendedDimming { captureGammaBaselineIfNeeded(id) }
                     let extendsDimming = wantsExtendedDimming
                         && gammaBaselines[id]?.fingerprint == Self.displayFingerprint(id)
-                    stateLock.lock()
-                    let remembered = rememberedLevel(for: id)
-                    stateLock.unlock()
+                    let remembered = stateLock.withLock { rememberedLevel(for: id) }
                     var level = extendsDimming
                         ? BrightnessSupport.extendedDimmingLevel(
                             hardware: hardware, remembered: remembered,
@@ -2410,9 +2388,7 @@ final class BrightnessService: ObservableObject {
                                           maximum: ceiling, ddcReadable: true,
                                           ddcPathKey: pathKey, extendedDimming: extendsDimming,
                                           lastDDCValue: current, chipAddress: matched.chipAddress)
-                    stateLock.lock()
-                    levelKnownAt[id] = Date()
-                    stateLock.unlock()
+                    stateLock.withLock { levelKnownAt[id] = Date() }
                     softwareIndices.remove(candidate.index)
                 case .writeOnly:
                     if let pathKey, extendedDimmingPaths().contains(pathKey) {

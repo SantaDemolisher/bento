@@ -112,9 +112,7 @@ final class ProcessUsageService {
 
     func startNetworkMonitoring() {
         let now = ProcessInfo.processInfo.systemUptime
-        cacheLock.lock()
-        networkLeaseExpiresAt = NetworkProcessSamplingPolicy.renewedLease(now: now)
-        cacheLock.unlock()
+        cacheLock.withLock { networkLeaseExpiresAt = NetworkProcessSamplingPolicy.renewedLease(now: now) }
         startNetworkSampler()
     }
 
@@ -316,9 +314,7 @@ final class ProcessUsageService {
     }
 
     private func networkSamplerIsCurrent(_ generation: Int) -> Bool {
-        networkSamplerLock.lock()
-        let current = networkSamplerRunning && networkSamplerGeneration == generation
-        networkSamplerLock.unlock()
+        let current = networkSamplerLock.withLock { networkSamplerRunning && networkSamplerGeneration == generation }
         return current
     }
 
@@ -336,9 +332,7 @@ final class ProcessUsageService {
     /// Returns true when a successful sample only primed the baseline.
     private func publishNetworkSamples(_ samples: [NetworkProcessSample]?, sampleStartedAt: UInt64?) -> Bool {
         let now = ProcessInfo.processInfo.systemUptime
-        cacheLock.lock()
-        let rateSamples = networkDeltaTracker.rates(from: samples, now: now)
-        cacheLock.unlock()
+        let rateSamples = cacheLock.withLock { networkDeltaTracker.rates(from: samples, now: now) }
         guard let rateSamples else { return samples != nil }
 
         let rows = groupedNetworkByApp(rateSamples, sampleStartedAt: sampleStartedAt)
@@ -372,9 +366,7 @@ final class ProcessUsageService {
         let now = ProcessInfo.processInfo.systemUptime
         let minimumInterval = max(0.5, sampleInterval * 0.8)
 
-        cpuSampleLock.lock()
-        let previousTime = previousCPUSample?.time
-        cpuSampleLock.unlock()
+        let previousTime = cpuSampleLock.withLock { previousCPUSample?.time }
         if let previousTime, now - previousTime < minimumInterval {
             return cachedTop(.cpu, limit: limit, maxAge: staleCacheSeconds) ?? []
         }
@@ -635,9 +627,7 @@ final class ProcessUsageService {
         let now = ProcessInfo.processInfo.systemUptime
         let minimumInterval = max(0.5, sampleInterval * 0.8)
 
-        gpuSampleLock.lock()
-        let previousTime = previousGPUSample?.time
-        gpuSampleLock.unlock()
+        let previousTime = gpuSampleLock.withLock { previousGPUSample?.time }
         if let previousTime, now - previousTime < minimumInterval {
             return cachedTop(.gpu, limit: limit, maxAge: staleCacheSeconds) ?? []
         }
