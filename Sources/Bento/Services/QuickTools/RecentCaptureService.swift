@@ -494,23 +494,7 @@ final class RecentCaptureService: ObservableObject {
     }
 
     private static func thumbnail(from image: CGImage) -> CGImage? {
-        let maximum = CGFloat(360)
-        let longest = CGFloat(max(image.width, image.height))
-        let factor = min(1, maximum / max(1, longest))
-        let width = max(1, Int((CGFloat(image.width) * factor).rounded()))
-        let height = max(1, Int((CGFloat(image.height) * factor).rounded()))
-        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil,
-                                      width: width,
-                                      height: height,
-                                      bitsPerComponent: 8,
-                                      bytesPerRow: 0,
-                                      space: colorSpace,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
-        context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        return context.makeImage()
+        ScreenshotRenderer.downscaled(image, maximum: 360)
     }
 
     private static func recordingThumbnail(at url: URL) async -> CGImage? {

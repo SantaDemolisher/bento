@@ -178,19 +178,11 @@ enum ScreenshotRenderer {
                                  scale: CGFloat,
                                  shadowsEnabled: Bool) {
         guard annotation.points.count >= 2 else { return }
-        let start = annotation.points[0]
-        let end = annotation.points[1]
-        let width = annotation.stroke.width * scale
-        context.saveGState()
-        applyShadow(context, scale: scale, enabled: shadowsEnabled)
-        context.setStrokeColor(color(annotation.color))
-        context.setLineWidth(width)
-        context.setLineCap(.round)
-        context.beginPath()
-        context.move(to: start)
-        context.addLine(to: end)
-        context.strokePath()
-        context.restoreGState()
+        strokeShape(in: context, annotation: annotation, scale: scale, shadowsEnabled: shadowsEnabled) {
+            context.move(to: annotation.points[0])
+            context.addLine(to: annotation.points[1])
+            context.strokePath()
+        }
     }
 
     private static func drawArrow(_ annotation: ScreenshotSupport.Annotation,
@@ -201,31 +193,23 @@ enum ScreenshotRenderer {
         let start = annotation.points[0]
         let end = annotation.points[1]
         let width = annotation.stroke.width * scale
-
-        context.saveGState()
-        applyShadow(context, scale: scale, enabled: shadowsEnabled)
-        context.setStrokeColor(color(annotation.color))
-        context.setFillColor(color(annotation.color))
-        context.setLineWidth(width)
-        context.setLineJoin(.round)
-        context.setLineCap(.round)
-
-        if let outline = ScreenshotSupport.arrowStrokePath(from: start,
-                                                           to: end,
-                                                           strokeWidth: width,
-                                                           style: annotation.arrowStyle,
-                                                           seed: annotation.scribbleSeed) {
-            // Shaft and head in one stroke: the shadow falls on the whole arrow
-            // once, instead of the head shading the shaft where they meet.
-            context.addPath(outline)
-            context.strokePath()
-        } else {
-            context.addPath(ScreenshotSupport.arrowSilhouette(from: start,
-                                                              to: end,
-                                                              strokeWidth: width))
-            context.fillPath()
+        strokeShape(in: context, annotation: annotation, scale: scale, shadowsEnabled: shadowsEnabled) {
+            context.setFillColor(color(annotation.color))
+            if let outline = ScreenshotSupport.arrowStrokePath(from: start,
+                                                               to: end,
+                                                               strokeWidth: width,
+                                                               style: annotation.arrowStyle,
+                                                               seed: annotation.scribbleSeed) {
+                // Shaft and head in one stroke, so the shadow falls on the arrow once.
+                context.addPath(outline)
+                context.strokePath()
+            } else {
+                context.addPath(ScreenshotSupport.arrowSilhouette(from: start,
+                                                                  to: end,
+                                                                  strokeWidth: width))
+                context.fillPath()
+            }
         }
-        context.restoreGState()
     }
 
     private static func drawFreehand(_ annotation: ScreenshotSupport.Annotation,
@@ -233,27 +217,21 @@ enum ScreenshotRenderer {
                                      scale: CGFloat,
                                      shadowsEnabled: Bool) {
         guard annotation.points.count > 1 else { return }
-        context.saveGState()
-        applyShadow(context, scale: scale, enabled: shadowsEnabled)
-        context.setStrokeColor(color(annotation.color))
-        context.setLineWidth(annotation.stroke.width * scale)
-        context.setLineJoin(.round)
-        context.setLineCap(.round)
-        context.beginPath()
-        context.move(to: annotation.points[0])
-        // Quadratic curves through midpoints smooth hand jitter without
-        // drifting from the stroke.
-        for index in 1..<annotation.points.count {
-            let current = annotation.points[index]
-            let previous = annotation.points[index - 1]
-            let mid = CGPoint(x: (current.x + previous.x) / 2, y: (current.y + previous.y) / 2)
-            context.addQuadCurve(to: mid, control: previous)
+        strokeShape(in: context, annotation: annotation, scale: scale, shadowsEnabled: shadowsEnabled) {
+            context.move(to: annotation.points[0])
+            // Quadratic curves through midpoints smooth hand jitter without
+            // drifting from the stroke.
+            for index in 1..<annotation.points.count {
+                let current = annotation.points[index]
+                let previous = annotation.points[index - 1]
+                let mid = CGPoint(x: (current.x + previous.x) / 2, y: (current.y + previous.y) / 2)
+                context.addQuadCurve(to: mid, control: previous)
+            }
+            if let last = annotation.points.last {
+                context.addLine(to: last)
+            }
+            context.strokePath()
         }
-        if let last = annotation.points.last {
-            context.addLine(to: last)
-        }
-        context.strokePath()
-        context.restoreGState()
     }
 
     private static func drawText(_ annotation: ScreenshotSupport.Annotation,
@@ -507,6 +485,27 @@ enum ScreenshotRenderer {
         context.restoreGState()
     }
 
+    static func rgbaContext(width: Int, height: Int) -> CGContext? {
+        CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+
+    /// Scales `image` down to sRGB so its longer side is at most `maximum`.
+    static func downscaled(_ image: CGImage, maximum: CGFloat) -> CGImage? {
+        let factor = min(1, maximum / CGFloat(max(1, image.width, image.height)))
+        let width = max(1, Int((CGFloat(image.width) * factor).rounded()))
+        let height = max(1, Int((CGFloat(image.height) * factor).rounded()))
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: colorSpace,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()
+    }
+
     // MARK: - Blur samples
 
     /// A low-resolution mosaic with per-block color variation.
@@ -517,14 +516,7 @@ enum ScreenshotRenderer {
             for: referenceSize ?? CGSize(width: image.width, height: image.height), level: level)
         let smallWidth = max(1, image.width / block)
         let smallHeight = max(1, image.height / block)
-        guard let small = CGContext(data: nil,
-                                    width: smallWidth,
-                                    height: smallHeight,
-                                    bitsPerComponent: 8,
-                                    bytesPerRow: 0,
-                                    space: CGColorSpaceCreateDeviceRGB(),
-                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard let small = rgbaContext(width: smallWidth, height: smallHeight) else { return nil }
         small.interpolationQuality = .medium
         small.draw(image, in: CGRect(x: 0, y: 0, width: smallWidth, height: smallHeight))
         scrambleSamples(in: small)
@@ -542,14 +534,7 @@ enum ScreenshotRenderer {
         let step = max(1, block / 4)
         let smallWidth = max(1, image.width / step)
         let smallHeight = max(1, image.height / step)
-        guard let small = CGContext(data: nil,
-                                    width: smallWidth,
-                                    height: smallHeight,
-                                    bitsPerComponent: 8,
-                                    bytesPerRow: 0,
-                                    space: CGColorSpaceCreateDeviceRGB(),
-                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard let small = rgbaContext(width: smallWidth, height: smallHeight) else { return nil }
         small.interpolationQuality = .medium
         small.draw(image, in: CGRect(x: 0, y: 0, width: smallWidth, height: smallHeight))
         scrambleSamples(in: small)
@@ -957,14 +942,7 @@ enum ScreenshotRenderer {
     }
 
     private static func roundedAlpha(_ image: CGImage, corner: CGFloat) -> CGImage? {
-        guard let context = CGContext(data: nil,
-                                      width: image.width,
-                                      height: image.height,
-                                      bitsPerComponent: 8,
-                                      bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard let context = rgbaContext(width: image.width, height: image.height) else { return nil }
         let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         context.addPath(CGPath(roundedRect: rect,
                                cornerWidth: corner, cornerHeight: corner, transform: nil))
@@ -984,14 +962,7 @@ enum ScreenshotRenderer {
                                         spotlightDimStrength: CGFloat) -> CGImage? {
         let width = baseImage.width
         let height = baseImage.height
-        guard let context = CGContext(data: nil,
-                                      width: width,
-                                      height: height,
-                                      bitsPerComponent: 8,
-                                      bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard let context = rgbaContext(width: width, height: height) else { return nil }
         context.draw(baseImage, in: CGRect(x: 0, y: 0, width: width, height: height))
         // Flip to the annotations' top-left space.
         context.translateBy(x: 0, y: CGFloat(height))
@@ -1024,14 +995,7 @@ enum ScreenshotRenderer {
         let padding = ScreenshotSupport.backdropPadding(for: imageSize, factor: paddingFactor)
         let width = Int(imageSize.width + padding * 2)
         let height = Int(imageSize.height + padding * 2)
-        guard let context = CGContext(data: nil,
-                                      width: width,
-                                      height: height,
-                                      bitsPerComponent: 8,
-                                      bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard let context = rgbaContext(width: width, height: height) else { return nil }
 
         drawFill(fill, in: context, size: CGSize(width: width, height: height))
         if blurFactor > 0, let background = context.makeImage() {
@@ -1123,14 +1087,7 @@ enum ScreenshotRenderer {
     }
 
     private static func resized(_ image: CGImage, to size: CGSize) -> CGImage? {
-        guard let context = CGContext(data: nil,
-                                      width: Int(size.width),
-                                      height: Int(size.height),
-                                      bitsPerComponent: 8,
-                                      bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard let context = rgbaContext(width: Int(size.width), height: Int(size.height)) else { return nil }
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(origin: .zero, size: size))
         return context.makeImage()

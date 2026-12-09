@@ -202,24 +202,8 @@ final class ScreenshotQuickPreviewController {
     }
 
     private static func thumbnail(for image: CGImage) -> CGImage {
-        let maximumDimension: CGFloat = 1_200
-        let longest = CGFloat(max(image.width, image.height))
-        guard longest > maximumDimension else { return image }
-        let factor = maximumDimension / longest
-        let width = max(1, Int((CGFloat(image.width) * factor).rounded()))
-        let height = max(1, Int((CGFloat(image.height) * factor).rounded()))
-        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil,
-                                      width: width,
-                                      height: height,
-                                      bitsPerComponent: 8,
-                                      bytesPerRow: 0,
-                                      space: colorSpace,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return image }
-        context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        return context.makeImage() ?? image
+        guard max(image.width, image.height) > 1_200 else { return image }
+        return ScreenshotRenderer.downscaled(image, maximum: 1_200) ?? image
     }
 
     func close() {
