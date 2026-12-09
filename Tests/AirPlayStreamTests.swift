@@ -3,9 +3,7 @@
 
 import Foundation
 
-/// The ring between a tapped app's IO thread and the AirPlay feed. Frame
-/// positions only ever grow, so an all-day stream must stay correct once they
-/// pass the 32-bit range (about 12 hours at 48 kHz).
+/// The ring between a tapped app's IO thread and the AirPlay feed.
 enum AirPlayRingBufferContract {
     static func run(_ suite: TestSuite) {
         roundTrip(suite)
@@ -15,9 +13,8 @@ enum AirPlayRingBufferContract {
         rendererWatch(suite)
     }
 
-    /// The tap index can hand back a lone buffer that does not have the tap's
-    /// two channels. Read as stereo, a mono one would run past its end on the
-    /// IO thread.
+    /// The tap index can hand back a lone buffer that does not have the tap's two channels. Read as
+    /// stereo, a mono one would run past its end on the IO thread.
     private static func otherChannelLayouts(_ suite: TestSuite) {
         let mono = AudioRingBuffer(sampleRate: 48_000, capacityFrames: 64)
         let monoInput: [Float] = [1, 2, 3, 4]
@@ -40,9 +37,8 @@ enum AirPlayRingBufferContract {
                      "of more channels only the first two are kept, frame by frame")
     }
 
-    /// A renderer that fails, or stops taking audio far longer than a hiccup
-    /// once playback got going, is reported once so its apps fall back to the
-    /// Mac. A speaker still connecting is never taken for a stall.
+    /// A renderer that fails, or stops taking audio far longer than a hiccup once playback got
+    /// going, is reported once so its apps fall back to the Mac.
     private static func rendererWatch(_ suite: TestSuite) {
         var failing = AirPlayRendererWatch()
         suite.expect(!failing.shouldReport(failed: false, ready: true, playing: false, now: 0)
@@ -129,9 +125,7 @@ enum AirPlayRingBufferContract {
     }
 }
 
-/// Only Bento's own AirPlay entry streams through the route picker. Every
-/// other output, including AirPlay devices macOS exposes, follows the normal
-/// device rules: listed means usable, missing means fall back to the default.
+/// Only Bento's own AirPlay entry streams through the route picker.
 enum AirPlayRouteContract {
     static func run(_ suite: TestSuite) {
         let sentinel = AirPlayRouteManager.airPlaySentinelUID
@@ -280,8 +274,6 @@ enum AirPlayMixLimiterContract {
 }
 
 /// An app is heard once in the AirPlay mix, through its newest live engine.
-/// A replacement registers before its predecessor stops, so the mix must not
-/// carry both, and ending one engine must never remove another one's stream.
 enum AirPlayStreamRegistryContract {
     /// One engine: its ring and its registration. Engines keep writing after
     /// they register, like a running tap.
@@ -414,9 +406,7 @@ enum AirPlayFeedDriverContract {
     }
 }
 
-/// The clock device can renegotiate its rate under a running tap (a headset
-/// taking a call). The AirPlay feed must follow the new rate at once, or the
-/// app plays at the wrong speed on the speaker.
+/// The clock device can renegotiate its rate under a running tap (a headset taking a call).
 enum AirPlayRateChangeContract {
     static func run(_ suite: TestSuite) {
         let ring = AudioRingBuffer(sampleRate: 44_100, capacityFrames: 1 << 14)
@@ -526,9 +516,8 @@ enum AirPlayConcurrentLanesContract {
         suite.expect(running.availableFrames <= 1 << 14, "the running ring never reads past what was written")
         long.end()
 
-        // The invariant behind it, deterministically: switching lanes records
-        // where to start and leaves every read position alone; only the next
-        // read on the feed queue moves it.
+        // The invariant behind it, deterministically: switching lanes records where to start and
+        // leaves every read position alone; only the next read on the feed queue moves it.
         let quietMixer = MixingAudioSource()
         let quietRegistry = AirPlayStreamRegistry(mixer: quietMixer)
         let heard = AudioRingBuffer(sampleRate: 44_100, capacityFrames: 1 << 14)
@@ -575,10 +564,8 @@ enum AirPlayBacklogContract {
     }
 }
 
-/// The AirPlay stream pauses once nothing routed has played for a while, like
-/// a paused player, and never before the mixer has reported anything. Coming
-/// back, only a renderer that played through the pause is replaced, so an app
-/// routed meanwhile keeps the one session its build opened on the speaker.
+/// The AirPlay stream pauses once nothing routed has played for a while, like a paused player, and
+/// never before the mixer has reported anything.
 enum AirPlayIdleContract {
     static func run(_ suite: TestSuite) {
         countdown(suite)
@@ -608,9 +595,8 @@ enum AirPlayIdleContract {
                      "a gap between tracks starts a fresh countdown")
     }
 
-    /// Back from a pause of at least a second, the renderer that played
-    /// through it is replaced, since the speaker may have paused the session
-    /// it feeds. One started during the silence is fresh already.
+    /// Back from a pause of at least a second, the renderer that played through it is replaced,
+    /// since the speaker may have paused the session it feeds.
     private static func resuming(_ suite: TestSuite) {
         let threshold = AirPlayIdleTimer.freshStreamAfter
         var playing = AirPlayIdleTimer()
@@ -665,10 +651,8 @@ enum AirPlayIdleContract {
                         && unrouted.startsRendererForNewStream,
                      "with no renderer running there is nothing to pause, and the next engine starts one")
 
-        // The build of an app routed while nothing routed played starts a
-        // renderer during that silence. Stopped at once, it would open and
-        // close a session on the speaker, and the first play would wait for
-        // a renderer of its own.
+        // The build of an app routed while nothing routed played starts a renderer during that
+        // silence.
         var routed = AirPlayIdleTimer()
         routed.update(active: false, now: 100, rendererStartedAt: nil)
         suite.expect(!routed.stopsForSilence(now: 130, rendererStartedAt: 125)
@@ -689,9 +673,7 @@ enum AirPlayIdleContract {
         suite.expect(!stopped.stopsForSilence(now: 100 + delay, rendererStartedAt: 50),
                      "once the mixer stops, nothing is stopped until it reports silence again")
 
-        // The backup check wakes up every 1.5 s to notice a speaker that went
-        // away. A paused stream has nothing to hand back, so it stops with
-        // the renderer.
+        // The backup check wakes up every 1.5 s to notice a speaker that went away.
         func backupCheck(renderer: Bool, mixer: Bool = true, available: Bool = true) -> Bool {
             AirPlayAvailability.runsBackupCheck(rendererRunning: renderer, mixerActive: mixer, available: available)
         }
@@ -725,11 +707,9 @@ enum AirPlayIdleContract {
                         && !keepsStreamGoing(row(playing: true, selected: nil, effective: nil)),
                      "an app playing on the Mac lets the stream pause, even one set to AirPlay with no speaker picked")
 
-        // Read as source text because the mixer lives in a file the test
-        // target does not compile: every reconcile reports through the check
-        // above whether any routed app plays, and only while AirPlay is
-        // listed, so a Bento that never offers AirPlay never creates the
-        // manager.
+        // Read as source text because the mixer lives in a file the test target does not compile:
+        // every reconcile reports through the check above whether any routed app plays, and only
+        // while AirPlay is listed, so a Bento that never offers AirPlay never creates the manager.
         let mixerCode = (try? String(
             contentsOfFile: "Sources/Bento/Services/Audio/AppVolumeMixer.swift",
             encoding: .utf8)) ?? ""

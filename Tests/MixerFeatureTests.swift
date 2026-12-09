@@ -315,10 +315,8 @@ enum MixerFeatureTests {
                "a helper whose responsibility returns a daemon still falls back to its parent app")
         suite.expect(resolvedOwningApp(responsible: 100, pid: 500) == 100,
                "a helper is billed to the regular app responsible for it")
-        // Issue #3929: Steam (real pid 14271) and Device Hub (2836) both report
-        // a running-application pid of -1. Rows are keyed by the real pid that
-        // was checked, so they stay apart, and a game Steam launched is a
-        // regular app of its own and gets its own row.
+        // Issue #3929: Steam (real pid 14271) and Device Hub (2836) both report a
+        // running-application pid of -1.
         let steamApps: Set<pid_t> = [14271, 2836, 44794]
         let steamOwners = [(responsible: pid_t(14271), pid: pid_t(14271)),
                            (responsible: 2836, pid: 2836),
@@ -558,10 +556,7 @@ enum MixerFeatureTests {
                                                      hideInactiveApps: true),
                "custom volume and output choices keep inactive mixer apps visible")
 
-        // Issue #296. A tap mutes the app on the real output, so which build
-        // may be installed, when an engine is allowed to go away and who may
-        // be tapped at all decide whether an app suddenly plays at full
-        // volume, plays twice as loud, or goes silent.
+        // Issue #296.
         suite.expect(!MixerRoutingSupport.rowMayBeTapped(savedVolume: nil,
                                                    savedRouteUID: nil,
                                                    defaultOutputDeviceUID: "BuiltInSpeakerDevice"),
@@ -743,9 +738,7 @@ enum MixerFeatureTests {
                == .stalled(recheckAfter: 1.5),
                "a clock that jumps backwards waits a full window before judging")
 
-        // Drive only the checks requested by the watchdog, with no HAL events
-        // or user interaction. A stream that worked first must still recover
-        // when it later freezes, and pausing must stop the checks.
+        // Drive only the checks requested by the watchdog, with no HAL events or user interaction.
         do {
             var previous: RenderLook?
             var nextCheck: Double? = 0
@@ -775,11 +768,7 @@ enum MixerFeatureTests {
         }
 
         // The wedged tap that verdict tears down is also the one whose
-        // `AudioHardwareDestroyProcessTap` parks inside the HAL. Serialized,
-        // that one parked call held every later engine's aggregate and tap
-        // alive behind it; unbounded, each one strands a worker of the shared
-        // pool, which is issue #971's exhaustion. Read as source text because
-        // the engine lives in a file the test target does not compile.
+        // `AudioHardwareDestroyProcessTap` parks inside the HAL.
         let mixerCode = (try? String(
             contentsOfFile: "Sources/Bento/Services/Audio/AppVolumeMixer.swift",
             encoding: .utf8)) ?? ""
@@ -832,16 +821,12 @@ enum MixerFeatureTests {
         suite.expect(levelWatch.contains("status != kAudioHardwareBadObjectError"),
                      "a watch whose app already quit is still released, since its listener went with the process")
 
-        // The IO callback's two exits, read the same way: a cycle that never
-        // found its tap must hand the device silence rather than what the HAL
-        // left in the buffer (issue #326), and must leave without counting
-        // itself alive — a callback that resolved no tap has done nothing for
-        // the app that a callback which never ran would not have done, and
-        // `tapChannels` is read once when the engine is built, so input that
-        // never carried that shape never will. Ordering alone would not say
-        // that: a count inside the missed-tap branch also reads as "after the
-        // lookup". The branch is cut out by brace matching and the two halves
-        // are checked apart.
+        // The IO callback's two exits, read the same way: a cycle that never found its tap must
+        // hand the device silence rather than what the HAL left in the buffer (issue #326), and
+        // must leave without counting itself alive — a callback that resolved no tap has done
+        // nothing for the app that a callback which never ran would not have done, and
+        // `tapChannels` is read once when the engine is built, so input that never carried that
+        // shape never will.
         let mixerBody = mixerCode
             .components(separatedBy: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
@@ -874,9 +859,8 @@ enum MixerFeatureTests {
         suite.expect(framesGuard != nil && cycleCount != nil && framesGuard! < cycleCount!,
                "a cycle is counted only once the engine has handed the device audio")
 
-        // A refresh pass has to publish and reconcile the volumes resolved when it
-        // lands, not the ones captured when it was requested. The pass lives in a
-        // class the contracts cannot instantiate, so its body is read as text.
+        // A refresh pass has to publish and reconcile the volumes resolved when it lands, not the
+        // ones captured when it was requested.
         let applyBody = mixerBody
             .range(of: "private func apply(_ snapshot: RefreshSnapshot, generation: Int) {")
             .flatMap { start in
@@ -1181,9 +1165,8 @@ enum MixerFeatureTests {
 
         // MARK: Boost limiter (issue #326)
 
-        // A boost above 100% used to clamp overshooting samples, flattening
-        // every peak into crackle. The limiter must cap peaks without touching
-        // audio that already fits, and its gain must ride across buffers.
+        // A boost above 100% used to clamp overshooting samples, flattening every peak into
+        // crackle.
 
         func sine(amplitude: Float, frames: Int, channels: Int = 1) -> [Float] {
             var samples = [Float](repeating: 0, count: frames * channels)
@@ -1463,9 +1446,8 @@ enum MixerFeatureTests {
         suite.expect(fallbackLimited.allSatisfy { abs($0) <= BoostLimiter.ceiling + 0.0001 },
                "an unreadable sample rate still limits at the common device rate")
 
-        // A headset that takes the microphone for a call changes the rate the
-        // device runs at while the audio path stays up. The recovery has to
-        // stay the same length of time, not the same number of samples.
+        // A headset that takes the microphone for a call changes the rate the device runs at while
+        // the audio path stays up.
 
         /// How many seconds the gain takes to come back after a loud stretch.
         func recoverySeconds(rate: Double, release: Float) -> Double {
@@ -1507,10 +1489,8 @@ enum MixerFeatureTests {
 
         // MARK: Mixer render (issue #397)
 
-        // The tap always hands over two interleaved channels; the device on
-        // the other side does not have to match. Pouring stereo into a
-        // headset's single channel used to copy every sample straight across,
-        // which plays the audio an octave low and half as long.
+        // The tap always hands over two interleaved channels; the device on the other side does not
+        // have to match.
 
         /// Runs `render` over freshly allocated buffers and hands back what
         /// each output buffer received, plus the frame count it reported.
@@ -1610,10 +1590,7 @@ enum MixerFeatureTests {
 
         // MARK: Unwritten output frames (issue #326)
 
-        // The output buffer arrives holding whatever CoreAudio last left in
-        // that memory. A tap shorter than the buffer used to fill the front
-        // and leave the rest, and a cycle that found no tap left the whole
-        // buffer, so the device played back a fragment of older audio.
+        // The output buffer arrives holding whatever CoreAudio last left in that memory.
         let shortTap = rendered(source: [0.5, 0.5, 0.5, 0.5], sourceChannels: 2,
                                 outputs: [(channels: 2, frames: 4)])[0]
         suite.expect(renderedFrames == 2,

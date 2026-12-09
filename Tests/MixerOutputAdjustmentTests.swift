@@ -4,10 +4,7 @@
 import CoreAudio
 import Foundation
 
-/// Actual mixer methods run against controlled queues and an in-memory audio
-/// device. Scheduling, HAL conversion and transport are simulated; production
-/// planning and confirmation methods run unchanged. No real output device,
-/// volume, mute state or event tap is touched.
+/// Actual mixer methods run against controlled queues and an in-memory audio device.
 enum MixerOutputAdjustmentContract {
     final class Queue {
         var jobs: [() -> Void] = []
@@ -261,9 +258,8 @@ enum MixerOutputAdjustmentContract {
                      && mixer.systemOutputMuted == false,
                      "a key on a muted output steps up from silence and unmutes")
 
-        // An output that takes only a few levels, like USB speakers that step
-        // in 3 dB: a write lands on the nearest one, so a key's step can come
-        // back to the level it started from.
+        // An output that takes only a few levels, like USB speakers that step in 3 dB: a write
+        // lands on the nearest one, so a key's step can come back to the level it started from.
         let coarseLevels: [Float32] = [0, 0.05, 0.12, 0.2, 0.3, 0.45, 0.65, 1]
         func coarse(_ value: Float32) -> Float32 {
             coarseLevels.min { abs($0 - value) < abs($1 - value) }!
@@ -435,9 +431,8 @@ enum MixerOutputAdjustmentContract {
         suite.expect(Hardware.writes.count == 1 && Hardware.writes[0].device == 1,
                      "switching output during a rounded write stops further attempts and skips stale mute")
 
-        // A level of zero also throws the mute switch, as the system's own
-        // keys and the Control Center slider do, because the bottom of the
-        // range alone is not silence on every output.
+        // A level of zero also throws the mute switch, as the system's own keys and the Control
+        // Center slider do, because the bottom of the range alone is not silence on every output.
         mixer = make()
         completions = []
         mixer.requestOutputAdjustment(volume: 0) { completions.append($0) }

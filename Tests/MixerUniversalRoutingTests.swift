@@ -108,8 +108,6 @@ enum MixerUniversalRoutingContract {
     }
 
     // The workspace can return a regular application whose reported pid is -1.
-    // HAL still supplies its real pid. Exercise discovery and persistence through
-    // the same methods a refresh and a volume slider use.
     private static func distinctProcessVolumes(_ suite: TestSuite) {
         let mixer = Mixer()
         mixer.volumes = [:]

@@ -175,9 +175,8 @@ struct CalibrationMachineTests {
     // MARK: - Regressions
 
     func testFullChargeDetectedWhenRawSoCTopsOutBelow100() {
-        // Real hardware reports a raw state of charge of 99 while macOS shows
-        // 100% and the battery has stopped taking current. Waiting for a
-        // literal 100 left the cycle stuck on "charging to 100%" forever.
+        // Real hardware reports a raw state of charge of 99 while macOS shows 100% and the battery
+        // has stopped taking current.
         let d = CalibrationMachine.step(CalibrationInput(
             phase: .chargingToFull, percent: 99, fullyCharged: true))
         suite.assertEqual(d.nextPhase, .holdingAtFull)

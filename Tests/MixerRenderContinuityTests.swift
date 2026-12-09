@@ -245,9 +245,7 @@ enum MixerRenderContinuityTests {
                      "inactive outputs leave the delay untouched and unequal buffers stop at their common writable bound")
     }
 
-    /// A mute can arrive long before the next tap buffer. The production
-    /// callback must forget the audible gain across a gap, while a later
-    /// unmute during continuous rendering must still fade in normally.
+    /// A mute can arrive long before the next tap buffer.
     private static func muteDuringSilentCallbacks(_ suite: TestSuite) {
         let frames = 512
         let source = Array(repeating: Float(0.4), count: frames * 2)

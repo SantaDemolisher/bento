@@ -23,9 +23,8 @@ enum SoundOutputSwitchContract {
                      && mixer.switchedTo == ["ExternalDisplay"],
                      "two selected outputs still switch to the next one")
 
-        // The AirPlay entry is a per-app route: the mixer never marks it as a
-        // possible system output, so the shortcut skips it like any output
-        // that cannot be the default.
+        // The AirPlay entry is a per-app route: the mixer never marks it as a possible system
+        // output, so the shortcut skips it like any output that cannot be the default.
         let airPlayUID = AirPlayRouteManager.airPlaySentinelUID
         mixer.outputDevices = [Device(uid: "BuiltInSpeakerDevice", canBeDefaultOutput: true),
                                Device(uid: airPlayUID, canBeDefaultOutput: false),
