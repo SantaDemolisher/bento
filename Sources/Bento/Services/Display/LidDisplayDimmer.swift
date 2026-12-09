@@ -3,9 +3,8 @@
 
 import CoreGraphics
 
-/// Reads and writes the built-in panel's brightness for closed-lid dimming,
-/// through the DisplayServices route `BrightnessBridge` resolves. External
-/// displays are not under the lid and are left alone.
+/// Reads and writes the built-in panel's brightness for closed-lid dimming, through the
+/// DisplayServices route `BrightnessBridge` resolves.
 enum LidDisplayDimmer {
     /// The online list (unlike the active one) still has the panel while the lid is shut.
     static func builtInDisplayID() -> CGDirectDisplayID? {

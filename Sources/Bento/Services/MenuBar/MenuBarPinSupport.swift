@@ -5,8 +5,6 @@ import CoreGraphics
 import Foundation
 
 /// Bento: pin — something in the panel that can live in the menu bar.
-/// Every case persists through a preference the Settings pages already own,
-/// so pinning by drag and toggling in Settings › Monitor stay one state.
 enum MenuBarPin: Hashable {
     /// A `MenuBarMetric` raw value; its `defaultsKey` is the switch.
     case metric(String)
@@ -28,9 +26,8 @@ enum MenuBarPin: Hashable {
     }
 }
 
-/// Bento: pin — pure decisions behind drag-to-pin: which panel item maps to
-/// which readout, how AI Usage's single preference merges providers, and
-/// where the menu bar is on every display. AppKit-free so it is tested.
+/// Bento: pin — pure decisions behind drag-to-pin: which panel item maps to which readout, how AI
+/// Usage's single preference merges providers, and where the menu bar is on every display.
 enum MenuBarPinSupport {
     /// AI Usage pins one status item showing Codex, Claude, or both.
     enum AIUsage: String, CaseIterable {
@@ -47,9 +44,8 @@ enum MenuBarPinSupport {
 
     // MARK: Mapping
 
-    /// The readout an Overview row stands for, or nil for a row without
-    /// one (sound, focus, keep awake, Bluetooth), which pins its tab instead.
-    /// Bluetooth's accessory battery reads nothing without such an accessory.
+    /// The readout an Overview row stands for, or nil for a row without one (sound, focus, keep
+    /// awake, Bluetooth), which pins its tab instead.
     static func pin(forOverviewRow id: String) -> MenuBarPin? {
         switch id {
         case "today": return .clock

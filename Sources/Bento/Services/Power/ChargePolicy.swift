@@ -286,10 +286,7 @@ enum ChargeLimitRange {
     }
 }
 
-/// Bento: heat protection during calibration. The charge and hold phases
-/// pause while the battery is at or above the user's threshold and resume
-/// once it is the usual hysteresis below; draining and resting are left
-/// alone, since they cool the battery.
+/// Bento: heat protection during calibration.
 enum CalibrationHeat {
     static func updateHold(deadline: inout Date?, remaining: inout TimeInterval?, paused: Bool, now: Date) {
         if paused, let end = deadline {
@@ -311,10 +308,7 @@ enum CalibrationHeat {
     }
 }
 
-/// Bento: what the helper should hold while the Mac sleeps. A discharge
-/// cannot be supervised asleep, so it becomes a hold at the current level;
-/// everything else (a top-up, a pause, calibration) carries on. "Pause while
-/// asleep" only replaces the request when nothing else was asked for.
+/// Bento: what the helper should hold while the Mac sleeps.
 enum SleepHoldRequest {
     static func make(last: PowerControlRequest?, pauseForSleep: Bool, pauseCeiling: Int,
                      pauseLED: MagSafeLED?) -> PowerControlRequest? {

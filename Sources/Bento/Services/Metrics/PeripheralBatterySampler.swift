@@ -31,9 +31,8 @@ final class PeripheralBatterySampler {
     private var bluetoothBatteryRead: (request: BoundedProcessCancellation, reader: PeripheralBluetoothReading)?
     private let fastCacheInterval: TimeInterval = 15
     private let bluetoothCacheInterval: TimeInterval = 300
-    /// Called on the Bluetooth queue after a refresh stores new devices, so
-    /// the owner can read them now instead of at its next sampling stride.
-    /// Set once before sampling starts.
+    /// Called on the Bluetooth queue after a refresh stores new devices, so the owner can read them
+    /// now instead of at its next sampling stride.
     var onBluetoothRefresh: (() -> Void)?
 
     init(bluetoothQueue: DispatchQueue = DispatchQueue(label: "com.sachinmitra.bento.peripheral-battery.bluetooth", qos: .utility),
@@ -64,9 +63,8 @@ final class PeripheralBatterySampler {
             bluetoothStartedAt = -.greatestFiniteMagnitude
             bluetoothFinishedAt = -.greatestFiniteMagnitude
         }
-        // Devices read before a pause longer than the refresh interval may
-        // have been disconnected or recharged since. The refresh that the
-        // first sample starts brings back the ones still connected.
+        // Devices read before a pause longer than the refresh interval may have been disconnected
+        // or recharged since.
         if enabled, currentTime() - bluetoothObservedAt >= bluetoothCacheInterval {
             cachedBluetoothDevices = []
         }

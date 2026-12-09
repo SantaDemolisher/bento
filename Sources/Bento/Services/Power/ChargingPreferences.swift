@@ -41,9 +41,7 @@ struct ChargingPreferences: Codable, Equatable {
     var sailingBand = 5
     var automaticDischarge = false
     var heatProtection = true
-    // Bento: 40 °C. At 35 °C a healthy battery resting on the charger (often
-    // 35–37 °C) tripped heat protection, so charging, top-up and calibration
-    // stalled.
+    // Bento: 40 °C.
     var maximumTemperature = 40
     var ledMode = ChargeLEDMode.system
     var keepAwakeUntilLimit = false

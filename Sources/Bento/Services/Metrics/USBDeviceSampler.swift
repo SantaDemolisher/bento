@@ -16,8 +16,6 @@ struct ConnectedUSBDevice: Identifiable, Equatable, Hashable {
 }
 
 /// Samples connected external USB peripherals via IOKit on demand.
-/// Only external, removable devices are reported (built-in peripherals,
-/// internal sensors and root controllers are excluded).
 final class USBDeviceSampler {
     func sample() -> [ConnectedUSBDevice] {
         var devices: [ConnectedUSBDevice] = []
@@ -89,9 +87,6 @@ final class USBDeviceSampler {
         }
 
         // A physical USB hub can enumerate once per supported bus generation.
-        // It is infrastructure rather than a connected peripheral, so omit it.
-        // So is a billboard device (class 17): USB-C adapters and docks with a
-        // display output add one that only reports whether the display mode worked.
         let deviceClass = (dict["bDeviceClass"] as? NSNumber)?.intValue
         if deviceClass == 9 || deviceClass == 17 {
             return nil

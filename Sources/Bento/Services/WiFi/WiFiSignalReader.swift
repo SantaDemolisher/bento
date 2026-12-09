@@ -4,9 +4,8 @@
 import CoreWLAN
 import Foundation
 
-/// Bento: refine — the Wi-Fi link as the menu bar metric needs it: radio on,
-/// joined, and signal bars. RSSI needs no Location access (only network
-/// names do), so the menu bar glyph works without any permission.
+/// Bento: refine — the Wi-Fi link as the menu bar metric needs it: radio on, joined, and signal
+/// bars.
 enum WiFiSignalReader {
     /// Whether this Mac has a Wi-Fi interface at all; a desktop on Ethernet
     /// without one never offers the metric.

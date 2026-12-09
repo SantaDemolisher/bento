@@ -13,9 +13,8 @@ struct NetworkCounters: Equatable {
     var interfaces: Set<String> = []
 }
 
-/// Detects the macOS failure mode where outbound interface counters keep moving
-/// while inbound counters stay frozen. The first suspect sample only primes the
-/// process reader; a second consecutive sample is required before using it.
+/// Detects the macOS failure mode where outbound interface counters keep moving while inbound
+/// counters stay frozen.
 struct NetworkCounterFallback {
     private(set) var isActive = false
     private var missingInboundSamples = 0
@@ -35,9 +34,8 @@ struct NetworkCounterFallback {
 
         let outgoingAdvanced = current.sent > previous.sent
         if isActive {
-            // Once the inbound interface counter is known to be frozen, lack
-            // of upload says nothing about download. Keep sampling socket
-            // flows until the received counter itself proves recovery.
+            // Once the inbound interface counter is known to be frozen, lack of upload says nothing
+            // about download.
             return (true, true)
         }
 
@@ -69,10 +67,9 @@ struct DiskIOCounters: Equatable {
 /// Everything here depends only on Foundation — no IOKit, no AppKit, no UI — so
 /// it compiles and runs standalone in the unit-test target (`./build.sh --test`).
 enum MetricFormat {
-    /// Numbers follow the reader's region, not the app's language: macOS keeps
-    /// those two settings apart, and nine of the fifteen languages here are
-    /// spoken where a decimal is written with a comma. Held in one place so a
-    /// test can pin it and stay honest on a machine set to any region.
+    /// Numbers follow the reader's region, not the app's language: macOS keeps those two settings
+    /// apart, and nine of the fifteen languages here are spoken where a decimal is written with a
+    /// comma.
     static var locale: Locale = .current
 
     // MARK: Memory
@@ -160,12 +157,8 @@ enum MetricFormat {
             value /= 1024
             index += 1
         }
-        // A value that only crosses 1024 once the number is rounded still reads
-        // as the larger unit, so promoting only before rounding labelled a
-        // megabyte "1,024 KB". `bytesPerSecCompact` already re-checks for this;
-        // doing it here keeps every byte rate one unit apart in name and value.
-        // Under ten the decimal is kept and can never reach 1024, and at the
-        // last unit there is nothing left to promote into.
+        // A value that only crosses 1024 once the number is rounded still reads as the larger unit,
+        // so promoting only before rounding labelled a megabyte "1,024 KB".
         while index < units.count - 1, value.rounded() >= 1024, index == 0 || value >= 10 {
             value /= 1024
             index += 1
@@ -186,21 +179,15 @@ enum MetricFormat {
     }
 
     static func diskBytes(_ bytes: UInt64) -> String {
-        let units = ["B", "KB", "MB", "GB", "TB", "PB"]
-        var value = max(0, Double(bytes))
-        var index = 0
-        while value >= 1000, index < units.count - 1 {
-            value /= 1000
-            index += 1
-        }
-        if units[index] == "B" {
-            return String(format: "%.0f B", locale: Self.locale, value)
-        }
-        return value < 10 ? String(format: "%.1f %@", locale: Self.locale, value, units[index])
-            : String(format: "%.0f %@", locale: Self.locale, value, units[index])
+        diskBytes(bytes, precise: false)
     }
 
+    /// Like `diskBytes`, with two decimals for terabytes and up (SMART totals).
     static func diskBytesPrecise(_ bytes: UInt64) -> String {
+        diskBytes(bytes, precise: true)
+    }
+
+    private static func diskBytes(_ bytes: UInt64, precise: Bool) -> String {
         let units = ["B", "KB", "MB", "GB", "TB", "PB"]
         var value = max(0, Double(bytes))
         var index = 0
@@ -212,11 +199,8 @@ enum MetricFormat {
         if unit == "B" {
             return String(format: "%.0f B", locale: Self.locale, value)
         }
-        if unit == "TB" || unit == "PB" {
-            return String(format: "%.2f %@", locale: Self.locale, value, unit)
-        }
-        return value < 10 ? String(format: "%.1f %@", locale: Self.locale, value, unit)
-            : String(format: "%.0f %@", locale: Self.locale, value, unit)
+        let format = precise && index >= 4 ? "%.2f %@" : value < 10 ? "%.1f %@" : "%.0f %@"
+        return String(format: format, locale: Self.locale, value, unit)
     }
 
     /// A throughput, e.g. "1.2 MB/s". Used in the panel.
@@ -259,8 +243,6 @@ enum MetricFormat {
     }
 
     /// Whether live network speeds show bits ("12 Mbps") or bytes ("1.5 MB/s").
-    /// Only an explicit choice of bits reads as bits, so someone who never
-    /// picked a unit keeps the bytes they always saw.
     static var networkSpeedInBits: Bool {
         UserDefaults.standard.string(forKey: DefaultsKey.networkSpeedUnit) == NetworkSpeedUnit.bits.rawValue
     }
@@ -281,9 +263,8 @@ enum MetricFormat {
         let units = ["bps", "Kbps", "Mbps", "Gbps", "Tbps", "Pbps"]
         var value = bytesPerSecond.isFinite ? max(0, bytesPerSecond) * 8 : 0
         var index = 0
-        // Promote on the number as printed, so 999.6 Kbps reads "1.0 Mbps"
-        // rather than "1000 Kbps", like the byte rates and the compact form.
-        // Under ten the decimal is kept and can never print as 1000.
+        // Promote on the number as printed, so 999.6 Kbps reads "1.0 Mbps" rather than "1000 Kbps",
+        // like the byte rates and the compact form.
         while index < units.count - 1, value.rounded() >= 1000 {
             value /= 1000
             index += 1
@@ -295,9 +276,7 @@ enum MetricFormat {
             : String(format: "%.0f %@", locale: Self.locale, value, units[index])
     }
 
-    /// A compact network bit rate for the menu bar, e.g. "9.6Mb", "320Kb",
-    /// "0b". Takes bytes per second and uses decimal (1000) steps, matching
-    /// how link speeds are quoted. Never wider than "999Kb".
+    /// A compact network bit rate for the menu bar, e.g.
     static func bitsPerSecCompact(_ bytesPerSecond: Double) -> String {
         let units = ["b", "Kb", "Mb", "Gb", "Tb", "Pb"]
         var value = bytesPerSecond.isFinite ? max(0, bytesPerSecond) * 8 : 0
@@ -323,9 +302,8 @@ enum MetricFormat {
 
     // MARK: Watts & percentages
 
-    /// The top of an auto-scaled graph: the peak rounded up to 1, 2 or 5 of a
-    /// unit, so its label reads "2.0 MB/s" and it only moves when the traffic
-    /// crosses a step. `unitStep` is 1024 for byte rates and 1000 for watts.
+    /// The top of an auto-scaled graph: the peak rounded up to 1, 2 or 5 of a unit, so its label
+    /// reads "2.0 MB/s" and it only moves when the traffic crosses a step.
     static func graphCeiling(_ peak: Double, unitStep: Double) -> Double {
         for power in 0..<6 {
             for step in [1.0, 2, 5, 10, 20, 50, 100, 200, 500] {
@@ -465,9 +443,7 @@ enum MetricFormat {
 
     // MARK: Network speed & filtering
 
-    /// Per-second download/upload from two cumulative readings. Guards against a
-    /// zero/negative interval and counter resets (interface down, rare wrap):
-    /// a non-increasing counter yields 0 for that tick rather than a bogus spike.
+    /// Per-second download/upload from two cumulative readings.
     static func netSpeed(previous: NetworkCounters,
                          current: NetworkCounters,
                          elapsed: Double) -> (down: Double, up: Double) {
@@ -490,11 +466,7 @@ enum MetricFormat {
         return (read, write)
     }
 
-    /// Whether an interface counts toward "real" network throughput. Loopback and
-    /// virtual interfaces (AirDrop, VPN tunnels, bridges, etc.) are excluded so a
-    /// VPN does not double-count the traffic already seen on the physical NIC.
-    /// `feth` interfaces come in pairs that each see the other's traffic the
-    /// other way round, so summing both made download and upload equal (#3429).
+    /// Whether an interface counts toward "real" network throughput.
     static func includeNetworkInterface(_ name: String) -> Bool {
         guard !name.isEmpty else { return false }
         let excluded = ["lo", "gif", "stf", "awdl", "llw", "nan", "utun", "bridge",
@@ -502,13 +474,7 @@ enum MetricFormat {
         return !excluded.contains { name.hasPrefix($0) }
     }
 
-    /// The interfaces whose counters make up the reading. A bridge the system
-    /// routes through is the connection itself, as when a virtual network
-    /// carries all traffic and the Wi-Fi sits idle, so then the primary
-    /// interfaces are counted instead: leaving the bridge out would leave
-    /// nothing, and adding its members would count the same traffic twice.
-    /// A VPN tunnel as primary keeps the usual rule, which counts the
-    /// physical interface underneath it.
+    /// The interfaces whose counters make up the reading.
     static func countedNetworkInterfaces(_ names: [String], primaries: [String]) -> Set<String> {
         let available = Set(names)
         let routed = primaries.filter { available.contains($0) }
@@ -570,9 +536,7 @@ struct MetricHistory {
         }
     }
 
-    /// Graph data is useful only while a graph surface is visible. Returning an
-    /// empty publication at rest leaves this ring intact for the next opening
-    /// without making every background sample copy its retained array.
+    /// Graph data is useful only while a graph surface is visible.
     func publishedValues(whileVisible visible: Bool) -> [Double] {
         visible ? values : []
     }

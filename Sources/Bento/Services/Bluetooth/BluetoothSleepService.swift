@@ -4,14 +4,11 @@
 import AppKit
 import IOKit
 
-/// Switches Bluetooth off while the Mac sleeps, so a closed laptop in a bag
-/// stops grabbing the headphones the user is listening to elsewhere.
+/// Switches Bluetooth off while the Mac sleeps, so a closed laptop in a bag stops grabbing the
+/// headphones the user is listening to elsewhere.
 ///
-/// Unlike the plain sleep-and-wake toggle, the restore is honest: the state
-/// found before sleep is remembered, so Bluetooth the user had already turned
-/// off is never switched back on for them. The memory is a preference rather
-/// than a variable, so a Mac shut down while asleep still gets its Bluetooth
-/// back on the next launch instead of staying dark.
+/// Unlike the plain sleep-and-wake toggle, the restore is honest: the state found before sleep is
+/// remembered, so Bluetooth the user had already turned off is never switched back on for them.
 ///
 /// Nothing runs while the feature is off: no observers, no polling, no cost.
 final class BluetoothSleepService {
@@ -33,11 +30,8 @@ final class BluetoothSleepService {
 
     func syncWithPreferences() {
         guard Self.isSupported else { return }
-        // A restore still owed here means an earlier run switched Bluetooth
-        // off and never saw the wake, because the Mac was shut down (or the
-        // app quit) while it slept. The debt is paid before anything else,
-        // and paid even when the feature has since been switched off, so
-        // nothing Bento took away is ever kept.
+        // A restore still owed here means an earlier run switched Bluetooth off and never saw the
+        // wake, because the Mac was shut down (or the app quit) while it slept.
         let enabled = AppFeature.bluetoothSleep.isAvailable
             && UserDefaults.standard.bool(forKey: DefaultsKey.bluetoothSleepEnabled)
         if observers.isEmpty || !enabled { restoreIfOwed() }
@@ -96,9 +90,7 @@ final class BluetoothSleepService {
     private typealias PowerGet = @convention(c) () -> Int32
     private typealias PowerSet = @convention(c) (Int32) -> Void
 
-    /// The Bluetooth controller's power switch, the same pair the menu bar
-    /// item uses. Resolved once and guarded: without it the feature simply
-    /// does nothing rather than pretending to work.
+    /// The Bluetooth controller's power switch, the same pair the menu bar item uses.
     private static let controllerPower: (get: PowerGet, set: PowerSet)? = {
         let path = "/System/Library/Frameworks/IOBluetooth.framework/IOBluetooth"
         guard let handle = dlopen(path, RTLD_LAZY),

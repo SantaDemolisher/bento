@@ -39,9 +39,8 @@ enum MetricsFeatureTests {
         expectEqual(MetricFormat.bytes(10 * 1024), "10 KB", "bytes 10K drops decimal")
         expectEqual(MetricFormat.bytes(1024 * 1024), "1.0 MB", "bytes 1M")
         expectEqual(MetricFormat.bytes(3 * 1024 * 1024 * 1024), "3.0 GB", "bytes 3G")
-        // A value that only reaches the next unit after rounding used to print as
-        // "1,024 KB", one unit behind the compact menu-bar form, which already
-        // promoted that edge. Both must name the unit the number reads as.
+        // A value that only reaches the next unit after rounding used to print as "1,024 KB", one
+        // unit behind the compact menu-bar form, which already promoted that edge.
         expectEqual(MetricFormat.bytes(1023), "1023 B", "bytes just under a kilobyte stay in bytes")
         expectEqual(MetricFormat.bytes(1_048_063), "1023 KB", "a total just short of the kilobyte edge stays in kilobytes")
         expectEqual(MetricFormat.bytes(1_048_064), "1.0 MB", "a total that rounds to a megabyte is shown in megabytes")
@@ -107,9 +106,8 @@ enum MetricsFeatureTests {
             UserDefaults.standard.removeObject(forKey: DefaultsKey.networkSpeedUnit)
         }
 
-        // The menu bar sizes the rate block from five monospaced characters
-        // after the arrow, the same in both units, so no compact rate may
-        // print longer in either one.
+        // The menu bar sizes the rate block from five monospaced characters after the arrow, the
+        // same in both units, so no compact rate may print longer in either one.
         var widestRate = ""
         var sweptRate = 0.1
         while sweptRate < 1e14 {
@@ -817,9 +815,7 @@ enum MetricsFeatureTests {
             readings: [("Tp1h", 7.0), ("Tp1t", 6.0)],
             platform: .appleM2Family
         ) == nil, "M2 family rejects a sample made only of broken low readings")
-        // Some Macs of a mapped generation do not carry that generation's core
-        // sensors at all. Before 3.3.3 they showed the hottest CPU-family
-        // reading; the restriction that replaced it left them with nothing.
+        // Some Macs of a mapped generation do not carry that generation's core sensors at all.
         suite.expectClose(TemperatureSensorSelector.displayedCPUTemperature(
             readings: [("Tp02", 44.0), ("Te04", 51.0)],
             platform: .appleM1Family
@@ -886,10 +882,8 @@ enum MetricsFeatureTests {
             platform: .appleM4Family
         )
         suite.expectClose(m4InvalidCPU ?? -1, 49.25, "mapped CPU core selection ignores invalid temperatures")
-        // A mapped core that answers always wins, so an auxiliary hotspot can
-        // never stand in for one while the core set is talking. A tick with no
-        // plausible core reading falls back to the CPU families, exactly as it
-        // did before 3.3.3.
+        // A mapped core that answers always wins, so an auxiliary hotspot can never stand in for
+        // one while the core set is talking.
         suite.expectClose(TemperatureSensorSelector.displayedCPUTemperature(
             readings: [("Tp01", 44.5), ("Tp0W", 67.0)],
             platform: .appleM4Family
@@ -983,11 +977,7 @@ enum MetricsFeatureTests {
             platform: TemperatureSensorSelector.platform(brandString: "Apple M4")
         ) ?? -1, 46.12, "a base M4 identified by its brand keeps its mapped cores")
 
-        // MacBook Pro 14-inch, Mac16,8, Apple M4 Pro, macOS 15.7.1 (issue
-        // #2460). Te09, Te0H and Tp0V of the base M4 set do not exist here,
-        // and the keys it does map sit well below the hottest cores. Each
-        // Tpx/Tex key repeats the hottest of a few Tp/Te sensors next to it.
-        // One sample of --sensors under load:
+        // MacBook Pro 14-inch, Mac16,8, Apple M4 Pro, macOS 15.7.1 (issue #2460).
         let appleM4ProSensors: [(key: String, value: Double)] = [
             ("Te05", 74.15), ("Te0S", 72.94), ("Te06", 79.64), ("Tex1", 79.64),
             ("Tp01", 77.10), ("Tp05", 79.19), ("Tp09", 73.73), ("Tp0D", 74.44),

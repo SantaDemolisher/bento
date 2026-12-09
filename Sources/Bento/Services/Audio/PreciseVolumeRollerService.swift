@@ -25,8 +25,6 @@ final class PreciseVolumeRollerService: ObservableObject {
     /// so their key-ups are consumed too. Main thread only: the tap runs there.
     private var monitorVolumeKeysHeld: [BrightnessSupport.VolumeKeyAction: BrightnessSupport.SpeakerTarget] = [:]
     /// Island steps bypass the system, so its volume click plays on release here.
-    /// Waits for both the release and the last step's adjustment, so a failed
-    /// step forwarded to macOS never plays a second click.
     private var feedback: (key: Int32, step: Int, monitorTarget: BrightnessSupport.SpeakerTarget?,
                            applied: Bool, released: Bool)?
     private var feedbackStep = 0
@@ -256,9 +254,8 @@ final class PreciseVolumeRollerService: ObservableObject {
         AppVolumeMixer.shared.refreshNativeKeyLevelIfUnobserved(key)
     }
 
-    /// Routes a volume press to the monitor the sound plays through, when macOS
-    /// cannot set that output's volume. Every other press keeps its path. The
-    /// tap only queues the change. All device I/O happens on the DDC queue.
+    /// Routes a volume press to the monitor the sound plays through, when macOS cannot set that
+    /// output's volume. The tap only queues the change. All device I/O happens on the DDC queue.
     private func routeMonitorVolume(_ nsEvent: NSEvent, flags: CGEventFlags) -> Bool {
         guard let press = BrightnessSupport.volumeKeyEvent(
             subtype: Int(nsEvent.subtype.rawValue), data1: nsEvent.data1) else { return false }
@@ -292,9 +289,8 @@ final class PreciseVolumeRollerService: ObservableObject {
         if press.isRepeat, held != output.target || press.action == .toggleMute { return true }
         monitorVolumeKeysHeld[press.action] = output.target
         let action = press.action
-        // The precise volume setting applies to the monitor as it does to any
-        // other output: wheel bursts are thinned by the same gate and each
-        // accepted click takes the fine step.
+        // The precise volume setting applies to the monitor as it does to any other output: wheel
+        // bursts are thinned by the same gate and each accepted click takes the fine step.
         let precise = AppFeature.mixer.isAvailable
             && UserDefaults.standard.bool(forKey: DefaultsKey.preciseVolumeRollerEnabled)
         if precise, case let .step(direction) = action,
@@ -418,9 +414,8 @@ final class PreciseVolumeRollerService: ObservableObject {
                     Self.postForwardedRelease(code, flags: fallback.flags)
                 }
             }
-            // Both keys start from the device's own reading, so the island
-            // shows the result once it has been applied. A native fallback
-            // publishes its state through the listeners.
+            // Both keys start from the device's own reading, so the island shows the result once it
+            // has been applied.
             if key == .mute {
                 mixer.requestOutputMuteToggle { result in
                     if result == .applied, mixer.systemOutputMuted == true, self?.feedback?.step == step {

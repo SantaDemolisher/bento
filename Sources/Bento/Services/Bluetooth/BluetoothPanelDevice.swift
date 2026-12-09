@@ -34,9 +34,7 @@ struct BluetoothPanelDevice: Identifiable, Equatable {
     }
 }
 
-/// Bento: livefix — a Mac collects paired devices for years. The panel lists
-/// what is connected, then the few used most recently, and folds the rest
-/// behind "Show all N devices".
+/// Bento: livefix — a Mac collects paired devices for years.
 enum BluetoothDeviceListPolicy {
     static let recentLimit = 3
 
@@ -55,9 +53,7 @@ enum BluetoothDeviceListPolicy {
         return connected + others
     }
 
-    /// The rows to draw and how many stay folded. Devices in `pinned` (one
-    /// being connected or edited) always show. Folding a single device saves
-    /// nothing, so a list one row over the limit is shown whole.
+    /// The rows to draw and how many stay folded.
     static func visible(_ devices: [BluetoothPanelDevice], showAll: Bool,
                         pinned: Set<String> = [], recentLimit: Int = recentLimit)
         -> (devices: [BluetoothPanelDevice], hiddenCount: Int) {

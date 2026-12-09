@@ -5,9 +5,7 @@ import Accelerate
 import CoreAudio
 import Darwin
 
-/// The sample representation the mixer can render without conversion. A tap
-/// tied to a device stream inherits that stream's format; it is not always
-/// the interleaved Float32 produced by a stereo mixdown.
+/// The sample representation the mixer can render without conversion.
 struct MixerTapFormat: Equatable {
     let sampleRate: Double
     let channels: Int
@@ -31,10 +29,7 @@ struct MixerTapFormat: Equatable {
         flags = format.mFormatFlags
     }
 
-    /// A direct tap avoids the system's stereo mixdown attenuation on wide
-    /// interfaces. Restrict it to one complete stream on the app's own output,
-    /// so every captured channel has the same destination and no other stream
-    /// or device is dropped. Other routes retain the stereo mixdown path.
+    /// A direct tap avoids the system's stereo mixdown attenuation on wide interfaces.
     static func usesDeviceStream(processDevices: [[AudioObjectID]], outputDevice: AudioObjectID,
                                  streamCount: Int, startingChannel: UInt32,
                                  format: MixerTapFormat?) -> Bool {
@@ -47,17 +42,10 @@ struct MixerTapFormat: Equatable {
 
 /// Puts a tapped app's audio onto whatever shape the output device asks for.
 ///
-/// The tap hands over interleaved Float32, validated when it is created. The
-/// device on the other side does not have to match. A headset in a call
-/// carries one channel, an audio interface can carry eight, and a device that
-/// also records puts its own microphone in front of the tap in the same list
-/// of buffers. Copying samples straight across without reading those shapes
-/// plays the wrong thing at the wrong speed (issue #397): stereo poured into
-/// one channel comes out an octave low and half as long, which is why a call
-/// turned slow and unintelligible the moment the mixer touched it.
+/// The tap hands over interleaved Float32, validated when it is created.
 ///
-/// Everything here runs on the realtime audio thread: no allocation, no
-/// locks, one pass over the samples.
+/// Everything here runs on the realtime audio thread: no allocation, no locks, one pass over the
+/// samples.
 enum MixerRender {
     /// How many frames a buffer holds.
     static func frames(bytes: UInt32, channels: UInt32) -> Int {
@@ -67,16 +55,12 @@ enum MixerRender {
 
     /// Which input buffer carries the tap.
     ///
-    /// An aggregate presents what its sub-device records first and the tap
-    /// after it, so on an output device that also has a microphone the tap is
-    /// not buffer zero: rendering that one plays the microphone's silence and
-    /// the app goes quiet. The tap is the last buffer with the shape the tap
-    /// announced.
+    /// An aggregate presents what its sub-device records first and the tap after it, so on an
+    /// output device that also has a microphone the tap is not buffer zero: rendering that one
+    /// plays the microphone's silence and the app goes quiet.
     ///
-    /// With nothing matching that shape, the tap can still be claimed when the
-    /// device brings no input of its own: a single buffer has nowhere else to
-    /// come from. Guessing among several would mean playing the device's own
-    /// microphone out of its speakers, so the app stays silent instead.
+    /// With nothing matching that shape, the tap can still be claimed when the device brings no
+    /// input of its own: a single buffer has nowhere else to come from.
     static func tapBufferIndex(in buffers: UnsafeMutableAudioBufferListPointer,
                                tapChannels: Int) -> Int? {
         var lone: Int?
@@ -104,12 +88,7 @@ enum MixerRender {
 
     /// Silences every output frame from `frame` on.
     ///
-    /// The output buffer is handed over dirty: it holds whatever CoreAudio
-    /// last put in that memory. Frames the tap cannot fill — the tail of a
-    /// buffer longer than the tap's, or the whole buffer on a cycle with no
-    /// tap to read — used to be left as they were found and played back as a
-    /// fragment of older audio (issue #326). Silence is the right content for
-    /// a frame with no samples behind it.
+    /// The output buffer is handed over dirty: it holds whatever CoreAudio last put in that memory.
     static func silence(_ output: UnsafeMutableAudioBufferListPointer, from frame: Int = 0) {
         for buffer in output {
             // A suspended callback may receive a new, unsupported format.
@@ -128,9 +107,8 @@ enum MixerRender {
         }
     }
 
-    /// Renders one interleaved source buffer onto the output, scaled by
-    /// `gain`, and answers how many frames it wrote. Whatever it does not
-    /// write it silences, so the caller never has to think about the tail.
+    /// Renders one interleaved source buffer onto the output, scaled by `gain`, and answers how
+    /// many frames it wrote.
     @discardableResult
     static func render(source: AudioBuffer,
                        into output: UnsafeMutableAudioBufferListPointer,
@@ -201,13 +179,11 @@ enum MixerRender {
         return written
     }
 
-    /// The gain an engine put on the last block it wrote, which the next
-    /// block slides away from. Made outside the audio thread and touched only
-    /// by it, as `TapLevelRamp` is.
+    /// The gain an engine put on the last block it wrote, which the next block slides away from.
+    /// Made outside the audio thread and touched only by it, as `TapLevelRamp` is.
     ///
-    /// It holds the gain the engine was given, not where the ramp ended up:
-    /// vDSP leaves its start value near the target but not on it, and on a
-    /// long block the gap adds up.
+    /// It holds the gain the engine was given, not where the ramp ended up: vDSP leaves its start
+    /// value near the target but not on it, and on a long block the gap adds up.
     final class AppliedGain {
         fileprivate var value: Float?
 
@@ -218,17 +194,13 @@ enum MixerRender {
         }
     }
 
-    /// Renders like `render(source:into:gain:)`, but a gain that differs from
-    /// the one `applied` holds slides to it across the block instead of
-    /// stepping at its first sample. A volume change used to reach the audio
-    /// as one constant gain per block, so every slider or fader event stepped
-    /// the waveform at a block edge and a drag sounded like a zipper.
+    /// Renders like `render(source:into:gain:)`, but a gain that differs from the one `applied`
+    /// holds slides to it across the block instead of stepping at its first sample.
     ///
-    /// A steady gain, an engine's first block and a gain that is not finite
-    /// take the constant path, which is `render(source:into:gain:)` as it
-    /// was: a steady volume plays the same samples as before, and a first
-    /// block has nothing to slide from. A gain that is not finite also
-    /// forgets `applied`, so it spoils its own block and nothing after it.
+    /// A steady gain, an engine's first block and a gain that is not finite take the constant path,
+    /// which is `render(source:into:gain:)` as it was: a steady volume plays the same samples as
+    /// before, and a first block has nothing to slide from. A gain that is not finite also forgets
+    /// `applied`, so it spoils its own block and nothing after it.
     @discardableResult
     static func render(source: AudioBuffer,
                        into output: UnsafeMutableAudioBufferListPointer,
@@ -246,12 +218,8 @@ enum MixerRender {
         return written
     }
 
-    /// Three paths like `render(source:into:gain:)`, with the gain moving from
-    /// `start` to `target` over the frames it writes. The first takes only
-    /// stereo onto one stereo buffer; one channel to one and four to four go
-    /// through the per-channel loop, which routes them the same way. vDSP
-    /// leaves each start value where its ramp ended, so every channel starts
-    /// again from the same `start`.
+    /// Three paths like `render(source:into:gain:)`, with the gain moving from `start` to `target`
+    /// over the frames it writes.
     private static func renderSliding(source: AudioBuffer,
                                       into output: UnsafeMutableAudioBufferListPointer,
                                       from start: Float,
@@ -287,9 +255,7 @@ enum MixerRender {
             return written
         }
 
-        // One channel to play with: fold the source into it. Each source
-        // channel carries its share of the ramp, so together they slide from
-        // `start` to `target`.
+        // One channel to play with: fold the source into it.
         if outputChannels == 1, sourceChannels > 1 {
             guard let buffer = output.first(where: { $0.mNumberChannels == 1 && $0.mData != nil }),
                   let destination = buffer.mData?.assumingMemoryBound(to: Float.self) else { return 0 }

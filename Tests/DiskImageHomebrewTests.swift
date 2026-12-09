@@ -3,9 +3,8 @@
 
 import Foundation
 
-/// Production mount inspection and candidate selection with a controlled
-/// hdiutil response and temporary directories. No disk image is mounted and
-/// no app is installed or opened.
+/// Production mount inspection and candidate selection with a controlled hdiutil response and
+/// temporary directories.
 enum DiskImageHomebrewTests {
     final class Queue {
         var work: [() -> Void] = []

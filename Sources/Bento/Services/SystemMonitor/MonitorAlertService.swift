@@ -18,9 +18,8 @@ final class MonitorAlertService {
 
     private init() {}
 
-    /// Owns the whole lifecycle: the snapshot sink only exists while some
-    /// alert is on for an available metric, so the service costs nothing
-    /// otherwise. The alert toggles in Settings call this on every change.
+    /// Owns the whole lifecycle: the snapshot sink only exists while some alert is on for an
+    /// available metric, so the service costs nothing otherwise.
     func syncWithPreferences() {
         let enabled = Self.anyEnabled(in: .standard)
         if enabled {
@@ -207,9 +206,8 @@ private enum MonitorAlertKind: Hashable {
     case cpu, cpuTemperature, memory, battery, batteryTemperature
 }
 
-/// A volume's first warning and its escalation each start a six-hour interval
-/// once Notification Center accepts the request. Samples arrive on the main
-/// queue, as do the results from Notifier.
+/// A volume's first warning and its escalation each start a six-hour interval once Notification
+/// Center accepts the request. Samples arrive on the main queue, as do the results from Notifier.
 struct DiskAlertGate {
     struct Alert {
         fileprivate let volumeID: String

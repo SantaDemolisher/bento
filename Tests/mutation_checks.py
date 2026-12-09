@@ -376,7 +376,7 @@ MUTATIONS = [
      "        stateLock.unlock()\n"
      "        workQueue.async { [weak self] in\n"
      "            guard let self else { return }\n"
-     "            self.applySoftwareDim(id, value: 1)\n"
+     "            _ = self.applySoftwareDim(id, value: 1)\n"
      "            DispatchQueue.main.async { [weak self] in self?.refresh(force: true) }\n"
      "        }\n",
      "        refresh(force: true)\n",

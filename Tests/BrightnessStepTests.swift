@@ -4,9 +4,8 @@
 import Foundation
 import os
 
-/// Runs the production brightness step and system write against a scripted
-/// DDC read, a scripted system pipeline and manually drained queues. No
-/// monitor is read or written.
+/// Runs the production brightness step and system write against a scripted DDC read, a scripted
+/// system pipeline and manually drained queues.
 enum BrightnessStepTests {
     typealias UserDefaults = SoftwareDimmingRouteContract.UserDefaults
 
@@ -186,10 +185,7 @@ enum BrightnessStepTests {
 
         dimmingRouteChanges(suite)
 
-        // A key step on a system display eases by the change from the level
-        // the system reports. Everything else writes the level itself, once,
-        // so a change the system refuses or ignores is never added twice
-        // (issue #2149).
+        // A key step on a system display eases by the change from the level the system reports.
         func systemWrite(_ value: Double, from level: Float, smooth: Bool = true,
                          easing: BrightnessBridge.Easing = .lands)
             -> (written: Bool, calls: [String], level: Float) {
@@ -258,8 +254,6 @@ enum BrightnessStepTests {
                      "a fresh DDC level still steps immediately without another read")
 
         // The step and preference setter are extracted from production.
-        // Script route publication before or after the read's main-thread
-        // completion, with the software choice made while the reply is pending.
         for readFinished in [false, true] {
             for rebuilt in [false, true] {
                 let late = readableService()

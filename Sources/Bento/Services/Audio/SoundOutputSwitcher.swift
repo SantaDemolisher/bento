@@ -95,9 +95,8 @@ final class SoundOutputSwitcher: ObservableObject {
         }
     }
 
-    /// Lets go of the global key while a shortcut field is listening, so the
-    /// user can record the very combination this feature uses. The next
-    /// `syncWithPreferences` takes it back.
+    /// Lets go of the global key while a shortcut field is listening, so the user can record the
+    /// very combination this feature uses.
     func suspendShortcut() { unregisterHotkey() }
 
     private func unregisterHotkey() {

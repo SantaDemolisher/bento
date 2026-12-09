@@ -103,10 +103,8 @@ struct CPUCoreSegment {
 }
 
 enum CPUCoreLayout {
-    /// Packs groups side by side into rows of `width` points, splitting a group
-    /// that cannot keep 14 pt bars into balanced chunks. Groups sit 12 pt apart
-    /// and bars 4 pt apart; spare width goes to groups by weighted core count,
-    /// and the tightest group sets the bar scale for all of them.
+    /// Packs groups side by side into rows of `width` points, splitting a group that cannot keep 14
+    /// pt bars into balanced chunks.
     static func rows(groups: [CPUCoreGroup], width: Double) -> [[CPUCoreSegment]] {
         guard width.isFinite, width >= 70 else { return [] }
         func minimum(_ group: CPUCoreGroup) -> Double {
@@ -168,9 +166,8 @@ enum CPUCoreTopology {
         return groups
     }
 
-    /// `levels` come from sysctl in perflevel order, `cores` from the device
-    /// tree (logical CPU ID and cluster type), and `slots` map each sampler
-    /// index to its logical CPU ID.
+    /// `levels` come from sysctl in perflevel order, `cores` from the device tree (logical CPU ID
+    /// and cluster type), and `slots` map each sampler index to its logical CPU ID.
     static func groups(levels: [(name: String, count: Int)],
                        cores: [(id: Int, type: String)],
                        slots: [Int]) -> [CPUCoreGroup] {

@@ -446,9 +446,8 @@ enum FanControlResumeContract {
 
 
         let retryableRefusal = FanControlResponse.failure(.controlFailed, retryableApply: true)
-        // A resume can fail for a moment right after a wake, before the fans and
-        // sensors answer again. One refusal must not leave the fans on System
-        // while the card still shows the curve as chosen.
+        // A resume can fail for a moment right after a wake, before the fans and sensors answer
+        // again.
         reset()
         service.workspaceWillSleep()
         service.workspaceDidWake()

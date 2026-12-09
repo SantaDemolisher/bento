@@ -442,8 +442,6 @@ struct ChargePolicyTests {
 
     func testDischargeContinuesWhileAdapterRemainsAttached() {
         // Cutting adapter input makes macOS report ExternalConnected=false.
-        // The engine must judge on *physical* adapter presence, or the very
-        // act of discharging aborts the discharge one tick later.
         var input = PolicyInput(percent: 100, limit: 80, manualDischargeTarget: 90)
         let first = ChargePolicy.decide(input)
         suite.assertTrue(first.discharge)
@@ -473,10 +471,8 @@ struct ChargePolicyTests {
     // MARK: - Regression: which gauge drives the decision
 
     func testLimitIsJudgedOnTheTrueStateOfCharge() {
-        // macOS pins its displayed percentage at 100% while on the adapter, so
-        // a limit judged on the displayed value never believes it arrived and
-        // keeps draining. The engine feeds the raw gauge in; this asserts the
-        // policy stops the moment the *given* percentage reaches the limit.
+        // macOS pins its displayed percentage at 100% while on the adapter, so a limit judged on
+        // the displayed value never believes it arrived and keeps draining.
         let atLimit = ChargePolicy.decide(PolicyInput(
             percent: 90, limit: 90, automaticDischarge: true))
         suite.assertFalse(atLimit.discharge, "must stop draining at the limit")

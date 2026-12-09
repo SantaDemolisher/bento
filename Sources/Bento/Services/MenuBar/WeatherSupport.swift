@@ -3,10 +3,7 @@
 
 import Foundation
 
-/// Weather from Open-Meteo (https://open-meteo.com): free, no API key, no
-/// account. Bento sends only a rounded latitude/longitude (or the typed city
-/// name to the geocoder) and caches the answer, so a day of normal use is a
-/// few dozen small requests at most.
+/// Weather from Open-Meteo (https://open-meteo.com): free, no API key, no account.
 struct WeatherLocation: Codable, Equatable {
     var name: String
     var latitude: Double
@@ -289,9 +286,6 @@ enum WeatherSupport {
     }
 
     /// "12°" — no unit letter; the unit is chosen once in Settings.
-    /// Bento: pin — a cached reading in the unit wanted now. A forecast
-    /// fetched before the unit changed (or while offline) is converted
-    /// instead of showing Celsius numbers as Fahrenheit, or the reverse.
     static func converted(_ snapshot: WeatherSnapshot, fahrenheit: Bool) -> WeatherSnapshot {
         guard snapshot.usesFahrenheit != fahrenheit else { return snapshot }
         let temperature: (Double) -> Double = fahrenheit ? { $0 * 9 / 5 + 32 } : { ($0 - 32) * 5 / 9 }

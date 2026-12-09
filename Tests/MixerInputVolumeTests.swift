@@ -714,9 +714,8 @@ enum MixerInputVolumeContract {
         m.stop()
         check(HAL.current == 10, "stop restores original input selection")
 
-        // Audio device priority: a microphone it puts in use becomes the
-        // system's own choice, so quitting leaves it there. Only a change made
-        // by the saved preferred microphone is undone.
+        // Audio device priority: a microphone it puts in use becomes the system's own choice, so
+        // quitting leaves it there.
         func priorityManager() -> AudioInputDeviceManager {
             HAL.reset()
             HAL.devices = [10, 20, 30]

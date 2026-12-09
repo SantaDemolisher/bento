@@ -4,8 +4,6 @@
 import Foundation
 
 /// The complete production hardware class is generated inside this namespace.
-/// Only SMC transport, sensor discovery and elapsed time are replaced; no test
-/// opens AppleSMC or changes the machine's fan modes.
 enum FanControlHardwareContract {
     enum ProcessInfo {
         static let processInfo = Clock()

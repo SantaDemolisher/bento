@@ -5,10 +5,8 @@ import Foundation
 
 /// Decides when a reading over its limit deserves a notification.
 ///
-/// A single sample proves nothing: a short burst can push the hottest core
-/// sensor or the CPU load past the limit and be gone again before the panel
-/// is even open. The alert waits for the reading to hold across separate
-/// samples, one gate per metric.
+/// A single sample proves nothing: a short burst can push the hottest core sensor or the CPU load
+/// past the limit and be gone again before the panel is even open.
 struct SustainedAlertGate {
     /// How long the reading has to hold.
     static let sustainedSeconds: TimeInterval = 12
@@ -16,11 +14,7 @@ struct SustainedAlertGate {
     private var heldSince: TimeInterval?
     private var lastReadingAt: TimeInterval?
 
-    /// `readAt` is when the metric was actually read. The monitor keeps
-    /// serving the last reading in between reads, and counting those repeats
-    /// would let one burst age into an alert on its own. It comes from the
-    /// system uptime clock, which stops while the Mac sleeps, so a sleep in
-    /// the middle cannot pass for a long sustained stretch either.
+    /// `readAt` is when the metric was actually read.
     mutating func shouldAlert(reading: Double?,
                               threshold: Double,
                               readAt: TimeInterval?) -> Bool {

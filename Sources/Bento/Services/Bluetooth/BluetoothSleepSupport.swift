@@ -3,13 +3,10 @@
 
 import Foundation
 
-/// The decisions behind Bluetooth on sleep, kept free of AppKit and IOKit so
-/// they can be tested directly.
+/// The decisions behind Bluetooth on sleep, kept free of AppKit and IOKit so they can be tested
+/// directly.
 ///
-/// The rule the whole feature turns on: Bento only ever puts back what it
-/// took away. Bluetooth already off when the Mac went to sleep is never
-/// switched on for the user, which is the part a plain sleep-and-wake toggle
-/// gets wrong.
+/// The rule the whole feature turns on: Bento only ever puts back what it took away.
 enum BluetoothSleepSupport {
     /// What to do as the Mac goes to sleep.
     struct SleepPlan: Equatable {
@@ -24,10 +21,8 @@ enum BluetoothSleepSupport {
         SleepPlan(powersOff: isPoweredOn, owesRestore: owesRestore || (isPoweredOn && restoresOnWake))
     }
 
-    /// Whether waking (or a launch that finds a restore still owed, because
-    /// the Mac was shut down while asleep) should switch Bluetooth back on.
-    /// Bluetooth the user turned on themselves in the meantime is left alone.
-    /// Every launch asks, so the controller is read only when a restore is owed.
+    /// Whether waking (or a launch that finds a restore still owed, because the Mac was shut down
+    /// while asleep) should switch Bluetooth back on.
     static func restores(owesRestore: Bool, isPoweredOn: @autoclosure () -> Bool) -> Bool {
         owesRestore && !isPoweredOn()
     }

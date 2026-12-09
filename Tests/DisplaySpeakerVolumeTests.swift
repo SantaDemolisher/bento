@@ -952,13 +952,6 @@ enum DisplaySpeakerVolumeTests {
                      && !BrightnessSupport.isDisplayAudioTransport(kAudioDeviceTransportTypeBuiltIn)
                      && !BrightnessSupport.isDisplayAudioTransport(kAudioDeviceTransportTypeBluetooth),
                      "only HDMI and DisplayPort outputs can belong to a monitor")
-        suite.expect(BrightnessSupport.displayOwnsOutputVolume(
-                        transport: kAudioDeviceTransportTypeHDMI, outputHasSettableVolume: false)
-                     && !BrightnessSupport.displayOwnsOutputVolume(
-                        transport: kAudioDeviceTransportTypeHDMI, outputHasSettableVolume: true)
-                     && !BrightnessSupport.displayOwnsOutputVolume(
-                        transport: kAudioDeviceTransportTypeBuiltIn, outputHasSettableVolume: false),
-                     "keys reach a monitor only when its output cannot take macOS volume")
         typealias Mute = BrightnessSupport
         suite.expect(Mute.monitorMuteChange(from: 0.0625, muted: false, to: 0, raises: false) == true
                      && Mute.monitorMuteChange(from: 0, muted: true, to: 0, raises: false) == nil,

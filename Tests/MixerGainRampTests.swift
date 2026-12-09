@@ -4,11 +4,8 @@
 import CoreAudio
 import Foundation
 
-/// A volume change used to reach the audio as one constant gain per block, so
-/// every slider or fader event stepped the waveform at a block edge and a drag
-/// sounded like a zipper. These checks drive `MixerRender` the way an engine's
-/// IO proc does, block after block through one `AppliedGain`, and read what
-/// lands in the output buffers.
+/// A volume change used to reach the audio as one constant gain per block, so every slider or fader
+/// event stepped the waveform at a block edge and a drag sounded like a zipper.
 enum MixerGainRampContract {
     static func run(_ suite: TestSuite) {
         slidesFromTheLastGain(suite)
@@ -21,11 +18,8 @@ enum MixerGainRampContract {
 
     // MARK: Checks
 
-    /// A constant source makes the output the gain itself, so the slide can
-    /// be read sample by sample. The block after a slide is read on its own
-    /// run, from 0.9801 to 1: that step is not a power of two, so vDSP ends
-    /// the ramp a hair away from 1, and only a state that kept the gain it
-    /// was given, not that end, lets the next block take the constant path.
+    /// A constant source makes the output the gain itself, so the slide can be read sample by
+    /// sample.
     private static func slidesFromTheLastGain(_ suite: TestSuite) {
         let source = [Float](repeating: 1, count: 3 * 512 * 2)
         let gains: [Float] = [1, 0.5, 0.5]
@@ -77,9 +71,8 @@ enum MixerGainRampContract {
         }
     }
 
-    /// A centred sound stays centred while its gain slides: the two sides of
-    /// a left-equals-right tone start from the same gain and move together,
-    /// whatever shape the device asks for.
+    /// A centred sound stays centred while its gain slides: the two sides of a left-equals-right
+    /// tone start from the same gain and move together, whatever shape the device asks for.
     private static func bothSidesStayEqual(_ suite: TestSuite) {
         let tone = wave(frames: 3 * 512, channels: 2, hertz: 440, amplitude: 0.5)
         let shapes: [(name: String, outputs: [UInt32])] = [("stereo", [2]), ("split", [1, 1]), ("surround", [4])]
@@ -124,9 +117,8 @@ enum MixerGainRampContract {
         suite.expect(playsAfter, "after a slide from silence the next block plays its gain")
     }
 
-    /// The slide follows what was actually written: a block that wrote
-    /// nothing moves nothing, and an output shorter than the source slides
-    /// over the frames it has.
+    /// The slide follows what was actually written: a block that wrote nothing moves nothing, and
+    /// an output shorter than the source slides over the frames it has.
     private static func slidesAroundBlocksThatWroteLittle(_ suite: TestSuite) {
         let source = [Float](repeating: 1, count: 3 * 512 * 2)
 
@@ -241,11 +233,8 @@ enum MixerGainRampContract {
         return []
     }
 
-    /// Renders `gains.count` blocks one after the other. Block `b` reads the
-    /// source frames `[b * blockFrames, (b + 1) * blockFrames)`. With
-    /// `sliding` the blocks share one `AppliedGain`, as one engine's blocks
-    /// do; without it each block is the constant-gain render of before.
-    /// Answers the blocks of each output buffer, joined.
+    /// Renders `gains.count` blocks one after the other. Block `b` reads the source frames `[b *
+    /// blockFrames, (b + 1) * blockFrames)`.
     private static func blocks(_ source: [Float], sourceChannels: UInt32, blockFrames: Int,
                                outputs: [UInt32], gains: [Float], sliding: Bool) -> [[Float]] {
         let applied = MixerRender.AppliedGain()
@@ -262,10 +251,8 @@ enum MixerGainRampContract {
         return joined
     }
 
-    /// Runs one render over freshly allocated buffers filled with a marker
-    /// value, and answers what each output buffer received and how many
-    /// frames the render says it wrote. `writable: false` hands over buffers
-    /// with no memory behind them.
+    /// Runs one render over freshly allocated buffers filled with a marker value, and answers what
+    /// each output buffer received and how many frames the render says it wrote.
     private static func renderBlock(source: [Float], sourceChannels: UInt32, outputs: [UInt32],
                                     outputFrames: Int, gain: Float, applied: MixerRender.AppliedGain?,
                                     writable: Bool = true) -> (buffers: [[Float]], written: Int) {

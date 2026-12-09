@@ -14,8 +14,6 @@ struct NetworkReading {
 }
 
 /// Samples cumulative interface byte counters and derives speed + session totals.
-/// State (previous counters, accumulated totals) is only touched from the
-/// monitor's serial queue, so no extra synchronization is needed.
 final class NetworkSampler {
     private var previous: (counters: NetworkCounters, time: TimeInterval)?
     private var totalDown: UInt64 = 0

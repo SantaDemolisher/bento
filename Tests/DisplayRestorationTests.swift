@@ -792,9 +792,8 @@ enum DisplayRestorationTests {
                          "a disabled monitor that reports no identity still comes back when display control stops, the app quits or no screen is left")
         }
 
-        // CoreGraphics answers all ones for a number no display uses, such as
-        // while a monitor's connection is down, and the unknown vendor for a
-        // monitor IOKit cannot identify. Neither names another monitor.
+        // CoreGraphics answers all ones for a number no display uses, such as while a monitor's
+        // connection is down, and the unknown vendor for a monitor IOKit cannot identify.
         for unknown in ["4294967295:4294967295:4294967295", "1970170734:0:0"] {
             service = make()
             Hardware.lid = false
@@ -1059,10 +1058,8 @@ enum DisplayRestorationTests {
         suite.expect(Hardware.configurations.count == 1 && Hardware.configurations.first?.id == 1,
                      "each automatic disable rechecks the remaining displays before the next transaction")
 
-        // Measured with a MacBook panel (1) mirroring a monitor (2): the
-        // participating set is the same extended or mirrored, and only the
-        // mirror map tells the two apart. Each switch resets gamma, so a
-        // software dim is lost unless the switch triggers a rebuild.
+        // Measured with a MacBook panel (1) mirroring a monitor (2): the participating set is the
+        // same extended or mirrored, and only the mirror map tells the two apart.
         service = make()
         service.running = true
         service.recordDiscoveredTopology(online: [1, 2, 3], active: [1, 2, 3], mirrorSources: [:])

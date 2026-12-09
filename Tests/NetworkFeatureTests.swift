@@ -243,10 +243,8 @@ enum NetworkFeatureTests {
                 && Date().timeIntervalSince(timeoutStarted) < 1.5,
                "a stalled subprocess is terminated inside its deadline")
 
-        // The new-session path gives a child what it has under an app launched
-        // from Finder whether or not these tests run in a terminal: no
-        // controlling terminal and nothing on stdin. The plain path still hands
-        // on whatever terminal this process has.
+        // The new-session path gives a child what it has under an app launched from Finder whether
+        // or not these tests run in a terminal: no controlling terminal and nothing on stdin.
         let terminalProbe = ["-c", "if (: </dev/tty) 2>/dev/null; then printf terminal; else printf detached; fi"]
         let testHasTerminal = open("/dev/tty", O_RDONLY | O_NOCTTY)
         if testHasTerminal >= 0 { close(testHasTerminal) }
@@ -269,9 +267,7 @@ enum NetworkFeatureTests {
                 && String(decoding: sessionTTY.output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "??",
                "the kernel reports no terminal for a new-session subprocess, found "
                + String(decoding: sessionTTY.output, as: UTF8.self))
-        // An interactive zsh takes over the terminal it inherits. Started from
-        // a terminal through a plain Process it is stopped for that until the
-        // timeout; in a session of its own it finishes at once.
+        // An interactive zsh takes over the terminal it inherits.
         let interactiveStarted = Date()
         let interactiveShell = BoundedProcessRunner.runInNewSession(
             "/bin/zsh", ["-f", "-i", "-c", "print ready"], timeout: 5, maxOutputBytes: 1_024,
@@ -310,18 +306,12 @@ enum NetworkFeatureTests {
                                                           maxOutputBytes: 1_024).status == -1,
                "a new-session subprocess that cannot start reports failure")
 
-        // Reproduces the freeze in issue #971 from the other side: the app's
-        // own abandoned waits had filled the shared dispatch pool, so nothing
-        // submitted to it ran any more. A runner that waits on a pool thread
-        // reports a timeout here for a command that exits instantly, and parks
-        // one more worker doing it. Waiting on the child itself is immune, so
-        // the pool the runner starved can no longer starve the runner.
+        // Reproduces the freeze in issue #971 from the other side: the app's own abandoned waits
+        // had filled the shared dispatch pool, so nothing submitted to it ran any more.
         let poolGate = DispatchSemaphore(value: 0)
-        // How many threads the pool lets block in synchronous work before it
-        // stops serving anything follows the machine rather than a documented
-        // number, so the blocks ramp until a probe submitted to the pool times
-        // out. A fixed count leaves this check passing without ever reaching
-        // the starvation it needs on a Mac whose ceiling is higher.
+        // How many threads the pool lets block in synchronous work before it stops serving anything
+        // follows the machine rather than a documented number, so the blocks ramp until a probe
+        // submitted to the pool times out.
         let blockedWorkerGroup = DispatchGroup()
         var blockedWorkers = 0
         var poolIsStarved = false

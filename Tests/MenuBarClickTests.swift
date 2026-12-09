@@ -3,9 +3,7 @@
 
 import AppKit
 
-/// Bento: menuclick. Where a menu bar click lands and where it goes. Titles
-/// come from the production renderer, and their click areas are checked against
-/// what a real status bar button draws. No status item or visible window is made.
+/// Bento: menuclick.
 enum MenuBarClickTests {
     enum ReviewDefaults { static var current: UserDefaults! }
     static var appearance = MenuBarMetricAppearance.allCases[0]
@@ -407,10 +405,8 @@ enum MenuBarClickTests {
                      && MenuBarTitleHitTest.point(of: event(.leftMouseUp, at: NSPoint(x: 900, y: 5)), in: button) == nil,
                      "an old click, or one somewhere else, isn't taken for this one")
 
-        // macOS 27 passes every click at the item's middle, and the item's
-        // window isn't where it is drawn. The pointer and the item's real
-        // place on screen decide.
-        // Twice the button's size, as a scaled frame would be.
+        // macOS 27 passes every click at the item's middle, and the item's window isn't where it is
+        // drawn.
         let onScreen = CGRect(x: 1177, y: 1000, width: button.bounds.width * 2, height: button.bounds.height * 2)
         let middle = NSPoint(x: button.bounds.midX, y: 5)
         MenuBarTitleHitTest.pointer = { NSPoint(x: 1177 + 6, y: 1000 + 4) }
