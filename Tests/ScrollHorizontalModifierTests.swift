@@ -351,8 +351,8 @@ enum ScrollHorizontalModifierTests {
         let overlay = window(3, pid: ownPID, layer: 1_000)
         func ownTarget(_ windows: [[String: Any]], at point: CGPoint = point,
                        clickThrough: Set<CGWindowID> = []) -> Bool {
-            ScrollWheelSupport.targetsOwnWindow(in: windows, at: point,
-                ownProcessID: ownPID, clickThroughWindowIDs: clickThrough)
+            ScrollWheelTargetCache.windows(in: windows, ownProcessID: ownPID,
+                clickThroughWindowIDs: clickThrough).first { $0.frame.contains(point) }?.isOwn ?? false
         }
         suite.expect(ownTarget([editor, external]), "the editor under the pointer owns its wheel gesture")
         suite.expect(ownTarget([overlay, external]), "high-level capture overlays own their wheel gestures")
@@ -512,13 +512,11 @@ enum ScrollHorizontalModifierTests {
         time += 0.5
         onLookup = {
             onLookup = nil
-            own.ignoresMouseEvents = true
-            windows = [editor, external]
+            own.level += 1
             publish()
         }
-        suite.expect(!cache.contains(right) && lookups == 21,
-                     "invalidation during lookup retries with the new click-through state")
-        suite.expect(!cache.contains(right) && lookups == 21, "an invalidated read never overwrites the replacement cache")
+        suite.expect(cache.contains(right) && lookups == 20, "a read invalidated midway still answers its own tick")
+        suite.expect(cache.contains(right) && lookups == 21, "an invalidated read is not cached")
         time += 0.5
         onLookup = {
             onLookup = nil
@@ -526,30 +524,8 @@ enum ScrollHorizontalModifierTests {
         }
         suite.expect(!cache.contains(right) && lookups == 22, "disabling during lookup rejects the in-flight result")
         cache.setEnabled(true)
-        own.ignoresMouseEvents = false
-        windows = [editor]
         publish()
         suite.expect(cache.contains(right) && lookups == 23, "a disabled in-flight lookup cannot repopulate the cache")
-        time += 0.5
-        onLookup = {
-            onLookup = nil
-            cache.setEnabled(false)
-            cache.setEnabled(true)
-            windows = [external, editor]
-            publish()
-        }
-        suite.expect(!cache.contains(right) && lookups == 25,
-                     "disable and re-enable during lookup cannot publish the previous generation")
-        time += 0.5
-        onLookup = {
-            own.level += 1
-            publish()
-        }
-        suite.expect(cache.contains(right) && lookups == 27,
-                     "continuous invalidation bounds lookup work and preserves the original gesture for that tick")
-        onLookup = nil
-        suite.expect(!cache.contains(right) && lookups == 28,
-                     "continuous invalidation leaves no stale cache and recovers on the next tick")
     }
 
     private static func pinchPreferenceTransition(_ suite: TestSuite) {

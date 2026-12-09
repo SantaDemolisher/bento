@@ -98,8 +98,8 @@ struct ScrollZoomGestureState {
     }
 
     mutating func beginPinch(_ modifier: ScrollHorizontalModifier, at point: CGPoint) -> (endPrevious: Bool, begin: Bool) {
-        // AppKit latches a gesture to its starting view. A moved pointer may
-        // be over another view even inside the same window.
+        // AppKit latches a gesture to its starting view, so a moved pointer
+        // starts a new one.
         let changed = pinchModifier != modifier || pinchLocation != point
         let endPrevious = changed && pinchModifier != nil
         pinchModifier = modifier
@@ -115,8 +115,7 @@ struct ScrollZoomGestureState {
     }
 }
 
-/// Both independently installed direction features share one tap. Resolve their
-/// effective settings once so raw and smoothed wheels honor removal identically.
+/// The direction features' effective settings, shared by both wheel taps.
 struct ScrollDirectionPreferences {
     let invertVertical: Bool
     let invertHorizontal: Bool
@@ -157,8 +156,7 @@ struct ScrollWheelInversionPlan: Equatable {
     let horizontal: Bool
 }
 
-/// The three delta fields a scroll event carries per axis: the line count,
-/// the point count and the fixed-point line count.
+/// A scroll event's three delta fields for one axis.
 struct ScrollWheelAxisDelta: Equatable {
     var line: Int64
     var point: Int64
@@ -175,48 +173,31 @@ extension ScrollWheelAxisDelta {
     }
 }
 
-/// Tells mouse wheels apart from touch devices, shared by the scroll
-/// inverter and smooth scrolling so both features classify events the same
-/// way: discrete events are wheels; events flagged continuous are wheels
-/// only when they carry no gesture phase at all (how some mouse drivers
-/// report their wheels).
+/// Wheel helpers shared by the scroll inverter and smooth scrolling.
 enum ScrollWheelSupport {
-    /// Both wheel taps share a stage and retain their head/tail ordering.
-    /// At this stage the event has its target process and window, which a
-    /// smooth glide must retain when posting directly to the receiving app.
-    /// It also sees remote screens' scroll, which both taps leave alone
-    /// (`ScrollWheelHIDStageLedger`).
+    /// Both wheel taps sit here, where events carry their target window.
     static let tapLocation: CGEventTapLocation = .cgAnnotatedSessionEventTap
 
-    /// How long after a gesture-phased event a phaseless continuous event is
-    /// still attributed to the same touch device.
+    /// How long after a phased event a phaseless one still counts as touch.
     static let touchGestureGraceSeconds: TimeInterval = 1.0
 
-    /// Marks a smooth glide so neither feature handles it twice if another
-    /// input tool reinjects the targeted frame into the global event stream.
-    /// Its direction and linear cap have already been applied.
+    /// Marks a smooth glide frame so no wheel feature handles it twice.
     static let syntheticTag: Int64 = 0x564F5253  // "VORS"
-    /// A redirected vertical wheel is not a physical side wheel. The session
-    /// tap uses this marker to leave it out of side-wheel shortcut matching.
+    /// Marks a redirected vertical wheel, so side-wheel shortcuts skip it.
     static let horizontalRedirectTag: Int64 = 0x564F5248  // "VORH"
 
-    /// Points in one scroll line. The window server measures the fixed-point
-    /// delta in lines, so an event that moved forty points reports four;
-    /// replaying that number as pixels would travel a tenth of the distance.
+    /// Points in one scroll line; the fixed-point delta counts lines.
     static let pointsPerLine: Double = 10
 
-    /// Called only after wheel classification and the scroll-direction exception
-    /// check. Consume the modifier so the receiving app cannot redirect or zoom
-    /// the transformed event a second time. Other shortcut combinations keep
-    /// their native meaning, as do wheels already supplying a horizontal axis.
+    /// Turns a vertical-only tick sideways while `modifier` is held alone,
+    /// consuming the modifier so the app does not act on it again.
     @discardableResult
     static func redirectVerticalScroll(_ event: CGEvent, modifier: ScrollHorizontalModifier,
                                        targetsOwnWindow: @autoclosure () -> Bool = false) -> Bool {
         guard modifier.isHeldAlone(in: event.flags) else { return false }
 
         guard isVerticalOnly(event) else { return false }
-        // Our capture/editor windows use these same modifiers for their own
-        // wheel gestures. Resolve the target only for a tick we would redirect.
+        // Our own windows use these modifiers for their own gestures.
         guard !targetsOwnWindow() else { return false }
 
         moveVerticalToHorizontal(event)
@@ -235,9 +216,7 @@ enum ScrollWheelSupport {
             && event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2) == 0
     }
 
-    /// The signed distance from either wheel axis, but only while the selected
-    /// modifier is the sole shortcut modifier. This keeps ordinary app
-    /// shortcuts and native two-axis scrolling intact.
+    /// The signed zoom distance on one axis while `modifier` is held alone.
     static func zoomDelta(_ event: CGEvent, modifier: ScrollHorizontalModifier,
                           axis: ScrollWheelAxis) -> Double? {
         guard modifier.isHeldAlone(in: event.flags) else { return nil }
@@ -264,14 +243,12 @@ enum ScrollWheelSupport {
         }
     }
 
-    /// Moves a vertical-only event to the horizontal axis, keeping its sign
-    /// as Shift does.
+    /// Moves a vertical-only event to the horizontal axis, keeping its sign.
     static func moveVerticalToHorizontal(_ event: CGEvent) {
         let line = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
         let point = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)
         let fixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
-        // Line writes can rederive pixel fields; restore the captured precision
-        // only after both line axes have been written.
+        // Line writes rederive pixel fields, so lines go first.
         event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: 0)
         event.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: line)
         event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: 0)
@@ -280,16 +257,15 @@ enum ScrollWheelSupport {
         event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: point)
     }
 
-    /// A mouse wheel only turns vertically, so a strip that scrolls only
-    /// sideways could not be moved with one. The wheel moves the strip when
-    /// nothing around it scrolls down; a list around it keeps the wheel.
+    /// A wheel moves a sideways-only strip unless something around it
+    /// scrolls down.
     static func wheelMovesStripSideways(stripScrollsHorizontally: Bool, stripScrollsVertically: Bool,
                                         enclosingScrollsVertically: Bool) -> Bool {
         stripScrollsHorizontally && !stripScrollsVertically && !enclosingScrollsVertically
     }
 
-    /// The raw wheel path uses the same redirection as smoothing, then applies
-    /// inversion and any speed multiplier to the axes the user will actually scroll.
+    /// The raw wheel path: redirect, then invert and scale the axes the
+    /// user will actually scroll.
     static func applyDirection(to event: CGEvent, isContinuous: Bool,
                                invertVertical: Bool, invertHorizontal: Bool,
                                horizontalModifier: ScrollHorizontalModifier?,
@@ -299,8 +275,7 @@ enum ScrollWheelSupport {
             || (horizontalModifier.map {
                 redirectVerticalScroll(event, modifier: $0, targetsOwnWindow: targetsOwnWindow())
             } ?? false)
-        // Capture both axes before any set: writing a line delta makes the
-        // system rederive its point and fixed-point fields.
+        // Capture both axes first: a line write rederives the other fields.
         let vertical = ScrollWheelAxisDelta(event, axis: .vertical)
         let horizontal = ScrollWheelAxisDelta(event, axis: .horizontal)
         let plan = ScrollWheelSupport.inversionPlan(
@@ -323,8 +298,7 @@ enum ScrollWheelSupport {
             event.setIntegerValueField(.scrollWheelEventDeltaAxis2,
                                        value: Int64(Int16(clamping: horizontal.line * horizontalFactor)))
         }
-        // A slow discrete notch can carry one line but just one point. Multiplying
-        // that line alone would replace its precise distance with a full line's pixels.
+        // A slow notch can be one line but one point; keep its precise fields.
         let preservePrecision = speedMultiplier != 1 || isContinuous || redirected
         if changeVertical && (preservePrecision || vertical.line == 0) {
             event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1,
@@ -340,16 +314,6 @@ enum ScrollWheelSupport {
         }
     }
 
-    /// The list is front to back in Quartz coordinates. Do not restrict layers:
-    /// capture overlays sit above ordinary windows. An external window in front
-    /// must stop the search instead of exposing one of our windows behind it.
-    static func targetsOwnWindow(in windows: [[String: Any]], at point: CGPoint,
-                                 ownProcessID: Int32,
-                                 clickThroughWindowIDs: Set<CGWindowID>) -> Bool {
-        ScrollWheelTargetCache.windows(in: windows, ownProcessID: ownProcessID,
-            clickThroughWindowIDs: clickThroughWindowIDs).first { $0.frame.contains(point) }?.isOwn ?? false
-    }
-
     static func isMouseWheel(_ traits: ScrollWheelEventTraits,
                              secondsSinceLastGesturePhase: TimeInterval?) -> Bool {
         if !traits.isContinuous {
@@ -358,10 +322,8 @@ enum ScrollWheelSupport {
         guard traits.momentumPhase == 0, traits.scrollPhase == 0 else {
             return false
         }
-        // Trackpads/Magic Mouse can emit a phaseless transition event between
-        // gesture end and momentum start that still carries the gesture's
-        // scrollCount. Mouse wheels that report continuous never emit phases,
-        // so only events right after a phased one are treated as touch.
+        // Touch devices send a phaseless event with a scroll count between
+        // gesture and momentum; wheels never send phases.
         if traits.scrollCount != 0,
            let elapsed = secondsSinceLastGesturePhase,
            elapsed <= touchGestureGraceSeconds {
@@ -370,9 +332,8 @@ enum ScrollWheelSupport {
         return true
     }
 
-    /// Shift redirects a discrete vertical wheel tick sideways above the event tap.
-    /// Select the setting for the direction the user will see, while leaving
-    /// genuine two-axis events independent.
+    /// Shift turns a discrete vertical tick sideways after the tap, so the
+    /// horizontal setting applies to it.
     static func inversionPlan(hasVerticalMovement: Bool,
                               hasHorizontalMovement: Bool,
                               shiftRedirectsVertical: Bool,
@@ -391,22 +352,15 @@ enum ScrollWheelSupport {
 
 // MARK: - Linear scrolling
 
-/// Every notch of a mouse wheel worth the same distance, however fast the
-/// wheel spins. macOS keeps its wheel acceleration inside the delta itself,
-/// so a fast spin arrives as several lines in one event; capping an event at
-/// one notch is what takes it out again. Shared by both wheel taps, so the
-/// glide and the raw wheel agree on what a notch is worth.
+/// Every notch worth the same distance however fast the wheel spins: macOS
+/// puts acceleration into the delta, so each event is capped at one notch.
 extension ScrollWheelSupport {
-    /// Lines one notch scrolls. The default of three moves a few lines of
-    /// text per notch: a long page still goes by quickly, and the line being
-    /// read stays on screen.
+    /// Lines one notch scrolls.
     static let linesPerNotchRange = 1...10
     static let defaultLinesPerNotch = 3
 
-    /// Lines per notch while linear scrolling applies to this event, or nil
-    /// when it is off, uninstalled or the app under the pointer is on its own
-    /// exception list. Both wheel taps ask it the same way; the exception
-    /// list is only consulted while the feature is on.
+    /// Lines per notch for this event, or nil when linear scrolling is off,
+    /// uninstalled or the app is excepted.
     static func linearLinesPerNotch(defaults: UserDefaults, isAvailable: Bool,
                                     isExcepted: () -> Bool) -> Int? {
         guard isAvailable, defaults.bool(forKey: DefaultsKey.linearScrollEnabled), !isExcepted() else {
@@ -415,49 +369,36 @@ extension ScrollWheelSupport {
         return sanitizedLinesPerNotch(defaults.integer(forKey: DefaultsKey.linearScrollLines))
     }
 
-    /// Clamps the persisted value to its allowed range (0 or garbage falls
-    /// back to the default).
+    /// Clamps the persisted value; 0 means the default.
     static func sanitizedLinesPerNotch(_ value: Int) -> Int {
         guard value != 0 else { return defaultLinesPerNotch }
         return min(max(value, linesPerNotchRange.lowerBound), linesPerNotchRange.upperBound)
     }
 
-    /// The notch count of a discrete wheel event. macOS scales every notch by
-    /// how fast the wheel turns, in both directions: a slow notch can arrive as
-    /// a tenth of a line while its line count still reads one. Any event whose
-    /// line count moves is therefore one whole notch; only a high-resolution
-    /// wheel's fraction, which leaves the line count at zero, stays a fraction.
-    /// Some drivers provide only points, so use those when both line fields
-    /// are empty rather than dropping a real wheel event.
+    /// The notch count of a discrete event: any line movement is one notch;
+    /// a high-resolution fraction stays a fraction; points-only drivers use points.
     static func discreteTicks(line: Int64, fixedPoint: Double, point: Int64) -> Double {
         if line != 0 { return line > 0 ? 1 : -1 }
         if fixedPoint.isFinite, fixedPoint != 0 { return fixedPoint }
         return Double(point) / pointsPerLine
     }
 
-    /// The notch count of a continuous wheel event, in lines. The point field
-    /// is what apps read, so it wins; the fixed-point field already counts
-    /// lines and only stands in when the driver left the points empty.
+    /// The notch count of a continuous event, in lines; points win.
     static func continuousTicks(fixedPointDelta: Double, pointDelta: Double) -> Double {
         guard fixedPointDelta.isFinite, pointDelta.isFinite else { return 0 }
         return pointDelta != 0 ? pointDelta / pointsPerLine : fixedPointDelta
     }
 
-    /// The lines an event scrolls under linear scrolling: at most one notch,
-    /// multiplied out. A high-resolution wheel's fraction of a notch stays a
-    /// fraction, and the sign is untouched.
+    /// At most one notch, multiplied out, keeping the sign.
     static func linearLines(ticks: Double, linesPerNotch: Int) -> Double {
         guard ticks.isFinite, ticks != 0 else { return 0 }
         let lines = min(abs(ticks), 1) * Double(sanitizedLinesPerNotch(linesPerNotch))
         return ticks < 0 ? -lines : lines
     }
 
-    /// The fields to write back into a wheel event under linear scrolling,
-    /// plus the fraction of a line to carry into the next event. A discrete
-    /// event gets only its line count, since the system rederives the other
-    /// two fields from it; a continuous event gets all three, with the point
-    /// count kept whole. The carry keeps sub-notch events from being lost and
-    /// is dropped on a reversal, like the glide's.
+    /// The capped fields to write back, plus the fraction to carry. A
+    /// discrete event gets only its line count (the system rederives the
+    /// rest); a continuous one gets all three.
     static func linearDelta(_ delta: ScrollWheelAxisDelta,
                             isContinuous: Bool,
                             linesPerNotch: Int,
@@ -466,8 +407,7 @@ extension ScrollWheelSupport {
         let ticks = isContinuous
             ? continuousTicks(fixedPointDelta: delta.fixedPoint, pointDelta: Double(delta.point))
             : discreteTicks(line: delta.line, fixedPoint: delta.fixedPoint, point: delta.point)
-        // Scale each fraction before rounding it. The next tick may arrive
-        // with a different modifier.
+        // Scale before rounding: the next tick may have another modifier.
         let lines = linearLines(ticks: ticks, linesPerNotch: linesPerNotch) * Double(speedMultiplier)
         let kept = SmoothScrollSupport.carry(carry, continuing: lines)
         if isContinuous {
@@ -484,10 +424,8 @@ extension ScrollWheelSupport {
                 wholeLines.carry)
     }
 
-    /// Writes linear scrolling's fields into a wheel event; an axis passed as
-    /// nil did not move and is left alone. Both line counts go in first,
-    /// since a line write can rederive the pixel fields; a continuous event's
-    /// point and fixed-point counts follow once both lines are set.
+    /// Writes linear scrolling's fields; a nil axis is left alone. Lines go
+    /// first, since a line write rederives the other fields.
     static func writeLinear(vertical: ScrollWheelAxisDelta?, horizontal: ScrollWheelAxisDelta?,
                             to event: CGEvent, isContinuous: Bool) {
         if let vertical { event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: vertical.line) }
@@ -506,12 +444,9 @@ extension ScrollWheelSupport {
 
 // MARK: - Modifier-held scroll speed
 
-/// Hold a key while rolling the mouse wheel to multiply how far each tick
-/// travels (issue #521). Shared by both wheel taps so the glide and the raw
-/// wheel agree; trackpads stay out through the usual wheel classification.
+/// Hold a key while rolling the wheel to multiply each tick's distance.
 extension ScrollWheelSupport {
-    /// How many times farther a modifier-held notch scrolls. The top end is
-    /// high enough for long documents; the default stays a small boost.
+    /// How many times farther a modifier-held notch scrolls.
     static let speedMultiplierRange = 2...15
     static let defaultSpeedMultiplier = 3
 
@@ -521,8 +456,7 @@ extension ScrollWheelSupport {
     }
 }
 
-/// Opt-in modifier-held scroll speed. Resolved the same way direction
-/// preferences are, so raw and smoothed wheels honour hub removal identically.
+/// Modifier-held scroll speed, shared by both wheel taps.
 struct ScrollSpeedPreferences {
     let modifier: ScrollHorizontalModifier?
     let multiplier: Int
@@ -547,8 +481,8 @@ struct ScrollSpeedPreferences {
                   intFor: { defaults.integer(forKey: $0) })
     }
 
-    /// The horizontal modifier is the one active for this app. It takes priority
-    /// on vertical-only ticks. Resolve the target only for a real speed shortcut.
+    /// The speed key held for this tick, if any. Horizontal redirection wins
+    /// on vertical-only ticks; targets are resolved only for a real match.
     func matchingModifier(for event: CGEvent, horizontalModifier: ScrollHorizontalModifier?,
                           isExcepted: @autoclosure () -> Bool,
                           targetsOwnWindow: @autoclosure () -> Bool) -> ScrollHorizontalModifier? {
@@ -564,33 +498,18 @@ struct ScrollSpeedPreferences {
 
 // MARK: - HID stage
 
-/// The wheel events that came in at the HID stage, told apart from those
-/// posted further down the event path.
-///
-/// Both wheel taps sit at the annotated stage, which also sees scroll posted
-/// at the session tap. That is where Screen Sharing, Apple Remote Desktop and
-/// VNC post the controlling computer's scrolling, trackpad included, as
-/// phaseless pixel events that read as a mouse wheel. Taps at the HID stage
-/// never saw them, so they were never turned, capped or smoothed here; the
-/// controlling computer already scrolled them its own way.
-///
-/// A hardware event carries source process id 0 and can only come in at the
-/// HID stage, so it always counts. A posted one counts when the HID tap noted
-/// its timestamp, which it keeps on its way down. Both readings are compared
-/// as nanoseconds: at the HID stage a hardware event reads in mach ticks, a
-/// posted one in nanoseconds (`EventTimestamp`, #1689). Events overtake one
-/// another between the stages, so the last few hundred are kept rather than
-/// only the newest.
+/// Tells wheel events that came in at the HID stage from those posted
+/// lower down, where Screen Sharing and VNC post the controlling Mac's
+/// already-shaped scroll. Hardware events (source pid 0) always count; a
+/// posted one counts when the HID tap noted its timestamp. Both are compared
+/// in nanoseconds (the HID stage reads hardware events in mach ticks), and
+/// the last few hundred are kept since events overtake one another.
 struct ScrollWheelHIDStageLedger {
     static let capacity = 256
-    /// A posted event reads the same at both stages; the slack only covers
-    /// a rounding the system might do differently, and is far below the
-    /// time between two wheel events.
+    /// Rounding slack, far below the time between two wheel events.
     static let tolerance: UInt64 = 1_000
 
-    /// False while no HID tap is noting anything. Every event then counts as
-    /// having come through, so a tap that could not be created leaves the
-    /// wheel features working for local input rather than off.
+    /// While no HID tap notes anything, every event counts as local.
     var isWatching = false
     private var timestamps = [UInt64](repeating: 0, count: capacity)
     private var next = 0
@@ -620,11 +539,9 @@ struct ScrollWheelHIDStageLedger {
     }
 }
 
-/// One bounded WindowServer snapshot. Re-hit-testing its front-to-back windows
-/// avoids treating an overlapping front window as part of the last target's
-/// rectangle. A stationary pointer still refreshes every half second.
+/// Whether the wheel targets one of our windows, from a WindowServer
+/// snapshot that lives half a second and is re-hit-tested per tick.
 final class ScrollWheelTargetCache {
-    // Match per-app pointer exceptions without extending freshness on cache hits.
     private static let resolveLifetime: TimeInterval = 0.5
 
     struct OwnWindow: Equatable {
@@ -667,10 +584,6 @@ final class ScrollWheelTargetCache {
     private var orderedWindowIDs: [CGWindowID] = []
     private var snapshot: Snapshot?
 
-    var clickThroughWindowIDs: Set<CGWindowID> {
-        lock.withLock { Set(ownWindows.filter(\.ignoresMouseEvents).map(\.id)) }
-    }
-
     init(ownProcessID: Int32, now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          lookup: @escaping () -> [[String: Any]] = WindowServerSupport.onScreenWindowInfo) {
         self.ownProcessID = ownProcessID
@@ -691,7 +604,7 @@ final class ScrollWheelTargetCache {
         }
     }
 
-    /// Publishing unchanged AppKit state must not flush a wheel burst's cache.
+    /// Unchanged AppKit state keeps the cache.
     func update(ownWindows: [OwnWindow], orderedWindowIDs: [CGWindowID]) {
         lock.withLock {
             guard enabled, self.ownWindows != ownWindows || self.orderedWindowIDs != orderedWindowIDs else { return }
@@ -703,32 +616,28 @@ final class ScrollWheelTargetCache {
     }
 
     func contains(_ point: CGPoint) -> Bool {
-        // WindowServer work happens outside the lock. Retry an invalidated read
-        // once; continuous window changes leave this tick untouched rather than
-        // publishing a stale target or making the tap wait for the main thread.
-        for _ in 0..<2 {
-            let time = now()
-            let state = lock.withLock { () -> (answer: Bool?, generation: UInt64, clickThrough: Set<CGWindowID>) in
-                guard enabled else { return (false, generation, []) }
-                if let snapshot, snapshot.holds(point, now: time) { return (snapshot.isOwn, generation, []) }
-                return (nil, generation, Set(ownWindows.filter(\.ignoresMouseEvents).map(\.id)))
-            }
-            if let answer = state.answer { return answer }
-            let windows = Self.windows(in: lookup(), ownProcessID: ownProcessID,
-                                       clickThroughWindowIDs: state.clickThrough)
-            let resolved = Snapshot(windows: windows, target: windows.firstIndex { $0.frame.contains(point) },
-                                    point: point, resolvedAt: time)
-            let answer = lock.withLock { () -> Bool? in
-                guard enabled else { return false }
-                guard generation == state.generation else { return nil }
-                snapshot = resolved
-                return resolved.isOwn
-            }
-            if let answer { return answer }
+        // WindowServer is read outside the lock, so the tap never waits on
+        // main. A read that our windows changed under still answers its own
+        // tick but is not kept.
+        let time = now()
+        let state = lock.withLock { () -> (answer: Bool?, generation: UInt64, clickThrough: Set<CGWindowID>) in
+            guard enabled else { return (false, generation, []) }
+            if let snapshot, snapshot.holds(point, now: time) { return (snapshot.isOwn, generation, []) }
+            return (nil, generation, Set(ownWindows.filter(\.ignoresMouseEvents).map(\.id)))
         }
-        return true
+        if let answer = state.answer { return answer }
+        let windows = Self.windows(in: lookup(), ownProcessID: ownProcessID,
+                                   clickThroughWindowIDs: state.clickThrough)
+        let resolved = Snapshot(windows: windows, target: windows.firstIndex { $0.frame.contains(point) },
+                                point: point, resolvedAt: time)
+        return lock.withLock { () -> Bool in
+            guard enabled else { return false }
+            if generation == state.generation { snapshot = resolved }
+            return resolved.isOwn
+        }
     }
 
+    /// Front to back, any layer; our click-through windows are left out.
     static func windows(in windows: [[String: Any]], ownProcessID: Int32,
                         clickThroughWindowIDs: Set<CGWindowID>) -> [Window] {
         windows.compactMap { window in

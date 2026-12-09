@@ -7,18 +7,11 @@ import Combine
 import CoreGraphics
 import QuartzCore
 
-/// Turns the mouse wheel's discrete jumps into short glides: a tap swallows
-/// each wheel tick and replays its distance as a stream of continuous pixel
-/// events that ease out, like a touch device would produce.
-///
-/// Wheel detection matches the scroll inverter (`ScrollWheelSupport`), so
-/// mice whose drivers report the wheel as continuous pixel events (issue
-/// #267) glide too; trackpads, Magic Mouse and momentum
-/// are passed through untouched. The tap sits at the head, so the original
-/// tick is swallowed before the inverter (appended at the tail) can see it
-/// and the flip, like linear scrolling's cap, is applied here instead; the
-/// glide carries a mark that keeps the inverter off it. Nothing (tap or timer)
-/// exists while the feature is off. Requires Accessibility.
+/// Turns mouse wheel ticks into short glides: a head tap swallows each tick
+/// and replays its distance as continuous pixel events that ease out.
+/// Trackpads and momentum pass through. The tick never reaches the
+/// inverter's tail tap, so its flip and linear cap are applied here, and the
+/// glide is marked so the inverter leaves it alone. Requires Accessibility.
 final class SmoothScrollService: ObservableObject {
     static let shared = SmoothScrollService()
 
@@ -32,45 +25,34 @@ final class SmoothScrollService: ObservableObject {
     private var schedulerDisplayID: CGDirectDisplayID?
     private var screenObserver: NSObjectProtocol?
     private var sleepObserver: NSObjectProtocol?
-    /// Pure per-axis distance engine. The tap callback and timer both live on
-    /// the main run loop, so no lock is needed around its state.
+    /// Tap callback and timer both run on the main run loop, so no lock.
     private var engine = SmoothScrollSupport.Engine()
     private var targetLatch = SmoothScrollSupport.TargetLatch()
-    /// Preserve the window server's routing data, including the window-local
-    /// position. Recreating an event and posting it at an old HID location
-    /// moves the pointer; an annotated copy can go straight to its receiver.
+    /// An annotated copy keeps the window server's routing, so frames reach
+    /// their receiver without moving the pointer.
     private var targetEvent: CGEvent?
     private var lastFrameTimestamp: TimeInterval?
     private var currentResponse = SmoothScrollSupport.defaultResponse
     private var currentCoast = SmoothScrollSupport.defaultCoast
-    /// Sub-pixel leftovers kept between frames, so a wheel that moves in
-    /// fractions of a pixel still travels its full distance.
+    /// Sub-pixel leftovers kept between frames.
     private var carryVertical: Double = 0
     private var carryHorizontal: Double = 0
-    /// Modifiers of the wheel event that started or fed the glide, replayed on
-    /// the synthetic events so apps can still react to them.
+    /// Modifiers replayed on the glide frames.
     private var currentFlags: CGEventFlags = []
     private var currentScrollRedirected = false
-    /// Whether the glide is being fed by continuous wheel events. The two
-    /// kinds measure their distance differently, so switching devices
-    /// mid-glide drops the tail rather than mixing the two budgets.
+    /// Continuous and discrete wheels measure distance differently, so a
+    /// switch mid-glide drops the tail.
     private var glideFromContinuous = false
-    /// This process's own id, compared against the one every event carries.
-    /// The glide's mark is the first thing that keeps a replayed frame out of
-    /// this tap; this is the second lock on the same door, because the only
-    /// scroll events this app posts are glide frames, and one that got back
-    /// in would be swallowed and re-added at its full distance, leaving a
-    /// glide that never ends.
+    /// A replayed frame that got back into this tap would be re-added and the
+    /// glide would never end; the source pid backs up the glide's mark.
     private static let ownProcessID = Int64(getpid())
-    /// Timestamp (ns, event clock) of the last event carrying a gesture phase —
-    /// only touch devices emit those. Read/written solely on the tap callback.
+    /// Event-clock ns of the last gesture-phased (touch) event.
     private var lastGesturePhaseTimestamp: UInt64?
     private var tapCreationRetryUsed = false
     private var tapCreationRetryWork: DispatchWorkItem?
 
     private init() {
-        // Fast user switching: the tap goes back while this session is off
-        // screen and is built again from the preferences on the way in.
+        // Fast user switching: no tap while this session is off screen.
         SessionActivity.shared.onChange { [weak self] _ in
             self?.syncWithPreferences()
         }
@@ -89,9 +71,7 @@ final class SmoothScrollService: ObservableObject {
         }
     }
 
-    /// Force-stops the tap regardless of the preference. Used before the app
-    /// resets its own permissions, so a revoked Accessibility grant can never
-    /// leave a live tap behind.
+    /// Force-stops the tap, e.g. before the app resets its permissions.
     func suspend() { stop() }
 
     private func start() {
@@ -164,9 +144,7 @@ final class SmoothScrollService: ObservableObject {
         if let runLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
         }
-        // Hand the tap back rather than only switching it off: a disabled tap
-        // keeps its place in the chain, and a session that is switched away
-        // has to stop being an event tap owner outright (issue #1075).
+        // A disabled tap keeps its place in the chain; hand it back.
         if let tap {
             CFMachPortInvalidate(tap)
         }
@@ -177,9 +155,7 @@ final class SmoothScrollService: ObservableObject {
     }
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        // macOS disables taps that stall or when the session locks; re-arm,
-        // unless this session is the one that was switched away from, where
-        // the stall is the reason the tap was disabled and re-arming feeds it.
+        // Re-arm a tap macOS disabled, except in a switched-away session.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             stopGlide()
             let wanted = AppFeature.smoothScroll.isAvailable
@@ -200,9 +176,7 @@ final class SmoothScrollService: ObservableObject {
             return Unmanaged.passUnretained(event)
         }
         guard type == .scrollWheel else { return Unmanaged.passUnretained(event) }
-        // A remote screen's scroll, posted below the HID stage, was already
-        // scrolled the controlling computer's way. It leaves a local glide
-        // running, as it did when this tap sat at the HID stage.
+        // A remote screen's scroll was already shaped by the controlling Mac.
         guard ScrollWheelHIDStage.shared.passed(event) else {
             return Unmanaged.passUnretained(event)
         }
@@ -216,18 +190,14 @@ final class SmoothScrollService: ObservableObject {
               sourceProcessID != Self.ownProcessID else {
             return Unmanaged.passUnretained(event)
         }
-        // A stepped capture-loupe notch is a discrete command, so it must
-        // reach the overlay now rather than being expanded into a delayed
-        // glide. The opposite (fast) loupe mode intentionally keeps that
-        // glide, including when Option temporarily swaps the two modes.
+        // A stepped capture-loupe notch is a discrete command; fast loupe
+        // zoom keeps the glide.
         if ScreenshotSelectionController.steppedLoupeNeedsRawWheel(
             optionPressed: event.flags.contains(.maskAlternate)) {
             stopGlide()
             return Unmanaged.passUnretained(event)
         }
-        // Touch devices are already smooth; only mouse wheels glide. The
-        // classification is shared with the scroll inverter, so mice that
-        // report the wheel as continuous events (issue #267) are wheels too.
+        // Touch devices are already smooth; only mouse wheels glide.
         let traits = ScrollWheelEventTraits(
             isContinuous: event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0,
             momentumPhase: event.getIntegerValueField(.scrollWheelEventMomentumPhase),
@@ -247,9 +217,7 @@ final class SmoothScrollService: ObservableObject {
             stopGlide()
             return Unmanaged.passUnretained(event)
         }
-        // Apps on this feature's exception list get their wheel raw: the
-        // glide would arrive as a much longer move inside apps that read the
-        // wheel themselves (issue #358).
+        // Apps on this feature's exception list get their wheel raw.
         let exceptions = MouseAppExceptions.shared
         guard !exceptions.excludesPointerTarget(
                 .smoothScroll,
@@ -272,9 +240,8 @@ final class SmoothScrollService: ObservableObject {
             if !ScrollWheelTarget.shared.contains(event.location) { return Unmanaged.passUnretained(event) }
         }
 
-        // Our panels, including clipboard history (#3780), handle the original
-        // notch. The fast capture loupe uses glide frames to zoom. Stepped
-        // zoom already took the raw event above.
+        // Our own panels get the original notch, except the fast capture
+        // loupe, which zooms with glide frames.
         guard let processID = pid_t(exactly: event.getIntegerValueField(.eventTargetUnixProcessID)),
               processID > 0,
               // AppKit translates Shift-wheel to horizontal on the CGEvent it wraps.
@@ -285,15 +252,8 @@ final class SmoothScrollService: ObservableObject {
             stopGlide()
             return Unmanaged.passUnretained(event)
         }
-        // The head tap swallows the tick before the inverter's tail tap can
-        // reach it, so when inverting is on the wheel's vertical flip is
-        // applied here; the glide is marked so the inverter leaves it alone.
-        // The flip is the inverter's, so it follows the inverter's own
-        // exception list: an app excepted there must keep the system's
-        // direction even while its wheel glides. Linear scrolling can keep
-        // the inverter's tap running with the direction features uninstalled
-        // and their switches left on, so the flip itself comes from
-        // ScrollDirectionPreferences, which reads each one's availability.
+        // The inverter never sees this tick, so its flip, redirect and speed
+        // are applied here, honouring the inverter's own exception list.
         let wheelTapRunning = ScrollInverter.shared.isRunning
         let adjustDirectionHere = wheelTapRunning && !scrollTargetExcluded
         let horizontalModifier = adjustDirectionHere ? direction.horizontalModifier : nil
@@ -318,9 +278,7 @@ final class SmoothScrollService: ObservableObject {
         }
         let invertVertical = adjustDirectionHere && direction.invertVertical ? -1.0 : 1.0
         let invertHorizontal = adjustDirectionHere && direction.invertHorizontal ? -1.0 : 1.0
-        // Linear scrolling is applied here for the same reason the flip is:
-        // this tap swallows the tick before the wheel tap can see it. The cap
-        // follows linear scrolling's own exception list the same way.
+        // Linear scrolling's cap is applied here for the same reason.
         let linearLinesPerNotch = ScrollWheelSupport.linearLinesPerNotch(
             defaults: defaults,
             isAvailable: AppFeature.linearScroll.isAvailable,
@@ -335,11 +293,8 @@ final class SmoothScrollService: ObservableObject {
         let horizontal: Double
         let step: Double
         if traits.isContinuous {
-            // The distance comes from the same fixed-point field the discrete
-            // path reads, which counts lines, so it converts to pixels and
-            // the step scales it from there. No Shift redirect: the system
-            // never translates continuous events, apps react to the replayed
-            // Shift flag.
+            // Already in pixels; no Shift redirect, since the system never
+            // translates continuous events and apps see the replayed flag.
             let userStep = Double(SmoothScrollSupport.sanitizedStep(
                 defaults.integer(forKey: DefaultsKey.smoothScrollStep)))
             let verticalFixedPoint = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
@@ -361,8 +316,6 @@ final class SmoothScrollService: ObservableObject {
                     fixedPointDelta: horizontalFixedPoint, pointDelta: horizontalPoint,
                     step: userStep) * invertHorizontal
             }
-            // The distance is already in pixels; the budget must not scale it
-            // a second time.
             step = 1
         } else {
             // The fixed-point field carries the fractional ticks that
@@ -409,9 +362,7 @@ final class SmoothScrollService: ObservableObject {
             point: event.location, processID: processID, windowNumber: windowNumber))
         targetEvent = template
 
-        // Switching Shift while a glide is active changes the intended axis,
-        // and switching between a discrete and a continuous wheel changes the
-        // sign handling. Drop the old tail instead of fighting it.
+        // A change of axis, device kind or target drops the old tail.
         if currentFlags.contains(.maskShift) != shiftPressed
             || currentScrollRedirected != redirected
             || glideFromContinuous != traits.isContinuous || retargeted {
