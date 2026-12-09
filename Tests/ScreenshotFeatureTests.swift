@@ -3996,64 +3996,6 @@ enum ScreenshotFeatureTests {
                 && MicMuteSupport.isOwnDevice(name: "Bento Recorder")
                 && !MicMuteSupport.isOwnDevice(name: "MacBook Air Microphone"),
                "the mute skips the app's own aggregate devices and no other")
-        suite.expect(!MicMuteSupport.shouldSaveVolume(nil)
-                && !MicMuteSupport.shouldSaveVolume(0)
-                && MicMuteSupport.shouldSaveVolume(0.005)
-                && MicMuteSupport.shouldSaveVolume(0.4),
-               "a level worth restoring is remembered and a silent one never is")
-        suite.expect(MicMuteSupport.restoreTargets(recorded: ["mic-a", "gone"],
-                                             present: ["mic-a", "mic-b"]) == ["mic-a"]
-                && MicMuteSupport.restoreTargets(recorded: [],
-                                                 present: ["mic-a", "mic-b"]).isEmpty
-                && MicMuteSupport.restoreTargets(recorded: ["mic-a"], present: []).isEmpty,
-               "unmuting touches only claimed microphones that are currently connected")
-        suite.expect(MicMuteSupport.absentClaims(recorded: ["mic-a", "headset"],
-                                           present: ["mic-a"]) == ["headset"]
-                && MicMuteSupport.absentClaims(recorded: ["mic-a"],
-                                               present: ["mic-a", "mic-b"]).isEmpty
-                && MicMuteSupport.absentClaims(recorded: nil, present: ["mic-a"]).isEmpty
-                && MicMuteSupport.absentClaims(recorded: ["headset"], present: []) == ["headset"],
-               "a sweep keeps the claim on a microphone this app muted that is unplugged right now, so it is released when it returns")
-        suite.expect(!MicMuteSupport.shouldReplaceSavedVolume(existing: 0.4, current: 1.0)
-                && !MicMuteSupport.shouldReplaceSavedVolume(existing: 0.005, current: 0.4)
-                && MicMuteSupport.shouldReplaceSavedVolume(existing: nil, current: 0.4)
-                && MicMuteSupport.shouldReplaceSavedVolume(existing: 0, current: 0.4)
-                && !MicMuteSupport.shouldReplaceSavedVolume(existing: nil, current: 0),
-               "a later re-apply keeps the first real level and never saves silence")
-        suite.expect(!MicMuteSupport.isCaptureSilenced(muteSwitch: 1, volume: 0.75)
-                && MicMuteSupport.isCaptureSilenced(muteSwitch: 0, volume: 0)
-                && !MicMuteSupport.isCaptureSilenced(muteSwitch: 1, volume: 0.005)
-                && !MicMuteSupport.isCaptureSilenced(muteSwitch: nil, volume: 0.005)
-                && MicMuteSupport.isCaptureSilenced(muteSwitch: 1, volume: nil)
-                && !MicMuteSupport.isCaptureSilenced(muteSwitch: 0, volume: 0.4)
-                && !MicMuteSupport.isCaptureSilenced(muteSwitch: nil, volume: 0.4)
-                && !MicMuteSupport.isCaptureSilenced(muteSwitch: 0, volume: nil),
-               "a live volume is not silence even when the mute switch is on, and a mute-only device still counts the switch")
-        suite.expect(MicMuteSupport.shouldLeaveUntouched(owned: false, captureSilenced: true)
-                && !MicMuteSupport.shouldLeaveUntouched(owned: true, captureSilenced: true)
-                && !MicMuteSupport.shouldLeaveUntouched(owned: false, captureSilenced: false),
-               "a user-quiet microphone is left alone and one this app muted is still ours")
-        typealias InputControls = MicMuteSupport.InputControls
-        let quiet = InputControls(gain: .silent, muteSwitch: 1)
-        suite.expect(InputControls(gain: .audible, muteSwitch: 1).opened(since: quiet)
-                && InputControls(gain: .silent, muteSwitch: 0).opened(since: quiet),
-               "raising gain or releasing a previously engaged switch opens a verified quiet microphone")
-        suite.expect(!InputControls(gain: .unreadable, muteSwitch: 1).opened(since: quiet)
-                && !InputControls(gain: .unavailable, muteSwitch: nil).opened(since: quiet)
-                && !quiet.opened(since: quiet),
-               "an unreadable or missing control and a still-muted device give no evidence of an opening")
-        let noSwitch = InputControls(gain: .silent, muteSwitch: 0)
-        let unreadable = InputControls(gain: .unreadable, muteSwitch: 1)
-        let switchOnly = InputControls(gain: .unavailable, muteSwitch: 1)
-        suite.expect(!noSwitch.opened(since: noSwitch) && !unreadable.isSilenced
-                && !InputControls(gain: .audible, muteSwitch: 0).opened(since: unreadable)
-                && switchOnly.isSilenced && !InputControls(gain: .audible, muteSwitch: 1).opened(since: switchOnly),
-               "a stuck switch or an unverified mute cannot signal an unmute, and switch-only inputs still work")
-        suite.expect(MicMuteSupport.inputChannelElements(channelCount: 3) == [0, 1, 2, 3] as [UInt32]
-                && MicMuteSupport.inputChannelElements(channelCount: 1) == [0, 1, 2] as [UInt32]
-                && MicMuteSupport.inputChannelElements(channelCount: 0) == [0, 1, 2] as [UInt32]
-                && MicMuteSupport.inputChannelElements(channelCount: 2) == [0, 1, 2] as [UInt32],
-               "every input channel is muted, never fewer than the stereo pair")
 
         suite.expect(Defaults.registeredDefaults[DefaultsKey.radialMenuEnabled] as? Bool == false,
                "the radial menu ships off by default")

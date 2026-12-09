@@ -351,9 +351,6 @@ struct QuickToolsSettings: View {
                 .font(.caption)
                 .foregroundStyle(.orange)
         }
-        if micMute.warning == .manualRestore {
-            Button(l10n.s.micManualRestoreChecked) { micMute.acknowledgeManualRestore() }
-        }
     }
 
     private var scratchpadBackgroundOpacityBinding: Binding<Double> {

@@ -1,188 +1,189 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
+// Copyright (C) 2026 Bento contributors
 
 import Foundation
 
-/// The decisions behind a global microphone mute, kept apart from the audio
-/// calls so they can be pinned down by tests: which devices the mute has to
-/// reach, which ones it must never touch, and how a device gets its level back.
+/// The decisions behind the microphone mute, kept apart from the audio calls
+/// so tests can pin them down: what a device needs written to go quiet, what
+/// gets saved, and what an unmute puts back.
 enum MicMuteSupport {
     /// The app's own private aggregate devices: the mixer's, the island's
     /// level reader's and the recorder's. Each carries a tapped app's audio,
-    /// not a microphone, and muting one would silence the very thing it is
-    /// rendering or reading; a private aggregate is still listed to the
-    /// process that created it, so every device list skips them by name.
+    /// not a microphone, so every device list skips them by name.
     static let ownDeviceNames: Set<String> = ["Bento Mixer", "Bento AirPlay", "Bento Island Levels",
                                               "Bento Recorder"]
-
-    /// A restore bound to the old default input and its scalar elements can
-    /// lack an original gain. Its historical fallback was 75 percent.
-    static let fallbackVolume: Float = 0.75
-    /// Drivers may rebound to a small positive gain after a zero write. It
-    /// still needs to be zeroed and cannot establish a call's unmute.
-    static let residualGainLimit: Float = 0.01
-    /// Devices without a readable stream layout still get the stereo pair
-    /// tried, the way the mute used to.
-    static let minimumChannelCount = 2
-    /// CoreAudio's master element. Kept as a number so this file stays
-    /// free of the HAL import the tests do not need.
-    static let masterElement: UInt32 = 0
 
     static func isOwnDevice(name: String) -> Bool {
         ownDeviceNames.contains(name)
     }
 
-    /// A level worth remembering. Saving a zero would make the unmute restore
-    /// silence, which is how a re-applied mute could strand a microphone.
-    static func shouldSaveVolume(_ volume: Float?) -> Bool {
-        guard let volume else { return false }
-        return volume > 0 && volume <= 1
-    }
+    /// A gain at or below this after our zero write is a driver rebound, not
+    /// someone opening the microphone again.
+    static let residualGainLimit = 0.01
+    /// Devices without a readable stream layout still get the stereo pair.
+    static let minimumChannelCount = 2
 
-    /// The first real level is the one unmute should put back. A later
-    /// re-apply, from an app raising gain while we are muted, must not
-    /// replace it or the user would get that app's level instead of their own.
-    static func shouldReplaceSavedVolume(existing: Double?, current: Float?) -> Bool {
-        if let existing, shouldSaveVolume(Float(existing)) { return false }
-        return shouldSaveVolume(current)
-    }
-
-    /// Capture is silent only when the input volume is down, because that is
-    /// the control recording apps actually hear. A mute switch that reads
-    /// engaged while the level is still live is not silence; a device with
-    /// no volume control at all still counts the switch.
-    static func isCaptureSilenced(muteSwitch: UInt32?, volume: Float?) -> Bool {
-        if let volume { return volume == 0 }
-        return muteSwitch == 1
-    }
-
-    /// A microphone the user silenced themselves is left alone, so unmuting
-    /// later never opens something this app did not close. One this app
-    /// already muted is still ours even when it is already quiet.
-    static func shouldLeaveUntouched(owned: Bool, captureSilenced: Bool) -> Bool {
-        !owned && captureSilenced
-    }
-
-    struct InputControls {
-        enum Gain { case unavailable, unreadable, silent, audible }
-        let gain: Gain
-        let muteSwitch: UInt32?
-        /// Gain addresses actually read at zero.
-        var silentGains: Set<String> = []
-        /// Engaged switches covering the input or channels without gain.
-        var mutedElements: Set<UInt32> = []
-
-        var isSilenced: Bool {
-            gain == .silent || (gain == .unavailable && muteSwitch == 1)
+    /// One input control. The raw values are Core Audio's property selectors,
+    /// spelled out so this file needs no audio import.
+    struct Control: Equatable {
+        enum Kind: UInt32 {
+            case muteSwitch = 0x6D75_7465        // 'mute', kAudioDevicePropertyMute
+            case virtualMainVolume = 0x766D_7663 // 'vmvc', kAudioHardwareServiceDeviceProperty_VirtualMainVolume
+            case volume = 0x766F_6C6D            // 'volm', kAudioDevicePropertyVolumeScalar
         }
+        let kind: Kind
+        let element: UInt32
+        /// Nil when the control exists but could not be read.
+        var value: Double?
+        var writable: Bool
 
-        /// A driver losing a readable gain control does not establish that it opened.
-        func opened(since previous: InputControls) -> Bool {
-            previous.isSilenced && ((previous.gain == .silent && gain == .audible)
-                || ((previous.muteSwitch == 1 || !previous.mutedElements.isEmpty) && muteSwitch == 0))
-        }
-    }
+        /// The saved-state key, "selector:element", as Bento 3.6.8 wrote it.
+        var key: String { "\(kind.rawValue):\(element)" }
+        var isGain: Bool { kind != .muteSwitch }
+        /// What the control reads when it silences the input.
+        var closedValue: Double { isGain ? 0 : 1 }
+        var isClosed: Bool { value == closedValue }
 
-    /// Master first, then every channel the stream layout named, never fewer
-    /// than a stereo pair so a device that hides its count still gets 1 and 2.
-    static func inputChannelElements(channelCount: Int) -> [UInt32] {
-        let channels = max(channelCount, minimumChannelCount)
-        return [masterElement] + (1...channels).map { UInt32($0) }
-    }
-
-    /// The sweep resolves historical claims before choosing which of the
-    /// connected microphones it can release.
-    static func restoreTargets(recorded: [String], present: [String]) -> [String] {
-        let wanted = Set(recorded)
-        return present.filter { wanted.contains($0) }
-    }
-
-    /// The claims a sweep carries forward untouched: the devices this app
-    /// silenced that are not here right now. A headset unplugged while muted
-    /// comes back still silenced, and it is still this app's to release;
-    /// dropping the claim would leave it muted with nothing left to unmute it.
-    static func absentClaims(recorded: [String]?, present: [String]) -> [String] {
-        let here = Set(present)
-        return (recorded ?? []).filter { !here.contains($0) }
-    }
-
-    /// Retries belong to one control on one input. A driver can change the
-    /// reported gain on each refusal without changing which setter failed.
-    struct Retry {
-        enum Reason { case unconfirmed, smallRebound, idleVirtual }
-        let reason: Reason
-        let attempts: Int
-        let deadline: TimeInterval?
-        let wasIdleVirtual: Bool
-        private let waitsForStableZero: Bool
-        private var zeroSince: TimeInterval?
-        private static let settlingInterval: TimeInterval = 0.25
-        private static let maximumAttempts = 10
-
-        /// After the timed attempts, hardware notices can still recheck the
-        /// control at the same capped cadence without polling indefinitely.
-        var scheduledDeadline: TimeInterval? {
-            if let zeroSince, reason != .idleVirtual || deadline != nil { return zeroSince + Self.settlingInterval }
-            return attempts < Self.maximumAttempts ? deadline : nil
-        }
-
-        init(reason: Reason, smallGain: Bool, idleVirtual: Bool, previous: Retry?, now: TimeInterval) {
-            self.reason = reason
-            wasIdleVirtual = idleVirtual
-            zeroSince = reason == .unconfirmed ? nil : now
-            // The address owns the burst. A different result of the next
-            // setter only changes how its next opening should be handled.
-            if let previous {
-                attempts = min(previous.attempts + 1, Self.maximumAttempts)
-                waitsForStableZero = previous.waitsForStableZero || smallGain || reason == .idleVirtual
-            } else {
-                attempts = 1
-                waitsForStableZero = smallGain || reason == .idleVirtual
-            }
-            // A driver can recover silently even after its very first refusal.
-            // Allow a short burst of callbacks before throttling this setter.
-            if reason == .unconfirmed || attempts >= 3 {
-                deadline = now + min(30, 0.25 * Double(1 << max(0, attempts - 3)))
-            } else {
-                deadline = nil
+        /// Volumes before switches when restoring, so a switch only opens onto
+        /// the level it had. The virtual main volume scales every channel, so
+        /// it goes first and the exact channel levels follow it.
+        var restoreOrder: (Int, UInt32) {
+            switch kind {
+            case .virtualMainVolume: (0, element)
+            case .volume: (1, element)
+            case .muteSwitch: (2, element)
             }
         }
 
-        func defers(_ value: Double, idle: Bool, now: TimeInterval) -> Bool {
-            guard attempts >= 3, let deadline, now < deadline, !wasIdleVirtual || idle else { return false }
-            switch reason {
-            case .unconfirmed: return idle || zeroSince == nil || Self.isSmallGain(value)
-            case .smallRebound: return Self.isSmallGain(value)
-            case .idleVirtual: return idle
+        static func isValidKey(_ key: String) -> Bool {
+            let parts = key.split(separator: ":")
+            guard parts.count == 2, let selector = UInt32(parts[0]), UInt32(parts[1]) != nil else { return false }
+            return Kind(rawValue: selector) != nil
+        }
+    }
+
+    /// The element numbers to look at: the main element, then every channel
+    /// the stream layout names, never fewer than a stereo pair.
+    static func elements(channelCount: Int?) -> [UInt32] {
+        [0] + (1...UInt32(max(channelCount ?? minimumChannelCount, minimumChannelCount))).map { $0 }
+    }
+
+    /// Capture is silent when every level reads zero: the level is what
+    /// recording apps actually hear, and on many Macs the switch alone does not
+    /// stop it. A device with no level control counts its switch: the main
+    /// one, or every channel's.
+    static func isSilenced(_ controls: [Control]) -> Bool {
+        let gains = controls.filter(\.isGain)
+        if !gains.isEmpty { return gains.allSatisfy(\.isClosed) }
+        let switches = controls.filter { !$0.isGain }
+        if switches.contains(where: { $0.element == 0 && $0.isClosed }) { return true }
+        let channels = switches.filter { $0.element != 0 }
+        return !channels.isEmpty && channels.allSatisfy(\.isClosed)
+    }
+
+    struct MutePlan: Equatable {
+        /// The values to put back on unmute. Saved before anything is written.
+        var saved: [String: Double]
+        var writes: [Control]
+    }
+
+    /// What muting one device takes. Nil leaves it alone: a microphone the
+    /// user silenced themselves stays theirs, so unmuting never opens
+    /// something this app did not close. A device already muted by this app
+    /// keeps its first saved values, so an app raising the level while muted
+    /// never becomes the level unmute returns to.
+    static func mutePlan(_ controls: [Control], saved: [String: Double]?) -> MutePlan? {
+        if saved == nil && isSilenced(controls) { return nil }
+        var plan = MutePlan(saved: saved ?? [:], writes: [])
+        for control in controls where control.writable {
+            guard let value = control.value else { continue }
+            if plan.saved[control.key] == nil { plan.saved[control.key] = value }
+            if !control.isClosed { plan.writes.append(control) }
+        }
+        // The switch cuts sound at once; the levels follow it.
+        plan.writes.sort { !$0.isGain && $1.isGain }
+        return plan
+    }
+
+    /// The writes that put a device back, in restore order.
+    static func restoreWrites(_ saved: [String: Double], controls: [Control]) -> [(control: Control, value: Double)] {
+        controls.filter { $0.writable }
+            .sorted { $0.restoreOrder < $1.restoreOrder }
+            .compactMap { control in
+                guard let target = saved[control.key] else { return nil }
+                if let value = control.value, valuesMatch(value, target) { return nil }
+                return (control, target)
             }
-        }
+    }
 
-        func observingZero(now: TimeInterval) -> Self? {
-            guard waitsForStableZero else { return nil }
-            // Repeated reads during one HAL sweep can all see the same brief
-            // zero. Clear the history only after a later observation agrees.
-            if let zeroSince, now >= zeroSince + Self.settlingInterval { return nil }
-            var retry = self
-            retry.zeroSince = zeroSince ?? now
-            return retry
+    /// What is still owed after a restore. A control the device no longer has,
+    /// or can no longer change, is nothing this app can put back.
+    static func outstanding(_ saved: [String: Double], after controls: [Control]) -> [String: Double] {
+        saved.filter { key, target in
+            guard let control = controls.first(where: { $0.key == key }), control.writable else { return false }
+            return control.value.map { !valuesMatch($0, target) } ?? true
         }
+    }
 
-        func observingOpen() -> Self {
-            var retry = self
-            retry.zeroSince = nil
-            return retry
-        }
+    static func valuesMatch(_ left: Double, _ right: Double) -> Bool {
+        abs(left - right) < 0.001
+    }
 
-        func waitingForReadableControl(now: TimeInterval) -> Self? {
-            if zeroSince == nil {
-                guard reason == .unconfirmed || waitsForStableZero else { return nil }
-                if let deadline, now < deadline { return self }
-            }
-            return Self(reason: .unconfirmed, smallGain: false, idleVirtual: wasIdleVirtual, previous: self, now: now)
+    /// Whether a control this app had closed was opened since `previous`, the
+    /// readings after the last mute: a switch released, or a level raised past
+    /// a driver's rebound. Used to follow a call app's own unmute button.
+    static func reopened(_ controls: [Control], since previous: [String: Double]) -> Bool {
+        controls.contains { control in
+            guard let before = previous[control.key], let now = control.value else { return false }
+            if control.isGain { return before == 0 && now > residualGainLimit }
+            return before == 1 && now == 0
         }
+    }
 
-        static func isSmallGain(_ value: Double) -> Bool {
-            value > 0 && value <= Double(residualGainLimit)
+    /// Drop the level values from a saved device, keeping its switches: once
+    /// the user sets a level themselves, unmute must not put an older one back.
+    static func droppingGains(_ saved: [String: Double]) -> [String: Double] {
+        saved.filter { key, _ in key.hasPrefix("\(Control.Kind.muteSwitch.rawValue):") }
+    }
+
+    // MARK: - Saved state
+
+    /// The state on disk: whether mute is on, and the controls owed back per
+    /// device UID, present or not.
+    struct SavedState: Equatable {
+        var muted: Bool
+        var devices: [String: [String: Double]]
+    }
+
+    /// Reads the saved state, including what Bento 3.6.8 wrote. That version
+    /// kept the mute request in `micMuteReleasePending` (a request id, or
+    /// `true` while releasing), marked a finished release by storing that id
+    /// under the empty key of `micMuteSavedControls`, listed the devices it
+    /// owned in `micMuteMutedDevices`, and could store a device's controls as
+    /// an encoded release checkpoint or the word "changing".
+    static func savedState(active: Bool, releasePending: Any?, mutedDevices: [String]?,
+                           savedControls: [String: Any]?) -> SavedState {
+        let muted: Bool
+        switch releasePending {
+        case let request as String: muted = savedControls?[""] as? String != request
+        case let releasing as Bool: muted = !releasing
+        default: muted = active
         }
+        var devices: [String: [String: Double]] = [:]
+        for (uid, value) in savedControls ?? [:] where !uid.isEmpty {
+            if let owned = mutedDevices, !owned.contains(uid) { continue }
+            let controls = value as? [String: Double]
+                ?? (value as? Data).flatMap { try? PropertyListDecoder().decode(Checkpoint.self, from: $0) }?.controls
+                ?? [:]
+            let valid = controls.filter { Control.isValidKey($0.key) && $0.value.isFinite && (0...1).contains($0.value) }
+            if !valid.isEmpty { devices[uid] = valid }
+        }
+        return SavedState(muted: muted, devices: devices)
+    }
+
+    /// The part of a 3.6.8 release checkpoint that matters: what was still owed.
+    private struct Checkpoint: Decodable {
+        let controls: [String: Double]
     }
 }

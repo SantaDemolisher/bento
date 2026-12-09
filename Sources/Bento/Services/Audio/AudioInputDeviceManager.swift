@@ -188,7 +188,7 @@ final class AudioInputDeviceManager: ObservableObject {
 
     func setInputVolume(_ volume: Double) {
         guard listenerInstalled, volume.isFinite,
-              let muteLifetime = MicMuteService.shared.inputVolumeAdjustmentLifetime,
+              let muteToken = MicMuteService.shared.inputVolumeToken,
               let uid = effectiveInputDeviceUID,
               let device = inputDevices.first(where: { $0.uid == uid }),
               volumeDeviceID == device.audioObjectID, inputVolume != nil else { return }
@@ -203,17 +203,13 @@ final class AudioInputDeviceManager: ObservableObject {
             let gain = Float32(clamped)
             let mute = MicMuteService.shared
             let deviceID = device.audioObjectID
-            mute.withUnmutedInput(lifetime: muteLifetime) {
+            mute.adjustInputVolume(uid: uid, token: muteToken) {
                 Self.writeInputVolume(on: deviceID) { address in
-                    mute.writeMixerGain(for: uid, isCurrent: {
-                        Self.defaultInputDeviceID() == deviceID && Self.inputDeviceUID(for: deviceID) == uid
-                            && mute.inputVolumeAdjustmentLifetime == muteLifetime
-                            && self.volumeWriteLock.withLock { self.volumeWriteLifetime == lifetime }
-                    }) {
-                        var address = address
-                        var value = gain
-                        return AudioObjectSetPropertyData(deviceID, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
-                    }
+                    guard Self.defaultInputDeviceID() == deviceID && Self.inputDeviceUID(for: deviceID) == uid
+                            && self.volumeWriteLock.withLock({ self.volumeWriteLifetime == lifetime }) else { return nil }
+                    var address = address
+                    var value = gain
+                    return AudioObjectSetPropertyData(deviceID, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
                 }
             }
             DispatchQueue.main.async {
