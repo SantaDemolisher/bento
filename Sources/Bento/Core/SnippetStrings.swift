@@ -82,8 +82,6 @@ extension FeatureStrings {
     }
 }
 
-extension SnippetFeatureStrings {
-}
 
 extension SnippetFeatureStrings {
     static let enUS = SnippetFeatureStrings(

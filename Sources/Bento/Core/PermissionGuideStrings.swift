@@ -31,8 +31,6 @@ extension FeatureStrings {
     }
 }
 
-extension PermissionGuideStrings {
-}
 
 extension PermissionGuideStrings {
     static let enUS = PermissionGuideStrings(

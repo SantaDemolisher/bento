@@ -292,9 +292,6 @@ struct Strings {
     let micUnmutedHUD: String
     let micMutePartialHUD: String
     let micUnmutePartialHUD: String
-    let micRestoreExhaustedHUD: String
-    let micManualRestore: String
-    let micManualRestoreChecked: String
     let micMuteMenuBarToggle: String
     let micMuteMenuBarCaption: String
     let pastePlainName: String
@@ -1217,10 +1214,6 @@ struct Strings {
     let quitAppsCaption: String
 }
 
-// MARK: - Português (Brasil)
-
-extension Strings {
-}
 
 // MARK: - English (US)
 
@@ -1425,9 +1418,6 @@ extension Strings {
         micUnmutedHUD: "Mic Mute off",
         micMutePartialHUD: "Couldn’t confirm mute on every microphone",
         micUnmutePartialHUD: "Couldn’t confirm every microphone was restored",
-        micRestoreExhaustedHUD: "Automatic restore could not be confirmed. Check the microphone’s mute switch and adjust its input volume in the mixer.",
-        micManualRestore: "Some microphone settings could not be verified. Check the mute switch and each channel’s input level. Use the mixer or Sound settings as needed.",
-        micManualRestoreChecked: "I’ve checked the microphone",
         micMuteMenuBarToggle: "Show in the menu bar while Mic Mute is on",
         micMuteMenuBarCaption: "The red mic in the menu bar indicates that Mic Mute is on. It does not guarantee that all apps stop capturing audio.",
         pastePlainName: "Paste as plain text",

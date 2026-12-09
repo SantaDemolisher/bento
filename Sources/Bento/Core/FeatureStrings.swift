@@ -55,17 +55,9 @@ struct MixerFeatureStrings {
     static let enUS = MixerFeatureStrings(hideInactiveApps: "Hide inactive apps", pin: "Pin to Top", unpin: "Unpin", moveUp: "Move Up", moveDown: "Move Down", pinFirst: "Pin to Front", moveLeft: "Move Left", moveRight: "Move Right", arrange: "Hold Command and drag to reorder", actions: "Actions")
 }
 
-extension SettingsCategoryStrings {
-}
 
-extension ClipboardFeatureStrings {
-}
 
-extension WindowLayoutFeatureStrings {
-}
 
-extension MonitorAlertFeatureStrings {
-}
 
 struct SettingsCategoryStrings {
     let essentials: String
@@ -477,17 +469,7 @@ struct MonitorAlertFeatureStrings {
 
 }
 
-extension SettingsCategoryStrings {
-}
 
-extension ClipboardFeatureStrings {
-}
 
-extension WindowLayoutFeatureStrings {
-}
 
-extension MonitorAlertFeatureStrings {
-}
 
-extension MixerFeatureStrings {
-}

@@ -141,8 +141,6 @@ extension FeatureStrings {
     }
 }
 
-extension FeatureHubStrings {
-}
 
 extension FeatureHubStrings {
     static let enUS = FeatureHubStrings(
@@ -267,6 +265,3 @@ extension FeatureHubStrings {
 
 }
 
-// Українська.
-extension FeatureHubStrings {
-}

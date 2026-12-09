@@ -37,8 +37,6 @@ extension FeatureStrings {
     }
 }
 
-extension BackupFeatureStrings {
-}
 
 extension BackupFeatureStrings {
     static let enUS = BackupFeatureStrings(
