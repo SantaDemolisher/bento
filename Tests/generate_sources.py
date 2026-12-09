@@ -35,7 +35,11 @@ def declaration(path, prefix, scope=None, *, closing="}"):
     return f'#sourceLocation(file: {json.dumps(path)}, line: {start + 1})\n{body}\n#sourceLocation()\n'
 
 
+WRITTEN = set()
+
+
 def write(name, text):
+    WRITTEN.add(name)
     path = OUTPUT / name
     if not path.exists() or path.read_text() != text:
         path.write_text(text)
@@ -3127,24 +3131,6 @@ def main():
             .replace("private func", "func", 1)
           + "}\n}\n")
 
-    spaces_order = "Sources/Bento/Services/SpacesOrder/SpacesOrderHold.swift"
-    write("SpacesOrderRequests.swift", "import Foundation\nimport os\n"
-          + "extension SpacesOrderRequestContract {\nfinal class Host: Fixture {\n"
-          + "".join(declaration(spaces_order, prefix).replace("private ", "", 1)
-                    .replace(", privacy: .public", "")
-                    .replace("    func saveJournal(", "    @discardableResult\n    func saveJournal(", 1)
-                    for prefix in [
-              "    private func newRequest()", "    private func currentRequest()",
-              "    private func awaitingLetGoPersistence()", "    private static func isOwed(",
-              "    private var journal:", "    private func heldJournal(",
-              "    func syncWithPreferences()", "    func letGoIfRearrangingReturned()",
-              "    private func letGoIfRearrangingReturnedOnQueue(", "    func restoreForRemoval()",
-              "    func reconcile(wanted:", "    private func reconcileOnQueue(",
-              "    private func letGo(generation:", "    private func apply(",
-              "    private func saveMarker(", "    private func clearMarker()",
-              "    private func saveJournal("])
-          + "}\n}\n")
-
     self_uninstall = "Sources/Bento/Services/SelfUninstall.swift"
     write("SelfUninstallRemoval.swift", "import Foundation\n\nextension SelfUninstallContract {\nenum Host {\n"
           + "static let bundleID = \"test\"\n"
@@ -3482,3 +3468,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # A generator removed from this file must not leave its old output behind.
+    for stale in OUTPUT.glob("*.swift"):
+        if stale.name not in WRITTEN:
+            stale.unlink()
