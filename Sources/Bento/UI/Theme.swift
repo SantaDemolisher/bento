@@ -5,8 +5,7 @@ import SwiftUI
 
 /// Shared look & feel: brand colors, card styling and the brand mark.
 enum Theme {
-    /// Near-black background behind the brand mark. Neutral greys into black, no
-    /// colour cast, with just a hint of depth so the badge does not read as flat.
+    /// Near-black background behind the brand mark.
     static let spaceGradient = LinearGradient(
         colors: [Color(white: 0.10),
                  Color(white: 0.04),
@@ -58,12 +57,8 @@ extension EnvironmentValues {
 }
 
 enum PanelSurface {
-    /// Whether the menu popover hosts the panel across its whole balloon, so the
-    /// panel's own surface can reach the arrow (#1030). Only macOS 26 lays the
-    /// content out that way. On macOS 15, `hasFullSizeContent` publishes the
-    /// full-size safe area but leaves the view at its content size in the frame's
-    /// lower-left corner: the popover grows by that safe area, the panel sits off
-    /// center, and a band of system material shows along the top and right edges.
+    /// Whether the popover hosts the panel across its whole balloon, so the
+    /// surface can reach the arrow. macOS 15 mislays full-size content.
     static var popoverHostsFullSizeContent: Bool {
         if #available(macOS 26.0, *) { return true }
         return false
@@ -81,10 +76,7 @@ enum PanelSurface {
         scheme == .light ? Color.black.opacity(0.055) : Color.white.opacity(0.085)
     }
 
-    /// Raised contrast is asked for by someone who cannot see a hairline at a
-    /// tenth of an opacity, so the outlines that separate one card from the
-    /// next are the ones that answer. A panel is rebuilt every time it opens,
-    /// which is when a change to this setting shows.
+    /// Stronger outlines when Increase Contrast is on.
     static func border(for scheme: ColorScheme) -> Color {
         let raised = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         return scheme == .light
@@ -92,9 +84,7 @@ enum PanelSurface {
             : Color.white.opacity(raised ? 0.28 : 0.11)
     }
 
-    /// A control that sits ON a glass surface rather than in it: the system's
-    /// own round toggles read as physical because they are lighter than what
-    /// is behind them and carry their own shadow.
+    /// A control that sits on a glass surface rather than in it.
     static func raisedFill(for scheme: ColorScheme) -> Color {
         scheme == .light ? Color.white.opacity(0.88) : Color.white.opacity(0.14)
     }
@@ -110,8 +100,7 @@ enum PanelSurface {
         scheme == .light ? Color.black.opacity(0.14) : Color.black.opacity(0.38)
     }
 
-    /// The lit edge of a glass surface: bright where the light comes from,
-    /// gone by the bottom. Without it a translucent panel reads as paper.
+    /// The lit top edge of a glass surface.
     static func rimHighlight(for scheme: ColorScheme) -> LinearGradient {
         LinearGradient(colors: [Color.white.opacity(scheme == .light ? 0.95 : 0.30),
                                 Color.white.opacity(scheme == .light ? 0.12 : 0.04)],
@@ -128,9 +117,8 @@ func sectionTitle(_ text: String) -> some View {
 }
 
 extension View {
-    /// The rounded card background used by every panel section. A card
-    /// holding a list of rows is not padded: each row brings its own insets,
-    /// so hover highlights and separators can reach the card's edges.
+    /// The rounded card background used by every panel section. List cards
+    /// are unpadded so row highlights reach the edges.
     func panelCard(interactive: Bool = true, padded: Bool = true) -> some View {
         modifier(PanelCardModifier(interactive: interactive, padded: padded))
     }
@@ -174,15 +162,8 @@ private struct PanelGlassSurface: View {
     @AppStorage(DefaultsKey.liquidGlassEnabled) private var liquidGlassEnabled = false
 
     var body: some View {
-        // AppKit hands the hosted panel a safe area for the popover's border and
-        // arrow, so a surface that stopped at the panel would leave the tip in the
-        // plain system material. The panel content keeps that inset and never sits
-        // under the arrow; only this background bleeds into it. The popover clips
-        // it to its own balloon, so the surface is a plain rectangle: rounding would
-        // expose the system material at the corners, while stroking would duplicate
-        // the outline AppKit already draws. Before macOS 26, inset content uses
-        // the native popover material alone: a separate rounded card cannot
-        // follow the balloon's corners and leaves a second outline (#2225).
+        // Only this background bleeds under the popover arrow; the popover clips
+        // it to its balloon. Before macOS 26 the native material is used alone.
         if notchPresentation {
             Rectangle().fill(notchGlassSurface ? Color.clear : .black)
         } else if PanelSurface.popoverHostsFullSizeContent {
@@ -254,8 +235,7 @@ struct BrandMark: View {
     }
 }
 
-/// Squircle badge with the mark on the space gradient — the app's face in the
-/// About tab and onboarding.
+/// Squircle badge with the mark on the space gradient.
 struct BrandBadge: View {
     var size: CGFloat
 

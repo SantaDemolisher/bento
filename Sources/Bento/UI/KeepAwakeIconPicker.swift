@@ -98,8 +98,7 @@ struct KeepAwakeIconPicker: View {
         .accessibilityLabel(title(icon))
     }
 
-    /// The Bento choice draws whatever the menu bar shows, which can be a
-    /// symbol chosen in the menu bar settings.
+    /// The Bento choice draws whatever the menu bar shows.
     private func title(_ icon: KeepAwakeActiveIcon) -> String {
         guard icon == .bento,
               BlackHoleGlyph.customMark(named: Defaults.sanitizedMenuBarIconSymbol(menuBarSymbol)) != nil
@@ -121,9 +120,6 @@ struct KeepAwakeIconPicker: View {
                     Circle()
                         .strokeBorder(Color.secondary, lineWidth: 1.2)
                         .frame(width: compact ? 12 : 14, height: compact ? 12 : 14)
-                    // "slash" is not a symbol the system has, so the bar
-                    // across the circle was never drawn: the choice for no
-                    // icon showed an empty ring.
                     Image(systemName: "line.diagonal")
                         .font(.system(size: compact ? 8 : 9, weight: .semibold))
                         .foregroundStyle(.secondary)

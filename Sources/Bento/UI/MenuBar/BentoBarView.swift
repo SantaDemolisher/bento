@@ -4,9 +4,8 @@
 import AppKit
 import SwiftUI
 
-/// A floating strip under the menu bar that lists hidden items (and, from
-/// the search, every item). It exists so items that would land under the
-/// notch stay reachable: click one to open it.
+/// A floating strip under the menu bar listing hidden items (or, from search,
+/// every item), so items under the notch stay reachable.
 final class BentoBarController {
     private var panel: NSPanel?
     private let model = BentoBarModel()
@@ -76,16 +75,12 @@ final class BentoBarModel: ObservableObject {
 
     var filtered: [MenuBarItemInfo] {
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return items }
-        var scored: [(item: MenuBarItemInfo, score: Int)] = []
-        for item in items {
-            if let score = MenuBarLayoutSupport.matches(query, names: item.searchNames) {
-                scored.append((item, score))
-            }
+        let scored = items.compactMap { item in
+            MenuBarLayoutSupport.matches(query, names: item.searchNames).map { (item: item, score: $0) }
         }
-        scored.sort { lhs, rhs in
+        return scored.sorted { lhs, rhs in
             lhs.score == rhs.score ? lhs.item.position < rhs.item.position : lhs.score > rhs.score
-        }
-        return scored.map { $0.item }
+        }.map(\.item)
     }
 }
 

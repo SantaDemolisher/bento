@@ -4,9 +4,8 @@
 import AppKit
 import SwiftUI
 
-/// Today: the date, weather, a month calendar with week numbers, the agenda
-/// with one-click join buttons, quick event entry and world clocks. Shown in
-/// the clock dropdown and as the Bento panel's Today tab.
+/// Today: date, weather, month calendar, agenda, quick event entry and world
+/// clocks. Shown in the clock dropdown and as the Bento panel's Today tab.
 struct TodayView: View {
     enum Context { case dropdown, panel }
 
@@ -432,8 +431,6 @@ struct TodayView: View {
     }
 
     private var worldClockCard: some View {
-        // Bento: polish — one clock per line: whole city names, room for
-        // "11:41 PM", and the offset from here at a glance.
         return VStack(alignment: .leading, spacing: 5) {
             ForEach(worldClocks) { clock in
                 let zone = TimeZone(identifier: clock.identifier) ?? .current
@@ -566,9 +563,7 @@ struct TodaySection: View {
     }
 }
 
-/// A weather symbol that reads in both appearances: Apple's multicolour
-/// clouds are white, which vanish on a light card, so light mode paints
-/// clouds grey with a yellow sun and cyan rain.
+/// A weather symbol that reads in both appearances (white clouds vanish in light mode).
 struct WeatherGlyph: View {
     let code: Int
     let isDay: Bool
@@ -599,8 +594,7 @@ struct WeatherGlyph: View {
     }
 }
 
-/// The current conditions in the Dynamic Island's calendar page: symbol,
-/// temperature and today's high/low. Nothing when weather is off or stale.
+/// Current conditions in the Dynamic Island's calendar page; nothing when off or stale.
 struct NotchWeatherGlance: View {
     @ObservedObject private var weather = WeatherService.shared
     @AppStorage(DefaultsKey.todayShowsWeather) private var showsWeather = true
@@ -627,8 +621,7 @@ struct NotchWeatherGlance: View {
     }
 }
 
-/// The panel header's glance: the date on the left, the weather on the
-/// right, either one opening the Today tab. Nothing when Today is off.
+/// The panel header's date and weather, opening the Today tab.
 struct PanelHeaderGlance: View {
     @ObservedObject private var weather = WeatherService.shared
     @AppStorage(DefaultsKey.todayShowsWeather) private var showsWeather = true

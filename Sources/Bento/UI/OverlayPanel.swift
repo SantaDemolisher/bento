@@ -3,11 +3,8 @@
 
 import AppKit
 
-/// A panel that floats over other apps' windows, such as the Shelf. AppKit
-/// describes a non-activating panel as a system dialog, which tiling window
-/// managers then track and list on whichever space is current; the borderless
-/// overlays they leave alone are undescribed windows. It stays an accessible
-/// window for assistive technology.
+/// A panel that floats over other apps' windows, such as the Shelf. Its
+/// accessibility subrole is cleared so tiling window managers leave it alone.
 class OverlayPanel: NSPanel {
     override func accessibilitySubrole() -> NSAccessibility.Subrole? { .unknown }
 }

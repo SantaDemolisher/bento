@@ -3,9 +3,7 @@
 
 import SwiftUI
 
-/// A faithful, live miniature of the menu bar corner. It uses the same compact
-/// lines the real status item renders, so choices in Settings have an immediate
-/// visual cost before they occupy the actual menu bar.
+/// A live miniature of the menu bar corner, using the real status item's lines.
 struct MenuBarMetricsPreview: View {
     @ObservedObject private var monitor = SystemMonitor.shared
     @AppStorage(DefaultsKey.menuBarCPU) private var cpu = false
@@ -60,16 +58,13 @@ struct MenuBarMetricsPreview: View {
         let _ = metricSpacing
         let metrics = activeMetrics
         let lines = separateMetrics ? [] : MenuBarRenderer.lines(for: monitor.snapshot, metrics: metrics)
-        // Separate items are their own status items, which macOS seats to
-        // the left of the one that was there first.
+        // Separate items sit to the left of the main one.
         let items = separateMetrics
             ? StatusItemController.metricStatusGroups(for: metrics, strings: l10n.s)
                 .map { MenuBarRenderer.lines(for: monitor.snapshot, metrics: $0.metrics) }
                 .filter { !$0.isEmpty }
             : []
-        // The steady state of the hide option: a pending update, a running
-        // Keep Awake or a muted microphone brings the real icon back, and the
-        // preview does not pretend to know about any of them.
+        // The steady state; transient states that bring the icon back are ignored.
         let iconHidden = hideIconWithMetrics && (!lines.isEmpty || !items.isEmpty)
 
         HStack(spacing: 12) {
@@ -180,34 +175,11 @@ struct MenuBarMetricsPreview: View {
                           style: style,
                           pressure: pressure)
         case let .networkBlock(down, up, style):
-            let rows = networkUploadFirst ? [("↑", up), ("↓", down)] : [("↓", down), ("↑", up)]
-            VStack(alignment: .trailing, spacing: -0.6) {
-                Text(rows[0].0 + rows[0].1)
-                    .lineLimit(1)
-                Text(rows[1].0 + rows[1].1)
-                    .lineLimit(1)
-            }
-            .font(.system(size: MenuBarRenderer.networkBlockFontSize(style: style),
-                          weight: .semibold,
-                          design: .monospaced))
-            .foregroundStyle(.white)
-            .frame(width: MenuBarRenderer.rateBlockWidth(style: style),
-                   height: style == .readable ? 22 : 20,
-                   alignment: .center)
+            networkUploadFirst
+                ? rateBlock("↑" + up, "↓" + down, style: style)
+                : rateBlock("↓" + down, "↑" + up, style: style)
         case let .diskActivityBlock(read, write, style):
-            VStack(alignment: .trailing, spacing: -0.6) {
-                Text("R\(read)")
-                    .lineLimit(1)
-                Text("W\(write)")
-                    .lineLimit(1)
-            }
-            .font(.system(size: MenuBarRenderer.networkBlockFontSize(style: style),
-                          weight: .semibold,
-                          design: .monospaced))
-            .foregroundStyle(.white)
-            .frame(width: MenuBarRenderer.rateBlockWidth(style: style),
-                   height: style == .readable ? 22 : 20,
-                   alignment: .center)
+            rateBlock("R\(read)", "W\(write)", style: style)
         case let .batteryBlock(percent, isCharging, externalConnected, warning, style):
             HStack(spacing: style == .readable ? 5 : 4) {
                 Image(systemName: BatteryPowerSupport.menuBarSymbol(percent: percent,
@@ -236,6 +208,22 @@ struct MenuBarMetricsPreview: View {
                 .foregroundStyle(.white.opacity(0.28))
                 .padding(.horizontal, 5)
         }
+    }
+
+    private func rateBlock(_ top: String, _ bottom: String, style: MenuBarBlockStyle) -> some View {
+        VStack(alignment: .trailing, spacing: -0.6) {
+            Text(top)
+                .lineLimit(1)
+            Text(bottom)
+                .lineLimit(1)
+        }
+        .font(.system(size: MenuBarRenderer.networkBlockFontSize(style: style),
+                      weight: .semibold,
+                      design: .monospaced))
+        .foregroundStyle(.white)
+        .frame(width: MenuBarRenderer.rateBlockWidth(style: style),
+               height: style == .readable ? 22 : 20,
+               alignment: .center)
     }
 
     private func metricBlock(label: String,

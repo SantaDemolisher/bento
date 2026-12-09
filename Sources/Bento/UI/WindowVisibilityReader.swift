@@ -4,9 +4,8 @@
 import AppKit
 import SwiftUI
 
-/// A retained SwiftUI hierarchy does not disappear when its NSWindow closes.
-/// Report visibility asynchronously so clients can suspend live previews
-/// without changing SwiftUI state during a layout pass.
+/// Reports window visibility asynchronously, since a retained hierarchy
+/// outlives its window closing.
 struct WindowVisibilityReader: NSViewRepresentable {
     let onChange: (Bool) -> Void
 

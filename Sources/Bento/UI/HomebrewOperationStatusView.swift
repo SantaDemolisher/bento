@@ -218,20 +218,8 @@ private struct HomebrewOperationStatusView: View {
     private var title: String {
         switch status.result {
         case .running:
-            if status.action == .updateHomebrew {
-                return l10n.s.homebrewOperationUpdateHomebrew
-            }
-            if status.action == .upgradeAll {
-                return l10n.s.homebrewOperationUpgradeAll
-            }
             return String(format: runningTitleFormat, packageDisplayName)
         case .succeeded:
-            if status.action == .updateHomebrew {
-                return l10n.s.homebrewOperationUpdatedHomebrew
-            }
-            if status.action == .upgradeAll {
-                return l10n.s.homebrewOperationUpgradedAll
-            }
             return String(format: succeededTitleFormat, packageDisplayName)
         case .failed:
             return String(format: l10n.s.homebrewOperationFailedFormat, packageDisplayName)

@@ -3,10 +3,8 @@
 
 import SwiftUI
 
-/// The small square a row shows before a color value, in Clipboard History and
-/// in the Command Bar's color answers. The hairline border keeps white, black
-/// and translucent colors visible on any background; the value beside it
-/// already says the color, so it is hidden from VoiceOver.
+/// The small square shown before a color value. The border keeps light and
+/// translucent colors visible; hidden from VoiceOver since the value is beside it.
 struct ColorSwatch: View {
     let color: ColorValue
     var size: CGFloat = 14

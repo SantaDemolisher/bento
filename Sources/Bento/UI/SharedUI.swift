@@ -4,8 +4,7 @@
 import AppKit
 import SwiftUI
 
-/// A single keyboard key drawn like a physical keycap. Used across Settings and
-/// onboarding to show shortcuts such as ⌘X / ⌘V.
+/// A single keyboard key drawn like a physical keycap.
 struct KeyCap: View {
     let label: String
 
@@ -40,8 +39,6 @@ struct ShortcutCaps: View {
 
 struct FullDiskAccessNote: View {
     var compact = false
-    /// Why this surface needs the permission. The scan is the usual reason;
-    /// a failed removal has its own, so it says so in its own words.
     var reason: String?
 
     @ObservedObject private var l10n = L10n.shared
@@ -69,8 +66,6 @@ struct FullDiskAccessNote: View {
             .controlSize(.small)
             .font(compact ? .system(size: 10.5) : nil)
         }
-        // Take the width the host offers, so the card lines up with the cards
-        // around it instead of shrinking to its longest line.
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(compact ? 9 : 11)
         .background(
@@ -80,12 +75,7 @@ struct FullDiskAccessNote: View {
     }
 }
 
-/// What a removal left behind, and why. Sandboxed app data lives in
-/// ~/Library/Containers, which macOS keeps behind Full Disk Access; the
-/// administrator prompt Finder shows covers file ownership, not that
-/// permission, so those items are refused however the removal is attempted.
-/// Naming them at the moment they survive is the only point where the
-/// permission has visibly cost the person something.
+/// What a removal left behind, and why (containers need Full Disk Access).
 struct UninstallFailureNote: View {
     let items: [AppUninstaller.Leftover]
     var compact = false
@@ -122,8 +112,7 @@ struct UninstallFailureNote: View {
     }
 }
 
-/// Why the uninstaller turned down the app just dropped on it. The drop
-/// springs back, which on its own read as the drop never arriving (#1582).
+/// Why the uninstaller turned down the app just dropped on it.
 struct UninstallRefusalNote: View {
     let refusal: UninstallerSupport.RefusedApp
     var compact = false
@@ -143,25 +132,9 @@ struct UninstallRefusalNote: View {
     }
 }
 
-/// Translucent HUD material behind floating panels (the shelf, the switcher, the
-/// cut-feedback HUD). Mirrors the switcher's backdrop so every floating surface
-/// matches.
-///
-/// `contrast: .high` lays a flat plate over the material, for the panels that
-/// are nothing but rows of text. The frost borrows so much of whatever window
-/// sits behind it that such a list over a bright document stops being readable,
-/// and the darker the theme the worse it reads: light text against a page of
-/// white. The plate keeps the frost visible and gives the text something to sit
-/// on. Where the system is already told to reduce transparency it makes the
-/// material opaque by itself, so the plate stays out of the way.
-///
-/// `opacity` fades the material itself, for the one panel that lets the user
-/// choose how much of the screen shows through. Reduce transparency wins over
-/// it: the whole point of that setting is that panels stop being see-through,
-/// so a stored preference must not quietly undo it. Liquid Glass does not take
-/// it either. The glass gets its transparency from the system's own Liquid
-/// Glass setting and has no fade of its own, so the slider that feeds
-/// `opacity` is turned off while `drawsLiquidGlass` holds.
+/// Translucent HUD material behind floating panels.
+/// `contrast: .high` adds a plate so text lists stay readable over bright windows.
+/// `opacity` fades the material; Reduce Transparency and Liquid Glass ignore it.
 struct HUDBackdrop: View {
     enum Contrast {
         case standard
@@ -180,12 +153,7 @@ struct HUDBackdrop: View {
         reduceTransparency ? 1 : min(max(opacity, 0), 1)
     }
 
-    /// Chosen from the worst case rather than by eye: a panel over a full white
-    /// window in the dark theme, or over a full black one in the light theme,
-    /// with the material assumed to hold nothing back. At these values the
-    /// plate alone carries white text to 4.8:1 and black text to 5.3:1, both
-    /// past the 4.5:1 the accessibility guidelines ask of body text, and the
-    /// real material only ever adds to that.
+    /// Worst-case values that keep text above 4.5:1 contrast by the plate alone.
     static func plateOpacity(dark: Bool) -> Double { dark ? 0.55 : 0.5 }
 
     private var plateOpacity: Double {
@@ -193,8 +161,7 @@ struct HUDBackdrop: View {
         return Self.plateOpacity(dark: colorScheme == .dark)
     }
 
-    /// Whether the backdrop is drawn as Liquid Glass instead of the classic
-    /// material. Settings asks too, to know when `opacity` has nothing to fade.
+    /// Whether the backdrop is drawn as Liquid Glass instead of the classic material.
     static func drawsLiquidGlass(enabled: Bool, reduceTransparency: Bool) -> Bool {
 #if compiler(>=6.2)
         if #available(macOS 26.0, *) { return enabled && !reduceTransparency }
@@ -237,16 +204,8 @@ struct HUDBackdrop: View {
     }
 }
 
-/// The material itself.
-///
-/// The corner radius rounds the effect view's own layer, which matters for the
-/// behind-window blur: SwiftUI's `.clipShape` rounds the drawn content but does
-/// not clip an `NSVisualEffectView`'s behind-window material, so the blur (and
-/// the borderless window's shadow, computed from it) keeps the full rectangular
-/// bounds. Against a contrasty desktop that rectangle reads as a faint extra
-/// outline just outside the rounded card, and whether it shows depends on what
-/// is behind the window, which is why it looks intermittent. Clipping the layer
-/// to the same radius as the card removes it. Pass the card's corner radius.
+/// The material itself. The layer is rounded because `.clipShape` does not clip
+/// behind-window blur, which otherwise shows as a faint rectangular outline.
 private struct HUDBackdropMaterial: NSViewRepresentable {
     var cornerRadius: CGFloat = 0
     var opacity: Double = 1
@@ -273,9 +232,7 @@ private struct HUDBackdropMaterial: NSViewRepresentable {
     }
 }
 
-/// A disclosure header where the whole row toggles the group and the chevron
-/// sits on the trailing side, the way a drop-down reads. The label supplies
-/// the row's one Spacer, so trailing accessories stay flush to the chevron.
+/// A disclosure header where the whole row toggles and the chevron trails.
 struct DisclosureHeaderRow<Label: View>: View {
     @ObservedObject private var l10n = L10n.shared
 
@@ -308,15 +265,12 @@ struct DisclosureHeaderRow<Label: View>: View {
     }
 }
 
-/// A checkbox that can also show AppKit's mixed state, which SwiftUI's Toggle
-/// cannot draw. One control stands for a list of independently checkable rows:
-/// all checked, none, or a dash for some of each.
+/// A checkbox that can also show AppKit's mixed state, which SwiftUI's Toggle cannot draw.
 struct MixedStateCheckbox: NSViewRepresentable {
     let title: String
     let isOn: Bool
     let isMixed: Bool
     var isEnabled = true
-    /// The title's point size, matched to the text around each use site.
     var fontSize: CGFloat = 12
 
     let onToggle: () -> Void
@@ -335,8 +289,6 @@ struct MixedStateCheckbox: NSViewRepresentable {
         button.title = title
         button.font = .systemFont(ofSize: fontSize)
         button.isEnabled = isEnabled
-        // The model decides the value; AppKit's own click cycling is undone
-        // here on the next render.
         button.state = isMixed ? .mixed : (isOn ? .on : .off)
     }
 
