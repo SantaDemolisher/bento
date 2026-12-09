@@ -1590,6 +1590,10 @@ enum SwitcherModelFeatureTests {
                                                     displayBounds: bothDisplays, targetIndex: 1)
             .prefix(24)).map(\.id) == ["right"],
                "windows on other monitors cannot exhaust the local display's entry limit")
+        suite.expect(SwitcherSupport.sessionSourceItem(frontmostPID: 1, focusedWindowID: 1,
+                                                 items: [onLeftDisplay, onRightDisplay])?.id == "left"
+               && !localWindows.contains(where: { $0.id == "left" }),
+               "activation retains the foreground window even when the displayed list excludes its monitor")
 
         // MARK: Switcher entries for apps with no window (issue #351)
         suite.expect(SwitcherWindowlessApps.mode(storedValue: nil,
