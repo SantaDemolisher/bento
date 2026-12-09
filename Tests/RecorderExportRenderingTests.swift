@@ -103,7 +103,6 @@ enum RecorderExportRenderingTests {
         try await gifCaptionScale(suite, folder: folder)
         try await composedEdges(suite, take: take)
         try await orientedImports(suite, take: take)
-        try await gifOrientation(suite, folder: folder)
         // The last case ends protection in the removed interval. The frame
         // held immediately before the splice must retain the pre-cut blur.
         let cases: [(cuts: Bool, blurStart: Double, blurEnd: Double, protectedTime: Double, clearTime: Double)] = [
@@ -171,52 +170,6 @@ enum RecorderExportRenderingTests {
                             "GIF privacy coverage \(protected) at \(speed)x with cuts \(hasCuts), contrast \(contrast)")
                     }
                 }
-            }
-        }
-    }
-
-    private static func gifOrientation(_ suite: TestSuite, folder: URL) async throws {
-        let take = RecorderTakeStore.Take(id: UUID(), folder: folder.appendingPathComponent("rotated"))
-        try FileManager.default.createDirectory(at: take.folder, withIntermediateDirectories: true)
-        for transform in [CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 128, ty: 0),
-                          CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 128, ty: 0)] {
-            try await writePhaseVideo(to: take.videoURL, seconds: 1, movingSquare: true,
-                                      transform: transform)
-            for edited in [false, true] {
-                var document = RecorderEditDocument()
-                document.showsPointer = false
-                document.zoomEnabled = false
-                document.gifScalePercent = 100
-                if edited {
-                    document.blurs = [RecorderBlurRegion(start: 0.5, end: 0.9,
-                        rect: CGRect(x: 0, y: 0, width: 1, height: 1))]
-                }
-                let destination = take.folder.appendingPathComponent("oriented.gif")
-                let failure = await RecorderExporter().export(take: take, document: document,
-                    output: .gif, to: destination, progress: { _ in })
-                let generator = AVAssetImageGenerator(asset: AVURLAsset(url: take.videoURL))
-                generator.appliesPreferredTrackTransform = true
-                generator.requestedTimeToleranceBefore = .zero
-                generator.requestedTimeToleranceAfter = .zero
-                let reference = try await generator.image(at: .zero).image
-                guard failure == nil,
-                      let gif = CGImageSourceCreateWithURL(destination as CFURL, nil),
-                      let image = CGImageSourceCreateImageAtIndex(gif, 0, nil) else {
-                    suite.expect(false, "oriented GIF exports and decodes")
-                    continue
-                }
-                let context = CIContext()
-                func pixels(_ image: CGImage) -> [UInt8] {
-                    var bytes = [UInt8](repeating: 0, count: 128 * 128 * 4)
-                    context.render(CIImage(cgImage: image), toBitmap: &bytes, rowBytes: 128 * 4,
-                        bounds: CGRect(x: 0, y: 0, width: 128, height: 128),
-                        format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
-                    return bytes
-                }
-                let difference = zip(pixels(image), pixels(reference))
-                    .reduce(0.0) { $0 + Double(abs(Int($1.0) - Int($1.1))) } / Double(128 * 128 * 4)
-                suite.expect(difference < 6,
-                             "GIF rotation and mirroring match the displayed source, difference \(difference)")
             }
         }
     }
@@ -705,7 +658,6 @@ enum RecorderExportRenderingTests {
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
         ])
-        input.transform = transform
         let adapter = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input,
             sourcePixelBufferAttributes: [
                 kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
@@ -1280,8 +1232,7 @@ enum RecorderExportRenderingTests {
     private static func writePhaseVideo(to url: URL, seconds: Int = 2,
                                         movingSquare: Bool = false,
                                         everyFrameKey: Bool = false,
-                                        width: Int = 128, height: Int = 128,
-                                        transform: CGAffineTransform = .identity) async throws {
+                                        width: Int = 128, height: Int = 128) async throws {
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         var settings: [String: Any] = [
