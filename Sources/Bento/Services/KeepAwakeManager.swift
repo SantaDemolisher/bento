@@ -116,7 +116,6 @@ final class KeepAwakeManager: ObservableObject {
         clamshellActive = false
         passwordlessClamshell = false
         clamshellSetupAllowed = false
-        let checksSleep = UserDefaults.standard.bool(forKey: DefaultsKey.sleepDisabledFlag)
         DispatchQueue.global(qos: .utility).async {
             // Only a report that sleep is on again lets the recovery marker go.
             let report = Shell.run("/usr/bin/pmset", ["-g"])
@@ -124,7 +123,7 @@ final class KeepAwakeManager: ObservableObject {
             let configured = Sudoers.isConfigured()
             DispatchQueue.main.async {
                 guard !self.isTerminating else { return }
-                if checksSleep, sleepRestored, !self.clamshellBusy, !self.clamshellActive {
+                if sleepRestored, !self.clamshellBusy, !self.clamshellActive {
                     UserDefaults.standard.set(false, forKey: DefaultsKey.sleepDisabledFlag)
                 }
                 self.passwordlessClamshell = configured
@@ -737,31 +736,36 @@ final class KeepAwakeManager: ObservableObject {
     }
 
     private func disableClamshell() {
-        clamshellBusy = true
         clamshellActive = false
-        Sudoers.pmsetDisableSleep(false) { ok in
-            DispatchQueue.main.async {
-                guard !self.isTerminating else { return }
-                guard !ok else { return self.finishClamshellRestore(ok: true) }
-                self.passwordlessClamshell = false
-                // Never wait for a prompt on Sudoers' queue: quitting drains it.
-                Sudoers.restoreSleepWithAuthorization(prompt: L10n.shared.s.adminPromptClamshellOff,
-                                                      shouldProceed: { !self.isTerminating }) { restored in
-                    DispatchQueue.main.async {
-                        guard !self.isTerminating else { return }
-                        self.finishClamshellRestore(ok: restored)
-                    }
-                }
-            }
-        }
+        restoreSleep(prompt: L10n.shared.s.adminPromptClamshellOff)
     }
 
-    /// A failed restore keeps the recovery marker, so the next launch retries it.
-    private func finishClamshellRestore(ok: Bool) {
-        clamshellBusy = false
-        guard ok else { return }
-        UserDefaults.standard.set(false, forKey: DefaultsKey.sleepDisabledFlag)
-        if wantsClamshell { syncClamshell() } else { sleepIfLidAlreadyClosed() }
+    /// Turns lid sleep back on through the rule, or with the administrator
+    /// password once the rule no longer works. Success clears the recovery
+    /// marker, then asks for the sleep a lid closed meanwhile is owed; a
+    /// failure keeps the marker, so the next launch tries again.
+    private func restoreSleep(prompt: String, then done: (() -> Void)? = nil) {
+        clamshellBusy = true
+        let finish: (Bool) -> Void = { ok in
+            DispatchQueue.main.async {
+                guard !self.isTerminating else { return }
+                self.clamshellBusy = false
+                if ok { UserDefaults.standard.set(false, forKey: DefaultsKey.sleepDisabledFlag) }
+                done?()
+                guard ok else { return }
+                if self.wantsClamshell { self.syncClamshell() } else { self.sleepIfLidAlreadyClosed() }
+            }
+        }
+        Sudoers.pmsetDisableSleep(false) { ok in
+            guard !ok else { return finish(true) }
+            DispatchQueue.main.async {
+                guard !self.isTerminating else { return }
+                self.passwordlessClamshell = false
+                // Never wait for a prompt on Sudoers' queue: quitting drains it.
+                Sudoers.restoreSleepWithAuthorization(prompt: prompt, shouldProceed: { !self.isTerminating },
+                                                      completion: finish)
+            }
+        }
     }
 
     /// Quitting cannot wait for replies, so sleep is restored synchronously,
@@ -825,7 +829,7 @@ final class KeepAwakeManager: ObservableObject {
     }
 
     /// If the app died while lid sleep was disabled, restores it on the next
-    /// launch, asking for the administrator password if the rule is gone.
+    /// launch. A session started meanwhile waits for this to finish.
     func recoverIfNeeded(completion: (() -> Void)? = nil) {
         guard !isTerminating else { return }
         recoverDimmedDisplayIfNeeded()
@@ -833,26 +837,7 @@ final class KeepAwakeManager: ObservableObject {
             finishRecovery(completion)
             return
         }
-        clamshellBusy = true // a session started meanwhile waits for this off
-        let finish: (Bool) -> Void = { ok in
-            DispatchQueue.main.async {
-                guard !self.isTerminating else { return }
-                self.clamshellBusy = false
-                if ok { UserDefaults.standard.set(false, forKey: DefaultsKey.sleepDisabledFlag) }
-                self.finishRecovery(completion)
-                guard ok else { return }
-                if self.isActive { self.syncClamshell() } else { self.sleepIfLidAlreadyClosed() }
-            }
-        }
-        DispatchQueue.global(qos: .utility).async {
-            if Sudoers.pmsetDisableSleep(false) {
-                finish(true)
-            } else {
-                Sudoers.restoreSleepWithAuthorization(prompt: L10n.shared.s.adminPromptRecover,
-                                                      shouldProceed: { !self.isTerminating },
-                                                      completion: finish)
-            }
-        }
+        restoreSleep(prompt: L10n.shared.s.adminPromptRecover) { self.finishRecovery(completion) }
     }
 
     private func finishRecovery(_ completion: (() -> Void)?) {

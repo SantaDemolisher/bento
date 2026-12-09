@@ -3033,7 +3033,7 @@ def main():
         "    private func markClamshellSetupFailed(",
         "    private func enableClamshell(",
         "    private func disableClamshell(",
-        "    private func finishClamshellRestore(",
+        "    private func restoreSleep(",
         "    private func restoreSleepBeforeQuit(",
         "    private func sleepIfLidAlreadyClosed(",
         "    private func cancelLidSleepRetry(",
