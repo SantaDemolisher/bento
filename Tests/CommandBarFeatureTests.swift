@@ -2652,6 +2652,36 @@ enum CommandBarFeatureTests {
         }
         var eastern = gregorian
         eastern.timeZone = TimeZone(identifier: "America/New_York")!
+        func clock(_ input: String, at local: DateComponents) -> CommandBarDates.Result? {
+            CommandBarDates.evaluate(input, now: eastern.date(from: local)!, calendar: eastern, locale: english)
+        }
+        let evening = DateComponents(year: 2026, month: 12, day: 8, hour: 19, minute: 30)
+        for phrase in ["8 hours from now", "how long is eight hours from now?", "what time will it be in 8h?"] {
+            let answer = clock(phrase, at: evening)
+            suite.expect(answer?.formatted.filter { !$0.isWhitespace } == "3:30AM"
+                         && answer?.detail == "December 9, 2026", "overnight clock arithmetic: " + phrase)
+        }
+        for (digits, words) in [("8", "eight"), ("39", "thirty nine"), ("45", "forty-five"), ("45", "forty five"),
+                                ("105", "one hundred and five"), ("1,234", "one thousand two hundred thirty-four"),
+                                ("1.5", "one point five"), ("1000000", "one million")] {
+            let numeric = clock("in " + digits + " minutes", at: evening)
+            suite.expect(numeric != nil && numeric == clock("in " + words + " minutes", at: evening),
+                         "digits and spelled-out amounts agree: " + words)
+        }
+        let compound = clock("in forty-five hours and forty five minutes", at: evening)
+        suite.expect(compound?.formatted.filter { !$0.isWhitespace } == "5:15PM"
+                     && compound?.detail == "December 10, 2026",
+                     "hyphens and spaces belong to each number while units keep quantities separate")
+        let spring = DateComponents(year: 2026, month: 3, day: 8, hour: 1, minute: 30)
+        suite.expect(clock("in 1 hour and 15 minutes", at: spring)?.formatted.hasPrefix("3:45") == true,
+                     "elapsed time crosses the daylight-saving gap")
+        suite.expect(clock("90 min ago", at: evening)?.formatted.hasPrefix("6:00") == true
+                     && clock("what time is it?", at: evening)?.formatted.hasPrefix("7:30") == true,
+                     "past offsets and current local time use the supplied clock")
+        for phrase in ["write a story about eight hours from now", "remind me in 5 minutes", "5 minutes",
+                       "8 hours from now in London", "time to fly from here to Tokyo"] {
+            suite.expect(CommandBarDates.clockAnswer(phrase) == nil, "chat only intercepts complete clock questions")
+        }
         let midnightAnswer = CommandBarDates.evaluate("days until 2026-12-25", now: tuesday,
                                                        calendar: eastern, locale: english)
         suite.expect(midnightAnswer?.detail == "December 25, 2026",

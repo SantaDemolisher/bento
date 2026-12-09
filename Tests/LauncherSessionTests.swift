@@ -133,6 +133,17 @@ enum LauncherSessionTests {
                      "the replacement reply finishes at its own index and keeps the visible prompt label")
         client.requests = []
 
+        chat.send("eight hours from now")
+        suite.expect(client.requests.isEmpty && !chat.streaming && chat.modelName == nil
+                     && chat.lastAnswer?.contains(" · ") == true && !chat.actions.isEmpty,
+                     "an ordinary time question immediately produces a usable local chat reply")
+        let localAnswer = chat.lastAnswer
+        chat.send("Explain that")
+        suite.expect(client.requests.first?.history.contains(where: { $0.role == .assistant && $0.text == localAnswer }) == true,
+                     "a follow-up can refer to the local clock answer")
+        chat.stop()
+        client.requests = []
+
         let navigator = LauncherNavigator.shared
         navigator.reset()
         CommandBarService.shared.query = "my script"

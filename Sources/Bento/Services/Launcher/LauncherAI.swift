@@ -258,12 +258,20 @@ final class LauncherChatSession: ObservableObject {
         modelName = nil
         if let label { displayOverride[messages.count] = label }
         messages.append(LauncherAIMessage(role: .user, text: text))
+        let now = Date()
+        if label == nil, let answer = CommandBarDates.clockAnswer(text, now: now) {
+            messages.append(LauncherAIMessage(role: .assistant, text: answer.formatted + " · " + answer.detail))
+            return
+        }
         messages.append(LauncherAIMessage(role: .assistant, text: ""))
         streaming = true
         let answerIndex = messages.count - 1
         let history = Array(messages.dropLast())
+        let timestamp = ISO8601DateFormatter()
+        timestamp.timeZone = .current
+        let clockContext = "Current local date and time: " + timestamp.string(from: now)
         stream = LauncherAIClient.shared.stream(
-            system: system, messages: history,
+            system: [system, clockContext].compactMap { $0 }.joined(separator: "\n"), messages: history,
             onModel: { [weak self] model in
                 guard let self, self.generation == current else { return }
                 self.modelName = model

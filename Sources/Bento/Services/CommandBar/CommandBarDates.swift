@@ -109,6 +109,9 @@ enum CommandBarDates {
                          locale: Locale = .current) -> Result? {
         let trimmed = input.trimmingCharacters(in: .whitespaces)
         guard trimmed.count <= 80 else { return nil }
+        if let answer = clockAnswer(trimmed, includingPlaces: false, now: now, calendar: calendar, locale: locale) {
+            return answer
+        }
         let tokens = CommandBarSearch.normalized(trimmed).split(separator: " ").map(String.init)
         guard tokens.count >= 2 else { return nil }
 
@@ -119,6 +122,98 @@ enum CommandBarDates {
             return result
         }
         return timeSomewhereElse(tokens, now: now, locale: locale)
+    }
+
+    /// Only complete clock questions qualify here. Ask AI also calls this
+    /// path, so instructions containing a time must fall through to the model.
+    static func clockAnswer(_ input: String, includingPlaces: Bool = true, now: Date = Date(),
+                            calendar: Calendar = .current, locale: Locale = .current) -> Result? {
+        guard input.count <= 100 else { return nil }
+        let query = CommandBarSearch.normalized(input).trimmingCharacters(in: CharacterSet(charactersIn: "?."))
+        let localClock = ["current time", "time now", "time right now", "what time is it",
+                          "what time is it now", "what time is it right now", "what's the time",
+                          "what is the time", "what is the current time"]
+        var target = now
+        var clockCalendar = calendar
+        var place: String?
+        if let interval = clockOffset(query) {
+            target = now.addingTimeInterval(interval)
+            // Keep both spellings within the same displayable date range (years 1–9999).
+            guard (-62_135_596_800...253_402_300_799).contains(target.timeIntervalSince1970) else { return nil }
+        } else if !localClock.contains(query) {
+            guard includingPlaces, let name = LauncherAnswerParsing.timePlace(query),
+                  let zone = LauncherAnswerParsing.timeZone(for: name) else { return nil }
+            clockCalendar.timeZone = zone
+            place = LauncherAnswerParsing.placeName(name, zone: zone)
+        }
+        let time = DateFormatter()
+        time.locale = locale
+        time.calendar = clockCalendar
+        time.timeZone = clockCalendar.timeZone
+        time.timeStyle = .short
+        let date = longDate(target, calendar: clockCalendar, locale: locale)
+        return Result(formatted: time.string(from: target), detail: place.map { $0 + " · " + date } ?? date)
+    }
+
+    private static let spelledNumbers: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.numberStyle = .spellOut
+        // Accept both “forty five” and “forty-five”.
+        formatter.isLenient = true
+        return formatter
+    }()
+
+    private static func clockQuantity(_ token: Substring) -> Double? {
+        if token == "a" || token == "an" { return 1 }
+        if token.first?.isNumber == true {
+            return Double(token.replacingOccurrences(of: ",", with: ""))
+        }
+        let words = String(token)
+        guard let value = spelledNumbers.number(from: words),
+              let canonical = spelledNumbers.string(from: value) else { return nil }
+        // Lenient parsing can accept a prefix. Verify the complete number.
+        func normalizedWords(_ text: String) -> [Substring] {
+            text.split(whereSeparator: { $0 == "-" || $0 == " " }).filter { $0 != "and" }
+        }
+        return normalizedWords(words) == normalizedWords(canonical) ? value.doubleValue : nil
+    }
+
+    /// Accept a direction and one or more complete hour/minute quantities.
+    /// Hours measure elapsed time even when the local clock skips or repeats.
+    private static func clockOffset(_ query: String) -> TimeInterval? {
+        var duration = query[...]
+        for prefix in ["what time will it be ", "what time was it ", "what time is ",
+                       "what is ", "what's ", "when is ", "how long is "] where duration.hasPrefix(prefix) {
+            duration = duration.dropFirst(prefix.count)
+            break
+        }
+        let sign: Double
+        if duration.hasSuffix(" from now") {
+            duration = duration.dropLast(" from now".count)
+            sign = 1
+        } else if duration.hasSuffix(" ago") {
+            duration = duration.dropLast(" ago".count)
+            sign = -1
+        } else if duration.hasPrefix("in ") {
+            duration = duration.dropFirst(3)
+            sign = 1
+        } else {
+            return nil
+        }
+
+        var seconds: Double = 0
+        repeat {
+            guard let part = duration.prefixMatch(of: #/([0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?|[a-z]+(?:[ -][a-z]+)*?) *(hours?|hrs?|h|minutes?|mins?|m)(?=$| |[0-9])/#),
+                  let amount = clockQuantity(part.1) else { return nil }
+            seconds += amount * (part.2.hasPrefix("h") ? 3600 : 60)
+            duration = duration[part.range.upperBound...].drop(while: { $0 == " " })
+            if duration.hasPrefix("and ") {
+                duration = duration.dropFirst(4)
+                guard !duration.isEmpty else { return nil }
+            }
+        } while !duration.isEmpty
+        return sign * seconds
     }
 
     /// "in 3 weeks", "daqui 3 semanas", "3 days ago", "hoje + 10 dias".
