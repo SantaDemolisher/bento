@@ -288,10 +288,6 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
         seek(to: max(trim.start, trim.end - 0.05))
     }
 
-    func toggleSound() {
-        toggleAudio(.system)
-    }
-
     func toggleAudio(_ source: RecorderAudioSource) {
         var next = document
         switch source {
@@ -1481,18 +1477,6 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
         }
     }
 
-    func saveVideo() {
-        let destination = ScreenRecorderService.saveDestination(strings: strings,
-                                                                fileExtension: "mp4")
-        run(.video, to: destination)
-    }
-
-    func saveGIF() {
-        let destination = ScreenRecorderService.saveDestination(strings: strings,
-                                                                fileExtension: "gif")
-        run(.gif, to: destination)
-    }
-
     func saveAs() {
         guard !model.isExporting, let window else { return }
         let selection = selectedExport
@@ -1520,10 +1504,6 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
             guard response == .OK, let url = panel.url else { return }
             UserDefaults.standard.set(url.path, forKey: DefaultsKey.recorderSaveFolder)
         }
-    }
-
-    func copyVideo() {
-        copyVideoAndDelete(false)
     }
 
     func copyGIF() {

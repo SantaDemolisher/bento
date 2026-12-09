@@ -106,8 +106,6 @@ enum MenuBarInventory {
         return 0
     }
 
-    static var hasNotchedScreen: Bool { freeWidthRightOfNotch() > 0 }
-
     /// The displays, read on the main thread so the rest can run off it.
     struct ScreenLayout {
         let rightEdge: CGFloat?

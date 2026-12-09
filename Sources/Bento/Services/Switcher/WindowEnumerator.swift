@@ -236,19 +236,6 @@ enum WindowEnumerator {
                             filterPID: filterPID))
     }
 
-    /// Starts the window server's own window list on a queue of its own.
-    ///
-    /// The list is the longest wait of a session, and the Accessibility batch
-    /// does not need it, so a session starts the capture before it takes the
-    /// AppKit snapshot and the walk takes the capture when it arrives.
-    static func beginWindowServerCapture(isCancelled: @escaping () -> Bool) -> WindowServerWindowList {
-        // Sample before the query is queued. A window focused while the query
-        // runs then changes this revision, and reconcile keeps that focus.
-        let historyRevision = WindowUseTracker.shared.historyRevision
-        return WindowServerWindowList.begin(isCancelled: isCancelled,
-                                            historyRevision: historyRevision)
-    }
-
     /// Queues the source app's Accessibility window list on the shared worker
     /// cap. The worker waits for this capture's window ids before the read, so
     /// the caller does not block and the list cannot precede the CG candidates

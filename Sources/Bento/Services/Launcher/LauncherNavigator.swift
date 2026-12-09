@@ -43,11 +43,6 @@ final class LauncherPage: ObservableObject, Identifiable {
     }
 }
 
-/// The search field's ordinary placeholder, for pages that filter a list.
-enum CommandBarSearchPlaceholder {
-    static var current: String { FeatureStrings.commandBar(L10n.shared.language).searchPlaceholder }
-}
-
 /// A list page: rows that the field filters with the same ranking as the
 /// root search, or rows a loader produces for the typed text (an online or
 /// slow source), shown as they arrive.

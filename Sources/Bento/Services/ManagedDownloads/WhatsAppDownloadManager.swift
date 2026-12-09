@@ -54,9 +54,6 @@ final class WhatsAppDownloadManager: ObservableObject {
     var selectedCount: Int { candidates.filter(\.include).count }
     var selectedBytes: Int64 { candidates.filter(\.include).reduce(0) { $0 + $1.size } }
     var eligibleCount: Int { candidates.filter { $0.eligibleForRules && !$0.excluded }.count }
-    var automaticEligibleCount: Int {
-        candidates.filter { $0.eligibleForAutomaticCleanup && !$0.excluded }.count
-    }
     var totalBytes: Int64 { candidates.reduce(0) { $0 + $1.size } }
 
     var downloadsURL: URL? {

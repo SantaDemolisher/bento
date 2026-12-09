@@ -16,7 +16,6 @@ enum MenuBarRevealState: String, Equatable {
     case revealedAll
 
     var showsHidden: Bool { self != .collapsed }
-    var showsAlwaysHidden: Bool { self == .revealedAll }
 }
 
 enum MenuBarRevealEvent: Equatable {

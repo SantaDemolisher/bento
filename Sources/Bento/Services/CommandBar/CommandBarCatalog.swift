@@ -131,14 +131,6 @@ struct CommandBarEntry: Identifiable {
         return false
     }
 
-    /// Glyph rows get a tinted plate behind the icon; real app, file and
-    /// image icons are drawn on their own.
-    var usesPlateIcon: Bool {
-        if case .symbol = icon { return true }
-        if case .clipboardImage = icon { return false }
-        return false
-    }
-
     init(id: String,
          stableKey: String? = nil,
          title: String,
