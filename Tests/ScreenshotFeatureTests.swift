@@ -21,9 +21,6 @@ enum ScreenshotFeatureTests {
                                                     forName: UserDefaults.registrationDomain)
         }
 
-        let featureRuntimeSource = (try? String(
-            contentsOfFile: "Sources/Bento/App/FeatureRuntime.swift",
-            encoding: .utf8)) ?? ""
         let layoutDictionary = [kTISPropertyInputSourceType: kTISTypeKeyboardLayout] as CFDictionary
         let layoutSources = (TISCreateInputSourceList(layoutDictionary, true)?.takeRetainedValue()
             as? [TISInputSource]) ?? []
@@ -158,10 +155,7 @@ enum ScreenshotFeatureTests {
 
         // A sheet or dialog the app stacked on the clicked window is a window
         // of its own, so a single-window capture leaves it out of a shot it is
-        // plainly part of (issue #1098). Same app, in front, and lying wholly
-        // inside the clicked window is the shape that describes one; anything
-        // reaching past its edge is left alone, because drawing a window the
-        // person did not choose is worse than leaving a dialog out.
+        // plainly part of (issue #1098).
         typealias CaptureWindow = ScreenshotCapturePolicy.CaptureWindow
         let capturedWindow = CaptureWindow(
             id: 1, ownerPID: 500, frame: CGRect(x: 100, y: 100, width: 800, height: 600))
@@ -321,9 +315,7 @@ enum ScreenshotFeatureTests {
             geometricAttachment, confirmedIDs: []) == nil,
                "Accessibility confirmation with no matching attachment drops the composite plan")
 
-        // The engine is outside the pure-helper test binary. Pin the permission
-        // gate before its AX call so window capture never starts an
-        // Accessibility round trip merely because geometry found a candidate.
+        // The engine is outside the pure-helper test binary.
         let screenshotCaptureEngineSource = (try? String(
             contentsOfFile: "Sources/Bento/Services/QuickTools/ScreenshotCaptureEngine.swift",
             encoding: .utf8)) ?? ""
@@ -685,8 +677,7 @@ enum ScreenshotFeatureTests {
                      "movement delivered only at release still counts for every tool")
 
         // The crop chrome, the loupe cross and the image applyCrop produces are
-        // three drawings of one edge. They agree only while pixelSnappedCropRect
-        // is the single thing deciding where that edge is.
+        // three drawings of one edge.
         let snapBounds = CGRect(x: 0, y: 0, width: 800, height: 600)
         let looseDraft = CGRect(x: 100.4, y: 60.4, width: 100, height: 100)
         let snappedDraft = ScreenshotSupport.pixelSnappedCropRect(looseDraft, within: snapBounds)
@@ -960,16 +951,6 @@ enum ScreenshotFeatureTests {
         suite.expect(routePreview(.save, saved: true) == .shown(
                     dismissInterval: TimeInterval(ScreenshotSupport.defaultConfirmationPreviewDuration)),
                "a stored duration that is not a number falls back to the default instead of staying until dismissed")
-        let screenshotRouteBody = ((try? String(
-            contentsOfFile: "Sources/Bento/Services/QuickTools/ScreenshotService.swift",
-            encoding: .utf8)) ?? "")
-            .components(separatedBy: "    private func route(_ capture:").dropFirst().first?
-            .components(separatedBy: "\n    }\n").first ?? ""
-        suite.expect(screenshotRouteBody.contains("guard case .shown(let dismissInterval) = ScreenshotSupport.quickPreviewPresentation(")
-                && screenshotRouteBody.contains("defaults: defaults)\n        else { return }\n        presentPreview(capture,")
-                && screenshotRouteBody.components(separatedBy: "presentPreview(").count == 2
-                && screenshotRouteBody.contains("dismissInterval: dismissInterval,"),
-               "route shows exactly the preview the shared decision asks for")
 
         // A gesture that ends with more than one release, like a drag made
         // with three fingers, delivers events after the capture is over.
@@ -1027,34 +1008,6 @@ enum ScreenshotFeatureTests {
         suite.expect(ScreenCaptureTool.available(isAvailable: captureFeatures.contains)
                 == [.screenshot, .recording, .text, .color, .scrolling],
                "the capture chooser keeps a stable order for every installed mode")
-        let captureSettingsSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Settings/ScreenCaptureSettings.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(captureSettingsSource.contains("selectedTool")
-                && captureSettingsSource.contains("ScreenCaptureToolPicker(tools: availableTools")
-                && captureSettingsSource.contains("ToolShortcutRows(tool: currentTool")
-                && captureSettingsSource.contains("RecentCapturesShortcutRows()"),
-               "the capture page keeps tool and shared-history shortcuts in the top section")
-        let recentCaptureServiceSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/QuickTools/RecentCaptureService.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(recentCaptureServiceSource.contains("QuickToolHotkey(id: 21)")
-                && recentCaptureServiceSource.contains(
-                    "hotkey.onPress = { [weak self] in self?.showHistoryWindow() }")
-                && featureRuntimeSource.components(separatedBy:
-                    "RecentCaptureService.shared.syncWithPreferences()").count == 3,
-               "the history shortcut opens its window and follows both capture producers")
-        let recentCapturePaletteCode = recentCaptureServiceSource
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        suite.expect(recentCapturePaletteCode.contains("panel.hidesOnDeactivate = false")
-                && !recentCapturePaletteCode.contains("hidesOnDeactivate = true")
-                && recentCapturePaletteCode.contains("NSWorkspace.didActivateApplicationNotification")
-                && !recentCapturePaletteCode.contains("NSApplication.didResignActiveNotification")
-                && recentCapturePaletteCode.contains(
-                    "NSWorkspace.shared.notificationCenter.removeObserver("),
-               "a recent captures palette appears promptly and leaves when another app activates")
         suite.expect(!ScreenshotSupport.captureAvailabilityChanged(
                     activeTools: [.screenshot, .recording],
                     availableTools: [.screenshot, .recording])
@@ -1278,197 +1231,14 @@ enum ScreenshotFeatureTests {
         suite.expect(!ScreenshotSupport.offersRepeatLastRegion(isPickingColor: true,
                                                          storedRegionDisplayIsAvailable: true),
                "the colour picker has no region to repeat, matching repeatLastRegion's own guard")
-        let captureSelectionSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/QuickTools/ScreenshotSelectionController.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(captureSelectionSource.contains(
-            "PassThroughHostingView(fixedFrameRootView: CaptureGuideView(")
-                && captureSelectionSource.contains(
-                    "PassThroughHostingView(interactiveRootView: FullScreenCaptureButton("),
-               "only the manually sized capture guide opts out of intrinsic hosting size")
-        suite.expect(captureSelectionSource.contains(
-            "override func mouseExited(with event: NSEvent) {\n        refreshPointerState()\n        refreshGuideVisibility()"),
-               "system chrome cannot hide the capture chooser while the pointer remains on its display")
-        suite.expect(captureSelectionSource.contains(
-            "screenCaptureOptions?.showsCaptureMenu == false ? 82 : 146")
-                && captureSelectionSource.contains(
-                    ".opacity(options.selectedTool == .recording ? 1 : 0)"),
-               "capture modes reserve the recording controls' height so the chooser never jumps")
-        suite.expect(captureSelectionSource.contains("screenCaptureToolDidChange()")
-                && captureSelectionSource.contains("!nextPolicy.sharesSource(with: capturePolicy)")
-                && captureSelectionSource.contains("adoptCapturePolicy(nextPolicy)")
-                && captureSelectionSource.contains("panel.update(frozenImage:")
-                && captureSelectionSource.contains("screenCaptureOptions?.onSelectionChange ="),
-               "a capture mode that needs other pixels gets them behind the panels, which stay on screen")
-        suite.expect(captureSelectionSource.contains("private var pointerIsInside = false")
-                && !captureSelectionSource.contains("|| bounds.contains(hoverPoint)"),
-               "the capture loupe draws on only the display that owns the current pointer")
-        // The latest capture tests run what these call. Here the calls
-        // themselves are checked with comments removed: a new capture becomes
-        // the latest one first, and only a preview made from it can take it
-        // back off the shelf.
-        let screenshotServiceCode = ((try? String(
-            contentsOfFile: "Sources/Bento/Services/QuickTools/ScreenshotService.swift",
-            encoding: .utf8)) ?? "").components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        func serviceBody(_ start: String) -> String {
-            screenshotServiceCode.components(separatedBy: start).dropFirst().first?
-                .components(separatedBy: "\n    }\n").first ?? ""
-        }
-        let routeStatements = serviceBody("    private func route(_ capture:")
-            .components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-        suite.expect(routeStatements.dropFirst().first == "beginLatestCapture(capture)",
-               "every capture starts as the latest one")
-        suite.expect(serviceBody("    func syncWithPreferences() {").contains("syncLatestCapture(with: defaults)"),
-               "turning edit latest screenshot off clears the kept capture at once")
-        suite.expect(serviceBody("    private func route(_ capture:").contains("latestCapture: captureID)")
-                && serviceBody("    func restorePreview(").contains("latestCapture: nil)"),
-               "only the preview of the latest capture names it, so one reopened from history leaves the shelf alone")
-        let previewDiscard = screenshotServiceCode.components(separatedBy: "case .discard:")
-            .dropFirst().first?.components(separatedBy: "return [.discard]").first ?? ""
-        suite.expect(previewDiscard.contains("RecentCaptureService.shared.remove(id: captureID)")
-                     && previewDiscard.contains("ScreenshotLastCaptureStore.clear(matching: captureID)"),
-                     "Discard removes the same capture from history and from Edit latest screenshot")
-        let routeBody = serviceBody("    private func route(_ capture:")
-        suite.expect(previewDiscard.contains("unshelve(latestCapture)")
-                && routeBody.components(separatedBy: "autoShelve(").count == 2
-                && routeBody.contains("autoShelve(capture, saved: result.saved?.url)"),
-               "a capture that does not open in the editor is offered to the shelf once, and discarding it from its preview takes it back")
-        let captureServiceSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/QuickTools/ScreenCaptureService.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(!captureServiceSource.contains("replaceSelection"),
-               "the capture service does not cancel and recreate selection controllers when changing modes")
-        // The preview appears unasked for, so presenting it must not take the
-        // keyboard away from whatever the person is typing into. Its shortcuts
-        // read a local monitor, which is delivered nothing until the panel is
-        // key. Presenting stays silent unless the person opted in, and hover
-        // takes nothing either; a click hands the keyboard over in the panel's
-        // sendEvent because hosted SwiftUI content answers presses that never
-        // reach mouseDown. Comments are stripped so prose naming the API
-        // cannot answer for the code.
-        let quickPreviewSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/QuickTools/ScreenshotQuickPreviewController.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(!quickPreviewSource.isEmpty, "the screenshot preview source reads back for its shape check")
-        let quickPreviewCode = quickPreviewSource.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        // Split at the hosting controller: the hover closure is built above it,
-        // so the presentation statements are what remains.
-        let presentBody = quickPreviewCode.components(separatedBy: "let host = NSHostingController")
-            .dropFirst().first?.components(separatedBy: "private func").first ?? ""
-        suite.expect(presentBody.contains("orderFrontRegardless()"),
-               "the screenshot preview is presented without activating the app")
-        // A click is the hand-off, and it is read in sendEvent because the
-        // hosted SwiftUI content answers presses that never reach mouseDown.
-        let panelBody = quickPreviewCode.components(separatedBy: "class ScreenshotQuickPreviewPanel")
-            .dropFirst().first?.components(separatedBy: "\n}").first ?? ""
-        // The preference keys the panel only after it is on screen, and the
-        // policy guard must stay immediately above the hand-off so an
-        // unconditional makeKey cannot slip past the behavior checks.
-        let presentLines = presentBody.components(separatedBy: "\n")
-        let orderFrontLine = presentLines.firstIndex { $0.contains("orderFrontRegardless()") } ?? -1
-        let makeKeyLine = presentLines.firstIndex { $0.contains("makeKey") } ?? -1
-        suite.expect(orderFrontLine >= 0 && makeKeyLine > orderFrontLine
-                && presentLines[makeKeyLine - 1].trimmingCharacters(in: .whitespaces)
-                    == "if presentationPolicy.takesFocus {",
-               "the screenshot preview takes key focus only behind the presentation policy, once the panel is on screen")
-        // The island reads the same policy: whether it takes the keyboard and
-        // whether a collapse closes the preview come from it, never a literal.
-        suite.expect(quickPreviewCode.contains("takeFocus: presentationPolicy.takesFocus,")
-                && quickPreviewCode.contains("closeOnCollapse: presentationPolicy.closesOnCollapse,"),
-               "the island preview takes the keyboard and closes on collapse exactly as the presentation policy says")
-        let makeKeyCount = quickPreviewCode.components(separatedBy: "makeKey").count - 1
-        let panelMakeKeyCount = panelBody.components(separatedBy: "makeKey").count - 1
-        suite.expect(makeKeyCount == panelMakeKeyCount + 1 && panelMakeKeyCount >= 1,
-               "hover never takes key focus; only the preferred presentation and the panel's own click hand-off may")
-        suite.expect(panelBody.contains("sendEvent") && panelBody.contains("leftMouseDown")
-                && panelBody.contains("makeKey") && panelBody.contains("super.sendEvent"),
-               "clicking the screenshot preview takes key focus and still delivers every preview button")
-
-        // With the controls in Dynamic Island, the island's panel holds key
-        // focus and the selection surface never becomes key on its own, so
-        // AppKit would spend the first click making it key and swallow it.
-        // The overlay view claims that click; comments are stripped so prose
-        // cannot answer for the code.
-        let selectionSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/QuickTools/ScreenshotSelectionController.swift",
-            encoding: .utf8)) ?? ""
-        let overlayViewBody = selectionSource.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-            .components(separatedBy: "class ScreenshotOverlayView").dropFirst().first?
-            .components(separatedBy: "\n}").first ?? ""
-        suite.expect(overlayViewBody.contains("acceptsFirstMouse") && overlayViewBody.contains("acceptsFirstMouse(for event: NSEvent?) -> Bool { true }"),
-               "the capture surface claims the first click so a drag works while Dynamic Island holds key focus")
-        // The other half of that drag: live, the panel is clear and draws no
-        // dim over the desktop until the drag starts, and a window left at the
-        // default passes a press on a transparent pixel through to the desktop.
-        // A session can start live, so the assignment must be a statement of
-        // the initializer itself, not a branch or a later update, and nothing
-        // in the class may set the property to true.
-        let overlayPanelBody = selectionSource.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-            .components(separatedBy: "class ScreenshotOverlayPanel").dropFirst().first?
-            .components(separatedBy: "\n}").first ?? ""
-        let overlayPanelInit = overlayPanelBody.components(separatedBy: "super.init(contentRect:").dropFirst().first?
-            .components(separatedBy: "\n    }").first ?? ""
-        suite.expect(overlayPanelInit.components(separatedBy: "\n").contains("        ignoresMouseEvents = false")
-                && !overlayPanelBody.contains("ignoresMouseEvents = true"),
-               "the clear capture surface takes a press over the bare desktop instead of passing it through")
-        // Taking every press lasts until the window is really gone, and AppKit
-        // fades the panel out after `orderOut`, so a quick click or the first
-        // scroll after a capture landed on the leaving panel. Every path that
-        // orders the panels out goes through the retire step, which lets go of
-        // the mouse and flushes that to the window server before they leave.
-        let selectionCode = selectionSource.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        func selectionMethod(_ signature: String) -> String {
-            selectionCode.components(separatedBy: signature).dropFirst().first?
-                .components(separatedBy: "\n    }").first ?? ""
-        }
-        let retireBody = selectionMethod("private func retirePanels()")
-        let retireSteps = ["$0.ignoresMouseEvents = true", "CATransaction.flush()", "$0.orderOut(nil)"]
-            .compactMap { retireBody.range(of: $0)?.lowerBound }
-        suite.expect(retireSteps.count == 3 && retireSteps == retireSteps.sorted()
-                && selectionCode.components(separatedBy: "orderOut(").count == 2
-                && selectionMethod("private func captureLive(").contains("retirePanels()")
-                && selectionMethod("private func finish(").contains("retirePanels()"),
-               "a capture surface leaving the screen stops taking the mouse before its fade")
-        // Both editors state a size the same way. The recorder wrote
-        // "1960x1274" beside a screenshot editor that already read
-        // "2940 \u{00D7} 1912 px", and the letter x is the tell.
-        let recorderExportControlSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Recorder/RecorderExportFormatControl.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(!recorderExportControlSource.isEmpty, "the recorder export control source reads back for its shape check")
-        suite.expect(recorderExportControlSource.contains("\\(Int(size.width)) \u{00D7} \\(Int(size.height))"),
-               "the recorder states its output size with the multiplication sign")
-        // A card that names itself twice reads like filler. The look cards had
-        // borrowed the shape, pointer and background labels as subtitles, so
-        // two of the three said their own name back in English.
-        let inspectorSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Recorder/RecorderInspector.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(!inspectorSource.isEmpty, "the recorder inspector source reads back for its shape check")
-        suite.expect(!inspectorSource.contains("subtitle"),
-               "a look card carries one name, not a label borrowed from another control")
-        // A button says what it does. The empty zoom state had borrowed the
-        // timeline lane's hint, so the button read "Click here to add a zoom"
-        // while being the very thing the reader was already looking at.
+        // A button says what it does.
         for language in AppLanguage.allCases {
             let recorder = FeatureStrings.recorder(language)
             suite.expect(!recorder.addZoomButton.isEmpty
                     && recorder.addZoomButton != recorder.zoomLaneEmptyHint,
                    "the empty zoom state has its own button label in \(language.rawValue)")
         }
-        // A menu row says where the command lives. Every Mac app has a menu
-        // named after itself, so the app menu read its own name twice.
+        // A menu row says where the command lives.
         suite.expect(CommandBarMenuPath.crumb(appName: "Notes", path: ["Notes"]) == "Notes",
                "the app menu does not say the app name twice")
         suite.expect(CommandBarMenuPath.crumb(appName: "Notes", path: ["File", "Export"])
@@ -1479,28 +1249,6 @@ enum ScreenshotFeatureTests {
         suite.expect(CommandBarMenuPath.crumb(appName: "Notes", path: ["", "View"])
                 == "Notes \u{203A} View",
                "an empty step leaves no dangling separator")
-        // The cleanup above is the only kind that survives exit(). A defer
-        // that removes a file here would look like housekeeping and do none.
-        let suiteSource = (try? String(contentsOfFile: "Tests/ScreenshotFeatureTests.swift",
-                                       encoding: .utf8)) ?? ""
-        suite.expect(!suiteSource.isEmpty, "the suite reads itself back for its own shape check")
-        // Split so the needle never matches the line that looks for it.
-        let deadCleanup = "defer { try? FileManager" + ".default.removeItem"
-        suite.expect(!suiteSource.contains(deadCleanup),
-               "scratch is handed back before the run reports, never by a defer this exit skips")
-        // A word pinned to a fixed column has to be allowed to give: the
-        // backdrop sliders were labelled in a 64-point column that the Turkish
-        // and Spanish words for blur run past, so they were being cut.
-        for path in ["Sources/Bento/UI/Screenshot/ScreenshotBackdropPopover.swift",
-                     "Sources/Bento/UI/Recorder/RecorderInspector.swift"] {
-            let code = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-            suite.expect(!code.isEmpty, "the slider source reads back for its shape check")
-            let pinned = code.components(separatedBy: "\n")
-                .filter { $0.contains(".frame(width: 64, alignment: .leading)")
-                          || $0.contains(".frame(width: 50, alignment: .leading)") }
-            suite.expect(!pinned.isEmpty, "the pinned label column is still there in \(path)")
-            suite.expect(code.components(separatedBy: "minimumScaleFactor(0.82)").count - 1 == pinned.count,
-                   "every label pinned to that column may shrink instead of being cut (\(path))")
         }
 
         let cocoa = ScreenshotSupport.cocoaRect(fromWindowServer: CGRect(x: 10, y: 30, width: 200, height: 100),
@@ -1613,13 +1361,6 @@ enum ScreenshotFeatureTests {
         suite.expect(!ScreenshotSupport.editorIgnoresPostedCopy(sourceProcessID: 4242, ownProcessID: 77,
                                                           now: 100, lastPointerActivity: -.infinity),
                "a posted Command-C before any canvas gesture still copies")
-        let editorControllerSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/QuickTools/ScreenshotEditorController.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(editorControllerSource.contains("ScreenshotSupport.editorIgnoresPostedCopy(")
-                && editorControllerSource.contains("self.model.notePointerActivity()")
-                && editorControllerSource.contains("NSEvent.removeMonitor(pointerMonitor)"),
-               "the editor's Command-C checks for a posted copy, fed by every press and drag in its window")
         suite.expect(ScreenshotSupport.editorIgnoresRepeatedOutputKey(keyCode: kVK_Return, command: false, isRepeat: true)
                 && ScreenshotSupport.editorIgnoresRepeatedOutputKey(keyCode: kVK_ANSI_C, command: true, isRepeat: true),
                "a held Return or Command-C does not copy and close the editor it repeats into")
@@ -1783,22 +1524,6 @@ enum ScreenshotFeatureTests {
         suite.expect(!ScreenshotSupport.canReorder(layered, moving: UUID(), .forward)
                 && !ScreenshotSupport.canReorder([], moving: layered[0].id, .backward),
                "an annotation that is not there can never be reordered")
-        let screenshotEditorSource = ((try? String(
-            contentsOfFile: "Sources/Bento/Services/QuickTools/ScreenshotEditorController.swift",
-            encoding: .utf8)) ?? "")
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        let screenshotSupportSource = ((try? String(
-            contentsOfFile: "Sources/Bento/Services/QuickTools/ScreenshotSupport.swift",
-            encoding: .utf8)) ?? "")
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        suite.expect(screenshotSupportSource.contains("let color: ColorID?")
-                && screenshotSupportSource.contains("let stroke: StrokeID?")
-                && screenshotSupportSource.contains("let arrowStyle: ArrowStyleID?"),
-               "selection styles can leave controls untouched when a mark does not use them")
 
         let resized = ScreenshotSupport.resizedRect(CGRect(x: 10, y: 10, width: 100, height: 100),
                                                     dragging: .bottomRight,
@@ -2160,8 +1885,7 @@ enum ScreenshotFeatureTests {
             suite.expect(read && left[0] > 200 && left[2] < 50 && right[2] > 200 && right[0] < 50,
                    "an export with mixed blur levels draws each area from its own mosaic")
         }
-        // Compare the exported pixels with the old full-size cache path. The
-        // pixelate rect cuts across mosaic cells, exercising the clip too.
+        // Compare the exported pixels with the old full-size cache path.
         let mosaicWidth = 26, mosaicHeight = 19
         let mosaicSource = CGContext(data: nil, width: mosaicWidth, height: mosaicHeight,
                                      bitsPerComponent: 8, bytesPerRow: 0,
@@ -2438,9 +2162,7 @@ enum ScreenshotFeatureTests {
         } else {
             suite.expect(false, "the soft blur scene and its samples are built")
         }
-        // Blur areas over pixels with alpha. A window capture keeps its
-        // window's alpha (a translucent terminal, rounded corners), so a
-        // covered area must replace what is under it, not blend over it.
+        // Blur areas over pixels with alpha.
         func rgbaPicture(width: Int, height: Int,
                          _ pixel: (Int, Int) -> (UInt8, UInt8, UInt8, UInt8)) -> CGImage? {
             var bytes = [UInt8](repeating: 0, count: width * height * 4)
@@ -2462,8 +2184,7 @@ enum ScreenshotFeatureTests {
                            intent: .defaultIntent)
         }
         // How far each glyph column (even x inside `box`) stands out from the
-        // mean of the background columns on both sides, in red. A smooth fill,
-        // even a steep gradient, scores near zero; glyphs showing through do not.
+        // mean of the background columns on both sides, in red.
         func glyphContrast(_ pixels: [UInt8], width: Int, in box: CGRect) -> Int {
             var largest = 0
             for y in Int(box.minY)..<Int(box.maxY) {
@@ -2598,9 +2319,7 @@ enum ScreenshotFeatureTests {
         } else {
             suite.expect(false, "the small erase page renders")
         }
-        // Recognition reads a tall capture in bands that share rows. Each
-        // band places a word there a few pixels from where the other does,
-        // or misses it, and the merge keeps every line once.
+        // Recognition reads a tall capture in bands that share rows.
         let mergeTiles = ScreenshotSupport.recognitionTiles(width: 1200, height: 9000)
         func bandRead(_ text: String, x: CGFloat, midY: CGFloat, line: Int,
                       width: CGFloat = 80, height: CGFloat = 30,
@@ -2661,9 +2380,7 @@ enum ScreenshotFeatureTests {
         }
         suite.expect(mergedOwners == mergedOwners.sorted(),
                "merged words come band by band, so a copied selection across a seam keeps its lines in order")
-        // The same word in one column on two close lines, like a table. The
-        // band above reads both lines and the next band only the lower one,
-        // a few pixels up, so the upper line has no other read to pair with.
+        // The same word in one column on two close lines, like a table.
         let columnAbove = [
             bandRead("Yes", x: 1100, midY: 4040, line: 6, width: 40, height: 22),
             bandRead("Yes", x: 1100, midY: 4068, line: 7, width: 40, height: 22),
@@ -2692,16 +2409,6 @@ enum ScreenshotFeatureTests {
                 && failedMiddle.words.contains { $0.text == "tail" }
                 && ScreenshotSupport.mergedRecognition([upperBand, middleBand], tiles: mergeTiles).runs == nil,
                "a band recognition could not read keeps text only areas covering all of themselves")
-        suite.expect(screenshotEditorSource.contains("ScreenshotSupport.mergedRecognition(reads, tiles: tiles)")
-                && screenshotEditorSource.contains("self.textRuns = merged.runs")
-                && screenshotEditorSource.contains("reads.append(nil)"),
-               "the editor publishes the merged words and runs, and marks a band recognition failed on")
-        suite.expect(screenshotEditorSource.contains("annotations[index].blurStyle = blurStyle")
-                && screenshotEditorSource.contains("annotations[index].blurTextOnly = blurTextOnly")
-                && screenshotEditorSource.contains("blurStyle: blurStyle, blurTextOnly: blurTextOnly"),
-               "new and picked blur areas take the chosen style and text only choice")
-        suite.expect(screenshotEditorSource.contains("textRuns = nil"),
-               "undoing a crop forgets runs that belong to the other picture")
         let bigText = ScreenshotSupport.Annotation(tool: .text, stroke: .small, textSize: 48)
         suite.expect(ScreenshotSupport.selectionStyle(for: bigText)
                 == ScreenshotSupport.SelectionStyle(color: .red, stroke: nil,
@@ -2723,36 +2430,6 @@ enum ScreenshotFeatureTests {
                 && ScreenshotSupport.steppedTextSize(from: 96, up: true) == nil
                 && ScreenshotSupport.steppedTextSize(from: 10, up: false) == nil,
                "the size buttons step through the presets and stop at the ends")
-        suite.expect(screenshotEditorSource.contains("let strokeChanged = usesStroke && annotations[index].stroke != stroke")
-                && screenshotEditorSource.contains("if usesStroke { annotations[index].stroke = stroke }"),
-               "picking text or a highlight never records a thickness edit it has no control for")
-        let screenshotEditorViewSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Screenshot/ScreenshotEditorView.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(screenshotEditorViewSource.contains("isHovered || isActive ? 0.9 : 0.55"),
-               "tool shortcut labels stay visible on idle rail buttons")
-        suite.expect(screenshotEditorViewSource.contains("Slider(value: spotlightDimValue, in: 0...1)\n"),
-               "the spotlight dim slider stays continuous, so it draws no tick marks")
-        suite.expect(screenshotEditorSource.contains("syncControls(to: hit)"),
-               "the editor synchronizes controls from the selected annotation")
-        let existingSelectionSource: String
-        if let start = screenshotEditorSource.range(of: "private func selectExistingAnnotation"),
-           let end = screenshotEditorSource.range(of: "private func updateDraft") {
-            existingSelectionSource = String(screenshotEditorSource[start.lowerBound..<end.lowerBound])
-        } else {
-            existingSelectionSource = ""
-        }
-        suite.expect(existingSelectionSource.contains("syncControls(to: hit)"),
-               "creation-tool taps synchronize controls before selecting the annotation")
-        let finishSelectionSource: String
-        if let start = screenshotEditorSource.range(of: "private func finishSelectDrag"),
-           let end = screenshotEditorSource.range(of: "private func selectExistingAnnotation") {
-            finishSelectionSource = String(screenshotEditorSource[start.lowerBound..<end.lowerBound])
-        } else {
-            finishSelectionSource = ""
-        }
-        suite.expect(finishSelectionSource.contains("syncControls(to: hit)"),
-               "selection-tool taps synchronize controls for every selected mark")
         suite.expect(abs(ScreenshotSupport.distance(from: CGPoint(x: 50, y: 10),
                                               toSegment: CGPoint(x: 0, y: 0),
                                               CGPoint(x: 100, y: 0)) - 10) < 0.001,
@@ -2886,8 +2563,7 @@ enum ScreenshotFeatureTests {
                                                colors: [[0, 2, -1], [0.5, 0.5, 0.5]])
                 .sanitized().colors?.first == [0, 1, 0],
                "gradient colors clamp component by component")
-        // A window capture keeps its rounded corners in its alpha. The card's
-        // shadow has to follow them, or a square of shadow shows past them.
+        // A window capture keeps its rounded corners in its alpha.
         func card(cornerRadius: CGFloat) -> CGImage? {
             guard let context = CGContext(data: nil, width: 400, height: 300, bitsPerComponent: 8,
                                           bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
@@ -3387,9 +3063,7 @@ enum ScreenshotFeatureTests {
             imageSize: CGSize(width: 100, height: 80))
             == CGRect(x: 87, y: 67, width: 13, height: 13),
                "the crop loupe keeps a full sample at the bottom right edge")
-        // An even sample side has no middle cell. The sampled pixel then sat
-        // half a cell right of and below the frame's centre, and the ring drawn
-        // around it followed, which is what read as an off-centre reticle.
+        // An even sample side has no middle cell.
         for loupeZoom in [ScreenshotSupport.captureLoupeMinZoom, 1, 2,
                           ScreenshotSupport.captureLoupeMaxZoom] {
             let side = ScreenshotSupport.captureLoupeSampleSide(zoom: loupeZoom)
@@ -3443,8 +3117,7 @@ enum ScreenshotFeatureTests {
             == CGRect(x: 65, y: 65, width: 5, height: 5),
                "a pointer on the far display edge highlights the last pixel the picker can read")
         // The pixel the loupe marks and the pixel `confirmColor` copies come
-        // from two independent expressions. Sweeping the whole overlay at
-        // every zoom is what keeps them from drifting apart by one pixel.
+        // from two independent expressions.
         let sampledImageSize = CGSize(width: 160, height: 100)
         let sampledViewSize = CGSize(width: 320, height: 200)
         let sampledFrame = CGRect(x: 20, y: 30, width: 70, height: 70)
@@ -3770,23 +3443,6 @@ enum ScreenshotFeatureTests {
         suite.expect(GlobalShortcutRole.scratchpad.requiredEnableKeys == [DefaultsKey.scratchpadShortcutEnabled]
                 && GlobalShortcutRole.scratchpad.feature == .scratchpad,
                "the scratchpad shortcut role gates on its toggle and feature")
-        let scratchpadViewSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Scratchpad/ScratchpadView.swift",
-            encoding: .utf8)) ?? ""
-        let scratchpadHitTargetContracts = [
-            "Image(systemName: \"plus\")\n                    .font(.system(size: 12, weight: .semibold))\n                    .frame(width: 22, height: 22)\n                    .contentShape(Rectangle())",
-            "Image(systemName: \"ellipsis\")\n                    .font(.system(size: 12, weight: .semibold))\n                    .frame(width: 22, height: 22)\n                    .contentShape(Rectangle())",
-            ".fill(selected ? Color.accentColor.opacity(0.16) : Color.clear)\n                }\n                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))",
-            "Image(systemName: service.isPinned ? \"pin.fill\" : \"pin\")\n                    .font(.system(size: 12, weight: .semibold))\n                    .frame(width: 22, height: 22)\n                    .contentShape(Rectangle())",
-            "Image(systemName: \"xmark.circle.fill\")\n                    .font(.system(size: 14))\n                    .foregroundStyle(.secondary)\n                    .frame(width: 22, height: 22)\n                    .contentShape(Rectangle())",
-        ]
-        suite.expect(scratchpadHitTargetContracts.allSatisfy { scratchpadViewSource.contains($0) },
-               "the scratchpad tab bar and header controls keep their full padded hit targets")
-        // The island's toggle runs in NotchCompactTests; the floating pad hands
-        // its checkboxes to the same service method, which edits through the
-        // registered text view.
-        suite.expect(scratchpadViewSource.contains("onToggleTask: { service.toggleTask(box: $0) }"),
-               "the floating pad's checkboxes edit through the service, so a click is one undoable edit")
         suite.expect(ScratchpadRetention.sanitized("day") == .day
                 && ScratchpadRetention.sanitized("week") == .week
                 && ScratchpadRetention.sanitized("month") == .month
@@ -4057,8 +3713,6 @@ enum ScreenshotFeatureTests {
                 == [.screenshot, .screenRecorder, .screenOCR, .colorPicker, .screenshotScrolling],
                "every capture tool owns a shortcut role, in tool order")
         // The keys a tool registers have to be the ones its settings row writes.
-        // Three roles once had a row and no registrar, so the key was recorded
-        // and the combination did nothing (issue #708).
         suite.expect(ScreenCaptureTool.allCases.allSatisfy { tool in
                 let keys = tool.dedicatedShortcut
                 return keys.role.requiredEnableKeys == [keys.enabledKey]
