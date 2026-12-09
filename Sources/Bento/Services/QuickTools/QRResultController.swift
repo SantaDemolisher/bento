@@ -71,18 +71,12 @@ final class QRResultController {
     }
 
     func close() {
-        if let keyMonitor {
-            NSEvent.removeMonitor(keyMonitor)
-            self.keyMonitor = nil
+        for monitor in [keyMonitor, localMonitor, globalMonitor].compactMap({ $0 }) {
+            NSEvent.removeMonitor(monitor)
         }
-        if let localMonitor {
-            NSEvent.removeMonitor(localMonitor)
-            self.localMonitor = nil
-        }
-        if let globalMonitor {
-            NSEvent.removeMonitor(globalMonitor)
-            self.globalMonitor = nil
-        }
+        keyMonitor = nil
+        localMonitor = nil
+        globalMonitor = nil
         panel?.orderOut(nil)
         panel = nil
     }
