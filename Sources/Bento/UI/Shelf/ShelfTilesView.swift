@@ -83,9 +83,8 @@ class ShelfPanelMoveView: NSView {
     }
 }
 
-/// The shelf's item tiles, in AppKit so they can do what SwiftUI's `.onDrag`
-/// can't: drag several selected items out at once, and remove them from the
-/// shelf once the drop is accepted somewhere.
+/// The shelf's item tiles, in AppKit so they can do what SwiftUI's `.onDrag` can't: drag several
+/// selected items out at once, and remove them from the shelf once the drop is accepted somewhere.
 struct ShelfTilesView: NSViewRepresentable {
     var items: [ShelfService.Item]
     /// Only here to make this view compare unequal after an in-place item
@@ -185,12 +184,11 @@ struct ShelfTilesView: NSViewRepresentable {
                 : ShelfTileLayout.tileFrame(index: index, columns: columns, tileSize: tile, spacing: spacing, inset: inset)
         }
 
-        // Item.== is id-only (by design, for selection/lookup purposes
-        // elsewhere), which isn't the question this cache needs answered:
-        // ShelfService.replaceItem swaps in a same-id item with a healed
-        // URL/title/icon after a moved or renamed file's bookmark
-        // resolves, and an id-only comparison would call that "unchanged"
-        // and leave the tile showing the stale pre-heal name indefinitely.
+        // Item.== is id-only (by design, for selection/lookup purposes elsewhere), which isn't the
+        // question this cache needs answered: ShelfService.replaceItem swaps in a same-id item with
+        // a healed URL/title/icon after a moved or renamed file's bookmark resolves, and an id-only
+        // comparison would call that "unchanged" and leave the tile showing the stale pre-heal name
+        // indefinitely.
         let unchanged = coordinator.map {
             items.count == $0.lastRebuiltItems?.count
                 && zip(items, $0.lastRebuiltItems ?? []).allSatisfy { $0.hasSameContent(as: $1) }
@@ -262,11 +260,8 @@ struct ShelfTilesView: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    /// Remembers which add has been honored, so the shelf scrolls once per
-    /// arrival and stays put for every other redraw. Keyed on the add serial
-    /// rather than the resolved target: the target alone changes when a pile
-    /// is expanded or collapsed with nothing added, and repeats when two
-    /// files land in the same collapsed pile back to back.
+    /// Remembers which add has been honored, so the shelf scrolls once per arrival and stays put
+    /// for every other redraw.
     final class Coordinator {
         var revealedSerial: Int?
         var lastRebuiltItems: [ShelfService.Item]?
@@ -276,9 +271,8 @@ struct ShelfTilesView: NSViewRepresentable {
         var lastRebuiltContentSize: NSSize?
     }
 
-    /// Brings a newly added tile into view. scrollToVisible already does
-    /// nothing when the rect is on screen, so a shelf with room to spare
-    /// never moves.
+    /// Brings a newly added tile into view. scrollToVisible already does nothing when the rect is
+    /// on screen, so a shelf with room to spare never moves.
     private static func revealIfNeeded(in document: NSView,
                                        frame: (Int) -> CGRect,
                                        items: [ShelfService.Item],
@@ -289,9 +283,8 @@ struct ShelfTilesView: NSViewRepresentable {
               ShelfRevealSupport.shouldReveal(serial: revealSerial, lastHonored: coordinator.revealedSerial)
         else { return }
         guard let index = items.firstIndex(where: { $0.id == revealID }) else { return }
-        // Ordered after the index lookup so each guard reads as its own
-        // precondition, rather than recording the serial ahead of a check
-        // that still has to pass.
+        // Ordered after the index lookup so each guard reads as its own precondition, rather than
+        // recording the serial ahead of a check that still has to pass.
         coordinator.revealedSerial = revealSerial
         let target = frame(index)
         NSAnimationContext.runAnimationGroup { context in
@@ -329,9 +322,7 @@ struct ShelfTilesView: NSViewRepresentable {
     }
 }
 
-/// One tile. Click toggles selection; dragging starts a drag of the whole
-/// selection (or just this tile if it isn't selected); a successful drop
-/// removes the dragged tiles from the shelf.
+/// One tile.
 final class ShelfTileView: NSView, NSDraggingSource {
     private var item: ShelfService.Item
     private let isSelected: Bool
@@ -513,11 +504,8 @@ final class ShelfTileView: NSView, NSDraggingSource {
         }
     }
 
-    /// The one part of this that has to touch the filesystem: the system's
-    /// own localized description of what kind of file this is, the same
-    /// text Finder's Get Info panel shows. A missing file or any other read
-    /// failure is not worth surfacing here; the caller falls back to the
-    /// name alone.
+    /// The one part of this that has to touch the filesystem: the system's own localized
+    /// description of what kind of file this is, the same text Finder's Get Info panel shows.
     private static func resolvedFileKind(for url: URL) -> String? {
         (try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey]))?.localizedTypeDescription
     }
@@ -559,9 +547,8 @@ final class ShelfTileView: NSView, NSDraggingSource {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    // A window that is not key, like the reopened island, only passes the
-    // first click to a view that accepts first mouse, which the thumbnail and
-    // title do not. The buttons keep their own clicks.
+    // A window that is not key, like the reopened island, only passes the first click to a view
+    // that accepts first mouse, which the thumbnail and title do not.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
         return hit is NSButton ? hit : self

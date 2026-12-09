@@ -145,11 +145,8 @@ enum MediaVideoTargetEncoder {
         var pendingVideo = videoOutput.copyNextSampleBuffer()
         var pendingAudio = audioOutput?.copyNextSampleBuffer()
 
-        // Both tracks are drained by whichever holds the earlier sample, so the
-        // writer receives them interleaved the way it would from a live source.
-        // It answers by holding one input back while it waits on the other,
-        // which is why a pass never waits on the input it would have preferred:
-        // it hands the sample to whichever input can take one.
+        // Both tracks are drained by whichever holds the earlier sample, so the writer receives
+        // them interleaved the way it would from a live source.
         while pendingVideo != nil || pendingAudio != nil {
             if isCancelled() {
                 reader.cancelReading()

@@ -3,18 +3,15 @@
 
 import SwiftUI
 
-/// The panel down the side of the editor: three looks to start from, then the
-/// handful of things worth changing. Everything here changes the picture the
-/// preview is already showing, so nothing has to be imagined.
+/// The panel down the side of the editor: three looks to start from, then the handful of things
+/// worth changing.
 struct RecorderInspector: View {
     @ObservedObject var model: RecorderEditorModel
     @ObservedObject private var l10n = L10n.shared
     @State private var showsBackdropPopover = false
     @State private var tab: Tab = .look
     @State private var hoveredLook: RecorderEditDocument.Look?
-    /// Typing is one edit, landed when the field is let go. Without this the
-    /// caption would only reach the preview on a Return, and this field takes
-    /// several lines, so Return is a new line and not a commit.
+    /// Typing is one edit, landed when the field is let go.
     @FocusState private var textFieldFocused: Bool
 
     private var strings: RecorderFeatureStrings {
@@ -543,9 +540,8 @@ struct RecorderInspector: View {
         }
     }
 
-    /// Nine places instead of a drag: it reads at a glance, needs no gesture
-    /// on the picture, and covers what people actually do with a caption or a
-    /// mark of their own.
+    /// Nine places instead of a drag: it reads at a glance, needs no gesture on the picture, and
+    /// covers what people actually do with a caption or a mark of their own.
     private func anchorGrid(selected: RecorderTextOverlay.Anchor,
                             onSelect: @escaping (RecorderTextOverlay.Anchor) -> Void)
         -> some View {
@@ -573,9 +569,7 @@ struct RecorderInspector: View {
         }
     }
 
-    /// A slider that says what it is set to and goes back to its default on a
-    /// double click. A bare track with no number is the difference between a
-    /// control and a guess.
+    /// A slider that says what it is set to and goes back to its default on a double click.
     private func valueSlider(title: String,
                              value: Double,
                              range: ClosedRange<Double>,

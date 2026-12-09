@@ -30,9 +30,7 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
         didSet { documentDidChange(from: oldValue) }
     }
 
-    /// Undo keeps whole documents. They are a few dozen bytes each, so the
-    /// stack can be deep without the cost the screenshot editor pays for
-    /// snapshotting images.
+    /// Undo keeps whole documents.
     fileprivate var undoStack: [RecorderEditDocument] = []
     fileprivate var redoStack: [RecorderEditDocument] = []
     fileprivate var suppressUndo = false
@@ -54,9 +52,7 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
     private(set) var audioSources: Set<RecorderAudioSource> = []
     private(set) var pointerTrack = RecorderPointerTrack()
     private(set) var typingTrack = RecorderTypingTrack()
-    /// True when the recording carries a pointer track at all. Without one the
-    /// pointer and zoom controls have nothing to act on and are hidden rather
-    /// than shown doing nothing.
+    /// True when the recording carries a pointer track at all.
     var hasPointerTrack: Bool { !pointerTrack.isEmpty }
     private var typingTimes: [Double] {
         document.zoomsOnTyping ? typingTrack.times : []
@@ -71,9 +67,8 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
         let item = AVPlayerItem(url: take.videoURL)
         player = AVPlayer(playerItem: item)
         player.actionAtItemEnd = .pause
-        // A recording opened for the first time starts from the person's own
-        // preferences; after that the edit next to the master wins, so
-        // reopening finds exactly what was left behind.
+        // A recording opened for the first time starts from the person's own preferences; after
+        // that the edit next to the master wins, so reopening finds exactly what was left behind.
         if let saved = try? Data(contentsOf: take.editURL) {
             document = RecorderEditDocument.decoded(saved)
         } else {
@@ -134,9 +129,7 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
         }
     }
 
-    /// What the player actually plays: the kept stretches, joined. Building it
-    /// is what makes a piece cut out of the middle genuinely absent while
-    /// scrubbing instead of skipped over by a player pretending.
+    /// What the player actually plays: the kept stretches, joined.
     func rebuildComposition() {
         compositionTask?.cancel()
         guard duration > 0 else { return }
@@ -211,9 +204,8 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
             forInterval: CMTime(seconds: 1.0 / 30, preferredTimescale: 600),
             queue: .main) { [weak self] time in
                 guard let self else { return }
-                // The player runs on the FINISHED video's clock; the strip,
-                // the lane and everything else run on the recording's. One
-                // conversion, in one place.
+                // The player runs on the FINISHED video's clock; the strip, the lane and everything
+                // else run on the recording's.
                 self.currentTime = CMTimeGetSeconds(time)
                 if self.isPlaying, self.currentTime >= self.outputDuration - 0.02 {
                     self.pause()
@@ -242,10 +234,8 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
         isPlaying ? pause() : play()
     }
 
-    /// The playhead is already on the FINISHED video's clock, and so is the
-    /// composition the player holds: the trim is baked into it. So the only
-    /// thing play has to catch is a playhead sitting at the very end, which
-    /// would otherwise play nothing.
+    /// The playhead is already on the FINISHED video's clock, and so is the composition the player
+    /// holds: the trim is baked into it.
     func play() {
         if outputDuration > 0, currentTime >= outputDuration - 0.05 {
             seekOutput(to: 0)
@@ -259,9 +249,7 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
         isPlaying = false
     }
 
-    /// Takes a moment of the RECORDING. A moment that was cut out lands on
-    /// the nearest one that still exists, so the playhead can never sit in a
-    /// place the video does not have.
+    /// Takes a moment of the RECORDING.
     func seek(to seconds: Double) {
         let trim = document.trim(duration: duration)
         let cuts = RecorderTimeline.normalized(cuts: document.cuts, duration: duration)
@@ -330,9 +318,7 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
     }
 
     private func documentDidChange(from previous: RecorderEditDocument) {
-        // Undo, a look or a preset can take the selected zoom away. A
-        // selection left pointing at nothing turns aiming into a click that
-        // does nothing; clearing it also ends aiming and restores the preview.
+        // Undo, a look or a preset can take the selected zoom away.
         if let selectedZoomID, zoom(selectedZoomID) == nil { self.selectedZoomID = nil }
         // The same goes for a blur whose area is being drawn.
         if let selectedBlurID, !document.blurs.contains(where: { $0.id == selectedBlurID }) {
@@ -352,9 +338,8 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
         }
     }
 
-    /// The preview is the export, one frame at a time: the same composer draws
-    /// both, so what is watched here cannot disagree with what is written.
-    /// Rebuilt after a beat so dragging a slider does not thrash it.
+    /// The preview is the export, one frame at a time: the same composer draws both, so what is
+    /// watched here cannot disagree with what is written.
     fileprivate func rebuildPreview() {
         previewTask?.cancel()
         // While an area is being drawn the stage shows the recording as
@@ -665,9 +650,8 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
     @Published var selectedZoomID: UUID? {
         didSet { if selectedZoomID != oldValue { endAiming() } }
     }
-    /// A drag is one edit, not one per mouse-moved: the document changes
-    /// freely while the finger is down and the whole thing lands on the undo
-    /// stack once, when it is let go.
+    /// A drag is one edit, not one per mouse-moved: the document changes freely while the finger is
+    /// down and the whole thing lands on the undo stack once, when it is let go.
     private var interactionSnapshot: RecorderEditDocument?
     /// What a new zoom inherits, so the second one matches the first without
     /// anybody setting anything.
@@ -718,9 +702,7 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
         selectedZoomID = id
     }
 
-    /// The first set of zooms a recording gets, from its own clicks. Done once
-    /// and remembered as done, so reopening never writes over hand edits,
-    /// including the edit of having deleted them all.
+    /// The first set of zooms a recording gets, from its own clicks.
     private func generateZoomsIfNeeded() {
         guard !document.zoomsGenerated, duration > 0 else { return }
         var next = document.restoringAutomaticZooms(clicks: pointerTrack.clicks,
@@ -1202,9 +1184,8 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
         beginPickingBlurArea()
     }
 
-    /// Drawing the area happens over the recording as it was captured: no
-    /// zoom, no background, nothing between the drag and the pixels it is
-    /// meant to cover.
+    /// Drawing the area happens over the recording as it was captured: no zoom, no background,
+    /// nothing between the drag and the pixels it is meant to cover.
     func beginPickingBlurArea() {
         guard selectedBlurID != nil else { return }
         pause()
@@ -1220,9 +1201,7 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
         rebuildPreview()
     }
 
-    /// The two corners of a drag on the stage, turned into the recorded
-    /// picture's own space. A drag that leaves the picture is clamped to its
-    /// edge; one too small to be an area leaves the blur where it was.
+    /// The two corners of a drag on the stage, turned into the recorded picture's own space.
     func pickBlurArea(from first: CGPoint, to second: CGPoint, in viewSize: CGSize) {
         defer { endPickingBlurArea() }
         guard let id = selectedBlurID,
@@ -1367,16 +1346,12 @@ final class RecorderEditorModel: ObservableObject, BackdropEditing {
     }
 }
 
-/// Owns the editor window. Same shape as the screenshot editor so the two
-/// read as the same product: one dark surface, a band of actions at the top,
-/// and the work in the middle.
+/// Owns the editor window.
 final class RecorderEditorController: NSObject, NSWindowDelegate {
     private let model: RecorderEditorModel
     private var window: NSWindow?
     private var keyMonitor: Any?
-    /// True once at least one file has been written from this recording. A
-    /// recording that produced something can be closed without a question; one
-    /// that produced nothing asks first, because closing throws it away.
+    /// True once at least one file has been written from this recording.
     private var exported = false
     /// Saved where the person chose. A copied file is only kept for a day.
     private var savedToFile = false
@@ -1670,9 +1645,7 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
 
     // MARK: - Window
 
-    /// A recording that was never saved asks before it disappears. One that
-    /// was saved closes straight away: the file it produced is what matters,
-    /// and the master behind it has no life of its own.
+    /// A recording that was never saved asks before it disappears.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard sender.attachedSheet == nil else { return false }
         if confirmedClose || (exported && !model.isExporting) { return true }
@@ -1745,9 +1718,8 @@ final class RecorderEditorController: NSObject, NSWindowDelegate {
                 self.model.togglePlay()
                 return nil
             case kVK_Delete, kVK_ForwardDelete:
-                // Delete means the thing that is selected, and only falls
-                // through to throwing the whole recording away when nothing
-                // is.
+                // Delete means the thing that is selected, and only falls through to throwing the
+                // whole recording away when nothing is.
                 if self.model.cutSelection != nil {
                     self.model.cutSelectedRange()
                     return nil
@@ -1818,8 +1790,6 @@ struct RecorderEditorExportSelection {
 }
 
 /// Cancellation crosses from the editor's main thread to the pasteboard lane.
-/// An AppKit call already in progress may finish, but cannot complete the
-/// cancelled editor operation or interfere with a later export.
 final class RecorderClipboardPublication: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false

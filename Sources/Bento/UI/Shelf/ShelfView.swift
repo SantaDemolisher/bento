@@ -4,9 +4,7 @@
 import AppKit
 import SwiftUI
 
-/// Contents of the floating shelf panel: a header (a move handle plus actions)
-/// and the item tiles. Dropping onto the card adds items; the tiles themselves
-/// are AppKit, so they can drag several selected items out at once.
+/// Contents of the floating shelf panel: a header (a move handle plus actions) and the item tiles.
 struct ShelfView: View {
     /// The top-right button. The floating shelf closes; the docked shelf
     /// collapses to its pill instead of vanishing.
@@ -313,9 +311,7 @@ struct ShelfFileConversionButton: View {
     }
 }
 
-/// Hosts the invisible view the system share sheet is anchored to. SwiftUI
-/// creates and owns that view, so the button reaches whichever one is on
-/// screen right now through the box below.
+/// Hosts the invisible view the system share sheet is anchored to.
 struct ShelfSharePickerAnchor: NSViewRepresentable {
     final class Anchor {
         fileprivate weak var view: NSView?

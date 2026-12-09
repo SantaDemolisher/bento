@@ -19,9 +19,7 @@ final class RecorderIndicator {
     private let onPause: () -> Void
     private let onStop: () -> Void
 
-    /// The window the capture has to leave out. Everything else this app puts
-    /// on screen, the panel, the settings, the command bar, belongs in the
-    /// recording: showing the app itself is a thing people record.
+    /// The window the capture has to leave out.
     var excludedWindowNumbers: [Int] {
         [panel?.windowNumber, regionGuide.windowNumber].compactMap { number in
             guard let number, number > 0 else { return nil }

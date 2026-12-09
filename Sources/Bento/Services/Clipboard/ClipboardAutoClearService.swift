@@ -14,10 +14,7 @@ final class ClipboardAutoClearService {
     static let shared = ClipboardAutoClearService()
 
     private var timer: Timer?
-    /// The change count last acted on, and when it first appeared. The date is
-    /// wall clock rather than a count of ticks: timers do not fire while the
-    /// Mac sleeps, so a machine asleep past the delay clears on the first tick
-    /// after waking instead of starting the wait over.
+    /// The change count last acted on, and when it first appeared.
     private var lastChangeCount = 0
     private var lastChangeDate = Date()
     /// The count our own clear produced, so a clear is never mistaken for a copy.
@@ -106,9 +103,8 @@ final class ClipboardAutoClearService {
         readInFlight = false
     }
 
-    /// Starts the clock now, so whatever is already on the pasteboard gets a
-    /// full delay: turning the setting on, or launching the app, never wipes
-    /// something copied seconds earlier.
+    /// Starts the clock now, so whatever is already on the pasteboard gets a full delay: turning
+    /// the setting on, or launching the app, never wipes something copied seconds earlier.
     private func baseline() {
         lastChangeDate = Date()
         readChangeCount { [weak self] count in
@@ -139,17 +135,14 @@ final class ClipboardAutoClearService {
         }
     }
 
-    /// Reads the change count on the shared pasteboard lane and answers on the
-    /// main thread. Never reads on the main thread: a blocked main thread stalls
-    /// every event tap with it, which is what froze typing system wide in #189.
+    /// Reads the change count on the shared pasteboard lane and answers on the main thread.
     private func readChangeCount(_ completion: @escaping (Int) -> Void) {
         guard !readInFlight else { return }
         readInFlight = true
         readGeneration &+= 1
         let generation = readGeneration
-        // If a read wedges behind a lingering password prompt, free the flag so
-        // later ticks still clear; the abandoned read is dropped by its stale
-        // generation whenever it finally returns.
+        // If a read wedges behind a lingering password prompt, free the flag so later ticks still
+        // clear; the abandoned read is dropped by its stale generation whenever it finally returns.
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
             guard let self, self.readGeneration == generation, self.readInFlight else { return }
             self.readInFlight = false
@@ -164,11 +157,8 @@ final class ClipboardAutoClearService {
         }
     }
 
-    /// Clears the pasteboard and records the count the clear produced, which is
-    /// what keeps the delay from reading its own clear as fresh content.
-    /// `expectedChangeCount` lets a caller clear only if the pasteboard state
-    /// still matches; leaving it nil means clear whatever is on the pasteboard
-    /// right now, which is what the event triggers want.
+    /// Clears the pasteboard and records the count the clear produced, which is what keeps the
+    /// delay from reading its own clear as fresh content.
     private func clearNow(expecting expectedChangeCount: Int? = nil,
                           triggerPreferenceKey: String) {
         let alreadyCleared = lastClearedChangeCount
@@ -192,10 +182,9 @@ final class ClipboardAutoClearService {
             // Locking a Mac fires display sleep and screen lock together: with
             // nothing copied since our last clear there is nothing to clear.
             guard changeCount != alreadyCleared else { return }
-            // Between the tick's read and this one there are queue hops, and a
-            // copy that lands in that window is owed its own full delay, not
-            // an immediate wipe just because it shares the moment of a clear
-            // that was decided on older content.
+            // Between the tick's read and this one there are queue hops, and a copy that lands in
+            // that window is owed its own full delay, not an immediate wipe just because it shares
+            // the moment of a clear that was decided on older content.
             if let expectedChangeCount, changeCount != expectedChangeCount { return }
             let count = pasteboard.clearContents()
             DispatchQueue.main.async { [weak self] in

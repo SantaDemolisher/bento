@@ -7,8 +7,6 @@ import CoreMedia
 import Foundation
 
 /// Lets cancellation win while an asynchronous capture start is suspended.
-/// Stop waits for start to leave its await points before closing the writer,
-/// so no late stream can append after the recording file was finalized.
 final class RecorderStartGate: @unchecked Sendable {
     private enum Finalizer {
         case startFailure
@@ -75,9 +73,7 @@ final class RecorderStartGate: @unchecked Sendable {
     }
 }
 
-/// One capture engine is used for exactly one recording. Once stopping begins,
-/// queued stream callbacks stay rejected permanently instead of becoming live
-/// again after `stopCapture()` returns.
+/// One capture engine is used for exactly one recording.
 struct RecorderCaptureLifecycle {
     private enum State: Equatable {
         case idle
@@ -108,9 +104,7 @@ struct RecorderCaptureLifecycle {
     }
 }
 
-/// Removes pauses from the recording's clock without stopping and rebuilding
-/// the capture stream. Samples inside a pause are discarded; everything after
-/// it moves back by exactly the time that was left out.
+/// Removes pauses from the recording's clock without stopping and rebuilding the capture stream.
 struct RecorderPauseTimeline {
     private struct Interval {
         let start: Double
@@ -144,9 +138,7 @@ struct RecorderPauseTimeline {
         return max(0, time - origin - excludedDuration(from: origin, to: time))
     }
 
-    /// Maps a captured sample onto the compact recording timeline. An audio
-    /// buffer that crosses a pause boundary is dropped whole, avoiding overlap
-    /// with the first buffer after recording resumes.
+    /// Maps a captured sample onto the compact recording timeline.
     func sampleTime(start: Double, duration: Double, since origin: Double) -> Double? {
         guard start.isFinite, duration.isFinite, origin.isFinite, start >= origin else { return nil }
         let end = start + max(0, duration)
@@ -184,8 +176,6 @@ struct RecorderPauseTimeline {
 }
 
 /// One origin and pause state for the writer, event samplers and elapsed display.
-/// It exists only for the lifetime of one recording. Starting a later source
-/// must never rebase events against that source's startup time.
 final class RecorderPauseClock {
     private let lock = NSLock()
     private var timeline = RecorderPauseTimeline()
@@ -234,9 +224,8 @@ final class RecorderPauseClock {
     }
 }
 
-/// Pure policy and geometry for the screen recorder: everything that can be
-/// decided without a stream, a writer or a window, so it can be reasoned about
-/// and tested on its own.
+/// Pure policy and geometry for the screen recorder: everything that can be decided without a
+/// stream, a writer or a window, so it can be reasoned about and tested on its own.
 enum RecorderSupport {
     static func pendingStartIsAuthorized(requestGeneration: Int,
                                          currentGeneration: Int,
@@ -270,9 +259,8 @@ enum RecorderSupport {
         var pixelSize: CGSize { pixelRect.size }
     }
 
-    /// Video encoders reject or silently adjust odd dimensions, so the picked
-    /// area is snapped before anything else sees it and the badge the person
-    /// reads is the snapped number.
+    /// Video encoders reject or silently adjust odd dimensions, so the picked area is snapped
+    /// before anything else sees it and the badge the person reads is the snapped number.
     static let minimumSide: CGFloat = 32
 
     static func evenSize(_ size: CGSize) -> CGSize {
@@ -285,9 +273,7 @@ enum RecorderSupport {
         return rounded.truncatingRemainder(dividingBy: 2) == 0 ? rounded : rounded - 1
     }
 
-    /// The picked rectangle in whole, even pixels, kept inside the display it
-    /// came from. Shrinks rather than shifts when it would overflow, so the
-    /// area never silently covers something the person did not choose.
+    /// The picked rectangle in whole, even pixels, kept inside the display it came from.
     static func snappedPixelRect(_ rect: CGRect, in bounds: CGRect) -> CGRect {
         guard rect.width.isFinite, rect.height.isFinite,
               rect.origin.x.isFinite, rect.origin.y.isFinite
@@ -310,11 +296,8 @@ enum RecorderSupport {
 
     // MARK: - System audio source
 
-    /// Whether the next recording writes the Mac's sound from the process
-    /// tap rather than from the screen stream. A tap without its permission
-    /// delivers silence, never an error, so only sound it actually heard
-    /// earns trust, and a recording in which the stream heard sound the tap
-    /// missed takes that trust away. A silent recording proves nothing.
+    /// Whether the next recording writes the Mac's sound from the process tap rather than from the
+    /// screen stream.
     static func trustsSystemAudioTap(previously trusted: Bool,
                                      tapHeardSound: Bool,
                                      streamHeardSound: Bool) -> Bool {
@@ -327,13 +310,7 @@ enum RecorderSupport {
     /// stream's sound counts against it.
     static let appTapSettling = CMTime(value: 1, timescale: 2)
 
-    /// Whether sound the stream heard at `time`, on the host clock, counts
-    /// against the tap. A tap of the whole Mac answers for all of it. An
-    /// app's tap is built when the app first plays and made again as its
-    /// processes change, so the stream can hear the app before the tap can:
-    /// only sound from more than `appTapSettling` after `pipelineStart`, the
-    /// host time its current pipeline started, counts, and none while it has
-    /// no pipeline (0).
+    /// Whether sound the stream heard at `time`, on the host clock, counts against the tap.
     static func streamSoundCountsAgainstTap(at time: CMTime,
                                             hearsOneApp: Bool,
                                             pipelineStart: UInt64) -> Bool {
@@ -342,28 +319,20 @@ enum RecorderSupport {
         return time > CMClockMakeHostTimeFromSystemUnits(pipelineStart) + appTapSettling
     }
 
-    /// The one app a recording hears: the owner of the recorded window, so
-    /// the sound follows the picture. Nothing for a display or an area, and
-    /// nothing for a window of this app, which plays the volume mixer's
-    /// re-render of every other app.
+    /// The one app a recording hears: the owner of the recorded window, so the sound follows the
+    /// picture.
     static func systemAudioApp(windowOwner: pid_t?, ownProcess: pid_t) -> pid_t? {
         guard let windowOwner, windowOwner > 0, windowOwner != ownProcess else { return nil }
         return windowOwner
     }
 
-    /// Whether an app's tap is made again around its processes as they are
-    /// now. Any app launching stirs the process list, so only a real change
-    /// counts, and a list holding none of the app's processes keeps the tap
-    /// it has, since nothing could be built from it.
+    /// Whether an app's tap is made again around its processes as they are now.
     static func rebuildsAppTap<Process: Hashable>(tapped: Set<Process>, current: Set<Process>) -> Bool {
         !current.isEmpty && current != tapped
     }
 
-    /// Turns the tap's interleaved samples back up by what its stereo mixdown
-    /// took from an output with more than two channels. Sound that fills every
-    /// channel of such an output, like a film in 5.1, can add up past full
-    /// scale once restored, so the mixer's limiter keeps it inside rather than
-    /// letting the file clip. Runs on the audio thread and allocates nothing.
+    /// Turns the tap's interleaved samples back up by what its stereo mixdown took from an output
+    /// with more than two channels.
     static func restoreTapLevel(_ samples: UnsafeMutablePointer<Float>, count: Int, channels: Int,
                                 gain: Float, limiter: inout BoostLimiter, release: Float) {
         guard count > 0, channels > 0 else { return }
@@ -442,9 +411,7 @@ enum RecorderSupport {
 
     // MARK: - Canvas
 
-    /// The shape of the finished picture. Original keeps the recording's own
-    /// proportions; the others exist because a recording is usually going
-    /// somewhere with a shape of its own.
+    /// The shape of the finished picture.
     enum Aspect: String, CaseIterable {
         case original, wide, square, vertical
 
@@ -467,9 +434,7 @@ enum RecorderSupport {
         let transform: CGAffineTransform
     }
 
-    /// Normalizes a movie track's orientation into a display-sized rectangle
-    /// whose origin is zero. Screen recordings are already identity; imported
-    /// portrait and rotated movies commonly are not.
+    /// Normalizes a movie track's orientation into a display-sized rectangle whose origin is zero.
     static func videoGeometry(naturalSize: CGSize,
                               preferredTransform: CGAffineTransform) -> VideoGeometry {
         guard naturalSize.width.isFinite, naturalSize.height.isFinite,
@@ -491,9 +456,7 @@ enum RecorderSupport {
     /// the recording it frames, for no visible gain.
     static let maximumCanvasEdge: CGFloat = 3840
 
-    /// The whole picture, background included. With a background the canvas
-    /// grows around the recording, so a margin never costs sharpness. Without
-    /// one, choosing a shape crops the largest centred frame from the source.
+    /// The whole picture, background included.
     static func canvasSize(source: CGSize,
                            padding: Double,
                            aspect: Aspect,
@@ -530,9 +493,7 @@ enum RecorderSupport {
         return evenSize(CGSize(width: width, height: height))
     }
 
-    /// Where the recording sits inside the canvas: centred and keeping its own
-    /// proportions. A crop covers the canvas and lets the excess hang outside;
-    /// a framed recording fits wholly inside its available area.
+    /// Where the recording sits inside the canvas: centred and keeping its own proportions.
     static func cardRect(canvas: CGSize,
                          source: CGSize,
                          padding: Double,
@@ -577,11 +538,6 @@ enum RecorderSupport {
     }
 
     /// How coarse the mosaic under a blur is, in the recording's own pixels.
-    /// Sized from the area rather than the picture: a strip drawn around one
-    /// line of text gets blocks taller than its letters, which is what makes
-    /// it unreadable, while a big area is not turned into four squares.
-    /// Strengths below the default shrink the blocks under that size and can
-    /// leave the text readable; a new blur starts at the default.
     static func blurBlockSize(for area: CGSize,
                               strength: Int = ScreenshotSupport.BlurStrength.defaultLevel) -> CGFloat {
         let side = min(area.width, area.height)
@@ -589,10 +545,8 @@ enum RecorderSupport {
         return max(2, (base * ScreenshotSupport.BlurStrength.blockFactor(for: strength)).rounded())
     }
 
-    /// A point on the stage, turned into the recorded picture's own 0...1
-    /// space with a top-left origin. The picture is letterboxed inside the
-    /// stage, so the empty bands on either side come off first. Not clamped:
-    /// the caller decides whether a point outside the picture means anything.
+    /// A point on the stage, turned into the recorded picture's own 0...1 space with a top-left
+    /// origin.
     static func unitPoint(at location: CGPoint,
                           in viewSize: CGSize,
                           sourceSize: CGSize) -> CGPoint? {
@@ -607,10 +561,7 @@ enum RecorderSupport {
                        y: (location.y - originY) / shown.height)
     }
 
-    /// How big the drawn pointer is in the recording's own pixels. Tied to the
-    /// height of the picture so it reads the same on a small area and on a
-    /// whole Retina display, and multiplied by the size the person was
-    /// actually using while recording.
+    /// How big the drawn pointer is in the recording's own pixels.
     static func pointerPixelSize(sourceSize: CGSize, userScale: Double, systemScale: Double) -> CGFloat {
         let base = max(24, sourceSize.height * 0.028)
         return (base * CGFloat(sanitizedPointerSize(userScale)) * CGFloat(max(1, systemScale)))
@@ -619,9 +570,7 @@ enum RecorderSupport {
 
     // MARK: - Elapsed time
 
-    /// "0:07" while it is short, "1:02:03" once it passes an hour. Minutes
-    /// never carry a leading zero at the head of the label, the way a player
-    /// shows a position.
+    /// "0:07" while it is short, "1:02:03" once it passes an hour.
     static func elapsedLabel(seconds: Int) -> String {
         let total = max(0, seconds)
         let hours = total / 3600
@@ -653,12 +602,8 @@ enum RecorderSupport {
         return UUID(uuidString: String(name.dropFirst(takeFolderPrefix.count)))
     }
 
-    /// A recording only lives in its folder while its editor is open: closing
-    /// the editor takes it with it, saved or not, so nothing invisible ever
-    /// piles up. The only thing this sweep ever finds is a folder left behind
-    /// by a crash or a quit. Age alone cannot tell the two apart, so the
-    /// recordings that still have an editor are filtered out before this is
-    /// asked anything; what reaches here is only what nobody owns.
+    /// A recording only lives in its folder while its editor is open: closing the editor takes it
+    /// with it, saved or not, so nothing invisible ever piles up.
     static let orphanMaxAge: TimeInterval = 24 * 3600
     /// A folder with no master yet is a recording that is still being written,
     /// or one that died before writing a single frame.
@@ -678,13 +623,6 @@ enum RecorderSupport {
     // MARK: - Finished file
 
     /// Where an export is written before it takes the destination's place.
-    /// Save as can be pointed at a file that already exists, and that file has
-    /// to survive an export that is cancelled or fails halfway: it is only
-    /// replaced by a finished one. A hidden sibling of the destination, so
-    /// putting it in place afterwards is a rename on the same volume and not a
-    /// second copy of the whole recording, and it carries the destination's
-    /// own extension, so nothing on the way writes a file of one kind under
-    /// the name of another.
     static func stagingURL(for destination: URL) -> URL {
         let name = ".bento-partial-\(UUID().uuidString)"
         let staged = destination.deletingLastPathComponent().appendingPathComponent(name)
@@ -693,9 +631,8 @@ enum RecorderSupport {
             : staged.appendingPathExtension(destination.pathExtension)
     }
 
-    /// Puts the finished file where the person asked for it, replacing what
-    /// was there in a single step. False means nothing was moved and whatever
-    /// was at the destination is still there, untouched.
+    /// Puts the finished file where the person asked for it, replacing what was there in a single
+    /// step.
     static func commitExport(from staged: URL, to destination: URL) -> Bool {
         let manager = FileManager.default
         do {
@@ -712,9 +649,7 @@ enum RecorderSupport {
 
     // MARK: - Trim
 
-    /// The kept part of a recording, in seconds. Always inside the recording
-    /// and never shorter than a moment, so an accidental drag of both handles
-    /// onto each other cannot produce an empty file.
+    /// The kept part of a recording, in seconds.
     struct Trim: Equatable {
         var start: Double
         var end: Double
@@ -740,9 +675,8 @@ enum RecorderSupport {
 
     // MARK: - Filmstrip
 
-    /// Evenly spaced sample times across the recording, one per thumbnail,
-    /// taken at the middle of each slot so the strip reads as the film rather
-    /// than as the two ends.
+    /// Evenly spaced sample times across the recording, one per thumbnail, taken at the middle of
+    /// each slot so the strip reads as the film rather than as the two ends.
     static func filmstripTimes(duration: Double, count: Int) -> [Double] {
         guard duration > 0, count > 0 else { return [] }
         return (0..<count).map { index in

@@ -28,13 +28,11 @@ final class ShelfTooltipPopover {
 
     private init() {}
 
-    /// `owner` anchors both the eventual position and a liveness check: the
-    /// delay means real time passes between scheduling and showing, during
-    /// which the Shelf can close without ever delivering `mouseExited` to
-    /// `owner` (observed happening when the mouse leaves the panel and the
-    /// panel hides in the same stroke) - so this re-checks `owner.window`
-    /// is still visible right before showing, rather than trusting that a
-    /// cancellation would have arrived by then.
+    /// `owner` anchors both the eventual position and a liveness check: the delay means real time
+    /// passes between scheduling and showing, during which the Shelf can close without ever
+    /// delivering `mouseExited` to `owner` (observed happening when the mouse leaves the panel and
+    /// the panel hides in the same stroke) - so this re-checks `owner.window` is still visible
+    /// right before showing, rather than trusting that a cancellation would have arrived by then.
     func scheduleShow(text: String, for owner: NSView) {
         cancelPending()
         let work = DispatchWorkItem { [weak self, weak owner] in
@@ -118,14 +116,11 @@ final class ShelfTooltipPopover {
         return panel
     }
 
-    /// Draws its text directly rather than going through NSTextField/NSCell:
-    /// the cell-based label this replaced kept rendering a truncated first
-    /// portion of its own verified-correct stringValue (confirmed via
-    /// stringValue, attributedStringValue and cell.title all matching, a
-    /// frame sized wider than the measured text needed, and an explicit
-    /// forced display pass - none of it changed what actually painted).
-    /// NSString.draw(in:withAttributes:) has none of that cell machinery to
-    /// go wrong.
+    /// Draws its text directly rather than going through NSTextField/NSCell: the cell-based label
+    /// this replaced kept rendering a truncated first portion of its own verified-correct
+    /// stringValue (confirmed via stringValue, attributedStringValue and cell.title all matching, a
+    /// frame sized wider than the measured text needed, and an explicit forced display pass - none
+    /// of it changed what actually painted).
     private final class TextView: NSView {
         var text: String = "" {
             didSet { needsDisplay = true }

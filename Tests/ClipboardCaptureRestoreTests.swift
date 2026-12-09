@@ -5,9 +5,8 @@ import AppKit
 import Combine
 import Foundation
 
-/// The production poll, metadata/text reader and history mutations run against
-/// a private pasteboard. App attribution, delivery timing and disk writes are
-/// inert; these checks do not read or replace the user's clipboard.
+/// The production poll, metadata/text reader and history mutations run against a private
+/// pasteboard.
 enum ClipboardCaptureRestoreTests {
     class Fixture: ClipboardPreviewContract.Fixture {
         enum NSPasteboard {

@@ -215,9 +215,8 @@ struct RecorderZoomLane: NSViewRepresentable {
             let point = convert(event.locationInWindow, from: nil)
             if case .pressed(let id, _, _) = mode, id == nil {
                 if selectedID != nil {
-                    // Something is selected: the first click on empty lane is
-                    // how you put it down, the way clicking away works
-                    // everywhere else. The next one adds.
+                    // Something is selected: the first click on empty lane is how you put it down,
+                    // the way clicking away works everywhere else.
                     model?.selectLaneItem(kind, id: nil)
                 } else {
                     // A click on empty lane is how a block is born, which is
@@ -289,9 +288,8 @@ struct RecorderZoomLane: NSViewRepresentable {
                 context.setFillColor(accent.withAlphaComponent(0.22).cgColor)
                 context.fillPath()
 
-                // The hold reads brighter than the two ramps, so a block shows
-                // its own easing without anything having to explain it. A blur
-                // has no ramp: it is either hiding something or it is not.
+                // The hold reads brighter than the two ramps, so a block shows its own easing
+                // without anything having to explain it.
                 let ramp: Double
                 switch kind {
                 case .zoom: ramp = RecorderMotion.zoomRampIn

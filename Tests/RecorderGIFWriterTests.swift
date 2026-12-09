@@ -115,10 +115,8 @@ enum RecorderGIFWriterTests {
         } catch { suite.expect(true, "an empty GIF cannot be finalized") }
     }
 
-    /// Chunks of three put a boundary before each transparent picture and
-    /// before opaque pictures that follow a transparent chunk. Every decoded
-    /// frame must match the picture encoded alone: an opaque frame from the
-    /// chunk before must never show through a transparent opening picture.
+    /// Chunks of three put a boundary before each transparent picture and before opaque pictures
+    /// that follow a transparent chunk.
     private static func chunkBoundaries(_ suite: TestSuite, folder: URL) throws {
         let transparent = picture(red: 0, green: 1, transparent: true)
         var square = 0
@@ -156,9 +154,8 @@ enum RecorderGIFWriterTests {
         for image in frames { try writer.append(image) }
         try writer.finish()
         let size = (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? .max
-        // One chunk is the old encoder's own output: the signature and the
-        // delays are rewritten in place, so the size may only differ by a few
-        // header bytes. Encoding every frame alone made this clip ~25x larger.
+        // One chunk is the old encoder's own output: the signature and the delays are rewritten in
+        // place, so the size may only differ by a few header bytes.
         suite.expect(size <= reference + 16,
                      "a GIF within one chunk stays as compact as the single encoder (\(size) vs \(reference))")
 

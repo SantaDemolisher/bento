@@ -5,12 +5,8 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// The snippet library: a small floating panel, summoned by its own global
-/// shortcut, that shows the snippets marked for it grouped by folder. Typing
-/// filters, Enter (or a click) types the snippet into the app that was
-/// active, Esc closes. The panel never activates Bento, so the target
-/// app keeps focus the whole time. The hotkey only lives while the library
-/// toggle is on. Requires Accessibility (the synthesized typing).
+/// The snippet library: a small floating panel, summoned by its own global shortcut, that shows the
+/// snippets marked for it grouped by folder.
 final class SnippetLibraryService: ObservableObject {
     static let shared = SnippetLibraryService()
 
@@ -157,9 +153,7 @@ final class SnippetLibraryService: ObservableObject {
 
     func insert(_ snippet: TextSnippet) {
         hide()
-        // The panel never activates, so focus normally sits in the target
-        // app. When Bento itself is frontmost (its Settings window, for
-        // example), the synthetic typing would land in our own fields.
+        // The panel never activates, so focus normally sits in the target app.
         guard AppFeature.textSnippets.isAvailable,
               let targetPID = NSWorkspace.shared.frontmostApplication?.processIdentifier,
               targetPID != ProcessInfo.processInfo.processIdentifier,
@@ -187,9 +181,8 @@ final class SnippetLibraryService: ObservableObject {
                 && MainActor.assumeIsolated { NSApp.keyWindow == nil }
         }
         let date = Date()
-        // A beat for the panel to leave the screen; the target app kept focus
-        // (the panel never activates), so the caret is exactly where the user
-        // left it.
+        // A beat for the panel to leave the screen; the target app kept focus (the panel never
+        // activates), so the caret is exactly where the user left it.
         func enqueue(clipboard: String?) {
             let text = TextSnippetSupport.expand(current.replacement, date: date, clipboard: clipboard)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
@@ -215,18 +208,15 @@ final class SnippetLibraryService: ObservableObject {
         }
     }
 
-    /// Typing while ⌘ (or any modifier of ⌘1/Enter) is still physically down
-    /// turns every character into a shortcut in the target app, so wait for a
-    /// clean keyboard first: every 15 ms for up to ~1.5 s, plus a settle beat
-    /// (PastePlain's proven dance). Secure input means a password field:
-    /// nothing may be typed there.
+    /// Typing while ⌘ (or any modifier of ⌘1/Enter) is still physically down turns every character
+    /// into a shortcut in the target app, so wait for a clean keyboard first: every 15 ms for up to
+    /// ~1.5 s, plus a settle beat (PastePlain's proven dance).
     private func postWhenModifiersReleased(text: String, attempt: Int, canPost: @escaping () -> Bool) {
         guard canPost() else { return }
         let held = CGEventSource.flagsState(.combinedSessionState)
             .intersection([.maskCommand, .maskAlternate, .maskShift, .maskControl])
-        // A modifier still pinned after ~1.5 s means the keyboard never came
-        // clean; typing anyway would turn every character into a shortcut in
-        // the target app. Give up audibly instead.
+        // A modifier still pinned after ~1.5 s means the keyboard never came clean; typing anyway
+        // would turn every character into a shortcut in the target app.
         if attempt >= 100 {
             NSSound.beep()
             return
@@ -318,11 +308,8 @@ final class SnippetLibraryService: ObservableObject {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak panel] event in
             guard let self, let panel, event.window === panel else { return event }
 
-            // While an input method is composing, Return confirms the
-            // candidate, the arrows walk it and Esc drops it. The panel edits
-            // through a field editor, so the marked range lives there; taking
-            // those keys would leave the search field unusable in Chinese,
-            // Japanese and Korean, so composition always wins.
+            // While an input method is composing, Return confirms the candidate, the arrows walk it
+            // and Esc drops it.
             if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() {
                 return event
             }

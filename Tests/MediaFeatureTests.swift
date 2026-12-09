@@ -278,11 +278,8 @@ enum MediaFeatureTests {
                && sanitizedProfiles[1].name == "Work"
                && sanitizedProfiles[0].id != sanitizedProfiles[1].id,
                "Image profiles sanitize empty names and duplicate IDs")
-        // This run ends in exit(), which skips every defer, so scratch built
-        // in the temp area is listed here and handed back before it reports.
-        // The three defers that used to do it never ran once: a directory per
-        // run had been piling up in the system's temp area for as long as the
-        // suite has existed.
+        // This run ends in exit(), which skips every defer, so scratch built in the temp area is
+        // listed here and handed back before it reports.
         var scratchPaths: [URL] = []
         let uniqueDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("bento-media-unique-\(UUID().uuidString)", isDirectory: true)

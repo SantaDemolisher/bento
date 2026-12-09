@@ -138,9 +138,8 @@ enum RecorderExportRenderingTests {
                 let generator = AVAssetImageGenerator(asset: asset)
                 generator.requestedTimeToleranceBefore = .zero
                 generator.requestedTimeToleranceAfter = .zero
-                // The final output frame inside the blur must remain obscured,
-                // even when it holds the preceding source frame. Later content
-                // must still be visible; extending the blur forever cannot pass.
+                // The final output frame inside the blur must remain obscured, even when it holds
+                // the preceding source frame.
                 for (editedTime, protected) in [(scenario.protectedTime, true), (scenario.clearTime, false)] {
                     let time = floor(editedTime / speed * 60) / 60
                     let frame = try await generator.image(at: CMTime(seconds: time, preferredTimescale: 60000))
@@ -401,9 +400,7 @@ enum RecorderExportRenderingTests {
             suite.expect(frame.width == width && frame.height == height
                 && CGImageSourceGetCount(source) == 12,
                 "caption scaling preserves GIF dimensions and frame rate at \(scale) percent")
-            // Compare decoded GIF pixels with the full-sized preview, not
-            // font-size calculations. A fresh 8 px font at 25% clips this
-            // caption; resizing the preview's layout keeps it inside the frame.
+            // Compare decoded GIF pixels with the full-sized preview, not font-size calculations.
             let scaled = expected.applying(CGAffineTransform(
                 scaleX: CGFloat(width) / sourceSize.width, y: CGFloat(height) / sourceSize.height))
             suite.expect(abs(actual.minX - scaled.minX) <= 3
@@ -601,9 +598,8 @@ enum RecorderExportRenderingTests {
         return (samples.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(max(1, samples.count))).squareRoot()
     }
 
-    /// Imported phone movies can store their orientation in the track rather
-    /// than in the encoded pixels. A blur is picked on the displayed picture,
-    /// so orientation must be applied before the composer reads that area.
+    /// Imported phone movies can store their orientation in the track rather than in the encoded
+    /// pixels.
     private static func orientedImports(_ suite: TestSuite, take: RecorderTakeStore.Take) async throws {
         let orientations: [(String, CGAffineTransform)] = [
             ("identity", .identity),
@@ -645,10 +641,8 @@ enum RecorderExportRenderingTests {
                 continue
             }
             var previews: [CGImage] = [], movies: [CGImage] = [], gifs: [CGImage] = []
-            // Even the old Core Image handler changes this coloured
-            // checkerboard's contrast, and encoding changes it again. Compare
-            // active/inactive blur through the same compositor AND format.
-            // A future blur keeps the control on the edited path at 0.2 s.
+            // Even the old Core Image handler changes this coloured checkerboard's contrast, and
+            // encoding changes it again.
             for (mode, start) in [("control", 0.25), ("blurred", 0.0)] {
                 document.blurs = [RecorderBlurRegion(start: start, end: duration.seconds,
                     rect: CGRect(x: 0, y: 0, width: 0.5, height: 1))]
@@ -736,9 +730,6 @@ enum RecorderExportRenderingTests {
                 let value: UInt8 = (x / 4 + y / 4) % 2 == 0 ? 30 : 180
                 let offset = y * stride + x * 4
                 // Four corner colours distinguish rotations and reflections.
-                // Every channel carries the checkerboard's luminance detail
-                // through H.264 chroma subsampling. Fixed offsets keep the
-                // corner colours distinct without relying on saturated red.
                 bytes[offset] = value + (y < height / 2 ? 0 : 60)
                 bytes[offset + 1] = value + (x < width / 2 ? 0 : 60)
                 bytes[offset + 2] = value
@@ -792,9 +783,7 @@ enum RecorderExportRenderingTests {
         }
     }
 
-    /// Sample well inside each quadrant, in row order. Comparing with the
-    /// normally displayed source catches a reversed turn as well as a missing
-    /// transform, while allowing the compositor's small colour differences.
+    /// Sample well inside each quadrant, in row order.
     private static func orientationSamples(_ image: CGImage) -> [(rgb: [Double], spread: Double)] {
         let width = image.width, height = image.height
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
@@ -926,9 +915,8 @@ enum RecorderExportRenderingTests {
                     || ($0.blue > $0.red * 2 && $0.blue > $0.green * 2)
             }, "trimmed GIF excludes the red opening and white closing phases")
         } else { suite.expect(false, "exported GIF decodes") }
-        // A GIF follows the editor's GIF scale: a recording wider than the
-        // old 800-pixel cap keeps every pixel at 100% and shrinks only by the
-        // chosen percentage.
+        // A GIF follows the editor's GIF scale: a recording wider than the old 800-pixel cap keeps
+        // every pixel at 100% and shrinks only by the chosen percentage.
         let wideFolder = folder.appendingPathComponent("gif-full-size-source")
         try FileManager.default.createDirectory(at: wideFolder, withIntermediateDirectories: true)
         let wideTake = RecorderTakeStore.Take(id: UUID(), folder: wideFolder)
@@ -1144,10 +1132,9 @@ enum RecorderExportRenderingTests {
             suite.expect(false, "still reference GIF encodes")
             return
         }
-        // Both runs are ImageIO's multi-image encoder on the same frames, so
-        // they should match to a few header bytes; 25% absorbs decoding
-        // differences between the edit timeline and the plain asset. Encoding
-        // each frame alone measured 2.8x on the trimmed fixture.
+        // Both runs are ImageIO's multi-image encoder on the same frames, so they should match to a
+        // few header bytes; 25% absorbs decoding differences between the edit timeline and the
+        // plain asset.
         suite.expect(size <= reference.length * 5 / 4,
                      "a mostly still GIF stays as compact as the single encoder (\(size) vs \(reference.length))")
     }
@@ -1163,10 +1150,8 @@ enum RecorderExportRenderingTests {
         document.zoomEnabled = false
         let destination = folder.appendingPathComponent("damaged.gif")
         document.gifScalePercent = 100
-        // 2 s of red, green, blue and white at 60 fps, sampled at 12 fps:
-        // GIF frame i shows source frame 5i.
-        // Qualify for sequential decoding so a stopped reader has to retry
-        // through the generator before it can recover the later pictures.
+        // 2 s of red, green, blue and white at 60 fps, sampled at 12 fps: GIF frame i shows source
+        // frame 5i.
         try await writePhaseVideo(to: take.videoURL, everyFrameKey: true, width: 512, height: 512)
         try await zeroFrames(Array(0...29) + Array(60...64) + Array(110...119), in: take.videoURL)
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: take.videoURL))
@@ -1238,10 +1223,8 @@ enum RecorderExportRenderingTests {
         var entries: [(time: TimeInterval, value: Double)] { lock.withLock { recorded } }
     }
 
-    /// Frame by frame progress reaches the editor a few times a second and
-    /// in visible steps, then rises to one once the file is done (#3075).
-    /// The exporter allows ten reports a second; the bound here leaves room
-    /// for a busy test machine between its clock and this one.
+    /// Frame by frame progress reaches the editor a few times a second and in visible steps, then
+    /// rises to one once the file is done (#3075).
     private static func expectThrottledProgress(_ suite: TestSuite,
                                                 _ entries: [(time: TimeInterval, value: Double)],
                                                 frameReportsUpTo ceiling: Double,

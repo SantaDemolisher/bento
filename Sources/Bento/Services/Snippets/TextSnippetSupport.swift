@@ -22,9 +22,7 @@ struct TextSnippet: Codable, Identifiable, Equatable {
     var expansion = Expansion.afterDelimiter
     var enabled = true
     var ignoresCase = false
-    /// Plain folder name for the library; empty means no folder. Folders are
-    /// derived from the snippets themselves, so there is no folder entity to
-    /// migrate or orphan.
+    /// Plain folder name for the library; empty means no folder.
     var folder = ""
     var showsInLibrary = true
 
@@ -34,9 +32,8 @@ struct TextSnippet: Codable, Identifiable, Equatable {
 }
 
 extension TextSnippet {
-    /// Snippets stored before an option existed have no key for it; each one
-    /// falls back to the behavior of its day (exact matching, no folder,
-    /// visible in the library).
+    /// Snippets stored before an option existed have no key for it; each one falls back to the
+    /// behavior of its day (exact matching, no folder, visible in the library).
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
@@ -51,9 +48,8 @@ extension TextSnippet {
     }
 }
 
-/// The pure half of the snippets engine: buffer bookkeeping, trigger
-/// matching and variable expansion, all deterministic and injectable so the
-/// harness can pin the behavior down.
+/// The pure half of the snippets engine: buffer bookkeeping, trigger matching and variable
+/// expansion, all deterministic and injectable so the harness can pin the behavior down.
 enum TextSnippetSupport {
     /// Keystrokes the buffer remembers; longer triggers cannot match.
     static let bufferLimit = 64
@@ -79,9 +75,7 @@ enum TextSnippetSupport {
         "Ping", "Pop", "Purr", "Sosumi", "Submarine", "Tink"
     ]
 
-    /// The sound names among `entries` (a directory listing), sorted for a
-    /// stable picker order. Falls back rather than returning nothing: an
-    /// empty picker would leave the preference unsettable.
+    /// The sound names among `entries` (a directory listing), sorted for a stable picker order.
     static func alertSoundNames(from entries: [String]) -> [String] {
         let names = entries
             .filter { $0.lowercased().hasSuffix(".aiff") }
@@ -95,10 +89,7 @@ enum TextSnippetSupport {
     static let alertSoundNames: [String] = alertSoundNames(
         from: (try? FileManager.default.contentsOfDirectory(atPath: systemSoundsPath)) ?? [])
 
-    /// The sound to actually use for a stored preference. A name saved on
-    /// another Mac, or one this macOS no longer ships, would otherwise
-    /// leave the picker blank and the expansion silent while the toggle
-    /// still reads on.
+    /// The sound to actually use for a stored preference.
     static func resolvedSoundName(stored: String?,
                                   available: [String] = alertSoundNames,
                                   fallback: String = Defaults.defaultSnippetSoundName) -> String? {
@@ -113,17 +104,13 @@ enum TextSnippetSupport {
         String(raw.filter { !$0.isWhitespace }.prefix(maxTriggerLength))
     }
 
-    /// The typing buffer after one insertion. Anything beyond the limit
-    /// slides off the front; the buffer only ever needs to hold the longest
-    /// possible trigger.
+    /// The typing buffer after one insertion.
     static func bufferAppending(_ buffer: String, typed: String) -> String {
         let next = buffer + typed
         return String(next.suffix(bufferLimit))
     }
 
-    /// The snippet whose trigger the buffer just completed for the given
-    /// expansion mode. The longest trigger wins, so ";email2" beats ";email"
-    /// the way the user expects.
+    /// The snippet whose trigger the buffer just completed for the given expansion mode.
     static func match(buffer: String,
                       expansion: TextSnippet.Expansion,
                       snippets: [TextSnippet]) -> TextSnippet? {
@@ -138,9 +125,7 @@ enum TextSnippetSupport {
         return best
     }
 
-    /// Whether the buffer just finished typing the trigger. The insensitive
-    /// path compares exactly `trigger.count` characters, so the deletes the
-    /// expansion posts always erase precisely what the user typed.
+    /// Whether the buffer just finished typing the trigger.
     static func completes(_ buffer: String, trigger: String, ignoresCase: Bool) -> Bool {
         guard ignoresCase else { return buffer.hasSuffix(trigger) }
         guard buffer.count >= trigger.count else { return false }
@@ -148,19 +133,16 @@ enum TextSnippetSupport {
             .compare(trigger, options: .caseInsensitive) == .orderedSame
     }
 
-    /// The part of `trigger` the expansion's backspaces clear, as it was
-    /// typed: the end of `buffer` that completed it, less `swallowed`, the key
-    /// that completed an immediate trigger and never reached the field. The
-    /// stored trigger can differ in case, or in Unicode normalization when it
-    /// was pasted in, and so in UTF-16 length.
+    /// The part of `trigger` the expansion's backspaces clear, as it was typed: the end of `buffer`
+    /// that completed it, less `swallowed`, the key that completed an immediate trigger and never
+    /// reached the field.
     static func typedTrigger(_ trigger: String, buffer: String, swallowed: String = "") -> String {
         String(buffer.suffix(trigger.count).dropLast(swallowed.count))
     }
 
-    /// The snippet `buffer` just completed, with the backspaces that clear
-    /// its trigger and the text they clear, both decided by `swallowed` in
-    /// one place: the key that completed an immediate trigger, or "" after a
-    /// delimiter, which never enters the buffer.
+    /// The snippet `buffer` just completed, with the backspaces that clear its trigger and the text
+    /// they clear, both decided by `swallowed` in one place: the key that completed an immediate
+    /// trigger, or "" after a delimiter, which never enters the buffer.
     static func expansionMatch(buffer: String,
                                expansion: TextSnippet.Expansion,
                                snippets: [TextSnippet],
@@ -172,12 +154,7 @@ enum TextSnippetSupport {
                 typedTrigger(snippet.trigger, buffer: buffer, swallowed: swallowed))
     }
 
-    /// Replaces the dynamic variables. Unknown {{tags}} pass through
-    /// untouched, so a typo stays visible instead of vanishing silently.
-    /// The one variable whose value comes from somewhere that can hang: the
-    /// general pasteboard may hold content an app renders only on demand, and
-    /// an app that stops answering never answers. Both expansion paths ask
-    /// this first, so a replacement without the variable pays nothing.
+    /// Replaces the dynamic variables.
     static func needsClipboard(_ replacement: String) -> Bool {
         replacement.contains("{{clipboard}}")
     }
@@ -249,18 +226,12 @@ enum TextSnippetSupport {
             .replacingOccurrences(of: "{{clipboard}}", with: clipboard ?? "")
     }
 
-    /// The date variables also take an explicit pattern after a colon, in the
-    /// system's own date-format language: {{date:yyyy-MM-dd}}, and the same
-    /// for time and datetime so every spelling works. The pattern keeps the
-    /// user's locale, so month and weekday names come out in their language.
-    /// A variant with an explicit IANA identifier after the kind,
-    /// {{date-tz(America/New_York):yyyy-MM-dd}}, overrides the device's
-    /// current time zone for that one token.
+    /// The date variables also take an explicit pattern after a colon, in the system's own
+    /// date-format language: {{date:yyyy-MM-dd}}, and the same for time and datetime so every
+    /// spelling works.
     private static let formattedDateKinds = ["date", "time", "datetime"]
 
-    /// Configures a DateFormatter's pattern and timezone override. Called by
-    /// both expandingFormattedDates and configuredFormatter to ensure a single
-    /// place decides how these two properties map from pattern and identifier.
+    /// Configures a DateFormatter's pattern and timezone override.
     private static func configure(_ formatter: DateFormatter,
                                   pattern: String,
                                   timeZoneIdentifier: String?) {
@@ -268,9 +239,8 @@ enum TextSnippetSupport {
         formatter.timeZone = timeZoneIdentifier.flatMap { TimeZone(identifier: $0) }
     }
 
-    /// A fresh formatter for one-off use (a preview), as opposed to
-    /// expandingFormattedDates's single instance reused across a whole
-    /// replacement string's tokens.
+    /// A fresh formatter for one-off use (a preview), as opposed to expandingFormattedDates's
+    /// single instance reused across a whole replacement string's tokens.
     private static func configuredFormatter(pattern: String,
                                             timeZoneIdentifier: String?,
                                             locale: Locale) -> DateFormatter {
@@ -304,10 +274,9 @@ enum TextSnippetSupport {
         return result + rest
     }
 
-    /// The kind, pattern and optional time zone inside one "{{name:pattern"
-    /// or "{{name-tz(identifier):pattern" chunk, nil when the tag is not a
-    /// date variable, malformed, or the pattern is empty (all stay visible,
-    /// like any unknown tag).
+    /// The kind, pattern and optional time zone inside one "{{name:pattern" or
+    /// "{{name-tz(identifier):pattern" chunk, nil when the tag is not a date variable, malformed,
+    /// or the pattern is empty (all stay visible, like any unknown tag).
     private static func formattedPattern(in tag: Substring) -> (kind: String, pattern: String, timeZoneIdentifier: String?)? {
         for kind in formattedDateKinds {
             let tzPrefix = "{{\(kind)-tz("
@@ -318,11 +287,10 @@ enum TextSnippetSupport {
                 let afterIdentifier = afterPrefix[afterPrefix.index(after: closeParen)...]
                 guard afterIdentifier.hasPrefix(":") else { return nil }
                 let pattern = String(afterIdentifier.dropFirst())
-                // An identifier this Mac cannot resolve leaves the tag
-                // literal rather than quietly formatting in the device's
-                // own zone: a plausible-looking wrong time is worse than a
-                // tag the user can see is wrong, and the captions now
-                // invite typing these by hand.
+                // An identifier this Mac cannot resolve leaves the tag literal rather than quietly
+                // formatting in the device's own zone: a plausible-looking wrong time is worse than
+                // a tag the user can see is wrong, and the captions now invite typing these by
+                // hand.
                 guard !pattern.isEmpty, TimeZone(identifier: identifier) != nil else { return nil }
                 return (kind, pattern, identifier)
             }
@@ -347,10 +315,9 @@ enum TextSnippetSupport {
     enum DateVariableStyle: String, CaseIterable {
         case short, medium, long, full, iso8601, custom
 
-        /// The styles that resolve through the current locale, so the
-        /// pattern saved in the token is the one that locale used at the
-        /// time. iso8601 and custom are fixed patterns and carry no such
-        /// dependency.
+        /// The styles that resolve through the current locale, so the pattern saved in the token is
+        /// the one that locale used at the time. iso8601 and custom are fixed patterns and carry no
+        /// such dependency.
         static let localeDependent: Set<DateVariableStyle> = [.short, .medium, .long, .full]
     }
 
@@ -370,9 +337,8 @@ enum TextSnippetSupport {
         }
     }
 
-    /// The ICU pattern a builder selection resolves to: the raw text for
-    /// Custom, a fixed shape for ISO 8601, or whatever DateFormatter reports
-    /// for a system style at this locale.
+    /// The ICU pattern a builder selection resolves to: the raw text for Custom, a fixed shape for
+    /// ISO 8601, or whatever DateFormatter reports for a system style at this locale.
     static func resolvedDatePattern(kind: DateVariableKind,
                                     style: DateVariableStyle,
                                     customPattern: String,
@@ -432,11 +398,8 @@ enum TextSnippetSupport {
         return formatter.string(from: date)
     }
 
-    /// Reconstructs which Style an already-built pattern came from, by
-    /// comparing it against what each style would resolve to right now.
-    /// Falls back to Custom when nothing matches (e.g. a hand-typed
-    /// pattern, or a system style whose OS-resolved text has since
-    /// changed).
+    /// Reconstructs which Style an already-built pattern came from, by comparing it against what
+    /// each style would resolve to right now.
     static func matchingDateStyle(pattern: String,
                                   kind: DateVariableKind,
                                   locale: Locale) -> DateVariableStyle {
@@ -450,17 +413,15 @@ enum TextSnippetSupport {
         return .custom
     }
 
-    /// Lowercased with underscores folded to spaces, so "New_York" and
-    /// "new york" compare equal: identifiers spell city names with
-    /// underscores, but nobody types a timezone query that way.
+    /// Lowercased with underscores folded to spaces, so "New_York" and "new york" compare equal:
+    /// identifiers spell city names with underscores, but nobody types a timezone query that way.
     private static func normalizedTimeZoneText(_ value: String) -> String {
         value.lowercased().replacingOccurrences(of: "_", with: " ")
     }
 
-    /// How well an identifier answers a query, lowest first, so that a
-    /// zone whose city the user actually typed leads the list instead of
-    /// whichever zone merely contains those letters earliest in the
-    /// alphabet.
+    /// How well an identifier answers a query, lowest first, so that a zone whose city the user
+    /// actually typed leads the list instead of whichever zone merely contains those letters
+    /// earliest in the alphabet.
     private static func timeZoneMatchRank(_ identifier: String, query: String) -> Int {
         let normalized = normalizedTimeZoneText(identifier)
         if normalized == query { return 0 }
@@ -472,10 +433,8 @@ enum TextSnippetSupport {
         return 4
     }
 
-    /// Every timezone identifier whose name or common abbreviation
-    /// contains the query, case- and separator-insensitive, best matches
-    /// first. Uncapped: the picker scrolls, and any cap drops the very
-    /// identifier a broad query is looking for.
+    /// Every timezone identifier whose name or common abbreviation contains the query, case- and
+    /// separator-insensitive, best matches first.
     static func matchingTimeZoneIdentifiers(for query: String) -> [String] {
         guard !query.isEmpty else { return [] }
         let normalizedQuery = normalizedTimeZoneText(query)
@@ -496,17 +455,11 @@ enum TextSnippetSupport {
         }
     }
 
-    /// The single timezone identifier the query unambiguously names, if
-    /// any: an exact match on a full identifier or a common abbreviation
-    /// (e.g. "PST"), or the one candidate left when the substring search
-    /// in matchingTimeZoneIdentifiers(for:) narrows to exactly one result
-    /// (e.g. "new york" narrows to only "America/New_York", so it counts
-    /// as confirmed even though it isn't a literal identifier spelling).
-    /// Never a raw UTC offset: several cities can share one offset, and
-    /// daylight saving makes the mapping depend on the date, so an offset
-    /// alone doesn't name one timezone.
-    /// Pass `matches` when the caller already has the list for this same
-    /// query (the picker renders it), so the search is not repeated.
+    /// The single timezone identifier the query unambiguously names, if any: an exact match on a
+    /// full identifier or a common abbreviation (e.g. "PST"), or the one candidate left when the
+    /// substring search in matchingTimeZoneIdentifiers(for:) narrows to exactly one result (e.g.
+    /// "new york" narrows to only "America/New_York", so it counts as confirmed even though it
+    /// isn't a literal identifier spelling).
     static func resolvedTimeZoneIdentifier(for query: String,
                                            matches: [String]? = nil) -> String? {
         guard !query.isEmpty else { return nil }
@@ -526,21 +479,16 @@ enum TextSnippetSupport {
     }
 
     struct DetectedDateToken: Equatable {
-        /// Character offsets, not String.Index: the editor holds this
-        /// across the popover's lifetime and uses it to splice the text
-        /// afterwards, and an index is only valid against the exact string
-        /// it was computed from.
+        /// Character offsets, not String.Index: the editor holds this across the popover's lifetime
+        /// and uses it to splice the text afterwards, and an index is only valid against the exact
+        /// string it was computed from.
         let offsets: Range<Int>
         let kind: DateVariableKind
         let pattern: String
         let timeZoneIdentifier: String?
     }
 
-    /// Turns the editor's tracked selection offsets into a range of `text`,
-    /// clamping them to it. The offsets are recorded against whatever the
-    /// text was when the selection last moved, so an edit that shortened
-    /// the text since then leaves them pointing past the end; nil means
-    /// nothing is tracked yet and the caret belongs at the end.
+    /// Turns the editor's tracked selection offsets into a range of `text`, clamping them to it.
     static func selectionRange(in text: String, offsets: Range<Int>?) -> Range<String.Index> {
         let count = text.count
         let lower = min(max(offsets?.lowerBound ?? count, 0), count)
@@ -549,13 +497,9 @@ enum TextSnippetSupport {
             ..< text.index(text.startIndex, offsetBy: upper)
     }
 
-    /// The recognized date/time tag containing `index`, if any: used by the
-    /// snippet editor to tell whether the cursor sits inside an existing
-    /// token (so the builder edits it) or not (so it inserts a new one).
-    /// Mirrors expandingFormattedDates's own traversal (skip past a bare
-    /// "{{" on any mismatch, rather than jumping to an unrelated "}}"), so
-    /// an earlier malformed or unrecognized tag never swallows a later
-    /// well-formed one.
+    /// The recognized date/time tag containing `index`, if any: used by the snippet editor to tell
+    /// whether the cursor sits inside an existing token (so the builder edits it) or not (so it
+    /// inserts a new one).
     static func dateToken(in text: String, at index: String.Index) -> DetectedDateToken? {
         var rest = Substring(text)
         while let start = rest.range(of: "{{") {
@@ -589,9 +533,8 @@ enum TextSnippetSupport {
         let snippets: [TextSnippet]
     }
 
-    /// Snippets in the order lists show them: alphabetical by the title rows
-    /// display, the trigger standing in for an unnamed snippet, with the stored
-    /// order breaking ties. Storage keeps creation order.
+    /// Snippets in the order lists show them: alphabetical by the title rows display, the trigger
+    /// standing in for an unnamed snippet, with the stored order breaking ties.
     static func sortedForDisplay(_ snippets: [TextSnippet]) -> [TextSnippet] {
         snippets.enumerated().sorted { lhs, rhs in
             let left = lhs.element.name.isEmpty ? lhs.element.trigger : lhs.element.name
@@ -604,11 +547,8 @@ enum TextSnippetSupport {
         }.map(\.element)
     }
 
-    /// The library's content for a search text: enabled snippets marked to
-    /// show, matched against name, trigger, text and folder (case and
-    /// diacritic insensitive), grouped by folder. Folders come first in
-    /// alphabetical order; snippets without one close the list, both sorted
-    /// for display inside. An empty search shows everything.
+    /// The library's content for a search text: enabled snippets marked to show, matched against
+    /// name, trigger, text and folder (case and diacritic insensitive), grouped by folder.
     static func librarySections(_ snippets: [TextSnippet], query: String) -> [LibrarySection] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let visible = sortedForDisplay(snippets).filter { snippet in

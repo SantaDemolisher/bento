@@ -182,9 +182,7 @@ enum MediaWorkspaceLayoutTests {
             }, "changing media content height to \(height) preserves the panel viewport and scrolling ownership")
         }
 
-        // The floating menu sizes its viewport from the native document's
-        // fittingSize. Run the production host and sizing rule, so feeding the
-        // viewport height back as content cannot hide behind a fixed window.
+        // The floating menu sizes its viewport from the native document's fittingSize.
         let floatingFixture = Fixture()
         floatingFixture.height = 900
         let budget = PanelBudget()

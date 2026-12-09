@@ -15,11 +15,8 @@ enum ScratchpadMarkTests {
         return (result, edit.selection)
     }
 
-    /// Clicks a mark repeatedly, each time from the selection the click before
-    /// it left behind, which is what a person actually does. The bug this
-    /// guards against passed every single-step check: it only showed up on the
-    /// second click, because the first click's own selection was what confused
-    /// it.
+    /// Clicks a mark repeatedly, each time from the selection the click before it left behind,
+    /// which is what a person actually does.
     private static func clicking(_ mark: ScratchpadMark,
                                  _ times: Int,
                                  from text: String,
@@ -321,9 +318,8 @@ enum ScratchpadMarkTests {
                && clickingTask(3, in: source)?.contains("> - [x] quoted") == true
                && clickingTask(3, in: source)?.contains("- [ ] in code") == true,
                "a click checks or unchecks only its own box, never one inside code")
-        // The parser, not a count of lines, decides what is a task: a tab
-        // after a heading makes code, and a line indented under a paragraph
-        // or under a task joins it. A click still edits its own line.
+        // The parser, not a count of lines, decides what is a task: a tab after a heading makes
+        // code, and a line indented under a paragraph or under a task joins it.
         expect(clickingTask(0, in: "# Today\n\t- [ ] call bob\n- [ ] email ann") == "# Today\n\t- [ ] call bob\n- [x] email ann"
                && clickingTask(0, in: "Shopping\n    - [ ] eggs\n- [ ] milk") == "Shopping\n    - [ ] eggs\n- [x] milk"
                && clickingTask(0, in: "- [ ] milk\n        - [ ] organic\n- [ ] bread") == "- [x] milk\n        - [ ] organic\n- [ ] bread"
@@ -338,9 +334,8 @@ enum ScratchpadMarkTests {
                "box offsets count the text as the editor does, past accents and emoji")
         expect(clickingTask(1, in: "- [ ] a\r\n- [ ] b") == "- [ ] a\r\n- [x] b",
                "a box after a Windows line ending is found where it is")
-        // Foundation's own conversion of the parser's positions slips a line
-        // after a lazy continuation line or a NUL, onto a task that may read
-        // the same. Lines are counted here instead.
+        // Foundation's own conversion of the parser's positions slips a line after a lazy
+        // continuation line or a NUL, onto a task that may read the same.
         let nul = "- [ ] one\nx\u{0}\n- [ ] two\n- [ ] three"
         let twins = "pasted\u{0}bytes\n- [ ] buy milk\n- [ ] buy milk\n- [x] call mom"
         let lazy = "- [ ] buy milk\nnote\n- [ ] buy milk\n- [ ] buy milk"

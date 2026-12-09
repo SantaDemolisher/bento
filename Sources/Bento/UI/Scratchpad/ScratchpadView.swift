@@ -133,10 +133,9 @@ struct ScratchpadView: View {
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
-            // A borderless Menu takes every point its row can spare on macOS
-            // 15, which left the tab strip beside it stuck at its old width
-            // while the window grew and cut tab names for no reason (issue
-            // #569). Pinned to its label, the strip gets the rest of the row.
+            // A borderless Menu takes every point its row can spare on macOS 15, which left the tab
+            // strip beside it stuck at its old width while the window grew and cut tab names for no
+            // reason (issue #569).
             .fixedSize()
             .help(text.padActions)
             .accessibilityLabel(text.padActions)
@@ -572,10 +571,7 @@ private struct ScratchpadResizeOverlay: NSViewRepresentable {
     }
 }
 
-/// A selectable native preview. NSTextView keeps Markdown links interactive in
-/// the nonactivating scratchpad panel, where SwiftUI's Text link handling does
-/// not receive clicks reliably.
-/// Shared with the island's page, which shows the same formatted reading.
+/// A selectable native preview.
 struct MarkdownPreview: NSViewRepresentable {
     let blocks: [ScratchpadMarkdownBlock]
     var baseSize: CGFloat = PlainTextEditor.defaultFontSize
@@ -626,9 +622,7 @@ struct MarkdownPreview: NSViewRepresentable {
         return coordinator
     }
 
-    /// Where a list item's text starts, which is where the items nested under
-    /// it start. `indented` marks an item placed by paragraph indents, a task
-    /// or an item under one, rather than by the leading spaces bullets use.
+    /// Where a list item's text starts, which is where the items nested under it start.
     private struct ListLevel {
         let column: CGFloat
         let indented: Bool
@@ -705,10 +699,7 @@ struct MarkdownPreview: NSViewRepresentable {
         var quoteGap: CGFloat = 0
         if listDepth > 0 {
             func width(_ string: String) -> CGFloat { (string as NSString).size(withAttributes: [.font: font]).width }
-            // The items above this one. A list can open below depth 1, as
-            // `- - [ ] a` does; the levels it skips hold no text, so each
-            // takes two spaces, as bullets do, and the item still lands at
-            // its own depth for its siblings to find.
+            // The items above this one.
             levels = Array(levels.prefix(listDepth - 1))
             while levels.count < listDepth - 1 {
                 let above = levels.last ?? ListLevel(column: width(quote), indented: false)
@@ -716,11 +707,9 @@ struct MarkdownPreview: NSViewRepresentable {
             }
             let parent = levels.last
             if checkbox != nil || parent?.indented == true {
-                // As in Notes, a task's circle, or an item under a task, sits
-                // under its parent's text, and a task's wrapped lines hang
-                // under its own text rather than under the circle. A quote's
-                // bar can be wider than a parent's marker, and then the item
-                // starts after the bar.
+                // As in Notes, a task's circle, or an item under a task, sits under its parent's
+                // text, and a task's wrapped lines hang under its own text rather than under the
+                // circle.
                 let lead = max(parent?.column ?? 0, width(quote))
                 let column = lead + (checkbox != nil ? boxSize + width(" ") : width(marker))
                 if quote.isEmpty { paragraph.firstLineHeadIndent = lead } else { quoteGap = lead - width(quote) }
@@ -817,10 +806,7 @@ struct MarkdownPreview: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var onToggleTask: ((Int) -> Void)?
-        /// What the reading was last drawn from. Every render makes new
-        /// checkbox attachments, and two attachments never compare equal, so
-        /// the drawn text cannot tell an unchanged reading from a new one;
-        /// replacing it on every view update would drop its selection.
+        /// What the reading was last drawn from.
         private var shown: (blocks: [ScratchpadMarkdownBlock], base: CGFloat, done: String, notDone: String)?
 
         func show(_ blocks: [ScratchpadMarkdownBlock], base: CGFloat,
@@ -844,10 +830,8 @@ struct MarkdownPreview: NSViewRepresentable {
     }
 }
 
-/// A task's checkbox as Notes draws its checklist: an empty ring, filled
-/// with the accent colour and a check once the task is done. The system
-/// colours resolve as the box is drawn, so it follows the light or dark
-/// appearance, and `description` names which of the two it is.
+/// A task's checkbox as Notes draws its checklist: an empty ring, filled with the accent colour and
+/// a check once the task is done.
 final class TaskBoxAttachment: NSTextAttachment {
     let checked: Bool
 
@@ -962,9 +946,8 @@ final class TaskPreviewTextView: NSTextView {
         }
     }
 
-    /// NSTextView puts its text cursor back on every move over selectable
-    /// text, past any cursor rect, so the pointer is set here instead, as the
-    /// pointer moves and when it enters.
+    /// NSTextView puts its text cursor back on every move over selectable text, past any cursor
+    /// rect, so the pointer is set here instead, as the pointer moves and when it enters.
     private func pointer(for event: NSEvent) -> Bool {
         guard taskBox(at: convert(event.locationInWindow, from: nil)) != nil else { return false }
         NSCursor.pointingHand.set()
@@ -979,9 +962,8 @@ final class TaskPreviewTextView: NSTextView {
         if !pointer(for: event) { super.mouseMoved(with: event) }
     }
 
-    /// AppKit asks again whenever the view's geometry changes, so the area
-    /// added last time goes before the next one, or they pile up and each
-    /// pointer move runs the hit test once per area.
+    /// AppKit asks again whenever the view's geometry changes, so the area added last time goes
+    /// before the next one, or they pile up and each pointer move runs the hit test once per area.
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let pointerArea { removeTrackingArea(pointerArea) }

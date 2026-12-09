@@ -101,9 +101,8 @@ enum RecorderCursorSprite {
         lock.unlock()
         guard let image = make() else { return nil }
         lock.lock()
-        // The cache exists to keep a per-frame draw from re-rasterizing the
-        // same sprite, not to grow forever: a handful of sizes is all a
-        // recording ever asks for.
+        // The cache exists to keep a per-frame draw from re-rasterizing the same sprite, not to
+        // grow forever: a handful of sizes is all a recording ever asks for.
         if cache.count > 64 { cache.removeAll() }
         cache[key] = image
         lock.unlock()

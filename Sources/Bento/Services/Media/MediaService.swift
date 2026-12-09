@@ -435,11 +435,8 @@ final class MediaService: ObservableObject {
                                               assetDuration: metadata.duration)
         guard trim.duration > 0 else { throw MediaFailureBox(.unsupported) }
 
-        // A GIF has no bitrate to aim at, so a target size can only be reached
-        // by measuring what a pass produced and shrinking what feeds the next
-        // one. Aiming starts from the source itself rather than from the width
-        // the resolution mode last used, so the result is the largest GIF that
-        // fits instead of the one that happened to be configured.
+        // A GIF has no bitrate to aim at, so a target size can only be reached by measuring what a
+        // pass produced and shrinking what feeds the next one.
         var width = targeted
             ? MediaSupport.targetGIFStartWidth(sourceWidth: metadata.displaySize.width)
             : options.width
@@ -1107,10 +1104,8 @@ final class MediaService: ObservableObject {
         return clean
     }
 
-    /// CGImageDestination accepts com.adobe.pdf but ignores the lossy quality,
-    /// embedding the bitmap losslessly. Re-encoding as JPEG at the chosen
-    /// quality and drawing that image into a PDF context makes Quartz embed
-    /// the JPEG stream as-is, so the quality slider keeps working for PDF.
+    /// CGImageDestination accepts com.adobe.pdf but ignores the lossy quality, embedding the bitmap
+    /// losslessly.
     private func writePDF(image: CGImage, outputURL: URL, quality: Double) throws {
         let jpegData = NSMutableData()
         guard let encoder = CGImageDestinationCreateWithData(jpegData, UTType.jpeg.identifier as CFString, 1, nil) else {
@@ -1152,9 +1147,8 @@ final class MediaService: ObservableObject {
         if token.isCancelled { throw MediaFailureBox(.cancelled) }
     }
 
-    /// Launch and cancellation share one lock, so a process either starts and
-    /// becomes cancellable before the lock is released, or never starts after
-    /// its operation was replaced or cancelled.
+    /// Launch and cancellation share one lock, so a process either starts and becomes cancellable
+    /// before the lock is released, or never starts after its operation was replaced or cancelled.
     private func launch(process: Process,
                         operationID: UUID,
                         token: MediaCancellationToken) throws {

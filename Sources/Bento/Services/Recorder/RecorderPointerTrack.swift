@@ -19,9 +19,8 @@ struct RecorderPointerTrack: Equatable {
     /// whole track is one file, and decoded only when something draws it.
     struct CursorShape: Equatable {
         var png: Data
-        /// Where inside the image the pointer points, in the bitmap's own
-        /// pixels from the top-left, which is what the window server reports
-        /// and what AppKit gets wrong for the I-beam.
+        /// Where inside the image the pointer points, in the bitmap's own pixels from the top-left,
+        /// which is what the window server reports and what AppKit gets wrong for the I-beam.
         var hotSpot: CGPoint
         /// The bitmap's size, which is also its size in screen points: the
         /// window server draws the base representation one pixel per point.
@@ -36,9 +35,8 @@ struct RecorderPointerTrack: Equatable {
     var samples: [RecorderMotion.Sample]
     var clicks: [RecorderMotion.Click]
     var shapes: [CursorShape]
-    /// The pointer size the window server was applying, straight from it
-    /// rather than from a preference, so a large pointer is neither missed
-    /// nor counted twice.
+    /// The pointer size the window server was applying, straight from it rather than from a
+    /// preference, so a large pointer is neither missed nor counted twice.
     var systemScale: Double
     /// Pixels per point of the recorded display, so a pointer measured in
     /// points can be drawn at the size it really occupied.

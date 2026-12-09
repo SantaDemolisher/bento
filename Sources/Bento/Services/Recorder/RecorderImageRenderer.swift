@@ -33,9 +33,8 @@ enum RecorderImageRenderer {
               MediaSupport.imageRenderSizeIsSafe(drawn)
         else { return nil }
 
-        // The file's own size and date are part of the key: a logo replaced on
-        // disk while the editor is open is a different picture, not the same
-        // one at the same size.
+        // The file's own size and date are part of the key: a logo replaced on disk while the
+        // editor is open is a different picture, not the same one at the same size.
         let stamp = "\(values.fileSize ?? 0)|"
             + "\(values.contentModificationDate?.timeIntervalSinceReferenceDate ?? 0)"
         let key = "\(overlay.path)|\(Int(drawn.width))x\(Int(drawn.height))|\(stamp)"

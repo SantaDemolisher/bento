@@ -603,9 +603,8 @@ enum ClipboardFeatureTests {
         let initialFoldCount = searchCache.foldCount
         suite.expect(initialFoldCount == testEntries.count, "first search folds every entry exactly once")
 
-        // Golden: a text inside the index limit folds into exactly the
-        // candidate a fresh fold produces, so the rankings compared below are
-        // the naive ones rather than merely similar.
+        // Golden: a text inside the index limit folds into exactly the candidate a fresh fold
+        // produces, so the rankings compared below are the naive ones rather than merely similar.
         let naiveInitialCandidates = testEntries.enumerated().map { index, entry in
             ClipboardHistorySearchCandidate(index: index,
                                             text: entry.searchableText(imageLabel: "Image"),
@@ -782,9 +781,8 @@ enum ClipboardFeatureTests {
             }
         }
 
-        // A saved document is indexed only as far as `indexCharacters`, so the
-        // cache stays small however long the entry is. The rest of the text is
-        // left to the deferred pass.
+        // A saved document is indexed only as far as `indexCharacters`, so the cache stays small
+        // however long the entry is.
         let longChunk = "Серверная конфигурация nginx и логи приложения. "
         let deepMarker = "уникальныймаркервглубинедокумента"
         var longText = String(repeating: longChunk, count: 3_600)
@@ -1761,8 +1759,6 @@ enum ClipboardFeatureTests {
         suite.expect(ClipboardHistorySensitiveText.looksSensitive("3f2504e04f8911d39a0c0305e82c3301!x"),
                "dropping the dashes does not turn a secret into an identifier code")
         // The mark an app puts on the pasteboard when it hands over a secret.
-        // It travels with every item, so one read of the pasteboard types
-        // answers for a mark written on its own item too (measured).
         suite.expect(ClipboardHistorySensitiveText.isConcealed(["public.utf8-plain-text",
                                                           ClipboardHistorySensitiveText
                                                               .concealedPasteboardType]),
@@ -1785,10 +1781,9 @@ enum ClipboardFeatureTests {
 
         // MARK: Separated link copies
 
-        // Issue #2411: links copied together arrive as one block, not one
-        // link — a line break from several selected tabs, a tab between the
-        // cells of a spreadsheet row — and reading that as a single URL
-        // merges and re-encodes it.
+        // Issue #2411: links copied together arrive as one block, not one link — a line break from
+        // several selected tabs, a tab between the cells of a spreadsheet row — and reading that as
+        // a single URL merges and re-encodes it.
         let multiLineLinks = "https://a.example/x?q=1\nhttps://b.example/y?q=2"
         expectEqual(ClipboardHistoryPasteboardText.preferredText(webURLString: nil,
                                                                  plainText: multiLineLinks) ?? "",
@@ -1865,11 +1860,9 @@ enum ClipboardFeatureTests {
         suite.expect(maximumPasteboardOperations == 1,
                "pasteboard access serializes concurrent service work")
 
-        // The freeze this lane exists to prevent (issue #887): a read stuck
-        // behind an app that promised pasteboard content and stopped answering
-        // holds the lane, and any caller that waited for it would be frozen
-        // with it. Wedge the lane, then ask for work from the main thread: the
-        // ask must return at once and the answer must arrive later, on main.
+        // The freeze this lane exists to prevent (issue #887): a read stuck behind an app that
+        // promised pasteboard content and stopped answering holds the lane, and any caller that
+        // waited for it would be frozen with it.
         let wedgeReleased = DispatchSemaphore(value: 0)
         pasteboardAccess.async { wedgeReleased.wait() }
         // Released on its own, so a caller that waited for the lane comes out
@@ -2534,9 +2527,8 @@ enum ClipboardPreviewContract {
                      (indexed-start)*1000, (edited-indexed)*1000, (completed-edited)*1000))
     }
 
-    /// #1885: typing searches the history once per keystroke, so the folded
-    /// text has to be reused between keystrokes and still rank exactly as a
-    /// fresh fold would.
+    /// #1885: typing searches the history once per keystroke, so the folded text has to be reused
+    /// between keystrokes and still rank exactly as a fresh fold would.
     private static func searchFolding(_ suite: TestSuite) {
         var pinned = ClipboardHistoryEntry(text: "Token CLEANUP\tnote")
         pinned.pinnedAt = Date()

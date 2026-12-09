@@ -20,9 +20,7 @@ import UniformTypeIdentifiers
 final class RecorderGIFWriter {
     enum Failure: Error { case invalidFrame, closed, empty }
 
-    /// Small frames keep the native encoder's 300-frame chunks. Large frames
-    /// flush sooner to bound pending decoded pixels; ImageIO's working data,
-    /// encoded bytes and the previous chunk's final frame are additional.
+    /// Small frames keep the native encoder's 300-frame chunks.
     static let framesPerChunk = 300
     private static let maximumPendingBytes = 500.0 * 1024 * 1024
 
@@ -124,10 +122,7 @@ final class RecorderGIFWriter {
                   chunk.frames.count == pending.count else { throw Failure.invalidFrame }
             if !headerWritten { try writeHeader(chunk) }
             if var previous = held {
-                // A chunk opens on a full picture. Wherever that picture is
-                // transparent, the previous chunk's last frame must not show
-                // through, so it becomes a whole picture that clears the
-                // canvas once its time is up.
+                // A chunk opens on a full picture.
                 if !chunk.frames[0].covers(width: canvas.width, height: canvas.height)
                     || Self.hasTransparency(pending[0]) {
                     previous.picture = try clearingPicture(of: previous.image)
@@ -275,10 +270,7 @@ final class RecorderGIFWriter {
         let frames: [Frame]
     }
 
-    /// Parses native ImageIO GIF output. Reject missing palettes, frames
-    /// outside the canvas and truncated sub-blocks rather than publishing a
-    /// broken animation. The compressed bytes and interlace flag are kept
-    /// verbatim.
+    /// Parses native ImageIO GIF output.
     static func chunk(from data: Data) throws -> Chunk {
         let bytes = [UInt8](data)
         guard bytes.count >= 13,

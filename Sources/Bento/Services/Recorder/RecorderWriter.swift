@@ -129,9 +129,8 @@ final class RecorderWriter {
 
     // MARK: - Settings
 
-    /// `canApply` accepts HEVC for sizes the machine's encoder then rejects on
-    /// the first frame (-12902 on some Intel Macs for small frames), which
-    /// fails the whole file. Encoding one blank frame is the only reliable test.
+    /// `canApply` accepts HEVC for sizes the machine's encoder then rejects on the first frame
+    /// (-12902 on some Intel Macs for small frames), which fails the whole file.
     static func hevcEncodes(width: Int, height: Int) -> Bool {
         var session: VTCompressionSession?
         guard VTCompressionSessionCreate(allocator: nil, width: Int32(width), height: Int32(height),
@@ -358,9 +357,7 @@ final class RecorderWriter {
         return result
     }
 
-    /// Closes the file. The last frame is written once more at the moment the
-    /// person pressed stop, otherwise a recording that ended on a still screen
-    /// would be as short as its last change instead of as long as it felt.
+    /// Closes the file.
     func finish(at wallClockEnd: CMTime) async -> Bool {
         guard started, !failed, videoFrameCount > 0 else {
             writer.cancelWriting()

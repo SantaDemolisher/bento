@@ -24,9 +24,8 @@ final class RecorderPointerSampler {
     private var clickMonitor: Any?
     private let lock = NSLock()
     private var samples: [RecorderMotion.Sample] = []
-    /// The pointer shape in effect for each sample, kept alongside rather than
-    /// inside it: the seed only becomes an index once the recording is over
-    /// and every shape that appeared is known.
+    /// The pointer shape in effect for each sample, kept alongside rather than inside it: the seed
+    /// only becomes an index once the recording is over and every shape that appeared is known.
     private var identities: [UInt64] = []
     private var clicks: [RecorderMotion.Click] = []
     private let cursors = RecorderCursorCatalog()
@@ -111,9 +110,8 @@ final class RecorderPointerSampler {
             let now = CACurrentMediaTime()
             if let time = pauseClock.eventTime(now),
                let point = normalizedPointerLocation() {
-                // Two nanoseconds to ask whether the pointer changed, twenty
-                // two microseconds to read the new one. So the question rides
-                // every sample and the answer is fetched only on a change.
+                // Two nanoseconds to ask whether the pointer changed, twenty two microseconds to
+                // read the new one.
                 lock.withLock {
                     guard running, self.generation == generation else { return }
                     let seed = cursors.currentSeed()
@@ -139,9 +137,6 @@ final class RecorderPointerSampler {
     }
 
     /// The pointer inside the recorded area, 0...1 with a top-left origin.
-    /// `CGEvent(source: nil)?.location` is already in the window server's
-    /// top-left global space, which is the same space the recorded rectangle
-    /// is expressed in, so there is no flipping to get wrong.
     private func normalizedPointerLocation() -> CGPoint? {
         guard let location = CGEvent(source: nil)?.location,
               location.x.isFinite, location.y.isFinite

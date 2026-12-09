@@ -4,8 +4,6 @@
 import AppKit
 
 /// AppKit restricts its real receive method to a live drag destination callback.
-/// This receiver supplies those callbacks on the requested queue; the transfer,
-/// coordinated-reader copy boundary, filesystem and cancellation code are real.
 enum ShelfFilePromiseTests {
     final class Receiver: NSFilePromiseReceiver {
         let names: [String]
