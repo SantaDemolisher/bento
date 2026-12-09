@@ -5,9 +5,8 @@ import AppKit
 import CoreAudio
 import Foundation
 
-/// Pure DDC/CI helpers for the display brightness feature: packet building,
-/// reply parsing, value scaling and the display-to-service match score. No
-/// IOKit here so the unit tests cover every byte.
+/// Pure DDC/CI helpers for the display brightness feature: packet building, reply parsing, value
+/// scaling and the display-to-service match score.
 enum BrightnessSupport {
     /// A saved display number must fit the system type. Zero means no display.
     static func restorableDisplayID(_ value: Int) -> CGDirectDisplayID? {
@@ -28,9 +27,8 @@ enum BrightnessSupport {
         return shown.contains(focused)
     }
 
-    /// A key moves the island's level to its display only while the island
-    /// is open, where the slider shows the move; a display picked there
-    /// outlasts keys pressed while it is closed.
+    /// A key moves the island's level to its display only while the island is open, where the
+    /// slider shows the move; a display picked there outlasts keys pressed while it is closed.
     static func keyMovesFocus(islandOpen: Bool, focused: UInt32?, key: UInt32) -> Bool {
         islandOpen && focused != key
     }
@@ -38,16 +36,12 @@ enum BrightnessSupport {
     struct DisplayTopology: Equatable {
         let online: Set<UInt32>
         let active: Set<UInt32>
-        /// Each mirroring display and the display it mirrors. Entering or
-        /// leaving a mirror set keeps `active` the same (see
-        /// `participatingDisplayIDs`), yet it reconfigures the displays and
-        /// resets their gamma, so it still needs a rebuild.
+        /// Each mirroring display and the display it mirrors.
         var mirrorSources: [UInt32: UInt32] = [:]
     }
 
-    /// Opening the panel while a display scan is already running should use
-    /// that scan instead of queuing the same slow DDC work again. A changed
-    /// topology and the wake path still require a fresh rebuild.
+    /// Opening the panel while a display scan is already running should use that scan instead of
+    /// queuing the same slow DDC work again.
     static func shouldQueueRebuild(topology: DisplayTopology,
                                    pending: DisplayTopology?,
                                    force: Bool = false) -> Bool {
@@ -64,12 +58,8 @@ enum BrightnessSupport {
     static let chipAddress: UInt32 = 0x37
     /// Sub-address DDC hosts write through.
     static let dataAddress: UInt32 = 0x51
-    /// Address that reaches the monitor through an MCDP29XX DisplayPort to
-    /// HDMI converter, which sits behind the built-in HDMI port of at least
-    /// the M1 Max MacBook Pro. The converter accepts writes to the standard
-    /// address and passes none of them on, so they report success while the
-    /// monitor never moves. The packets themselves, checksum included, stay
-    /// the same.
+    /// Address that reaches the monitor through an MCDP29XX DisplayPort to HDMI converter, which
+    /// sits behind the built-in HDMI port of at least the M1 Max MacBook Pro.
     static let hdmiConverterChipAddress: UInt32 = 0xB7
     /// EPIC provider class of a DDC service that sits behind that converter.
     static let hdmiConverterProviderClass = "AppleDCPMCDP29XX"
@@ -102,18 +92,13 @@ enum BrightnessSupport {
     /// Opcode a display puts in byte 2 of a Get VCP Feature reply.
     static let getVCPReplyOpcode: UInt8 = 0x02
 
-    /// Discovery keeps the normal number of reply chances. Every attempt but
-    /// the last sends one request before its read, so the read and retry
-    /// pauses keep those requests more than 50ms apart instead of pairing
-    /// them 10ms apart.
+    /// Discovery keeps the normal number of reply chances.
     static func ddcProbeAttempts() -> Int {
         retryAttempts + 1
     }
 
-    /// Some monitors answer NULL until a second request arrives a few
-    /// milliseconds behind the first, which is why field implementations pair
-    /// theirs. The last discovery attempt pairs them too, before a channel
-    /// that never answered is written off and cached as write-only.
+    /// Some monitors answer NULL until a second request arrives a few milliseconds behind the
+    /// first, which is why field implementations pair theirs.
     static func ddcProbeWriteCycles(classifyingChannel: Bool,
                                     isFinalAttempt: Bool = false) -> Int {
         classifyingChannel && !isFinalAttempt ? 1 : writeCycles
@@ -140,18 +125,12 @@ enum BrightnessSupport {
         return min(max(current + step, 0), 1)
     }
 
-    /// The DDC/CI standard also spaces whole commands apart: a host waits at
-    /// least 50ms after one command before starting the next. The pauses
-    /// above pace the steps inside a command; without this one, a slider
-    /// drag or a held brightness key chains commands at the write pause,
-    /// five times faster than monitors are promised, and some react to the
-    /// stream by dropping their signal until they are power cycled
-    /// (issue #301).
+    /// The DDC/CI standard also spaces whole commands apart: a host waits at least 50ms after one
+    /// command before starting the next.
     static let commandIntervalMicroseconds: UInt64 = 50_000
 
-    /// How long the next command must still wait, given when the previous
-    /// one to the same display finished. A first command, or a clock that
-    /// moved backwards, waits nothing.
+    /// How long the next command must still wait, given when the previous one to the same display
+    /// finished. A first command, or a clock that moved backwards, waits nothing.
     static func ddcCommandDelay(nowMicroseconds: UInt64,
                                 lastCommandEndMicroseconds: UInt64?) -> UInt32 {
         guard let last = lastCommandEndMicroseconds, last <= nowMicroseconds else { return 0 }
@@ -160,11 +139,7 @@ enum BrightnessSupport {
         return UInt32(commandIntervalMicroseconds - elapsed)
     }
 
-    /// Wraps a DDC payload: length-tagged header, payload, XOR checksum. The
-    /// checksum seed covers the destination and source addresses for every
-    /// packet, as DDC/CI specifies. Monitors that check it ignore a read
-    /// request without the source address and replay their previous reply,
-    /// so the luminance read never lands and the range is never learned.
+    /// Wraps a DDC payload: length-tagged header, payload, XOR checksum.
     static func packet(payload: [UInt8]) -> [UInt8] {
         var bytes: [UInt8] = [UInt8(0x80 | (payload.count + 1)), UInt8(payload.count)]
         bytes.append(contentsOf: payload)
@@ -183,12 +158,9 @@ enum BrightnessSupport {
         packet(payload: [code])
     }
 
-    /// Parses a Get VCP Feature reply: checksum first (seeded with the host
-    /// address the display answers to), then the reply opcode and the VCP
-    /// code it answers, then the big-endian maximum and current values.
-    /// Anything malformed reads as no reply. Some monitors fall one reply
-    /// behind when read too soon and hand back the previous request's
-    /// answer; checking the code keeps that from reading as this control.
+    /// Parses a Get VCP Feature reply: checksum first (seeded with the host address the display
+    /// answers to), then the reply opcode and the VCP code it answers, then the big-endian maximum
+    /// and current values.
     static func parseReply(_ reply: [UInt8], code: UInt8) -> (current: UInt16, maximum: UInt16)? {
         guard reply.count >= replyLength else { return nil }
         let checksum = reply[0..<(reply.count - 1)].reduce(UInt8(0x50)) { $0 ^ $1 }
@@ -207,12 +179,7 @@ enum BrightnessSupport {
         maximum > 0 ? maximum : 100
     }
 
-    /// What probing a monitor's DDC channel concluded. Signal converters in
-    /// the path (USB-C to HDMI adapters, and the low end Macs whose HDMI port
-    /// is such a converter internally) reject every I2C write outright, which
-    /// tells a dead channel apart from a monitor that just answers poorly:
-    /// field hardware showed reads "succeeding" with cached EDID bytes there,
-    /// so only the write result is trustworthy.
+    /// What probing a monitor's DDC channel concluded.
     enum DDCChannelOutcome: Equatable {
         /// The monitor answered a luminance read.
         case live
@@ -228,9 +195,7 @@ enum BrightnessSupport {
         return writeAccepted ? .writeOnly : .dead
     }
 
-    /// Identifies one physical monitor on one connection path. A monitor may
-    /// answer DDC directly but become write-only behind a particular hub, so
-    /// neither the display fingerprint nor the port is sufficient alone.
+    /// Identifies one physical monitor on one connection path.
     static func ddcPathKey(displayFingerprint: String,
                            ioDisplayLocation: String) -> String? {
         guard !displayFingerprint.isEmpty, !ioDisplayLocation.isEmpty else { return nil }
@@ -238,10 +203,6 @@ enum BrightnessSupport {
     }
 
     /// Keeps a remembered set of connection paths unique and bounded.
-    /// Re-adding a path moves it to the end, while dropping it lets a changed
-    /// connection be classified again. Two sets are kept this way: paths that
-    /// accept writes but never reply, and paths whose monitor has no speakers,
-    /// so neither slow discovery is repeated on every scan.
     static func updatedRememberedPaths(_ stored: [String],
                                        path: String,
                                        remembered: Bool,
@@ -274,11 +235,8 @@ enum BrightnessSupport {
 
     static let ddcRetryDelays: [TimeInterval] = [2, 5, 15]
 
-    /// How long to wait before reading a monitor again after a brightness
-    /// read failed, or nil when its write-only answer stands. A monitor that
-    /// answered earlier this session can still be renegotiating its link
-    /// after a wake or a dropout, and one failed read would hide its speakers
-    /// until the next wake. `attempt` counts from 1.
+    /// How long to wait before reading a monitor again after a brightness read failed, or nil when
+    /// its write-only answer stands.
     static func ddcRetryDelay(attempt: Int, probesAudio: Bool,
                               repliedThisSession: Bool) -> TimeInterval? {
         guard probesAudio, repliedThisSession,
@@ -286,9 +244,7 @@ enum BrightnessSupport {
         return ddcRetryDelays[attempt - 1]
     }
 
-    /// Each online display has its own deadlines, even if its EDID is shared
-    /// with another panel. Opening Settings can probe early without spending
-    /// another scheduled attempt.
+    /// Each online display has its own deadlines, even if its EDID is shared with another panel.
     struct ServiceDiscoveryRetries {
         private var deadlines: [UInt32: (attempt: Int, due: TimeInterval)] = [:]
 
@@ -327,10 +283,7 @@ enum BrightnessSupport {
         case success, closedLid, failed
     }
 
-    /// An enable the closed lid denied waits here until the lid opens. Failed
-    /// restore-all requests also wait for a later wake. A request a person
-    /// tapped for, or one a restore-all owes, is kept when a headless recovery
-    /// brings another display back instead.
+    /// An enable the closed lid denied waits here until the lid opens.
     struct DeferredDisplayRestoration {
         private(set) var ids = Set<UInt32>()
         private var headlessIDs = Set<UInt32>()
@@ -380,17 +333,14 @@ enum BrightnessSupport {
         !(enabled && isBuiltIn && lidClosed == true)
     }
 
-    /// Turning off the final drawable display would leave no UI path to turn
-    /// it back on. The target must be active and another active display must
-    /// remain after the transaction.
+    /// Turning off the final drawable display would leave no UI path to turn it back on.
     static func canDisableDisplay(drawableDisplayIDs: Set<UInt32>, target: UInt32) -> Bool {
         drawableDisplayIDs.contains(target) && drawableDisplayIDs.count > 1
     }
 
-    /// The active list names only the source of a hardware mirror set, yet the
-    /// display mirroring it is lit and has a backlight of its own: a MacBook
-    /// panel mirroring a monitor is still a panel someone looks at. A display
-    /// counts once the source it mirrors is active.
+    /// The active list names only the source of a hardware mirror set, yet the display mirroring it
+    /// is lit and has a backlight of its own: a MacBook panel mirroring a monitor is still a panel
+    /// someone looks at.
     static func participatingDisplayIDs(activeDisplayIDs: Set<UInt32>,
                                         mirrorSources: [UInt32: UInt32]) -> Set<UInt32> {
         activeDisplayIDs.union(mirrorSources.compactMap { mirror, source in
@@ -398,18 +348,15 @@ enum BrightnessSupport {
         })
     }
 
-    /// Active display lists can include virtual devices with no picture a
-    /// person can use. Keep only online, active, non-virtual displays when
-    /// deciding whether the Mac has been left without a visible screen.
+    /// Active display lists can include virtual devices with no picture a person can use.
     static func drawableDisplayIDs(onlineDisplayIDs: Set<UInt32>,
                                    activeDisplayIDs: Set<UInt32>,
                                    virtualDisplayIDs: Set<UInt32>) -> Set<UInt32> {
         onlineDisplayIDs.intersection(activeDisplayIDs).subtracting(virtualDisplayIDs)
     }
 
-    /// If a cable removal leaves the Mac with no drawable display, bring back
-    /// one display this app switched off. Prefer the built-in panel so the
-    /// portable Mac recovers without changing any other disabled display.
+    /// If a cable removal leaves the Mac with no drawable display, bring back one display this app
+    /// switched off.
     static func headlessRecoveryCandidates(drawableDisplayIDs: Set<UInt32>,
                                            managedDisabledIDs: Set<UInt32>,
                                            builtInDisabledIDs: Set<UInt32>) -> [UInt32] {
@@ -420,12 +367,9 @@ enum BrightnessSupport {
 
     // MARK: - Software dimming (gamma curve)
 
-    /// Displays with no DDC channel are dimmed in the video pipeline instead:
-    /// the display's gamma curve is scaled down, which darkens the picture
-    /// exactly like lowering the backlight would, per display and fully
-    /// reversible. The scale is linear all the way down and zero really is
-    /// black (owner's call): the slider and the brightness keys can always
-    /// bring it back.
+    /// Displays with no DDC channel are dimmed in the video pipeline instead: the display's gamma
+    /// curve is scaled down, which darkens the picture exactly like lowering the backlight would,
+    /// per display and fully reversible.
     static func softwareDimFactor(for value: Double) -> Float {
         Float(min(max(value, 0), 1))
     }
@@ -437,23 +381,12 @@ enum BrightnessSupport {
         return table.map { $0 * factor }
     }
 
-    /// The gamma scale to put back on a software-dimmed display when the
-    /// routes are rebuilt. Only a dim this app applied itself is ours to
-    /// restore: the session's remembered level is also filled in from a
-    /// monitor's own DDC or system reading, and that is its backlight, not a
-    /// gamma scale. Replaying such a level here darkened a screen that was
-    /// already at exactly that brightness, every time the routes were rebuilt
-    /// (issue #697).
+    /// The gamma scale to put back on a software-dimmed display when the routes are rebuilt.
     static func softwareDimToRestore(remembered: Double?, appliedByApp: Bool) -> Double {
         appliedByApp ? (remembered ?? 1.0) : 1.0
     }
 
-    /// The dim level put back on a display that just returned from a
-    /// connection gap. The saved level is honoured, but never so dark that
-    /// the screen reads as dead: replugging the cable is the one gesture
-    /// left to someone facing a black picture, and it has to land on
-    /// something visible (issue #301). Live control is untouched and still
-    /// reaches true black.
+    /// The dim level put back on a display that just returned from a connection gap.
     static let reconnectionDimFloor = 0.25
 
     static func reconnectedDimLevel(_ saved: Double) -> Double {
@@ -462,17 +395,12 @@ enum BrightnessSupport {
 
     // MARK: - Brightness keys
 
-    /// The keyboard brightness keys arrive as system-defined events, not key
-    /// downs: subtype 8 (auxiliary control buttons) with the key code and
-    /// press state packed into data1. Codes 2 and 3 are brightness up and
-    /// down; sixteen steps span the whole range, matching the system's own
-    /// increments.
+    /// The keyboard brightness keys arrive as system-defined events, not key downs: subtype 8
+    /// (auxiliary control buttons) with the key code and press state packed into data1.
     static let brightnessKeyStep = 1.0 / 16.0
 
-    /// How far one press of the brightness keys or the display brightness
-    /// shortcuts moves a display. Standard is the system's sixteenth; half
-    /// and quarter divide it, and quarter is the step the system itself
-    /// takes for Option-Shift.
+    /// How far one press of the brightness keys or the display brightness shortcuts moves a
+    /// display.
     enum KeyStep: String, CaseIterable {
         case standard, half, quarter
 
@@ -506,11 +434,8 @@ enum BrightnessSupport {
         }
     }
 
-    /// A press this app leaves to the system is sent on as the system's own
-    /// quarter steps when a finer step is chosen, so the system still moves
-    /// the display and shows its own feedback. A press held with Command,
-    /// Control or Option means something else to the system (another
-    /// display, Displays settings, its own quarter step) and stays untouched.
+    /// A press this app leaves to the system is sent on as the system's own quarter steps when a
+    /// finer step is chosen, so the system still moves the display and shows its own feedback.
     static func systemQuarterSteps(for step: KeyStep, command: Bool, control: Bool,
                                    option: Bool) -> Int? {
         guard !command, !control, !option else { return nil }
@@ -532,9 +457,8 @@ enum BrightnessSupport {
     /// own tap lets them through.
     static let systemQuarterStepMarker: Int64 = 0x564F4252 // "VOBR"
 
-    /// One brightness key press sent on as `count` of the system's own
-    /// Option-Shift quarter steps, each a press and a release carrying the
-    /// marker. Posting is left to the caller.
+    /// One brightness key press sent on as `count` of the system's own Option-Shift quarter steps,
+    /// each a press and a release carrying the marker.
     static func systemQuarterStepEvents(increase: Bool, count: Int) -> [CGEvent] {
         let halves = systemQuarterStepHalves(increase: increase)
         return (0..<max(0, count)).flatMap { _ in
@@ -601,13 +525,7 @@ enum BrightnessSupport {
         return (21...23).contains((raw >> 16) & 0xFFFF) && ((raw >> 8) & 0xFF) == 10
     }
 
-    /// Keyboards other than the built-in one do not send brightness as a
-    /// media key at all. They send an ordinary key press: either one of the
-    /// two dedicated brightness codes, or F14 and F15, which the system
-    /// offers as brightness keys in its own keyboard shortcuts whenever an
-    /// external keyboard is attached. Measured against the display server:
-    /// all four move brightness by the same sixteenth of the range as the
-    /// built-in keys (issue #287).
+    /// Keyboards other than the built-in one do not send brightness as a media key at all.
     enum BrightnessKeyCode {
         static let increase = 144
         static let decrease = 145
@@ -644,9 +562,7 @@ enum BrightnessSupport {
         return BrightnessKeyEvent(delta: delta, isKeyDown: isKeyDown, isRepeat: isRepeat)
     }
 
-    /// Whether F14 and F15 still mean brightness. The system ships them
-    /// switched on, so an absent entry means yes; a user who turned them off
-    /// in the system's keyboard shortcuts gets them left alone.
+    /// Whether F14 and F15 still mean brightness.
     static func functionKeysAdjustBrightness(symbolicHotKeys: [String: Any]?) -> Bool {
         guard let symbolicHotKeys else { return true }
         for identifier in ["53", "54"] {
@@ -657,10 +573,9 @@ enum BrightnessSupport {
         return true
     }
 
-    /// Plain brightness key presses reach the system unless this app answers
-    /// them: to follow the pointer, to show its own overlay or the island in
-    /// place of the system's, or to take a finer step. Only then is their
-    /// keystroke tap worth it.
+    /// Plain brightness key presses reach the system unless this app answers them: to follow the
+    /// pointer, to show its own overlay or the island in place of the system's, or to take a finer
+    /// step. Only then is their keystroke tap worth it.
     static func answersPlainBrightnessKeys(followsPointer: Bool, overlayReplacesNative: Bool,
                                            finerSteps: Bool) -> Bool {
         followsPointer || overlayReplacesNative || finerSteps
@@ -691,10 +606,7 @@ enum BrightnessSupport {
 
     // MARK: - Volume keys
 
-    /// Which step a volume key press asks for, from the modifiers held with
-    /// it. Same rule as the notch volume gate: Command or Control, and Option
-    /// without Shift, leave the press alone; Option with Shift is the fine
-    /// percent step, and anything else uses the selected step.
+    /// Which step a volume key press asks for, from the modifiers held with it.
     static func volumeKeyFineness(option: Bool, shift: Bool, commandOrControl: Bool) -> Bool? {
         guard !commandOrControl, !option || shift else { return nil }
         return option
@@ -711,9 +623,7 @@ enum BrightnessSupport {
         let isRepeat: Bool
     }
 
-    /// Parses a volume or mute key from the same system-defined event the
-    /// brightness keys use. Key codes are the system's own: 0 up, 1 down,
-    /// 7 mute. Only key-down and key-up states are real presses.
+    /// Parses a volume or mute key from the same system-defined event the brightness keys use.
     static func volumeKeyEvent(subtype: Int, data1: Int) -> VolumeKeyEvent? {
         guard subtype == 8 else { return nil }
         let raw = UInt32(truncatingIfNeeded: data1)
@@ -729,30 +639,21 @@ enum BrightnessSupport {
         return VolumeKeyEvent(action: action, isKeyDown: state == 10, isRepeat: (raw & 0x1) != 0)
     }
 
-    /// The change the system's easing call needs to bring a display from the
-    /// level it reports to `target`: that call moves the level by an amount,
-    /// not to one. Nil when the reported level is not a real one or the
-    /// display is already there, and the level is written directly instead.
+    /// The change the system's easing call needs to bring a display from the level it reports to
+    /// `target`: that call moves the level by an amount, not to one.
     static func easedBrightnessChange(to target: Double, from reported: Float) -> Float? {
         guard target.isFinite, reported.isFinite, reported >= 0, reported <= 1 else { return nil }
         let change = Float(min(max(target, 0), 1)) - reported
         return change == 0 ? nil : change
     }
 
-    /// Whether an eased step left the display at the level it asked for. The
-    /// system reports the new level as soon as it accepts the change, so a
-    /// display that ignored it still reports the old one.
+    /// Whether an eased step left the display at the level it asked for.
     static func easedBrightnessLanded(on target: Double, reported: Float) -> Bool {
         reported.isFinite && abs(Double(reported) - target) < 0.001
     }
 
-    /// Whether a brightness key press aimed at a system-routed display is
-    /// stepped by the app instead of left to the system (issue #268). The
-    /// system's own key handling only ever moves its native target, so a
-    /// press the pointer routes to any other display (an Apple pipeline
-    /// external monitor, or any display in clamshell mode) has to be stepped
-    /// here or it lands on the wrong screen. The built-in panel keeps the
-    /// native handling and its animation unless the overlay replaces it.
+    /// Whether a brightness key press aimed at a system-routed display is stepped by the app
+    /// instead of left to the system (issue #268).
     static func stepsSystemRoutedDisplay(followsPointer: Bool,
                                          displayIsBuiltIn: Bool,
                                          overlayReplacesNative: Bool) -> Bool {
@@ -760,11 +661,8 @@ enum BrightnessSupport {
         return overlayReplacesNative
     }
 
-    /// Whether this app shows a brightness change in place of the system:
-    /// with its overlay when that option is on, or in the island while the
-    /// island shows notices. An island hidden until hover or away in full
-    /// screen shows none, so the key keeps the system's own feedback rather
-    /// than bringing back the overlay its option turned off.
+    /// Whether this app shows a brightness change in place of the system: with its overlay when
+    /// that option is on, or in the island while the island shows notices.
     static func overlayReplacesNative(overlayEnabled: Bool, islandRoutes: Bool,
                                       islandShowsNotices: Bool) -> Bool {
         overlayEnabled || (islandRoutes && islandShowsNotices)
@@ -785,10 +683,6 @@ enum BrightnessSupport {
     }
 
     /// DDC value to the 0...1 slider scale.
-    /// Whether a remembered brightness can still be stepped from, or the
-    /// monitor has to be asked first. A value the app itself just wrote is
-    /// true; one that has been sitting around is only a guess, because the
-    /// monitor has buttons of its own (issue #370).
     static func trustsRememberedLevel(lastKnownAt: Date?,
                                       now: Date,
                                       window: TimeInterval) -> Bool {
@@ -812,11 +706,6 @@ enum BrightnessSupport {
     // MARK: - Monitor speakers
 
     /// A volume reply, but only when it describes speakers that exist.
-    /// Brightness may assume the conventional range for a monitor that
-    /// reports none, because every panel has a backlight; speakers are the
-    /// other way round. A monitor without them still answers the code with an
-    /// empty range, so taking the brightness route would hand a silent display
-    /// a slider that looks like it works.
     static func audioReply(current: UInt16, maximum: UInt16) -> Double? {
         guard maximum > 0, current <= maximum else { return nil }
         return Double(current) / Double(maximum)
@@ -847,10 +736,8 @@ enum BrightnessSupport {
         }
     }
 
-    /// Whether a monitor whose mute is not the MCCS control still takes the
-    /// unmute when it leaves zero. A Samsung S34C65xT reads 0 unmuted and 1
-    /// muted, and stays silent after reaching zero until it is told to unmute.
-    /// Accept this quirk only for a scalar reply advertising audio mute support.
+    /// Whether a monitor whose mute is not the MCCS control still takes the unmute when it leaves
+    /// zero.
     static func unmutesLeavingZero(muteReply current: UInt16, maximum: UInt16, mccsVersion: UInt16? = nil) -> Bool {
         !usesScalarMute(mccsVersion: mccsVersion) && current == 0 && maximum == audioMuteSupported
     }
@@ -859,18 +746,15 @@ enum BrightnessSupport {
         muted ? audioMutedValue : audioUnmutedValue
     }
 
-    /// Whether the Mac's sound is carried by a display cable, which is what a
-    /// monitor's own speakers are. Other transports (built-in speakers, USB,
-    /// Bluetooth) keep the volume control they already have.
+    /// Whether the Mac's sound is carried by a display cable, which is what a monitor's own
+    /// speakers are.
     static func isDisplayAudioTransport(_ transportType: UInt32) -> Bool {
         transportType == kAudioDeviceTransportTypeHDMI
             || transportType == kAudioDeviceTransportTypeDisplayPort
     }
 
-    /// Whether macOS hands the output's volume to a monitor rather than leaving
-    /// it alone: only when the sound leaves through a display cable whose device
-    /// macOS cannot set the volume of. Any output macOS can set keeps its own
-    /// keys, so built-in speakers and headphones never change behaviour.
+    /// Whether macOS hands the output's volume to a monitor rather than leaving it alone: only when
+    /// the sound leaves through a display cable whose device macOS cannot set the volume of.
     static func displayOwnsOutputVolume(transport: UInt32,
                                         outputHasSettableVolume: Bool) -> Bool {
         isDisplayAudioTransport(transport) && !outputHasSettableVolume
@@ -894,14 +778,7 @@ enum BrightnessSupport {
         let canToggleMute: Bool
     }
 
-    /// The mute write that goes with one level change on a monitor's speakers,
-    /// or nil for none. Many monitors mute themselves when their volume hits
-    /// zero and then ignore volume writes until told to unmute, while the
-    /// mute this app last read still says unmuted. So reaching zero writes
-    /// mute on, as macOS does for its own outputs, and leaving zero always
-    /// writes mute off whatever the last reading said. A raise (or a slider
-    /// set) also lifts a mute the person chose; a lower leaves it in place.
-    /// A monitor without an MCCS mute control gets no mute change here.
+    /// The mute write that goes with one level change on a monitor's speakers, or nil for none.
     static func monitorMuteChange(from current: Double, muted: Bool?,
                                   to level: Double, raises: Bool) -> Bool? {
         guard let muted else { return nil }
@@ -1006,8 +883,6 @@ enum BrightnessSupport {
         }
 
         // Without an endpoint ID we cannot release a mute latched by zero.
-        // Keep an audible speaker at its lowest positive step and leave an
-        // already-zero speaker alone when asked to lower it.
         if requestsLevel, target == 0, !hasEndpointID, hasNativeMute || unmutesLeavingZero {
             target = min(initial.raw, 1)
             desiredMute = nil
@@ -1155,9 +1030,8 @@ enum BrightnessSupport {
         var ordinal = 0
     }
 
-    /// The EDID UUID embeds identity fields at fixed positions; each one that
-    /// matches the display scores a point, and the IORegistry path match is
-    /// decisive on its own. Zero means the pair is unrelated.
+    /// The EDID UUID embeds identity fields at fixed positions; each one that matches the display
+    /// scores a point, and the IORegistry path match is decisive on its own.
     static func matchScore(service: ServiceIdentity, display: DisplayIdentity,
                            requireIdentity: Bool = false) -> Int {
         var score = 0
@@ -1224,9 +1098,7 @@ enum BrightnessSupport {
         return assigned.filter { candidates.contains($0.key) }
     }
 
-    /// Keep each service's strongest possible owners. A tie can resolve once
-    /// another display has claimed its own service, provided the remaining
-    /// display also has a unique best choice.
+    /// Keep each service's strongest possible owners.
     static func assignServices(scores: [(displayIndex: Int, serviceOrdinal: Int, score: Int)])
         -> [Int: Int] {
         var remaining = scores.filter { pair in

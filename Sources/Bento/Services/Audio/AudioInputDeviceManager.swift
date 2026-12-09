@@ -16,8 +16,6 @@ struct MixerInputDevice: Identifiable, Equatable {
 }
 
 /// Keeps Bento's preferred microphone in sync with macOS' global input.
-/// This is intentionally separate from the per-app output mixer: selecting a
-/// microphone changes the system default input, without taps or audio capture.
 final class AudioInputDeviceManager: ObservableObject {
     static let shared = AudioInputDeviceManager()
 
@@ -46,15 +44,10 @@ final class AudioInputDeviceManager: ObservableObject {
     /// the main thread, one reader at a time, and a sweep the manager no longer
     /// wants is dropped instead of publishing what it saw.
     private var refresh = MixerRefreshCoordinator()
-    /// Every CoreAudio call of a refresh runs here, and every HAL notification
-    /// is delivered here. A device being reconfigured can hold a property read
-    /// for as long as the audio daemon holds the device, and that is exactly
-    /// the moment the listeners fire.
+    /// Every CoreAudio call of a refresh runs here, and every HAL notification is delivered here.
     private let halQueue = DispatchQueue(label: "com.sachinmitra.bento.audioinput.hal", qos: .userInitiated)
-    /// The system input before the singular preferred-microphone behavior
-    /// changed it, and the device that behavior applied. Priority selections
-    /// clear this pair and become the new system choice instead of a temporary
-    /// override that stop() would undo.
+    /// The system input before the singular preferred-microphone behavior changed it, and the
+    /// device that behavior applied.
     private var inputDeviceBeforeOverride: String?
     private var appliedInputDeviceUID: String?
     /// True while Audio device priority is steering the input: the singular
@@ -128,9 +121,7 @@ final class AudioInputDeviceManager: ObservableObject {
     func setPreferredInputDeviceUID(_ uid: String?) {
         volumeWriteLock.withLock { volumeWriteLifetime = UUID() }
         let sanitized = Defaults.sanitizedPreferredInputDeviceUID(uid)
-        // While priority owns input selection, the picker follows the actual
-        // current device. Keep the dormant single preferred choice untouched
-        // so it can resume when priority is disabled.
+        // While priority owns input selection, the picker follows the actual current device.
         if inputPriorityIsActive {
             if let sanitized { setCurrentInputDeviceUID(sanitized) }
             return
@@ -148,12 +139,9 @@ final class AudioInputDeviceManager: ObservableObject {
         refreshAndApply()
     }
 
-    /// Points the system input at a concrete device without changing the
-    /// dormant preferred-microphone setting. A successful selection becomes
-    /// the new persistent system choice, so it also supersedes any restoration
-    /// record left by the singular preferred-microphone behavior. The HAL write
-    /// runs off-main: a device connecting or disappearing is exactly when
-    /// CoreAudio may block.
+    /// Points the system input at a concrete device without changing the dormant
+    /// preferred-microphone setting. The HAL write runs off-main: a device connecting or
+    /// disappearing is exactly when CoreAudio may block.
     func setCurrentInputDeviceUID(_ uid: String, releasingPreferredInput: Bool = false) {
         volumeWriteLock.withLock { volumeWriteLifetime = UUID() }
         guard listenerInstalled,
@@ -178,9 +166,7 @@ final class AudioInputDeviceManager: ObservableObject {
                     let message = "OSStatus \(status)"
                     if self.lastError != message { self.lastError = message }
                 }
-                // Do not claim the device synchronously. The HAL may publish
-                // the new default a moment later; this refresh is the source
-                // of truth for the picker and priority-list highlight.
+                // Do not claim the device synchronously.
                 self.refreshAndApply()
             }
         }
@@ -220,11 +206,9 @@ final class AudioInputDeviceManager: ObservableObject {
         }
     }
 
-    /// The smallest possible answer to a change: the system decides which
-    /// thread this arrives on, so it only asks the main thread for a refresh
-    /// and returns. The reading that follows happens away from the main
-    /// thread. Handing a closure back to be removed never matches the one that
-    /// was registered, so the plain callback is what makes stopping work.
+    /// The smallest possible answer to a change: the system decides which thread this arrives on,
+    /// so it only asks the main thread for a refresh and returns. The reading that follows happens
+    /// away from the main thread.
     private static let listenerCallback: AudioObjectPropertyListenerProc = { _, _, _, client in
         guard let client else { return noErr }
         let manager = Unmanaged<AudioInputDeviceManager>.fromOpaque(client).takeUnretainedValue()
@@ -257,10 +241,8 @@ final class AudioInputDeviceManager: ObservableObject {
         globalListeners.append(selector)
     }
 
-    /// Same coalescing as AppVolumeMixer.scheduleListenerRefresh: one hardware
-    /// event fires both listeners back-to-back, and a busy audio HAL keeps the
-    /// stream going. Isolated notifications refresh immediately; bursts fold
-    /// into a single trailing refresh.
+    /// Same coalescing as AppVolumeMixer.scheduleListenerRefresh: one hardware event fires both
+    /// listeners back-to-back, and a busy audio HAL keeps the stream going.
     private func scheduleListenerRefresh() {
         guard !refreshPending else { return }
         let now = CFAbsoluteTimeGetCurrent()
@@ -311,9 +293,7 @@ final class AudioInputDeviceManager: ObservableObject {
         let deviceBeforeOverride: String?
     }
 
-    /// Kicks off one sweep. Reading the devices and pointing the system input
-    /// at the preferred one are HAL calls and run on `halQueue`; every
-    /// published property is written back on the main thread.
+    /// Kicks off one sweep.
     private func refreshAndApply() {
         // A throttled refresh can land after stop(); watching is over.
         guard listenerInstalled else { return }
@@ -400,10 +380,9 @@ final class AudioInputDeviceManager: ObservableObject {
         guard listenerInstalled else { return }
         defer { if refreshAgain { refreshAndApply() } }
 
-        // Publish only real changes: refreshes run on every CoreAudio
-        // notification, and assigning a @Published property signals SwiftUI
-        // even when the value is identical — a chatty HAL would otherwise
-        // re-render the mixer panel continuously.
+        // Publish only real changes: refreshes run on every CoreAudio notification, and assigning a
+        // @Published property signals SwiftUI even when the value is identical — a chatty HAL would
+        // otherwise re-render the mixer panel continuously.
         if preferredInputDeviceUID != snapshot.savedUID {
             preferredInputDeviceUID = snapshot.savedUID
         }
@@ -422,11 +401,7 @@ final class AudioInputDeviceManager: ObservableObject {
         }
         let effectiveDeviceID = snapshot.resolution.effectiveUID
             .flatMap { uid in snapshot.devices.first(where: { $0.uid == uid })?.audioObjectID }
-        // Rewiring listeners invalidates pending control reads. Capture the
-        // sweep's validity first so that initial wiring cannot invalidate the
-        // volume value discovered by this same sweep. A stale read is still
-        // useful when it belongs to a newly selected device: it must replace
-        // the old device's level while a slider drag is in flight.
+        // Rewiring listeners invalidates pending control reads.
         let sweepVolumeIsCurrent = volumeRefreshGeneration == snapshot.volumeGeneration
         let volumeDeviceChanged = volumeDeviceID != effectiveDeviceID
         updateVolumeListeners(for: effectiveDeviceID)
@@ -636,9 +611,7 @@ final class AudioInputDeviceManager: ObservableObject {
             }
         }
 
-        // Some input devices expose writable gain only on their individual
-        // channels. Represent those controls with their mean so they remain
-        // visible and editable through the single slider.
+        // Some input devices expose writable gain only on their individual channels.
         let channelVolumes = channelInputVolumeAddresses(for: deviceID).compactMap { address -> Float32? in
             var address = address
             guard isSettable(deviceID, &address) else { return nil }

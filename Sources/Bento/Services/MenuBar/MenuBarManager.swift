@@ -128,9 +128,8 @@ final class MenuBarManager: NSObject, ObservableObject {
         return item
     }
 
-    /// First run: place the three items right next to Bento's own icon, in
-    /// order, instead of wherever macOS puts a newcomer. Written only to
-    /// Bento's own domain, and only when nothing was remembered.
+    /// First run: place the three items right next to Bento's own icon, in order, instead of
+    /// wherever macOS puts a newcomer.
     private func seedPositionsIfNeeded() {
         let prefix = MenuBarLayoutSupport.legacyPositionPrefix
         let names = [MenuBarInventory.chevronName, MenuBarInventory.hiddenDividerName,
@@ -260,9 +259,8 @@ final class MenuBarManager: NSObject, ObservableObject {
         handle(event?.modifierFlags.contains(.option) == true ? .chevronOptionClick : .chevronClick)
     }
 
-    /// Folded, a divider stretches across the bar's empty space, so a plain
-    /// click on it is a click on empty bar: it reveals, no permission needed.
-    /// Right-click (or a click while shown) opens the menu.
+    /// Folded, a divider stretches across the bar's empty space, so a plain click on it is a click
+    /// on empty bar: it reveals, no permission needed.
     @objc private func dividerClicked(_ sender: NSStatusBarButton) {
         let event = NSApp.currentEvent
         if event?.type == .leftMouseUp, event?.modifierFlags.contains(.control) != true, state == .collapsed,

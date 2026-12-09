@@ -47,10 +47,9 @@ struct MenuBarItemInfo: Identifiable, Equatable {
     }
 }
 
-/// Reads which items are in the menu bar and where, without Accessibility:
-/// macOS 27 keeps every item's position in MenuBarAgent's preferences, and
-/// older systems keep it in each app's own domain. Accessibility, when
-/// granted, adds the ability to open (press) and move items.
+/// Reads which items are in the menu bar and where, without Accessibility: macOS 27 keeps every
+/// item's position in MenuBarAgent's preferences, and older systems keep it in each app's own
+/// domain.
 enum MenuBarInventory {
     /// Autosave names of Bento's own manager items.
     static let chevronName = "BentoMenuBarChevron"
@@ -124,11 +123,7 @@ enum MenuBarInventory {
         }
     }
 
-    /// The live inventory, rightmost first. With Accessibility it is complete
-    /// and measured; without it, it holds the items macOS has remembered a
-    /// position for (every item that was ever moved). It asks every running
-    /// app, and one that doesn't answer takes 0.15 s a request, so this can
-    /// take seconds. Use `loadItems` wherever someone is waiting.
+    /// The live inventory, rightmost first.
     static func items() -> [MenuBarItemInfo] {
         let screens = ScreenLayout.current()
         return items(measured: accessibilityTrusted ? measuredExtras() : [], screens: screens)
@@ -342,9 +337,8 @@ enum MenuBarInventory {
         return AXUIElementPerformAction(element, kAXPressAction as CFString) == .success
     }
 
-    /// Moves an item by Command-dragging it to `targetX` (global, top-left
-    /// origin coordinates), the way a person rearranges the bar. Needs
-    /// Accessibility, which posting events requires.
+    /// Moves an item by Command-dragging it to `targetX` (global, top-left origin coordinates), the
+    /// way a person rearranges the bar.
     @discardableResult
     static func commandDrag(_ item: MenuBarItemInfo, toX targetX: CGFloat) -> Bool {
         guard let element = element(for: item), let frame = frame(of: element) else { return false }
@@ -372,9 +366,8 @@ enum MenuBarInventory {
 
     // MARK: Writing a layout (no Accessibility; restarts the menu bar)
 
-    /// The defaults command that moves items by rewriting MenuBarAgent's
-    /// positions, followed by a menu bar restart. Shown to the person (and
-    /// copied) rather than run silently: it rearranges every app's items.
+    /// The defaults command that moves items by rewriting MenuBarAgent's positions, followed by a
+    /// menu bar restart.
     static func layoutCommands(positions: [String: Double]) -> String {
         let pairs = positions.sorted { $0.value < $1.value }.map { key, value in
             "'\(key.replacingOccurrences(of: "'", with: "'\\''"))' -float \(value)"

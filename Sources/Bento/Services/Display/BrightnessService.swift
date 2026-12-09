@@ -21,9 +21,7 @@ struct BrightnessDisplay: Identifiable, Equatable {
         case software
     }
 
-    /// The speakers built into a monitor, once its channel has answered the
-    /// audio controls. Nil for the built-in panel and for every monitor with
-    /// no speakers of its own, which is most of them.
+    /// The speakers built into a monitor, once its channel has answered the audio controls.
     typealias Audio = BrightnessSupport.MonitorSpeakerOutput
 
     let id: CGDirectDisplayID
@@ -35,9 +33,8 @@ struct BrightnessDisplay: Identifiable, Equatable {
     var isActive: Bool
     /// 0...1 for the UI slider.
     var brightness: Double
-    /// False when the monitor never answered a brightness read: the slider
-    /// still works (writes go through), it just starts from the last value
-    /// applied here instead of the monitor's own.
+    /// False when the monitor never answered a brightness read: the slider still works (writes go
+    /// through), it just starts from the last value applied here instead of the monitor's own.
     let readable: Bool
     /// Manual dimming choices need a stable display-and-connection key.
     var canChooseDimming = false
@@ -68,10 +65,9 @@ final class BrightnessService: ObservableObject {
     private static let sharedKeyboardLightBridge = KeyboardLightBridge()
     static var keyboardLightIsSupported: Bool { sharedKeyboardLightBridge != nil }
 
-    /// Field diagnosis channel: external display trouble is invisible from
-    /// here (issue #301 kind of reports), so the display pipeline narrates
-    /// its decisions to the unified log, where a user can collect them with
-    /// one `log show` command after something goes wrong.
+    /// Field diagnosis channel: external display trouble is invisible from here (issue #301 kind of
+    /// reports), so the display pipeline narrates its decisions to the unified log, where a user
+    /// can collect them with one `log show` command after something goes wrong.
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "bento",
                                     category: "display")
 
@@ -82,19 +78,11 @@ final class BrightnessService: ObservableObject {
         }
     }
 
-    /// The displays that currently put a picture in front of a person, as the
-    /// last rebuild found them. The panel decides from this snapshot instead
-    /// of asking the display server itself: `canToggleDisplay` is read from a
-    /// SwiftUI body, and a body is laid out again from inside the display
-    /// reconfiguration this app drives on the main thread, where a question
-    /// for the display server is one the same thread is already busy
-    /// answering (issue #969).
+    /// The displays that currently put a picture in front of a person, as the last rebuild found
+    /// them.
     @Published private(set) var drawableDisplays = Set<CGDirectDisplayID>()
     @Published private(set) var pendingDisplayIDs = Set<CGDirectDisplayID>()
-    /// Displays a person has told this app to dim in software. A channel that
-    /// accepts writes and answers no reads is indistinguishable on the bus
-    /// from one that swallows them, so the only witness is someone watching
-    /// the panel (issue #1589).
+    /// Displays a person has told this app to dim in software.
     @Published private(set) var softwareDimmingPreferred = Set<CGDirectDisplayID>()
     @Published private(set) var extendedDimmingPreferred = Set<CGDirectDisplayID>()
     @Published private(set) var displayControlFailure: DisplayControlFailure?
@@ -103,9 +91,8 @@ final class BrightnessService: ObservableObject {
     @Published private(set) var keyboardLightEnabled: Bool?
     @Published private(set) var displayBrightnessShortcutRegistrationFailed = false
     @Published private(set) var keyboardBrightnessShortcutRegistrationFailed = false
-    /// The display the island's brightness level shows: the one the
-    /// brightness keys last moved, or the one picked there. Nil shows the
-    /// built-in panel.
+    /// The display the island's brightness level shows: the one the brightness keys last moved, or
+    /// the one picked there.
     @Published var focusedDisplayID: CGDirectDisplayID?
 
     /// Whether the island's brightness slider is on and shows the focused
@@ -174,25 +161,18 @@ final class BrightnessService: ObservableObject {
     /// Sleep and the wake settle window can temporarily report no displays.
     /// Main thread only; that gap must never be treated as an unplug.
     private var displayPowerIsSuspended = false
-    /// How long displays are given to finish coming back before they are
-    /// spoken to again. A monitor still bringing its connection up answers
-    /// nothing, and taking that silence at face value would move it off the
-    /// protocol its own buttons use.
+    /// How long displays are given to finish coming back before they are spoken to again.
     private static let wakeSettleDelay: TimeInterval = 3
-    /// Media-key tap, alive while pointer routing, the optional overlay or a
-    /// finer key step is on and Accessibility is granted. Its mask covers
-    /// system-defined events only, so ordinary typing never touches it.
+    /// Media-key tap, alive while pointer routing, the optional overlay or a finer key step is on
+    /// and Accessibility is granted.
     private var keyTap: CFMachPort?
     private var keyTapSource: CFRunLoopSource?
     private var keyOwnership = BrightnessSupport.BrightnessKeyOwnership()
     /// Directions whose media-key down was actually consumed. Modifier
     /// eligibility alone cannot pair events across route or visibility changes.
     private var swallowedMediaKeys = Set<Bool>()
-    /// Second tap for keyboards that send brightness as an ordinary key
-    /// press instead of a media key. Every keystroke in the session passes
-    /// through it, so it runs on its own thread: the window server waits for
-    /// a tap to answer, and waiting on the main run loop is what made typing
-    /// stutter once already.
+    /// Second tap for keyboards that send brightness as an ordinary key press instead of a media
+    /// key.
     private let keyThreadLock = NSLock()
     private var functionKeyTap: CFMachPort?
     private var functionKeyRunLoop: CFRunLoop?
@@ -236,9 +216,7 @@ final class BrightnessService: ObservableObject {
     private var speakerSliderIntents: [String: SpeakerSliderFeedback.Request] = [:]
     /// Includes real external displays that have no controllable row in the panel.
     private var audioDisplayNames: [(id: UInt32, name: String)] = []
-    /// Only the DDC queue touches these records. The path includes the display
-    /// fingerprint and I/O location. A new registry endpoint on the same port
-    /// must prove its own zero readback.
+    /// Only the DDC queue touches these records.
     private var confirmedZeroUnmutes: [String: (entryID: UInt64, chip: UInt32)] = [:]
     /// The level and unmute are separate DDC writes. A newer slider request
     /// inherits the unfinished unmute only on this physical connection.
@@ -254,15 +232,10 @@ final class BrightnessService: ObservableObject {
     /// Main-thread queue. One DDC transaction at a time shares workQueue with brightness.
     private var pendingAudio: [PendingAudio] = []
     private var audioWriteInFlight = false
-    /// Whether the last completed scan asked the monitors about their
-    /// speakers. The routes cannot answer this on their own: a desk where no
-    /// monitor has speakers looks exactly like a scan that never asked, and
-    /// taking one for the other would rescan on every preference read.
+    /// Whether the last completed scan asked the monitors about their speakers.
     private var scannedAudio = false
-    /// The speaker setting a forced scan has already been queued for, until a
-    /// scan completes. Without it every preference sync during that scan
-    /// forced another, which superseded the one in flight, so none finished
-    /// and the monitors were read over and over at launch. Under stateLock.
+    /// The speaker setting a forced scan has already been queued for, until a scan completes. Under
+    /// stateLock.
     private var audioScanQueued: Bool?
     /// Remembered write-only brightness paths rechecked since the last wake
     /// or display change. A truly write-only path should not delay every scan. Touched only on the work queue.
@@ -287,17 +260,13 @@ final class BrightnessService: ObservableObject {
     /// Keeps fast system-key repeats based on the newest requested value while
     /// DisplayServices is still applying the previous asynchronous write.
     private var systemWritesInFlight = Set<CGDirectDisplayID>()
-    /// Steps that arrived while the monitor behind a display was being read,
-    /// waiting to be added to the step that read commits. An entry existing at
-    /// all means a read is in flight for that display. Main thread only, like
-    /// the key presses that fill it (issue #370).
+    /// Steps that arrived while the monitor behind a display was being read, waiting to be added to
+    /// the step that read commits. Main thread only, like the key presses that fill it (issue
+    /// #370).
     private var ddcPendingSteps: [CGDirectDisplayID: (request: UUID, delta: Double)] = [:]
     private var drainScheduled = false
-    /// Session memory for write-only monitors, so their slider does not jump
-    /// back to a placeholder between panel openings. Each value remembers
-    /// which physical monitor it belonged to: display numbers are handed out
-    /// again after a reconnection, and a level saved for one monitor must
-    /// never dim whatever inherits its number.
+    /// Session memory for write-only monitors, so their slider does not jump back to a placeholder
+    /// between panel openings.
     private struct RememberedLevel {
         var value: Double
         var fingerprint: String
@@ -307,25 +276,17 @@ final class BrightnessService: ObservableObject {
     /// monitor, so a step can tell a value it just wrote from one that has
     /// been sitting around while the monitor moved on without it.
     private var levelKnownAt: [CGDirectDisplayID: Date] = [:]
-    /// How long a remembered level is taken at face value. Long enough that
-    /// holding a key steps smoothly off the running value, short enough that
-    /// the first press after a pause asks the monitor where it actually is.
+    /// How long a remembered level is taken at face value.
     private static let levelTrustWindow: TimeInterval = 3
     /// When the previous DDC command to each display finished, so the next
     /// one keeps the standard's spacing. Touched only on the work queue.
     private var ddcCommandEnds: [CGDirectDisplayID: UInt64] = [:]
-    /// The unmodified gamma curve of each software-dimmed display, captured
-    /// before the first change so restoring is exact. Touched only on the
-    /// work queue.
+    /// The unmodified gamma curve of each software-dimmed display, captured before the first change
+    /// so restoring is exact. Touched only on the work queue.
     private var gammaBaselines: [CGDirectDisplayID: GammaTable] = [:]
-    /// How many untouched curves are worth keeping for displays that are not
-    /// attached right now. A curve is a few kilobytes and keeping it is what
-    /// makes a reconnection safe, so the cap only exists so a long session
-    /// full of different monitors cannot grow without bound.
+    /// How many untouched curves are worth keeping for displays that are not attached right now.
     private static let rememberedGammaBaselines = 16
-    /// Displays whose picture is currently scaled by this app. While a display
-    /// is in here its live curve is ours, not its own, so it is never read
-    /// back as a baseline. Touched only on the work queue.
+    /// Displays whose picture is currently scaled by this app. Touched only on the work queue.
     private var dimmedDisplays = Set<CGDirectDisplayID>()
 
     private struct GammaTable {
@@ -333,9 +294,7 @@ final class BrightnessService: ObservableObject {
         var green: [CGGammaValue]
         var blue: [CGGammaValue]
         var count: UInt32
-        /// Which monitor the curve was read from. Display numbers are handed
-        /// out again after a reconnection, so this is what stops one
-        /// monitor's curve from ever being written to another.
+        /// Which monitor the curve was read from.
         var fingerprint: String
     }
 
@@ -369,18 +328,12 @@ final class BrightnessService: ObservableObject {
     /// Keep a managed display's latest identified monitor across connection
     /// gaps, when CoreGraphics may answer zeroes or all ones for its display number.
     private var knownDisplayFingerprints: [CGDirectDisplayID: String] = [:]
-    /// Only displays disabled by this process are restored when the feature
-    /// is switched off. A display another app disabled is never changed
-    /// without a direct click from the user.
+    /// Only displays disabled by this process are restored when the feature is switched off.
     private var managedDisabledIDs = Set<CGDirectDisplayID>()
-    /// A disabled display leaves even CoreGraphics' online list. Keep its
-    /// last row for that monitor until an enable succeeds, so a transient active
-    /// reading during sleep or an input change cannot take its button away.
+    /// A disabled display leaves even CoreGraphics' online list.
     private var managedDisabledDisplays: [CGDirectDisplayID: BrightnessDisplay] = [:]
     private var running = false
-    /// Permission reset removes only the two Accessibility event taps. The
-    /// display routes, disabled-display journal and gamma state stay live so
-    /// revoking permission cannot undo a user's current brightness setup.
+    /// Permission reset removes only the two Accessibility event taps.
     private var inputTapsSuspended = false
     private func tapsAreSuspended() -> Bool {
         keyThreadLock.withLock { inputTapsSuspended }
@@ -390,9 +343,7 @@ final class BrightnessService: ObservableObject {
     /// A drag folds into one write of its newest value, like the display
     /// sliders. Non-nil means a write is already scheduled.
     private var keyboardLevelWork: DispatchWorkItem?
-    /// Set between the slider's begin and end events. Holds the level the
-    /// light was at before the drag, which is what the switch brings back
-    /// when the drag ends at 0 (nil inside when it started off).
+    /// Set between the slider's begin and end events.
     private var keyboardDragStart: Float??
     private var lastKeyboardLightLevel: Float = BrightnessSupport.defaultKeyboardLightLevel
     private var keyboardLightBridge: KeyboardLightBridge? { Self.sharedKeyboardLightBridge }
@@ -441,12 +392,6 @@ final class BrightnessService: ObservableObject {
     }
 
     /// Writes an absolute level, for the sliders in the panel and in Settings.
-    /// The published value moves on the spot for a responsive slider; the
-    /// write is folded so a drag reaches the keyboard once, with its newest
-    /// value. The Quick toggles switch keeps to `setKeyboardLightEnabled`,
-    /// which restores the last level rather than naming one.
-    /// Temporarily dim the built-in keyboard without replacing the user's
-    /// saved keyboard brightness preference.
     func temporarilyTurnOffKeyboardLight() -> Float? {
         guard let bridge = keyboardLightBridge else { return nil }
         let level = bridge.brightness()
@@ -504,10 +449,8 @@ final class BrightnessService: ObservableObject {
         }
     }
 
-    /// Settles the level the switch brings back: where the drag left it, or,
-    /// if it went all the way off, the level held before the drag rather than
-    /// whatever it passed on the way down. Anything else that takes over the
-    /// light (the switch, a key step) calls this first.
+    /// Settles the level the switch brings back: where the drag left it, or, if it went all the way
+    /// off, the level held before the drag rather than whatever it passed on the way down.
     private func finishKeyboardLightDrag() {
         guard let start = keyboardDragStart else { return }
         keyboardDragStart = nil
@@ -575,9 +518,7 @@ final class BrightnessService: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
     }
 
-    /// Read at the press, not from the last value this app wrote. Control
-    /// Center and ambient-light changes can move the backlight between two
-    /// shortcut presses.
+    /// Read at the press, not from the last value this app wrote.
     private func keyboardLightLevel(using bridge: KeyboardLightBridge) -> Float? {
         let level = bridge.brightness()
         guard level >= 0, level <= 1 else {
@@ -769,9 +710,8 @@ final class BrightnessService: ObservableObject {
     }
 
     private func tearDownDisplayControls() {
-        // Keep the reset guard intact while preferences or feature state
-        // changes during the asynchronous permission teardown. The reset
-        // owner releases it explicitly through resumeInputTaps().
+        // Keep the reset guard intact while preferences or feature state changes during the
+        // asynchronous permission teardown.
         keyboardNoticeWork?.cancel(); keyboardNoticeWork = nil
         keyboardLevelWork?.cancel(); keyboardLevelWork = nil
         keyboardDragStart = nil
@@ -820,12 +760,9 @@ final class BrightnessService: ObservableObject {
         BrightnessOSD.teardown()
         if !displays.isEmpty { displays = [] }
         if !drawableDisplays.isEmpty { drawableDisplays = [] }
-        // Queue on the work queue first so this lands AFTER any operation
-        // already in flight, then hand the reconfigurations to the main
-        // thread, which is the only place they may run (see
+        // Queue on the work queue first so this lands AFTER any operation already in flight, then
+        // hand the reconfigurations to the main thread, which is the only place they may run (see
         // `configureDisplay`), and put the gamma curves back behind them.
-        // Normal app termination uses the synchronous restoration below;
-        // gamma also reverts with the process.
         workQueue.async { [weak self] in
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -840,9 +777,7 @@ final class BrightnessService: ObservableObject {
         }
     }
 
-    /// Re-reads every display. Called when the panel section or the Settings
-    /// page appears, so the sliders match changes made elsewhere (brightness
-    /// keys, System Settings, the monitor's own buttons).
+    /// Re-reads every display.
     func refresh(force: Bool = false) {
         guard running, !displayPowerIsSuspended else { return }
         let topology = Self.currentTopology()
@@ -874,10 +809,8 @@ final class BrightnessService: ObservableObject {
         }
     }
 
-    /// The display names a person sees in System Settings, which is what the
-    /// sliders are labelled with. `NSScreen` is main thread only while the
-    /// rebuild runs on `workQueue`, so the whole set is read here and carried
-    /// into the rebuild rather than looked up from it.
+    /// The display names a person sees in System Settings, which is what the sliders are labelled
+    /// with.
     private static func localizedScreenNames() -> [CGDirectDisplayID: String] {
         var names: [CGDirectDisplayID: String] = [:]
         for screen in NSScreen.screens {
@@ -888,11 +821,7 @@ final class BrightnessService: ObservableObject {
         return names
     }
 
-    /// Moves one display's brightness. The published value updates on the
-    /// spot for a responsive slider; the hardware write happens on the work
-    /// queue, and a drag folds into one write of the newest value. A key
-    /// step passes `smooth`, so a system display eases into it. A slider
-    /// that shows the level itself passes `announces: false`.
+    /// Moves one display's brightness.
     func setBrightness(_ value: Double, for id: CGDirectDisplayID,
                        showOSD: Bool = false, smooth: Bool = false, announces: Bool = true) {
         guard value.isFinite else { return }
@@ -934,9 +863,7 @@ final class BrightnessService: ObservableObject {
                                                   target: display.id)
     }
 
-    /// Enables or disables one connected display without changing the saved
-    /// system arrangement. The transaction is app-only and never overwrites
-    /// the user's saved display configuration.
+    /// Enables or disables one connected display without changing the saved system arrangement.
     func toggleDisplay(_ display: BrightnessDisplay) {
         guard !isDisplayPending(display.id) else { return }
         guard displaySwitchingAvailable else {
@@ -971,9 +898,8 @@ final class BrightnessService: ObservableObject {
                                              failure: .lastActive)
                     return
                 }
-                // A software-dimmed screen should return with its clean gamma
-                // before the saved dim level is reapplied by the rebuild. The
-                // number may already belong to another monitor (see `GammaTable`).
+                // A software-dimmed screen should return with its clean gamma before the saved dim
+                // level is reapplied by the rebuild.
                 if let baseline = self.gammaBaselines[display.id],
                    baseline.fingerprint == Self.displayFingerprint(display.id) {
                     CGSetDisplayTransferByTable(display.id, baseline.count, baseline.red,
@@ -993,9 +919,8 @@ final class BrightnessService: ObservableObject {
     /// reconfiguration and the bookkeeping that follows it.
     private func commitDisplayToggle(_ display: BrightnessDisplay, enabled: Bool) {
         if !enabled {
-            // Another monitor can disconnect after the worker's check but
-            // before this main-thread transaction. Never turn off the last
-            // drawable display using that earlier snapshot.
+            // Another monitor can disconnect after the worker's check but before this main-thread
+            // transaction.
             let topology = Self.currentTopology()
             let drawable = Self.drawableDisplayIDs(online: topology.online, active: topology.active)
             guard BrightnessSupport.canDisableDisplay(drawableDisplayIDs: drawable, target: display.id) else {
@@ -1044,15 +969,8 @@ final class BrightnessService: ObservableObject {
             knownActiveTopology.remove(display.id)
         }
         stateLock.unlock()
-        // The stored list is written with the lock released, like every other
-        // place that touches it. A `UserDefaults` write posts
-        // `didChangeNotification`, and the observers registered with
-        // `queue: .main` make that post wait for the main thread; held under
-        // `stateLock` it waits on a main thread that is itself waiting for the
-        // same lock inside `canToggleDisplay`, called from a SwiftUI body
-        // (issue #647). Running here on the main thread is what keeps that from
-        // happening today, and the thread this runs on is not something the
-        // lock should have to depend on.
+        // The stored list is written with the lock released, like every other place that touches
+        // it.
         deferredRestoration.record(display.id, result: .success)
         syncLidObserver()
         if enabled { Self.forgetDisplaySwitchedOff(display.id) }
@@ -1089,16 +1007,11 @@ final class BrightnessService: ObservableObject {
             onlineDisplayIDs: online, activeDisplayIDs: active, virtualDisplayIDs: virtual)
     }
 
-    /// Switches one display on or off inside a display reconfiguration
-    /// transaction. **Main thread only.** CoreGraphics runs a
-    /// reconfiguration's callbacks inline on whichever thread drives the
-    /// transaction, and in this process those callbacks are AppKit's: they
-    /// rebuild `NSScreen` and post the screen-parameters notification, which
-    /// is main-thread work. Driven from the work queue they run off the main
-    /// thread while the main thread is itself inside CoreGraphics asking for
-    /// the display list, and neither side can finish, so the app freezes with
-    /// nothing left that can end it (issue #747). A caller on the wrong
-    /// thread is refused and logged rather than allowed to hang.
+    /// Switches one display on or off inside a display reconfiguration transaction. **Main thread
+    /// only.** CoreGraphics runs a reconfiguration's callbacks inline on whichever thread drives
+    /// the transaction, and in this process those callbacks are AppKit's: they rebuild `NSScreen`
+    /// and post the screen-parameters notification, which is main-thread work. A caller on the
+    /// wrong thread is refused and logged rather than allowed to hang.
     private static func configureDisplay(
         _ id: CGDirectDisplayID, enabled: Bool
     ) -> BrightnessSupport.DisplayConfigurationResult {
@@ -1140,9 +1053,8 @@ final class BrightnessService: ObservableObject {
         return result
     }
 
-    /// Switching on is the safe direction, so automatic recovery is refused
-    /// only when this number positively names another monitor. A display that
-    /// is off may report no identity at all, and old records carry none.
+    /// Switching on is the safe direction, so automatic recovery is refused only when this number
+    /// positively names another monitor.
     private func canRestoreDisplay(_ id: CGDirectDisplayID) -> Bool {
         guard let current = Self.restorationDisplayFingerprint(id) else { return true }
         stateLock.lock()
@@ -1234,10 +1146,7 @@ final class BrightnessService: ObservableObject {
         return topology(online: Set(ids.prefix(Int(count))))
     }
 
-    /// Callers hold the state lock. Discovery is an observation, not a
-    /// completed enable: a disabled display can appear active briefly while
-    /// macOS rebuilds its connections. An enable or a different physical
-    /// monitor retires its saved row.
+    /// Callers hold the state lock.
     private func recordDiscoveredTopology(online: Set<CGDirectDisplayID>,
                                           active: Set<CGDirectDisplayID>,
                                           mirrorSources: [CGDirectDisplayID: CGDirectDisplayID],
@@ -1283,13 +1192,7 @@ final class BrightnessService: ObservableObject {
         return true
     }
 
-    /// AppKit gives termination hooks only a brief synchronous window. Put
-    /// every dimmed picture back first, queued behind any operation already in
-    /// flight: leaving one behind is the difference between quitting the app
-    /// and a screen that stays dark with nothing left running to explain it.
-    /// The reconfigurations then run here, on the main thread AppKit calls
-    /// this from, which is where they have to run anyway (see
-    /// `configureDisplay`).
+    /// AppKit gives termination hooks only a brief synchronous window.
     func restoreDisplaysBeforeTermination() {
         shade.retain([])
         MainActor.assumeIsolated { DisplayModeService.shared.revert() }
@@ -1331,11 +1234,8 @@ final class BrightnessService: ObservableObject {
 
     // MARK: - Displays switched off by this app
 
-    /// A display switched off here disappears from the system entirely, and
-    /// the row offering to switch it back on lived only in memory. If the app
-    /// went away without putting it back, whether by a crash or by being
-    /// forced to quit, the only way left was to unplug the screen. The
-    /// intention is written down instead, and honoured on the next start.
+    /// A display switched off here disappears from the system entirely, and the row offering to
+    /// switch it back on lived only in memory.
     private static func rememberDisplaySwitchedOff(_ id: CGDirectDisplayID, fingerprint: String?) {
         let defaults = UserDefaults.standard
         var fingerprints = defaults.dictionary(forKey: DefaultsKey.displaysSwitchedOffFingerprints)
@@ -1380,10 +1280,8 @@ final class BrightnessService: ObservableObject {
             stored: UserDefaults.standard.array(forKey: DefaultsKey.displaysSwitchedOff) as? [Int])
     }
 
-    /// Recovers displays a previous run left off, using the identity saved
-    /// before the connection disappeared. Called at startup on main, before
-    /// display work. A display that cannot be switched back on yet keeps its
-    /// power-on control and is tried again when the screens wake.
+    /// Recovers displays a previous run left off, using the identity saved before the connection
+    /// disappeared.
     func restoreDisplaysLeftOff() {
         let stored = UserDefaults.standard.array(forKey: DefaultsKey.displaysSwitchedOff) as? [Int] ?? []
         guard BrightnessSupport.hasDisplaysToRestore(stored: stored) else { return }
@@ -1425,11 +1323,8 @@ final class BrightnessService: ObservableObject {
         guard !tapsAreSuspended() else { return }
         let defaults = UserDefaults.standard
         let wantsKeyRouting = defaults.bool(forKey: DefaultsKey.brightnessKeysEnabled)
-        // An island away in full screen, or set to stay hidden until hover
-        // without showing activity, shows no notices while closed, so its
-        // keys keep the system's own feedback. The plain key tap runs on its
-        // own thread and keeps this sample; the island asks for a new one
-        // when full screen hides it.
+        // An island away in full screen, or set to stay hidden until hover without showing
+        // activity, shows no notices while closed, so its keys keep the system's own feedback.
         let wantsBrightnessOSD = BrightnessSupport.overlayReplacesNative(
             overlayEnabled: defaults.bool(forKey: DefaultsKey.brightnessOSDEnabled),
             islandRoutes: NotchSupport.routes(.brightness),
@@ -1447,10 +1342,7 @@ final class BrightnessService: ObservableObject {
             accessibilityGranted: AXIsProcessTrusted(),
             sessionIsActive: SessionActivity.shared.isActive)
         if wanted { installKeyTap() } else { removeKeyTap() }
-        // Other keyboards send brightness as plain key presses. Their
-        // keystroke tap is only earned when this app answers a brightness key
-        // instead of the system: the pointer decides the target, an overlay
-        // or the island stands in for the system's own, or a finer step.
+        // Other keyboards send brightness as plain key presses.
         if wanted, running, BrightnessSupport.answersPlainBrightnessKeys(followsPointer: wantsKeyRouting,
                                                                           overlayReplacesNative: wantsBrightnessOSD,
                                                                           finerSteps: wantsFinerSteps) {
@@ -1516,21 +1408,17 @@ final class BrightnessService: ObservableObject {
 
     // MARK: - Brightness keys on other keyboards
 
-    /// Stops only the media-key and ordinary-function-key event taps before a
-    /// permission reset. This intentionally leaves display routes, observers,
-    /// OSD state, disabled displays and gamma curves untouched. The guard
-    /// keeps session/rebuild callbacks from bringing either tap back while
-    /// the reset is in progress. MUST run on the main thread.
+    /// Stops only the media-key and ordinary-function-key event taps before a permission reset.
+    /// MUST run on the main thread.
     func suspendInputTaps() {
         keyThreadLock.withLock { inputTapsSuspended = true }
         removeKeyTap()
         removeFunctionKeyTap()
     }
 
-    /// Ends the reset-only guard after TCC work has completed (or an
-    /// uninstall aborts before TCC is touched), then lets the normal
-    /// preference and permission checks decide whether to reinstall the taps.
-    /// MUST run on the main thread.
+    /// Ends the reset-only guard after TCC work has completed (or an uninstall aborts before TCC is
+    /// touched), then lets the normal preference and permission checks decide whether to reinstall
+    /// the taps. MUST run on the main thread.
     func resumeInputTaps() {
         keyThreadLock.withLock { inputTapsSuspended = false }
         syncKeyTap()
@@ -1632,11 +1520,7 @@ final class BrightnessService: ObservableObject {
         }
     }
 
-    /// Runs on the tap thread. The window server holds every keystroke in the
-    /// session until this returns, so anything that is not one of the four
-    /// brightness codes leaves immediately, and nothing here reads state that
-    /// belongs to the main thread: the target display comes from the display
-    /// server and the route from behind the state lock.
+    /// Runs on the tap thread.
     private func routeFunctionKey(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             let shouldSync = keyThreadLock.withLock { () -> Bool in
@@ -1719,11 +1603,10 @@ final class BrightnessService: ObservableObject {
         stateLock.unlock()
         guard let route, followsPointer || route.method == .system else { return leaveToSystem() }
         if route.method == .system {
-            // Same rule the media keys follow, so both kinds of keyboard
-            // behave alike: the built-in panel keeps the system's own handling
-            // and its animation unless the app's own overlay replaces it, and
-            // every other system-routed display has to be stepped here,
-            // because the system only ever moves its native target.
+            // Same rule the media keys follow, so both kinds of keyboard behave alike: the built-in
+            // panel keeps the system's own handling and its animation unless the app's own overlay
+            // replaces it, and every other system-routed display has to be stepped here, because
+            // the system only ever moves its native target.
             guard BrightnessSupport.stepsSystemRoutedDisplay(
                 followsPointer: followsPointer,
                 displayIsBuiltIn: CGDisplayIsBuiltin(displayID) != 0,
@@ -1748,9 +1631,8 @@ final class BrightnessService: ObservableObject {
         step(displayID, method: method, delta: keyStep.limited(press.delta), showOSD: showOSD)
     }
 
-    /// One brightness key press sent on as the system's own Option-Shift
-    /// quarter steps: the system moves its display and shows its usual
-    /// feedback, only in finer steps. Main thread only.
+    /// One brightness key press sent on as the system's own Option-Shift quarter steps: the system
+    /// moves its display and shows its usual feedback, only in finer steps. Main thread only.
     private static func postSystemQuarterSteps(increase: Bool, count: Int) {
         for event in BrightnessSupport.systemQuarterStepEvents(increase: increase, count: count) {
             event.post(tap: .cgSessionEventTap)
@@ -1802,10 +1684,8 @@ final class BrightnessService: ObservableObject {
             commitStep(from: current, delta: delta, to: displayID, method: method, showOSD: showOSD)
             return
         }
-        // A press that lands while the monitor is being read joins the step
-        // that read is about to commit. Starting a second read instead would
-        // begin from the same value the first press has not written yet, and
-        // two taps would move the monitor a single step.
+        // A press that lands while the monitor is being read joins the step that read is about to
+        // commit.
         if var pending = ddcPendingSteps[displayID] {
             pending.delta += delta
             ddcPendingSteps[displayID] = pending
@@ -1820,9 +1700,7 @@ final class BrightnessService: ObservableObject {
             let probe = self.ddcProbe(BrightnessSupport.luminanceCode, for: displayID, service: service,
                                       chip: route.chipAddress)
             if case let .replied(value, _) = probe {
-                // Writes share this queue with the read. Remember the hardware
-                // answer before the step is queued, so an external adjustment
-                // cannot make a necessary write look like a duplicate.
+                // Writes share this queue with the read.
                 self.stateLock.lock()
                 if self.routes[displayID]?.method == route.method,
                    self.routes[displayID]?.ddcPathKey == route.ddcPathKey,
@@ -1891,11 +1769,8 @@ final class BrightnessService: ObservableObject {
         setBrightness(stepped, for: displayID, showOSD: showOSD, smooth: true)
     }
 
-    /// Routes a handled brightness key press to the pointer display when that
-    /// option is on, otherwise replacing only the system target's overlay.
-    /// Both halves are swallowed so the system never performs the same step.
-    /// With a finer step, a press left to the system becomes its own quarter
-    /// steps instead.
+    /// Routes a handled brightness key press to the pointer display when that option is on,
+    /// otherwise replacing only the system target's overlay.
     private func handleKeyEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         guard !tapsAreSuspended() else { return Unmanaged.passUnretained(event) }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
@@ -1983,14 +1858,10 @@ final class BrightnessService: ObservableObject {
         stateLock.unlock()
         guard let route else { return leaveToSystem() }
         if route.method == .system {
-            // The system's own key handling only ever steps its native
-            // target, never the display under the pointer, so a pointer
-            // routed press on a system-routed external display (Apple
-            // pipeline monitors, or any display in clamshell mode) is
-            // stepped here instead of passed through (issue #268).
-            // The published list can lag a rebuild by a beat; resolve the
-            // panel kind from the display server so a press never lands on
-            // the wrong side of the built-in check.
+            // The system's own key handling only ever steps its native target, never the display
+            // under the pointer, so a pointer routed press on a system-routed external display
+            // (Apple pipeline monitors, or any display in clamshell mode) is stepped here instead
+            // of passed through (issue #268).
             let isBuiltIn = displays.first(where: { $0.id == displayID })?.isBuiltIn
                 ?? (CGDisplayIsBuiltin(displayID) != 0)
             guard BrightnessSupport.stepsSystemRoutedDisplay(
@@ -2056,19 +1927,15 @@ final class BrightnessService: ObservableObject {
         }
     }
 
-    /// EDR ramps fire this notification in storms with no topology change
-    /// (over a hundred times in two seconds, measured). Use one fixed settle
-    /// window from the first event: resetting it for every notification made
-    /// a newly connected display wait behind the whole storm.
+    /// EDR ramps fire this notification in storms with no topology change (over a hundred times in
+    /// two seconds, measured).
     private func screensChanged() {
         guard running, !displayPowerIsSuspended, rebuildDebounce == nil else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.rebuildDebounce = nil
             guard self.running, !self.displayPowerIsSuspended else { return }
-            // Discovery may already have cached an active monitor before
-            // this notification settles. Enforce the choice independently
-            // of whether the cached topology still looks different.
+            // Discovery may already have cached an active monitor before this notification settles.
             let reapplied = self.reapplyManagedDisplayDisables()
             let topology = Self.currentTopology()
             self.stateLock.lock()
@@ -2081,8 +1948,6 @@ final class BrightnessService: ObservableObject {
                 let drawable = Self.drawableDisplayIDs(online: topology.online,
                                                        active: topology.active)
                 // Closing the lid is allowed to leave no drawable displays.
-                // It is not a request to bring an intentionally disabled
-                // external monitor back onto this Mac's input.
                 if Self.lidClosed() == true
                     || !self.restoreManagedDisplayIfHeadless(drawableDisplayIDs: drawable) {
                     self.refresh()
@@ -2093,10 +1958,7 @@ final class BrightnessService: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
-    /// A user can intentionally turn off the built-in panel while an external
-    /// display remains. If that last active display is then unplugged, there
-    /// is no UI left to reverse the choice, so restore one display that this
-    /// process disabled and leave every unrelated display configuration alone.
+    /// A user can intentionally turn off the built-in panel while an external display remains.
     private func restoreManagedDisplayIfHeadless(drawableDisplayIDs: Set<CGDirectDisplayID>) -> Bool {
         guard running, !displayPowerIsSuspended, Self.lidClosed() != true else { return false }
         stateLock.lock()
@@ -2134,9 +1996,8 @@ final class BrightnessService: ObservableObject {
         return true
     }
 
-    /// Main-thread transactions after the automatic recovery policy has
-    /// checked the current power state and topology. Explicit restoration
-    /// still shares the closed-lid/deferred bookkeeping with this path.
+    /// Main-thread transactions after the automatic recovery policy has checked the current power
+    /// state and topology.
     private func performHeadlessDisplayRestoration(candidates: [CGDirectDisplayID]) {
         defer { pendingDisplayIDs.subtract(candidates) }
         var restored: CGDirectDisplayID?
@@ -2179,14 +2040,8 @@ final class BrightnessService: ObservableObject {
 
     // MARK: - Waking up
 
-    /// Sleep takes the connection to every external monitor down with it, and
-    /// the channel this app speaks to each one through is a new one once the
-    /// connection returns. The channels held from before the sleep then lead
-    /// nowhere: the sliders and the brightness keys go through the motions
-    /// and the monitor never hears any of it, until opening the panel looks
-    /// everything up again. Nothing else can catch this, because the list of
-    /// displays is exactly the same on both sides of the sleep and the check
-    /// above has nothing to compare. Waking is the signal (issue #366).
+    /// Sleep takes the connection to every external monitor down with it, and the channel this app
+    /// speaks to each one through is a new one once the connection returns.
     private func installWakeObservers() {
         guard wakeObservers.isEmpty else { return }
         let workspace = NSWorkspace.shared.notificationCenter
@@ -2258,9 +2113,8 @@ final class BrightnessService: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.wakeSettleDelay, execute: work)
     }
 
-    /// A wake can bring a monitor back able to answer, so a path remembered as
-    /// write-only is read once more on the scans that follow, with a fresh
-    /// retry budget.
+    /// A wake can bring a monitor back able to answer, so a path remembered as write-only is read
+    /// once more on the scans that follow, with a fresh retry budget.
     private func forgetWriteOnlyRechecks() {
         workQueue.async { [weak self] in
             self?.recheckedWriteOnlyPaths = []
@@ -2276,10 +2130,7 @@ final class BrightnessService: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    /// macOS may re-enable an app-only disabled display after sleep or a
-    /// connection change. Keep the person's choice until an explicit enable
-    /// or safety recovery retires it. Unknown identities are safe to enable
-    /// during recovery, but must never be automatically switched off.
+    /// macOS may re-enable an app-only disabled display after sleep or a connection change.
     private func reapplyManagedDisplayDisables() -> Bool {
         guard running, !displayPowerIsSuspended else { return false }
         var reapplied = false
@@ -2298,9 +2149,8 @@ final class BrightnessService: ObservableObject {
             let drawable = Self.drawableDisplayIDs(online: topology.online, active: topology.active)
             guard BrightnessSupport.canDisableDisplay(drawableDisplayIDs: drawable, target: id) else { continue }
             if display.isBuiltIn {
-                // An active HDMI display may still be coming back while the
-                // lock screen is on the built-in panel. Leave that panel up
-                // until the user has unlocked, even on late topology changes.
+                // An active HDMI display may still be coming back while the lock screen is on the
+                // built-in panel.
                 guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
                       !KeepAwakeAutomationSupport.isScreenLocked(sessionDictionary: session) else { continue }
             }
@@ -2348,9 +2198,8 @@ final class BrightnessService: ObservableObject {
 
         for id in onlineIDs {
             let info = Self.displayInfoDictionary(id)
-            // Read before the guard below, so the snapshot the panel decides
-            // from covers every online display, exactly like the live reading
-            // it replaces.
+            // Read before the guard below, so the snapshot the panel decides from covers every
+            // online display, exactly like the live reading it replaces.
             if (info?["kCGDisplayIsVirtualDevice"] as? Bool ?? false) { virtualIDs.insert(id) }
             if info?["kCGDisplayIsAirPlay"] as? Bool == true { continue }
             if virtualIDs.contains(id) {
@@ -2384,20 +2233,14 @@ final class BrightnessService: ObservableObject {
                 continue
             }
 
-            // A panel that is asleep answers a reading it cannot honour, and
-            // it has been measured answering zero for a display sitting at a
-            // third of its range. Taking that as the truth is what leaves a
-            // later key press stepping up from nothing (issue #370).
+            // A panel that is asleep answers a reading it cannot honour, and it has been measured
+            // answering zero for a display sitting at a third of its range.
             let asleep = CGDisplayIsAsleep(id) != 0
             var level: Float = -1
             if let read = BrightnessBridge.getBrightness,
                read(id, &level) == 0, level >= 0, level <= 1 {
-                // The system pipeline answers for this display (built-in
-                // panel or an Apple external display). A reading taken while
-                // the panel sleeps is kept out of the remembered level: it
-                // has been measured answering zero for a display sitting at a
-                // third of its range, and a later key press would step up
-                // from that nothing (issue #370).
+                // The system pipeline answers for this display (built-in panel or an Apple external
+                // display).
                 stateLock.lock()
                 let remembered = rememberedLevel(for: id)
                 stateLock.unlock()
@@ -2477,10 +2320,8 @@ final class BrightnessService: ObservableObject {
             }
         }
 
-        // DDC pass: walk the IORegistry once, score services against the
-        // remaining displays and read each matched monitor's brightness.
-        // Whatever ends up without a live DDC channel falls back to gamma
-        // dimming, so every real display keeps a working slider.
+        // DDC pass: walk the IORegistry once, score services against the remaining displays and
+        // read each matched monitor's brightness.
         let speakerCandidates = probesAudio ? externalDisplays : []
         let services = BrightnessBridge.ddcAvailable && (!ddcCandidates.isEmpty || !speakerCandidates.isEmpty)
             ? Self.externalServices() : []
@@ -2489,9 +2330,7 @@ final class BrightnessService: ObservableObject {
         var extendedDimmingIDs = Set<CGDirectDisplayID>()
         var softwarePathKeys: [CGDirectDisplayID: String] = [:]
         var retryDelay: TimeInterval?
-        // Candidates the pass found no service for. Without a note here they
-        // fall to software dimming silently, which hid why one launch never
-        // probed a monitor that answered on every launch after it.
+        // Candidates the pass found no service for.
         var unserved = services.isEmpty ? ddcCandidates : []
         if !ddcCandidates.isEmpty, !services.isEmpty {
             let assignment = BrightnessSupport.brightnessServices(
@@ -2627,9 +2466,8 @@ final class BrightnessService: ObservableObject {
                     softwareIndices.remove(candidate.index)
                 case .dead:
                     forgetWriteOnlyDDCPath(pathKey)
-                    // The channel rejects every write (typically an HDMI
-                    // conversion in the path): dim in the video pipeline
-                    // instead, which works on any connection.
+                    // The channel rejects every write (typically an HDMI conversion in the path):
+                    // dim in the video pipeline instead, which works on any connection.
                     break
                 }
             }
@@ -2645,15 +2483,9 @@ final class BrightnessService: ObservableObject {
             }
         }
 
-        // Software route for everything left over: capture the display's
-        // clean gamma curve and put back a dim this app applied itself
-        // (reconfigurations and wake reset gamma behind our back).
-        // A display that drops off for a moment, which is what a hub
-        // renegotiating or a cable settling looks like, comes back needing
-        // the same untouched curve it had before. Forgetting it here is what
-        // would force a fresh reading from a screen that is still dimmed, so
-        // curves are kept across the gap and only trimmed once far more have
-        // piled up than any desk has monitors.
+        // Software route for everything left over: capture the display's clean gamma curve and put
+        // back a dim this app applied itself (reconfigurations and wake reset gamma behind our
+        // back).
         if gammaBaselines.count > Self.rememberedGammaBaselines {
             gammaBaselines = gammaBaselines.filter { seenTopology.contains($0.key) }
         }
@@ -2676,9 +2508,8 @@ final class BrightnessService: ObservableObject {
                 || DisplayModeSupport.identity(id).map(overlayPreferences.contains) == true
                 || gammaBaselines[id] == nil
             guard gammaBaselines[id] != nil || mayUseOverlay else { continue }
-            // A display that was not here a moment ago may have been
-            // replugged precisely to recover a black picture, so the saved
-            // dim returns floored to a visible level (issue #301).
+            // A display that was not here a moment ago may have been replugged precisely to recover
+            // a black picture, so the saved dim returns floored to a visible level (issue #301).
             if !previousTopology.contains(id) {
                 let floored = BrightnessSupport.reconnectedDimLevel(value)
                 if floored != value {
@@ -2752,9 +2583,8 @@ final class BrightnessService: ObservableObject {
         if !stale {
             resolved = built.compactMap { display -> BrightnessDisplay? in
                 if !display.isActive || newRoutes[display.id] != nil { return display }
-                // Even without a brightness route, an active physical display is
-                // useful in the generalized Displays surface when it can be
-                // switched on or off.
+                // Even without a brightness route, an active physical display is useful in the
+                // generalized Displays surface when it can be switched on or off.
                 guard display.audio != nil || DisplayConfigurationBridge.configureEnabled != nil else { return nil }
                 var display = display
                 display.method = nil
@@ -2908,12 +2738,8 @@ final class BrightnessService: ObservableObject {
         }
     }
 
-    /// A key step reaches a system display the way the system's own keys do:
-    /// the level moves at once and the backlight eases after it, instead of
-    /// jumping (issue #2149). The easing call takes a change, measured from
-    /// the level the system reports, which is already the end of any ramp
-    /// still running. A display that is asleep, refuses the change or does
-    /// not land on the level gets the level directly.
+    /// A key step reaches a system display the way the system's own keys do: the level moves at
+    /// once and the backlight eases after it, instead of jumping (issue #2149).
     private static func writeSystemBrightness(_ value: Double, to id: CGDirectDisplayID,
                                               smooth: Bool) -> Bool {
         var current: Float = -1
@@ -2928,10 +2754,8 @@ final class BrightnessService: ObservableObject {
         return BrightnessBridge.setBrightness?(id, Float(value)) == 0
     }
 
-    /// The monitor stays at its hardware minimum while the lower part of the
-    /// slider scales its picture. Restoring the picture before a brighter DDC
-    /// write keeps a failed gamma restore from leaving a black screen at high
-    /// backlight power.
+    /// The monitor stays at its hardware minimum while the lower part of the slider scales its
+    /// picture.
     private func writeExtendedBrightness(_ value: Double, to id: CGDirectDisplayID,
                                          route: Route, service: CFTypeRef) -> Bool {
         let components = BrightnessSupport.extendedDimmingComponents(for: value)
@@ -2965,17 +2789,10 @@ final class BrightnessService: ObservableObject {
 
     // MARK: - Software dimming (work queue)
 
-    /// Remembers the display's untouched curve, once. While a dim is applied
-    /// the live table is a scaled copy of it, and after a reconnection there
-    /// is no way to tell a scaled copy from the real thing.
+    /// Remembers the display's untouched curve, once.
     private func captureGammaBaselineIfNeeded(_ id: CGDirectDisplayID) {
         let fingerprint = Self.displayFingerprint(id)
-        // A curve is only read while the screen is still showing its own. Once
-        // a dim is applied the live curve is a scaled copy, and reading that
-        // back would take the dim as the new normal and darken the screen
-        // again on every reconnection until it is black. A display this app is
-        // not dimming is read again, so a colour profile the user changes, or
-        // a warm evening tint, becomes what everything else scales from.
+        // A curve is only read while the screen is still showing its own.
         if gammaBaselines[id]?.fingerprint == fingerprint, dimmedDisplays.contains(id) { return }
         let capacity = 256
         var red = [CGGammaValue](repeating: 0, count: capacity)
@@ -3016,10 +2833,6 @@ final class BrightnessService: ObservableObject {
     // MARK: - DDC transactions (work queue)
 
     /// Holds the standard's 50ms gap between whole commands to one display.
-    /// The pauses inside a command are not enough on their own: without this
-    /// gap a slider drag chains commands at the write pause, and monitors
-    /// exist that answer a stream that fast by dropping their signal until
-    /// they are power cycled (issue #301).
     private func paceDDCCommand(for id: CGDirectDisplayID) {
         let now = DispatchTime.now().uptimeNanoseconds / 1_000
         let delay = BrightnessSupport.ddcCommandDelay(
@@ -3112,10 +2925,7 @@ final class BrightnessService: ObservableObject {
         }
     }
 
-    /// Moves one display between the DDC and the gamma route by hand. Clearing
-    /// the cached write-only verdict matters as much as the preference itself:
-    /// turning the choice back off has to let the channel be probed again
-    /// rather than reuse the answer that pinned the display here.
+    /// Moves one display between the DDC and the gamma route by hand.
     func setSoftwareDimmingPreferred(_ preferred: Bool, for id: CGDirectDisplayID) {
         stateLock.lock()
         let pathKey = routes[id]?.ddcPathKey
@@ -3183,10 +2993,9 @@ final class BrightnessService: ObservableObject {
         rememberPath(path, key: DefaultsKey.brightnessDDCWriteOnlyPaths, remembered: false)
     }
 
-    /// Reads one VCP control while also judging the channel itself: the
-    /// request write's own return value is the only reliable signal of a path
-    /// that cannot carry DDC at all (HDMI conversions reject every write,
-    /// while their reads "succeed" with cached EDID bytes).
+    /// Reads one VCP control while also judging the channel itself: the request write's own return
+    /// value is the only reliable signal of a path that cannot carry DDC at all (HDMI conversions
+    /// reject every write, while their reads "succeed" with cached EDID bytes).
     private func ddcProbe(_ code: UInt8,
                           for id: CGDirectDisplayID,
                           service: CFTypeRef,
@@ -3530,9 +3339,8 @@ final class BrightnessService: ObservableObject {
         return audio
     }
 
-    /// The fields of a display that decide where the volume keys go and what
-    /// the monitor's levels read. Brightness is left out on purpose, so a
-    /// brightness drag does not ask CoreAudio again.
+    /// The fields of a display that decide where the volume keys go and what the monitor's levels
+    /// read.
     private struct SpeakerRoute: Equatable {
         let id: CGDirectDisplayID
         let name: String
@@ -3752,10 +3560,9 @@ final class BrightnessService: ObservableObject {
         return true
     }
 
-    /// External displays hang off the IORegistry as a framebuffer entry
-    /// (identity: EDID UUID, product attributes) followed by its AV service
-    /// proxy (the I2C endpoint, tagged with its location). Only proxies
-    /// marked External accept DDC; the built-in panel's proxy is Embedded.
+    /// External displays hang off the IORegistry as a framebuffer entry (identity: EDID UUID,
+    /// product attributes) followed by its AV service proxy (the I2C endpoint, tagged with its
+    /// location).
     private static func externalServices() -> [ExternalService] {
         guard let createWithService = BrightnessBridge.createWithService else { return [] }
         var results: [ExternalService] = []
@@ -3809,9 +3616,8 @@ final class BrightnessService: ObservableObject {
         return results
     }
 
-    /// The EPIC endpoint a proxy hangs from names the hardware behind it,
-    /// which tells a service behind the HDMI converter apart from the rest.
-    /// Search upward rather than trust one exact registry shape.
+    /// The EPIC endpoint a proxy hangs from names the hardware behind it, which tells a service
+    /// behind the HDMI converter apart from the rest.
     private static func ancestorProperty(_ entry: io_service_t, _ key: String) -> AnyObject? {
         IORegistryEntrySearchCFProperty(entry, kIOServicePlane, key as CFString, kCFAllocatorDefault,
                                         IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents))
@@ -3826,13 +3632,7 @@ final class BrightnessService: ObservableObject {
 
 // MARK: - Private symbol bridge
 
-/// The brightness pipelines have no public API. Every symbol resolves once
-/// through dlopen/dlsym and the feature degrades gracefully wherever one is
-/// missing: no system brightness symbol means no built-in slider, no I2C
-/// symbols mean no external sliders, never a crash.
-/// Also used by `LidDisplayDimmer` to write the built-in panel directly by
-/// ID while the lid is closed, when it is off `CGGetOnlineDisplayList`'s
-/// active subset and this class's own display rows do not cover it.
+/// The brightness pipelines have no public API.
 enum BrightnessBridge {
     typealias GetBrightnessFn = @convention(c) (UInt32, UnsafeMutablePointer<Float>) -> Int32
     typealias SetBrightnessFn = @convention(c) (UInt32, Float) -> Int32
@@ -3852,9 +3652,7 @@ enum BrightnessBridge {
         symbol(displayServicesHandle, "DisplayServicesGetBrightness")
     static let setBrightness: SetBrightnessFn? =
         symbol(displayServicesHandle, "DisplayServicesSetBrightness")
-    /// What the system's own brightness keys call. It takes a change, not a
-    /// level: the reported level moves by that much at once and the
-    /// backlight eases after it.
+    /// What the system's own brightness keys call.
     static let setBrightnessSmooth: SetBrightnessFn? =
         symbol(displayServicesHandle, "DisplayServicesSetBrightnessSmooth")
     static let createInfoDictionary: CreateInfoDictionaryFn? =
@@ -3876,9 +3674,7 @@ enum BrightnessBridge {
     }
 }
 
-/// Keyboard backlighting has no public setter. Resolve the system client and
-/// its methods at runtime so unsupported hardware or a future removal simply
-/// hides the control instead of affecting launch.
+/// Keyboard backlighting has no public setter.
 private final class KeyboardLightBridge {
     private typealias CopyIDsFn = @convention(c) (NSObject, Selector) -> Unmanaged<AnyObject>?
     private typealias IsBuiltInFn = @convention(c) (NSObject, Selector, UInt64) -> ObjCBool
@@ -3953,10 +3749,8 @@ private final class KeyboardLightBridge {
     }
 }
 
-/// CoreGraphics exposes display reconfiguration publicly but keeps the one
-/// operation that marks a connected display enabled or disabled private. The
-/// symbol is resolved dynamically so an OS that removes it simply disables
-/// the button instead of preventing the app from launching.
+/// CoreGraphics exposes display reconfiguration publicly but keeps the one operation that marks a
+/// connected display enabled or disabled private.
 private enum DisplayConfigurationBridge {
     typealias ConfigureEnabledFn = @convention(c) (CGDisplayConfigRef, UInt32, Bool) -> Int32
 

@@ -5,10 +5,8 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// The optional Bento clock in the menu bar (Itsycal/Dato class): a custom
-/// format, an optional weather glyph, and a dropdown with the month, the
-/// agenda, world clocks and the forecast. Off, it owns no status item and no
-/// timer.
+/// The optional Bento clock in the menu bar (Itsycal/Dato class): a custom format, an optional
+/// weather glyph, and a dropdown with the month, the agenda, world clocks and the forecast.
 final class ClockStatusController: NSObject, ObservableObject, NSPopoverDelegate {
     static let shared = ClockStatusController()
 

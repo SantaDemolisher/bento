@@ -26,10 +26,7 @@ enum MemoryPressure {
 /// is unavailable on the current hardware, and the UI hides those rows.
 struct SystemSnapshot {
     var cpuTemperature: Double?
-    /// When the CPU sensor behind `cpuTemperature` was last read, on the
-    /// system uptime clock. The value is carried between reads, so anything
-    /// judging how long the CPU has been hot has to tell repeats apart from
-    /// fresh readings.
+    /// When the CPU sensor behind `cpuTemperature` was last read, on the system uptime clock.
     var cpuTemperatureReadAt: TimeInterval?
     var gpuTemperature: Double?
     var batteryTemperature: Double?
@@ -37,9 +34,8 @@ struct SystemSnapshot {
     /// keep their original timestamp so they cannot age into a sustained alert.
     var batteryTemperatureReadAt: TimeInterval?
     var cpuUsage: Double?          // 0...1
-    /// When `cpuUsage` was last really read, on the system uptime clock; the
-    /// value is carried over failed reads, and the hot CPU alert has to tell
-    /// those repeats apart from fresh readings.
+    /// When `cpuUsage` was last really read, on the system uptime clock; the value is carried over
+    /// failed reads, and the hot CPU alert has to tell those repeats apart from fresh readings.
     var cpuUsageReadAt: TimeInterval?
     var cpuCoreUsage: [Double?] = [] // 0...1 per logical core, only while the menu panel shows the CPU row
     var gpuUsage: Double?          // 0...1
@@ -85,9 +81,7 @@ struct SystemSnapshot {
     var batteryHistory: [Double] = []      // 0...1 charge level
 }
 
-/// What parts of the menu panel are actually visible right now. The popover can
-/// be open on Keep Awake, Utilities or Controls; in those states the monitor
-/// should not wake the heavier samplers just because the user clicked the icon.
+/// What parts of the menu panel are actually visible right now.
 struct SystemMonitorPanelNeeds: Equatable {
     var system = false
     var network = false
@@ -134,10 +128,7 @@ struct SystemMonitorPanelNeeds: Equatable {
     }
 }
 
-/// Reads temperatures (SMC), CPU/GPU usage, memory, network and power on a
-/// background queue. Runs while the panel is visible (full readings) and/or
-/// while a menu bar metric is enabled (only the readings that metric needs).
-/// When nothing needs it, the timer stops — zero idle cost.
+/// Reads temperatures (SMC), CPU/GPU usage, memory, network and power on a background queue.
 final class SystemMonitor: ObservableObject {
     static let shared = SystemMonitor()
 
@@ -148,9 +139,8 @@ final class SystemMonitor: ObservableObject {
     private var intervalSeconds = 2
     private var panelClients = 0
     private var menuPanelNeeds: SystemMonitorPanelNeeds = .none
-    /// Bento: livefix — needs held by monitor sections while they are on
-    /// screen, keyed per view instance. The panel's single slot above can be
-    /// overwritten by an unrelated appear/disappear; these cannot.
+    /// Bento: livefix — needs held by monitor sections while they are on screen, keyed per view
+    /// instance.
     private var sectionLeases: [UUID: SystemMonitorPanelNeeds] = [:]
     private var panelNeeds: SystemMonitorPanelNeeds {
         sectionLeases.values.reduce(menuPanelNeeds) { $0.merging($1) }
@@ -171,10 +161,9 @@ final class SystemMonitor: ObservableObject {
     private var smc: SMCClient?
     private var smcTried = false
     private var cpuKeys: [SMCClient.Key] = []
-    /// The platform's known CPU core sensors (what the displayed value is
-    /// actually computed from) and everything else, split once at discovery:
-    /// each SMC read is a kernel call, so the per-tick read sticks to the
-    /// core set and only sweeps the rest when the core set goes silent.
+    /// The platform's known CPU core sensors (what the displayed value is actually computed from)
+    /// and everything else, split once at discovery: each SMC read is a kernel call, so the
+    /// per-tick read sticks to the core set and only sweeps the rest when the core set goes silent.
     private var preferredCPUKeys: [SMCClient.Key] = []
     private var fallbackCPUKeys: [SMCClient.Key] = []
     private var gpuKeys: [SMCClient.Key] = []
@@ -197,10 +186,7 @@ final class SystemMonitor: ObservableObject {
     private var tickCount = 0
     /// Timer cadence in base ticks (GCD of the needed strides); 1 = every tick.
     private var scheduledWakeTicks = 1
-    /// The plan the cadence was last derived from. Activation setters early
-    /// return while their flag is unchanged, but a metric or alert toggle can
-    /// still change the plan underneath a slow cadence — the comparison is
-    /// what triggers the immediate resample instead of a wait of up to 60 s.
+    /// The plan the cadence was last derived from.
     private var lastSyncedPlan: SamplingPlan?
     private var lastCPUUsage: Double?
     private var lastCPUUsageReadAt: TimeInterval?
@@ -216,10 +202,7 @@ final class SystemMonitor: ObservableObject {
     private var lastDiskReading: DiskReading?
     private var lastPowerReading: PowerReading?
     private var lastPeripheralBatterySample = PeripheralBatterySample()
-    /// Peripheral batteries sample on a 15 s stride even in the foreground.
-    /// When a surface starts them, or a Bluetooth refresh lands, the next
-    /// refresh reads them at once instead of showing devices from the last
-    /// time they were on until the stride comes round. Main thread only.
+    /// Peripheral batteries sample on a 15 s stride even in the foreground. Main thread only.
     private var peripheralSamplingEnabled = false
     private var peripheralSampleDue = false
     private var lastConnectedDevices: [ConnectedUSBDevice] = []
@@ -272,8 +255,6 @@ final class SystemMonitor: ObservableObject {
     // MARK: - Lifecycle
 
     /// The same system notification used by the reference battery monitor.
-    /// It removes the normal background sampling delay after unplugging,
-    /// charging changes or a newly calculated time-to-empty value.
     private func installPowerSourceObserver() {
         let context = UnsafeMutableRawPointer(Unmanaged.passUnretained(self).toOpaque())
         powerSourceRunLoopSource = IOPSNotificationCreateRunLoopSource({ context in
@@ -370,8 +351,6 @@ final class SystemMonitor: ObservableObject {
     }
 
     /// The menu popover reports exactly which monitor sections are on screen.
-    /// This avoids paying for GPU, network or power reads while the panel is open
-    /// on another section.
     func setMenuPanelNeeds(_ needs: SystemMonitorPanelNeeds) {
         runOnMain { [weak self] in
             guard let self else { return }
@@ -405,8 +384,6 @@ final class SystemMonitor: ObservableObject {
     }
 
     /// Bento: livefix — a monitor section on screen holds what it shows.
-    /// Each view instance has its own token, so a section appearing in one
-    /// host and disappearing from another never cancels the first.
     func retainSectionNeeds(_ needs: SystemMonitorPanelNeeds, token: UUID) {
         runOnMain { [weak self] in
             guard let self, sectionLeases[token] != needs else { return }
@@ -430,9 +407,7 @@ final class SystemMonitor: ObservableObject {
         }
     }
 
-    /// The menu popover animation can briefly raise compositor GPU usage. When
-    /// GPU is pinned to the menu bar, keep the previous value through that short
-    /// window instead of sampling the animation itself.
+    /// The menu popover animation can briefly raise compositor GPU usage.
     func suppressGPUReadsForTransientUI(duration: TimeInterval = 0.9) {
         runOnMain { [weak self] in
             guard let self else { return }
@@ -481,10 +456,7 @@ final class SystemMonitor: ObservableObject {
         }
     }
 
-    /// A settings change can swap which metrics are needed without flipping
-    /// any activation flag. On a slow wake cadence the newly pinned metric
-    /// would sit on its placeholder until the next wake (up to 60 s), so a
-    /// changed plan resamples right away.
+    /// A settings change can swap which metrics are needed without flipping any activation flag.
     private func resyncIfPlanChanged() {
         syncPeripheralBatterySampling()
         guard shouldSample() else { return }
@@ -531,9 +503,7 @@ final class SystemMonitor: ObservableObject {
         }
     }
 
-    /// True while at least one full monitor surface (Settings or onboarding) is
-    /// on screen. A depth count, not a bool, so overlapping appear/disappear from
-    /// independent surfaces cannot desync.
+    /// True while at least one full monitor surface (Settings or onboarding) is on screen.
     private var fullMonitorVisible: Bool { panelClients > 0 }
 
     private var shouldRun: Bool { fullMonitorVisible || panelNeeds.any || notchDetailNeeds.any || notchVisible || notchAccessoryMonitoring || bluetoothConnectionBatteryMonitoring || menuBarActive || alertsActive }
@@ -731,9 +701,6 @@ final class SystemMonitor: ObservableObject {
     }
 
     /// Keeps the timer waking only when the next needed sample can be due.
-    /// The cadence is the GCD of the needed strides, so every sample still
-    /// lands exactly on its original schedule; the tick counter is realigned
-    /// onto the new grid or `tick % stride` could become unreachable.
     private func syncTimerCadence(plan: SamplingPlan) {
         lastSyncedPlan = plan
         let foreground = fullMonitorVisible || panelNeeds.any || notchDetailNeeds.any || notchVisible
@@ -805,9 +772,8 @@ final class SystemMonitor: ObservableObject {
         let suppressGPUReadsUntil = self.suppressGPUReadsUntil
         let foregroundSampling = fullMonitorVisible || panelNeeds.any || notchDetailNeeds.any || notchVisible
         let intervalSeconds = self.intervalSeconds
-        // Ticks advance by the timer's cadence so `tick % stride` keeps
-        // measuring base intervals; mutated on main only, read by the queue
-        // through the captured value.
+        // Ticks advance by the timer's cadence so `tick % stride` keeps measuring base intervals;
+        // mutated on main only, read by the queue through the captured value.
         let tick = tickCount
         tickCount &+= scheduledWakeTicks
         let forcePeripheralSample = plan.needPeripheralBattery && peripheralSampleDue
@@ -821,10 +787,9 @@ final class SystemMonitor: ObservableObject {
 
             var next = SystemSnapshot()
 
-            // Publishing a snapshot redraws the menu bar (attributed-string
-            // rebuild + width measurement); on ticks where every needed metric
-            // was stride-skipped the values are pure carry-over, so the publish
-            // is skipped below to save that work.
+            // Publishing a snapshot redraws the menu bar (attributed-string rebuild + width
+            // measurement); on ticks where every needed metric was stride-skipped the values are
+            // pure carry-over, so the publish is skipped below to save that work.
             var sampledAnything = false
             func take(_ kind: MonitorSamplingKind) -> Bool {
                 let sample = MonitorSamplingPolicy.shouldSample(kind,
@@ -931,9 +896,7 @@ final class SystemMonitor: ObservableObject {
                 next.peripheralBatteries = self.lastPeripheralBatterySample.devices
             }
 
-            // GPU usage is the priciest normal monitor read. When the panel first
-            // opens, skip the immediate read so the popover animation does not
-            // become a visible one-sample GPU spike. A deferred refresh follows.
+            // GPU usage is the priciest normal monitor read.
             if plan.needGPUUsage {
                 let suppressGPUForUI = suppressImmediateGPU || now < suppressGPUReadsUntil
                 let shouldSampleGPU = !suppressGPUForUI && take(plan.gpuUsageKind)
@@ -1108,9 +1071,7 @@ final class SystemMonitor: ObservableObject {
 
     // MARK: - Sensor preparation
 
-    /// Opens the SMC lazily. Temperature key discovery is heavier (it enumerates
-    /// every SMC key) so it waits until the panel or a pinned temperature metric
-    /// actually needs it.
+    /// Opens the SMC lazily.
     private func prepareIfNeeded(needSMC: Bool,
                                  needTemperature: Bool,
                                  needFanSpeed: Bool) {
@@ -1146,10 +1107,9 @@ final class SystemMonitor: ObservableObject {
         preferredCPUKeys = cpuKeys.filter {
             TemperatureSensorSelector.isCPUCoreKey($0.name, platform: cpuTemperaturePlatform)
         }
-        // Everything that is not a verified core of this chip, swept only when
-        // the core set goes silent. 3.3.3 emptied this list for every mapped
-        // chip, which is what left a Mac carrying none of its generation's
-        // core sensors with no reading at all.
+        // Everything that is not a verified core of this chip, swept only when the core set goes
+        // silent. 3.3.3 emptied this list for every mapped chip, which is what left a Mac carrying
+        // none of its generation's core sensors with no reading at all.
         let preferredNames = Set(preferredCPUKeys.map(\.name))
         fallbackCPUKeys = cpuKeys.filter { !preferredNames.contains($0.name) }
         gpuKeys = all.filter { $0.name.hasPrefix("Tg") }
@@ -1180,10 +1140,9 @@ final class SystemMonitor: ObservableObject {
 
     private func cpuTemperature() -> Double? {
         guard smc != nil else { return nil }
-        // The core set decides the displayed value whenever it answers, so a
-        // normal tick reads only those keys; the remaining Tp/Te keys are
-        // swept exactly when they would have mattered before the split — a
-        // Mac without this chip's core sensors, or a tick with no plausible
+        // The core set decides the displayed value whenever it answers, so a normal tick reads only
+        // those keys; the remaining Tp/Te keys are swept exactly when they would have mattered
+        // before the split — a Mac without this chip's core sensors, or a tick with no plausible
         // core reading.
         var readings = temperatureReadings(of: preferredCPUKeys)
         if let value = TemperatureSensorSelector.displayedCPUTemperature(readings: readings,
@@ -1214,10 +1173,8 @@ final class SystemMonitor: ObservableObject {
 
     // MARK: - CPU usage
 
-    /// Aggregated load from HOST_CPU_LOAD_INFO; usage is the busy-tick share
-    /// since the previous refresh. After a gap (CPU was not needed, or the Mac
-    /// slept) the old ticks only serve as a baseline: their average over the
-    /// whole gap is not a current reading and must not reach the history.
+    /// Aggregated load from HOST_CPU_LOAD_INFO; usage is the busy-tick share since the previous
+    /// refresh.
     private func readCPUUsage(now: TimeInterval) -> Double? {
         var info = host_cpu_load_info()
         var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.stride / MemoryLayout<integer_t>.stride)
@@ -1257,17 +1214,10 @@ final class SystemMonitor: ObservableObject {
                                            &iterator) == kIOReturnSuccess else { return nil }
         defer { IOObjectRelease(iterator) }
 
-        // The advance lives in the `while` condition so the `defer` only
-        // releases. With the advance inside the defer, returning from the loop
-        // ran it: it released the entry it was done with and then took a
-        // reference on the next service that nothing released. Machines with a
-        // second IOAccelerator (Intel dual graphics, an eGPU) leaked one
-        // io_object_t per sampling tick that way.
+        // The advance lives in the `while` condition so the `defer` only releases.
         while case let entry = IOIteratorNext(iterator), entry != 0 {
             defer { IOObjectRelease(entry) }
-            // Fetch ONLY PerformanceStatistics, not the whole (large) property
-            // tree. Copying every property each tick is what made continuous GPU
-            // sampling for the menu bar expensive.
+            // Fetch ONLY PerformanceStatistics, not the whole (large) property tree.
             guard let ref = IORegistryEntryCreateCFProperty(entry, "PerformanceStatistics" as CFString,
                                                             kCFAllocatorDefault, 0),
                   let stats = ref.takeRetainedValue() as? [String: Any],

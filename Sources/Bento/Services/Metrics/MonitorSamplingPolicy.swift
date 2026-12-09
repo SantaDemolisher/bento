@@ -10,9 +10,7 @@ enum MonitorSamplingKind: String {
     case wifi
     case disk
     case power
-    /// The system draw pinned to the menu bar. Unlike battery charge and
-    /// time, the watts swing from one second to the next, so the reading
-    /// keeps the chosen interval.
+    /// The system draw pinned to the menu bar.
     case powerDraw
     case peripheralBattery
     case gpuUsage
@@ -20,10 +18,7 @@ enum MonitorSamplingKind: String {
     /// the pinned value keeps the chosen interval like `.powerDraw`.
     case gpuUsageMenuBar
     case temperature
-    /// A chip (CPU or GPU) temperature pinned to the menu bar. Chip
-    /// temperatures climb several degrees within a second under load, so the
-    /// pinned value keeps the chosen interval. Battery temperature alone and
-    /// the temperature alerts stay on the slow stride.
+    /// A chip (CPU or GPU) temperature pinned to the menu bar.
     case temperatureMenuBar
     case fanSpeed
     /// Fan speed pinned to the menu bar keeps the chosen interval.
@@ -54,11 +49,8 @@ enum MonitorSamplingPolicy {
         return max(1, Int(ceil(targetSeconds / Double(interval))))
     }
 
-    /// The timer cadence, in base ticks, that still lands every needed kind
-    /// exactly on its stride: the GCD of the strides. With only slow metrics
-    /// on (say, temperature in the menu bar and nothing else) the timer can
-    /// wake once per several ticks instead of waking just to skip everything;
-    /// with any every-tick metric this stays 1 and nothing changes.
+    /// The timer cadence, in base ticks, that still lands every needed kind exactly on its stride:
+    /// the GCD of the strides.
     static func wakeTicks(for kinds: [MonitorSamplingKind],
                           intervalSeconds: Int,
                           foreground: Bool) -> Int {
@@ -68,10 +60,7 @@ enum MonitorSamplingPolicy {
         return max(1, cadence)
     }
 
-    /// Rounds a tick up onto the wake grid after a cadence change. Ticks then
-    /// advance in `wakeTicks` steps, and `tick % stride == 0` only stays
-    /// reachable for grid-aligned ticks (an off-grid tick would never hit a
-    /// stride multiple again and the metric would silently stop sampling).
+    /// Rounds a tick up onto the wake grid after a cadence change.
     static func alignedTick(_ tick: Int, wakeTicks: Int) -> Int {
         guard wakeTicks > 1 else { return tick }
         let remainder = tick % wakeTicks
@@ -113,10 +102,9 @@ enum MonitorSamplingPolicy {
         case .power, .temperature:
             return 15
         case .disk:
-            // Must stay comfortably under DiskSampler.maxGap (15 s) even
-            // after timer tolerance and scheduling slop, or the delta guard
-            // discards background samples, blanking the menu bar IO metric
-            // and freezing session totals while the panel is closed.
+            // Must stay comfortably under DiskSampler.maxGap (15 s) even after timer tolerance and
+            // scheduling slop, or the delta guard discards background samples, blanking the menu
+            // bar IO metric and freezing session totals while the panel is closed.
             return 10
         case .peripheralBattery:
             return 60

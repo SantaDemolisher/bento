@@ -73,10 +73,7 @@ struct BoostLimiter {
     }
 }
 
-/// Lookahead limiter for realtime output. It delays a very small block so a
-/// peak is known before that sample is emitted, then moves one linked gain
-/// toward the required level across that window. The delay storage is owned
-/// by the engine and allocated before the audio callback starts.
+/// Lookahead limiter for realtime output.
 final class BoostLookaheadLimiter {
     static let lookaheadFrames = 256
 
@@ -170,9 +167,6 @@ final class BoostLookaheadLimiter {
 }
 
 /// The same lookahead envelope across every buffer in an AudioBufferList.
-/// Non-interleaved stereo and wider devices must receive one linked gain;
-/// limiting each buffer independently moves the stereo image. Storage is
-/// allocated with the engine, never in the realtime callback.
 final class BoostLookaheadBufferListLimiter {
     private let channelCapacity: Int
     private var delay: ContiguousArray<Float>

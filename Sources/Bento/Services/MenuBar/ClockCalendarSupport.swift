@@ -14,9 +14,7 @@ enum ClockCalendarSupport {
         let pattern: String
     }
 
-    /// Patterns use `DateFormatter` syntax (Unicode TR35). The first ones
-    /// follow the person's region and 12/24-hour setting; the explicit
-    /// 12- and 24-hour ones stay for anyone who wants the other.
+    /// Patterns use `DateFormatter` syntax (Unicode TR35).
     static var presets: [FormatPreset] { presets(locale: .current) }
 
     static func presets(locale: Locale) -> [FormatPreset] {
@@ -38,9 +36,8 @@ enum ClockCalendarSupport {
         return candidates.filter { seen.insert($0.pattern).inserted }
     }
 
-    /// The clock a fresh install shows: weekday, date and time the way the
-    /// region writes them ("Thu Nov 26 9:41 AM" in the US), without the
-    /// commas a menu bar has no room for.
+    /// The clock a fresh install shows: weekday, date and time the way the region writes them ("Thu
+    /// Nov 26 9:41 AM" in the US), without the commas a menu bar has no room for.
     static var defaultPattern: String { localePattern("EEEMMMdjmm", locale: .current) }
 
     /// A skeleton ("jmm") resolved for `locale`: "h:mm a" in the US, "HH:mm"

@@ -3,9 +3,7 @@
 
 import Foundation
 
-/// Turns a typed line like "Lunch with Sam tomorrow 1pm for 90m @ Cafe Luna"
-/// into an event draft. English phrasing, local calendar. Pure and
-/// deterministic: `now` and `calendar` come from the caller.
+/// Turns a typed line like "Lunch with Sam tomorrow 1pm for 90m @ Cafe Luna" into an event draft.
 struct QuickEventDraft: Equatable {
     var title: String
     var start: Date
@@ -176,12 +174,9 @@ enum QuickEventParser {
             .compactMap { Range($0.range(withName: "email"), in: text) }
     }
 
-    /// Finds the first case-insensitive match, blanks it out of `text`, and
-    /// returns its capture groups (index 0 is the whole match; missing
-    /// groups are empty strings, everything lowercased).
-    /// "50/50" can't be a date in either order, so it stays in the title. So
-    /// does "24/7", except where the day comes first and it means July 24. A
-    /// date in the other order, such as 25/12, still isn't accepted.
+    /// Finds the first case-insensitive match, blanks it out of `text`, and returns its capture
+    /// groups (index 0 is the whole match; missing groups are empty strings, everything
+    /// lowercased).
     private static func isFraction(_ groups: [String], monthFirst: Bool) -> Bool {
         guard groups[3].isEmpty, let a = Int(groups[1]), let b = Int(groups[2]) else { return false }
         if monthFirst, a == 24, b == 7 { return true }

@@ -192,9 +192,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
         scanError = nil
         scanSerial &+= 1
         let serial = scanSerial
-        // Bento: livefix — a first scan takes about ten seconds on a busy
-        // radio. The system keeps its last results; show those at once and
-        // let the full scan replace them.
+        // Bento: livefix — a first scan takes about ten seconds on a busy radio.
         let showCached = networks.isEmpty
         radioQueue.async {
             if showCached, let interface = try? Self.interface(),
@@ -261,9 +259,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
         return (WiFiNearbyNetwork.hotspotsFirst(rows), mapped)
     }
 
-    /// Whether a scanned network says it's a phone or tablet sharing its
-    /// connection. An iPhone whose hotspot is idle isn't in a scan: macOS finds
-    /// it with a service reserved for Apple's apps, so the panel links to Wi-Fi Settings.
+    /// Whether a scanned network says it's a phone or tablet sharing its connection.
     private static func isHotspot(_ network: CWNetwork) -> Bool {
         let name = "isPersonalHotspot"
         guard network.responds(to: NSSelectorFromString(name)) else { return false }

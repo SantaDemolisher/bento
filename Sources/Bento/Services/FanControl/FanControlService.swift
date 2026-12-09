@@ -480,9 +480,7 @@ final class FanControlService: ObservableObject {
         }
     }
 
-    /// A failed permission reset leaves the app installed after the helper was
-    /// removed. Try to restore its registration and report whether it can run;
-    /// macOS may require approval again even when registration succeeds.
+    /// A failed permission reset leaves the app installed after the helper was removed.
     static func restoreRegistrationAfterFailedRemoval() -> Bool {
         let service = appService
         if service.status == .notRegistered || service.status == .notFound {
@@ -690,9 +688,7 @@ final class FanControlService: ObservableObject {
         resumeAttempt = nil
     }
 
-    /// An update brought a helper other than the registered one. Kept control
-    /// would hold the recovery flag that blocks its registration swap, so a
-    /// resume waits for Fan Control to open and register it first.
+    /// An update brought a helper other than the registered one.
     static var helperAwaitsRegistration: Bool {
         let installed = UserDefaults.standard.string(forKey: DefaultsKey.fanControlHelperVersion) ?? ""
         return !installed.isEmpty && installed != helperVersion
@@ -1227,10 +1223,9 @@ final class FanControlService: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             self?.poll()
         }
-        // The helper drops cooling once a heartbeat is `heartbeatLimit` seconds
-        // old, so a second's cadence has six to spare; matching the leeway the
-        // helper's own watchdog already takes lets these wakes coalesce with
-        // everything else on the run loop instead of standing alone.
+        // The helper drops cooling once a heartbeat is `heartbeatLimit` seconds old, so a second's
+        // cadence has six to spare; matching the leeway the helper's own watchdog already takes
+        // lets these wakes coalesce with everything else on the run loop instead of standing alone.
         timer?.tolerance = 0.1
         if let timer { RunLoop.main.add(timer, forMode: .common) }
     }

@@ -27,9 +27,7 @@ final class AirPlayRouteManager: NSObject, ObservableObject {
     @Published private(set) var isAvailable: Bool = false
     @Published private(set) var isConnected: Bool = false
     @Published private(set) var activeSpeakerName: String?
-    /// Main thread. Static so the panel's dismissal check can read it
-    /// without creating the manager, which loads the private routing stack:
-    /// a Bento without the mixer must not pay for AirPlay at all.
+    /// Main thread.
     private(set) static var isPresentingPicker = false
 
     /// What the mixer's device refresh needs, readable from its HAL queue
@@ -161,9 +159,8 @@ final class AirPlayRouteManager: NSObject, ObservableObject {
         routingContextID = AirPlayPrivateAPI.string(context, "ID")
     }
 
-    /// Creates an `AVRoutePickerView` bound to the routing context, or nil
-    /// when it cannot be bound: an unbound picker works on the whole Mac's
-    /// audio route, so it is never handed out.
+    /// Creates an `AVRoutePickerView` bound to the routing context, or nil when it cannot be bound:
+    /// an unbound picker works on the whole Mac's audio route, so it is never handed out.
     private func makeRoutePickerView() -> AVRoutePickerView? {
         guard isAvailable, let contextID = routingContextID, let sym = msgSendSym else { return nil }
         let picker = AVRoutePickerView()
@@ -182,9 +179,8 @@ final class AirPlayRouteManager: NSObject, ObservableObject {
     /// arrive after another took its place.
     private var pickerGeneration = 0
 
-    /// Opens the system's speaker list at the pointer, where the choice that
-    /// asked for it was made: an app's output menu in the panel, Settings or
-    /// the island. A transparent window anchors it there.
+    /// Opens the system's speaker list at the pointer, where the choice that asked for it was made:
+    /// an app's output menu in the panel, Settings or the island.
     func presentPicker() {
         // Nothing to pick with, and no reason to create the anchor window.
         guard isAvailable else { return }
@@ -317,10 +313,7 @@ final class AirPlayRouteManager: NSObject, ObservableObject {
     private lazy var streams = AirPlayStreamRegistry(mixer: mixerSource)
     private let streamLock = NSLock()
 
-    /// Adds one engine's stream to the mix. The engine owns the returned
-    /// registration and ends it when it stops; nil when no renderer could be
-    /// started. Each app is heard once, through its newest live engine, and
-    /// an engine can only ever end its own registration.
+    /// Adds one engine's stream to the mix.
     func addAudioStream(appID: String, buffer: AudioRingBuffer) -> AirPlayStreamRegistration? {
         streamLock.lock()
         defer { streamLock.unlock() }
@@ -430,10 +423,7 @@ final class AirPlayRouteManager: NSObject, ObservableObject {
         }
     }
 
-    /// The speaker a renderer could not be started for. While it is still the
-    /// picked one, AirPlay reports no connection: routed apps fall back to the
-    /// Mac and show as unavailable instead of claiming AirPlay while playing
-    /// locally, and builds stop being retried. Picking again clears it.
+    /// The speaker a renderer could not be started for.
     private var streamingFailedFor: String?
 
     /// Main thread. A renderer already replaced reports nothing about the
@@ -517,9 +507,6 @@ enum AirPlayPrivateAPI {
 // MARK: - Availability
 
 /// AirPlay is offered only when every private piece it depends on is there.
-/// Each one matters on its own: without the context id or the picker's
-/// context setter the picker falls back to the whole Mac's route, and without
-/// the renderer binding the stream would play on the Mac.
 enum AirPlayAvailability {
     /// A speaker counts as connected when the context has one with a name,
     /// unless streaming to that very speaker just failed.
@@ -534,8 +521,6 @@ enum AirPlayAvailability {
     }
 
     /// The backup check runs only while a renderer streams to the speaker.
-    /// A stream paused for silence sends it nothing, so nothing wakes up on
-    /// a schedule until the next sound starts a renderer again.
     static func runsBackupCheck(rendererRunning: Bool, mixerActive: Bool, available: Bool) -> Bool {
         rendererRunning && mixerActive && available
     }
@@ -543,26 +528,17 @@ enum AirPlayAvailability {
 
 // MARK: - Silence
 
-/// When the AirPlay stream should pause because nothing routed is playing,
-/// and how it comes back. Unknown counts as playing, so a stream is never
-/// stopped before the mixer has said anything; a short gap between tracks
-/// does not stop it either. The manager tells it what the mixer and the
-/// renderer do and carries out what it answers.
+/// When the AirPlay stream should pause because nothing routed is playing, and how it comes back.
 struct AirPlayIdleTimer {
     static let delay: TimeInterval = 10
-    /// A pause at least this long resumes on a fresh renderer. Paused from a
-    /// phone, the speaker pauses its own session, and the renderer that fed it
-    /// stays silent after playback resumes; only a new stream wakes it. A
-    /// shorter gap (between tracks) keeps the stream running.
+    /// A pause at least this long resumes on a fresh renderer.
     static let freshStreamAfter: TimeInterval = 1
     private var silentSince: TimeInterval?
     /// The renderer was stopped because nothing routed played. One already
     /// ran, so AirPlay is known to work.
     private var isPaused = false
 
-    /// A report from the mixer, with when the renderer running now started
-    /// (nil while none runs). Answers whether to replace that renderer with a
-    /// fresh one; repeated reports of the same state answer false.
+    /// A report from the mixer, with when the renderer running now started (nil while none runs).
     @discardableResult
     mutating func update(active: Bool, now: TimeInterval, rendererStartedAt: TimeInterval?) -> Bool {
         guard active else {
@@ -577,28 +553,20 @@ struct AirPlayIdleTimer {
             isPaused = false
             return true
         }
-        // Only a renderer that played through the pause can feed a session
-        // the speaker paused. One started since, for an app routed meanwhile
-        // or a rebuild, is fresh already: replacing it would only open a
-        // second session on the speaker.
+        // Only a renderer that played through the pause can feed a session the speaker paused.
         guard let pauseBegan, let rendererStartedAt, rendererStartedAt < pauseBegan else { return false }
         return now - pauseBegan >= Self.freshStreamAfter
     }
 
     /// Seconds left before the stream may stop, or nil while something plays.
-    /// A renderer started during the silence, for an app routed meanwhile,
-    /// counts from its own start: the speaker only just saw its session
-    /// begin, and stopping it at once would leave the first play waiting for
-    /// another.
     func secondsUntilStop(now: TimeInterval, rendererStartedAt: TimeInterval?) -> TimeInterval? {
         guard let silentSince else { return nil }
         let quietSince = max(silentSince, rendererStartedAt ?? silentSince)
         return max(0, quietSince + Self.delay - now)
     }
 
-    /// Answers whether the renderer that started at `rendererStartedAt` (nil
-    /// while none runs) stops because nothing routed has played for the whole
-    /// delay. The stream then stays paused until the next sound.
+    /// Answers whether the renderer that started at `rendererStartedAt` (nil while none runs) stops
+    /// because nothing routed has played for the whole delay.
     mutating func stopsForSilence(now: TimeInterval, rendererStartedAt: TimeInterval?) -> Bool {
         guard rendererStartedAt != nil,
               let remaining = secondsUntilStop(now: now, rendererStartedAt: rendererStartedAt),
@@ -607,9 +575,7 @@ struct AirPlayIdleTimer {
         return true
     }
 
-    /// Whether an engine joining the mix starts a renderer. Not while paused:
-    /// a silent app rebuilt meanwhile joins without waking the speaker, and
-    /// the next sound starts one.
+    /// Whether an engine joining the mix starts a renderer.
     var startsRendererForNewStream: Bool { !isPaused }
 
     /// The last stream ended, and its renderer with it. Nothing is left to
@@ -627,12 +593,7 @@ struct AirPlayIdleTimer {
 
 // MARK: - Stream registrations
 
-/// Which engines currently feed the AirPlay mix. An app is heard once: its
-/// lane plays the newest live registration for that app. A replacement engine
-/// registers while it is still being built, before the old one is stopped, so
-/// it takes the lane over at once instead of adding a second copy; ending a
-/// registration removes only that registration, and if it was the one being
-/// heard (a discarded build) the lane falls back to the previous live one.
+/// Which engines currently feed the AirPlay mix.
 final class AirPlayStreamRegistry: @unchecked Sendable {
     private struct Entry {
         let token: Int
@@ -656,10 +617,8 @@ final class AirPlayStreamRegistry: @unchecked Sendable {
         nextToken += 1
         let token = nextToken
         lanes[appID, default: []].append(Entry(token: token, buffer: buffer))
-        // The mixer is updated under the same lock, so its lanes always match
-        // this bookkeeping even when registrations race. A buffer that becomes
-        // audible starts at its newest audio, never at a backlog; the feed
-        // queue skips there on the lane's first read, since only it reads rings.
+        // The mixer is updated under the same lock, so its lanes always match this bookkeeping even
+        // when registrations race.
         mixer.setBuffer(buffer, forKey: appID, startingAt: buffer.writePosition)
         return AirPlayStreamRegistration(token: token, onEnd: onEnd)
     }
@@ -671,8 +630,6 @@ final class AirPlayStreamRegistry: @unchecked Sendable {
     }
 
     /// Removes one registration; true when the mix has no lanes left.
-    /// Removing a registration that is already gone changes nothing and
-    /// reports false.
     func remove(_ token: Int) -> Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -684,10 +641,9 @@ final class AirPlayStreamRegistry: @unchecked Sendable {
         if let fallback = entries.last {
             lanes[appID] = entries
             if wasAudible {
-                // Nobody read the fallback while it was hidden, so it is full
-                // of old audio; playing that would delay the app for good. A
-                // feed step may still be reading it right now, so the skip is
-                // left to the lane's next read on the feed queue.
+                // Nobody read the fallback while it was hidden, so it is full of old audio; playing
+                // that would delay the app for good. A feed step may still be reading it right now,
+                // so the skip is left to the lane's next read on the feed queue.
                 mixer.setBuffer(fallback.buffer, forKey: appID, startingAt: fallback.buffer.writePosition)
             }
         } else {
@@ -721,9 +677,8 @@ final class AirPlayStreamRegistration: @unchecked Sendable {
 
 // MARK: - Feed scheduling
 
-/// Runs a renderer's feed steps. All renderers share one serial queue, so two
-/// of them never read the mixing source at once. `stop()` returns only after a
-/// step that is already running has finished, and no step starts afterwards.
+/// Runs a renderer's feed steps. All renderers share one serial queue, so two of them never read
+/// the mixing source at once.
 final class AirPlayFeedDriver: @unchecked Sendable {
     static let sharedQueue = DispatchQueue(label: "com.sachinmitra.bento.airplay.render", qos: .userInitiated)
     private static let queueKey = DispatchSpecificKey<Void>()
@@ -803,9 +758,7 @@ final class AudioRingBuffer: @unchecked Sendable {
         (positions + 2).initialize(to: Int64(bitPattern: (sampleRate > 0 ? sampleRate : 44_100).bitPattern))
     }
 
-    /// The rate the producer writes at. The device can renegotiate it under a
-    /// running tap (a headset switching to a call), so the reader looks it up
-    /// on every read instead of keeping the value from build time.
+    /// The rate the producer writes at.
     var sampleRate: Double {
         get { Double(bitPattern: UInt64(bitPattern: OSAtomicAdd64Barrier(0, positions + 2))) }
         set {
@@ -826,9 +779,7 @@ final class AudioRingBuffer: @unchecked Sendable {
     private var head: UnsafeMutablePointer<Int64> { positions }
     private var tail: UnsafeMutablePointer<Int64> { positions + 1 }
 
-    /// Producer: Called from Core Audio realtime IO thread. Zero allocations, no locks.
-    /// `frames` holds `channels` interleaved samples per frame: a mono source
-    /// plays on both sides, and only the first two of more channels are kept.
+    /// Producer: Called from Core Audio realtime IO thread.
     func write(frames: UnsafePointer<Float>, frameCount: Int, channels: Int = 2, gain: Float) {
         guard channels > 0 else { return }
         let t = OSAtomicAdd64Barrier(0, tail)
@@ -898,9 +849,7 @@ final class LinearResampler: @unchecked Sendable {
     private var carry: [Float] = []
     private var scratch = [Float](repeating: 0, count: 8192 * 2)
 
-    /// Where this lane starts reading, applied by its first read on the feed
-    /// queue. Recorded when the lane is (re)assigned: a buffer that was not
-    /// heard kept filling, and that backlog must not play.
+    /// Where this lane starts reading, applied by its first read on the feed queue.
     private var startPosition: Int64?
 
     /// Seconds of unread audio a lane may hold before it catches up. Normal
@@ -920,10 +869,8 @@ final class LinearResampler: @unchecked Sendable {
             startPosition = nil
             buffer.skip(to: position)
         }
-        // While the renderer is not taking audio (the speaker connecting,
-        // being switched), the tap keeps writing. Played back later at the
-        // same rate, that backlog would stay as delay for the rest of the
-        // session, so anything past a small margin is skipped.
+        // While the renderer is not taking audio (the speaker connecting, being switched), the tap
+        // keeps writing.
         let rate = buffer.sampleRate
         if buffer.availableFrames > Int(rate * Self.maximumBacklog) {
             buffer.skip(to: buffer.writePosition - Int64(rate * Self.keptBacklog))
@@ -995,8 +942,6 @@ final class MixingAudioSource: @unchecked Sendable {
     private var mixBus = [Float](repeating: 0, count: 4096 * 2)
     private var laneBus = [Float](repeating: 0, count: 4096 * 2)
     /// A boosted app, or several loud ones together, can sum past full scale.
-    /// The same limiter the device path uses turns the mix down for just those
-    /// peaks instead of clipping them into crackle (issue #326).
     private let limiter = BoostLookaheadLimiter(channels: 2)
     private let limiterRelease = BoostLimiter.release(sampleRate: 44_100)
 
@@ -1053,10 +998,8 @@ final class MixingAudioSource: @unchecked Sendable {
     }
 }
 
-/// Tells when a renderer has stopped taking audio for good: it failed, it
-/// never started playing, or, once playback got going, it has not been ready
-/// for more far longer than a hiccup lasts. A speaker that is slow to connect
-/// gets far longer than one that stops mid-stream. Reports once.
+/// Tells when a renderer has stopped taking audio for good: it failed, it never started playing,
+/// or, once playback got going, it has not been ready for more far longer than a hiccup lasts.
 struct AirPlayRendererWatch {
     static let stallLimit: TimeInterval = 10
     static let startLimit: TimeInterval = 60
@@ -1086,9 +1029,8 @@ final class AirPlayRenderer: @unchecked Sendable {
     private let feed = AirPlayFeedDriver()
     /// Set before `start()`; called on the main thread, once.
     var onFailure: (() -> Void)?
-    /// System uptime when it was made, right before it starts: tells the
-    /// renderer that played through a pause from one started during it,
-    /// which gets the whole silence delay of its own.
+    /// System uptime when it was made, right before it starts: tells the renderer that played
+    /// through a pause from one started during it, which gets the whole silence delay of its own.
     let startedAt = ProcessInfo.processInfo.systemUptime
     /// Feed queue only.
     private var watch = AirPlayRendererWatch()
@@ -1232,9 +1174,6 @@ extension AirPlayRouteManager: AVRoutePickerViewDelegate {
         }
         refreshActiveDevice()
         // Choosing a speaker completes about a second after the picker closes.
-        // The context's notifications normally report it; a few bounded checks
-        // cover a connection that finishes without one. Only after the picker
-        // was used, so nothing runs while AirPlay sits unused.
         for delay in [1.0, 2.5, 5.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 self?.refreshActiveDevice()

@@ -33,9 +33,8 @@ enum BrightnessOSD {
             return number == displayID || number == sharedScreenID || number == mirroredID
         }) else { return }
 
-        // One hosting controller for the panel's lifetime: a slider drag
-        // shows dozens of updates a second, and rebuilding the SwiftUI host
-        // for each would burn CPU for no visual difference.
+        // One hosting controller for the panel's lifetime: a slider drag shows dozens of updates a
+        // second, and rebuilding the SwiftUI host for each would burn CPU for no visual difference.
         let panel = ensurePanel()
         let host: NSHostingController<BrightnessOSDView>
         if let existing = Self.host {
@@ -62,9 +61,8 @@ enum BrightnessOSD {
                 panel.animator().alphaValue = 1
             }
         } else {
-            // A dismiss fade may be mid-flight; replacing the animation on
-            // the same key is the only way to stop it from dragging the
-            // fresh show back to zero.
+            // A dismiss fade may be mid-flight; replacing the animation on the same key is the only
+            // way to stop it from dragging the fresh show back to zero.
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0
                 panel.animator().alphaValue = 1

@@ -3,10 +3,7 @@
 
 import Foundation
 
-/// The hidden/always-hidden sections of the menu bar manager as a small state
-/// machine. The manager feeds it events (a click on the chevron, the pointer
-/// resting on the bar, a scroll, the hotkey, a timer) and applies the result;
-/// nothing here touches AppKit.
+/// The hidden/always-hidden sections of the menu bar manager as a small state machine.
 enum MenuBarRevealState: String, Equatable {
     /// Hidden and always-hidden items are pushed off the bar.
     case collapsed
@@ -115,9 +112,8 @@ enum MenuBarRevealPolicy {
     }
 }
 
-/// How the Bento panel's tab strip wraps (docs/PANEL.md): one row up to
-/// `maxPerRow` tabs, then rows split evenly so no icon gets narrower than a
-/// usable hit target.
+/// How the Bento panel's tab strip wraps (docs/PANEL.md): one row up to `maxPerRow` tabs, then rows
+/// split evenly so no icon gets narrower than a usable hit target.
 enum PanelTabStripSupport {
     static func tabsPerRow(_ count: Int, maxPerRow: Int = 10) -> Int {
         guard count > maxPerRow else { return max(count, 1) }
@@ -156,12 +152,7 @@ enum MenuBarLayoutProblem: Equatable {
     }
 }
 
-/// Bento: refine — whether Bento can hide other menu bar items. Hiding works
-/// by growing a divider item so it pushes the items left of it off the bar;
-/// from macOS 27 MenuBarAgent lays items out itself and a wide item no longer
-/// pushes anything (verified on 27.2: a 5000 pt divider, every item still
-/// shown). There, macOS's own Settings › Menu Bar › "Allow in the Menu Bar"
-/// list is the way to remove items.
+/// Bento: refine — whether Bento can hide other menu bar items.
 enum MenuBarHidingSupport {
     static func isSupported(majorVersion: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion) -> Bool {
         majorVersion < 27

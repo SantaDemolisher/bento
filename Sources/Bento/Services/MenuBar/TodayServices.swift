@@ -20,9 +20,7 @@ struct TodayEvent: Identifiable, Equatable {
     let calendarItemIdentifier: String
 }
 
-/// Calendar events for the Today view and the clock dropdown. Reads only
-/// while a surface is open and the person allowed Calendar access; never
-/// asks on its own.
+/// Calendar events for the Today view and the clock dropdown.
 final class TodayCalendarService: ObservableObject {
     static let shared = TodayCalendarService()
 
@@ -158,9 +156,8 @@ final class TodayCalendarService: ObservableObject {
     }
 }
 
-/// Weather from Open-Meteo, cached in preferences so a launch, a wake or a
-/// dropdown never waits on the network. Fetches only while the feature is
-/// on and something shows the weather; at most once per 30 minutes.
+/// Weather from Open-Meteo, cached in preferences so a launch, a wake or a dropdown never waits on
+/// the network.
 final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegate {
     static let shared = WeatherService()
 

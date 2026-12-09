@@ -4,8 +4,6 @@
 import Foundation
 
 /// Only an observed media key can explain an automatic music-app launch.
-/// Absence of a click is not evidence: voice, automation and login can all
-/// open an app intentionally without a keyboard or pointer gesture.
 enum MusicLaunchSupport {
     static let systemDefinedEventTypeRawValue: UInt32 = 14
     static let auxiliaryControlButtonsSubtype = 8
@@ -29,9 +27,7 @@ enum MusicLaunchSupport {
     static let replacementSettleDelay: TimeInterval = 1
     static let playbackAttempts = 3
 
-    /// True for the key-down of a media key that would otherwise open the
-    /// music app. Releases, auto-repeat and volume or brightness keys do not
-    /// count, so those never arm the blocker.
+    /// True for the key-down of a media key that would otherwise open the music app.
     static func isMusicLaunchTrigger(subtype: Int, data1: Int) -> Bool {
         guard subtype == auxiliaryControlButtonsSubtype else { return false }
         let raw = UInt32(truncatingIfNeeded: data1)
@@ -44,16 +40,13 @@ enum MusicLaunchSupport {
         UInt16((UInt32(truncatingIfNeeded: data1) >> 16) & 0xFFFF)
     }
 
-    /// procNotFound and connectionInvalid: the player was not listening yet,
-    /// so the command never arrived and asking again cannot play twice. Any
-    /// other failure, a timeout included, may follow delivery.
+    /// procNotFound and connectionInvalid: the player was not listening yet, so the command never
+    /// arrived and asking again cannot play twice.
     static func playbackNeverArrived(_ status: Int) -> Bool {
         status == -600 || status == -609
     }
 
-    /// A newer click or key press takes precedence over a media key. Invalid
-    /// or expired evidence always leaves the launch alone. An infinite gesture
-    /// age means the session has never seen one, and still needs a real key.
+    /// A newer click or key press takes precedence over a media key.
     static func shouldBlockLaunch(now: TimeInterval,
                                   lastTriggerAt: TimeInterval?,
                                   secondsSinceUserGesture: TimeInterval) -> Bool {

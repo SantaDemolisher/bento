@@ -16,11 +16,7 @@ struct SustainedAlertGate {
     private var heldSince: TimeInterval?
     private var lastReadingAt: TimeInterval?
 
-    /// `readAt` is when the metric was actually read. The monitor keeps
-    /// serving the last reading in between reads, and counting those repeats
-    /// would let one burst age into an alert on its own. It comes from the
-    /// system uptime clock, which stops while the Mac sleeps, so a sleep in
-    /// the middle cannot pass for a long sustained stretch either.
+    /// `readAt` is when the metric was actually read.
     mutating func shouldAlert(reading: Double?,
                               threshold: Double,
                               readAt: TimeInterval?) -> Bool {

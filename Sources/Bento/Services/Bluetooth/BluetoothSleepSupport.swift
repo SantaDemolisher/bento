@@ -24,10 +24,8 @@ enum BluetoothSleepSupport {
         SleepPlan(powersOff: isPoweredOn, owesRestore: owesRestore || (isPoweredOn && restoresOnWake))
     }
 
-    /// Whether waking (or a launch that finds a restore still owed, because
-    /// the Mac was shut down while asleep) should switch Bluetooth back on.
-    /// Bluetooth the user turned on themselves in the meantime is left alone.
-    /// Every launch asks, so the controller is read only when a restore is owed.
+    /// Whether waking (or a launch that finds a restore still owed, because the Mac was shut down
+    /// while asleep) should switch Bluetooth back on.
     static func restores(owesRestore: Bool, isPoweredOn: @autoclosure () -> Bool) -> Bool {
         owesRestore && !isPoweredOn()
     }

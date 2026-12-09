@@ -66,9 +66,7 @@ final class AudioPriorityService: ObservableObject {
         loadPreferences()
         AudioInputDeviceManager.shared.setInputPriorityActive(inputPriorityEnabled)
 
-        // The published device models also change when only the default flag
-        // changes. Compare eligible UID sets so a manual selection anywhere
-        // remains in effect until hardware changes or the user edits priority.
+        // The published device models also change when only the default flag changes.
         AppVolumeMixer.shared.$outputDevices
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.observeOutputDevices($0) }
@@ -220,12 +218,7 @@ final class AudioPriorityService: ObservableObject {
         }
     }
 
-    /// Keeps the editor as a complete ordered device list. Existing and
-    /// disconnected entries retain their positions. An empty list starts with
-    /// the current device, built-in devices, other hardware and then virtual
-    /// or aggregate devices. A device the list has never seen waits a moment
-    /// for macOS to settle before it gets a place (see `placeNewDevices`), so
-    /// headphones macOS just switched to are not taken back while unranked.
+    /// Keeps the editor as a complete ordered device list.
     private func mergeAvailableDevicesIntoPriorityLists() {
         let mixer = AppVolumeMixer.shared
         let outputs = mixer.outputDevices.filter(\.canBeDefaultOutput)
@@ -343,10 +336,7 @@ final class AudioPriorityService: ObservableObject {
 
     // MARK: - Enforcement
 
-    /// Coalesces connect/disconnect bursts and list edits into one pass. Core Audio can
-    /// briefly publish an incomplete inventory while changing only the
-    /// default device, so compare the final settled set with the last settled
-    /// set instead of treating every intermediate publication as hardware.
+    /// Coalesces connect/disconnect bursts and list edits into one pass.
     private static let eventEnforcementDelay: TimeInterval = 0.25
 
     private func observeOutputDevices(_ devices: [MixerOutputDevice]) {

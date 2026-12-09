@@ -5,9 +5,7 @@ import Accelerate
 import CoreAudio
 import Darwin
 
-/// The sample representation the mixer can render without conversion. A tap
-/// tied to a device stream inherits that stream's format; it is not always
-/// the interleaved Float32 produced by a stereo mixdown.
+/// The sample representation the mixer can render without conversion.
 struct MixerTapFormat: Equatable {
     let sampleRate: Double
     let channels: Int
@@ -31,10 +29,7 @@ struct MixerTapFormat: Equatable {
         flags = format.mFormatFlags
     }
 
-    /// A direct tap avoids the system's stereo mixdown attenuation on wide
-    /// interfaces. Restrict it to one complete stream on the app's own output,
-    /// so every captured channel has the same destination and no other stream
-    /// or device is dropped. Other routes retain the stereo mixdown path.
+    /// A direct tap avoids the system's stereo mixdown attenuation on wide interfaces.
     static func usesDeviceStream(processDevices: [[AudioObjectID]], outputDevice: AudioObjectID,
                                  streamCount: Int, startingChannel: UInt32,
                                  format: MixerTapFormat?) -> Bool {
@@ -128,9 +123,8 @@ enum MixerRender {
         }
     }
 
-    /// Renders one interleaved source buffer onto the output, scaled by
-    /// `gain`, and answers how many frames it wrote. Whatever it does not
-    /// write it silences, so the caller never has to think about the tail.
+    /// Renders one interleaved source buffer onto the output, scaled by `gain`, and answers how
+    /// many frames it wrote.
     @discardableResult
     static func render(source: AudioBuffer,
                        into output: UnsafeMutableAudioBufferListPointer,
@@ -246,12 +240,8 @@ enum MixerRender {
         return written
     }
 
-    /// Three paths like `render(source:into:gain:)`, with the gain moving from
-    /// `start` to `target` over the frames it writes. The first takes only
-    /// stereo onto one stereo buffer; one channel to one and four to four go
-    /// through the per-channel loop, which routes them the same way. vDSP
-    /// leaves each start value where its ramp ended, so every channel starts
-    /// again from the same `start`.
+    /// Three paths like `render(source:into:gain:)`, with the gain moving from `start` to `target`
+    /// over the frames it writes.
     private static func renderSliding(source: AudioBuffer,
                                       into output: UnsafeMutableAudioBufferListPointer,
                                       from start: Float,
@@ -287,9 +277,7 @@ enum MixerRender {
             return written
         }
 
-        // One channel to play with: fold the source into it. Each source
-        // channel carries its share of the ramp, so together they slide from
-        // `start` to `target`.
+        // One channel to play with: fold the source into it.
         if outputChannels == 1, sourceChannels > 1 {
             guard let buffer = output.first(where: { $0.mNumberChannels == 1 && $0.mData != nil }),
                   let destination = buffer.mData?.assumingMemoryBound(to: Float.self) else { return 0 }

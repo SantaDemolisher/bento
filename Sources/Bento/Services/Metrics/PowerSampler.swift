@@ -27,10 +27,7 @@ struct PowerReading {
     }
 }
 
-/// Reads power without any special permission. Total system power and adapter
-/// input come from the SMC (the same sensors Activity Monitor's energy tab is
-/// built on); battery flow and the charger's rating come from AppleSmartBattery.
-/// Anything the hardware does not expose stays nil.
+/// Reads power without any special permission.
 final class PowerSampler {
     /// Internal-battery presence is immutable for the lifetime of a Mac boot.
     /// Resolve it once so desktops do not keep probing a service they cannot have.
@@ -55,10 +52,7 @@ final class PowerSampler {
     private var resolvedKeys = false
     private var batteryService: io_service_t = 0
 
-    /// `PSTR` = System Total Power. `PDTR` = DC-In (adapter) Total Power.
-    /// They stay separate because adapter input can include connected devices.
-    /// `PD0R` is the DC-In rail. The Mac Studio (Mac17,15) reports 0 W for PDTR,
-    /// so a Mac without a battery can use the rail as an adapter-input fallback.
+    /// `PSTR` = System Total Power.
     private static let systemPowerKey = "PSTR"
     private static let adapterPowerKey = "PDTR"
     private static let dcInRailPowerKey = "PD0R"
@@ -122,9 +116,7 @@ final class PowerSampler {
                 maxCapacity: props["MaxCapacity"] as? Int)
             if let cycles = props["CycleCount"] as? Int { reading.cycleCount = cycles }
             if let design = batteryInt("DesignCapacity", in: props), design > 0 {
-                // Fallback estimate from IORegistry: a full-charge capacity over
-                // design. NominalChargeCapacity is the smoothed value (closest of
-                // the raw fields); fall back to AppleRawMaxCapacity when absent.
+                // Fallback estimate from IORegistry: a full-charge capacity over design.
                 let fullCharge = batteryInt("NominalChargeCapacity", in: props)
                     ?? batteryInt("FullChargeCapacity", in: props)
                     ?? batteryInt("AppleRawMaxCapacity", in: props)
@@ -132,10 +124,8 @@ final class PowerSampler {
                     reading.healthPercent = min(100, Double(fullCharge) / Double(design) * 100)
                 }
             }
-            // Prefer the exact "Maximum Capacity" macOS shows in System Information
-            // (a smoothed value no raw ratio reproduces). Cached + off the hot path;
-            // the ratio above stands in until the first reading lands or when macOS
-            // doesn't expose the field.
+            // Prefer the exact "Maximum Capacity" macOS shows in System Information (a smoothed
+            // value no raw ratio reproduces).
             if includeBatteryHealth {
                 MaxCapacityProbe.shared.refreshIfStale()
                 if let exact = MaxCapacityProbe.shared.percent {
@@ -177,10 +167,8 @@ final class PowerSampler {
         return dict
     }
 
-    /// Uses the same public power-source field as the established battery
-    /// monitor users are likely to compare against. A negative value means the
-    /// system is still calculating, so the UI keeps that state instead of
-    /// substituting a more volatile private estimate.
+    /// Uses the same public power-source field as the established battery monitor users are likely
+    /// to compare against.
     private func timeToEmptyMinutes() -> Int? {
         guard let description = SystemInfo.internalBatteryDescription(),
               description[kIOPSPowerSourceStateKey] as? String == kIOPSBatteryPowerValue else { return nil }

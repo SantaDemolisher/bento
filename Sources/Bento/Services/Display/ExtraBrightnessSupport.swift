@@ -21,16 +21,13 @@ enum ExtraBrightnessSupport {
     /// The panel has real headroom past this (values near 1 are noise).
     static let headroomThreshold: Double = 1.05
 
-    /// Panels that only fake EDR by dimming the rest of the screen (every
-    /// MacBook Air, the Intel MacBook Pro, the iMac) report a potential
-    /// headroom of exactly 2.0; true XDR panels report far above it (16.0
-    /// at the default preset). Anything past this floor is real headroom.
+    /// Panels that only fake EDR by dimming the rest of the screen (every MacBook Air, the Intel
+    /// MacBook Pro, the iMac) report a potential headroom of exactly 2.0; true XDR panels report
+    /// far above it (16.0 at the default preset).
     static let capabilityFloor: Double = 2.05
 
-    /// Every Mac model with a built-in mini LED XDR panel: the 14 and 16 inch
-    /// MacBook Pro, M1 Pro/Max through M5 generations. A known model is
-    /// trusted outright so support never hinges on what headroom the current
-    /// preset happens to report.
+    /// Every Mac model with a built-in mini LED XDR panel: the 14 and 16 inch MacBook Pro, M1
+    /// Pro/Max through M5 generations.
     static let xdrModelIdentifiers: Set<String> = [
         // 2021 14"/16" (M1 Pro/Max)
         "MacBookPro18,1", "MacBookPro18,2", "MacBookPro18,3", "MacBookPro18,4",
@@ -44,37 +41,22 @@ enum ExtraBrightnessSupport {
         "Mac17,2", "Mac17,6", "Mac17,7", "Mac17,8", "Mac17,9",
     ]
 
-    /// AppKit names every built-in panel "Built-in Retina Display" or
-    /// "Built-in Display" regardless of the hardware, so the XDR product
-    /// name never reaches NSScreen today (requiring it was the 3.1.9 bug
-    /// that hid the feature on real XDR MacBooks, issue 191). The token
-    /// survives localization where a product name does appear, so this
-    /// stays as a free extra acceptance path, never a requirement.
+    /// AppKit names every built-in panel "Built-in Retina Display" or "Built-in Display" regardless
+    /// of the hardware, so the XDR product name never reaches NSScreen today (requiring it was the
+    /// 3.1.9 bug that hid the feature on real XDR MacBooks, issue 191).
     static func isXDRPanelName(_ localizedName: String) -> Bool {
         localizedName.localizedCaseInsensitiveContains("XDR")
     }
 
-    /// Whether a built-in panel can truly exceed its SDR brightness. Known
-    /// XDR MacBook Pro models pass by identifier; unknown (future) models
-    /// pass when the panel reports more potential headroom than the fake
-    /// EDR panels do, or when its product name says XDR. Air and iMac
-    /// panels fail every path: wrong model, potential capped at 2.0, and
-    /// no XDR in the name.
+    /// Whether a built-in panel can truly exceed its SDR brightness.
     static func isSupportedPanel(model: String?, localizedName: String,
                                  potentialEDR: Double) -> Bool {
         if let model, xdrModelIdentifiers.contains(model) { return true }
         return potentialEDR > capabilityFloor || isXDRPanelName(localizedName)
     }
 
-    /// The 2021 and 2023 M1/M2 MacBook Pro panels reference 500 nits in SDR;
-    /// the M3 generation onwards references 600 (the reference is the panel's
-    /// 1600 nit peak over its SDR maximum). The pair per generation is
-    /// (referenceEDR, bonus): the multiplier tops out at 1 + bonus, chosen a
-    /// touch below the ceiling proven sustainable in the field. Asking for
-    /// more looks brighter for an instant, but exceeds what the panel holds
-    /// across a full screen and macOS answers by clawing the headroom back,
-    /// which visibly kills the whole boost. Unknown (future) models get the
-    /// conservative 600 nit curve.
+    /// The 2021 and 2023 M1/M2 MacBook Pro panels reference 500 nits in SDR; the M3 generation
+    /// onwards references 600 (the reference is the panel's 1600 nit peak over its SDR maximum).
     static let sdr500nitModels: Set<String> = [
         "MacBookPro18,1", "MacBookPro18,2", "MacBookPro18,3", "MacBookPro18,4",
         "Mac14,5", "Mac14,6", "Mac14,9", "Mac14,10",
@@ -85,11 +67,8 @@ enum ExtraBrightnessSupport {
         return (2.66, 0.48)
     }
 
-    /// How strong the multiplier is for a user level of 0...1 given the
-    /// panel's currently available EDR headroom. Level 0 means no boost;
-    /// level 1 applies the panel's full sustainable bonus, scaled down
-    /// proportionally while macOS grants less headroom than the reference
-    /// (thermals, low battery, bright ambient light).
+    /// How strong the multiplier is for a user level of 0...1 given the panel's currently available
+    /// EDR headroom.
     static func boostFactor(level: Double, maxEDR: Double,
                             reference: (referenceEDR: Double, bonus: Double)) -> Double {
         let clampedLevel = min(max(level, 0), 1)
@@ -97,14 +76,10 @@ enum ExtraBrightnessSupport {
         return 1 + clampedLevel * reference.bonus * granted
     }
 
-    /// The factor the overlay should render right now: before the panel
-    /// engages its headroom only the small engagement boost is shown (enough
-    /// extended range content to make macOS turn the headroom on), afterwards
-    /// the level maps into whatever headroom is actually available, never
-    /// past it (a multiplier above the granted headroom only clips). A panel
-    /// whose current mode reports no potential headroom at all (a reference
-    /// preset without HDR) gets no boost attempt: the nudge could never
-    /// engage anything and would only clip the brightest tones.
+    /// The factor the overlay should render right now: before the panel engages its headroom only
+    /// the small engagement boost is shown (enough extended range content to make macOS turn the
+    /// headroom on), afterwards the level maps into whatever headroom is actually available, never
+    /// past it (a multiplier above the granted headroom only clips).
     static func renderFactor(level: Double, currentEDR: Double, potentialEDR: Double,
                              reference: (referenceEDR: Double, bonus: Double)) -> Double {
         guard potentialEDR > headroomThreshold else { return 1.0 }
@@ -118,23 +93,14 @@ enum ExtraBrightnessSupport {
 
     // MARK: - Smoothing between poll ticks
 
-    /// While HDR video plays, the granted headroom moves constantly: the
-    /// video spends the same headroom the boost uses, and the boost itself
-    /// raises panel power, so macOS keeps revising its grant. Rendering each
-    /// reading as-is turned that into brightness steps four times a second
-    /// (the reported flashing). Downward moves take a share of the gap per
-    /// tick, so a real revocation is respected within a couple of seconds;
-    /// upward moves are one small fixed step, so the boost never chases the
-    /// grant back up fast enough to trigger the next revocation.
+    /// While HDR video plays, the granted headroom moves constantly: the video spends the same
+    /// headroom the boost uses, and the boost itself raises panel power, so macOS keeps revising
+    /// its grant.
     static let rampUpStep: Double = 0.03
     static let rampDownShare: Double = 0.25
     static let rampMinStep: Double = 0.01
 
     /// Consecutive no-headroom readings to ride out before believing them.
-    /// Entering fullscreen video briefly reports no headroom at all; acting
-    /// on that slammed the boost to the engagement nudge and back, a hard
-    /// flash. Holding is safe: the compositor clamps the overlay to the
-    /// range that is really available, so a held factor never over-asks.
     static let dropoutGraceTicks = 3
 
     /// The factor to put on screen this tick, one smoothing step from
@@ -157,11 +123,8 @@ enum ExtraBrightnessSupport {
         return max(instantaneous, previous)
     }
 
-    /// Whether the live window pair already followed a Space transition and
-    /// can keep presenting without a teardown. Windows in the overlay's own
-    /// Space never leave, though AppKit never reports them on the active
-    /// Space. Otherwise both windows matter: losing the one-pixel trigger
-    /// lets macOS revoke the headroom moments later.
+    /// Whether the live window pair already followed a Space transition and can keep presenting
+    /// without a teardown.
     static func canReuseSpaceWindows(sameDisplay: Bool,
                                      inOwnSpace: Bool,
                                      overlayOnActiveSpace: Bool,
@@ -171,15 +134,8 @@ enum ExtraBrightnessSupport {
 
     // MARK: - Overlay geometry
 
-    /// The multiply overlay is two windows, the lower and upper half of the
-    /// screen, never one over the whole display. AppKit tells the window
-    /// manager that a window above the main menu level is a full screen window
-    /// when its frame contains the screen's safe area
-    /// (`-[NSWindow _updateWMWindowPresentationMode]`, macOS 27.2), and the
-    /// overlay is on every Space. The halves keep that from happening, but
-    /// alone they did not bring windows back into Mission Control's desktop
-    /// thumbnails (#3292); the overlay's own Space does that. The halves
-    /// meet on a whole point, so the uniform multiply shows no seam.
+    /// The multiply overlay is two windows, the lower and upper half of the screen, never one over
+    /// the whole display.
     static func overlayFrames(for screen: CGRect) -> [CGRect] {
         let lowerHeight = (screen.height / 2).rounded(.down)
         let lower = CGRect(x: screen.minX, y: screen.minY,

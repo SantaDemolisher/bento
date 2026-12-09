@@ -37,9 +37,7 @@ struct CalibrationInput: Sendable {
     var deadlinePassed: Bool
     var canDischarge: Bool
     var canHoldAtLow: Bool
-    /// The battery reports itself full and has stopped taking current. Raw
-    /// state of charge routinely tops out at 99, so waiting for a literal 100
-    /// would leave the cycle stuck at "charging to 100%" forever.
+    /// The battery reports itself full and has stopped taking current.
     var fullyCharged: Bool
 
     init(phase: CalibrationPhase, percent: Int, externalConnected: Bool = true,

@@ -3,9 +3,7 @@
 
 import Foundation
 
-/// Step and limits for the keys that move a monitor's speakers. The DDC
-/// range comes from the monitor, so even a one-percent step moves at least
-/// one unit and a coarse monitor cannot round a write above the ceiling.
+/// Step and limits for the keys that move a monitor's speakers.
 struct MonitorVolumeKeySettings: Equatable {
     static let defaultStepPercent = 6.25
     static let stepChoices: [Double] = [1, 2, 3, 5, defaultStepPercent, 10]
@@ -40,9 +38,7 @@ struct MonitorVolumeKeySettings: Equatable {
         UInt16(Int(maximum) * maximumPercent / 100)
     }
 
-    /// Enforced with the range read by the DDC transaction. Down below the floor
-    /// and up above the ceiling leave the monitor alone. Moving back toward the
-    /// range still takes one step, even when the monitor's buttons moved it far away.
+    /// Enforced with the range read by the DDC transaction.
     func boundedStep(from raw: UInt16, maximum: UInt16, to proposed: Double) -> UInt16? {
         guard maximum > 0, raw <= maximum, proposed.isFinite else { return nil }
         let upper = ceiling(for: maximum)

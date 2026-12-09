@@ -32,9 +32,7 @@ enum MixerEqualizerPreset: Int, CaseIterable, Identifiable {
     }
 }
 
-/// Processes the samples already in a tap's output buffer. Each channel has
-/// independent state, and changing preset crossfades two filter histories over
-/// 12 ms using the same input frame. The filter adds no queued audio frames.
+/// Processes the samples already in a tap's output buffer. The filter adds no queued audio frames.
 final class MixerEqualizer {
     private struct Coefficients {
         let b0: Float

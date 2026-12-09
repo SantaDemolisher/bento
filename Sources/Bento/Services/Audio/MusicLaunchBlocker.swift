@@ -4,10 +4,7 @@
 import AppKit
 import CoreServices
 
-/// Blocks a new system music-app process only when a trusted media-key
-/// observation explains it. Other launches are preserved, including voice,
-/// automation, login and headphone commands that deliver no observable key.
-/// Nothing runs while the option, feature or required permission is off.
+/// Blocks a new system music-app process only when a trusted media-key observation explains it.
 final class MusicLaunchBlocker: ObservableObject {
     static let shared = MusicLaunchBlocker()
 
@@ -25,10 +22,7 @@ final class MusicLaunchBlocker: ObservableObject {
     private var lastMediaKeyAt: TimeInterval?
     /// Only Play/Pause asks the replacement to play; the other keys open it.
     private var lastMediaKeyCode: UInt16?
-    /// The launch already judged at will-launch. Did-launch for the same
-    /// process arrives seconds later, once the app is up, by which time the
-    /// click that started it is old enough to look like no gesture at all;
-    /// judging it again would terminate a launch the user asked for.
+    /// The launch already judged at will-launch.
     private var judgedLaunchPID: pid_t?
 
     private init() {}
@@ -216,9 +210,7 @@ final class MusicLaunchBlocker: ObservableObject {
     }
 }
 
-/// Starts playback in the app opened in place of the music app. The command
-/// comes from that app's own scripting dictionary, so an app that declares
-/// none is only opened, as before, and the media key is never replayed.
+/// Starts playback in the app opened in place of the music app.
 private enum MusicReplacementPlayback {
     private static let queue = DispatchQueue(label: "com.sachinmitra.bento.music-block.playback",
                                              qos: .userInitiated)

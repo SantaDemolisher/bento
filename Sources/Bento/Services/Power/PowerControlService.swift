@@ -532,10 +532,7 @@ final class PowerControlService: ObservableObject {
     @objc private func willSleep() {
         sleeping = true
         guard canUseAdapterActions, let percent, !writing, !suspendedForRemoval else { return }
-        // Bento: hand the helper what to hold while asleep instead of letting
-        // control lapse. A discharge stops (nobody can watch it), a top-up,
-        // pause or calibration keeps going, and "pause while asleep" only
-        // applies when nothing else was asked for.
+        // Bento: hand the helper what to hold while asleep instead of letting control lapse.
         let pauseForSleep = preferences.pauseWhileSleeping && calibration == nil && !hasOverride
         guard let request = SleepHoldRequest.make(
             last: lastRequest, pauseForSleep: pauseForSleep,
@@ -711,9 +708,8 @@ final class PowerControlService: ObservableObject {
         for (task, latest, nextDate) in ScheduledTask.due(in: schedule, at: now) {
             var next = task
             let age = now.timeIntervalSince(latest)
-            // Bento: charging tasks still matter after the Mac slept through
-            // them (a lid closed at 05:00 cannot run "Top up"), so they catch
-            // up for half a day even with catch-up off.
+            // Bento: charging tasks still matter after the Mac slept through them (a lid closed at
+            // 05:00 cannot run "Top up"), so they catch up for half a day even with catch-up off.
             let withinWindow = age <= 900 || preferences.catchUp
                 || (ScheduleCatchUp.isChargingTask(task.action) && age <= ScheduleCatchUp.chargingWindow)
             let logID = UUID()

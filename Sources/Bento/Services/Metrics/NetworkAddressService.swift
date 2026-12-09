@@ -85,10 +85,7 @@ final class NetworkAddressService: ObservableObject {
     }
 }
 
-/// Bento: livefix — what an "IP" row shows. IPv4 leads; one global IPv6
-/// follows on its own line; link-local IPv6 ("fe80::…%en0") only shows when
-/// there is nothing else, and never with its scope suffix, which is what
-/// wrapped the Wi-Fi card across lines.
+/// Bento: livefix — what an "IP" row shows.
 enum NetworkAddressDisplay {
     static func lines(_ addresses: [String]) -> [String] {
         let cleaned = addresses.map { address -> String in

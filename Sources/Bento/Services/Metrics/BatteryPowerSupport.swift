@@ -3,9 +3,7 @@
 
 import Foundation
 
-/// How the power connection is read for display. Kept apart from the views and
-/// the menu bar renderer so the states they have to tell apart can be checked
-/// without AppKit.
+/// How the power connection is read for display.
 enum BatteryPowerSupport {
     static func chargePercent(currentCapacity: Int?, maxCapacity: Int?) -> Int? {
         guard let currentCapacity, let maxCapacity, currentCapacity >= 0, maxCapacity > 0 else { return nil }
@@ -23,10 +21,7 @@ enum BatteryPowerSupport {
         case unavailable
     }
 
-    /// A charge in progress is named first because it already implies external
-    /// power. The menu bar glyph has always drawn the bolt for a charge, so
-    /// reading the adapter first would let the two describe one reading
-    /// differently if a source ever reported a charge without the adapter.
+    /// A charge in progress is named first because it already implies external power.
     static func state(isCharging: Bool, externalConnected: Bool, hasBattery: Bool) -> State {
         if isCharging { return .charging }
         if externalConnected { return .externalPower }

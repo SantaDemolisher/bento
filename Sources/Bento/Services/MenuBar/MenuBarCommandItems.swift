@@ -3,9 +3,7 @@
 
 import Foundation
 
-/// The menu bar items the launcher lists. Reading them asks every running app
-/// and can take seconds, so each opening reads them in the background and
-/// shows the last list until the new one lands.
+/// The menu bar items the launcher lists.
 final class MenuBarCommandItems {
     static let shared = MenuBarCommandItems()
 

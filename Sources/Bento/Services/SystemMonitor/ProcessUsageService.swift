@@ -33,11 +33,7 @@ struct ProcessUsage: Identifiable, Equatable {
     }
 }
 
-/// Answers "which apps are eating this resource?" for the panel's System
-/// section. CPU and GPU come from cumulative per-process counters sampled as
-/// deltas; memory uses `ps` to rank candidates before reading kernel footprint.
-/// Helper processes are consolidated under the app responsible for them, so one
-/// app shows up once instead of as a pile of helper rows.
+/// Answers "which apps are eating this resource?" for the panel's System section.
 final class ProcessUsageService {
     static let shared = ProcessUsageService()
 
@@ -214,9 +210,7 @@ final class ProcessUsageService {
 
     // MARK: - Energy
 
-    /// macOS offers no public per-app Energy Impact API. The second
-    /// /usr/bin/top sample provides interval-based POWER scores, which we sum
-    /// under each responsible app. These scores are unitless.
+    /// macOS offers no public per-app Energy Impact API.
     func topEnergy(limit: Int, sampleInterval: TimeInterval) -> [ProcessUsage] {
         let now = ProcessInfo.processInfo.systemUptime
         let freshness = max(0.5, sampleInterval * 0.8)
@@ -477,10 +471,7 @@ final class ProcessUsageService {
 
         let sampleStartedAt: UInt64? = AppFeature.killProcess.isAvailable ? mach_absolute_time() : nil
         let result = Shell.run("/bin/ps", ["-Aceo", "pid,rss,comm", "-m"])
-        // ps enumerates and ranks the candidates; rss (KiB) is only the
-        // fallback value. The figure shown is the kernel's physical
-        // footprint, the same one Activity Monitor's Memory column uses —
-        // rss counts shared and purgeable pages and over-reports (issue #174).
+        // ps enumerates and ranks the candidates; rss (KiB) is only the fallback value.
         let rows = result.status == 0
             ? groupedByApp(parsePS(result.output, maxRows: rawProcessRowLimit(for: limit)) { (Double($0) ?? 0) * 1024 }
                 .map { row in
@@ -491,9 +482,8 @@ final class ProcessUsageService {
         return finishMemory(rows, limit: limit)
     }
 
-    /// The kernel's physical memory footprint of a process, readable for any
-    /// process without special privileges. Returns nil when the process died
-    /// between the ps snapshot and this call.
+    /// The kernel's physical memory footprint of a process, readable for any process without
+    /// special privileges.
     private static func physicalFootprint(of pid: pid_t) -> Double? {
         var info = rusage_info_current()
         let status = withUnsafeMutablePointer(to: &info) { pointer in
@@ -527,9 +517,8 @@ final class ProcessUsageService {
 
     // MARK: - Consolidation
 
-    /// Sums per-process values under each process's responsible app and keeps
-    /// the heaviest `limit` rows. The row's pid becomes the responsible pid,
-    /// so the app's proper name and icon are shown.
+    /// Sums per-process values under each process's responsible app and keeps the heaviest `limit`
+    /// rows.
     private func groupedByApp(_ rows: [ProcessUsage], sampleStartedAt: UInt64?) -> [ProcessUsage] {
         var totals: [pid_t: Double] = [:]
         var fallbackNames: [pid_t: String] = [:]
@@ -639,9 +628,7 @@ final class ProcessUsageService {
     private var previousGPUSample: (time: TimeInterval, perPid: [pid_t: Double])?
     private let gpuSampleLock = NSLock()
 
-    /// Per-process GPU share since the previous call. The first call after a
-    /// while only primes the baseline and returns [] — callers show a
-    /// "measuring" placeholder until the next tick.
+    /// Per-process GPU share since the previous call.
     func topGPU(limit: Int = 5,
                 sampleInterval: TimeInterval = 2,
                 aggregatePercentage: Double? = nil) -> [ProcessUsage] {

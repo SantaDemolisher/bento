@@ -83,9 +83,7 @@ enum DuplicateMenuBarObservation {
         return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 
-    /// macOS 27 wraps each icon in unnamed groups, so look inside them. The
-    /// location arrow there isn't an icon. Anything else that can't be read
-    /// stays in the list as unknown.
+    /// macOS 27 wraps each icon in unnamed groups, so look inside them.
     private static func items(in element: AXUIElement, reader: NotchMenuBarAXReader,
                               depth: Int = 0) -> [(String?, CGRect?)] {
         let role = reader.value(element, kAXRoleAttribute) as? String

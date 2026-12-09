@@ -44,8 +44,6 @@ enum MenuBarLayoutSupport {
     }
 
     /// Which of the app's icons this is, or nil unless one clearly matches.
-    /// The wrong icon must never be pressed or moved. `sameElement` is where
-    /// the measured icon's own element is now.
     static func accessibilityIndex(itemName: String, owner: String, name: String, isSystemModule: Bool,
                                    measured: MeasuredAccessibilityItem?, sameElement: Int?,
                                    children: [AccessibilityItem]) -> Int? {
@@ -162,9 +160,8 @@ enum MenuBarLayoutSupport {
         return nil
     }
 
-    /// Keeps entries whose owner is running (the agent also remembers items of
-    /// apps that quit long ago). Modules always count: Control Center owns them.
-    /// `runningOwners` holds bundle ids and process names of running apps.
+    /// Keeps entries whose owner is running (the agent also remembers items of apps that quit long
+    /// ago).
     static func live(_ entries: [Entry], runningOwners: Set<String>) -> [Entry] {
         entries.filter { $0.isSystemModule || runningOwners.contains($0.owner) }
     }
@@ -176,8 +173,6 @@ enum MenuBarLayoutSupport {
     }
 
     /// Which section an item belongs to, given where Bento's two dividers sit.
-    /// Everything farther left than (a larger position than) the hidden divider
-    /// is hidden; farther left than the always-hidden divider, always hidden.
     static func section(of position: Double, hiddenDivider: Double?, alwaysHiddenDivider: Double?) -> Section {
         if let alwaysHiddenDivider, position > alwaysHiddenDivider { return .alwaysHidden }
         if let hiddenDivider, position > hiddenDivider { return .hidden }
@@ -199,9 +194,8 @@ enum MenuBarLayoutSupport {
         }
     }
 
-    /// The entries that would not fit in `availableWidth` points to the right
-    /// of the notch: macOS draws them under the camera housing or drops them.
-    /// Entries must be rightmost first and should be the live, visible ones.
+    /// The entries that would not fit in `availableWidth` points to the right of the notch: macOS
+    /// draws them under the camera housing or drops them.
     static func overflowing(_ entries: [Entry], availableWidth: Double) -> [Entry] {
         guard availableWidth > 0 else { return [] }
         let widths = estimatedWidths(entries)
@@ -212,9 +206,8 @@ enum MenuBarLayoutSupport {
 
     // MARK: Planning a new order (non-Accessibility path)
 
-    /// Positions for `orderedKeys` (rightmost first) packed `spacing` points
-    /// apart, keeping each item's estimated width. Used to write a whole new
-    /// order to the agent in one go instead of dragging items one by one.
+    /// Positions for `orderedKeys` (rightmost first) packed `spacing` points apart, keeping each
+    /// item's estimated width.
     static func plannedPositions(orderedKeys: [String], widths: [String: Double],
                                  start: Double = 0, gap: Double = 0) -> [String: Double] {
         var result: [String: Double] = [:]
@@ -226,9 +219,8 @@ enum MenuBarLayoutSupport {
         return result
     }
 
-    /// Moves `key` so it sits just left (`after == true`: farther from the right
-    /// end) or just right of `anchor`, returning new positions for every
-    /// entry. Entries must be rightmost first.
+    /// Moves `key` so it sits just left (`after == true`: farther from the right end) or just right
+    /// of `anchor`, returning new positions for every entry.
     static func moving(_ key: String, nextTo anchor: String, leftOfAnchor: Bool,
                        in entries: [Entry]) -> [String: Double] {
         var order = entries.map(\.key)
@@ -310,10 +302,8 @@ enum MenuBarLayoutSupport {
     }
 }
 
-/// Space between every app's menu bar items: the global, per-host
-/// `NSStatusItemSpacing` and `NSStatusItemSelectionPadding` preferences that
-/// AppKit reads when an app starts. Tighter spacing fits more icons beside
-/// the notch. Written only when the person presses Apply.
+/// Space between every app's menu bar items: the global, per-host `NSStatusItemSpacing` and
+/// `NSStatusItemSelectionPadding` preferences that AppKit reads when an app starts.
 enum MenuBarItemSpacing: String, CaseIterable, Equatable {
     case system, comfortable, compact, tight
 
