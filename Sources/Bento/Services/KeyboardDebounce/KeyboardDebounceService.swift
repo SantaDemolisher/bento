@@ -20,7 +20,6 @@ final class KeyboardDebounceService: ObservableObject {
     private var tapThread: Thread?
     private var shouldStopTapThread = false
     private var pendingStartAfterStop = false
-    private var lifecycleGeneration: UInt = 0
     private var state = KeyboardDebounceState()
     private var config = KeyboardDebounceConfig(enabled: false,
                                                 globalWindowMs: Defaults.defaultKeyboardDebounceWindowMs,
@@ -65,31 +64,26 @@ final class KeyboardDebounceService: ObservableObject {
 
         // Decide and assign tapThread in one critical section, so a stop()
         // never sees a committed start as no thread at all.
-        let startState = lifecycleLock.withLock { () -> (thread: Thread?, publishRunning: Bool, generation: UInt) in
+        let thread = lifecycleLock.withLock { () -> Thread? in
             if tapThread != nil {
-                if shouldStopTapThread {
-                    pendingStartAfterStop = true
-                    return (nil, false, lifecycleGeneration)
-                }
-                return (nil, true, lifecycleGeneration)
+                if shouldStopTapThread { pendingStartAfterStop = true }
+                return nil
             }
             shouldStopTapThread = false
             pendingStartAfterStop = false
-            lifecycleGeneration &+= 1
-            let generation = lifecycleGeneration
             let thread = Thread { [weak self] in
-                self?.runEventTap(generation: generation)
+                self?.runEventTap()
             }
             thread.name = "Bento Keyboard Debounce"
             thread.qualityOfService = .userInteractive
             tapThread = thread
-            return (thread, false, generation)
+            return thread
         }
 
-        if let thread = startState.thread {
+        if let thread {
             thread.start()
-        } else if startState.publishRunning {
-            publishRunning(true, generation: startState.generation)
+        } else {
+            publishRunning()
         }
     }
 
@@ -99,11 +93,10 @@ final class KeyboardDebounceService: ObservableObject {
         }
 
         let snapshot = lifecycleLock.withLock {
-            () -> (runLoop: CFRunLoop?, tap: CFMachPort?, threadExists: Bool, generation: UInt) in
+            () -> (runLoop: CFRunLoop?, tap: CFMachPort?, threadExists: Bool) in
             shouldStopTapThread = true
             pendingStartAfterStop = false
-            lifecycleGeneration &+= 1
-            return (tapRunLoop, tap, tapThread != nil, lifecycleGeneration)
+            return (tapRunLoop, tap, tapThread != nil)
         }
 
         if let tap = snapshot.tap {
@@ -121,10 +114,10 @@ final class KeyboardDebounceService: ObservableObject {
                 tapThread = nil
             }
         }
-        publishRunning(false, generation: snapshot.generation)
+        publishRunning()
     }
 
-    private func runEventTap(generation: UInt) {
+    private func runEventTap() {
         autoreleasepool {
             let runLoop = CFRunLoopGetCurrent()
             lifecycleLock.withLock {
@@ -139,7 +132,7 @@ final class KeyboardDebounceService: ObservableObject {
                 if shouldRestart {
                     start()
                 } else {
-                    publishRunning(false, generation: generation)
+                    publishRunning()
                 }
                 return
             }
@@ -159,7 +152,7 @@ final class KeyboardDebounceService: ObservableObject {
                 userInfo: Unmanaged.passUnretained(self).toOpaque()
             ) else {
                 _ = clearEventTapThread()
-                publishRunning(false, generation: generation)
+                publishRunning()
                 return
             }
 
@@ -179,7 +172,7 @@ final class KeyboardDebounceService: ObservableObject {
             if shouldStop {
                 CGEvent.tapEnable(tap: tap, enable: false)
             } else {
-                publishRunning(true, generation: generation)
+                publishRunning()
                 CFRunLoopRun()
             }
 
@@ -193,7 +186,7 @@ final class KeyboardDebounceService: ObservableObject {
             if shouldRestart {
                 start()
             } else {
-                publishRunning(false, generation: generation)
+                publishRunning()
             }
         }
     }
@@ -210,14 +203,15 @@ final class KeyboardDebounceService: ObservableObject {
         }
     }
 
-    private func publishRunning(_ running: Bool, generation: UInt) {
+    /// Publishes the live state when it lands on main, so a late update from
+    /// an exiting thread can never overwrite a newer one.
+    private func publishRunning() {
         let update = { [weak self] in
             guard let self else { return }
-            let isCurrent = self.lifecycleLock.withLock {
-                generation == self.lifecycleGeneration
+            let running = self.lifecycleLock.withLock {
+                self.tap != nil && !self.shouldStopTapThread
             }
-            guard isCurrent else { return }
-            self.isRunning = running
+            if self.isRunning != running { self.isRunning = running }
         }
 
         if Thread.isMainThread {
