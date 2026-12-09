@@ -3000,22 +3000,22 @@ def main():
     keep_awake = "Sources/Bento/Services/KeepAwakeManager.swift"
     keep_awake_methods = [
         "    func refreshPasswordlessStatus(",
+        "    func resumeAfterSystemTeardown(",
         "    func toggle(",
         "    func syncWithFeatures(",
         "    func activate(minutes:",
-        "    func activate(until date:",
         # Bento: focus-fix
         "    func activateForRoutine(",
+        "    func activate(until date:",
         "    func startLastPick(",
+        "    private func activate(end:",
+        "    private func resumeSession(",
         "    func activateOnLaunchIfNeeded(",
         "    private func saveManualSession(",
         "    private func restoreSessionIfNeeded(",
         "    func extend(minutes:",
-        "    func resumeAfterSystemTeardown(",
-        "    private func activate(end:",
         "    func deactivate(reason:",
-        "    private func scheduleEnd(",
-        "    private func continueAutomaticallyAfterTimerIfNeeded(",
+        "    private func setEnd(",
         "    private func screenLockStateDidChange(",
         "    private func syncSessionWithScreenLock(",
         "    private func setPowerMonitoringEnabled(",
@@ -3025,27 +3025,30 @@ def main():
         "    private func activeAutomationMatches(",
         "    private func clearPowerDisconnectGrace(",
         "    private func automationConditionsHold(",
-        "    private func automaticSessionAllowedByBatteryProtection(",
-        "    private func startBatteryWatch(",
-        "    private func stopBatteryWatch(",
-        "    private func checkBattery(",
-        "    func batteryProtectionPercent(",
-        "    private func applyClamshellPreference(",
-        "    private func prepareClamshellPreference(",
+        "    private func continueAutomaticallyAfterTimerIfNeeded(",
+        "    private var wantsClamshell:",
+        "    private func syncClamshell(",
+        "    private func setUpClamshell(",
         "    private func finishClamshellSetup(",
         "    private func markClamshellSetupFailed(",
         "    private func enableClamshell(",
         "    private func disableClamshell(",
+        "    private func restoreSleep(",
+        "    private func restoreSleepBeforeQuit(",
         "    private func sleepIfLidAlreadyClosed(",
+        "    private func cancelLidSleepRetry(",
         "    func recoverIfNeeded(",
         "    private func finishRecovery(",
-        "    private var clamshellNeedsRestore:",
-        "    private func finishClamshellRestore(",
+        "    private var lidDimmingArmed:",
+        "    private func syncLidDimming(",
         "    private func recoverDimmedDisplayIfNeeded(",
-        "    private func syncLidDimmingObserver(",
-        "    private func lidStateMayHaveChangedForDimming(",
-        "    private func applyDimmingAction(",
-        "    private func attemptDisplayRestore(",
+        "    private func updateLidObserver(",
+        "    private func lidStateMayHaveChanged(",
+        "    private func restoreDimmedDisplay(",
+        "    private func startBatteryWatch(",
+        "    private func stopBatteryWatch(",
+        "    private func checkBattery(",
+        "    func batteryProtectionPercent(",
     ]
     # Supply only the native samples. The production matcher still decides
     # whether an incomplete source description counts as connected power.
@@ -3063,11 +3066,9 @@ def main():
           + "final class Service {\n"
           + "static let log = Logger(subsystem: \"bento.tests\", category: \"keep-awake\")\n"
           + "var isActive = false\nvar sessionPausedForScreenLock = false\n"
-          + "var isTerminating = false\nvar clamshellEnablePending = false\nvar clamshellRestorePending = false\n"
-          + "var clamshellOperationGeneration = 0\nvar clamshellSetupID: UUID?\n"
-          + "var lidSleepGeneration = 0\nvar lidSleepAttemptsRemaining = 0\n"
-          + "var clamshellSetupInProgress = false\nvar clamshellSetupFailed = false\n"
-          + "var clamshellSetupRetried = false\nvar passwordlessClamshell = true\n"
+          + "var isTerminating = false\nvar clamshellBusy = false\nvar clamshellSetupAllowed = false\n"
+          + "var lidSleepRetry: (attempts: Int, work: DispatchWorkItem)?\n"
+          + "var clamshellSetupInProgress = false\nvar clamshellSetupFailed = false\nvar passwordlessClamshell = true\n"
           + "var recoveryCompleted = false\nvar launchActivationPending = true\nvar screenLocked = false\nvar assertionsHeld = false\n"
           + "var assertionReleases = 0\nvar automationSuppressedUntilConditionsClear = false\n"
           + "var powerDisconnectGrace = KeepAwakePowerDisconnectGrace()\n"
@@ -3117,7 +3118,7 @@ def main():
           + "var matching: Set<KeepAwakeAutomationCondition> = []\n"
           + "var requireAll = false\nvar batteryAllows = true\n"
           + "var activations: [(end: Date?, trigger: SessionTrigger)] = []\n"
-          + "func automaticSessionAllowedByBatteryProtection() -> Bool { batteryAllows }\n"
+          + "func batteryProtectionPercent() -> Int? { batteryAllows ? nil : 5 }\n"
           + "func currentMatchingAutomationConditions(enabled: Set<KeepAwakeAutomationCondition>) -> Set<KeepAwakeAutomationCondition> { matching }\n"
           + "func currentEnabledAutomationConditions() -> Set<KeepAwakeAutomationCondition> { enabled }\n"
           + "func automationRequiresAllConditions() -> Bool { requireAll }\n"

@@ -3,14 +3,11 @@
 
 import CoreGraphics
 
-/// Reads and writes the built-in display's brightness for closed-lid
-/// dimming, over the same DisplayServices route `BrightnessBridge` already
-/// resolves for `BrightnessService`. Only the built-in panel: an attached
-/// external display is not under the lid and is left exactly as it was.
+/// Reads and writes the built-in panel's brightness for closed-lid dimming,
+/// through the DisplayServices route `BrightnessBridge` resolves. External
+/// displays are not under the lid and are left alone.
 enum LidDisplayDimmer {
-    /// `CGGetOnlineDisplayList` still reports the built-in panel once the lid
-    /// closes and it drops out of the active list, which is what lets it be
-    /// found and written at all while the lid is shut.
+    /// The online list (unlike the active one) still has the panel while the lid is shut.
     static func builtInDisplayID() -> CGDirectDisplayID? {
         var ids = [CGDirectDisplayID](repeating: 0, count: 16)
         var count: UInt32 = 0
@@ -18,9 +15,7 @@ enum LidDisplayDimmer {
         return ids.prefix(Int(count)).first { CGDisplayIsBuiltin($0) != 0 }
     }
 
-    /// Nil when the panel cannot be identified or its reading failed — never
-    /// a stand-in zero, which `LidDimmingSupport` would take as a literal
-    /// (and wrong) brightness to save.
+    /// Nil when the panel or its reading is unavailable, never a stand-in zero.
     static func currentBrightness() -> Double? {
         guard let id = builtInDisplayID(), let getBrightness = BrightnessBridge.getBrightness else { return nil }
         var value: Float = 0
@@ -28,8 +23,7 @@ enum LidDisplayDimmer {
         return Double(value)
     }
 
-    /// True only when the panel was found in the online list and the write
-    /// itself reported success — never assumed from having merely asked.
+    /// True only when the panel was found and the write reported success.
     @discardableResult
     static func setBrightness(_ value: Double) -> Bool {
         guard let id = builtInDisplayID(), let setBrightness = BrightnessBridge.setBrightness else { return false }

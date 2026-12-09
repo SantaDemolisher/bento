@@ -651,7 +651,6 @@ if (( TEST )); then
         Sources/Bento/Services/Home/HomeAutomation.swift
         Sources/Bento/Services/AutoClicker/AutoClickerConfiguration.swift
         Sources/Bento/Services/Display/MonitorVolumeKeySettings.swift
-        Sources/Bento/Services/Display/LidDimmingSupport.swift
         Sources/Bento/Services/Cleaner/CleanerSupport.swift
         Sources/Bento/Services/Cleaner/CleanerPolicy.swift
         Sources/Bento/Services/Cleaner/CleanerSchedule.swift

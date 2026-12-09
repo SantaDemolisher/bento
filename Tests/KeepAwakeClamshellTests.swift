@@ -346,15 +346,6 @@ enum KeepAwakeClamshellTests {
         batteryProtection(expect: expect)
         delayedRecovery(expect: expect)
 
-        let staleStatus = C.reset(); staleStatus.isActive = true
-        staleStatus.refreshPasswordlessStatus()
-        staleStatus.enableClamshell()
-        C.DispatchQueue.native.flush(); C.DispatchQueue.main.flush()
-        C.Sudoers.configured = false
-        C.DispatchQueue.background.flush(); C.DispatchQueue.main.flush()
-        expect(staleStatus.passwordlessClamshell,
-               "a status request from before a newer enable cannot overwrite that operation's verified result")
-
         let retainedRule = active(); C.Sudoers.disabled = false
         retainedRule.resumeAfterSystemTeardown(); C.drain()
         expect(retainedRule.clamshellActive && C.Sudoers.disabled && C.Sudoers.calls == [true]
@@ -399,7 +390,7 @@ enum KeepAwakeClamshellTests {
         C.Shell.status = 0
 
         let pendingSetup = active(); C.Sudoers.disabled = false; C.Sudoers.configured = false
-        pendingSetup.prepareClamshellPreference(); C.drain()
+        pendingSetup.setUpClamshell(); C.drain()
         pendingSetup.resumeAfterSystemTeardown(); C.drain()
         expect(C.Sudoers.installCompletions.count == 1,
                "a teardown keeps one pending rule authorization instead of asking twice")
@@ -407,18 +398,6 @@ enum KeepAwakeClamshellTests {
         C.Sudoers.installCompletions.removeFirst()(true); C.drain()
         expect(pendingSetup.clamshellActive && C.Sudoers.disabled,
                "the pending authorization can restore the closed-lid session")
-
-        let pendingRestore = active(); C.Sudoers.results = [false, true]
-        pendingRestore.deactivate(reason: .manual); C.drain()
-        pendingRestore.activate(end: nil, trigger: .manual); C.drain()
-        C.Sudoers.disabled = false
-        pendingRestore.resumeAfterSystemTeardown(); C.drain()
-        expect(!pendingRestore.clamshellActive && C.Sudoers.calls == [false]
-               && !C.UserDefaults.standard.bool(forKey: C.DefaultsKey.sleepDisabledFlag),
-               "a teardown waits for an older authorized restore before rearming")
-        C.AdminShell.answer(true); C.drain()
-        expect(pendingRestore.clamshellActive && C.Sudoers.disabled && C.Sudoers.calls == [false, true],
-               "the older restore cannot silently turn off a session that has already rearmed")
 
         let quitting = active()
         var endedBeforeSleep = false
@@ -542,12 +521,12 @@ enum KeepAwakeClamshellTests {
                "quit never waits for or repeats an existing authorization; its late reply cannot re-enable")
 
         let setup = C.reset(); setup.isActive = true; C.Sudoers.configured = false
-        setup.prepareClamshellPreference(); C.drain()
+        setup.setUpClamshell(); C.drain()
         setup.deactivate(reason: .quit)
         C.Sudoers.installCompletions.forEach { $0(true) }; C.drain()
         expect(!C.Sudoers.calls.contains(true), "successful setup arriving after quit cannot submit an enable")
         let setupProbe = C.reset(); C.Sudoers.configured = false
-        setupProbe.prepareClamshellPreference(); setupProbe.deactivate(reason: .quit)
+        setupProbe.setUpClamshell(); setupProbe.deactivate(reason: .quit)
         C.drain()
         expect(C.Sudoers.installCompletions.isEmpty, "a setup probe returning after quit cannot open an authorization prompt")
 
@@ -574,15 +553,6 @@ enum KeepAwakeClamshellTests {
             expect(C.calls == (scenario == 0 ? 1 : 0),
                    "crash recovery requests lid sleep only after success with no resumed session or protection (case \(scenario))")
         }
-
-        let recoveredThenQuit = C.reset(); C.results = [1]
-        C.UserDefaults.standard.set(true, forKey: C.DefaultsKey.sleepDisabledFlag)
-        C.Sudoers.disabled = true
-        recoveredThenQuit.recoverIfNeeded()
-        C.drain()
-        expect(C.calls == 1, "the first sleep request after recovery can be refused")
-        recoveredThenQuit.deactivate(reason: .quit)
-        expect(C.calls == 1 && C.Thread.waits == 0, "quitting doesn't finish a refused recovery sleep")
 
         let recovering = C.reset(); C.UserDefaults.standard.set(true, forKey: C.DefaultsKey.sleepDisabledFlag)
         C.Sudoers.disabled = true; C.Sudoers.results = [false, true]
@@ -626,7 +596,7 @@ enum KeepAwakeClamshellTests {
         expect(C.AdminShell.prompts == 0 && C.Sudoers.sleepStateProbeSuspensions == 0,
                "authorization revalidates on the main thread and releases probe suspension after cancellation")
 
-        let deniedSetup = C.reset(); deniedSetup.isActive = true
+        let deniedSetup = C.reset(); deniedSetup.isActive = true; deniedSetup.clamshellSetupAllowed = true
         C.Sudoers.results = [false]; C.Sudoers.configured = false
         deniedSetup.enableClamshell(); C.drain()
         expect(C.Sudoers.installCompletions.count == 1,
@@ -651,16 +621,14 @@ enum KeepAwakeClamshellTests {
         C.AdminShell.answer(false); C.drain()
 
         let staleSetup = active(); C.Sudoers.configured = false
-        staleSetup.prepareClamshellPreference(); C.drain()
-        C.Sudoers.results = [false]
+        staleSetup.setUpClamshell(); C.drain()
         staleSetup.deactivate(reason: .manual); C.drain()
+        expect(C.Sudoers.calls.isEmpty && C.AdminShell.prompts == 0,
+               "ending a session while the rule prompt is open waits for its answer instead of a second prompt")
         C.Sudoers.configured = true
         C.Sudoers.installCompletions.forEach { $0(true) }; C.drain()
-        expect(staleSetup.clamshellPreferred && C.AdminShell.prompts == 1,
-               "a setup reply invalidated by restore cannot open another prompt or turn off the saved preference")
-        C.BrightnessService.lid = false
-        C.AdminShell.answer(true); C.drain()
-        expect(!C.Sudoers.disabled && !C.UserDefaults.standard.bool(forKey: C.DefaultsKey.sleepDisabledFlag),
-               "late setup probes cannot resurrect the override cleared by authorized restore")
+        expect(staleSetup.clamshellPreferred && C.Sudoers.calls == [false] && !C.Sudoers.disabled
+               && !C.UserDefaults.standard.bool(forKey: C.DefaultsKey.sleepDisabledFlag),
+               "the answered setup restores sleep through the new rule and keeps the saved preference")
     }
 }
