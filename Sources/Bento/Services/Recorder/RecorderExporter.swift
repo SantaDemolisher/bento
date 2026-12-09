@@ -5,12 +5,8 @@ import AVFoundation
 import CoreGraphics
 import CoreImage
 
-/// Writes the finished file: reads the master, applies the edit and encodes.
-///
-/// Deliberately AVAssetReader into AVAssetWriter rather than an export
-/// session: it is the only route that gives real control over the encoder
-/// settings and the output size, and it keeps peak memory flat, because the
-/// pixel buffer pool recycles instead of growing with the length of the clip.
+/// Writes the finished file: reads the master, applies the edit and encodes. A reader into a
+/// writer, not an export session, for control of encoder settings and flat peak memory.
 final class RecorderExporter {
 
     enum Output {
@@ -56,10 +52,7 @@ final class RecorderExporter {
         guard sourceSize.width > 0, sourceSize.height > 0 else { return .noVideo }
         let frameRate = Int(((try? await videoTrack.load(.nominalFrameRate)) ?? 60).rounded())
 
-        // The file is written beside the destination and only takes its place
-        // once it is whole. Save as can be pointed at a recording that already
-        // exists, and a cancel or a failure halfway through must leave that
-        // recording where it is instead of taking it down with the attempt.
+        // The file is written beside the destination and only takes its place once it is whole.
         let staged = RecorderSupport.stagingURL(for: destination)
         defer { try? FileManager.default.removeItem(at: staged) }
         let failure: Failure?
@@ -120,9 +113,8 @@ final class RecorderExporter {
         let timelineDuration = (try? await timeline.load(.duration)) ?? .zero
         let audioTracks = (try? await timeline.loadTracks(withMediaType: .audio)) ?? []
 
-        // The export preset is folded into the canvas the composer draws, so
-        // the background is rendered at the size it ships at instead of being
-        // resampled afterwards.
+        // The export preset is folded into the canvas the composer draws, so the background is
+        // rendered at the size it ships at instead of being resampled afterwards.
         let plan = RecorderComposer.makePlan(document: document,
                                              track: track,
                                              sourceSize: sourceSize,
@@ -232,9 +224,8 @@ final class RecorderExporter {
                     videoOutput.copyNextSampleBuffer()
                 } onAppended: {
                     let done = counter.increment()
-                    // Weighted so the bar never parks at almost-done while the
-                    // sound is still being written. It reaches one when the
-                    // file is closed, and not before.
+                    // Weighted so the bar never parks at almost-done while the sound is still being
+                    // written.
                     frameProgress.report(min(0.9, Double(done) / Double(expectedFrames) * 0.9))
                 }
             }
@@ -342,9 +333,7 @@ final class RecorderExporter {
 
     // MARK: - GIF
 
-    /// Sample the edited timeline and encode it chunk by chunk into a
-    /// disk-backed GIF. Decoded frames never exceed one chunk and the encoded
-    /// file is not held in memory, however long the recording gets.
+    /// Sample the edited timeline and encode it chunk by chunk into a disk-backed GIF.
     private func exportGIF(asset: AVURLAsset,
                            videoTrack: AVAssetTrack,
                            pointerURL: URL,
@@ -354,10 +343,9 @@ final class RecorderExporter {
                            progress: @escaping (Double) -> Void) async -> Failure? {
         let fps = document.resolvedGIFFrameRate
         let duration = CMTimeGetSeconds((try? await asset.load(.duration)) ?? .zero)
-        // The GIF is the same finished video, sampled: the trim and the cuts
-        // become one continuous asset first, exactly as the video export does,
-        // so a piece taken out of the middle is genuinely absent here too and
-        // the composer is asked for frames on the clock it draws in.
+        // The GIF is the same finished video, sampled: the trim and the cuts become one continuous
+        // asset first, exactly as the video export does, so a piece taken out of the middle is
+        // genuinely absent here too and the composer is asked for frames on the clock it draws in.
         let ranges = document.keptRanges(duration: duration)
         guard let result = await RecorderComposition.build(from: asset,
                                                            ranges: ranges,
@@ -391,10 +379,7 @@ final class RecorderExporter {
         let characteristics = try? await videoTrack.load(.mediaCharacteristics)
         let canReadDirectly = characteristics?.contains(.containsAlphaChannel) == false
             && Self.supportsFastGIF(formats)
-        // Decode imports with special geometry or alpha at presentation size
-        // before applying edits. A raw raster can be narrower than the plan,
-        // and AV video composition flattens transparent input over black.
-        // Pure resizing also stays after decoding so missing frames are reported.
+        // Decode imports with special geometry or alpha at presentation size before applying edits.
         let renderAfterDecode = composer != nil && (plan?.isScaleOnly == true || !canReadDirectly)
         let renderContext = renderAfterDecode ? CIContext(options: [.cacheIntermediates: false]) : nil
         let generator = AVAssetImageGenerator(asset: timeline)
@@ -431,9 +416,7 @@ final class RecorderExporter {
                     composer: composer, canvas: canvas, timing: document.exportTiming,
                     fps: fps, frameCount: frameCount, progress: frameProgress)
             } else {
-                // Use the generator as well as ImageIO on fallback. It applies
-                // display geometry, preserves alpha and recovers individual
-                // images after damaged stretches that stop a sequential reader.
+                // Use the generator as well as ImageIO on fallback.
                 var previous: CGImage?
                 var missing = 0
                 for index in 0..<frameCount {
@@ -593,9 +576,7 @@ private final class FrameCounter: @unchecked Sendable {
     }
 }
 
-/// Passes progress on at most ten times a second, and only once it has
-/// moved by half a percent. Frames are appended far faster than that, and
-/// every report redraws the editor on the main thread (#3075).
+/// Passes progress on at most ten times a second, and only once it has moved by half a percent.
 private final class ProgressThrottle: @unchecked Sendable {
     private static let interval: TimeInterval = 0.1
     private static let step = 0.005

@@ -4,14 +4,8 @@
 import CoreGraphics
 import Foundation
 
-/// The maths behind the two effects that make a recording read as produced:
-/// a pointer that glides instead of jittering, and a picture that leans in
-/// when something is clicked.
-///
-/// All of it is pure and offline, which is the whole advantage: the recording
-/// is already finished, so the smoothing can look at the future as well as the
-/// past. A filter that only sees the past buys smoothness with lag, and lag is
-/// exactly what makes a smoothed pointer feel wrong.
+/// The maths behind a pointer that glides and a picture that leans in on clicks. All of it runs
+/// offline on a finished recording, so smoothing can see the future and add no lag.
 enum RecorderMotion {
 
     // MARK: - Track
@@ -19,19 +13,11 @@ enum RecorderMotion {
     struct Sample: Equatable {
         /// Seconds from the start of the recording.
         var time: Double
-        /// Position inside the recorded area, 0...1, top-left origin. Storing
-        /// it normalized means a later crop or a different export size cannot
-        /// invalidate the track.
+        /// Position inside the recorded area, 0...1, top-left origin.
         var point: CGPoint
-        /// Which pointer image was on screen, as an index into the track's
-        /// shape table. The pointer changes over text, over a link and at a
-        /// window edge, and a recording that ignores that looks wrong in a way
-        /// people notice immediately without being able to name.
+        /// Which pointer image was on screen, as an index into the track's shape table.
         var shapeIndex: Int
-        /// Whether the system was showing a pointer at all. Hiding it happens
-        /// constantly, while typing and during full-screen video, and it does
-        /// not change which shape is current, so it has to be recorded on its
-        /// own or the export paints a pointer over moments that had none.
+        /// Whether the system was showing a pointer at all.
         var isPointerVisible: Bool
 
         init(time: Double,
@@ -52,9 +38,7 @@ enum RecorderMotion {
 
     // MARK: - Uniform grid
 
-    /// The samples arrive whenever the sampler ran; the filter needs an even
-    /// spacing. Linear interpolation in time is enough because the input is
-    /// already dense compared to the output rate.
+    /// The samples arrive whenever the sampler ran; the filter needs an even spacing.
     static func resampled(_ samples: [Sample], frameRate: Int, duration: Double) -> [CGPoint] {
         let count = max(1, Int((duration * Double(max(1, frameRate))).rounded()))
         guard let first = samples.first else {
@@ -91,28 +75,21 @@ enum RecorderMotion {
     static func resampledVisibility(_ samples: [Sample],
                                     frameRate: Int,
                                     duration: Double) -> [Bool] {
-        let count = max(1, Int((duration * Double(max(1, frameRate))).rounded()))
-        guard !samples.isEmpty else { return Array(repeating: true, count: count) }
-        var result: [Bool] = []
-        result.reserveCapacity(count)
-        var cursor = 0
-        let step = 1.0 / Double(max(1, frameRate))
-        for index in 0..<count {
-            let time = Double(index) * step
-            while cursor + 1 < samples.count, samples[cursor + 1].time <= time {
-                cursor += 1
-            }
-            result.append(samples[cursor].isPointerVisible)
-        }
-        return result
+        nearest(samples, frameRate: frameRate, duration: duration, empty: true) { $0.isPointerVisible }
     }
 
     /// Which pointer image is on screen at each output frame. Nearest in time,
     /// never interpolated: a shape either is or is not the one being shown.
     static func resampledShapes(_ samples: [Sample], frameRate: Int, duration: Double) -> [Int] {
+        nearest(samples, frameRate: frameRate, duration: duration, empty: 0) { $0.shapeIndex }
+    }
+
+    /// The latest sample at or before each output frame.
+    private static func nearest<Value>(_ samples: [Sample], frameRate: Int, duration: Double,
+                                       empty: Value, _ value: (Sample) -> Value) -> [Value] {
         let count = max(1, Int((duration * Double(max(1, frameRate))).rounded()))
-        guard !samples.isEmpty else { return Array(repeating: 0, count: count) }
-        var result: [Int] = []
+        guard !samples.isEmpty else { return Array(repeating: empty, count: count) }
+        var result: [Value] = []
         result.reserveCapacity(count)
         var cursor = 0
         let step = 1.0 / Double(max(1, frameRate))
@@ -121,7 +98,7 @@ enum RecorderMotion {
             while cursor + 1 < samples.count, samples[cursor + 1].time <= time {
                 cursor += 1
             }
-            result.append(samples[cursor].shapeIndex)
+            result.append(value(samples[cursor]))
         }
         return result
     }
@@ -158,9 +135,8 @@ enum RecorderMotion {
         return 1 - exp(-2 * .pi * cutoff * dt)
     }
 
-    /// Forward then backward, with the ends padded by the first and last value
-    /// so the backward pass does not drag the start of the clip toward the
-    /// middle of it.
+    /// Forward then backward, with the ends padded by the first and last value so the backward pass
+    /// does not drag the start of the clip toward the middle of it.
     static func filtfilt(_ values: [Double], alpha: Double) -> [Double] {
         guard values.count > 1, alpha > 0, alpha < 1 else { return values }
         let padding = min(values.count, max(1, Int((3 / alpha).rounded())))
@@ -194,11 +170,8 @@ enum RecorderMotion {
 
     // MARK: - Click anchoring
 
-    /// A plain low-pass rounds corners, so the smoothed pointer is NOT on the
-    /// button at the instant it is pressed, which is the single most visible
-    /// way this effect can look broken. Around every press the path is blended
-    /// back to the truth, and for the whole press-to-release it IS the truth,
-    /// or a dragged thing would come away from the pointer.
+    /// A plain low-pass rounds corners, so the smoothed pointer is NOT on the button at the instant
+    /// it is pressed, which is the single most visible way this effect can look broken.
     static let clickAnchorWindow: Double = 0.12
 
     static func anchorWeight(at time: Double, clicks: [Click]) -> Double {
@@ -206,9 +179,8 @@ enum RecorderMotion {
         return anchorWeight(at: time, clicks: clicks, cursor: &cursor)
     }
 
-    /// Requires `clicks` in ascending time order and, when `cursor` is
-    /// carried across calls, ascending `time` too. It steps only past a
-    /// release: a press weighs on every moment until its release arrives.
+    /// Requires `clicks` in ascending time order and, when `cursor` is carried across calls,
+    /// ascending `time` too.
     static func anchorWeight(at time: Double, clicks: [Click], cursor: inout Int) -> Double {
         var weight: Double = 0
         var pressedAt: Double?
@@ -255,9 +227,8 @@ enum RecorderMotion {
 
     // MARK: - Shaking
 
-    /// Shaking the mouse to find the pointer is a gesture, not noise: a
-    /// low-pass turns it into a blurry wobble. Inside a shake the raw path is
-    /// used untouched.
+    /// Shaking the mouse to find the pointer is a gesture, not noise: a low-pass turns it into a
+    /// blurry wobble.
     static let shakeWindow: Double = 0.1
     static let shakeDistance: Double = 0.015
     static let shakeReversals = 3
@@ -298,9 +269,8 @@ enum RecorderMotion {
         return x * x * x * (10 - 15 * x + 6 * x * x)
     }
 
-    /// How solid something laid over the picture is at a moment, eased at both
-    /// ends so it never appears or vanishes on a single frame. A block too
-    /// short to hold the whole ramp gets a shorter one rather than none.
+    /// How solid something laid over the picture is at a moment, eased at both ends so it never
+    /// appears or vanishes on a single frame.
     static func overlayOpacity(at time: Double,
                                start: Double,
                                end: Double,
@@ -323,9 +293,8 @@ enum RecorderMotion {
         var duration: Double { max(0, end - start) }
     }
 
-    /// Because the recording is already finished, the zoom can start BEFORE
-    /// the click that causes it. That pre-roll is what makes the effect look
-    /// deliberate instead of reactive, and it is impossible to do live.
+    /// Because the recording is already finished, the zoom can start BEFORE the click that causes
+    /// it.
     static let zoomLeadIn: Double = 0.3
     static let zoomHold: Double = 2.5
     static let zoomMinimumDuration: Double = 0.9
@@ -394,10 +363,9 @@ enum RecorderMotion {
 
     // MARK: - Viewport
 
-    /// The zoomed viewport is parameterized by where it sits in its OWN travel
-    /// range rather than by an absolute origin, so it is inside the frame by
-    /// construction: no clamping afterwards, and therefore no visible sticking
-    /// when the pointer reaches an edge.
+    /// The zoomed viewport is parameterized by where it sits in its OWN travel range rather than by
+    /// an absolute origin, so it is inside the frame by construction: no clamping afterwards, and
+    /// therefore no visible sticking when the pointer reaches an edge.
     static let edgeBand: Double = 0.25
 
     static func travelParameter(focus: Double) -> Double {
@@ -405,10 +373,7 @@ enum RecorderMotion {
         return min(1, max(0, (focus - band) / (1 - 2 * band)))
     }
 
-    /// Travel for a spot somebody aimed at by hand. Deliberately NOT the
-    /// automatic formula: that one has an edge band so following the pointer
-    /// stays calm, and it would quietly move a hand-picked target sitting near
-    /// an edge, which arrives as "it did not zoom where I clicked".
+    /// Travel for a spot somebody aimed at by hand.
     static func travelParameter(exactFocus focus: Double, zoom: Double) -> Double {
         let visible = 1 / max(1, zoom)
         let span = 1 - visible
@@ -425,11 +390,7 @@ enum RecorderMotion {
 
     // MARK: - Focus clusters
 
-    /// Aiming at the live pointer makes the picture drift constantly and reads
-    /// as seasickness. Samples are grouped into boxes sized as a fraction of
-    /// what is CURRENTLY visible, and the zoom aims at the centre of the group
-    /// it is in. Wider than tall on purpose: sideways travel reads as normal,
-    /// vertical travel is what turns the stomach.
+    /// Aiming at the live pointer makes the picture drift constantly and reads as seasickness.
     static let clusterWidthFraction: Double = 0.5
     static let clusterHeightFraction: Double = 0.7
 
@@ -486,9 +447,7 @@ enum RecorderMotion {
 
     // MARK: - Spring
 
-    /// A critically damped spring, stepped at a fixed rate. The zoom retargets
-    /// while it is moving, and a spring carries its velocity across a retarget,
-    /// where a fixed-duration curve would have to restart and pop.
+    /// A critically damped spring, stepped at a fixed rate.
     struct Spring: Equatable {
         var value: Double
         var velocity: Double = 0
@@ -528,10 +487,8 @@ enum RecorderMotion {
 
     // MARK: - Standing still
 
-    /// A pointer parked in a corner for the whole video is the thing that
-    /// makes a recording look like a recording. It fades out after a while of
-    /// not moving and comes back before it moves again, which is only possible
-    /// because the whole path is known before any of it is drawn.
+    /// A pointer parked in a corner for the whole video is the thing that makes a recording look
+    /// like a recording.
     static let idleDelay: Double = 2.5
     static let idleFadeOut: Double = 0.4
     static let idleFadeIn: Double = 0.25
@@ -542,9 +499,7 @@ enum RecorderMotion {
         guard points.count > 1 else { return Array(repeating: 1, count: max(1, points.count)) }
         let step = 1.0 / Double(max(1, frameRate))
 
-        // How long the pointer has been still at each frame, and how long
-        // until it moves again. Both, because the fade in has to finish
-        // BEFORE the movement starts.
+        // How long the pointer has been still at each frame, and how long until it moves again.
         var stillFor = [Double](repeating: 0, count: points.count)
         for index in 1..<points.count {
             let dx = Double(points[index].x - points[index - 1].x)
@@ -573,9 +528,7 @@ enum RecorderMotion {
 
     // MARK: - Click feedback
 
-    /// The pointer presses in and comes back. It reads as a physical click and
-    /// costs one multiply, and because the recording is finished the press can
-    /// begin before the button actually goes down.
+    /// The pointer presses in and comes back.
     static let pressPunchWindow: Double = 0.13
     static let pressPunchScale: Double = 0.8
 

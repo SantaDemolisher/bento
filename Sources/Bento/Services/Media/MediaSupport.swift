@@ -342,9 +342,7 @@ struct MediaImageOptions: Codable, Equatable {
          background: MediaImageBackground = .transparent,
          preserveModificationDate: Bool = false) {
         self.quality = MediaSupport.sanitizedQuality(quality)
-        // Image profiles and their resize mode share one range. Keeping this
-        // legacy field on the video-oriented even/7680 sanitizer let the two
-        // persisted values silently disagree for large image exports.
+        // Image profiles and their resize mode share one range.
         self.maxDimension = MediaSupport.sanitizedImageDimension(maxDimension, fallback: 1600)
         self.format = format
         self.stripMetadata = stripMetadata
@@ -422,13 +420,9 @@ enum MediaSupport {
     static let maximumTargetGIFWidth = 1600
     static let minimumTargetGIFFPS: Double = 6
     static let maximumTargetGIFPasses = 4
-    /// Muxer overhead plus what rate control overshoots by. Asking the encoder
-    /// for slightly less than the ceiling is what makes the first pass land
-    /// under it instead of just above.
+    /// Muxer overhead plus what rate control overshoots by.
     static let targetSizeHeadroom = 0.94
-    /// Bits a pixel needs before H.264 starts smearing detail. A budget that
-    /// cannot pay this for every source pixel buys fewer pixels rather than
-    /// starving the ones it keeps.
+    /// Bits a pixel needs before H.264 starts smearing detail.
     private static let targetBitsPerPixel = 0.07
     private static let maxFilenameBytes = 255
 
@@ -503,9 +497,7 @@ enum MediaSupport {
         Int64(sanitizedTargetMegabytes(megabytes)) * 1_000_000
     }
 
-    /// A file size is a bitrate multiplied by a duration, so a target size is
-    /// a bitrate budget. The budget then decides how many pixels are worth
-    /// keeping, which is why this returns a size the caller did not pick.
+    /// A file size is a bitrate multiplied by a duration, so a target size is a bitrate budget.
     static func videoSizePlan(targetBytes: Int64,
                               duration: Double,
                               sourceSize: CGSize,
@@ -543,9 +535,7 @@ enum MediaSupport {
         return Double(targetBytes) * 8 / duration < 1_200_000 ? 64_000 : 128_000
     }
 
-    /// One pass of rate control lands near the budget, not on it. A pass that
-    /// overshoots derives the next scale from what it actually produced, and
-    /// gives up at least a tenth so the sequence always converges.
+    /// One pass of rate control lands near the budget, not on it.
     static func targetRetryScale(current: Double, actualBytes: Int64, targetBytes: Int64) -> Double? {
         guard current.isFinite, current > 0,
               actualBytes > 0, targetBytes > 0, actualBytes > targetBytes
@@ -555,9 +545,8 @@ enum MediaSupport {
         return Swift.min(current * 0.9, next)
     }
 
-    /// Aiming at a size means no frame rate was picked, so the first pass takes
-    /// the highest one the frame ceiling allows and the measured passes take it
-    /// down from there.
+    /// Aiming at a size means no frame rate was picked, so the first pass takes the highest one the
+    /// frame ceiling allows and the measured passes take it down from there.
     static func targetGIFStartFPS(duration: Double, preferred: Double = 15) -> Double {
         guard duration.isFinite, duration > 0 else { return preferred }
         let fitting = (Double(maximumGIFFrames) / duration).rounded(.down)
@@ -906,18 +895,15 @@ enum MediaSupport {
         }
     }
 
-    /// Whether a dropped file fits the selected tool, mirroring the open
-    /// panel's filter. Without this, dropping a PDF on the image tool would
-    /// "succeed" by silently rasterizing page one (ImageIO opens PDFs).
+    /// Whether a dropped file fits the selected tool, mirroring the open panel's filter.
     static func inputMatchesTool(contentType: UTType?, inputTypes: [UTType]) -> Bool {
         guard let contentType else { return false }
         return inputTypes.contains { contentType.conforms(to: $0) }
     }
 
-    /// Whether the result deserves the "came out larger" caption: growth is
-    /// normal (PDF wraps the image, high quality can beat the source) but a
-    /// "compressor" should say so instead of looking broken. Unknown sizes
-    /// (zero) never trigger it.
+    /// Whether the result deserves the "came out larger" caption: growth is normal (PDF wraps the
+    /// image, high quality can beat the source) but a "compressor" should say so instead of looking
+    /// broken.
     static func outputGrew(originalBytes: Int64, outputBytes: Int64) -> Bool {
         originalBytes > 0 && outputBytes > originalBytes
     }

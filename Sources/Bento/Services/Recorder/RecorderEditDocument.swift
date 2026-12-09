@@ -4,16 +4,10 @@
 import CoreGraphics
 import Foundation
 
-/// Everything the editor can change about a recording, as one value.
-///
-/// It is a value type on purpose: undo keeps a stack of these, which costs
-/// bytes, where the screenshot editor's undo keeps whole images. Nothing here
-/// touches the master, so any edit can be taken back at any point, including
-/// after the file has already been exported once.
+/// Everything the editor can change about a recording, as one value, so undo can stack them
+/// cheaply and the master is never touched.
 struct RecorderEditDocument: Codable, Equatable {
-    /// Kept part of the recording, in seconds. An end of zero means "to the
-    /// end", so a document written before the recording's duration was known
-    /// still opens showing everything.
+    /// Kept part of the recording, in seconds.
     var trimStart: Double
     var trimEnd: Double
     var quality: String
@@ -41,9 +35,8 @@ struct RecorderEditDocument: Codable, Equatable {
     /// The lean-ins. Filled once from the clicks when a recording is first
     /// opened, and owned by the person from then on.
     var zoomSegments: [RecorderTimeline.ZoomSegment]
-    /// Set the moment the first set is generated, so opening the recording
-    /// again never regenerates over hand edits, including the edit of
-    /// deleting every zoom.
+    /// Set the moment the first set is generated, so opening the recording again never regenerates
+    /// over hand edits, including the edit of deleting every zoom.
     var zoomsGenerated: Bool
     /// Lines of text laid over the recording, in the recording's own time.
     var texts: [RecorderTextOverlay]
@@ -240,9 +233,7 @@ struct RecorderEditDocument: Codable, Equatable {
         RecorderMotion.sanitizedSmoothing(pointerSmoothing)
     }
 
-    /// The three looks the person can land on with one click. Nothing is
-    /// stored about which one is active: a look is a set of values, so
-    /// changing anything afterwards is just changing a value.
+    /// The three looks the person can land on with one click.
     enum Look: String, CaseIterable {
         case raw, clean, studio
     }
@@ -251,9 +242,7 @@ struct RecorderEditDocument: Codable, Equatable {
         var next = self
         switch look {
         case .raw:
-            // The recording exactly as it happened. The pointer is still drawn,
-            // because the capture itself never contains one, but nothing is
-            // smoothed and nothing is added.
+            // The recording exactly as it happened.
             next.backdrop = ""
             next.aspect = RecorderSupport.Aspect.original.rawValue
             next.showsPointer = true
@@ -340,9 +329,8 @@ struct RecorderEditDocument: Codable, Equatable {
             || blurs != other.blurs
     }
 
-    /// Whether the finished video would run differently, which is what forces
-    /// the preview to be rebuilt from a new composition rather than just
-    /// redrawn. Export speed deliberately does not change preview timing.
+    /// Whether the finished video would run differently, which is what forces the preview to be
+    /// rebuilt from a new composition rather than just redrawn.
     func affectsTiming(_ other: RecorderEditDocument) -> Bool {
         cuts != other.cuts || trimStart != other.trimStart || trimEnd != other.trimEnd
     }

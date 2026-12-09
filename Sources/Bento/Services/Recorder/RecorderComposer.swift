@@ -5,23 +5,13 @@ import AVFoundation
 import AppKit
 import CoreImage
 
-/// Turns a recording plus an edit into the picture the person sees, for both
-/// the editor preview and the export. One function decides what a frame looks
-/// like, so what is watched while editing and what lands in the file are the
-/// same pixels by construction.
-///
-/// Everything that does not change frame to frame is rendered once into a
-/// plate: the background, the shadow under the recording, the rounded mask.
-/// Per frame there is a transform, a mask and a composite, which is what keeps
-/// a Retina export running faster than the encoder behind it.
+/// Turns a recording plus an edit into the picture for both the editor preview and the export,
+/// so both are the same pixels. Everything static is rendered once into a plate.
 final class RecorderComposer {
 
     // MARK: - Plan
 
-    /// Everything precomputed for one document and one pointer track. The
-    /// per-frame arrays are the offline advantage made concrete: smoothing and
-    /// zoom both need to see the whole recording, so they are solved once,
-    /// here, and every frame is then an index lookup.
+    /// Everything precomputed for one document and one pointer track.
     struct Plan {
         let sourceSize: CGSize
         let canvasSize: CGSize
@@ -79,9 +69,8 @@ final class RecorderComposer {
     init(plan: Plan) {
         self.plan = plan
         decodedShapes = plan.showsPointer ? plan.pointerShapes.map { $0.image } : []
-        // Only reached when the recording never managed to read a real
-        // pointer image, which is the one case where a drawn arrow beats no
-        // pointer at all.
+        // Only reached when the recording never managed to read a real pointer image, which is the
+        // one case where a drawn arrow beats no pointer at all.
         fallbackArrow = (plan.showsPointer && plan.pointerShapes.isEmpty)
             ? RecorderCursorSprite.arrow(pixelSize: plan.pointerPixelSize * 3)
             : nil
@@ -141,9 +130,8 @@ final class RecorderComposer {
         return result
     }
 
-    /// Text sits on top of everything, including the background and the zoom:
-    /// a caption that got magnified along with the picture would leave the
-    /// frame the moment the zoom moved.
+    /// Text sits on top of everything, including the background and the zoom: a caption that got
+    /// magnified along with the picture would leave the frame the moment the zoom moved.
     private func drawTexts(on content: CIImage, index: Int) -> CIImage {
         guard !plan.texts.isEmpty else { return content }
         let scale = CGAffineTransform(scaleX: plan.canvasSize.width / plan.textCanvasSize.width,
@@ -167,16 +155,11 @@ final class RecorderComposer {
         return result
     }
 
-    /// Blurs go into the picture before anything else is drawn on it, so the
-    /// zoom magnifies the blur along with what it hides and the pointer still
-    /// travels over it. A mosaic under a blur, rather than either alone: blocks
-    /// destroy the letters and the blur destroys the blocks.
+    /// Blurs go into the picture before anything else is drawn on it, so the zoom magnifies the
+    /// blur along with what it hides and the pointer still travels over it.
     private func blurred(_ content: CIImage, at seconds: Double) -> CIImage {
         guard !plan.blurs.isEmpty else { return content }
-        // Retiming can hold a source frame between two plan samples. Rounding
-        // forward must not uncover that frame before its protected interval
-        // ends. Cover both neighboring samples, including either side of cuts.
-        // Exact plan times still use just their own sample.
+        // Retiming can hold a source frame between two plan samples.
         let position = max(0, seconds) * Double(plan.frameRate)
         let last = max(0, plan.positions.count - 1)
         let lower = min(last, Int(position.rounded(.down)))
@@ -212,9 +195,8 @@ final class RecorderComposer {
         return min(max(0, raw), max(0, plan.positions.count - 1))
     }
 
-    /// The pointer is drawn into the content, not over the finished frame, so
-    /// the zoom carries it along with everything else it magnifies. The click
-    /// ring lives in the same space for the same reason.
+    /// The pointer is drawn into the content, not over the finished frame, so the zoom carries it
+    /// along with everything else it magnifies.
     private func faded(_ image: CIImage, opacity: Double) -> CIImage {
         guard opacity < 0.999 else { return image }
         return image.applyingFilter("CIColorMatrix", parameters: [
@@ -244,10 +226,8 @@ final class RecorderComposer {
             ? decodedShapes[shapeIndex] : decodedShapes.first ?? nil,
            let shape = plan.pointerShapes.indices.contains(shapeIndex)
             ? plan.pointerShapes[shapeIndex] : plan.pointerShapes.first {
-            // The image carries its own point size and its own hot spot, so a
-            // text beam or a resize arrow lands exactly where the real one did.
-            // One bitmap pixel is one point on screen, so the whole
-            // conversion is the scale the plan already resolved.
+            // The image carries its own point size and its own hot spot, so a text beam or a resize
+            // arrow lands exactly where the real one did.
             let drawnWidth = shape.pointSize.width * plan.pointerScale * CGFloat(press)
             let drawnHeight = shape.pointSize.height * plan.pointerScale * CGFloat(press)
             guard drawnWidth > 0, drawnHeight > 0, sprite.width > 0 else { return result }
@@ -280,9 +260,8 @@ final class RecorderComposer {
 
     private func drawRing(progress: Double, at point: CGPoint, on content: CIImage) -> CIImage {
         let eased = 1 - pow(1 - progress, 3)
-        // Tied to the pointer rather than to the frame: the ring belongs to
-        // the pointer, so it stays in proportion at any recording size and at
-        // whatever pointer size the person chose.
+        // Tied to the pointer rather than to the frame: the ring belongs to the pointer, so it
+        // stays in proportion at any recording size and at whatever pointer size the person chose.
         let unit = plan.pointerPixelSize / 34
         let radius = RecorderMotion.ringRadius * unit * eased
         let width = max(0.6, 2.4 * (1 - progress)) * unit
@@ -325,18 +304,9 @@ final class RecorderComposer {
 
     // MARK: - Composition
 
-    /// A composition that resamples the recording to a steady frame rate and
-    /// renders it through this composer.
-    ///
-    /// The master is written at a variable rate on purpose, so a still screen
-    /// costs nothing while recording; the steady rate is imposed here instead,
-    /// in the single decode pass the export already needs.
-    ///
-    /// Nil when a recording that carries an edit cannot be composed. The plain
-    /// path below draws the recording untouched, which is only ever right when
-    /// there is nothing drawn on it: answering with it after a failure would
-    /// hand back a file missing the areas kept unreadable, and everything else
-    /// the person put on the picture.
+    /// A composition that resamples the variable-rate master to a steady frame rate and renders
+    /// it through this composer. Nil when an edited recording cannot be composed: the plain path
+    /// would drop blurred areas and everything else drawn on the picture.
     static func videoComposition(track: AVAssetTrack,
                                  asset: AVAsset,
                                  duration: CMTime,
@@ -346,18 +316,14 @@ final class RecorderComposer {
                                  outputSize: CGSize,
                                  playbackSpeed: Double = 1) async -> AVMutableVideoComposition? {
         if let composer {
-            // Not AVFoundation's Core Image handler: with a moving pointer it
-            // compiled new GPU programs frame after frame and kept them for as
-            // long as the composition lived, which took a long export on an M1
-            // to gigabytes (#3578). The same frames drawn by a compositor of
-            // our own, through one context, reuse a handful.
+            // Not AVFoundation's Core Image handler: with a moving pointer it compiled new GPU
+            // programs frame after frame and kept them for as long as the composition lived, which
+            // took a long export on an M1 to gigabytes (#3578).
             let timeline = (try? await asset.load(.duration)) ?? duration
             guard timeline.isValid, timeline > .zero else { return nil }
             let naturalSize = (try? await track.load(.naturalSize)) ?? sourceSize
             let preferredTransform = (try? await track.load(.preferredTransform)) ?? .identity
-            // Track transforms count down from the top; Core Image counts up
-            // from the bottom. Normalize the oriented pixels before the plan
-            // crops them or places privacy blurs in the displayed picture.
+            // Track transforms count down from the top; Core Image counts up from the bottom.
             let flip = CGAffineTransform(scaleX: 1, y: -1)
             var sourceTransform = flip.concatenating(preferredTransform).concatenating(flip)
             let sourceBounds = CGRect(origin: .zero, size: naturalSize).applying(sourceTransform)
@@ -467,15 +433,11 @@ private final class RecorderVideoCompositor: NSObject, AVVideoCompositing, @unch
                                          code: AVError.Code.unknown.rawValue))
             return
         }
-        // Audio can run a little past the last video frame. There the frame
-        // is drawn on nothing, as the Core Image handler drew it, rather than
-        // failing the whole export.
+        // Audio can run a little past the last video frame.
         let source = request.sourceFrame(byTrackID: instruction.trackID)
             .map { CIImage(cvPixelBuffer: $0).transformed(by: instruction.sourceTransform) }
             ?? CIImage.empty()
-        // Plans are built on the edited, unscaled clock. Map back before
-        // looking up zooms, cursor shapes, captions and privacy blurs,
-        // including frames on either side of a cut.
+        // Plans are built on the edited, unscaled clock.
         let seconds = instruction.timing.sourceTime(
             forOutputTime: CMTimeGetSeconds(request.compositionTime))
         // Over black, as the Core Image handler drew it: a buffer from the

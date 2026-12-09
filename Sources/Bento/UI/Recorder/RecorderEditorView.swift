@@ -34,10 +34,8 @@ struct RecorderEditorView: View {
             bottomBand
         }
         .background(stageBackground)
-        // The window shows its content under the title bar, and SwiftUI insets
-        // for that bar by default. Taking the inset back is what lets the top
-        // band BE the title bar, with the brand and the actions on the same
-        // line as the traffic lights instead of a band's height below them.
+        // The window shows its content under the title bar, and SwiftUI insets for that bar by
+        // default.
         .ignoresSafeArea(.container, edges: .top)
         .animation(.easeOut(duration: 0.18), value: model.isExporting)
         .animation(.easeOut(duration: 0.18), value: model.lastExportedURL)
@@ -185,9 +183,8 @@ struct RecorderEditorView: View {
                     .fill(Color.black.opacity(0.72))
                 PlayerSurface(player: model.player)
                 if model.isAimingZoom {
-                    // Aiming is a single click on the picture, and the overlay
-                    // is what says so: the pointer becomes a crosshair and the
-                    // next click is the aim.
+                    // Aiming is a single click on the picture, and the overlay is what says so: the
+                    // pointer becomes a crosshair and the next click is the aim.
                     Color.black.opacity(0.001)
                         .contentShape(Rectangle())
                         .onTapGesture { location in
@@ -232,9 +229,8 @@ struct RecorderEditorView: View {
         }
     }
 
-    /// Drawing the area is one drag on the picture, and the rectangle that
-    /// follows the mouse is what says so. It is drawn over the recording as
-    /// captured, so what is inside the rectangle is exactly what gets hidden.
+    /// Drawing the area is one drag on the picture, and the rectangle that follows the mouse is
+    /// what says so.
     private func blurPicker(in size: CGSize) -> some View {
         ZStack(alignment: .topLeading) {
             Color.black.opacity(0.001)
@@ -448,10 +444,8 @@ struct RecorderEditorView: View {
             .ignoresSafeArea()
     }
 
-    /// Saving keeps the picture visible: a scrim over the whole editor says
-    /// "this is hard for me", and it is not.
-    /// In a narrow window the band squeezes this chip; the bar gives way
-    /// first, so the words never wrap letter by letter.
+    /// Saving keeps the picture visible: a scrim over the whole editor says "this is hard for me",
+    /// and it is not.
     private var exportProgressChip: some View {
         HStack(spacing: 8) {
             ViewThatFits(in: .horizontal) {
@@ -483,9 +477,8 @@ struct RecorderEditorView: View {
         .transition(.opacity)
     }
 
-    /// The finished file itself, draggable straight into a chat window and
-    /// clickable to show it in the Finder. Ending with the name of a folder
-    /// stops one step short of what the person actually wanted.
+    /// The finished file itself, draggable straight into a chat window and clickable to show it in
+    /// the Finder.
     private func finishedFileChip(_ url: URL) -> some View {
         Button {
             NSWorkspace.shared.activateFileViewerSelecting([url])
@@ -645,18 +638,14 @@ private struct PlayerSurface: NSViewRepresentable {
 
 // MARK: - Filmstrip
 
-/// The recording as a strip of frames, with the kept part bright and a handle
-/// at each end. Dragging a handle is the whole trim interaction: there is no
-/// second place to type numbers, because there does not need to be.
+/// The recording as a strip of frames, with the kept part bright and a handle at each end.
 private struct Filmstrip: View {
     @ObservedObject var model: RecorderEditorModel
     private enum Handle { case start, end }
 
     private let handleWidth: CGFloat = 12
     private let coordinateSpace = "recorderFilmstrip"
-    /// Whether the drag in progress is picking a stretch to cut rather than
-    /// scrubbing. Decided on its first movement and kept, so letting go of
-    /// Shift halfway through does not turn the pick into a scrub.
+    /// Whether the drag in progress is picking a stretch to cut rather than scrubbing.
     @State private var dragPicksCut: Bool?
 
     var body: some View {
@@ -668,13 +657,7 @@ private struct Filmstrip: View {
             let endX = max(startX + handleWidth * 2, position(trim.end, width: width))
 
             ZStack(alignment: .topLeading) {
-                // The strip itself is what scrubbing listens to. The handles
-                // sit above it with their own gestures, so a drag that starts
-                // on a handle trims and never moves the playhead too.
-                // Dragging across the film scrubs, the way every simple
-                // editor does; holding Shift while dragging picks a stretch
-                // to remove instead. The picture follows the pointer either
-                // way, so a cut can land on the exact moment.
+                // The strip itself is what scrubbing listens to.
                 thumbnails
                     .frame(width: width, height: height)
                     .contentShape(Rectangle())
@@ -819,9 +802,7 @@ private struct Filmstrip: View {
 
 // MARK: - Ruler
 
-/// A tick for every press the recording captured. It costs almost nothing,
-/// it gives the zooms something to snap onto, and it silently answers the
-/// first question anybody asks about an automatic zoom: why is it here.
+/// A tick for every press the recording captured.
 private struct ClickRuler: View {
     @ObservedObject var model: RecorderEditorModel
 

@@ -61,38 +61,19 @@ enum RecorderAudioProbe {
     }
 }
 
-/// The sound of the Mac for a recording, read from the audio system as one
-/// mix of every process but this one. A recording of one window hears only
-/// the app that owns it, so the sound follows the picture. An app that has
-/// not played since it launched has no audio process to tap yet, so its tap
-/// is built when the first one appears.
+/// The sound of the Mac for a recording: one mix of every process but this one, or only the
+/// app that owns a recorded window. ScreenCaptureKit's mix hears a mixer-adjusted app twice
+/// (issue #692); a process tap that excludes this process hears each app once.
 ///
-/// ScreenCaptureKit hands over the same mix, but an app the volume mixer
-/// adjusts reaches it twice: its own muted stream and this app's re-render
-/// of it, about 30 ms apart, and excluding this app from the stream's filter
-/// does not drop that re-render (measured 2026-09-01, issue #692). A process
-/// tap that excludes this process hears each app once.
-///
-/// Reading a tap needs an audio permission of its own. It is asked for at
-/// the first start and, while missing, answered with silence rather than an
-/// error, so the session keeps the stream's sound as the written source until
-/// this tap has heard sound over a whole recording.
-///
-/// The tap's stereo mixdown loses level on outputs with more than two
-/// channels, which `followProcesses` gives back.
-///
-/// Every mutable field is touched only on `queue`, except `heard`,
-/// `pipelineStarted`, `ran` and `levelCompensation`, which are atomic, and
-/// `onSample`, which the caller sets once before `start`. That confinement
-/// is what makes the reference safe to hand across threads.
+/// Every mutable field is touched only on `queue`, except `heard`, `pipelineStarted`, `ran`
+/// and `levelCompensation`, which are atomic, and `onSample`, set once before `start`.
 final class RecorderSystemAudioTap: @unchecked Sendable {
     /// Called on the audio system's own thread, with the sound retimed onto
     /// the recording's clock. Set before `start`.
     var onSample: ((CMSampleBuffer) -> Void)?
 
-    /// Called on this tap's own queue when a device or process change left it
-    /// without a reader, so the recording can go back to the stream's sound
-    /// instead of falling silent. Set before `start`.
+    /// Called on this tap's own queue when a device or process change left it without a reader, so
+    /// the recording can go back to the stream's sound instead of falling silent.
     var onReaderLost: (() -> Void)?
 
     /// Whether any sample was more than silence. Read after `stop`.
@@ -140,9 +121,8 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
     private let levelCompensation = AtomicFloatBox(1)
     private var levelWatch: LevelCompensationWatch?
 
-    /// Destroying a device or a tap can park inside a broken audio path, so
-    /// it never happens on a queue anything waits for. Serial, so the device
-    /// that hosts a tap is always gone before the tap itself.
+    /// Destroying a device or a tap can park inside a broken audio path, so it never happens on a
+    /// queue anything waits for.
     private static let teardownQueue = DispatchQueue(label: "com.sachinmitra.bento.recorder.systemaudio.teardown",
                                                      qos: .utility)
     /// The global listener must not wait behind a device destruction that
@@ -223,12 +203,7 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
 
     // MARK: - Lifecycle
 
-    /// Starts delivering and answers whether a reader is now running. The
-    /// first start on a Mac may raise the system's audio permission prompt;
-    /// until it is granted, the reader runs but every buffer is silent.
-    /// A false answer means no reader exists, so its sound must come from
-    /// elsewhere for this recording. A tap waiting for its app to play
-    /// answers true: the app is silent until then.
+    /// Starts delivering and answers whether a reader is now running.
     @discardableResult
     func start(synchronizingTo clock: CMClock) async -> Bool {
         await withCheckedContinuation { continuation in
@@ -273,9 +248,8 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
 
     // MARK: - Pipeline
 
-    /// The tap needs an aggregate device to be read through, and that device
-    /// needs a real one beneath it for its clock: the default output, as the
-    /// volume mixer does.
+    /// The tap needs an aggregate device to be read through, and that device needs a real one
+    /// beneath it for its clock: the default output, as the volume mixer does.
     private func buildPipeline() {
         guard aggregateID == 0, let clock,
               let hostUID = Self.hostDeviceUID() else { return }
@@ -376,10 +350,8 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
         Self.destroy(aggregateID: aggregateID, ioProc: ioProc, tapID: 0)
     }
 
-    /// Headphones that come and go, or a device that changes its rate for a
-    /// call, would otherwise leave the rest of the recording silent or at
-    /// the wrong pitch. Only a real change rebuilds, so the notifications a
-    /// rebuild itself raises settle instead of looping.
+    /// Headphones that come and go, or a device that changes its rate for a call, would otherwise
+    /// leave the rest of the recording silent or at the wrong pitch.
     private func rebuildPipelineIfChanged() {
         guard !stopped, aggregateID != 0 else { return }
         let hostChanged = Self.hostDeviceUID() != hostDeviceUID
@@ -392,12 +364,9 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
         if aggregateID == 0 { onReaderLost?() }
     }
 
-    /// A browser makes its sound in a helper process that comes and goes with
-    /// its tabs, and a tap hears only the processes it was built from, so an
-    /// app's tap is made again around its processes as they are now, and its
-    /// level is read from them. Only a real change rebuilds, because any app
-    /// launching stirs the same list. A tap waiting for its app is built the
-    /// first time one of the app's processes appears.
+    /// A browser makes its sound in a helper process that comes and goes with its tabs, and a tap
+    /// hears only the processes it was built from, so an app's tap is made again around its
+    /// processes as they are now, and its level is read from them.
     private func rebuildTapIfProcessesChanged() {
         guard !stopped, let pid, #available(macOS 14.4, *) else { return }
         let current = Self.processObjects(for: pid, excluding: ownProcess)
@@ -458,10 +427,8 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
         return client
     }
 
-    /// The default output and the aggregate's rate ask the same question: is
-    /// the tap still read through the device the sound plays on. The process
-    /// list asks whether an app's tap still holds that app's processes. Each
-    /// check rebuilds only on a real change, so both answer every listener.
+    /// The default output and the aggregate's rate ask the same question: is the tap still read
+    /// through the device the sound plays on.
     private static let pipelineDeviceChanged: AudioObjectPropertyListenerProc = { _, _, _, client in
         guard let tap = AudioListenerClients.owner(of: client) as? RecorderSystemAudioTap else {
             return noErr
@@ -473,10 +440,8 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
         return noErr
     }
 
-    /// Forgets the client at once, so a callback on its way finds nothing,
-    /// and gives the global registration back independently of device
-    /// destruction. A rate listener still goes on the teardown queue ahead
-    /// of the aggregate it listens to.
+    /// Forgets the client at once, so a callback on its way finds nothing, and gives the global
+    /// registration back independently of device destruction.
     private static func removeListener(_ client: UnsafeMutableRawPointer?, from object: AudioObjectID,
                                        _ selector: AudioObjectPropertySelector) {
         guard let client else { return }
@@ -492,23 +457,9 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
 
     // MARK: - Level
 
-    /// Keeps the level the tap gives back right for where the processes it
-    /// hears play: every other one for the whole Mac, the app's own for an
-    /// app's tap.
-    ///
-    /// The stereo mixdown divides what a process plays on an output with more
-    /// than two channels by that output's channel pairs, a known system issue
-    /// (FB13479345), so a recording made with a TV over HDMI or an audio
-    /// interface as the output came out at a half or a quarter of its level.
-    /// The mix holds every process wherever it plays (measured 2026-10-07:
-    /// two apps on two outputs, neither of them the default, both reached it
-    /// whole), so the correction is read from all of them, and the narrowest
-    /// output decides, as in the mixer: no process is ever recorded louder
-    /// than it plays. One gain cannot suit outputs of different widths at
-    /// once, so while an app holds a narrower output, the rest keeps the
-    /// level it had before this correction. The watch follows processes that
-    /// come or go, since a video started during the recording can play
-    /// through one the first read never saw.
+    /// Keeps the tap's level right where the processes it hears play: the stereo
+    /// mixdown divides a multichannel output's sound by its channel pairs (FB13479345),
+    /// so the narrowest output in use decides the gain, as in the mixer.
     private func followProcesses() {
         guard !stopped, levelWatch == nil else { return }
         let compensation = levelCompensation
@@ -652,15 +603,7 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
         }
     }
 
-    /// Every audio process the app answers for. A browser makes its sound in
-    /// a helper process, so a tap on the app's own pid alone would never hear
-    /// it; the mixer and the island's level reader gather theirs the same way.
-    /// The audio system lists only processes connected to it, so an app that
-    /// has not played since it launched has none. Sound the system plays for
-    /// an app from a process of its own, such as a call, is not the app's
-    /// and stays out. This process is left out even when the app answers for
-    /// it, as a terminal does for what it starts, since it plays the mixer's
-    /// re-render of every other app.
+    /// Every audio process the app answers for.
     @available(macOS 14.4, *)
     private static func processObjects(for pid: pid_t, excluding own: AudioObjectID) -> [AudioObjectID] {
         var objects: [AudioObjectID] = []
@@ -695,10 +638,8 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
         return sampleRate
     }
 
-    /// The device that clocks the aggregate: the current default output, the
-    /// same choice the volume mixer makes. A device that also records puts
-    /// its input in front of the tap in the buffer list, which the shared
-    /// `MixerRender.tapBufferIndex` already steps over.
+    /// The device that clocks the aggregate: the current default output, the same choice the volume
+    /// mixer makes.
     private static func hostDeviceUID() -> String? {
         var defaultDevice = AudioObjectID(0)
         guard read(AudioObjectID(kAudioObjectSystemObject),

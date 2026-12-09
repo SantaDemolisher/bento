@@ -5,9 +5,7 @@ import AVFoundation
 import AppKit
 import ScreenCaptureKit
 
-/// Why a recording could not start, or why one ended on its own. Kept
-/// separate from the system error so the surfaces have one small thing to
-/// switch over instead of a numeric table.
+/// Why a recording could not start, or why one ended on its own.
 enum RecorderFailure: Equatable {
     case permissionDenied
     case noContent
@@ -25,10 +23,8 @@ protocol RecorderCaptureEngineDelegate: AnyObject {
     func captureEngine(_ engine: RecorderCaptureEngine, didStopWith failure: RecorderFailure)
 }
 
-/// Owns the ScreenCaptureKit stream and nothing else: it acquires pixels and
-/// system audio and maps their timestamps to the host clock. No compositing happens here,
-/// because everything the editor can change has to stay changeable after the
-/// recording ends.
+/// Owns the ScreenCaptureKit stream and nothing else: it acquires pixels and system audio and maps
+/// their timestamps to the host clock.
 final class RecorderCaptureEngine: NSObject {
 
     enum Kind {
@@ -74,8 +70,6 @@ final class RecorderCaptureEngine: NSObject {
         guard !isCancelled() else { return .streamFailed }
 
         // Keep the call and optional binding as separate type-checking targets.
-        // Older Swift compilers otherwise crash in their constraint walker when
-        // this expression sits inside the larger async start routine.
         let preparedFilter: SCContentFilter? = Self.filter(
             for: region,
             in: content,
@@ -89,15 +83,12 @@ final class RecorderCaptureEngine: NSObject {
                                                     timescale: CMTimeScale(frameRate))
         configuration.pixelFormat = kCVPixelFormatType_32BGRA
         configuration.colorSpaceName = CGColorSpace.sRGB
-        // An independent window keeps the output dimensions chosen when the
-        // recording starts. Scaling it into that output makes later window
-        // resizes follow the recording instead of leaving an empty frame.
+        // An independent window keeps the output dimensions chosen when the recording starts.
         configuration.scalesToFit = region.windowID != nil
         configuration.preservesAspectRatio = true
         configuration.captureResolution = .best
-        // The pointer is drawn by us afterwards, from the track the sampler
-        // keeps, so it can be smoothed and pressed. Leaving the system one in
-        // the frame would put two pointers in the video.
+        // The pointer is drawn by us afterwards, from the track the sampler keeps, so it can be
+        // smoothed and pressed.
         configuration.showsCursor = false
         configuration.shouldBeOpaque = true
         // Shadows belong to the desktop, not to the thing being recorded, and
@@ -170,9 +161,7 @@ final class RecorderCaptureEngine: NSObject {
             return stream
         }
         if let stream { try? await stream.stopCapture() }
-        // A callback may already have passed its lifecycle check. Draining its
-        // serial queue makes it enqueue into the writer before the session's
-        // own writer barrier and finalization.
+        // A callback may already have passed its lifecycle check.
         queue.sync {}
     }
 
@@ -235,9 +224,7 @@ final class RecorderCaptureEngine: NSObject {
     }
 }
 
-/// Captures the default microphone only while a recording asks for it. Its
-/// sample timestamps are converted onto the recording's host clock before the
-/// writer sees them, so system sound, voice and picture keep one timeline.
+/// Captures the default microphone only while a recording asks for it.
 final class RecorderMicrophoneCapture: NSObject,
                                        AVCaptureAudioDataOutputSampleBufferDelegate,
                                        @unchecked Sendable {
@@ -280,9 +267,7 @@ final class RecorderMicrophoneCapture: NSObject,
         else { return false }
 
         let output = AVCaptureAudioDataOutput()
-        // USB microphones can expose integer PCM while the audio system runs
-        // in Float32. Request one representation before handing samples off,
-        // leaving the device's sample rate and channel layout intact.
+        // USB microphones can expose integer PCM while the audio system runs in Float32.
         output.audioSettings = [
             AVFormatIDKey: kAudioFormatLinearPCM,
             AVLinearPCMBitDepthKey: 32,
@@ -341,10 +326,8 @@ extension RecorderCaptureEngine: SCStreamOutput {
         delegate?.captureEngine(self, didOutput: synchronized, of: kind)
     }
 
-    /// A screen buffer only counts when the display actually changed and the
-    /// buffer really carries an image. Appending an idle or blank frame would
-    /// fault the writer, and the recording is written at a variable rate on
-    /// purpose, so a still screen costs nothing.
+    /// A screen buffer only counts when the display actually changed and the buffer really carries
+    /// an image.
     private static func carriesPixels(_ sampleBuffer: CMSampleBuffer) -> Bool {
         guard CMSampleBufferGetImageBuffer(sampleBuffer) != nil else { return false }
         guard let attachments = CMSampleBufferGetSampleAttachmentsArray(

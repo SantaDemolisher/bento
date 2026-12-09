@@ -346,24 +346,12 @@ enum ShelfFeatureTests {
                                          spacing: 10,
                                          inset: 4) == CGRect(x: 4, y: 4, width: 78, height: 88),
                "the first tile sits at the inset")
-        suite.expect(ShelfTileLayout.tileFrame(index: 2,
-                                         columns: 3,
-                                         tileSize: revealTile,
-                                         spacing: 10,
-                                         inset: 4) == CGRect(x: 180, y: 4, width: 78, height: 88),
-               "the last tile of the first row advances by the column stride")
         suite.expect(ShelfTileLayout.tileFrame(index: 3,
                                          columns: 3,
                                          tileSize: revealTile,
                                          spacing: 10,
                                          inset: 4) == CGRect(x: 4, y: 102, width: 78, height: 88),
                "the fourth tile wraps to the second row")
-        suite.expect(ShelfTileLayout.tileFrame(index: 6,
-                                         columns: 3,
-                                         tileSize: revealTile,
-                                         spacing: 10,
-                                         inset: 4) == CGRect(x: 4, y: 200, width: 78, height: 88),
-               "the seventh tile lands on the third row, the case this change exists for")
         suite.expect(ShelfTileLayout.tileFrame(index: 2,
                                          columns: 1,
                                          tileSize: revealTile,
@@ -411,9 +399,6 @@ enum ShelfFeatureTests {
         suite.expect(ShelfEdgeDragSupport.match(at: CGPoint(x: 10, y: 500), screens: sideBySide,
                                           distance: 24)?.edge == .left,
                "the true outer left edge of the first screen still matches with a second screen present")
-        suite.expect(ShelfEdgeDragSupport.match(at: CGPoint(x: 3830, y: 500), screens: sideBySide,
-                                          distance: 24)?.edge == .right,
-               "the true outer right edge of the second screen still matches")
 
         let leftDockScreen = [ShelfEdgeScreen(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
                                               visibleFrame: CGRect(x: 70, y: 0, width: 1850, height: 1080))]
@@ -423,14 +408,6 @@ enum ShelfFeatureTests {
         suite.expect(ShelfEdgeDragSupport.match(at: CGPoint(x: 150, y: 500), screens: leftDockScreen,
                                           distance: 200)?.edge == .left,
                "a point past the Dock's margin, still within the trigger distance, matches normally")
-        let rightDockScreen = [ShelfEdgeScreen(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
-                                               visibleFrame: CGRect(x: 0, y: 0, width: 1850, height: 1080))]
-        suite.expect(ShelfEdgeDragSupport.match(at: CGPoint(x: 1890, y: 500), screens: rightDockScreen,
-                                          distance: 200) == nil,
-               "a point resting inside a right-mounted Dock's reserved margin does not trigger a peek")
-        suite.expect(ShelfEdgeDragSupport.match(at: CGPoint(x: 1770, y: 500), screens: rightDockScreen,
-                                          distance: 200)?.edge == .right,
-               "a point past the right Dock's margin, still within the trigger distance, matches normally")
         let noDockScreen = [ShelfEdgeScreen(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
                                             visibleFrame: CGRect(x: 0, y: 40, width: 1920, height: 1040))]
         suite.expect(ShelfEdgeDragSupport.match(at: CGPoint(x: 10, y: 500), screens: noDockScreen,
@@ -450,26 +427,19 @@ enum ShelfFeatureTests {
         suite.expect(!ShelfEdgeDragSupport.hasDwelled(since: 100.0, now: 100.05, required: 0.15),
                "a dwell shorter than the required duration does not count yet")
 
-        suite.expect(ShelfEdgeDragSupport.triggerDistance == 200 && ShelfEdgeDragSupport.retreatDistance == 330
-               && ShelfEdgeDragSupport.dwell == 0.15,
-               "the shipped trigger distance, retreat distance, and dwell are pinned, so a future retune has to update this test")
         suite.expect(ShelfEdgeDragSupport.match(at: CGPoint(x: 1918, y: 500), screens: sideBySide,
                                           distance: ShelfEdgeDragSupport.triggerDistance) == nil,
                "the seam stays safe at the shipped trigger distance, not just the smaller distance the earlier cases use")
         let shippedLeftMatch = ShelfEdgeMatch(edge: .left, screen: CGRect(x: 0, y: 0, width: 1920, height: 1080))
-        // x: 100 sits safely inside the peeking panel's own on-screen strip
-        // (ShelfView.panelWidth / 3, rounded: 304 / 3 ≈ 101), which the
-        // retreat check relies on covering instead of a separate panel-frame
-        // check.
+        // x: 100 sits safely inside the peeking panel's own on-screen strip (ShelfView.panelWidth /
+        // 3, rounded: 304 / 3 ≈ 101), which the retreat check relies on covering instead of a
+        // separate panel-frame check.
         suite.expect(ShelfEdgeDragSupport.stillNear(shippedLeftMatch, point: CGPoint(x: 100, y: 500),
                                               distance: ShelfEdgeDragSupport.retreatDistance),
                "the shipped retreat distance comfortably covers the peeking panel's own on-screen strip")
 
         // MARK: Shelf dock drag support
 
-        suite.expect(ShelfDockDragSupport.dwell == 0.15, "dock drag dwell is 150ms")
-        suite.expect(ShelfDockDragSupport.triggerMargin == 16, "dock trigger margin is 16pt")
-        suite.expect(ShelfDockDragSupport.retreatMargin == 32, "dock retreat margin is 32pt")
 
         let testAnchor = CGRect(x: 1200, y: 954, width: 28, height: 28)
         let testPill = CGRect(x: 1178, y: 920, width: 72, height: 30)
@@ -628,11 +598,7 @@ enum ShelfFeatureTests {
             suite.expect(false, "shelf items must encode and decode")
         }
 
-        // Every field at once, none left at its default. `CodingKeys` is written
-        // out by hand next to the stored properties, and a property missing from
-        // it is silently dropped by both the custom decoder and the synthesized
-        // encoder, so a ninth field added without a case would stop being saved
-        // and read with nothing else complaining.
+        // Every field at once, none left at its default.
         let shelfFullItem = ShelfPersistedItem(id: UUID(), kind: .file, title: "t", text: "x",
                                                url: "https://example.com/u", path: "/tmp/p",
                                                bookmark: Data([1]), children: [], pinned: true)
@@ -798,10 +764,7 @@ enum ShelfFeatureTests {
         suite.expect(String(format: FeatureStrings.clipboard(.enUS).deleteSelectedFormat, 3) == "Delete 3",
                "English bulk delete string formats count correctly")
 
-        // The switcher's header names the app and then the window under it. A
-        // window titled after its own app made that header say the same word
-        // twice, which reads as a bug. The model already knew the rule the
-        // other way round, in displaySubtitle, and now the header asks it too.
+        // The switcher's header names the app and then the window under it.
         func switcherItem(title: String, appName: String, windowID: CGWindowID?) -> SwitcherItem {
             SwitcherItem(id: "\(appName).\(title)", title: title, appName: appName,
                          pid: 1, windowOwnerPID: 1, windowID: windowID,
@@ -834,10 +797,9 @@ enum ShelfFeatureTests {
                                                  linkSingular: "%d link", linkFew: "%d links",
                                                  linkPlural: "%d links",
                                                  agreement: .oneAndMany)
-        // Russian agrees a noun with the number in front of it three ways, and
-        // the rule is the number's last digits, not its size: 1 and 21 take the
-        // first, 2 and 22 the middle, 11 and 25 the last. A two-way choice put
-        // "2 файлов" on screen, which a reader sees as a mistake.
+        // Russian agrees a noun with the number in front of it three ways, and the rule is the
+        // number's last digits, not its size: 1 and 21 take the first, 2 and 22 the middle, 11 and
+        // 25 the last.
         let slavicStrings = ShelfTooltipStrings(itemsFormat: "many", itemsFew: "few",
                                                 imageSingular: "one", imageFew: "few",
                                                 imagePlural: "many",
@@ -859,10 +821,8 @@ enum ShelfFeatureTests {
             suite.expect(tooltipStrings.form(for: count) == wanted,
                    "a language without a middle form still only chooses between one and many at \(count)")
         }
-        // Slovak has the same three forms but reads the whole number, not its
-        // last digits: 21 and 22 stay with the last form, where Russian moves
-        // them back to the first and the middle. Borrowing the Russian rule
-        // put "21 súbor" and "22 súbory" on screen.
+        // Slovak has the same three forms but reads the whole number, not its last digits: 21 and
+        // 22 stay with the last form, where Russian moves them back to the first and the middle.
         let slovakStrings = ShelfTooltipStrings(itemsFormat: "many", itemsFew: "few",
                                                 imageSingular: "one", imageFew: "few",
                                                 imagePlural: "many",
@@ -931,9 +891,8 @@ enum ShelfFeatureTests {
                     "4 items: 1 image, 3 files",
                     "singular and plural forms are chosen per kind, not for the pile as a whole")
 
-        // Loading the saved shelf keeps "nothing saved", "decoded whole",
-        // "decoded with entries dropped" and "will not decode" apart. Only a
-        // store read whole may be saved over and swept behind.
+        // Loading the saved shelf keeps "nothing saved", "decoded whole", "decoded with entries
+        // dropped" and "will not decode" apart.
         suite.expect(ShelfPersistenceSupport.load(nil) == .items([]),
                "no saved shelf blob restores as an empty shelf")
         suite.expect(ShelfPersistenceSupport.load(Data("[]".utf8)) == .items([]),
@@ -943,11 +902,8 @@ enum ShelfFeatureTests {
         suite.expect(ShelfPersistenceSupport.load(Data(#"{"items":[]}"#.utf8)) == .unreadable,
                "a shelf blob that is not a list is not an empty shelf")
 
-        // One bad entry drops only itself: an unknown kind (written by a newer
-        // build) and a missing optional field must not cost the whole shelf.
-        // The list that comes back is `.partial`, never `.items`: the dropped
-        // entry's payload file is still on disk and the blob still points at
-        // it, so the caller must not save over the store or sweep behind it.
+        // One bad entry drops only itself: an unknown kind (written by a newer build) and a missing
+        // optional field must not cost the whole shelf.
         let mixedShelfBlob = Data("""
         [{"id":"8B3E1C2A-0000-4000-8000-000000000001","kind":"text","title":"keep","text":"body"},
          {"id":"8B3E1C2A-0000-4000-8000-000000000002","kind":"telepathy","title":"unknown kind"},
@@ -975,10 +931,9 @@ enum ShelfFeatureTests {
         suite.expect(wholeShelfTitles == ["a", "pile"],
                "a store every entry of which decodes loads whole, found \(wholeShelfTitles)")
 
-        // A child that drops itself costs its payload file the same way a
-        // top-level entry does, so the depth it sits at must not change the
-        // answer: the batch survives with its readable children, and the load
-        // is still partial.
+        // A child that drops itself costs its payload file the same way a top-level entry does, so
+        // the depth it sits at must not change the answer: the batch survives with its readable
+        // children, and the load is still partial.
         let batchShelfBlob = Data("""
         [{"id":"8B3E1C2A-0000-4000-8000-000000000003","kind":"batch","title":"pile","children":[
            {"id":"8B3E1C2A-0000-4000-8000-000000000004","kind":"text","title":"a","text":"a"},

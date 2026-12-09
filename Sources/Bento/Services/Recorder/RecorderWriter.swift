@@ -6,15 +6,9 @@ import CoreMedia
 import os.log
 import VideoToolbox
 
-/// Writes the master file a recording produces: the pixels exactly as they
-/// were on screen, plus one track per sound source. Nothing is composited
-/// here and nothing is paced here, so a screen that sits still costs almost
-/// nothing and every decision about how the recording finally looks stays
-/// open until the editor makes it.
-///
-/// Everything except `start()` and `finish()` runs on the session's serial
-/// writer queue. `finish()` is only called once every source has been stopped
-/// and awaited, so no buffer can still be in flight.
+/// Writes the master file: the screen pixels as they were plus one track per sound source,
+/// with nothing composited or paced. Everything except `start()` and `finish()` runs on the
+/// session's writer queue.
 final class RecorderWriter {
 
     private static let preparationQueue = DispatchQueue(label: "com.sachinmitra.bento.recorder.prepare",
@@ -129,9 +123,8 @@ final class RecorderWriter {
 
     // MARK: - Settings
 
-    /// `canApply` accepts HEVC for sizes the machine's encoder then rejects on
-    /// the first frame (-12902 on some Intel Macs for small frames), which
-    /// fails the whole file. Encoding one blank frame is the only reliable test.
+    /// `canApply` accepts HEVC for sizes the machine's encoder then rejects on the first frame
+    /// (-12902 on some Intel Macs for small frames), which fails the whole file.
     static func hevcEncodes(width: Int, height: Int) -> Bool {
         var session: VTCompressionSession?
         guard VTCompressionSessionCreate(allocator: nil, width: Int32(width), height: Int32(height),
@@ -358,9 +351,7 @@ final class RecorderWriter {
         return result
     }
 
-    /// Closes the file. The last frame is written once more at the moment the
-    /// person pressed stop, otherwise a recording that ended on a still screen
-    /// would be as short as its last change instead of as long as it felt.
+    /// Closes the file.
     func finish(at wallClockEnd: CMTime) async -> Bool {
         guard started, !failed, videoFrameCount > 0 else {
             writer.cancelWriting()

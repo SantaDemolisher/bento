@@ -3,12 +3,8 @@
 
 import AVFoundation
 
-/// Runs the production stream callback with the tap and the writer replaced,
-/// then settles the tap's trust as the session does when it stops. An app's
-/// tap is built when the app first plays and made again as its processes
-/// change, so the stream can hear the app before the tap can. A tap that
-/// stays silent once it runs has lost its permission, which macOS answers
-/// with silence rather than an error.
+/// Runs the production stream callback with the tap and the writer replaced, then settles the tap's
+/// trust as the session does when it stops.
 enum RecorderSystemAudioTrustTests {
     final class Tap {
         let hearsOneApp: Bool
@@ -75,10 +71,9 @@ enum RecorderSystemAudioTrustTests {
                                                                        pipelineStart: hostTime(0)),
                      "an app's tap answers for the stream's sound from half a second after its pipeline started")
 
-        // A browser opens an audio helper when a video starts, so its tap is
-        // made again around it: the stream hears the video while the old
-        // pipeline is gone and before the new one has settled. The sound is
-        // short and ends before the tap could hear it.
+        // A browser opens an audio helper when a video starts, so its tap is made again around it:
+        // the stream hears the video while the old pipeline is gone and before the new one has
+        // settled.
         let rebuiltTap = Tap(hearsOneApp: true)
         let rebuilt = Session(tap: rebuiltTap, trusted: true)
         rebuiltTap.start(at: hostTime(-5))

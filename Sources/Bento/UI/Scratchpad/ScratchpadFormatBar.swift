@@ -4,10 +4,7 @@
 import AppKit
 import SwiftUI
 
-/// The formatting row, written once for both pads. The floating pad and the
-/// island draw their controls differently and nothing else about the row
-/// differs, so the appearance is a parameter and the row itself is shared:
-/// a mark added here shows up in both, labelled and ordered the same way.
+/// The formatting row, written once for both pads.
 struct ScratchpadFormatBar: View {
     enum Style {
         /// A window, on the system's own material.

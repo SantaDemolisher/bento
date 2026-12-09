@@ -3,9 +3,8 @@
 
 import AppKit
 
-/// Resolving and opening the player from the island's cover or the radial
-/// Now Playing card runs as shipped against doubles for process discovery,
-/// responsibility and activation. No app is activated, unhidden or launched.
+/// Resolving and opening the player from the island's cover or the radial Now Playing card runs as
+/// shipped against doubles for process discovery, responsibility and activation.
 enum NowPlayingOpenContract {
     static var events: [String] = []
     static var cooperativeActivation = true

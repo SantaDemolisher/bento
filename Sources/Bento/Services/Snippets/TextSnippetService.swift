@@ -6,19 +6,16 @@ import AudioToolbox
 import Carbon.HIToolbox
 import CoreGraphics
 
-/// Text snippets: typing a trigger replaces it with its expansion, with
-/// {{date}}, {{time}}, {{datetime}} and {{clipboard}} filled in. The key tap,
-/// the observers and the snippet cache only exist while the feature is on;
-/// off means nothing lives. Requires Accessibility (the tap).
+/// Text snippets: typing a trigger replaces it with its expansion, with {{date}}, {{time}},
+/// {{datetime}} and {{clipboard}} filled in.
 final class TextSnippetService {
     static let shared = TextSnippetService()
 
     /// Marks our own synthetic events so the tap never re-processes them.
     private static let syntheticMarker = OwnKeyEvent.textSnippetMarker
 
-    // The tap callback and its mutable text state live off the main thread so
-    // demanding foreground apps cannot turn a main-thread stall into queued
-    // keyboard input for the whole session.
+    // The tap callback and its mutable text state live off the main thread so demanding foreground
+    // apps cannot turn a main-thread stall into queued keyboard input for the whole session.
     private let tapLifecycleLock = NSLock()
     private var tap: CFMachPort?
     private var tapRunLoop: CFRunLoop?
@@ -68,31 +65,20 @@ final class TextSnippetService {
     }
 
     /// Plays the sound an expansion would play, for the picker's preview.
-    /// Plays the retained one, so the preview cannot demonstrate a sound
-    /// other than the one that will fire; it resolves for itself only
-    /// when nothing is retained, which is when the feature is off.
     func previewExpansionSound() {
         let retained = inputLock.withLock { expansionSound }
         (retained ?? Self.preferredExpansionSound())?.play()
     }
 
-    /// The sound the stored preference resolves to. Both the preview and
-    /// the armed sound come through here, so they cannot disagree about
-    /// which name wins when the stored one is not available.
+    /// The sound the stored preference resolves to.
     private static func preferredExpansionSound() -> AlertSound? {
         TextSnippetSupport.resolvedSoundName(
             stored: UserDefaults.standard.string(forKey: DefaultsKey.snippetSoundName))
             .flatMap { AlertSound(name: $0) }
     }
 
-    /// Picks up a change to the sound preferences on their own. The picker
-    /// fires on every arrow-key move through the list, and going through
-    /// syncWithPreferences would reload every snippet and tear down and
-    /// rebuild the event tap each time.
-    ///
-    /// `featureEnabled` is whether text snippets are on at all. Passed in
-    /// by syncWithPreferences, which has already worked it out, so the two
-    /// cannot answer that question differently.
+    /// Picks up a sound preference change without reloading snippets and rebuilding the event
+    /// tap, which the picker would trigger on every arrow key.
     func syncExpansionSound(featureEnabled: Bool? = nil) {
         let featureOn = featureEnabled ?? (AppFeature.textSnippets.isAvailable
             && UserDefaults.standard.bool(forKey: DefaultsKey.textSnippetsEnabled))
@@ -246,10 +232,8 @@ final class TextSnippetService {
             object: nil,
             queue: .main
         ) { [weak self] note in
-            // Not when the Accessibility Keyboard itself comes forward: pressing
-            // one of its keys is typing into the app you were already in, so the
-            // buffer has to survive it. Otherwise this clears what the mouse-down
-            // branch above just took care to keep.
+            // Not when the Accessibility Keyboard itself comes forward: pressing one of its keys is
+            // typing into the app you were already in, so the buffer has to survive it.
             if let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                app.bundleIdentifier == AssistiveKeyboard.bundleID {
                 return
@@ -266,9 +250,8 @@ final class TextSnippetService {
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            // stop() switches the tap off itself, and that is reported here
-            // like a disable by the system. A stop under way has nothing to
-            // recover: syncing would start the tap again under a suspend().
+            // stop() switches the tap off itself, and that is reported here like a disable by the
+            // system.
             let currentTap = tapLifecycleLock.withLock { shouldStopTapThread ? nil : tap }
             if SessionActivity.shared.isActive, AXIsProcessTrusted(), let currentTap {
                 CGEvent.tapEnable(tap: currentTap, enable: true)
@@ -277,11 +260,8 @@ final class TextSnippetService {
             }
             return Unmanaged.passUnretained(event)
         }
-        // Clicks move the caret somewhere unknown; the half-typed trigger is
-        // no longer where the deletes would land. A click on the Accessibility
-        // Keyboard is the exception: there the mouse is how a key is pressed,
-        // so the click types a character and leaves the caret alone. Window
-        // enumeration is skipped when the keyboard is not running.
+        // Clicks move the caret somewhere unknown; the half-typed trigger is no longer where the
+        // deletes would land.
         if type == .leftMouseDown || type == .rightMouseDown {
             if !AssistiveKeyboard.ownsPoint(event.location) { resetBuffer() }
             return Unmanaged.passUnretained(event)
@@ -336,9 +316,7 @@ final class TextSnippetService {
         let typed = String(utf16CodeUnits: characters, count: length)
 
         if let first = typed.first, TextSnippetSupport.delimiters.contains(first) {
-            // A delimiter can complete an afterDelimiter trigger. The typed
-            // delimiter is swallowed and kept after the replacement, either
-            // in the same paste or as the original key after typed injection.
+            // A delimiter can complete an afterDelimiter trigger.
             let matched = inputLock.withLock { () -> (snippet: TextSnippet, deleteCount: Int, typedTrigger: String)? in
                 let match = TextSnippetSupport.expansionMatch(buffer: buffer,
                                                               expansion: .afterDelimiter,
@@ -408,10 +386,8 @@ final class TextSnippetService {
                     && NSWorkspace.shared.frontmostApplication?.processIdentifier == targetPID
                     && MainActor.assumeIsolated { NSApp.keyWindow === targetWindow }
             }
-            // Variable expansion is decided while the triggering event still
-            // belongs to this callback. Only an explicit clipboard variable
-            // pays for a synchronous read; the multiline write itself runs on
-            // the shared pasteboard lane.
+            // Variable expansion is decided while the triggering event still belongs to this
+            // callback.
             let clipboard = TextSnippetSupport.needsClipboard(snippet.replacement)
                 ? NSPasteboard.general.string(forType: .string)
                 : nil
@@ -434,39 +410,26 @@ final class TextSnippetService {
         return Thread.isMainThread ? post() : DispatchQueue.main.sync(execute: post)
     }
 
-    /// Hung off the replacement going out rather than off `postExpansion`'s
-    /// return value: a transient paste reports success as soon as it reaches
-    /// the pasteboard lane, so its return cannot tell a paste that went out
-    /// from one that failed open to typing. It also keeps the sound behind
-    /// the paste instead of ahead of it, since the shortcut waits for the
-    /// modifiers to come up.
-    ///
-    /// Nil when no sound is retained, which is when the feature is off.
+    /// Played when the replacement goes out, since a transient paste reports success early. Nil
+    /// when the feature is off.
     private func expansionSoundCue() -> (() -> Void)? {
         guard let sound = inputLock.withLock({ expansionSound }) else { return nil }
         return {
-            // Async because the typed path calls this while the tap callback
-            // may still be blocked on the main queue, and asking the sound
-            // server to play is a round trip that must not sit inside the
-            // window macOS disables the tap for.
+            // Async because the typed path calls this while the tap callback may still be blocked
+            // on the main queue, and asking the sound server to play is a round trip that must not
+            // sit inside the window macOS disables the tap for.
             DispatchQueue.main.async { sound.play() }
         }
     }
 
-    /// Whether one of this app's windows takes the keys. A panel that never
-    /// activates the app, like the island's scratchpad, is key while the app
-    /// behind it stays frontmost, and that app's field is not where the
-    /// backspaces land. AppKit is read on the main thread, where both
-    /// expansion paths post their backspaces; anywhere else counts as ours,
-    /// so no other app is asked.
+    /// Whether one of this app's windows takes the keys.
     private static var ownWindowIsKey: Bool {
         guard Thread.isMainThread else { return true }
         return MainActor.assumeIsolated { NSApp.keyWindow != nil }
     }
 
-    /// Also the snippet library's insertion path (deleteCount 0): one typing
-    /// routine, one synthetic marker, one set of quirks. `typedTrigger` is
-    /// the text the `deleteCount` backspaces clear.
+    /// Also the snippet library's insertion path (deleteCount 0): one typing routine, one synthetic
+    /// marker, one set of quirks.
     @discardableResult
     static func postExpansion(deleteCount: Int,
                               typedTrigger: String,
@@ -493,11 +456,8 @@ final class TextSnippetService {
                 post(event)
             }
         }
-        // Asked right before the backspaces go out, so the count covers a
-        // completion the field shows by then. Typing waits while the field
-        // answers, so every question, up to five for a selection that looks
-        // like a completion, shares one short time limit. Runs on the main
-        // thread on the typed and the pasted path alike.
+        // Asked right before the backspaces go out, so the count covers a completion the field
+        // shows by then.
         func postDeletes() {
             guard deleteCount > 0 else { return }
             let app = ownWindowIsKey ? nil : NSWorkspace.shared.frontmostApplication
@@ -557,11 +517,9 @@ final class TextSnippetService {
     }
 }
 
-/// One alert sound file registered with the system sound server, so it
-/// plays the way the Mac's own alert sounds do: through the sound effects
-/// output device, at the alert volume, with the screen flash Accessibility
-/// can ask for in place of a sound. NSSound would play it on the default
-/// output device at the main volume, ignoring all three.
+/// One alert sound file registered with the system sound server, so it plays the way the Mac's own
+/// alert sounds do: through the sound effects output device, at the alert volume, with the screen
+/// flash Accessibility can ask for in place of a sound.
 private final class AlertSound {
     private let soundID: SystemSoundID
 

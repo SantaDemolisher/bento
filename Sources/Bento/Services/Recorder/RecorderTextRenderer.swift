@@ -49,9 +49,8 @@ enum RecorderTextRenderer {
                             green: components.green,
                             blue: components.blue,
                             alpha: 1)
-        // A shadow rather than an outline: text over a screen recording lands
-        // on anything, and a soft drop is what keeps it readable without
-        // looking like a sticker.
+        // A shadow rather than an outline: text over a screen recording lands on anything, and a
+        // soft drop is what keeps it readable without looking like a sticker.
         let shadow = NSShadow()
         shadow.shadowColor = NSColor.black.withAlphaComponent(0.55)
         shadow.shadowBlurRadius = pointSize * 0.18

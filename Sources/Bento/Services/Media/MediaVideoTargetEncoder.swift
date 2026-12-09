@@ -5,13 +5,8 @@ import AVFoundation
 import CoreMedia
 import Foundation
 
-/// Encodes a video to a chosen file size.
-///
-/// The resolution mode drives `avconvert`, which only takes presets and so can
-/// never aim at a number of megabytes. Reading into a writer can: the bitrate
-/// is an explicit setting there, and a bitrate held for a known duration is a
-/// file size. Rate control still lands near the budget rather than on it, so a
-/// pass that overshoots hands the next one a smaller scale.
+/// Encodes a video to a chosen file size with an explicit bitrate, since `avconvert` only takes
+/// presets. A pass that overshoots hands the next one a smaller scale.
 enum MediaVideoTargetEncoder {
     struct Source {
         let asset: AVAsset
@@ -145,11 +140,8 @@ enum MediaVideoTargetEncoder {
         var pendingVideo = videoOutput.copyNextSampleBuffer()
         var pendingAudio = audioOutput?.copyNextSampleBuffer()
 
-        // Both tracks are drained by whichever holds the earlier sample, so the
-        // writer receives them interleaved the way it would from a live source.
-        // It answers by holding one input back while it waits on the other,
-        // which is why a pass never waits on the input it would have preferred:
-        // it hands the sample to whichever input can take one.
+        // Both tracks are drained by whichever holds the earlier sample, so the writer receives
+        // them interleaved the way it would from a live source.
         while pendingVideo != nil || pendingAudio != nil {
             if isCancelled() {
                 reader.cancelReading()

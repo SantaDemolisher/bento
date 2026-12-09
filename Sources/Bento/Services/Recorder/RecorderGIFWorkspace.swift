@@ -5,9 +5,6 @@ import Darwin
 import Foundation
 
 /// Scratch belongs to one export, in the app's private macOS temporary folder.
-/// Remove it on every normal exit. A crash releases its file lock, so launch
-/// and the next export can sweep it without an age guess or a PID reuse race.
-/// Live exports in other processes are protected by their own locks.
 final class RecorderGIFWorkspace {
     /// A process without a bundle, such as the test binary, keeps its scratch
     /// under its own name instead of in the app's folder.

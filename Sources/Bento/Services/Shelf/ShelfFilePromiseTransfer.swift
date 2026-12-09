@@ -3,9 +3,7 @@
 
 import AppKit
 
-/// Copies each file inside AppKit's coordinated reader, before exposing it to
-/// the shelf. Cancellation stops our copies, not the sending application's
-/// write; its eventual completion still cleans the private incoming directory.
+/// Copies each file inside AppKit's coordinated reader, before exposing it to the shelf.
 final class ShelfFilePromiseTransfer {
     struct Result {
         let urls: [URL]

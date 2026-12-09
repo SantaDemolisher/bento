@@ -7,9 +7,7 @@ import Foundation
 @preconcurrency import Metal
 import RecorderGIFCodec
 
-/// Palette mapping stays on the GPU. Only indexed pixels cross to the CPU,
-/// where independent frames compress in parallel and stream out in order.
-/// One batch can compress while the producer prepares the next batch.
+/// Palette mapping stays on the GPU.
 final class RecorderFastGIFWriter {
     enum Failure: Error { case unavailable, cancelled }
 
@@ -275,9 +273,7 @@ final class RecorderFastGIFWriter {
     /// The worker owns its buffers. A DispatchGroup wait establishes visibility
     /// of its result before the serial producer reads it or releases the batch.
     private final class Compression: @unchecked Sendable {
-        // One CPU batch at a time across exports; each batch itself uses up to
-        // eight workers. A dedicated queue also keeps this work independent
-        // of the cooperative task threads waiting for an ordered result.
+        // One CPU batch at a time across exports; each batch itself uses up to eight workers.
         private static let queue = DispatchQueue(label: "recorder.gif.compression", qos: .userInitiated)
         private let group = DispatchGroup()
         private var result: Result<[RecorderGIFWriter.Chunk], Error>?

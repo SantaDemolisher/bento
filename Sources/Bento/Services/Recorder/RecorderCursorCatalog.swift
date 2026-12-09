@@ -3,27 +3,15 @@
 
 import AppKit
 
-/// Collects the real pointer images while a recording runs.
-///
-/// The recording is captured with the system pointer switched off so the
-/// editor can smooth it, which means the pointer in the video has to be drawn,
-/// and it has to be the pointer the person actually saw: the arrow, but also
-/// the I-beam over text, the hand over a link and the resize arrows at a
-/// window edge.
-///
-/// Three measured facts shape all of this. Asking the window server which
-/// pointer is current costs about 2 nanoseconds, so that is the gate. Asking
-/// it for the pixels costs about 22 microseconds, so that happens only when
-/// the gate says the shape changed. And the identity it hands out is NOT
-/// stable: setting the same arrow again produces a different number every
-/// time, so shapes are keyed by what they look like, never by that number.
+/// Collects the real pointer images while a recording runs, so the drawn pointer is the one the
+/// person saw. Shapes are keyed by their pixels, because the window server's cursor identity
+/// changes every time the same cursor is set.
 final class RecorderCursorCatalog {
 
     struct Shape {
         let image: CGImage
-        /// Size in the pointer bitmap's own pixels, which is also its size in
-        /// screen POINTS: the window server vends the base representation and
-        /// draws it one bitmap pixel per point.
+        /// Size in the pointer bitmap's own pixels, which is also its size in screen POINTS: the
+        /// window server vends the base representation and draws it one bitmap pixel per point.
         let size: CGSize
         /// Where inside it the pointer points, in the same units.
         let hotSpot: CGPoint
@@ -34,10 +22,7 @@ final class RecorderCursorCatalog {
     private var order: [UInt64] = []
     private var upgraded: Set<UInt64> = []
 
-    /// The pointer size the window server itself is applying. Read once, and
-    /// used instead of the accessibility preference: whichever way the system
-    /// implements a large pointer, this number is already correct, and
-    /// multiplying the two would double count.
+    /// The pointer size the window server itself is applying.
     private(set) var systemScale: Double = 1
 
     let isAvailable: Bool
@@ -102,16 +87,12 @@ final class RecorderCursorCatalog {
         seedFunction?() ?? 0
     }
 
-    /// Whether the pointer is on screen at all. Hiding it does NOT change the
-    /// seed, so this is a separate question, and without it a recording of
-    /// somebody typing gets a pointer painted over text that had none.
+    /// Whether the pointer is on screen at all.
     func isPointerVisible() -> Bool {
         visibleFunction?() ?? true
     }
 
-    /// Reads the pixels of whatever pointer is current and returns its
-    /// identity. About 22 microseconds, called only when the seed moved.
-    /// Safe on the sampler thread: nothing here touches AppKit.
+    /// Reads the pixels of whatever pointer is current and returns its identity.
     @discardableResult
     func captureCurrentShape() -> UInt64 {
         guard isAvailable,
@@ -154,9 +135,8 @@ final class RecorderCursorCatalog {
             order.append(identity)
         }
         lock.unlock()
-        // The window server always vends the base representation, so on a
-        // Retina recording this bitmap is half the pixels it will be drawn at.
-        // AppKit keeps the sharper ones, and it lives on the main thread.
+        // The window server always vends the base representation, so on a Retina recording this
+        // bitmap is half the pixels it will be drawn at.
         requestSharperImage(for: identity, rect: rect)
         return identity
     }
@@ -171,9 +151,8 @@ final class RecorderCursorCatalog {
         var height = Int(rect.height)
         guard width > 0, height > 0 else { return nil }
 
-        // An animated pointer arrives as a vertical strip of frames: the wait
-        // spinner comes back as one column of thirty. Taking the whole strip
-        // would paint a smear down the video, so only the first frame is kept.
+        // An animated pointer arrives as a vertical strip of frames: the wait spinner comes back as
+        // one column of thirty.
         if height >= width * 2, height % width == 0 {
             height = width
         }
@@ -206,9 +185,6 @@ final class RecorderCursorCatalog {
     }
 
     /// A sharper copy of the same shape, when AppKit happens to have one.
-    /// Accepted only when its proportions match what the window server
-    /// reported, which is what keeps a pointer that changed mid-read from
-    /// replacing the one that was actually captured.
     private func requestSharperImage(for identity: UInt64, rect: CGRect) {
         lock.lock()
         let alreadyTried = upgraded.contains(identity)
@@ -244,9 +220,8 @@ final class RecorderCursorCatalog {
         }
     }
 
-    /// Content identity: the same pointer must be one entry no matter how many
-    /// times it is set, because the window server's own number changes on
-    /// every set.
+    /// Content identity: the same pointer must be one entry no matter how many times it is set,
+    /// because the window server's own number changes on every set.
     private static func hash(_ buffer: [UInt8], rect: CGRect, hotSpot: CGPoint) -> UInt64 {
         var value: UInt64 = 0xcbf2_9ce4_8422_2325
         func mix(_ byte: UInt8) {
@@ -274,11 +249,8 @@ final class RecorderCursorCatalog {
 }
 
 extension RecorderPointerTrack {
-    /// Turns the shapes a catalog collected into the packed table, and remaps
-    /// each sample's shape identity onto its index in that table. Index zero
-    /// is the first shape the recording showed, so a sample whose shape was
-    /// never captured falls back to something sensible rather than to
-    /// whatever happened to sort first.
+    /// Turns the shapes a catalog collected into the packed table, and remaps each sample's shape
+    /// identity onto its index in that table.
     static func packing(samples: [RecorderMotion.Sample],
                         identities: [UInt64],
                         clicks: [RecorderMotion.Click],

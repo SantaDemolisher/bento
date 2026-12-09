@@ -5,15 +5,13 @@ import AppKit
 import Carbon.HIToolbox
 import CoreGraphics
 
-/// Runs the production expansion routine against recorded key events, a
-/// stand-in paste and a stand-in reading of the focused field. No key reaches
-/// the system, the clipboard is never touched and Accessibility is never asked.
+/// Runs the production expansion routine against recorded key events, a stand-in paste and a
+/// stand-in reading of the focused field.
 enum TextSnippetExpansionTests {
     static let syntheticMarker: Int64 = 1
-    /// Everything the routine does, in order: "ask" when it reads the focused
-    /// field's selection, "ask text" with the range when it reads the text
-    /// before it, "⌫" for each backspace, typed text as itself, "key N" for
-    /// any other key, and the stand-in paste's own steps.
+    /// Everything the routine does, in order: "ask" when it reads the focused field's selection,
+    /// "ask text" with the range when it reads the text before it, "⌫" for each backspace, typed
+    /// text as itself, "key N" for any other key, and the stand-in paste's own steps.
     static var log: [String] = []
     static var focusedSelection: (range: NSRange, textLength: Int)?
     static var textBefore: String?

@@ -4,20 +4,11 @@
 import AppKit
 import CoreImage
 
-/// Builds everything a composer needs before the first frame is drawn: the
-/// background plate, the rounded mask, and the whole pointer and zoom timeline
-/// solved end to end.
-///
-/// Solving the motion here instead of per frame is the point of recording to a
-/// master first. Smoothing that can see the future has no lag, and a zoom can
-/// begin BEFORE the click that causes it, which is what makes it read as
-/// deliberate rather than as a reaction.
+/// Builds everything a composer needs before the first frame: the background plate, the
+/// rounded mask, and the pointer and zoom timeline solved end to end.
 extension RecorderComposer {
 
-    /// `outputScale` folds the export preset into the canvas itself. The
-    /// alternative, a composition renderScale, is rejected outright by the
-    /// asset reader, and scaling afterwards would blur a background that was
-    /// drawn sharp.
+    /// `outputScale` folds the export preset into the canvas itself.
     static func makePlan(document: RecorderEditDocument,
                          track: RecorderPointerTrack,
                          sourceSize: CGSize,
@@ -49,8 +40,6 @@ extension RecorderComposer {
             source: sourceSize,
             padding: padding,
             // Even output dimensions can slightly change the aspect ratio.
-            // Without a backdrop, cover the canvas rather than introducing
-            // transparent edge pixels that force full GIF frame redraws.
             fillsCanvas: !hasBackdrop)
 
         let showsPointer = document.showsPointer && !track.samples.isEmpty
@@ -65,10 +54,8 @@ extension RecorderComposer {
             || !texts.isEmpty || !images.isEmpty || !blurs.isEmpty
         guard hasEdits || needsCanvas else { return nil }
 
-        // Everything the pointer track knows is in the RECORDING's own time,
-        // and every frame drawn is in the FINISHED video's time. The path is
-        // solved once over the recording, and each output frame then reaches
-        // back through the trim and the cuts to the moment it came from.
+        // Everything the pointer track knows is in the RECORDING's own time, and every frame drawn
+        // is in the FINISHED video's time.
         let trim = document.trim(duration: duration)
         let cuts = RecorderTimeline.normalized(cuts: document.cuts, duration: duration)
         let outputDuration = RecorderTimeline.outputDuration(trim: trim, cuts: cuts)
@@ -247,10 +234,9 @@ extension RecorderComposer {
                     pointerShapeIndex: shapeIndex,
                     pointerVisible: visible,
                     pointerOpacity: pointerOpacity,
-                    // One pointer bitmap pixel is one point on screen, measured
-                    // against real captures, so the whole conversion is the
-                    // recorded display's own scale times what the window server
-                    // and the person asked for.
+                    // One pointer bitmap pixel is one point on screen, measured against real
+                    // captures, so the whole conversion is the recorded display's own scale times
+                    // what the window server and the person asked for.
                     pointerScale: CGFloat(track.displayScale)
                         * CGFloat(max(1, track.systemScale))
                         * CGFloat(RecorderSupport.sanitizedPointerSize(document.pointerSize)),
@@ -273,9 +259,7 @@ extension RecorderComposer {
 
     // MARK: - Plate
 
-    /// Background and the shadow under the recording, rendered once. Nothing
-    /// in it changes frame to frame, so a per-frame composite over a finished
-    /// texture is all the background ever costs.
+    /// Background and the shadow under the recording, rendered once.
     private static func backgroundPlate(style: ScreenshotSupport.BackdropStyle,
                                         canvas: CGSize,
                                         card: CGRect,

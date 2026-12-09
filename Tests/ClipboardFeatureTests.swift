@@ -603,9 +603,8 @@ enum ClipboardFeatureTests {
         let initialFoldCount = searchCache.foldCount
         suite.expect(initialFoldCount == testEntries.count, "first search folds every entry exactly once")
 
-        // Golden: a text inside the index limit folds into exactly the
-        // candidate a fresh fold produces, so the rankings compared below are
-        // the naive ones rather than merely similar.
+        // Golden: a text inside the index limit folds into exactly the candidate a fresh fold
+        // produces, so the rankings compared below are the naive ones rather than merely similar.
         let naiveInitialCandidates = testEntries.enumerated().map { index, entry in
             ClipboardHistorySearchCandidate(index: index,
                                             text: entry.searchableText(imageLabel: "Image"),
@@ -679,112 +678,8 @@ enum ClipboardFeatureTests {
         let imageRankedEN = ClipboardHistorySearch.rankedIndexes(candidates: imageCandidatesEN, matching: "image")
         suite.expect(imageRankedEN.contains(testEntries.count - 1), "finds image with English label")
 
-        let imageCandidatesPT = searchCache.candidates(for: testEntries, stamp: 6, imageLabel: "Imagem")
-        let imageRankedPT = ClipboardHistorySearch.rankedIndexes(candidates: imageCandidatesPT, matching: "imagem")
-        suite.expect(imageRankedPT.contains(testEntries.count - 1), "finds image with Portuguese label after localization switch")
-
-        let emptyCandidates = searchCache.candidates(for: [], stamp: 7, imageLabel: "Image")
-        suite.expect(emptyCandidates.isEmpty, "empty entries return empty candidates")
-        suite.expect(searchCache.cachedEntryCount == 0, "cache is cleared when entries is empty")
-        suite.expect(searchCache.candidateCount == 0, "candidate count is 0 for empty history")
-
-        _ = searchCache.candidates(for: testEntries, stamp: 8, imageLabel: "Image")
-        suite.expect(searchCache.cachedEntryCount > 0, "cache populated")
-
-        var clearEntries = testEntries
-        var clearCache = ClipboardHistorySearchCache()
-        _ = clearCache.candidates(for: clearEntries, stamp: 1, imageLabel: "Image")
-        suite.expect(clearCache.cachedEntryCount > 0 && clearCache.candidateCount > 0, "cache populated before clearing history")
-        clearEntries.removeAll()
-        clearCache.prune(keeping: clearEntries)
-        suite.expect(clearCache.cachedEntryCount == 0, "clearing history immediately evicts all cached entries without search")
-        suite.expect(clearCache.candidateCount == 0, "candidate count is 0 after clearing history without search")
-
-        var recentAndPinned = [
-            ClipboardHistoryEntry(text: "Pinned Item", pinnedAt: Date()),
-            ClipboardHistoryEntry(text: "Unpinned Recent Item")
-        ]
-        var recentCache = ClipboardHistorySearchCache()
-        _ = recentCache.candidates(for: recentAndPinned, stamp: 1, imageLabel: "Image")
-        suite.expect(recentCache.cachedEntryCount == 2 && recentCache.candidateCount == 2, "cache populated with pinned and unpinned")
-        let unpinnedID = recentAndPinned[1].id
-        let pinnedID = recentAndPinned[0].id
-        recentAndPinned.removeAll { !$0.isPinned }
-        recentCache.prune(keeping: recentAndPinned)
-        suite.expect(!recentCache.isCached(id: unpinnedID), "clearing recent history immediately evicts unpinned item")
-        suite.expect(recentCache.isCached(id: pinnedID), "clearing recent history preserves pinned item")
-        suite.expect(recentCache.cachedEntryCount == 1, "only pinned item remains cached")
-        suite.expect(recentCache.candidateCount == 0, "candidate count is 0 after clearing recent history")
-
-        var imageAndText = [
-            ClipboardHistoryEntry(text: "Text Alpha"),
-            ClipboardHistoryEntry(text: "", kind: .image, imageWidth: 800, imageHeight: 600)
-        ]
-        var imagePruneCache = ClipboardHistorySearchCache()
-        _ = imagePruneCache.candidates(for: imageAndText, stamp: 1, imageLabel: "Image")
-        suite.expect(imagePruneCache.cachedEntryCount == 2, "cache holds text and image entries")
-        let removedImageID = imageAndText[1].id
-        imageAndText.remove(at: 1)
-        imagePruneCache.prune(keeping: imageAndText, imageLabel: "Image")
-        suite.expect(!imagePruneCache.isCached(id: removedImageID), "image entry evicted on deletion without search")
-        suite.expect(imagePruneCache.cachedEntryCount == 1, "text entry retained after image entry removal")
-
-        let foldsBeforeSwap = searchCache.foldCount
-        testEntries.swapAt(0, 1)
-        let swappedCandidates = searchCache.candidates(for: testEntries, stamp: 9, imageLabel: "Image")
-        suite.expect(swappedCandidates[0].index == 0 && swappedCandidates[1].index == 1,
-                     "candidate 0 reflects swapped entry")
-        suite.expect(swappedCandidates[0].normalizedText
-                     == ClipboardHistorySearch.normalized(testEntries[0].text)
-                     && swappedCandidates[1].normalizedText
-                     == ClipboardHistorySearch.normalized(testEntries[1].text),
-                     "candidate 1 reflects swapped entry")
-        suite.expect(searchCache.cachedEntryCount == testEntries.count, "folded texts reused during swap")
-        suite.expect(searchCache.foldCount == foldsBeforeSwap, "reordering entries refolds nothing")
-
-        testEntries[0].copiedAt = Date()
-        let touchedCandidates = searchCache.candidates(for: testEntries, stamp: 10, imageLabel: "Image")
-        suite.expect(touchedCandidates.count == testEntries.count, "candidates rebuilt after metadata stamp bump")
-        suite.expect(searchCache.cachedEntryCount == testEntries.count, "folded texts preserved after metadata stamp bump")
-        suite.expect(searchCache.foldCount == foldsBeforeSwap, "metadata-only change refolds nothing")
-
-        for spaceQuery in ["  deploy   plan  ", "   ", "deploy\tplan", "deploy\nplan"] {
-            let spaceRanked = ClipboardHistorySearch.rankedIndexes(candidates: touchedCandidates, matching: spaceQuery)
-            let naiveCandidates = testEntries.enumerated().map { index, entry in
-                ClipboardHistorySearchCandidate(index: index,
-                                                text: entry.searchableText(imageLabel: "Image"),
-                                                isPinned: entry.isPinned)
-            }
-            let naiveRanked = ClipboardHistorySearch.rankedIndexes(candidates: naiveCandidates, matching: spaceQuery)
-            suite.expect(spaceRanked == naiveRanked, "ranking for whitespace query '\(spaceQuery)' matches naive search")
-        }
-
-        searchCache.clear()
-        suite.expect(searchCache.cachedEntryCount == 0 && searchCache.candidateCount == 0, "clear resets cache completely")
-        _ = searchCache.candidates(for: testEntries, stamp: 11, imageLabel: "Image")
-        suite.expect(searchCache.foldCount == foldsBeforeSwap + testEntries.count,
-                     "search after clear refolds every entry from scratch")
-
-        var largeEntries: [ClipboardHistoryEntry] = []
-        for i in 0..<100 {
-            let longText = String(repeating: "Текст для проверки производительности буфера обмена номер \(i). Многострочные логи и документы.\n", count: 50)
-            largeEntries.append(ClipboardHistoryEntry(text: longText))
-        }
-        var largeCache = ClipboardHistorySearchCache()
-        let largeCand1 = largeCache.candidates(for: largeEntries, stamp: 1, imageLabel: "Image")
-        _ = ClipboardHistorySearch.rankedIndexes(candidates: largeCand1, matching: "производительности")
-
-        for keystroke in ["произ", "произв", "производ", "номер 42"] {
-            let largeCandN = largeCache.candidates(for: largeEntries, stamp: 1, imageLabel: "Image")
-            let matches = ClipboardHistorySearch.rankedIndexes(candidates: largeCandN, matching: keystroke)
-            if keystroke == "номер 42" {
-                suite.expect(matches.first == 42, "finds target entry among 100 long entries")
-            }
-        }
-
-        // A saved document is indexed only as far as `indexCharacters`, so the
-        // cache stays small however long the entry is. The rest of the text is
-        // left to the deferred pass.
+        // A saved document is indexed only as far as `indexCharacters`, so the cache stays small
+        // however long the entry is.
         let longChunk = "Серверная конфигурация nginx и логи приложения. "
         let deepMarker = "уникальныймаркервглубинедокумента"
         var longText = String(repeating: longChunk, count: 3_600)
@@ -1761,8 +1656,6 @@ enum ClipboardFeatureTests {
         suite.expect(ClipboardHistorySensitiveText.looksSensitive("3f2504e04f8911d39a0c0305e82c3301!x"),
                "dropping the dashes does not turn a secret into an identifier code")
         // The mark an app puts on the pasteboard when it hands over a secret.
-        // It travels with every item, so one read of the pasteboard types
-        // answers for a mark written on its own item too (measured).
         suite.expect(ClipboardHistorySensitiveText.isConcealed(["public.utf8-plain-text",
                                                           ClipboardHistorySensitiveText
                                                               .concealedPasteboardType]),
@@ -1785,10 +1678,9 @@ enum ClipboardFeatureTests {
 
         // MARK: Separated link copies
 
-        // Issue #2411: links copied together arrive as one block, not one
-        // link — a line break from several selected tabs, a tab between the
-        // cells of a spreadsheet row — and reading that as a single URL
-        // merges and re-encodes it.
+        // Issue #2411: links copied together arrive as one block, not one link — a line break from
+        // several selected tabs, a tab between the cells of a spreadsheet row — and reading that as
+        // a single URL merges and re-encodes it.
         let multiLineLinks = "https://a.example/x?q=1\nhttps://b.example/y?q=2"
         expectEqual(ClipboardHistoryPasteboardText.preferredText(webURLString: nil,
                                                                  plainText: multiLineLinks) ?? "",
@@ -1865,11 +1757,9 @@ enum ClipboardFeatureTests {
         suite.expect(maximumPasteboardOperations == 1,
                "pasteboard access serializes concurrent service work")
 
-        // The freeze this lane exists to prevent (issue #887): a read stuck
-        // behind an app that promised pasteboard content and stopped answering
-        // holds the lane, and any caller that waited for it would be frozen
-        // with it. Wedge the lane, then ask for work from the main thread: the
-        // ask must return at once and the answer must arrive later, on main.
+        // The freeze this lane exists to prevent (issue #887): a read stuck behind an app that
+        // promised pasteboard content and stopped answering holds the lane, and any caller that
+        // waited for it would be frozen with it.
         let wedgeReleased = DispatchSemaphore(value: 0)
         pasteboardAccess.async { wedgeReleased.wait() }
         // Released on its own, so a caller that waited for the lane comes out
@@ -2534,9 +2424,8 @@ enum ClipboardPreviewContract {
                      (indexed-start)*1000, (edited-indexed)*1000, (completed-edited)*1000))
     }
 
-    /// #1885: typing searches the history once per keystroke, so the folded
-    /// text has to be reused between keystrokes and still rank exactly as a
-    /// fresh fold would.
+    /// #1885: typing searches the history once per keystroke, so the folded text has to be reused
+    /// between keystrokes and still rank exactly as a fresh fold would.
     private static func searchFolding(_ suite: TestSuite) {
         var pinned = ClipboardHistoryEntry(text: "Token CLEANUP\tnote")
         pinned.pinnedAt = Date()

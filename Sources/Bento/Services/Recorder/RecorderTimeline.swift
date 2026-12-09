@@ -4,9 +4,7 @@
 import CoreGraphics
 import Foundation
 
-/// A block that can be picked up and stretched on a lane: a caption, a
-/// picture, a blur. They behave identically on the timeline, so one
-/// implementation of moving and stretching serves every kind.
+/// A block that can be picked up and stretched on a lane: a caption, a picture, a blur.
 protocol RecorderTimelineBlock {
     var id: UUID { get }
     var start: Double { get set }
@@ -14,14 +12,8 @@ protocol RecorderTimelineBlock {
     var duration: Double { get }
 }
 
-/// The editable timeline: what is kept, what is cut out of the middle, and
-/// where the picture leans in.
-///
-/// Everything is keyed in the RECORDING's own time, never in the finished
-/// video's time. That single choice is what makes cutting a piece out of the
-/// middle safe: the pointer track, the zooms and anything else keyed to time
-/// all keep pointing at the same moments, and only one function has to know
-/// how the two clocks line up.
+/// The editable timeline: what is kept, what is cut out, and where the picture leans in, all
+/// keyed in the recording's own time so cuts never shift the pointer track or the zooms.
 enum RecorderTimeline {
 
     // MARK: - Pieces
@@ -34,9 +26,7 @@ enum RecorderTimeline {
         var duration: Double { max(0, end - start) }
     }
 
-    /// One lean-in. Generated from a click to begin with, then owned by
-    /// whoever touches it: the recorder never quietly regenerates these,
-    /// because that is how an editor loses somebody's work.
+    /// One lean-in.
     struct ZoomSegment: Codable, Equatable, Identifiable {
         var id: UUID
         var start: Double
@@ -71,9 +61,7 @@ enum RecorderTimeline {
         }
     }
 
-    /// Short enough to be a beat, long enough to be seen. A drag that would
-    /// make a piece shorter than this stops instead of producing something
-    /// that cannot be grabbed again.
+    /// Short enough to be a beat, long enough to be seen.
     static let minimumSegment: Double = 0.4
     static let minimumCut: Double = 0.1
 
@@ -103,9 +91,7 @@ enum RecorderTimeline {
         return merged
     }
 
-    /// Zooms in order and never overlapping. An overlap is resolved by moving
-    /// the later one's start, not by dropping either: the person put both
-    /// there on purpose.
+    /// Zooms in order and never overlapping.
     static func normalized(segments: [ZoomSegment], duration: Double) -> [ZoomSegment] {
         guard duration > 0 else { return [] }
         let clamped = segments.compactMap { segment -> ZoomSegment? in
@@ -134,9 +120,7 @@ enum RecorderTimeline {
 
     // MARK: - What is kept
 
-    /// The stretches of the recording that survive the trim and the cuts, in
-    /// order. This is the list the export turns into a composition, and the
-    /// list the two clocks are derived from.
+    /// The stretches of the recording that survive the trim and the cuts, in order.
     static func keptRanges(trim: RecorderSupport.Trim, cuts: [Cut]) -> [ClosedRange<Double>] {
         guard trim.duration > 0 else { return [] }
         var ranges: [ClosedRange<Double>] = []
@@ -193,19 +177,15 @@ enum RecorderTimeline {
 
     // MARK: - Evaluating
 
-    /// How far into a lean-in the picture is at a moment of the recording,
-    /// how strong that lean-in is, and where it is aimed. Nothing is happening
-    /// when the progress is zero.
+    /// How far into a lean-in the picture is at a moment of the recording, how strong that lean-in
+    /// is, and where it is aimed.
     struct ZoomState: Equatable {
         var progress: Double
         var amount: Double
         var focus: CGPoint?
     }
 
-    /// The segment that OWNS this moment always wins over the one before it
-    /// fading out. Two zooms that touch have to hand over directly: reading
-    /// the earlier one's ramp-out first would zoom the picture all the way
-    /// back out and then snap into the second one.
+    /// The segment that OWNS this moment always wins over the one before it fading out.
     static func zoomState(at time: Double, segments: [ZoomSegment]) -> ZoomState {
         var fadingOut: ZoomSegment?
         for segment in segments {
@@ -237,8 +217,6 @@ enum RecorderTimeline {
     // MARK: - Generating and editing zooms
 
     /// The first set of zooms a recording gets, straight from its clicks.
-    /// Produced ONCE, when a recording is opened and has none; after that they
-    /// are the person's, and only an explicit ask rebuilds them.
     static func generatedSegments(clicks: [RecorderMotion.Click],
                                   typingTimes: [Double] = [],
                                   duration: Double,

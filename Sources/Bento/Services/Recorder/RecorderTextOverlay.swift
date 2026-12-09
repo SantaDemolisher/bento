@@ -32,10 +32,8 @@ struct RecorderTextOverlay: Codable, Equatable, Identifiable, RecorderTimelineBl
             }
         }
 
-        /// Where something of `contentSize` sits on the canvas, in Core
-        /// Image's bottom-left space, with a margin off every edge it touches.
-        /// Captions and pictures place the same way, so the nine places mean
-        /// the same thing whatever is put in them.
+        /// Where something of `contentSize` sits on the canvas, in Core Image's bottom-left space,
+        /// with a margin off every edge it touches.
         func origin(of contentSize: CGSize, in canvas: CGSize) -> CGPoint {
             let margin = min(canvas.width, canvas.height) * 0.05
             let point = unitPoint

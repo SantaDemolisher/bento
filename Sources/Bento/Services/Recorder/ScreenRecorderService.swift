@@ -21,9 +21,7 @@ final class RecorderSelectionAudioOptions: ObservableObject {
     }
 }
 
-/// One recording, from the first frame to the closed file. Everything that
-/// only exists while recording lives here and dies with it, so the service
-/// itself keeps nothing running between recordings.
+/// One recording, from the first frame to the closed file.
 private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate {
     let take: RecorderTakeStore.Take
     let region: RecorderSupport.Region
@@ -31,18 +29,12 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate {
     private let pauseClock: RecorderPauseClock
     private let microphone: RecorderMicrophoneCapture?
     private let capturesSystemAudio: Bool
-    /// The Mac's sound read once per process, when the audio system grants
-    /// one. Both it and the stream's audio run whenever the Mac's sound is
-    /// wanted; which of the two the file receives is settled in `start()`.
+    /// The Mac's sound read once per process, when the audio system grants one.
     private var systemAudioTap: RecorderSystemAudioTap?
     private var writesTapAudio = false
-    /// Raised when a device or process change costs the tap its reader mid
-    /// recording. One way, and read from the audio threads, so it is the flag
-    /// type rather than a plain Bool.
+    /// Raised when a device or process change costs the tap its reader mid recording.
     private let tapReaderLost = RecorderAudioFlag()
-    /// Whether the stream heard sound at all, and whether it heard sound the
-    /// tap was there to hear. They differ only for an app's tap, which can be
-    /// built after the stream first hears the app.
+    /// Whether the stream heard sound at all, and whether it heard sound the tap was there to hear.
     private let streamHeard = RecorderAudioFlag()
     private let streamHeardSinceTap = RecorderAudioFlag()
     private let pointer: RecorderPointerSampler
@@ -91,9 +83,8 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate {
             systemAudioTap = await RecorderSystemAudioTap.make(hearing: Self.windowOwner(of: region))
         }
         let tap = systemAudioTap
-        // A tap that has not yet heard sound on this Mac may be waiting on a
-        // permission, and it answers that with silence, not an error. The
-        // stream's sound is written until the tap has proven itself.
+        // A tap that has not yet heard sound on this Mac may be waiting on a permission, and it
+        // answers that with silence, not an error.
         writesTapAudio = tap != nil
             && UserDefaults.standard.bool(forKey: DefaultsKey.recorderSystemAudioTapVerified)
         tap?.onSample = { [weak self] sampleBuffer in
@@ -145,10 +136,8 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate {
                 return .streamFailed
             }
         }
-        // This method is nonisolated and async, so its body runs on the
-        // cooperative pool however main-actor the caller was (SE-0338). The
-        // two samplers install AppKit event monitors, which belong to the
-        // main thread's dispatch, so they are started and stopped there.
+        // This method is nonisolated and async, so its body runs on the cooperative pool however
+        // main-actor the caller was (SE-0338).
         await MainActor.run {
             pointer.start()
             typing.start()
@@ -156,9 +145,7 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate {
         return nil
     }
 
-    /// The app whose window is being recorded, so the sound follows the
-    /// picture. Nothing for a display, and nothing for a window of our own:
-    /// this process plays the volume mixer's re-render of every other app.
+    /// The app whose window is being recorded, so the sound follows the picture.
     private static func windowOwner(of region: RecorderSupport.Region) -> pid_t? {
         RecorderSupport.systemAudioApp(
             windowOwner: region.windowID.flatMap(WindowServerSupport.ownerProcessID(ofWindowID:)),
@@ -196,9 +183,8 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate {
             await engine.stop()
         }
         await tapStop
-        // A tap that lost its reader was cut short by a device or process
-        // change, not by a missing permission, so this recording proves
-        // nothing either way.
+        // A tap that lost its reader was cut short by a device or process change, not by a missing
+        // permission, so this recording proves nothing either way.
         if let tap, !tapReaderLost.value {
             UserDefaults.standard.set(
                 RecorderSupport.trustsSystemAudioTap(previously: writesTapAudio,
@@ -218,10 +204,7 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate {
         return written
     }
 
-    /// Whether the stream heard sound the tap should have heard too. An app's
-    /// tap that never ran through a recording in which the stream heard the
-    /// app cannot hear that app at all, so all of the stream's sound counts
-    /// against it, as against the whole Mac's tap.
+    /// Whether the stream heard sound the tap should have heard too.
     private func streamHeardSound(against tap: RecorderSystemAudioTap) -> Bool {
         tap.ranPipeline ? streamHeardSinceTap.value : streamHeard.value
     }
@@ -264,12 +247,8 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate {
     }
 }
 
-/// The screen recorder: picks an area the same way the screenshot tool does,
-/// records it with either optional sound source, and leaves a video file behind.
-///
-/// At rest it holds no recorder resource; the shared capture service owns the
-/// optional global shortcut. The stream, writer, floating indicator and the
-/// one timer that draws elapsed time are created only while recording.
+/// The screen recorder: picks an area like the screenshot tool, records it with optional
+/// sound, and leaves a video file. It holds no recorder resource between recordings.
 final class ScreenRecorderService: ObservableObject {
     static let shared = ScreenRecorderService()
     private(set) static var existing: ScreenRecorderService?
@@ -528,9 +507,7 @@ final class ScreenRecorderService: ObservableObject {
         let take = session.take
         let region = session.region
         session.onUnexpectedStop = { [weak self] _ in
-            // The stream ended without being asked to. Whatever was recorded
-            // is still worth keeping, so this closes the file rather than
-            // throwing the take away.
+            // The stream ended without being asked to.
             self?.stop()
         }
         session.onMicrophoneUnavailable = { [weak self] in
@@ -539,10 +516,8 @@ final class ScreenRecorderService: ObservableObject {
         }
         self.session = session
 
-        // The indicator goes up BEFORE the stream is asked to start, because
-        // the capture filter names the windows it leaves out and can only name
-        // the ones that already exist. Everything else this app shows stays in
-        // the picture.
+        // The indicator goes up BEFORE the stream is asked to start, because the capture filter
+        // names the windows it leaves out and can only name the ones that already exist.
         let indicator = indicator ?? RecorderIndicator(
             onPause: { [weak self] in self?.togglePause() },
             onStop: { [weak self] in self?.stop() })
@@ -641,11 +616,8 @@ final class ScreenRecorderService: ObservableObject {
         indicator?.update(paused: isPaused)
     }
 
-    /// A recording that fills the disk is a much worse failure than one that
-    /// stopped early, so the free space is checked while it runs. Asking the
-    /// system how much room is left has to account for purgeable files, which
-    /// makes it slow enough that it can never ride the main thread: only the
-    /// decision to stop comes back.
+    /// A recording that fills the disk is a much worse failure than one that stopped early, so the
+    /// free space is checked while it runs.
     private func checkDiskSpace() {
         guard !isCheckingDisk, let asked = session?.take.id else { return }
         isCheckingDisk = true
@@ -749,9 +721,8 @@ final class ScreenRecorderService: ObservableObject {
 
     // MARK: - Output
 
-    /// A finished recording either opens in the editor, which is where trim,
-    /// sound and format are decided, or goes straight to a file for whoever
-    /// only wanted the raw recording.
+    /// A finished recording either opens in the editor, which is where trim, sound and format are
+    /// decided, or goes straight to a file for whoever only wanted the raw recording.
     private func deliver(_ take: RecorderTakeStore.Take, reason: String?) {
         if reason == nil, UserDefaults.standard.bool(forKey: DefaultsKey.recorderOpenEditor) {
             if openEditor(with: take) { return }
@@ -775,9 +746,7 @@ final class ScreenRecorderService: ObservableObject {
                           message: reason ?? String(format: strings.savedHUDFormat, folder))
     }
 
-    /// The configured folder when it still exists, otherwise the Desktop, with
-    /// a unique dated name. Deliberately the same shape the screenshot tool
-    /// uses, so both tools behave the same way about where things land.
+    /// The configured folder when it still exists, otherwise the Desktop, with a unique dated name.
     static func saveDestination(strings: RecorderFeatureStrings,
                                 fileExtension: String) -> URL {
         let manager = FileManager.default

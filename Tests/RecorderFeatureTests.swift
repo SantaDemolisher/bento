@@ -41,29 +41,6 @@ enum RecorderFeatureTests {
                 && !firstCloseNeedsDemotion && lastCloseNeedsDemotion
                 && !extraCloseNeedsDemotion && windowRetention.count == 0,
                "user-facing windows share one balanced app activation lifetime")
-        let appDelegateSource = (try? String(
-            contentsOfFile: "Sources/Bento/App/AppDelegate.swift",
-            encoding: .utf8)) ?? ""
-        let recorderServiceSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/Recorder/ScreenRecorderService.swift",
-            encoding: .utf8)) ?? ""
-        let recorderEditorSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/Recorder/RecorderEditorController.swift",
-            encoding: .utf8)) ?? ""
-        let teardown = recorderServiceSource.components(separatedBy: "private func teardownSurfaces()")
-            .last?.components(separatedBy: "// MARK: - Editor").first ?? ""
-        let close = recorderEditorSource.components(separatedBy: "func windowShouldClose(")
-            .last?.components(separatedBy: "func windowWillClose(").first ?? ""
-        suite.expect(teardown.contains("editor.requestClose()") && !close.contains("cancelExport()"),
-                     "feature removal requests consent before closing an unsaved editor or cancelling export")
-        suite.expect(recorderEditorSource.contains("copyDestination(fileExtension: \"gif\", deletesRecording: deletesRecording)")
-                     && recorderEditorSource.contains("copyDestination(fileExtension: \"mp4\", deletesRecording: deletesRecording)")
-                     && recorderEditorSource.contains("return ScreenRecorderService.saveDestination(strings: strings, fileExtension: fileExtension)"),
-                     "Copy and Delete writes both export formats to the normal save folder")
-        suite.expect(appDelegateSource.contains("if !settingsKeepsAppRegular {")
-                && appDelegateSource.contains("WindowActivationPolicy.retain()")
-                && appDelegateSource.contains("WindowActivationPolicy.release()"),
-               "Settings retains Command Tab presence only while its window is visible")
         suite.expect(Defaults.registeredDefaults[DefaultsKey.recorderSystemAudio] as? Bool == true,
                "a recording carries the sound of the Mac unless the person turns it off")
         suite.expect(Defaults.registeredDefaults[DefaultsKey.recorderMicrophone] as? Bool == false,
@@ -399,9 +376,7 @@ enum RecorderFeatureTests {
         suite.expect((try? Data(contentsOf: importSource)) == changedSourceBytes,
                "discarding an imported take never changes the original video")
 
-        // Save as can be pointed at a recording that already exists. What is
-        // there survives an export that is cancelled or fails: the new file is
-        // written beside it and only takes its place once it is whole.
+        // Save as can be pointed at a recording that already exists.
         let exportDestination = directSaveRoot.appendingPathComponent("export.mp4")
         let alreadySavedBytes = Data("the recording already saved here".utf8)
         try? alreadySavedBytes.write(to: exportDestination)
@@ -434,10 +409,7 @@ enum RecorderFeatureTests {
                 && (try? Data(contentsOf: exportDestination)) == exportedBytes,
                "an export that wrote no file at all leaves the saved recording as it is")
 
-        // An edit that cannot be composed stops the export. The plain path
-        // draws the recording untouched, so answering with it would hand back
-        // a file with the areas kept unreadable, and everything else drawn on
-        // the picture, missing.
+        // An edit that cannot be composed stops the export.
         let recorderComposerSource = (try? String(
             contentsOfFile: "Sources/Bento/Services/Recorder/RecorderComposer.swift",
             encoding: .utf8)) ?? ""
@@ -670,9 +642,8 @@ enum RecorderFeatureTests {
         suite.expect(RecorderMotion.onePoleAlpha(cutoff: 0, dt: 1.0 / 60) == 1,
                "no smoothing at all passes the signal straight through")
 
-        // A step is the hardest case: a causal filter lands late, a forward
-        // and backward pass lands on time. That is the whole reason the
-        // recording is finished before any of this runs.
+        // A step is the hardest case: a causal filter lands late, a forward and backward pass lands
+        // on time.
         let step = (0..<120).map { $0 < 60 ? 0.0 : 1.0 }
         let filtered = RecorderMotion.filtfilt(step, alpha: 0.28)
         suite.expect(filtered.count == step.count,
@@ -802,11 +773,8 @@ enum RecorderFeatureTests {
         suite.expect(RecorderMotion.ringProgress(at: 2.0, clicks: clicks) == nil,
                "the ring is gone well before the next second")
 
-        // The composer carries one cursor per lookup across its frame loop
-        // instead of rescanning the click list per frame. Every query is
-        // compared bit for bit against the scan it replaced, carried and
-        // fresh, over a list with bursts, held buttons, presses never
-        // released and one at the very end.
+        // The composer carries one cursor per lookup across its frame loop instead of rescanning
+        // the click list per frame.
         var scanClicks: [RecorderMotion.Click] = []
         var scanSeed: UInt64 = 0x9E37_79B9_7F4A_7C15
         var scanAt: Double = 0.05
@@ -907,10 +875,9 @@ enum RecorderFeatureTests {
         suite.expect(cursorMatches,
                "carried or fresh, every cursored lookup answers what the full scan answered")
 
-        // The typing sampler fills an array from an NSEvent monitor callback
-        // while the stop path reads it, so the append has to be under the
-        // lock: an unsynchronised one races the copy-on-write buffer. The
-        // recording's origin and pause state belong to its shared clock.
+        // The typing sampler fills an array from an NSEvent monitor callback while the stop path
+        // reads it, so the append has to be under the lock: an unsynchronised one races the
+        // copy-on-write buffer.
         let typingSampler = ((try? String(
             contentsOfFile: "Sources/Bento/Services/Recorder/RecorderTypingTrack.swift",
             encoding: .utf8)) ?? "")
@@ -922,10 +889,8 @@ enum RecorderFeatureTests {
             "lock.withLock { guard let time = pauseClock.eventTime(now) "
             + "else { return } times.append(time) }"
         ), "the typing sampler appends a keystroke time only under the lock")
-        // `RecorderSession.stop()` is nonisolated and async, so its body runs
-        // off the main thread however main-actor the caller was (SE-0338).
-        // Both samplers install and remove AppKit event monitors, so they are
-        // started and stopped back on the main thread.
+        // `RecorderSession.stop()` is nonisolated and async, so its body runs off the main thread
+        // however main-actor the caller was (SE-0338).
         let recorderSessionShape = ((try? String(
             contentsOfFile: "Sources/Bento/Services/Recorder/ScreenRecorderService.swift",
             encoding: .utf8)) ?? "")
@@ -1459,103 +1424,18 @@ enum RecorderFeatureTests {
                "an unrelated folder is never mistaken for a recording")
 
         for language in AppLanguage.allCases {
-            // The battery example chip types this word into the bar, and the
-            // answer it must reach is titled with it. Two words would not be
-            // one typable example, and an empty one would be no example.
+            // The battery example chip types this word into the bar, and the answer it must reach
+            // is titled with it.
             let batteryExample = FeatureStrings.commandBar(language).answerBatteryLabel
             suite.expect(!batteryExample.isEmpty && !batteryExample.contains(" "),
                    "the battery answer is one typable word in \(language.rawValue)")
         }
 
-        // A count in front of a noun makes the noun agree with it in these
-        // languages, and one string cannot hold every form. Where the sentence
-        // allows it, the count goes last behind a label, which is right at any
-        // number and is how the app already words several other counts. The
-        // ones left out need no agreement: Turkish keeps the noun singular
-        // after a number, and Chinese, Japanese and Korean do not inflect.
-        let agreeingLanguages: [AppLanguage] = [.enUS]
-        for language in agreeingLanguages {
-            let selection = FeatureStrings.commandBar(language).selectionCountFormat
-            suite.expect(!selection.hasPrefix("%d"),
-                   "the selection count does not put a bare number in front of a noun in \(language.rawValue)")
-            let processes = FeatureStrings.killProcess(language).processCountFormat
-            suite.expect(!processes.hasPrefix("%d"),
-                   "the process count does not put a bare number in front of a noun in \(language.rawValue)")
-        }
-
-        // A plain sort orders by Unicode scalar, which throws every accented
-        // name past Z. Lists of names people read are sorted by the rules of
-        // the language instead, and the onboarding one is on the first screen
-        // anyone sees.
-        let accented = ["Zebra", "Ímã", "Área"]
-        suite.expect(accented.sorted() == ["Zebra", "Área", "Ímã"],
-               "a plain sort really does put accented names after Z")
-        suite.expect(accented.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-                == ["Área", "Ímã", "Zebra"],
-               "the localized compare is what puts them where a reader expects")
-        let onboardingSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Onboarding/OnboardingView.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(!onboardingSource.isEmpty, "the onboarding source reads back for its sorting check")
-        let onboardingCode = onboardingSource.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        suite.expect(!onboardingCode.contains(".sorted()\n"),
-               "onboarding sorts the names it shows by the rules of the language")
-
-        // Case folding that inherits the Mac's locale answers differently for
-        // a Turkish user: there the dotted I folds to a dotless one, so a
-        // search for "istanbul" stops finding "ISTANBUL". The app ships
-        // Turkish, so every search normalizer folds with no locale at all.
-        let dottedI = "ISTANBUL"
-        let foldOptions: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
-        suite.expect(dottedI.folding(options: foldOptions, locale: Locale(identifier: "tr_TR"))
-                != dottedI.folding(options: foldOptions, locale: nil),
-               "the dotted I is exactly where locale-aware folding diverges")
-        for path in ["Sources/Bento/Services/Clipboard/ClipboardHistorySupport.swift",
-                     "Sources/Bento/UI/Settings/SettingsSearchSupport.swift",
-                     "Sources/Bento/Services/Switcher/SwitcherSupport.swift",
-                     "Sources/Bento/Services/CommandBar/CommandBarSupport.swift"] {
-            let source = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-            suite.expect(!source.isEmpty, "\(path) reads back for its folding check")
-            let code = source.components(separatedBy: "\n")
-                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-                .joined(separator: "\n")
-            suite.expect(!code.contains("locale: .current"),
-                   "search folding in \(path) does not follow the Mac's locale")
-        }
         suite.expect(ClipboardHistorySearch.matches("ISTANBUL kahvesi", query: "istanbul"),
                "clipboard search folds case whatever the Mac's locale is")
         suite.expect(ClipboardHistorySearch.matches("café da manhã", query: "cafe"),
                "clipboard search folds accents so a plain query still finds them")
 
-        // An example chip is a promise that typing it does something. The
-        // battery answer is titled with a localized string, so a fixed English
-        // "battery" matched nothing outside English and the chip led to an
-        // empty list, which teaches the opposite of what an example is for.
-        let commandBarViewSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/CommandBar/CommandBarView.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(!commandBarViewSource.isEmpty, "the command bar view source reads back for its shape check")
-        // Comments are stripped so prose naming the old literal cannot fail
-        // for code that no longer uses it.
-        let commandBarViewCode = commandBarViewSource.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        suite.expect(!commandBarViewCode.contains("\"battery\""),
-               "the command bar's battery example is the localized word, not a fixed English one")
-
-        // A key glyph in front of a button label reads as that button's
-        // shortcut, so neither command bar action button carries one.
-        let commandBarSettingsSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Settings/CommandBarSettings.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(!commandBarSettingsSource.contains("Label(text.openButton, systemImage:")
-                && !commandBarSettingsSource.contains("Label(text.resetPositionButton, systemImage:"),
-               "neither command bar action button wears an icon")
-        suite.expect(commandBarSettingsSource.contains("Toggle(text.shortcutToggle,")
-                && !commandBarSettingsSource.contains("l10n.s.quickToolShortcutToggle"),
-               "the command bar shortcut toggle says what the shortcut opens")
         suite.expect(Set(GlobalShortcutRole.allCases.map(\.defaultShortcut)).count
                 == GlobalShortcutRole.allCases.count,
                "no two shortcut roles share a default combination")

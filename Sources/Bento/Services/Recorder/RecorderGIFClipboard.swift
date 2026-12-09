@@ -5,18 +5,11 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Publishes an exported recording as an animated GIF. The file is recognized
-/// as a GIF before the general pasteboard is cleared, so an export that is
-/// missing or is not really a GIF cannot destroy what was copied before.
-/// Checking the file reads every frame, so this runs off the main thread.
+/// Publishes an exported recording as an animated GIF.
 enum RecorderGIFClipboard {
     static let pasteboardType = NSPasteboard.PasteboardType(UTType.gif.identifier)
 
-    /// The largest GIF also handed over as data. A long recording makes
-    /// hundreds of MB, which every app reading the clipboard would copy, and
-    /// past about 256 MB macOS refuses the data after the clipboard was
-    /// already cleared (measured on macOS 27.2). Larger GIFs go as the file
-    /// alone, which apps that take attachments paste as it is.
+    /// The largest GIF also handed over as data.
     static let inlineByteLimit = 64 * 1024 * 1024
 
     static func publish(fileURL: URL,

@@ -3,14 +3,8 @@
 
 import Foundation
 
-/// Where recordings live before they become a file the person keeps.
-///
-/// A recording is a small folder holding the untouched master, so the editor
-/// can always start over from the original pixels instead of from an already
-/// rendered result. The person never sees the folder: they see a recording,
-/// and then a video file wherever they chose to save it. The folder lives
-/// exactly as long as the editor that owns it, so there is never a pile of
-/// intermediates nobody asked for.
+/// Where recordings live before they become a file the person keeps: a hidden folder holding
+/// the untouched master, which lives exactly as long as the editor that owns it.
 final class RecorderTakeStore: @unchecked Sendable {
     static let shared = RecorderTakeStore()
 
@@ -57,9 +51,7 @@ final class RecorderTakeStore: @unchecked Sendable {
         return Take(id: id, folder: folder)
     }
 
-    /// Gives an ordinary movie the same private, disposable master a screen
-    /// recording gets. The copy is intentionally independent: edits or
-    /// external changes to either file can never affect the other one.
+    /// Gives an ordinary movie the same private, disposable master a screen recording gets.
     func importVideo(at sourceURL: URL) -> Take? {
         guard let take = makeTake() else { return nil }
         guard importVideo(at: sourceURL, into: take) else {
@@ -166,9 +158,6 @@ final class RecorderTakeStore: @unchecked Sendable {
     }
 
     /// Publish only a complete copy and never replace another saved video.
-    /// On failure, the protected master itself is still playable. `remember`
-    /// saves where the video is, and only then is the master deleted, because
-    /// the deadline can end the app between any two steps.
     func saveForTermination(_ take: Take, to destination: URL, remember: (URL) -> Void) {
         let staged = RecorderSupport.stagingURL(for: destination)
         defer { try? manager.removeItem(at: staged) }
@@ -202,10 +191,7 @@ final class RecorderTakeStore: @unchecked Sendable {
 
     // MARK: - Sweep
 
-    /// Removes folders no editor owns any more: what a crash or a quit left
-    /// behind. The recordings that still have an editor on screen are named by
-    /// the caller and left alone whatever their age, so an editor left open
-    /// overnight never has its master taken out from under it.
+    /// Removes folders no editor owns any more: what a crash or a quit left behind.
     func sweep(keeping owned: Set<UUID> = [], now: Date = Date()) {
         let all = takes().filter { !owned.contains($0.id) && shouldSweep($0) }
         guard !all.isEmpty else { return }

@@ -5,12 +5,8 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// The snippet library: a small floating panel, summoned by its own global
-/// shortcut, that shows the snippets marked for it grouped by folder. Typing
-/// filters, Enter (or a click) types the snippet into the app that was
-/// active, Esc closes. The panel never activates Bento, so the target
-/// app keeps focus the whole time. The hotkey only lives while the library
-/// toggle is on. Requires Accessibility (the synthesized typing).
+/// The snippet library: a small floating panel, summoned by its own global shortcut, that shows the
+/// snippets marked for it grouped by folder.
 final class SnippetLibraryService: ObservableObject {
     static let shared = SnippetLibraryService()
 
@@ -25,9 +21,7 @@ final class SnippetLibraryService: ObservableObject {
     private let hotkey = QuickToolHotkey(id: 19)
     private var panel: NSPanel?
     private var keyMonitor: Any?
-    private var localClickMonitor: Any?
-    private var outsideClickMonitor: Any?
-    private var activationObserver: NSObjectProtocol?
+    private let dismissMonitors = PanelDismissMonitors()
     private var insertionID = UUID()
     /// The permission prompt fires at most once per launch; later attempts
     /// without Accessibility beep instead of nagging (PastePlain's pattern).
@@ -157,9 +151,7 @@ final class SnippetLibraryService: ObservableObject {
 
     func insert(_ snippet: TextSnippet) {
         hide()
-        // The panel never activates, so focus normally sits in the target
-        // app. When Bento itself is frontmost (its Settings window, for
-        // example), the synthetic typing would land in our own fields.
+        // The panel never activates, so focus normally sits in the target app.
         guard AppFeature.textSnippets.isAvailable,
               let targetPID = NSWorkspace.shared.frontmostApplication?.processIdentifier,
               targetPID != ProcessInfo.processInfo.processIdentifier,
@@ -187,9 +179,8 @@ final class SnippetLibraryService: ObservableObject {
                 && MainActor.assumeIsolated { NSApp.keyWindow == nil }
         }
         let date = Date()
-        // A beat for the panel to leave the screen; the target app kept focus
-        // (the panel never activates), so the caret is exactly where the user
-        // left it.
+        // A beat for the panel to leave the screen; the target app kept focus (the panel never
+        // activates), so the caret is exactly where the user left it.
         func enqueue(clipboard: String?) {
             let text = TextSnippetSupport.expand(current.replacement, date: date, clipboard: clipboard)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
@@ -215,18 +206,15 @@ final class SnippetLibraryService: ObservableObject {
         }
     }
 
-    /// Typing while ⌘ (or any modifier of ⌘1/Enter) is still physically down
-    /// turns every character into a shortcut in the target app, so wait for a
-    /// clean keyboard first: every 15 ms for up to ~1.5 s, plus a settle beat
-    /// (PastePlain's proven dance). Secure input means a password field:
-    /// nothing may be typed there.
+    /// Typing while ⌘ (or any modifier of ⌘1/Enter) is still physically down turns every character
+    /// into a shortcut in the target app, so wait for a clean keyboard first: every 15 ms for up to
+    /// ~1.5 s, plus a settle beat (PastePlain's proven dance).
     private func postWhenModifiersReleased(text: String, attempt: Int, canPost: @escaping () -> Bool) {
         guard canPost() else { return }
         let held = CGEventSource.flagsState(.combinedSessionState)
             .intersection([.maskCommand, .maskAlternate, .maskShift, .maskControl])
-        // A modifier still pinned after ~1.5 s means the keyboard never came
-        // clean; typing anyway would turn every character into a shortcut in
-        // the target app. Give up audibly instead.
+        // A modifier still pinned after ~1.5 s means the keyboard never came clean; typing anyway
+        // would turn every character into a shortcut in the target app.
         if attempt >= 100 {
             NSSound.beep()
             return
@@ -318,11 +306,8 @@ final class SnippetLibraryService: ObservableObject {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak panel] event in
             guard let self, let panel, event.window === panel else { return event }
 
-            // While an input method is composing, Return confirms the
-            // candidate, the arrows walk it and Esc drops it. The panel edits
-            // through a field editor, so the marked range lives there; taking
-            // those keys would leave the search field unusable in Chinese,
-            // Japanese and Korean, so composition always wins.
+            // While an input method is composing, Return confirms the candidate, the arrows walk it
+            // and Esc drops it.
             if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() {
                 return event
             }
@@ -344,42 +329,14 @@ final class SnippetLibraryService: ObservableObject {
                 // Plain digits belong to the search text; only ⌘1…⌘9 insert
                 // by position.
                 if event.modifierFlags.contains(.command),
-                   let index = Self.digitIndex(for: event.keyCode) {
+                   let index = PanelDismissMonitors.digitIndex(for: event.keyCode) {
                     self.insert(at: index)
                     return nil
                 }
                 return event
             }
         }
-        let mouseEvents: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
-            guard let self, let panel, panel.isVisible else { return event }
-            if event.window !== panel, !Self.mouseIsInside(panel) {
-                self.hide()
-            }
-            return event
-        }
-        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
-            guard let self, let panel, panel.isVisible else { return }
-            if event.windowNumber != panel.windowNumber, !Self.mouseIsInside(panel),
-               // Every key on the Accessibility Keyboard is a click outside this
-               // panel. Dismissing on those makes the panel impossible to type into.
-               !AssistiveKeyboard.ownsCocoaPoint(NSEvent.mouseLocation) {
-                self.hide()
-            }
-        }
-        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let self,
-                  let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                  app.bundleIdentifier != Bundle.main.bundleIdentifier,
-                  app.bundleIdentifier != AssistiveKeyboard.bundleID
-            else { return }
-            self.hide()
-        }
+        dismissMonitors.install(for: panel) { [weak self] in self?.hide() }
     }
 
     private func removeMonitors() {
@@ -387,36 +344,6 @@ final class SnippetLibraryService: ObservableObject {
             NSEvent.removeMonitor(keyMonitor)
             self.keyMonitor = nil
         }
-        if let localClickMonitor {
-            NSEvent.removeMonitor(localClickMonitor)
-            self.localClickMonitor = nil
-        }
-        if let outsideClickMonitor {
-            NSEvent.removeMonitor(outsideClickMonitor)
-            self.outsideClickMonitor = nil
-        }
-        if let activationObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
-            self.activationObserver = nil
-        }
-    }
-
-    private static func mouseIsInside(_ panel: NSPanel) -> Bool {
-        panel.frame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
-    }
-
-    private static func digitIndex(for keyCode: UInt16) -> Int? {
-        switch Int(keyCode) {
-        case kVK_ANSI_1, kVK_ANSI_Keypad1: return 0
-        case kVK_ANSI_2, kVK_ANSI_Keypad2: return 1
-        case kVK_ANSI_3, kVK_ANSI_Keypad3: return 2
-        case kVK_ANSI_4, kVK_ANSI_Keypad4: return 3
-        case kVK_ANSI_5, kVK_ANSI_Keypad5: return 4
-        case kVK_ANSI_6, kVK_ANSI_Keypad6: return 5
-        case kVK_ANSI_7, kVK_ANSI_Keypad7: return 6
-        case kVK_ANSI_8, kVK_ANSI_Keypad8: return 7
-        case kVK_ANSI_9, kVK_ANSI_Keypad9: return 8
-        default: return nil
-        }
+        dismissMonitors.remove()
     }
 }

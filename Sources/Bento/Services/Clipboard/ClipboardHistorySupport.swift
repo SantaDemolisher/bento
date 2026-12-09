@@ -5,9 +5,8 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// How the history window shows its entries: a list in a window that keeps
-/// the size the user gives it, or a shelf of cards along the bottom of the
-/// screen.
+/// How the history window shows its entries: a list in a window that keeps the size the user gives
+/// it, or a shelf of cards along the bottom of the screen.
 enum ClipboardHistoryLayout: String, CaseIterable {
     case cards
     case list
@@ -123,10 +122,8 @@ struct ClipboardHistoryCaptureState {
     }
 }
 
-/// Dictation apps such as Superwhisper type by putting their text on the
-/// clipboard, pasting it, and putting back whatever was there a moment later.
-/// An explicit temporary-content mark lets history recognize that return
-/// without treating ordinary repeated copies as a paste-and-restore.
+/// Dictation apps such as Superwhisper type by putting their text on the clipboard, pasting it, and
+/// putting back whatever was there a moment later.
 enum ClipboardHistoryPasteRestore {
     /// How long after an explicitly temporary write the previous clipboard
     /// can come back without a second copy notice.
@@ -137,11 +134,7 @@ enum ClipboardHistoryPasteRestore {
     }
 }
 
-/// Apps a history pick only copies into. Remote desktop clients rebuild the
-/// remote keyboard from the physical keys, so a synthetic ⌘V or ⌃V arrives
-/// without its modifier and types a bare "v" into the session (#3781). The
-/// pick stays on the clipboard, which the client shares with the session, for
-/// the user to paste themselves.
+/// Apps a history pick only copies into.
 enum ClipboardHistoryPasteTarget {
     /// Windows App keeps the bundle identifier of Microsoft Remote Desktop.
     static let copyOnlyBundleIDs: Set<String> = [
@@ -154,13 +147,8 @@ enum ClipboardHistoryPasteTarget {
     }
 }
 
-/// Decides whether a polled pasteboard change count is a new copy.
-///
-/// The count normally only grows, but it lives in the pasteboard server
-/// (pboard): when that process crashes or is restarted, launchd starts a new
-/// one whose count begins again near zero. A plain `read > last` check then
-/// rejects every later copy until the new count climbs past the old one,
-/// which can take days, so history silently stops recording.
+/// Decides whether a polled pasteboard change count is a new copy. The count restarts near zero
+/// when the pasteboard server restarts, so a plain `read > last` check is not enough.
 enum ClipboardHistoryChangeCount {
     /// The count to adopt, or nil when the read carries nothing new.
     /// - Parameters:
@@ -200,9 +188,7 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
     let imageHash: String?
     let imageWidth: Int?
     let imageHeight: Int?
-    /// The app the copy came from, when the history could tell. Optional, so
-    /// a history written before it existed still decodes, and an older
-    /// version reading this file skips the key.
+    /// The app the copy came from, when the history could tell.
     var sourceBundleID: String?
 
     init(id: UUID = UUID(),
@@ -274,11 +260,8 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         kind == .text ? ColorValue(text: text) : nil
     }
 
-    /// `preview` collapsed further to a menu bar sized excerpt, for the
-    /// optional "show latest copy" status item. `preview` itself renders an
-    /// image as bare dimensions (nothing else displays it raw — every other
-    /// image row builds its own labeled string instead), so this adds the
-    /// same localized "Image" label those rows show next to the dimensions.
+    /// `preview` collapsed further to a menu bar sized excerpt, for the optional "show latest copy"
+    /// status item.
     func menuBarText(maxCharacters: Int) -> String {
         let base: String
         if kind == .image {
@@ -304,12 +287,7 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         }
     }
 
-    /// How much of an entry the search index folds. A saved document can run
-    /// to `ClipboardHistoryEditing.maxCharacters`, and folding all of it for
-    /// every rebuild of the history's search cache cost tens of megabytes and
-    /// hundreds of milliseconds for a handful of long entries. The index
-    /// covers the opening of each entry; the deferred pass in
-    /// `ClipboardHistoryService` covers the rest of the text.
+    /// How much of an entry the search index folds.
     static let indexCharacters = 4_096
 
     /// `text` cut to `limit` grapheme clusters, without splitting a Character,
@@ -363,9 +341,7 @@ enum ClipboardHistoryEditing {
     static let maxCharacters = 1_000_000
     static let maxStoredTextUTF8Bytes = 64 * 1_024 * 1_024
     static let maxEncodedHistoryBytes = 96 * 1_024 * 1_024
-    /// Rows only need enough text to fill their three visible lines. Keeping
-    /// this bounded prevents a very large saved document from being copied
-    /// again merely to draw its list preview.
+    /// Rows only need enough text to fill their three visible lines.
     static let previewCharacters = 2_000
     /// A hover tooltip is a transient popup, not a list row: previewCharacters
     /// would let a whole page of prose through and read as a wall of text.
@@ -388,12 +364,8 @@ enum ClipboardHistoryEditing {
         return text != original
     }
 
-    /// `retentionDays` drops recent entries copied longer ago than that, even
-    /// under `recentLimit`; 0 keeps them. Pinned entries never expire, and
-    /// `ageExemptIDs` (an entry open in the editor) wait until they are let go.
-    /// An unpinned entry lands at the top of the recent list, so it counts as
-    /// just used: keeping its original copy date would let the retention
-    /// window drop it on the spot and silently undo the unpin.
+    /// `retentionDays` drops recent entries copied longer ago than that, even under `recentLimit`;
+    /// 0 keeps them.
     static func unpinned(_ entry: ClipboardHistoryEntry, now: Date = Date()) -> ClipboardHistoryEntry {
         var entry = entry
         entry.pinnedAt = nil
@@ -448,9 +420,7 @@ enum ClipboardHistoryEditing {
         return try? JSONDecoder().decode([ClipboardHistoryEntry].self, from: data)
     }
 
-    /// Whether the pinned entries alone still fit the saved file. The encoder
-    /// below keeps pinned entries first and drops whatever no longer fits, so
-    /// a pin or an edit that fails this check would lose a pinned entry.
+    /// Whether the pinned entries alone still fit the saved file.
     static func pinnedEntriesFit(_ entries: [ClipboardHistoryEntry],
                                  byteLimit: Int = maxEncodedHistoryBytes) -> Bool {
         let pinned = entries.filter(\.isPinned)
@@ -472,10 +442,7 @@ enum ClipboardHistoryEditing {
         return true
     }
 
-    /// Encodes a readable snapshot without ever writing a file the next
-    /// launch would reject. JSON escaping can make stored data much larger
-    /// than the raw UTF-8 text budget, so the encoded bound must be enforced
-    /// on the actual bytes rather than estimated from the strings.
+    /// Encodes a readable snapshot without ever writing a file the next launch would reject.
     static func encodedHistory(_ entries: [ClipboardHistoryEntry],
                                byteLimit: Int = maxEncodedHistoryBytes) -> EncodedHistory? {
         guard byteLimit >= 2 else { return nil }
@@ -505,10 +472,7 @@ enum ClipboardHistoryEditing {
     }
 }
 
-/// Lays copied JSON out for reading in the preview. Only the whitespace
-/// between tokens changes: re-encoding through JSONSerialization would also
-/// reorder keys and respell numbers, and the preview has to show what the
-/// paste will give.
+/// Lays copied JSON out for reading in the preview.
 enum ClipboardJSONFormat {
     static let maxBytes = 256 * 1_024
     /// Deep nesting indents every line again, so a small input can lay out
@@ -586,11 +550,7 @@ enum ClipboardJSONFormat {
     }
 }
 
-/// How large a picture from the history or a screen capture is read for
-/// text recognition. Screen OCR hands Vision its whole capture, so a 5K or
-/// 6K screenshot keeps every pixel and its small text; only a larger
-/// picture, like a long scrolling capture, is scaled down to this area to
-/// bound its bitmap.
+/// How large a picture from the history or a screen capture is read for text recognition.
 enum ClipboardImageRecognition {
     static let maxPixels = 24_000_000
 
@@ -617,10 +577,7 @@ struct ClipboardHistorySearchFolded: Equatable {
     /// Shares the source string with the entry so an unchanged entry can reuse its fold without copying a prefix.
     let source: String
     let normalizedText: String
-    /// The words of `normalizedText`, or nil when the index is only the
-    /// opening of a longer text. A truncated word set would rank a match that
-    /// happens to fall on a word boundary deep inside a document as a whole
-    /// word hit over the same match in a short entry.
+    /// The words of `normalizedText`, or nil when the index is only the opening of a longer text.
     let words: Set<String>?
     /// Whether the index covers the whole entry.
     let isComplete: Bool
@@ -638,9 +595,8 @@ struct ClipboardHistorySearchFolded: Equatable {
 struct ClipboardHistorySearchCandidate: Equatable {
     var index: Int
     var isPinned: Bool
-    /// True when the entry runs past `ClipboardHistoryEntry.indexCharacters`,
-    /// so `normalizedText` covers only its opening and a match further in
-    /// needs the service's deferred full-text pass.
+    /// True when the entry runs past `ClipboardHistoryEntry.indexCharacters`, so `normalizedText`
+    /// covers only its opening and a match further in needs the service's deferred full-text pass.
     let isIndexTruncated: Bool
     private(set) var normalizedText: String
     private(set) var words: Set<String>?
@@ -863,9 +819,8 @@ enum ClipboardHistorySearch {
 
     static func normalized(_ value: String) -> String {
         value
-            // No locale: Turkish folds a dotted I to a dotless one, and a
-            // search that inherited the Mac's locale would stop finding
-            // "ISTANBUL" for someone who typed "istanbul".
+            // No locale: Turkish folds a dotted I to a dotless one, and a search that inherited the
+            // Mac's locale would stop finding "ISTANBUL" for someone who typed "istanbul".
             .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
                      locale: nil)
             .lowercased()
@@ -875,13 +830,9 @@ enum ClipboardHistorySearch {
     }
 }
 
-/// Marks what a clipboard search matched in a row's text. Only the matches
-/// change: the rest keeps the font and color modifiers of the `Text` it goes
-/// into, so a row looks the same with and without a search.
+/// Marks what a clipboard search matched in a row's text.
 enum SearchHighlightText {
-    /// More than any history row shows within its line limit, even in a wide
-    /// history window. A long preview is searched and styled only this far,
-    /// so typing in a large history of long texts stays cheap.
+    /// More than any history row shows within its line limit, even in a wide history window.
     static let visibleCharacters = 500
 
     /// The part of `string` a highlighted row draws, with an ellipsis when
@@ -939,10 +890,6 @@ enum ClipboardHistoryPreview {
 
 enum ClipboardHistoryNavigation {
     /// How far a key moves the highlight, or nil when it is not a move.
-    /// Down and Control-N go forward and up and Control-P back in both
-    /// layouts. The cards run left to right, so a plain side arrow walks
-    /// them too; with a modifier, or in the list, it stays with the search
-    /// field's caret.
     static func step(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, key: String?,
                      layout: ClipboardHistoryLayout) -> Int? {
         let sideArrowsMove = modifiers.isEmpty && layout.sideArrowsMoveSelection
@@ -965,25 +912,13 @@ enum ClipboardHistoryEscape {
     }
 
     /// Esc backs out one layer at a time - selection, then the window.
-    /// Preview is a persistent view setting, not a layer: only clicking its
-    /// own toggle turns it off (or Space, but only once arrow-key navigation
-    /// has made a row's selection visible - see `ClipboardHistoryPreview
-    /// .handlesSpace`; while the search field has focus, Space just types),
-    /// so a keystroke meant to close the panel can never silently re-hide
-    /// it first.
     static func action(batchCount: Int) -> Action {
         batchCount > 0 ? .clearBatchSelection : .hideWindow
     }
 }
 
 enum ClipboardHistoryFocus {
-    /// Which side owns an ordinary key press while a text view holds focus in
-    /// the quick panel. A composing input method always wins: Return confirms
-    /// the candidate, the arrows walk it and Esc drops it, so claiming those
-    /// keys leaves the search field unusable in Chinese, Japanese and Korean.
-    /// Outside composition the multiline editor keeps its editing keys, while
-    /// the search field (a field editor) and the read-only preview leave the
-    /// list's shortcuts intact.
+    /// Which side owns an ordinary key press while a text view holds focus in the quick panel.
     static func textViewOwnsKeys(isComposing: Bool, isFieldEditor: Bool, isEditable: Bool) -> Bool {
         isComposing || (isEditable && !isFieldEditor)
     }
@@ -998,9 +933,8 @@ enum ClipboardHistoryBatch {
         allIDs.indices.filter { selectedIDs.contains(allIDs[$0]) }
     }
 
-    /// The ids a shift-click covers, Finder style: from the anchor row (the
-    /// last one the user touched) to the clicked one, inclusive, in either
-    /// direction.
+    /// The ids a shift-click covers, Finder style: from the anchor row (the last one the user
+    /// touched) to the clicked one, inclusive, in either direction.
     static func rangeSelectionIDs<ID>(allIDs: [ID], anchor: Int, target: Int) -> [ID] {
         guard !allIDs.isEmpty else { return [] }
         let low = min(max(min(anchor, target), 0), allIDs.count - 1)
@@ -1008,12 +942,7 @@ enum ClipboardHistoryBatch {
         return Array(allIDs[low...high])
     }
 
-    /// How a multi-item selection travels on the pasteboard. A selection made
-    /// only of file items pastes as the files themselves, so Finder receives
-    /// real files. A selection with any image in it pastes as rich text with
-    /// the images embedded (Notes, Mail and TextEdit take both together),
-    /// with the text parts doubling as the plain-text fallback. Anything else
-    /// combines as text, file items contributing their paths.
+    /// How a multi-item selection travels on the pasteboard.
     enum PasteMode: Equatable {
         case files([String])
         case text(String)
@@ -1047,12 +976,7 @@ enum ClipboardHistoryBatch {
         return .text(combinedText(texts))
     }
 
-    /// Whether a window-level ⌘C/⌘A belongs to the entry list instead of the
-    /// search field. Only an explicit multi-selection claims the shortcut:
-    /// arrow-key highlight alone must not steal copy or select-all from text
-    /// editing in the field (⇧Enter still copies the highlighted row).
-    /// ⌘A additionally falls to the list while the query is empty, where the
-    /// field has nothing to select.
+    /// Whether a window-level ⌘C/⌘A belongs to the entry list instead of the search field.
     static func listOwnsCopyShortcut(batchCount: Int) -> Bool {
         batchCount > 0
     }
@@ -1134,10 +1058,9 @@ enum ClipboardHistoryPasteboardText {
 
     private static func normalizedWebURL(_ raw: String?) -> String? {
         guard let text = trimmed(raw),
-              // A copy of several links keeps them apart with a line break, a
-              // spreadsheet cell tab, or a space before the next word, and
-              // `url` escapes all three the same way, taking the whole copy as
-              // one link; `trimmed` has already dropped the outer ones.
+              // A copy of several links keeps them apart with a line break, a spreadsheet cell tab,
+              // or a space before the next word, and `url` escapes all three the same way, taking
+              // the whole copy as one link; `trimmed` has already dropped the outer ones.
               !text.contains(where: \.isWhitespace),
               let url = URL(string: text),
               let scheme = url.scheme?.lowercased(),
@@ -1178,11 +1101,8 @@ extension NSPasteboard.PasteboardType {
 }
 
 extension NSPasteboard {
-    /// Signs a write Bento makes for itself (copied OCR text, a Command
-    /// Bar answer, a color), so the clipboard history does not credit it to
-    /// whichever app happens to be in front. Called once the pasteboard is
-    /// cleared, before or after the content: either way the mark joins the
-    /// single item instead of adding one.
+    /// Signs a write Bento makes for itself (copied OCR text, a Command Bar answer, a color), so
+    /// the clipboard history does not credit it to whichever app happens to be in front.
     func declareBentoSource() {
         guard let bundleID = Bundle.main.bundleIdentifier else { return }
         setString(bundleID, forType: .source)
@@ -1190,23 +1110,17 @@ extension NSPasteboard {
 }
 
 enum ClipboardHistorySensitiveText {
-    /// The mark an app puts on the pasteboard to say the content is a secret
-    /// and must not be recorded anywhere. It is a shared convention rather
-    /// than a system feature, and the apps that keep passwords write it when
-    /// they hand one over, so honoring it is the only way to leave a password
-    /// out that does not depend on guessing what the text looks like.
+    /// The mark an app puts on the pasteboard to say the content is a secret and must not be
+    /// recorded anywhere.
     static let concealedPasteboardType = "org.nspasteboard.ConcealedType"
 
-    /// Whether the pasteboard is carrying that mark. `NSPasteboard.types`
-    /// already gathers the types of every item on it, so one read covers a
-    /// mark written on its own item as well as one written next to the text.
+    /// Whether the pasteboard is carrying that mark.
     static func isConcealed(_ types: [String]) -> Bool {
         types.contains(concealedPasteboardType)
     }
 
-    /// The marks an app puts on content it is about to take back, or that it
-    /// made up rather than the person copying it: a dictation app pasting
-    /// what it heard, for one. Neither is a copy worth keeping.
+    /// The marks an app puts on content it is about to take back, or that it made up rather than
+    /// the person copying it: a dictation app pasting what it heard, for one.
     static let transientPasteboardTypes: Set<String> = [
         "org.nspasteboard.TransientType", "org.nspasteboard.AutoGeneratedType",
     ]
@@ -1215,17 +1129,10 @@ enum ClipboardHistorySensitiveText {
         types.contains(where: transientPasteboardTypes.contains)
     }
 
-    // A mention of "token" in a command, error or source code is not a
-    // credential. Require a named field with a nonempty value, including
-    // environment variables, quoted JSON keys, Authorization headers and
-    // explicit command-line options such as --password VALUE.
-    // Horizontal whitespace keeps an empty assignment from consuming the
-    // next line of terminal output. Compile once for repeated clipboard reads.
+    // A mention of "token" in a command, error or source code is not a credential.
     private static let credentialName = #"(?:password|passwd|secret|token|api[_-]?key|private[_-]?key|authorization)"#
-    // Key names often go on past the credential word, as in SECRET_KEY,
-    // aws_secret_access_key, secretKey, SECRET_KEY_BASE, password_confirmation
-    // or PASSWORD_2. Only these endings count, so max_tokens or token_count
-    // stay ordinary text.
+    // Key names often go on past the credential word, as in SECRET_KEY, aws_secret_access_key,
+    // secretKey, SECRET_KEY_BASE, password_confirmation or PASSWORD_2.
     private static let credentialEnding = #"(?:[_-]?(?:access[_-]?)?key(?:[_-]?base)?|[_-]?confirmation|[_-]?\d{1,3})?"#
     private static let credentialAssignment = try? NSRegularExpression(
         pattern: #"(?<![\w-])(?:[\w-]*\#(credentialName)\#(credentialEnding)["']?[ \t]*[:=][ \t]*|--[\w-]*\#(credentialName)\#(credentialEnding)[ \t]+)["']?[^\s"'`,;{}\[\]]"#,
@@ -1237,9 +1144,8 @@ enum ClipboardHistorySensitiveText {
             return true
         }
         if isWebURL(text) { return false }
-        // An identifier code is nobody's secret, and it fits the shape below
-        // exactly: long, unbroken, letters and digits with dashes between
-        // them. Copying one around is ordinary work, so it stays (issue #423).
+        // An identifier code is nobody's secret, and it fits the shape below exactly: long,
+        // unbroken, letters and digits with dashes between them.
         if isIdentifierCode(text) { return false }
 
         guard text.count >= 20, text.count <= 160, !text.contains(where: { $0.isWhitespace }) else {
@@ -1251,9 +1157,8 @@ enum ClipboardHistorySensitiveText {
         return hasLetter && hasDigit && hasSymbol
     }
 
-    /// The one shape every system uses for a generated identifier: thirty-two
-    /// hex digits in five dashed groups, optionally wrapped in braces. Kept
-    /// strict on purpose, so nothing that merely resembles one gets a pass.
+    /// The one shape every system uses for a generated identifier: thirty-two hex digits in five
+    /// dashed groups, optionally wrapped in braces.
     private static func isIdentifierCode(_ text: String) -> Bool {
         var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if value.hasPrefix("{"), value.hasSuffix("}") {

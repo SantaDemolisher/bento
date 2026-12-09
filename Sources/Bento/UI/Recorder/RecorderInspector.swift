@@ -3,18 +3,15 @@
 
 import SwiftUI
 
-/// The panel down the side of the editor: three looks to start from, then the
-/// handful of things worth changing. Everything here changes the picture the
-/// preview is already showing, so nothing has to be imagined.
+/// The panel down the side of the editor: three looks to start from, then the handful of things
+/// worth changing.
 struct RecorderInspector: View {
     @ObservedObject var model: RecorderEditorModel
     @ObservedObject private var l10n = L10n.shared
     @State private var showsBackdropPopover = false
     @State private var tab: Tab = .look
     @State private var hoveredLook: RecorderEditDocument.Look?
-    /// Typing is one edit, landed when the field is let go. Without this the
-    /// caption would only reach the preview on a Return, and this field takes
-    /// several lines, so Return is a new line and not a commit.
+    /// Typing is one edit, landed when the field is let go.
     @FocusState private var textFieldFocused: Bool
 
     private var strings: RecorderFeatureStrings {
@@ -264,27 +261,29 @@ struct RecorderInspector: View {
 
     // MARK: - One zoom
 
+    private func backButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(strings.backToOptions)
+                    .font(.system(size: 11, weight: .medium))
+                Spacer()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(Color.accentColor)
+        .keyboardShortcut(.escape, modifiers: [])
+    }
+
     /// Exactly four rows, and four is the ceiling. A zoom has more knobs than
     /// this in theory; showing them turns a timeline into a control panel.
     private func selectedZoomSection(_ segment: RecorderTimeline.ZoomSegment) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             // The way back has to be a labelled thing, not a bare glyph:
             // otherwise selecting a zoom feels like a door that locks.
-            Button {
-                model.selectZoom(nil)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(strings.backToOptions)
-                        .font(.system(size: 11, weight: .medium))
-                    Spacer()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(Color.accentColor)
-            .keyboardShortcut(.escape, modifiers: [])
+            backButton { model.selectZoom(nil) }
             sectionTitle(strings.thisZoomLabel)
             valueSlider(title: strings.zoomAmountLabel,
                         value: segment.amount,
@@ -332,21 +331,7 @@ struct RecorderInspector: View {
 
     private func selectedTextSection(_ overlay: RecorderTextOverlay) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button {
-                model.selectLaneItem(.text, id: nil)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(strings.backToOptions)
-                        .font(.system(size: 11, weight: .medium))
-                    Spacer()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(Color.accentColor)
-            .keyboardShortcut(.escape, modifiers: [])
+            backButton { model.selectLaneItem(.text, id: nil) }
             sectionTitle(strings.thisTextLabel)
 
             TextField(strings.textPlaceholder, text: Binding(
@@ -421,21 +406,7 @@ struct RecorderInspector: View {
     /// here is how big it is, how solid it is and where it sits.
     private func selectedImageSection(_ overlay: RecorderImageOverlay) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button {
-                model.selectLaneItem(.image, id: nil)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(strings.backToOptions)
-                        .font(.system(size: 11, weight: .medium))
-                    Spacer()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(Color.accentColor)
-            .keyboardShortcut(.escape, modifiers: [])
+            backButton { model.selectLaneItem(.image, id: nil) }
             sectionTitle(strings.thisImageLabel)
 
             Text(URL(fileURLWithPath: overlay.path).lastPathComponent)
@@ -490,21 +461,7 @@ struct RecorderInspector: View {
     /// typed here: a blur that misses by a few pixels is not a blur.
     private var selectedBlurSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button {
-                model.selectLaneItem(.blur, id: nil)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(strings.backToOptions)
-                        .font(.system(size: 11, weight: .medium))
-                    Spacer()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(Color.accentColor)
-            .keyboardShortcut(.escape, modifiers: [])
+            backButton { model.selectLaneItem(.blur, id: nil) }
             sectionTitle(strings.thisBlurLabel)
 
             Button {
@@ -543,9 +500,8 @@ struct RecorderInspector: View {
         }
     }
 
-    /// Nine places instead of a drag: it reads at a glance, needs no gesture
-    /// on the picture, and covers what people actually do with a caption or a
-    /// mark of their own.
+    /// Nine places instead of a drag: it reads at a glance, needs no gesture on the picture, and
+    /// covers what people actually do with a caption or a mark of their own.
     private func anchorGrid(selected: RecorderTextOverlay.Anchor,
                             onSelect: @escaping (RecorderTextOverlay.Anchor) -> Void)
         -> some View {
@@ -573,9 +529,7 @@ struct RecorderInspector: View {
         }
     }
 
-    /// A slider that says what it is set to and goes back to its default on a
-    /// double click. A bare track with no number is the difference between a
-    /// control and a guess.
+    /// A slider that says what it is set to and goes back to its default on a double click.
     private func valueSlider(title: String,
                              value: Double,
                              range: ClosedRange<Double>,

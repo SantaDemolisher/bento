@@ -3,11 +3,7 @@
 
 import SwiftUI
 
-/// The shelf docked under the menu bar icon or at the top center of the
-/// screen. It is a single thing in one place:
-/// a small pill when idle, the full shelf card when opened or when a drag needs
-/// a target. It shrinks and grows in place, never a second window and never a
-/// new menu bar icon. Shown and hidden by ShelfService.
+/// The shelf docked under the menu bar icon or at the top center of the screen.
 struct DockedShelfView: View {
     @EnvironmentObject private var shelf: ShelfService
     @ObservedObject private var l10n = L10n.shared
@@ -30,9 +26,8 @@ struct DockedShelfView: View {
     }
 }
 
-/// The collapsed shelf: a discreet capsule with the brand mark, the item count
-/// and a chevron to expand. It is also a drop target, so a file dropped on the
-/// pill lands in the shelf just the same.
+/// The collapsed shelf: a discreet capsule with the brand mark, the item count and a chevron to
+/// expand.
 private struct ShelfPill: View {
     @EnvironmentObject private var shelf: ShelfService
     @ObservedObject private var l10n = L10n.shared
@@ -93,9 +88,8 @@ private struct ShelfPill: View {
     }
 }
 
-/// The collapsed shelf docked at the top center of the screen: a solid badge
-/// that names the shelf, since there is no menu bar icon above to explain it.
-/// A drop on it lands in the shelf, like on the pill.
+/// The collapsed shelf docked at the top center of the screen: a solid badge that names the shelf,
+/// since there is no menu bar icon above to explain it.
 private struct ShelfTopCenterBadge: View {
     @EnvironmentObject private var shelf: ShelfService
     @ObservedObject private var l10n = L10n.shared

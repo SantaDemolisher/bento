@@ -8,11 +8,7 @@ import Foundation
 import ImageIO
 import Metal
 
-/// End-to-end GIF exports at sizes that qualify for the GPU encoder. Every
-/// timing fixture is BT.709 H.264. Imports with alpha or non-square pixels
-/// exercise the fallback alongside a regular recording on the fast path.
-/// Each source frame carries its own number in a binary strip along the
-/// bottom, so a GIF frame names the source frame it shows.
+/// End-to-end GIF exports at sizes that qualify for the GPU encoder.
 enum RecorderFastGIFExportTests {
     static func run(_ suite: TestSuite) {
         let done = DispatchSemaphore(value: 0)
@@ -103,9 +99,8 @@ enum RecorderFastGIFExportTests {
 
     // MARK: - Sampling
 
-    /// Irregular source timing: some frames are shorter than one GIF frame and
-    /// must be skipped, others hold for several. The first and last pictures
-    /// are held, and the clip spans more than two GPU batches.
+    /// Irregular source timing: some frames are shorter than one GIF frame and must be skipped,
+    /// others hold for several.
     private static func variableFrameRate(_ suite: TestSuite, folder: URL) async throws {
         let take = try makeTake(in: folder, named: "variable")
         let gaps: [Int64] = [66, 223, 14, 175, 31, 247, 9, 128]
@@ -408,9 +403,7 @@ enum RecorderFastGIFExportTests {
     /// leaves no scratch behind.
     private static func cancellation(_ suite: TestSuite, folder: URL) async throws {
         let take = try makeTake(in: folder, named: "cancelled")
-        // Enough output frames for a fractional progress report. Cancel the
-        // first report regardless of wall-clock speed; the writer unit test
-        // separately covers cancellation after a compression batch starts.
+        // Enough output frames for a fractional progress report.
         try await writeMovie(to: take.videoURL, times: (0..<30).map { CMTime(value: Int64($0), timescale: 1) },
                              end: CMTime(value: 30, timescale: 1)) { context, index in
             context.setFillColor(gray: CGFloat(index % 5) / 4, alpha: 1)
