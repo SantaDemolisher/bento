@@ -3,12 +3,9 @@
 
 import Foundation
 
-/// The emoji the command bar can type at the cursor, and the words that find
-/// them. Pure Foundation, so the set and its names are pinned by the tests.
+/// The emoji the command bar can type at the cursor, and the words that find them.
 enum CommandBarEmoji {
-    /// One emoji as the bar offers it: the character, and the words that find
-    /// it. Names come from Unicode itself, so there is no list of names to
-    /// maintain and nothing to fall out of date.
+    /// Names come from Unicode itself, so there is no list to maintain.
     struct Emoji {
         let character: String
         let identity: String
@@ -40,14 +37,11 @@ enum CommandBarEmoji {
             }
         }
 
-        /// The same raised hand in each tone. A picker of these shows what the
-        /// choice changes.
+        /// The raised hand in this tone, for the picker.
         var swatch: String { CommandBarEmoji.applying(self, to: "✋") }
     }
 
-    /// The emoji people reach for most, in the order they are usually wanted.
-    /// They lead browsing and break equally good search ties; the Unicode set
-    /// below supplies the long tail without displacing these familiar rows.
+    /// The emoji people reach for most. They lead browsing and break search ties.
     private static let popularEmojiCharacters = [
         "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃", "😉", "😊",
         "😍", "🥰", "😘", "😗", "😜", "🤪", "🤔", "🤗", "🤩", "🥳", "😎", "🤓",
@@ -68,9 +62,7 @@ enum CommandBarEmoji {
         "⏰", "⏳", "📅", "📈", "📉", "📊", "💰", "💳", "🏆", "🥇", "🎯", "🧩",
     ]
 
-    /// Human search terms that Unicode's formal names do not carry. Keep this
-    /// deliberately compact: names cover literal searches, aliases cover the
-    /// common intent words people actually type into an emoji picker.
+    /// Everyday search words that Unicode's formal names lack.
     private static let aliases: [String: String] = [
         "😂": "haha lol roflmao laugh laughing tears funny",
         "🤣": "haha lol rofl roflmao laugh laughing funny",
@@ -107,9 +99,7 @@ enum CommandBarEmoji {
         "🚀": "launch ship rocket fast",
     ]
 
-    /// Popular emoji first, followed by every single-scalar emoji in Unicode
-    /// sorted by name. Resolved once, so searching the larger set does not
-    /// repeat Unicode-name work on each keystroke.
+    /// Popular emoji first, then every single-scalar emoji sorted by name. Built once.
     static let emoji: [Emoji] = {
         var seen: Set<String> = []
         func makeEmoji(_ character: String, aliasCharacter: String? = nil) -> Emoji? {
@@ -135,8 +125,7 @@ enum CommandBarEmoji {
                       !(0x1F1E6...0x1F1FF).contains(scalar.value),
                       !(0x1F9B0...0x1F9B3).contains(scalar.value),
                       !isKeycapBase else { return nil }
-                // Text-default emoji need the selector to display as emoji,
-                // while native emoji-presentation scalars stand on their own.
+                // Text-default emoji need the selector to display as emoji.
                 return String(scalar)
                     + (scalar.properties.isEmojiPresentation ? "" : "\u{FE0F}")
             }
@@ -145,8 +134,7 @@ enum CommandBarEmoji {
         return popular + longTail
     }()
 
-    /// Single text-default scalars need the selector to render as emoji. Keep
-    /// existing sequences intact because their presentation is intentional.
+    /// Adds the emoji selector to a single text-default scalar; sequences stay as they are.
     private static func emojiPresentation(of character: String) -> String {
         let scalars = character.unicodeScalars
         guard scalars.count == 1,
@@ -156,39 +144,28 @@ enum CommandBarEmoji {
         return character + "\u{FE0F}"
     }
 
-    /// Single-scalar bases can carry a tone, except the legacy family emoji:
-    /// it has Emoji_Modifier_Base but no RGI skin-tone sequences. Multi-scalar
-    /// sequences need placement rules of their own and are left unchanged.
+    /// Single-scalar modifier bases take a tone, except the legacy family emoji,
+    /// which has no RGI toned sequences.
     static func acceptsSkinTone(_ character: String) -> Bool {
         let base = canonicalCharacter(character).unicodeScalars
         guard base.count == 1, let scalar = base.first else { return false }
         return scalar.value != 0x1F46A && scalar.properties.isEmojiModifierBase
     }
 
-    /// The emoji wearing a tone. The variation selector goes with it, because
-    /// a modifier already means emoji presentation and the pickers on the Mac
-    /// produce the sequence without it.
+    /// The emoji wearing a tone, without the variation selector (as the Mac's pickers write it).
     static func applying(_ tone: SkinTone, to character: String) -> String {
         guard let modifier = tone.modifier, acceptsSkinTone(character) else { return character }
         return canonicalCharacter(character) + String(modifier)
     }
 
-    /// Variation selectors change presentation, not identity. Folding them
-    /// keeps a popular text-style sequence from returning once more as the
-    /// equivalent bare Unicode scalar in the long tail.
+    /// Without variation selectors, which change presentation, not identity.
     private static func canonicalCharacter(_ character: String) -> String {
         String(character.unicodeScalars.filter { $0.value != 0xFE0F && $0.value != 0xFE0E })
     }
 
-    /// "❤️" becomes "heavy black heart". Foundation exposes the Unicode name
-    /// table, so the words that find an emoji cost nothing to ship.
+    /// "❤️" becomes "heavy black heart".
     private static func unicodeName(of character: String) -> String? {
-        // Skin tone and variation selectors carry names of their own that
-        // would only add noise.
-        let stripped = String(character.unicodeScalars.filter {
-            $0.value != 0xFE0F && $0.value != 0xFE0E
-        })
-        guard let raw = stripped.applyingTransform(StringTransform("Any-Name"), reverse: false)
+        guard let raw = canonicalCharacter(character).applyingTransform(StringTransform("Any-Name"), reverse: false)
         else { return nil }
         // The transform yields "\N{HEAVY BLACK HEART}" per scalar.
         let names = raw.components(separatedBy: "\\N{")
