@@ -5,10 +5,8 @@ import AppKit
 import Foundation
 import SwiftUI
 
-/// A session-scoped view of macOS Now Playing. The read itself lives in the
-/// bridge below, out of process; a failed run, a timeout and malformed
-/// metadata all arrive here as an empty playback session.
-/// Nothing here is required for the radial menu itself to work.
+/// Now Playing for the radial menu, read out of process by the bridge below.
+/// Any failure reads as nothing playing.
 final class RadialNowPlayingService {
     static let shared = RadialNowPlayingService()
 
@@ -234,8 +232,7 @@ private struct RadialNowPlayingCard: View {
 }
 
 enum RadialNowPlayingApplication {
-    /// Keyed by player process, so a long session meets a new key with every
-    /// player relaunch. Cleared when it grows, as the music page's own list is.
+    /// Keyed by player process; cleared when it grows.
     private static var icons: [String: NSImage] = [:]
     private static var missingIcons = Set<String>()
     private static let cacheLimit = 16
@@ -266,8 +263,7 @@ enum RadialNowPlayingApplication {
     }
 
     static func icon(for snapshot: RadialNowPlayingSnapshot) -> NSImage? {
-        // A WebKit helper's identifier is shared by every WebKit app, so its
-        // pid is part of the key.
+        // WebKit apps share a helper identifier, so the pid is in the key.
         let key = (snapshot.appBundleIdentifier ?? "") + "|" + (snapshot.appPID.map(String.init) ?? "")
         if let icon = icons[key] { return icon }
         if missingIcons.contains(key) { return nil }
@@ -292,9 +288,7 @@ enum RadialNowPlayingApplication {
         return icon
     }
 
-    /// The island and the radial card are non-activating panels, so Bento
-    /// rarely holds activation when one is clicked. Since macOS 14 a bare
-    /// request from an inactive app is refused, and the player stayed behind.
+    /// Bento rarely holds activation here, so it hands it over explicitly.
     static func open(_ snapshot: RadialNowPlayingSnapshot) {
         if let application = runningApplication(for: snapshot) {
             // A helper takes no activation; the handoff would leave Bento in front.
@@ -306,9 +300,7 @@ enum RadialNowPlayingApplication {
             if !application.activate(from: NSRunningApplication.current, options: [.activateAllWindows]) {
                 application.activate(options: [.activateAllWindows])
             }
-            // Like a Dock click, a player that keeps playing with its window
-            // closed shows one again, the way the App Switcher reopens a
-            // windowless app. Activation alone would leave nothing to see.
+            // Like a Dock click, a windowless player shows a window again.
             if showsNoWindow, let url = application.bundleURL {
                 let configuration = NSWorkspace.OpenConfiguration()
                 configuration.activates = false
@@ -323,8 +315,7 @@ enum RadialNowPlayingApplication {
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
-    /// Whether the player has a window on the current Space. One on another
-    /// Space reads as none, and the reopen that follows is harmless there.
+    /// Whether the player has a window on the current Space.
     private static func hasWindowOnScreen(pid: pid_t) -> Bool {
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                  kCGNullWindowID) as? [[String: Any]] ?? []
@@ -334,19 +325,12 @@ enum RadialNowPlayingApplication {
     }
 }
 
-/// Reads Now Playing through `/usr/bin/perl` loading the adapter library
-/// (`Sources/NowPlayingAdapter`). Since macOS 15.4 MediaRemote answers only
-/// processes carrying Apple's signature; perl is one, the app is not. A
-/// missing script or library, a failed run, a timeout and malformed output
-/// all read as an empty playback session.
+/// Reads Now Playing through `/usr/bin/perl` loading the adapter library:
+/// since macOS 15.4 MediaRemote answers only Apple-signed processes.
 private final class MediaRemoteNowPlayingBridge {
     private let queue = DispatchQueue(label: "com.sachinmitra.bento.radial-now-playing", qos: .userInitiated)
-    /// 2 s: a cold perl load measured 500 ms with no session playing, and a
-    /// real reply adds the MediaRemote round trip plus up to 16 MB of base64
-    /// artwork through the pipe. A kill reads as nothing playing, so a deadline
-    /// that is too tight empties the first wheel after login (#1280). The wheel
-    /// shows `.loading` and holds the card anchor while it waits, so the extra
-    /// second costs nothing on screen.
+    /// Room for a cold perl load plus large artwork; tighter emptied the
+    /// first wheel after login (#1280).
     private static let replyTimeout: TimeInterval = 2.0
 
     func fetch(completion: @escaping (RadialNowPlayingSnapshot?) -> Void) {

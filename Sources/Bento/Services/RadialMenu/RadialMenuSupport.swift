@@ -57,12 +57,9 @@ struct RadialMenuProfile: Codable, Identifiable, Equatable {
     var shortcut: String = ""
     var mouseButton: String = RadialMenuMouseTrigger.off.rawValue
     var items: [RadialMenuItem] = []
-    /// The starter set this wheel was created from, so restoring its actions
-    /// brings back that one. Kept as the raw value because it is persisted;
-    /// nil for a wheel whose origin is not known.
+    /// Raw value of the starter set this wheel came from, for restoring it.
     var preset: String?
-    /// A four-finger tap on the trackpad opens this wheel. Settings keeps it
-    /// on one profile at most; the first one wins otherwise.
+    /// A four-finger tap opens this wheel; the first such profile wins.
     var trackpadTap = false
     var applicationID: String?
     var swipe: RadialTrackpadSwipe?
@@ -89,9 +86,7 @@ struct RadialMenuProfile: Codable, Identifiable, Equatable {
         name.isEmpty ? text.presetGeneral : name
     }
 
-    /// The copy Duplicate adds. The shortcut, the mouse button and the
-    /// trackpad tap each open one wheel, so the copy starts without them and
-    /// leaves the original's.
+    /// The copy Duplicate adds, without the original's triggers.
     func duplicate(named name: String) -> RadialMenuProfile {
         var copy = self
         copy.id = UUID()
@@ -135,9 +130,7 @@ private struct FailableRadialMenuProfile: Decodable {
     }
 }
 
-/// A profile read for its mouse button and trackpad tap alone: the questions
-/// the event taps and the Features hub ask, answered without walking the
-/// items or decoding the icons they carry.
+/// A profile read for its triggers alone, without decoding items or icons.
 private struct RadialMenuProfileTriggers: Decodable {
     let mouseButton: String?
     let trackpadTap: Bool
@@ -270,8 +263,7 @@ struct RadialMenuItem: Codable, Identifiable, Equatable {
         kind == .windowLayout ? WindowLayoutAction(rawValue: payload) : nil
     }
 
-    /// The symbol drawn when the user picked none. App and file items prefer
-    /// their real file icons in the UI; these are the fallbacks.
+    /// The symbol drawn when the user picked none.
     var defaultSymbolName: String {
         switch kind {
         case .app: return "app"
@@ -327,11 +319,8 @@ enum RadialMenuQuickToggle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-// The custom decoder lives in an extension so the memberwise initializer
-// stays synthesized. It tolerates blobs written by newer versions: absent
-// fields fall back to their defaults, and an unknown kind fails just this
-// item, which the lossy array decode below then drops instead of losing the
-// whole menu.
+// In an extension so the memberwise init stays synthesized. Absent fields
+// default, and an unknown kind drops just this item, not the whole menu.
 extension RadialMenuItem {
     private enum CodingKeys: String, CodingKey {
         case id, kind, name, symbolName, payload, customIconData, children
@@ -388,9 +377,7 @@ enum RadialMenuTool: String, Codable, CaseIterable, Identifiable {
 
     var symbolName: String { feature.symbolName }
 
-    /// Hub availability and a feature's own master switch are separate. A
-    /// saved Shelf slice stays dormant while Shelf is explicitly disabled and
-    /// returns automatically when the user enables it again.
+    /// A Shelf slice also needs Shelf's own switch on.
     func isRunnable(isFeatureAvailable: (AppFeature) -> Bool = { $0.isAvailable },
                     boolFor: (String) -> Bool = { UserDefaults.standard.bool(forKey: $0) }) -> Bool {
         guard isFeatureAvailable(feature) else { return false }
@@ -398,9 +385,8 @@ enum RadialMenuTool: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-/// The optional second summoner: any extra mouse button. The original raw
-/// values stay stable for existing settings; newer buttons use their
-/// CoreGraphics number, which follows USB order from 3 through 31.
+/// An extra mouse button summoner. "back"/"forward" stay as saved; other
+/// buttons store their CoreGraphics number.
 enum RadialMenuMouseTrigger: Equatable, Identifiable {
     case off
     case button(Int64)
@@ -442,13 +428,11 @@ enum RadialMenuMouseTrigger: Equatable, Identifiable {
 /// How the summoning shortcut or side button owns a radial-menu session.
 /// Raw values are persisted; never rename them.
 enum RadialMenuActivationMode: String, CaseIterable, Identifiable {
-    /// The existing adaptive gesture: release over a slice to run it, or
-    /// release near the center to leave the wheel open for clicking.
+    /// Release over a slice runs it; near the center leaves the wheel open.
     case pressOrHold
     /// A press opens a sticky wheel. Releasing the summoner has no effect.
     case press
-    /// The wheel exists only while the summoner is down. Release runs the
-    /// highlighted slice, or simply dismisses when nothing is highlighted.
+    /// Open only while held; release runs the highlight or dismisses.
     case hold
 
     var id: String { rawValue }
@@ -474,18 +458,13 @@ enum RadialMenuReleaseAction: Equatable {
 }
 
 extension RadialMenuSupport {
-    /// The Super Key is a virtual modifier: it decorates the summoning key but
-    /// never appears in the system's current physical-modifier state.
+    /// The Super Key never shows in the physical modifier state.
     static func shortcutIsStillHeld(modifiersHeld: Bool, superKeyHeld: Bool) -> Bool {
         modifiersHeld || superKeyHeld
     }
 
-    /// Whether the radial menu currently owns this extra button as its
-    /// summoner. Mouse navigation and the mouse button shortcuts both ask
-    /// this from inside their own tap callbacks, on every event of a
-    /// side-button gesture, so it reads defaults and the stored buttons only:
-    /// never the items, and never `decodeProfiles`, which decodes their
-    /// custom icons. Asking never wakes the radial menu service.
+    /// Whether the radial menu owns this extra button. Asked from other tap
+    /// callbacks, so it reads only the stored triggers, never the icons.
     static func claimsMouseButton(_ button: Int64) -> Bool {
         claimsMouseButton(button, defaults: .standard)
     }
@@ -547,26 +526,18 @@ enum RadialNowPlayingSupport {
 
     private static let forbiddenScalars = CharacterSet.controlCharacters.union(.newlines)
 
-    /// The process to show and open for a reading. Safari and other WebKit
-    /// apps play a page's sound from their GPU helper, so the reading names
-    /// `com.apple.WebKit.GPU` and that helper's pid, and the helper's icon is
-    /// a blank executable (#3590). Every WebKit app runs a helper with that
-    /// identifier, so the reading's own pid decides which one, and the
-    /// regular app answering for it is the player.
+    /// The process to show and open for a reading. WebKit apps play through
+    /// a shared GPU helper (#3590), so the reading's pid finds the regular
+    /// app responsible for it.
     static func playerPID(bundleMatch: pid_t?, readingPID: pid_t?,
                           isRegularApp: (pid_t) -> Bool,
                           regularOwner: (pid_t) -> pid_t?) -> pid_t? {
         if let bundleMatch, isRegularApp(bundleMatch) { return bundleMatch }
-        // A shared helper identifier cannot tell which app owns this reading.
-        // Without its pid, keep the helper fallback without resolving an owner.
         guard let process = readingPID else { return bundleMatch }
         if isRegularApp(process) { return process }
         return regularOwner(process) ?? process
     }
-    /// The one artwork cap. The adapter (`Sources/NowPlayingAdapter`) drops
-    /// artwork above it before encoding, and the bridge's pipe cap is
-    /// `maximumAdapterReplyBytes`, sized so the base64 line (4/3 of the bytes,
-    /// so 16 MB) plus the other keys fits.
+    /// The artwork cap; the reply cap fits its base64 (4/3) plus the other keys.
     static let maximumArtworkBytes = 12 * 1_024 * 1_024
     static let maximumAdapterReplyBytes = maximumArtworkBytes / 3 * 4 + 1_024 * 1_024
 
@@ -585,11 +556,8 @@ enum RadialNowPlayingSupport {
         let isPlaying: Bool?
     }
 
-    /// Parses the adapter's JSON line, the last non-blank line of the run's
-    /// output: stderr shares the pipe, so a perl warning (a locale it cannot
-    /// set, say) can precede it. Artwork arrives base64-encoded under
-    /// `artworkBase64` and is handed on as `artworkDataKey` bytes. An `error`
-    /// key, a non-object or unreadable bytes read as no reply.
+    /// Parses the adapter's JSON, the last non-blank line (stderr shares the
+    /// pipe). An `error` key or unreadable output reads as no reply.
     static func adapterReply(from data: Data) -> AdapterReply? {
         let blank: Set<UInt8> = [0x20, 0x09, 0x0D]
         guard let line = data.split(separator: 0x0A).last(where: { $0.contains { !blank.contains($0) } }),
@@ -667,9 +635,7 @@ enum RadialNowPlayingSupport {
 }
 
 enum RadialMenuSupport {
-    /// Pointer events that can update a visible wheel's highlighted slice.
-    /// AppKit reports movement with a held extra mouse button as
-    /// `otherMouseDragged`, rather than as a plain mouse move.
+    /// Pointer events that can move the highlight, held buttons included.
     static let sessionMoveMask: NSEvent.EventTypeMask = [
         .mouseMoved, .leftMouseDragged, .otherMouseDragged,
     ]
@@ -678,8 +644,7 @@ enum RadialMenuSupport {
     /// Root plus one submenu level. Deeper nesting turns the wheel into a maze.
     static let maxDepth = 2
 
-    /// Curated built-in symbols for the editor. The picker filters this list
-    /// at runtime so older supported macOS releases only show symbols they own.
+    /// Curated symbols for the editor, filtered at runtime by the OS.
     static let symbolNames = [
         "star.fill", "heart.fill", "bolt.fill", "flame.fill", "sparkles",
         "folder.fill", "doc.fill", "tray.full.fill", "terminal.fill", "globe",
@@ -706,9 +671,7 @@ enum RadialMenuSupport {
         "printer.fill", "textformat", "number",
     ]
 
-    /// Whether the target can actually run for this kind. The editor blocks
-    /// saving what fails here, and `sanitized` drops it, so the two can never
-    /// disagree about what belongs on a wheel.
+    /// Whether the target can run. The editor and `sanitized` both use it.
     static func isValidPayload(_ item: RadialMenuItem) -> Bool {
         switch item.kind {
         case .app, .file: return !item.payload.isEmpty
@@ -796,9 +759,7 @@ enum RadialMenuSupport {
         return candidate
     }
 
-    /// A leading URL scheme, minding that "example.com:8080" is a host and
-    /// port while "tel:5551234" is a scheme: digits after the colon only
-    /// mean a port when the part before it looks like a host.
+    /// "example.com:8080" is a host and port, "tel:5551234" a scheme.
     private static func hasExplicitScheme(_ value: String) -> Bool {
         if value.contains("://") { return true }
         guard value.first?.isLetter == true,
@@ -812,10 +773,7 @@ enum RadialMenuSupport {
         return !prefix.contains(".") && prefix.lowercased() != "localhost"
     }
 
-    /// The wheel a fresh install starts with: media around the top, tools and
-    /// the Downloads folder below. Names stay empty so every language derives
-    /// its own labels. A single evaluation keeps the seed ids stable for the
-    /// whole session, so equality against a decoded seed behaves.
+    /// The fresh-install wheel. Evaluated once, so seed ids stay stable.
     static let starterItems: [RadialMenuItem] = [
         RadialMenuItem(kind: .media, payload: RadialMenuMediaKey.playPause.rawValue),
         RadialMenuItem(kind: .media, payload: RadialMenuMediaKey.nextTrack.rawValue),
@@ -838,9 +796,7 @@ enum RadialMenuSupport {
         }
     }
 
-    /// True when any profile, at any level, controls keyboard input or windows,
-    /// or claims a mouse button or the trackpad tap, and therefore needs the
-    /// Accessibility permission.
+    /// Profiles also need Accessibility for mouse and trackpad triggers.
     static func needsAccessibility(_ profiles: [RadialMenuProfile]) -> Bool {
         profiles.contains { profile in
             RadialMenuMouseTrigger.sanitized(profile.mouseButton) != .off
@@ -849,9 +805,7 @@ enum RadialMenuSupport {
         }
     }
 
-    /// Whether anything opens this wheel. The profile picked in Settings is
-    /// only the one being edited, so a wheel without a shortcut, a mouse
-    /// button or the trackpad tap never opens outside of Try it.
+    /// Whether anything but Try it opens this wheel.
     static func hasTrigger(_ profile: RadialMenuProfile) -> Bool {
         GlobalShortcut(storageValue: profile.shortcut) != nil
             || RadialMenuMouseTrigger.sanitized(profile.mouseButton) != .off
@@ -865,9 +819,7 @@ enum RadialMenuSupport {
         return candidates.first { $0.applicationID == nil }
     }
 
-    /// Gives one wheel a mouse button. A button only ever opens the first
-    /// wheel that has it, so claiming it here releases it from the others,
-    /// the way the trackpad tap moves.
+    /// Gives one wheel a mouse button, releasing it from the others in scope.
     static func assigning(mouseButton raw: String, to profileID: UUID,
                           in profiles: [RadialMenuProfile]) -> [RadialMenuProfile] {
         let button = RadialMenuMouseTrigger.sanitized(raw).buttonNumber
@@ -884,14 +836,8 @@ enum RadialMenuSupport {
         }
     }
 
-    /// The mouse buttons the wheel is bound to right now, decoded from the
-    /// stored buttons alone.
-    ///
-    /// This is the question the event taps ask, so it must stay cheap:
-    /// `decodeProfiles` answers it too, but only by paying for every item on
-    /// every wheel. The legacy fallback is the same one it migrates from, so
-    /// the two answers cannot drift apart for a user who has not saved a
-    /// profile yet.
+    /// The mouse buttons bound right now, read cheaply for the event taps.
+    /// The legacy fallback matches `decodeProfiles`' migration.
     static func claimedMouseButtons(_ data: Data?, defaults: UserDefaults = .standard,
                                     activeApp: (() -> String?)? = nil) -> [Int64] {
         if let data, let decoded = try? JSONDecoder().decode([RadialMenuProfileTriggers].self, from: data) {
@@ -908,10 +854,8 @@ enum RadialMenuSupport {
         return legacy.buttonNumber.map { [$0] } ?? []
     }
 
-    /// Whether any wheel opens from a mouse button or the trackpad tap, the
-    /// triggers that keep an input tap running while the menu is on. Read
-    /// like `claimedMouseButtons`, from the stored triggers alone and with
-    /// the same legacy fallback, so the Features hub never decodes icons.
+    /// Whether any wheel opens from a mouse button or the trackpad, read
+    /// like `claimedMouseButtons`.
     static func opensFromMouseOrTrackpad(_ data: Data?, defaults: UserDefaults = .standard) -> Bool {
         if let data, let decoded = try? JSONDecoder().decode([RadialMenuProfileTriggers].self, from: data) {
             return decoded.contains {
@@ -922,14 +866,8 @@ enum RadialMenuSupport {
             defaults.string(forKey: DefaultsKey.radialMenuMouseButton)) != .off
     }
 
-    /// Decodes profiles from JSON blob. If missing, checks for legacy
-    /// items / shortcut / mouse button to migrate existing users, or creates
-    /// the starter profile.
-    ///
-    /// Walks every item on every wheel and decodes each custom icon (up to
-    /// `RadialMenuFaviconFetcher.maxStoredIconBytes` of PNG apiece), so it
-    /// belongs to settings and session start, never to an event-tap callback.
-    /// A callback that only needs the summoner wants `claimedMouseButtons`.
+    /// Decodes profiles, migrating the single legacy wheel when none are
+    /// saved. Decodes every icon, so keep it out of event-tap callbacks.
     static func decodeProfiles(_ data: Data?, defaults: UserDefaults = .standard) -> [RadialMenuProfile] {
         if let data, let decoded = try? JSONDecoder().decode([FailableRadialMenuProfile].self, from: data) {
             let sanitized = sanitizedProfiles(decoded.compactMap(\.value))
@@ -950,23 +888,18 @@ enum RadialMenuSupport {
             shortcut: legacyShortcut,
             mouseButton: legacyMouseButton,
             items: items,
-            // The single wheel that came before profiles started from the
-            // general starter set, whatever it was edited into since.
             preset: RadialMenuProfilePreset.general.rawValue
         )
         return [initialProfile]
     }
 
-    /// The combinations the wheels answer to, read the way `RadialMenuService`
-    /// registers them. Before any profile is saved that is the shortcut the
-    /// first wheel migrates from, and a wheel without one claims nothing.
+    /// The combinations the wheels answer to.
     static func profileShortcuts(defaults: UserDefaults = .standard) -> [GlobalShortcut] {
         decodeProfiles(defaults.data(forKey: DefaultsKey.radialMenuProfiles), defaults: defaults)
             .compactMap { GlobalShortcut(storageValue: $0.shortcut) }
     }
 
-    /// The other wheel that already opens on a combination. Two wheels on one
-    /// combination would leave one of them dead, so Settings refuses the second.
+    /// The other wheel in scope that already opens on a combination.
     static func profile(using shortcut: GlobalShortcut, in profiles: [RadialMenuProfile],
                         excluding profileID: UUID) -> RadialMenuProfile? {
         let scope = profiles.first { $0.id == profileID }?.applicationID
@@ -999,9 +932,7 @@ enum RadialMenuSupport {
                 profile.shortcut = ""
             }
             profile.mouseButton = RadialMenuMouseTrigger.sanitized(profile.mouseButton).rawValue
-            // A button opens only the first wheel that has it, so a later
-            // wheel saved with the same one (Duplicate used to keep it) reads
-            // as off, which is what it always was.
+            // A button opens only the first wheel in scope that has it.
             if let button = RadialMenuMouseTrigger.sanitized(profile.mouseButton).buttonNumber,
                !seenButtons[scope, default: []].insert(button).inserted {
                 profile.mouseButton = RadialMenuMouseTrigger.off.rawValue
@@ -1029,10 +960,8 @@ enum RadialMenuSupport {
     }
 }
 
-/// Shared wheel dimensions, points. The service positions the panel and maps
-/// pointer distances with these; the view draws with them. The panel is a
-/// good margin wider than the wheel so its soft shadow fades out naturally
-/// instead of being clipped into a visible square.
+/// Shared wheel dimensions in points. The panel is wider than the wheel so
+/// its shadow is never clipped.
 enum RadialMenuLayout {
     static let panelSize: CGFloat = 400
     static let wheelDiameter: CGFloat = 300
@@ -1040,9 +969,7 @@ enum RadialMenuLayout {
     static let chipSize: CGFloat = 52
     static let hubDiameter: CGFloat = 76
     static let deadZoneRadius: CGFloat = 40
-    /// The pointer must travel this far from where the wheel opened before
-    /// slices start highlighting, so a center-of-screen wheel never fires on
-    /// whatever direction the pointer already happened to sit in.
+    /// Pointer travel needed before slices start highlighting.
     static let moveActivationDistance: CGFloat = 8
 }
 
@@ -1082,19 +1009,16 @@ enum RadialMenuGeometry {
     }
 }
 
-/// On-demand fetcher for website favicons, executed exclusively when explicitly
-/// requested by the user in the Settings editor.
+/// Fetches a website favicon, only when the user asks in the editor.
 enum RadialMenuFaviconFetcher {
     /// Max allowable icon data storage: 64KB
     static let maxStoredIconBytes = 65536
-    /// A favicon should be tiny. Stop the transfer itself at this bound so a
-    /// hostile response cannot be buffered into unbounded memory first.
+    /// Stops the transfer itself, so a hostile response can't fill memory.
     static let maxDownloadBytes = 2 * 1_024 * 1_024
     static let maxSourceDimension = 4_096
     static let maxSourcePixels = 16_777_216
 
-    /// Fetches the favicon for a URL string on-demand.
-    /// Runs on a background task, calls completion on main queue.
+    /// Calls completion on the main queue.
     static func fetchFavicon(for rawURL: String, completion: @escaping (Result<Data, Error>) -> Void) {
         guard let url = faviconURL(for: rawURL) else {
             DispatchQueue.main.async {
