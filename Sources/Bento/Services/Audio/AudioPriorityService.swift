@@ -137,35 +137,29 @@ final class AudioPriorityService: ObservableObject {
     }
 
     func setOutputPriorityUIDs(_ uids: [String]) {
-        let sanitized = Defaults.sanitizedAudioPriorityUIDs(uids)
-        guard sanitized != outputPriorityUIDs else { return }
-        let defaults = UserDefaults.standard
-        if sanitized.isEmpty {
-            defaults.removeObject(forKey: DefaultsKey.audioPriorityOutputUIDs)
-        } else {
-            defaults.set(sanitized, forKey: DefaultsKey.audioPriorityOutputUIDs)
-        }
-        outputPriorityUIDs = sanitized
-        updateDeviceNames()
-        if outputPriorityEnabled {
-            pendingOutputPreferenceChange = true
-            scheduleEnforcement()
-        }
+        setPriorityUIDs(uids, list: \.outputPriorityUIDs, key: DefaultsKey.audioPriorityOutputUIDs,
+                        enabled: outputPriorityEnabled, pending: \.pendingOutputPreferenceChange)
     }
 
     func setInputPriorityUIDs(_ uids: [String]) {
+        setPriorityUIDs(uids, list: \.inputPriorityUIDs, key: DefaultsKey.audioPriorityInputUIDs,
+                        enabled: inputPriorityEnabled, pending: \.pendingInputPreferenceChange)
+    }
+
+    private func setPriorityUIDs(_ uids: [String], list: ReferenceWritableKeyPath<AudioPriorityService, [String]>,
+                                 key: String, enabled: Bool,
+                                 pending: ReferenceWritableKeyPath<AudioPriorityService, Bool>) {
         let sanitized = Defaults.sanitizedAudioPriorityUIDs(uids)
-        guard sanitized != inputPriorityUIDs else { return }
-        let defaults = UserDefaults.standard
+        guard sanitized != self[keyPath: list] else { return }
         if sanitized.isEmpty {
-            defaults.removeObject(forKey: DefaultsKey.audioPriorityInputUIDs)
+            UserDefaults.standard.removeObject(forKey: key)
         } else {
-            defaults.set(sanitized, forKey: DefaultsKey.audioPriorityInputUIDs)
+            UserDefaults.standard.set(sanitized, forKey: key)
         }
-        inputPriorityUIDs = sanitized
+        self[keyPath: list] = sanitized
         updateDeviceNames()
-        if inputPriorityEnabled {
-            pendingInputPreferenceChange = true
+        if enabled {
+            self[keyPath: pending] = true
             scheduleEnforcement()
         }
     }
@@ -282,17 +276,19 @@ final class AudioPriorityService: ObservableObject {
     }
 
     private func storeOutputPriorityUIDs(_ uids: [String]) {
-        let sanitized = Defaults.sanitizedAudioPriorityUIDs(uids)
-        guard sanitized != outputPriorityUIDs else { return }
-        outputPriorityUIDs = sanitized
-        UserDefaults.standard.set(sanitized, forKey: DefaultsKey.audioPriorityOutputUIDs)
+        store(uids, in: \.outputPriorityUIDs, key: DefaultsKey.audioPriorityOutputUIDs)
     }
 
     private func storeInputPriorityUIDs(_ uids: [String]) {
+        store(uids, in: \.inputPriorityUIDs, key: DefaultsKey.audioPriorityInputUIDs)
+    }
+
+    private func store(_ uids: [String], in list: ReferenceWritableKeyPath<AudioPriorityService, [String]>,
+                       key: String) {
         let sanitized = Defaults.sanitizedAudioPriorityUIDs(uids)
-        guard sanitized != inputPriorityUIDs else { return }
-        inputPriorityUIDs = sanitized
-        UserDefaults.standard.set(sanitized, forKey: DefaultsKey.audioPriorityInputUIDs)
+        guard sanitized != self[keyPath: list] else { return }
+        self[keyPath: list] = sanitized
+        UserDefaults.standard.set(sanitized, forKey: key)
     }
 
     /// Devices that are not connected now keep the plain hardware tier.
@@ -332,35 +328,29 @@ final class AudioPriorityService: ObservableObject {
     private static let eventEnforcementDelay: TimeInterval = 0.25
 
     private func observeOutputDevices(_ devices: [MixerOutputDevice]) {
-        let availableUIDs = Set(devices.filter(\.canBeDefaultOutput).map(\.uid))
-        // An empty initial publication precedes the first HAL snapshot. It is
-        // initialization, not every built-in device connecting at app launch.
-        guard settledOutputUIDs != nil || !availableUIDs.isEmpty else { return }
-        guard settledOutputUIDs != nil else {
-            settledOutputUIDs = availableUIDs
-            mergeAvailableDevicesIntoPriorityLists()
-            updateDeviceNames()
-            return
-        }
-        pendingOutputUIDs = availableUIDs
-        mergeAvailableDevicesIntoPriorityLists()
-        updateDeviceNames()
-        scheduleEnforcement()
+        observe(Set(devices.filter(\.canBeDefaultOutput).map(\.uid)),
+                settled: \.settledOutputUIDs, pending: \.pendingOutputUIDs)
     }
 
     private func observeInputDevices(_ devices: [MixerInputDevice]) {
-        let availableUIDs = Set(devices.map(\.uid))
-        guard settledInputUIDs != nil || !availableUIDs.isEmpty else { return }
-        guard settledInputUIDs != nil else {
-            settledInputUIDs = availableUIDs
-            mergeAvailableDevicesIntoPriorityLists()
-            updateDeviceNames()
-            return
+        observe(Set(devices.map(\.uid)), settled: \.settledInputUIDs, pending: \.pendingInputUIDs)
+    }
+
+    private func observe(_ availableUIDs: Set<String>,
+                         settled: ReferenceWritableKeyPath<AudioPriorityService, Set<String>?>,
+                         pending: ReferenceWritableKeyPath<AudioPriorityService, Set<String>?>) {
+        // An empty initial publication precedes the first HAL snapshot. It is
+        // initialization, not every built-in device connecting at app launch.
+        guard self[keyPath: settled] != nil || !availableUIDs.isEmpty else { return }
+        let first = self[keyPath: settled] == nil
+        if first {
+            self[keyPath: settled] = availableUIDs
+        } else {
+            self[keyPath: pending] = availableUIDs
         }
-        pendingInputUIDs = availableUIDs
         mergeAvailableDevicesIntoPriorityLists()
         updateDeviceNames()
-        scheduleEnforcement()
+        if !first { scheduleEnforcement() }
     }
 
     private func scheduleEnforcement() {
