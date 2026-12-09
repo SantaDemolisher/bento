@@ -314,9 +314,7 @@ enum AgentUsageSummary {
         return charges
     }
 
-    /// Whether a snapshot reads differently at `now` with nothing new read:
-    /// the last half hour slides, a Claude window can end and a new day
-    /// moves every total. The rest changes only with what the logs say.
+    /// Whether a snapshot reads differently at `now` with nothing new read.
     static func movesWithClock(_ snapshot: AgentUsageSnapshot, now: Date,
                                calendar: Calendar = .autoupdatingCurrent) -> Bool {
         !snapshot.burnRate.isEmpty || snapshot.claudeBlock != nil || !calendar.isDate(snapshot.now, inSameDayAs: now)
@@ -340,9 +338,7 @@ enum AgentUsageSummary {
         return low
     }
 
-    /// Windows start at the first request after the previous one ended and
-    /// last five hours from that moment, the renewal time the provider's own
-    /// usage page shows.
+    /// Windows start at the first request after the previous one ended and last five hours.
     static func currentBlock(_ records: [AgentUsageRecord], now: Date) -> AgentBlock? {
         var block: AgentBlock?
         // Sorting positions moves no strings: a day of records is thousands.
@@ -361,10 +357,7 @@ enum AgentUsageSummary {
     }
 }
 
-/// Queue-confined history totals. Ordinary log updates add only new responses
-/// or the difference from a streamed response. Calendar changes, pruning and
-/// repricing rebuild from the authoritative store instead of trying to undo
-/// old buckets. The short sliding windows are evaluated at publication time.
+/// Queue-confined history totals, updated incrementally; calendar changes, pruning and repricing rebuild.
 final class AgentUsageSummaryCache {
     private var history: AgentUsageSnapshot?
     private var calendar: Calendar?
@@ -571,19 +564,14 @@ enum AgentLimitSupport {
         }
     }
 
-    /// Whether the account's exact renewal places the start of `window`
-    /// after `time`. Read after a gap, a session the reading before never saw
-    /// is a new one, however late that reading placed the old one's end.
+    /// Whether the account's exact renewal places the start of `window` after `time`.
     private static func began(_ window: AgentLimitWindow, after time: Date) -> Bool {
         guard let minutes = window.minutes, let resets = window.resetsAt else { return false }
         return resets.addingTimeInterval(-TimeInterval(minutes) * 60) > time
     }
 
-    /// Whether `window`, read at `observedAt`, comes after the one `before`
-    /// saw: its usage fell, as a renewal or a reset used early leaves it, or
-    /// its renewal moved on once the old one went by. A renewal that only
-    /// moves before then is the same window read another way, as the Claude
-    /// app's latest possible end is the account's exact one minutes later.
+    /// Whether `window`, read at `observedAt`, follows the one `before` saw: its usage fell, or its
+    /// renewal moved on after the old one went by.
     static func renewed(_ before: AgentLimitWindow, to window: AgentLimitWindow, observedAt: Date) -> Bool {
         if window.usedPercent + 1 < before.usedPercent { return true }
         guard let was = before.resetsAt, let resets = window.resetsAt else { return false }

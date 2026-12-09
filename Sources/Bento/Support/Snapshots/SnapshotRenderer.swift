@@ -21,22 +21,9 @@ enum SnapshotCatalog {
         }
     }
 
+    /// Each workstream appends `+ <ws>` here for its own `Snapshots+<ws>.swift`.
     @MainActor static var all: [Entry] {
-        base + launcher + menubar + power + connect + focus + home + files + polish + refine
-            + livefix + aiusage + pin + final + bugmenu + links + gaps
-            // Bento: onboarding
-            + onboarding
-            // Bento: sitesearch
-            + sitesearch
-            // Bento: agentsessions
-            + agentsessions
-            // Bento: sourceapp
-            + sourceapp
-            // Bento: island
-            + island
-            + islandDrag
-            + fable
-            + quickControls
+        base
     }
 
     /// Proves the renderer itself works.

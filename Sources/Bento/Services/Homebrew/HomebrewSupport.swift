@@ -87,9 +87,7 @@ struct HomebrewPackageUpdate: Hashable {
     }
 }
 
-/// An installed cask as the catalog describes it, including which app
-/// bundles it drops into the Applications folder. The app update check needs
-/// that link to read the version the app itself reports.
+/// An installed cask and the app bundles it installs.
 struct HomebrewCaskRecord: Hashable {
     let token: String
     let qualifiedToken: String
@@ -118,9 +116,8 @@ enum HomebrewOwnershipError: Error {
 }
 
 enum HomebrewOwnershipSupport {
-    /// Resolves a package only when its catalog points at this exact app. A
-    /// same-named copy elsewhere must never make an unrelated package eligible
-    /// for a destructive command.
+    /// Resolves a package only when its catalog points at this exact app, so a
+    /// same-named copy never makes an unrelated package eligible for removal.
     static func packageManagingApplication(atPath rawPath: String,
                                            installed: [HomebrewCaskRecord]) -> Result<HomebrewPackage?, HomebrewOwnershipError> {
         let path = URL(fileURLWithPath: rawPath).standardizedFileURL.path
@@ -135,8 +132,6 @@ enum HomebrewOwnershipSupport {
         let name = URL(fileURLWithPath: path).lastPathComponent
         guard exact.isEmpty,
               !installed.contains(where: { $0.appPaths.isEmpty && $0.appFileNames.contains(name) }) else {
-            // A missing target or multiple owners cannot authorize either a
-            // package command or ordinary removal of a possibly managed app.
             return .failure(.unavailable)
         }
         return .success(nil)
@@ -163,13 +158,9 @@ enum HomebrewDependencyGraph {
         return (visible, [:], [])
     }
 
-    /// Splits installed packages into rows the person asked for and, under
-    /// each, the installed dependencies it reaches. Only packages in `visible`
-    /// become rows, so a filter never hides a dependency whose parent it hid.
-    /// A dependency nothing visible reaches stays a row of its own. One with a
-    /// pending update stays under its parents, and those parents move up with
-    /// the packages that have updates. A dependency no installed package needs
-    /// any more is an orphan, listed apart with its update if it has one.
+    /// Rows for `visible` packages with their installed dependencies beneath.
+    /// A dependency nothing visible reaches is its own row; one no installed
+    /// package needs is an orphan, listed apart.
     static func fold(_ visible: [HomebrewPackage],
                      installed: [HomebrewPackage]) -> (rows: [HomebrewPackage],
                                                        dependencies: [String: [HomebrewPackage]],
@@ -301,12 +292,8 @@ enum HomebrewOperationResult: Equatable {
     case needsTerminal
 }
 
-/// Dismissal policy for a finished operation's status card. Issue #566: the
-/// card's timer used to wipe the technical log with it after 6 – 20 seconds;
-/// the log now stays until the next operation or an explicit Clear log, and
-/// only success and cancel cards dismiss themselves on a timer. A failure or
-/// terminal fallback card keeps its reason (and the open-in-terminal action)
-/// visible until then.
+/// Only success and cancel cards dismiss themselves; the log stays until the
+/// next operation or Clear log.
 enum HomebrewCompletedOperationCleanup {
     static func cardDismissalDelay(result: HomebrewOperationResult) -> TimeInterval? {
         switch result {
@@ -322,8 +309,7 @@ enum HomebrewOperationOutput: Equatable {
     case status(HomebrewOperationStatus)
     case lastLog(HomebrewOperationStatus)
 
-    // Keep the tail, where brew prints its final result. A cut must not split
-    // a UTF-8 scalar, and the omission mark counts towards the same limit.
+    // Keep the tail, where brew prints its final result.
     static let byteLimit = 256 * 1024
 
     static func retainedText(_ text: String) -> String {
@@ -366,18 +352,13 @@ struct HomebrewPendingAction {
     }
 }
 
-/// A command handed to the person's own terminal, never a named app: an
-/// executable file with no extension, which macOS types as a Unix executable
-/// and opens with the app the person chose to run those. A `.command` file
-/// would not do, because Terminal keeps that type even on a Mac where another
-/// terminal runs every other script. The file deletes itself as it starts,
-/// then passes the command to the login shell, which reads it in its own
-/// syntax, as it did when Terminal typed it in.
+/// A command for the person's own terminal: an extensionless executable opens
+/// in whichever app runs Unix executables (a `.command` file always opens in
+/// Terminal). It deletes itself, then hands the command to the login shell.
 enum HomebrewTerminalScript {
     static func contents(command: String, shellPath: String) -> String {
         let shell = shellPath.isEmpty ? "/bin/sh" : shellPath
-        // csh and tcsh accept -l only as their sole argument. Their interactive
-        // command mode still reads the shell's startup configuration.
+        // csh and tcsh accept -l only as their sole argument.
         let name = URL(fileURLWithPath: shell).lastPathComponent
         let arguments = ["csh", "tcsh"].contains(name) ? "-i -c" : "-l -i -c"
         return """
@@ -420,10 +401,7 @@ enum HomebrewCommandBuilder {
         HomebrewCommand(executable: brewPath, arguments: ["outdated", "--json=v2"])
     }
 
-    /// Casks the plain listing hides because they carry their own updater.
-    /// Those are exactly the apps the update check is for, so it asks for
-    /// them explicitly and then checks each app bundle before believing the
-    /// answer (see `AppUpdatesSupport.packageUpdates`).
+    /// Includes casks with their own updater, which the plain listing hides.
     static func outdatedCasksIncludingSelfUpdating(brewPath: String) -> HomebrewCommand {
         HomebrewCommand(executable: brewPath,
                         arguments: ["outdated", "--cask", "--greedy", "--json=v2"])
@@ -478,10 +456,7 @@ enum HomebrewCommandBuilder {
         ([command.executable] + command.arguments).map(shellQuote).joined(separator: " ")
     }
 
-    /// Homebrew 6 refuses to load packages from taps the user never
-    /// confirmed ("Refusing to load formula x from untrusted tap owner/repo")
-    /// and only offers an interactive prompt in a terminal. The tap name is
-    /// extracted here so the app can offer the trust step as one click.
+    /// The tap in Homebrew 6's "Refusing to load … from untrusted tap owner/repo".
     static func untrustedTapName(fromOutput output: String) -> String? {
         guard let range = output.range(of: #"from untrusted tap ([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)"#,
                                        options: .regularExpression) else { return nil }
@@ -868,8 +843,6 @@ enum HomebrewParser {
             }
     }
 
-    /// Installed casks with the app bundles they install, so a package token
-    /// can be traced back to the app on disk.
     static func parseInstalledCaskRecords(_ output: String) throws -> [HomebrewCaskRecord] {
         for json in [output] + balancedJSONObjects(in: output) {
             let data = Data(json.utf8)
@@ -896,8 +869,6 @@ enum HomebrewParser {
         for artifact in (item["artifacts"] as? [Any] ?? []) {
             guard let entry = artifact as? [String: Any],
                   let apps = entry["app"] as? [Any] else { continue }
-            // The resolved target is the installed location. A source path is
-            // only useful as a name fallback for older output.
             var targets: [String] = []
             var sources: [String] = []
             for app in apps {

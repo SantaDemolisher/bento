@@ -4,16 +4,11 @@
 import AppKit
 import Combine
 
-/// Runs the safe part of the cleanup on a schedule the user picked: daily or
-/// weekly at a chosen time. Only ever cleans what a manual scan would start
-/// with already checked (the safe groups), everything still goes to the
-/// Trash, and an optional notification reports the outcome. Nothing exists
-/// while the schedule is off: no timer, no observers, no cost.
+/// Cleans what a manual scan would pre-check, on the user's schedule.
+/// Nothing exists while the schedule is off.
 final class CleanerScheduler: ObservableObject {
     static let shared = CleanerScheduler()
 
-    /// When the next automatic pass fires; the interface shows this line so
-    /// arming the schedule gives visible confirmation on the spot.
     @Published private(set) var nextFire: Date?
 
     private var timer: Timer?
@@ -54,9 +49,7 @@ final class CleanerScheduler: ObservableObject {
             object: nil, queue: .main) { [weak self] _ in
             self?.rescheduleAfterWake()
         }
-        // The chosen time means the user's wall clock: when the time zone
-        // or the system clock changes, the armed fire date is stale and the
-        // schedule recomputes against the new local time.
+        // The chosen time is wall-clock time.
         clockObservers = [NSNotification.Name.NSSystemTimeZoneDidChange,
                           NSNotification.Name.NSSystemClockDidChange].map { name in
             NotificationCenter.default.addObserver(forName: name, object: nil,
@@ -93,8 +86,7 @@ final class CleanerScheduler: ObservableObject {
                                      frequency: current.frequency,
                                      hour: current.hour, minute: current.minute,
                                      weekday: current.weekday) {
-            // Missed while the Mac was off: run soon, not the instant the
-            // app comes up, so launch stays snappy.
+            // Missed while off: run soon, but not during launch.
             fireDate = Date().addingTimeInterval(CleanerSchedule.catchUpDelay)
         } else if let next = CleanerSchedule.nextFireDate(after: Date(),
                                                           frequency: current.frequency,
@@ -112,28 +104,23 @@ final class CleanerScheduler: ObservableObject {
         let timer = Timer(fire: fireDate, interval: 0, repeats: false) { [weak self] _ in
             self?.runAutomaticCleanup()
         }
-        // Tight tolerance: one shot a day costs nothing, and a schedule that
-        // fires a minute late reads as broken to anyone testing it.
+        // A minute late reads as broken.
         timer.tolerance = 5
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         if nextFire != fireDate { nextFire = fireDate }
     }
 
-    /// One automatic pass: scan, clean exactly what the scan pre checked
-    /// (the safe groups), record the outcome, leave the tool idle again.
+    /// Scan, clean what the scan pre-checked, record the outcome.
     private func runAutomaticCleanup() {
         let cleaner = JunkCleaner.shared
         guard cleaner.phase == .idle, runObserver == nil else {
-            // The user is in the middle of a manual session: their review
-            // wins. Try again in ten minutes instead of losing the day.
+            // A manual session wins; retry in ten minutes.
             schedule(at: Date().addingTimeInterval(600))
             return
         }
 
-        // dropFirst: a published property replays its CURRENT value (.idle)
-        // to every new subscriber, and that echo must not be read as "the
-        // user interrupted the pass" before the pass even started.
+        // dropFirst skips the replayed current value (.idle).
         runObserver = cleaner.$phase
             .dropFirst()
             .receive(on: DispatchQueue.main)
@@ -141,8 +128,6 @@ final class CleanerScheduler: ObservableObject {
                 guard let self else { return }
                 switch phase {
                 case .results:
-                    // The scan pre checks exactly the safe groups; an
-                    // automatic run takes that selection as is.
                     if cleaner.selectedCount > 0 {
                         cleaner.cleanSelected(escalate: false)
                     } else {
@@ -172,10 +157,7 @@ final class CleanerScheduler: ObservableObject {
         scheduleNext()
     }
 
-    /// Reports the outcome when the user asked to be told, through the
-    /// app's regular notifier (which drops the note quietly if macOS
-    /// notifications are not allowed). Even a run that found nothing posts,
-    /// so a fresh schedule gives proof of life on its first pass.
+    /// Posts even when nothing was found, as proof of life.
     private func notifyIfWanted(freed: Int64, failed: Int) {
         guard UserDefaults.standard.bool(forKey: DefaultsKey.cleanerScheduleNotify) else { return }
         let strings = L10n.shared.s
@@ -184,8 +166,7 @@ final class CleanerScheduler: ObservableObject {
             sentences.append(String(format: strings.cleanerAutoNotificationFormat,
                                     ByteCountFormatter.string(fromByteCount: freed, countStyle: .file)))
         }
-        // An unattended pass never escalates, so what it left behind has to
-        // be said or a deferred find reads like one that was never there.
+        // An unattended pass never escalates, so say what it left behind.
         if failed > 0 {
             sentences.append(strings.uninstallerSomeFailed)
         }

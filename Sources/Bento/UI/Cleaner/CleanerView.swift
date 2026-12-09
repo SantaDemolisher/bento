@@ -4,9 +4,7 @@
 import SwiftUI
 import UserNotifications
 
-/// One Settings home for the installable Cleaner module. The system cleaner
-/// and WhatsApp downloads keep separate controls and schedules, while sharing
-/// the module's availability and permission portal entry.
+/// The Cleaner module's Settings page: system cleaner and WhatsApp downloads.
 struct CleanerSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var router = SettingsRouter.shared
@@ -68,12 +66,8 @@ struct CleanerSettings: View {
     }
 }
 
-/// The junk cleaner, built for one glance: a safe section that is fully
-/// selected and ready for a single click, and an optional section that
-/// starts unchecked and collapsed for whoever wants to dig. Every group has
-/// a plain language explanation; the file by file detail lives one chevron
-/// away instead of in your face. Hosted by the menu bar panel and the quick
-/// panel.
+/// The junk cleaner: a selected safe section and a collapsed, unchecked
+/// optional one.
 struct CleanerView: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var cleaner = JunkCleaner.shared
@@ -119,13 +113,8 @@ struct CleanerView: View {
         }
     }
 
-    /// On the Settings page every detail must host a scroll container: the
-    /// split view's sidebar loses its title bar safe area otherwise (macOS 27
-    /// beta) and its rows draw under the toolbar or vanish. Every other page
-    /// is a Form and gets this for free; the cleaner's List state scrolls on
-    /// its own, and these centered states scroll here — the minHeight keeps
-    /// them vertically centered exactly as before. The panel keeps the plain
-    /// layout: it never sits inside the split view.
+    /// Settings details need a scroll container, or the split view's sidebar
+    /// loses its title bar safe area (macOS 27).
     @ViewBuilder
     private func settingsScrolling(_ view: some View) -> some View {
         if compact {
@@ -139,9 +128,6 @@ struct CleanerView: View {
         }
     }
 
-    /// The cleaner's waiting face: the sparkles glyph twinkling layer by
-    /// layer through the system symbol effect. Simple, native, and still
-    /// while nothing is happening.
     private struct SparkleGlyph: View {
         var animating = false
         var size: CGFloat = 44
@@ -163,8 +149,6 @@ struct CleanerView: View {
 
     // MARK: Display groups
 
-    /// How the raw finds are presented: safe groups first, fully selected;
-    /// judgment calls under optional, unchecked and collapsed.
     private enum DisplayGroup: Int, CaseIterable, Identifiable {
         case loginItems, safeCaches, logs, developer
         case leftovers, otherCaches, deviceBackups, screenshots, trash
@@ -264,9 +248,6 @@ struct CleanerView: View {
             scheduleCard
             screenshotsCard
             if !compact, !whatsAppEnabled { whatsAppOptInCard }
-            // The Settings page has its own full tool for these downloads;
-            // the panel gets this one-line home so the feature is findable
-            // without opening Settings.
             if compact, whatsAppEnabled { whatsAppCard }
             if !permissions.fullDiskAccess {
                 FullDiskAccessNote(compact: compact).frame(maxWidth: 380)
@@ -279,8 +260,7 @@ struct CleanerView: View {
 
     // MARK: Forgotten screenshots
 
-    /// Off plus the offered ages, and the stored value when it came from
-    /// elsewhere (a restored backup) and is not one of them.
+    /// Off, the offered ages, and a stored value that is not one of them.
     private var screenshotAgeChoices: [Int] {
         var choices = CleanerPolicy.screenshotAgeChoices
         let current = CleanerPolicy.sanitizedScreenshotAgeDays(screenshotAgeDays)
@@ -291,8 +271,6 @@ struct CleanerView: View {
         return [0] + choices
     }
 
-    /// How old an untouched screenshot must be to be listed, or off. The
-    /// Settings page explains it; the panel keeps it to one line.
     private var screenshotsCard: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
@@ -343,8 +321,6 @@ struct CleanerView: View {
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.05)))
     }
 
-    /// Collapsed summary: Off until the automation is armed, then the next
-    /// pass, so the row answers "is it working?" without being opened.
     private var whatsAppSummary: String {
         guard whatsAppAutomatic else { return l10n.s.cleanerScheduleOff }
         if let next = whatsAppScheduler.nextFire {
@@ -353,8 +329,6 @@ struct CleanerView: View {
         return whatsAppStrings.automatic
     }
 
-    /// The cleanup's one-line home in the panel: state at a glance, the last
-    /// and next pass when expanded, and a jump straight into its settings.
     private var whatsAppCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
@@ -428,8 +402,7 @@ struct CleanerView: View {
         CleanerSchedule.Frequency.sanitized(scheduleFrequencyRaw)
     }
 
-    /// Whether the user's clock runs on twelve hours (6 PM) or twenty four
-    /// (18:00); the pickers follow whatever the Mac is set to.
+    /// Whether the Mac's clock uses twelve hours.
     private static let uses12HourClock: Bool = {
         let format = DateFormatter.dateFormat(fromTemplate: "j", options: 0,
                                               locale: Locale.current) ?? ""
@@ -441,8 +414,6 @@ struct CleanerView: View {
         return (formatter.amSymbol ?? "AM", formatter.pmSymbol ?? "PM")
     }()
 
-    /// The stored hour split for the twelve hour pickers: hour, then
-    /// minutes, then AM or PM.
     private var scheduleHour12Binding: Binding<Int> {
         Binding(
             get: { CleanerSchedule.hour12Components(fromHour24: scheduleHour).hour12 },
@@ -499,11 +470,7 @@ struct CleanerView: View {
         .fixedSize()
     }
 
-    /// The schedule in one small card: a frequency and, once it is on, the
-    /// weekday and time as plain menus, a live "next cleanup" line proving
-    /// the schedule armed, and the notification choice with its permission
-    /// state in the open. Hosted in the panels the card folds to one quiet
-    /// line with the current state; the Settings page shows it whole.
+    /// The schedule card; folded to one line in the panels.
     @ViewBuilder
     private var scheduleCard: some View {
         if compact {
@@ -590,10 +557,7 @@ struct CleanerView: View {
     @ViewBuilder
     private var scheduleDetails: some View {
         if scheduleFrequency != .off {
-                // The menu panel is too narrow for the weekday beside the time
-                // in most languages, and a row wider than the panel shifts all
-                // of its content past the left edge, so the weekday then takes
-                // its own row.
+                // Too narrow for the weekday beside the time.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 6) {
                         weekdayPicker
@@ -688,10 +652,7 @@ struct CleanerView: View {
         }
     }
 
-    /// The schedule card's reactions, shared by the folded and full forms:
-    /// keep the scheduler armed with the latest picks, ask for notification
-    /// permission on opt in, and re-read the permission whenever the app
-    /// becomes active again (coming back from System Settings included).
+    /// Keeps the scheduler armed and the notification permission current.
     private struct ScheduleChangeSync: ViewModifier {
         @Binding var notify: Bool
         @Binding var frequency: String
@@ -727,10 +688,7 @@ struct CleanerView: View {
         return lastAutoFailed > 0 ? line + " " + l10n.s.uninstallerSomeFailed : line
     }
 
-    /// Checked slightly delayed so a just fired authorization prompt has a
-    /// chance to be answered before the warning appears. The notification
-    /// center only exists for real app bundles (bare test binaries have
-    /// none and would throw).
+    /// Delayed so a just-fired prompt can be answered first.
     private func refreshNotificationStatus() {
         guard Bundle.main.bundleIdentifier != nil else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
@@ -781,8 +739,7 @@ struct CleanerView: View {
                 .frame(maxWidth: .infinity)
             } else {
                 if compact {
-                    // The island, menu panel and launcher already scroll.
-                    // Keep the rows and Clean button in that same scroll area.
+                    // These hosts already scroll.
                     VStack(alignment: .leading, spacing: 16) {
                         resultsGroups
                     }
@@ -981,8 +938,7 @@ struct CleanerView: View {
     }
 }
 
-/// The cleaner hosted inside the menu panel or the quick panel, with the
-/// shared header and close affordance of the other hosted utilities.
+/// The cleaner hosted inside the menu panel or the quick panel.
 struct PanelCleanerView: View {
     @ObservedObject private var l10n = L10n.shared
     var onClose: () -> Void
@@ -996,8 +952,7 @@ struct PanelCleanerView: View {
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Button {
-                    // Closing means cancel: a scan left running would come
-                    // back on the next open. Cleaning in progress is left alone.
+                    // Closing cancels a scan, never a clean in progress.
                     let cleaner = JunkCleaner.shared
                     if cleaner.phase == .scanning { cleaner.reset() }
                     onClose()

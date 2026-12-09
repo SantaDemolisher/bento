@@ -3,12 +3,8 @@
 
 import Foundation
 
-/// The Claude app checks the plan's limits itself and keeps a month of them on
-/// this Mac, a percentage for each window every few minutes, while its menu
-/// bar icon is on. Bento reads that file, without a sign-in and sending
-/// nothing, when Claude Code cannot check the account itself. The format is
-/// the app's own, so a version or an entry this reader does not know is left
-/// out rather than guessed.
+/// Reads the plan limits the Claude app saves on this Mac, when Claude Code cannot check the
+/// account. The format is the app's own, so unknown versions and entries are left out.
 enum AgentClaudeAppUsage {
     static let bundleIdentifier = "com.anthropic.claudefordesktop"
     static let downloadURL = URL(string: "https://claude.ai/download")!
@@ -61,11 +57,8 @@ enum AgentClaudeAppUsage {
         return result.sorted { $0.date < $1.date }
     }
 
-    /// The latest reading as limit windows. The file keeps percentages, not
-    /// renewal times: a session renews five hours after its first request,
-    /// which the history brackets and Claude Code's own first request can
-    /// narrow, and a week renews every seven days on the schedule its drops
-    /// keep.
+    /// The latest reading as limit windows. The file keeps percentages, not renewal times,
+    /// so renewals are placed from the history.
     static func limits(from samples: [Sample], now: Date, sessionStart: Date? = nil,
                        organization: String? = nil) -> AgentLimits? {
         let samples = readings(samples, organization: organization)
@@ -95,10 +88,7 @@ enum AgentClaudeAppUsage {
         return AgentLimits(provider: .claude, windows: result, observedAt: latest.date, source: .claudeApp)
     }
 
-    /// Where Claude Code's own first request places the session the newest
-    /// reading saw. Taken at that reading rather than now, so a session that
-    /// has since ended keeps its renewal instead of moving to five hours after
-    /// the reading that first saw it.
+    /// Where Claude Code's first request places the session the newest reading saw, taken at that reading.
     static func sessionStart(_ records: [AgentUsageRecord], samples: [Sample], organization: String? = nil) -> Date? {
         guard let reading = readings(samples, organization: organization).last?.date else { return nil }
         let recent = records.filter {
@@ -134,15 +124,8 @@ enum AgentClaudeAppUsage {
         return (latest.addingTimeInterval(length), estimate < latest ? estimate.addingTimeInterval(length) : nil)
     }
 
-    /// Where a session began when only the readings place it. Readings a few
-    /// minutes apart bracket it closely, so the first one above zero stands.
-    /// A longer gap means the app missed checks, with the Mac asleep or the
-    /// app closed, and the session began somewhere in it, though no more than
-    /// a session's length before the reading that still sees it. That first
-    /// reading is the latest the start can be, so it puts the renewal as late
-    /// as it can be, by hours after a long gap. The middle of the range is
-    /// still an estimate, off by up to half of it and able to fall before the
-    /// real renewal, but it halves the worst error.
+    /// Where a session began when only the readings place it: the first nonzero reading, or the
+    /// middle of a gap of missed readings, which halves the worst error.
     private static func unseenStart(earliest: Date, latest: Date, bracketed: Bool, length: TimeInterval) -> Date {
         guard bracketed, latest.timeIntervalSince(earliest) > freshness else { return latest }
         let lower = max(earliest, latest.addingTimeInterval(-length))
@@ -169,13 +152,8 @@ enum AgentClaudeAppUsage {
         }
     }
 
-    /// The first renewal after `reading`. A week renews on a fixed schedule,
-    /// and a reset the plan grants mid-week empties it without moving that
-    /// schedule, so a drop only sets it when another drop whole weeks away
-    /// confirms it, and then only within what both allow. With no confirmed
-    /// drop the last one stands, and so it does once the readings see one of
-    /// the schedule's renewals go by without a drop, as when a plan change
-    /// moves it.
+    /// The first renewal after `reading`. A week renews on a fixed schedule that a mid-week reset
+    /// does not move, so a drop sets it only when another drop whole weeks away confirms it.
     private static func renewal(_ history: [Sample], key: String, length: TimeInterval, after reading: Date) -> Date? {
         let drops = history.indices.dropFirst().compactMap { index -> Drop? in
             guard let before = history[index - 1].used[key], let after = history[index].used[key],
@@ -201,11 +179,8 @@ enum AgentClaudeAppUsage {
         return moment
     }
 
-    /// Whether a renewal the schedule from `moment` places went by in plain
-    /// sight: the week was spent enough for a renewal to show, readings within
-    /// the hour on both sides of it show no drop, and no drop lies within that
-    /// hour either way. A drop read up to an hour late or off keeps the
-    /// schedule once it shows; until then the last drop stands.
+    /// Whether a scheduled renewal went by in plain sight: spent enough to show, with readings
+    /// within the hour on both sides and no drop.
     private static func missed(_ moment: Date, history: [Sample], drops: [Drop], key: String,
                                length: TimeInterval, until reading: Date) -> Bool {
         var next = moment.addingTimeInterval(length)
@@ -220,9 +195,8 @@ enum AgentClaudeAppUsage {
         return false
     }
 
-    /// Where `drop` lies if `other`, whole weeks away, confirms it: the span
-    /// both allow. A drop first read after a day without readings could match
-    /// almost any schedule, so it confirms nothing.
+    /// Where `drop` lies if `other`, whole weeks away, confirms it; a drop after a day without
+    /// readings confirms nothing.
     private static func confirmation(of drop: Drop, by other: Drop, length: TimeInterval) -> Drop? {
         guard drop.latest.timeIntervalSince(drop.earliest) < 86_400,
               other.latest.timeIntervalSince(other.earliest) < 86_400 else { return nil }

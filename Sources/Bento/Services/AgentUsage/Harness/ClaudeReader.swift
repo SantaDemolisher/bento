@@ -12,9 +12,7 @@ struct ClaudeReader: AgentHarnessReader {
     func parse(_ line: Data, state: inout AgentLogState, now: Date) -> [AgentLogEntry] {
         if AgentLogParser.contains(line, #""type":"assistant""#) { return claudeAssistant(line, state: &state, now: now) }
         guard AgentLogParser.contains(line, #""type":"user""#) else { return [] }
-        // A local command prints its output without asking the model anything.
-        // An output that arrives while a turn is open closes it again. Only
-        // the person's own text counts: a tool result can quote the same words.
+        // A local command's output closes an open turn. Only the person's text counts, not a tool result quoting it.
         if AgentLogParser.contains(line, "[Request interrupted by user") || AgentLogParser.contains(line, "<local-command-std"),
            let json = AgentLogParser.object(line), json["type"] as? String == "user", endsTurn(json) {
             guard json["isSidechain"] as? Bool != true else { return [] }

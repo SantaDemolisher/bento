@@ -117,10 +117,7 @@ final class WhatsAppDownloadScheduler: ObservableObject {
                 guard let self else { return }
                 switch phase {
                 case .results:
-                    // The person may have opened the review while the pass's
-                    // scan was in flight; automation must never rewrite their
-                    // checkboxes or clean under their eyes. Step aside and
-                    // try again later.
+                    // Never clean under an open review; try again later.
                     guard !manager.reviewVisible else {
                         self.runObserver = nil
                         self.schedule(at: Date().addingTimeInterval(600))

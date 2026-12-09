@@ -3,26 +3,17 @@
 
 import Foundation
 
-/// Pure decision logic for the junk cleaner, kept free of AppKit and the file
-/// system so the unit tests can pin every safety rule.
-///
-/// The cleaner's promise is that it never touches anything whose owner might
-/// still be around: a file only becomes a leftover candidate when its name
-/// maps to a bundle identifier, that identifier is not Apple's, not this
-/// app's, and no installed app owns it or any of its prefixes. Everything
-/// else it cleans (caches, logs) is content the owning app can rebuild.
+/// Pure decision logic for the junk cleaner. A leftover needs a bundle
+/// identifier that is not Apple's, not Bento's, and not owned by any installed app.
 enum CleanerSupport {
-    /// What the cleaner can find, in display order. New cases append at the
-    /// end: the raw value is a stable identity.
+    /// Display order. Append new cases: the raw value is a stable identity.
     enum Category: Int, CaseIterable, Identifiable {
         case leftovers, loginItems, caches, logs, developer, trash, deviceBackups, screenshots
 
         var id: Int { rawValue }
     }
 
-    /// Cancellation for one scan. The main thread cancels it; the scan's
-    /// background loop reads it between categories and stops early instead
-    /// of walking every location for a result nobody is waiting for.
+    /// Set on the main thread, read by the scan between categories.
     final class ScanCancellation {
         private let lock = NSLock()
         private var cancelled = false
@@ -40,10 +31,8 @@ enum CleanerSupport {
         }
     }
 
-    /// Cross product infrastructure that ships embedded in other vendors'
-    /// apps (updaters, crash reporters, analytics): their folders belong to
-    /// whatever installed apps carry them and can never be attributed to an
-    /// uninstalled one, so they are never junk owners.
+    /// Infrastructure embedded in other vendors' apps (updaters, crash
+    /// reporters, analytics), never attributable to one uninstalled app.
     static let sharedInfrastructurePrefixes = [
         "org.sparkle-project", "com.plausiblelabs", "com.crashlytics",
         "com.segment", "io.sentry", "com.amplitude", "com.rollbar",
@@ -51,10 +40,8 @@ enum CleanerSupport {
         "org.swift",
     ]
 
-    /// Bundle identifiers that must never be treated as junk owners, no
-    /// matter what the installed-apps oracle says: the operating system's
-    /// own domains (in any wrapping, including team prefixed group names
-    /// and systemgroup entries), this very app, and shared infrastructure.
+    /// Never junk owners: the system's domains in any wrapping, Bento, and
+    /// shared infrastructure.
     static func isProtectedBundleID(_ id: String) -> Bool {
         let lowered = id.lowercased()
         let wrapped = "." + lowered + "."
@@ -70,10 +57,8 @@ enum CleanerSupport {
         return sharedInfrastructurePrefixes.contains { lowered == $0 || lowered.hasPrefix($0 + ".") }
     }
 
-    /// Whether a Library entry name is shaped like a reverse DNS bundle
-    /// identifier (at least two dot separated components of plain
-    /// identifier characters). Anything else, including a plain vendor folder,
-    /// is never matched by name because it is too easy to hit living app data.
+    /// Whether a name is shaped like a reverse-DNS bundle identifier. Plain
+    /// names are never matched: too easy to hit living app data.
     static func looksLikeBundleID(_ name: String) -> Bool {
         let parts = name.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count >= 2 else { return false }
@@ -88,9 +73,7 @@ enum CleanerSupport {
         return true
     }
 
-    /// Apple team identifiers are ten uppercase letters and digits. Used to
-    /// drop a leading team prefix so a group container names the app, not
-    /// the developer account.
+    /// Ten uppercase letters and digits, dropped from group container names.
     static func isTeamIdentifier(_ raw: String) -> Bool {
         let value = raw.uppercased()
         guard raw == value, value.count == 10 else { return false }
@@ -99,18 +82,11 @@ enum CleanerSupport {
         }
     }
 
-    /// Extracts the owning bundle identifier from a Library entry name:
-    /// strips the well known wrappers (group. prefix, a leading team ID)
-    /// and payload suffixes (.plist, .savedState, .binarycookies, preference
-    /// panes, plugins, a trailing ByHost UUID) and validates the shape.
-    /// Returns nil when the name does not clearly belong to one bundle.
+    /// The owning bundle identifier of a Library entry name, after stripping
+    /// known wrappers and payload suffixes; nil when it is not clear.
     static func bundleIDCandidate(fromEntryName rawName: String) -> String? {
         var name = rawName
-        // An entry has one extension. Removing every match in turn also took
-        // an identifier's last component when it is spelled like one, so
-        // com.vendor.Service.plist was credited to com.vendor.
-        // A log file is a payload too: kept, its extension made a plain name
-        // such as MCXTools.log pass for a two component identifier.
+        // Strip only one extension, so com.vendor.Service.plist stays com.vendor.Service.
         let lowered = name.lowercased()
         if let suffix = [".plist", ".log", ".savedState", ".binarycookies", ".prefPane",
                          ".qlgenerator", ".mdimporter", ".service", ".appex",
@@ -131,10 +107,7 @@ enum CleanerSupport {
         return isAttributableBundleID(name) ? name : nil
     }
 
-    /// An owner an entry can be credited to: dotted, every component naming
-    /// something, and no UUID left in it (update stamps, mid-name hosts).
-    /// Checked again before removal on the owner itself, which may end in a
-    /// word an entry name would carry as its extension, as io.app does.
+    /// Dotted, every component non-empty, and no UUID left in it.
     static func isAttributableBundleID(_ name: String) -> Bool {
         !containsUUIDComponent(name) && looksLikeBundleID(name)
             && name.split(separator: ".").allSatisfy { part in
@@ -149,8 +122,7 @@ enum CleanerSupport {
             == root.standardizedFileURL.path
     }
 
-    /// Last path component of a ByHost preference: the Mac's UUID, not the
-    /// owner. Dropped only when it is the whole trailing component.
+    /// The trailing Mac UUID of a ByHost preference.
     static func strippingTrailingUUIDComponent(_ name: String) -> String {
         guard let lastDot = name.lastIndex(of: ".") else { return name }
         let last = String(name[name.index(after: lastDot)...])
@@ -158,8 +130,7 @@ enum CleanerSupport {
         return String(name[..<lastDot])
     }
 
-    /// Shared-container wrappers need signed entitlement evidence. The
-    /// general Cleaner has no selected signature, so it leaves them alone.
+    /// Shared-container wrappers need signature evidence the Cleaner lacks.
     static func hasSharedContainerWrapper(_ rawName: String) -> Bool {
         let lowered = rawName.lowercased()
         if lowered.hasPrefix("group.") || lowered.hasPrefix("systemgroup.") {
@@ -198,19 +169,13 @@ enum CleanerSupport {
         (scalar >= "0" && scalar <= "9") || (scalar >= "a" && scalar <= "f") || (scalar >= "A" && scalar <= "F")
     }
 
-    /// Namespaces whose second component names a code hosting site, where
-    /// unrelated developers share the prefix; two matching components mean
-    /// nothing there.
+    /// Code-hosting namespaces shared by unrelated developers.
     private static let hostingNamespaces: Set<String> = [
         "github", "gitlab", "bitbucket", "sourceforge", "googlecode",
     ]
 
-    /// Whether a candidate shares a vendor namespace (its first two dot
-    /// components) with any installed identifier. Vendors ship suites and
-    /// updaters under one namespace with sibling identifiers that no exact
-    /// family match can connect (an installed com.maker.editor keeps
-    /// com.maker.updater alive), so the whole namespace counts as owned
-    /// while anything of that vendor is installed.
+    /// Whether the first two components match an installed identifier's, so
+    /// an installed com.maker.editor keeps com.maker.updater alive.
     static func sharesVendorNamespace(candidate: String, withInstalled installed: Set<String>) -> Bool {
         guard let namespacePrefix = vendorNamespace(of: candidate.lowercased()) else { return false }
         return installed.contains { vendorNamespace(of: $0) == namespacePrefix }
@@ -224,10 +189,7 @@ enum CleanerSupport {
         return parts[0] + "." + parts[1]
     }
 
-    /// Whether an installed bundle identifier owns this candidate. Ownership
-    /// is the exact id or a dot separated prefix in either direction, so
-    /// com.maker.App keeps com.maker.App.helper (embedded helpers register
-    /// no app of their own) and com.maker keeps com.maker.App.
+    /// Exact id or a dot-boundary prefix in either direction.
     static func isOwned(candidate: String, byInstalled installed: Set<String>) -> Bool {
         let lowered = candidate.lowercased()
         if installed.contains(lowered) { return true }
@@ -237,8 +199,7 @@ enum CleanerSupport {
         return false
     }
 
-    /// Vendors sometimes use their domain as the support directory name.
-    /// An installed net.battle.app keeps Battle.net on a dot boundary.
+    /// A domain-named support folder: net.battle.app keeps Battle.net.
     static func isOwnedSupportDomain(_ name: String, byInstalled installed: Set<String>) -> Bool {
         let parts = name.lowercased().split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty,
@@ -248,12 +209,7 @@ enum CleanerSupport {
         return installed.contains(namespace) || installed.contains { $0.hasPrefix(prefix) }
     }
 
-    /// The executables a launchd property list points at, in the order they
-    /// should be checked. A plist whose every referenced executable is gone
-    /// is an orphan: the app that installed it no longer exists.
-    /// A bare command such as `sh` runs from launchd's search path, which
-    /// this app cannot see from its own folder; it says nothing about an app
-    /// being gone, so only absolute paths count.
+    /// The absolute executable paths a launchd plist points at.
     static func executablePaths(inLaunchPlist plist: [String: Any]) -> [String] {
         var paths: [String] = []
         if let program = plist["Program"] as? String, program.hasPrefix("/") {
@@ -263,18 +219,14 @@ enum CleanerSupport {
            let first = arguments.first as? String, first.hasPrefix("/") {
             paths.append(first)
         }
-        // BundleProgram is relative to the bundle the plist ships in; when it
-        // reaches the launchd folders it travels with an absolute sibling, so
-        // a bare relative path cannot be resolved and is ignored here.
+        // A relative BundleProgram cannot be resolved here.
         if let bundleProgram = plist["BundleProgram"] as? String, bundleProgram.hasPrefix("/") {
             paths.append(bundleProgram)
         }
         return paths
     }
 
-    /// Whether an orphaned launchd plist may be offered for cleaning at all.
-    /// Apple's own agents are system state, and anything that does not name
-    /// an executable is undecidable, so both stay untouched.
+    /// Apple's agents and plists naming no executable are never offered.
     static func launchPlistIsRemovableOrphan(label: String?,
                                              executables: [String],
                                              executableIsConfirmedAbsent: (String) -> Bool) -> Bool {
@@ -286,18 +238,13 @@ enum CleanerSupport {
 
     // MARK: - Forgotten screenshots
 
-    /// Written by macOS on every capture it saves (a binary property list
-    /// holding true). A file proves it is a screenshot with this, so nothing
-    /// is ever guessed from a name, and a random image beside it never counts.
+    /// Set by macOS on every capture it saves.
     static let screenCaptureAttribute = "com.apple.metadata:kMDItemIsScreenCapture"
 
-    /// Where macOS keeps a file's last opened date (the Spotlight
-    /// kMDItemLastUsedDate): a timespec, seconds then nanoseconds.
+    /// kMDItemLastUsedDate as a timespec.
     static let lastUsedDateAttribute = "com.apple.lastuseddate#PS"
 
-    /// The folder macOS saves screenshots to: the location picked in the
-    /// Screenshot app, which may start with a tilde, or the Desktop when it
-    /// was never changed.
+    /// The screenshot location setting, or the Desktop.
     static func screenshotFolder(location: String?, home: String) -> String {
         let trimmed = location?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !trimmed.isEmpty else { return home + "/Desktop" }
@@ -328,23 +275,14 @@ enum CleanerSupport {
         return Date(timeIntervalSince1970: TimeInterval(seconds) + TimeInterval(nanoseconds) / 1e9)
     }
 
-    /// The clock time macOS ends a capture name with, its hour, and whatever
-    /// follows: on a twelve hour Mac the day period, and otherwise nothing.
-    /// The tail is captured whole rather than as non-digits, because a few
-    /// locales write a day period that carries a digit of its own.
+    /// The capture time, its hour, and the whole tail (some day periods contain digits).
     private static let captureTimePattern = try? NSRegularExpression(
         pattern: #"(\d{1,2})\.\d{2}\.\d{2}(.*)$"#)
 
-    /// The spaces macOS puts before a day period. Only these are dropped when
-    /// comparing: treating the whole whitespace class as blank would swallow
-    /// a zero width character somebody pasted into a name and leave the empty
-    /// tail of a file nobody touched.
+    /// Only these spaces are dropped, so a pasted zero-width character still counts.
     private static let captureSpaces = CharacterSet(charactersIn: " \u{00A0}\u{202F}")
 
-    /// Every day period macOS could have written into a capture name, in any
-    /// language it offers, reduced so that "p. m." and "p.m." compare equal.
-    /// Asking the system for them is what separates a real day period from a
-    /// short word somebody typed: "ui" and "ok" are not in here.
+    /// Every day period macOS writes in any language, normalized.
     private static let dayPeriodSymbols: Set<String> = {
         var symbols: Set<String> = []
         for identifier in Locale.availableIdentifiers {
@@ -357,22 +295,14 @@ enum CleanerSupport {
         return symbols
     }()
 
-    /// Lowercased with the spacing removed, and nothing else: one locale
-    /// writes "p. m." where another writes "p.m.", so spaces cannot count,
-    /// while every other mark has to survive. Dropping punctuation here would
-    /// erase the very thing a rename adds, and a file ending in "!" or an
-    /// emoji would reduce to the empty tail of an untouched name.
+    /// Lowercased without spacing; every other mark must survive.
     static func comparableDayPeriod(_ text: String) -> String {
         text.lowercased().unicodeScalars.reduce(into: "") { result, scalar in
             if !captureSpaces.contains(scalar) { result.unicodeScalars.append(scalar) }
         }
     }
 
-    /// Whether what trails the capture time is a day period macOS writes after
-    /// that particular hour, or nothing at all. A day period only exists on a
-    /// twelve hour clock, so an hour past twelve has to end on the time
-    /// itself; without that, a single letter that some locale happens to use
-    /// for morning would pass as a suffix on a twenty four hour name.
+    /// Nothing, or a day period valid for that hour (none past twelve).
     static func isCaptureDayPeriod(_ text: String, hour: Int) -> Bool {
         let comparable = comparableDayPeriod(text)
         if comparable.isEmpty { return true }
@@ -384,16 +314,8 @@ enum CleanerSupport {
     private static let captureCopyIndexPattern = try? NSRegularExpression(
         pattern: #"\s*\(\d+\)$"#)
 
-    /// Whether a capture still carries the name macOS gave it, which always
-    /// holds the capture day and ends on the capture time. A renamed file is a
-    /// decision the user made about it, so it never counts as forgotten, and
-    /// that has to include a rename that keeps the original name and adds to
-    /// it, which is what duplicating a capture in Finder produces
-    /// ("... 14.13.20 copy.png"). What follows the time therefore has to be a
-    /// day period macOS itself writes, asked of the system rather than guessed
-    /// at by length, so "14.13.20 ui.png" is a rename like any other. The
-    /// check stays deliberately narrow: a capture saved without a date and a
-    /// time in its name is simply skipped.
+    /// Whether a capture keeps the exact name macOS gave it; any rename,
+    /// including "... copy.png", means the user decided about it.
     static func screenshotKeepsDefaultName(_ name: String, created: Date,
                                            timeZone: TimeZone = .current) -> Bool {
         let formatter = DateFormatter()
@@ -423,8 +345,7 @@ enum CleanerSupport {
         return String(name[name.startIndex..<suffix.lowerBound])
     }
 
-    /// A capture is forgotten when nothing happened to it for `days`: not
-    /// taken, changed or opened since then.
+    /// Not taken, changed or opened for `days`.
     static func isForgottenScreenshot(created: Date, modified: Date?, lastUsed: Date?,
                                       now: Date, days: Int) -> Bool {
         guard days > 0 else { return false }

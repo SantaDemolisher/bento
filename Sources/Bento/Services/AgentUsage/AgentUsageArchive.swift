@@ -3,18 +3,10 @@
 
 import Foundation
 
-/// The counters read so far and where reading stopped in each log, kept in
-/// the app's own cache folder so a launch reads only what the agents wrote
-/// since, instead of every log of the last thirteen weeks again. It holds
-/// what the store holds in memory and nothing more: no prompt, reply or tool
-/// output. Removed when the AI section is turned off.
-///
-/// A compact binary layout with shared strings: months of history hold
-/// hundreds of thousands of responses that repeat a few models, folders and
-/// sessions. A checksum covers everything after the magic, and every value
-/// read back is checked the way the parser checks it. Anything unexpected,
-/// including a file another build wrote, reads as nothing, and the logs are
-/// read from their start as before.
+/// The counters read so far and where reading stopped in each log, kept in the app's cache folder
+/// so a launch reads only what agents wrote since. No prompt, reply or tool output. A compact
+/// checksummed layout with shared strings; anything unexpected reads as nothing and the logs
+/// are read again from their start.
 enum AgentUsageArchive {
     struct Contents: Equatable {
         var providers: Set<AgentProvider>
@@ -62,15 +54,10 @@ enum AgentUsageArchive {
         return PrivateFileStore.write(encode(contents, build: build), to: url)
     }
 
-    /// The store and cursors a launch resumes with, given the logs `found`
-    /// now, left as reading every log from its start would leave them. A log
-    /// gone, replaced or rewritten since gives back what it gave, and one
-    /// still there is read from its start again. A response it shared with
-    /// another log kept the largest count either gave, so those logs are read
-    /// again too. Limits and the plan describe the account when they were
-    /// read, not the log, so the latest reading stays: a fresh read would
-    /// fall back to an older one. `unchanged` tells whether the result is
-    /// still what was saved.
+    /// The store and cursors a launch resumes with, as reading every log from its start would leave
+    /// them: a log gone or rewritten gives back what it gave, and logs sharing a response with it are
+    /// read again. Limits and the plan keep their latest reading. `unchanged` tells whether the
+    /// result is still what was saved.
     typealias Resumed = (store: AgentUsageStore, cursors: [String: AgentLogCursor], unchanged: Bool)
 
     static func resume(_ contents: Contents, logs found: Set<String>, since horizon: Date, cursorRoot: URL? = nil) -> Resumed {

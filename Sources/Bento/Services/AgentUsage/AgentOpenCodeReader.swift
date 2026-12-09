@@ -23,12 +23,7 @@ enum AgentOpenCodeReader {
     /// A reply that has not changed for this long is not being written any more.
     static let abandoned: TimeInterval = 86_400
 
-    /// The values the parser reads from a message, under the names it reads
-    /// them by. The query takes out only these, so prompts, replies, the
-    /// summaries OpenCode saves on prompts and error text never leave the
-    /// database. Of an error, only whether there is one is read, and of the
-    /// paths a reply records, only the folder it worked in. OpenCode 2 adds
-    /// the state of a compaction and how a turn ended, never their text.
+    /// The only values read from a message, so prompts, replies and error text never leave the database.
     private static let values: [(name: String, path: String)] = [
         ("role", "$.role"), ("parentID", "$.parentID"), ("modelID", "$.modelID"), ("model_id", "$.model_id"),
         ("model", "$.model"), ("tokens", "$.tokens"), ("cost", "$.cost"), ("finish", "$.finish"),
@@ -49,15 +44,8 @@ enum AgentOpenCodeReader {
         Date(timeIntervalSince1970: TimeInterval(time.tv_sec) + TimeInterval(time.tv_nsec) / 1_000_000_000)
     }
 
-    /// Reads the messages saved since the last read, or since `horizon` on a
-    /// first read, and the replies still being written that changed since.
-    /// Calls `line` with a small JSON payload of the values read for each.
-    ///
-    /// OpenCode 1 indexes messages by session only, so a filter on their times
-    /// would walk the whole table. SQLite stores rows in the order they were
-    /// saved and keeps that place when a row is updated: new rows are the
-    /// ones past `cursor.offset`, the last rowid read, and the only rows that
-    /// change afterwards are replies still being written, looked up by id.
+    /// Reads messages saved since the last read (or since `horizon`) and open replies that changed.
+    /// New rows are past `cursor.offset`, the last rowid read, since SQLite keeps rows in save order.
     static func readAppended(_ cursor: AgentLogCursor, since horizon: Date = .distantPast,
                              shouldContinue: () -> Bool = { true }, line: (Data) -> Void) {
         guard shouldContinue() else { return }
@@ -91,9 +79,7 @@ enum AgentOpenCodeReader {
         if !resumes(db, cursor, table: messageTable) { restart(cursor, announce: true, line: line) }
         let floor = Int64(max(0, horizon.timeIntervalSince1970) * 1000)
         if cursor.offset == 0 {
-            // OpenCode 2 copies an upgraded database's history session by
-            // session, so its rows are not saved in time order; the index it
-            // keeps on their times finds the first recent one instead.
+            // OpenCode 2 copies upgraded history out of time order, so its time index finds the first recent row.
             let indexed = version2 ? firstIndexedRow(db, since: floor) : nil
             cursor.offset = UInt64(indexed ?? firstRow(db, table: messageTable, since: floor))
         }
@@ -105,14 +91,8 @@ enum AgentOpenCodeReader {
         let hasParts = exists(db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'part'")
         let role = version2 ? "m.type" : field("m.data", "$.role")
 
-        // A reply that ends the loop by its finish can still hold tool calls
-        // the loop goes on with, and the summary of a compaction OpenCode
-        // started on its own is followed by its request to continue. Only
-        // each part's type and state are looked at, never its content.
-        // OpenCode 2 keeps OpenCode 1's tables when it upgrades a database,
-        // so its own layout is checked first. It goes on after a step that
-        // called a tool it runs itself, whatever the finish, and records
-        // compactions in rows of their own.
+        // Only each part's type and state are read, never its content, to tell whether the loop goes on.
+        // OpenCode 2 keeps OpenCode 1's tables on upgrade, so its own layout is checked first.
         let toolCalls = version2 ? """
             CASE WHEN \(recent)\(role) = 'assistant'
                 AND \(field("m.data", "$.finish")) NOT IN ('tool-calls', 'unknown')
@@ -239,9 +219,8 @@ enum AgentOpenCodeReader {
         if sqlite3_column_int64(stmt, 9) != 0 { json["tool_calls"] = true }
         if sqlite3_column_int64(stmt, 10) != 0 { json["auto_compaction"] = true }
         if let error = text(stmt, 12), error != "null" { json["error"] = true }
-        // OpenCode 2 completes a step it cut short, as when it resumes a task
-        // after it was killed, only as the next step starts. Without a finish,
-        // an error or usage, it neither ends nor starts a turn.
+        // OpenCode 2 completes a step it cut short only as the next starts; without a finish, an error
+        // or usage, it neither ends nor starts a turn.
         if version2, json["role"] as? String == "assistant", json["finish"] == nil, json["error"] == nil,
            json["tokens"] == nil, (json["time"] as? [String: Any])?["completed"] != nil { return }
         // OpenCode 2 marks where its loop stopped, so the parser does not
@@ -264,9 +243,7 @@ enum AgentOpenCodeReader {
         }
     }
 
-    /// False when every row read last is gone or holds another message, so
-    /// the place reached means nothing. When only the newest were deleted,
-    /// reading goes on after the newest one still there.
+    /// False when every row read last is gone or holds another message.
     private static func resumes(_ db: OpaquePointer?, _ cursor: AgentLogCursor, table: String) -> Bool {
         let tail = cursor.openCode.tail
         guard !tail.isEmpty else { return true }
@@ -286,9 +263,7 @@ enum AgentOpenCodeReader {
         return false
     }
 
-    /// The rowid just before the first message created at `floor` or later.
-    /// Rows are stored in the order they were saved, so their times only
-    /// grow along them, and a binary search finds the place in a few steps.
+    /// The rowid just before the first message created at `floor` or later, by binary search.
     private static func firstRow(_ db: OpaquePointer?, table: String, since floor: Int64) -> Int64 {
         guard floor > 0 else { return 0 }
         var stmt: OpaquePointer?
@@ -322,9 +297,7 @@ enum AgentOpenCodeReader {
         return low
     }
 
-    /// The rowid just before the first OpenCode 2 message created at `floor`
-    /// or later, found on the index OpenCode keeps on their times, or the
-    /// newest rowid when none is that recent. Nil without that index.
+    /// Like `firstRow`, on OpenCode 2's time index, or the newest rowid when none is that recent; nil without the index.
     private static func firstIndexedRow(_ db: OpaquePointer?, since floor: Int64) -> Int64? {
         guard floor > 0 else { return 0 }
         var stmt: OpaquePointer?

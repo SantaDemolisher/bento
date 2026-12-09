@@ -4,9 +4,7 @@
 import Darwin
 import Foundation
 
-/// What one log line says, reduced to the few facts the island keeps. Only
-/// Usage counters, identifiers, model names, times and folder names leave
-/// a line. Prompts, replies and tool output are never kept.
+/// What one log line says: counters, ids, model, time and folder name. Never prompts, replies or tool output.
 enum AgentLogEntry: Equatable {
     /// `key` identifies the response across duplicate lines and files.
     case usage(key: String, record: AgentUsageRecord, billable: AgentBillable)
@@ -49,9 +47,7 @@ struct AgentLogState: Equatable {
     var lastTotal: AgentTokens?
     /// The service tier from the latest Codex thread settings.
     var serviceTier: AgentServiceTier?
-    /// A Codex subagent, review or memory task owns no turn. Only the log's
-    /// metadata says so: a reverted thread goes on in a log named after both
-    /// the thread and a new rollout.
+    /// A Codex subagent, review or memory task owns no turn; only the log's metadata says so.
     var codexSubagent = false
     /// The first Codex metadata line describes the log's own thread; a later
     /// one is history copied from the thread it came from.
@@ -168,11 +164,8 @@ enum AgentLogParser {
         }
     }
 
-    /// The first `"type":"…"` value at or after `start`, and where it ends.
-    /// A Codex rollout line writes its own type before its payload, and an
-    /// event's payload opens with the event's type, so the search stops
-    /// within the first hundred bytes instead of crossing tool output or
-    /// compacted history that can run to tens of megabytes per line.
+    /// The first `"type":"…"` at or after `start`, and where it ends. The search stops within the
+    /// first hundred bytes rather than crossing tool output that can run to megabytes.
     static func firstType(_ line: Data, from start: Int = 0) -> (name: String, end: Int)? {
         let key: StaticString = #""type":""#
         return line.withUnsafeBytes { bytes in
@@ -228,9 +221,7 @@ enum AgentLogParser {
 
     // MARK: OpenCode
 
-    /// OpenCode starts the next step the moment a step's tools return, so
-    /// a turn that goes this long without one after a step ended has stopped,
-    /// as when a permission was rejected or a question dismissed.
+    /// OpenCode starts the next step as soon as tools return, so a longer gap means the turn stopped.
     static let openCodeSettle: TimeInterval = 30
 
     static func parseOpenCode(_ line: Data, state: inout AgentLogState, now: Date) -> [AgentLogEntry] {
@@ -239,9 +230,7 @@ enum AgentLogParser {
 
     // MARK: GitHub Copilot
 
-    /// Copilot CLI and the GitHub Copilot app share an append-only event log.
-    /// Only session context, turn boundaries and cumulative model counters are
-    /// decoded; prompts, replies, reasoning and tool arguments are ignored.
+    /// Copilot's shared event log: only session context, turn boundaries and counters are decoded.
     static func parseCopilot(_ line: Data, state: inout AgentLogState, now: Date) -> [AgentLogEntry] {
         CopilotReader().parse(line, state: &state, now: now)
     }
@@ -305,10 +294,7 @@ enum AgentLogParser {
          "session.start", "session.context_changed", "session.model_change", "session.shutdown", "abort"].contains(type)
     }
 
-    /// Codex logs a reading for each allowance: the main one under "codex",
-    /// which older logs leave unnamed, and one for each model that has its
-    /// own. Only the main one is kept, so a model's windows never replace it
-    /// or warn again.
+    /// Only Codex's main allowance is kept, so a per-model window never replaces it or warns again.
     static func isMainBucket(_ limits: [String: Any]) -> Bool {
         let id = (limits["limit_id"] as? String ?? "").lowercased()
         return id.isEmpty || id == "codex"
@@ -320,10 +306,7 @@ enum AgentLogParser {
     static let logWindowKeys: WindowKeys = ("used_percent", "window_minutes", "resets_at",
                                             "individual_limit", "remaining_percent")
 
-    /// Windows are told apart by their length, never by their slot: an
-    /// account can report only its weekly window, and in either slot. A
-    /// Business account can leave both slots empty and report its allowance
-    /// as the share left of its own limit instead.
+    /// Windows are told apart by length, not slot; a Business account may report only its share left.
     static func codexWindows(_ limits: [String: Any], observed: Date,
                              keys: WindowKeys = logWindowKeys) -> [AgentLimitWindow]? {
         var windows: [AgentLimitWindow] = []
@@ -366,10 +349,7 @@ enum AgentLogParser {
         return native((path as NSString).lastPathComponent)
     }
 
-    /// Text decoded from a line arrives bridged from Foundation, and every
-    /// record keeps it. The summary hashes and compares these per response on
-    /// each refresh, which bridged text does through Unicode normalization,
-    /// many times slower than with Swift's own UTF-8 storage.
+    /// Copies bridged text into native Swift strings, which hash and compare much faster.
     static func native(_ text: String) -> String {
         String(decoding: text.utf8, as: UTF8.self)
     }

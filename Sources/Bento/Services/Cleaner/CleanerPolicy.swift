@@ -3,19 +3,13 @@
 
 import Foundation
 
-/// Every judgment call of the cleaner in one place: what starts checked in
-/// the review list and what never even appears. The rule of thumb is that a
-/// find is pre checked only when the evidence is strong and rebuilding the
-/// data is cheap; anything based on guessing starts unchecked and waits for
-/// the user's eye.
+/// What starts checked and what never appears. Only strong evidence plus
+/// cheap rebuilds start checked.
 enum CleanerPolicy {
-    /// Leftovers are an educated guess against the installed apps oracle, so
-    /// they start unchecked and the interface explains what they are.
+    /// Leftovers are an educated guess.
     static let precheckLeftovers = false
 
-    /// An orphaned startup item needs two independent signals (every
-    /// executable gone AND no living owner for its label), so these start
-    /// checked; they are the ghosts in Login Items and Extensions.
+    /// Every executable gone and no living owner: two independent signals.
     static let precheckLoginItems = true
 
     /// Logs are diagnostic text apps rewrite freely.
@@ -24,10 +18,7 @@ enum CleanerPolicy {
     /// Build products and simulator caches regenerate on the next build.
     static let precheckDeveloper = true
 
-    /// Relative to the home folder. Only ever offered when they exist. The
-    /// DeviceSupport folders are debug symbol caches Xcode rebuilds on the
-    /// next device connection; they quietly grow to tens of gigabytes and
-    /// are a classic slice of the storage macOS files under "Other".
+    /// Relative to the home folder; all rebuilt by Xcode.
     static let developerJunkPaths: [String] = [
         "/Library/Developer/Xcode/DerivedData",
         "/Library/Developer/Xcode/DocumentationCache",
@@ -37,13 +28,10 @@ enum CleanerPolicy {
         "/Library/Developer/Xcode/tvOS DeviceSupport",
     ]
 
-    /// Device backups are the user's safety net: enormous, ancient, and the
-    /// other classic tenant of "Other" storage, but never a machine's call
-    /// to delete. Every find waits unchecked for the user's eye.
+    /// Device backups are the user's safety net.
     static let precheckDeviceBackups = false
 
-    /// Forgotten screenshots sit in the user's own folders, so they are
-    /// only ever offered, never pre checked: the size is the useful part.
+    /// Screenshots sit in the user's own folders.
     static let precheckScreenshots = false
 
     /// How long a screenshot must go untouched to count as forgotten. Zero
@@ -55,10 +43,8 @@ enum CleanerPolicy {
         raw <= 0 ? 0 : min(raw, 3650)
     }
 
-    /// Cache folders that never appear in the list at all: this app's own
-    /// data and entries known to break things when removed (audio output
-    /// loss, blank Settings panels, service sign outs, plugin licensing),
-    /// each learned the hard way by the cleaners that came before.
+    /// Cache folders never listed: Bento's own and entries known to break
+    /// things when removed.
     private static let hiddenCachePrefixes = [
         "com.sachinmitra.bento",
         // This is another app's cache, but it holds recent captures too.
@@ -74,17 +60,14 @@ enum CleanerPolicy {
         "com.spotify.client",
     ]
 
-    /// Third party caches whose content the user paid bandwidth or setup
-    /// for (offline media, model and browser downloads): shown, never pre
-    /// checked.
+    /// Caches holding downloads worth keeping: shown, never checked.
     private static let sensitiveCachePrefixes = [
         "ms-playwright",
     ]
 
     static func isExcludedCacheEntry(_ name: String, audioPluginIDs: Set<String> = []) -> Bool {
         let lowered = name.lowercased()
-        // A localization name is not evidence of disposable data. Keep the
-        // leftover exclusion when the same entry is visited as caches or logs.
+        // A localization name is not evidence of disposable data.
         if lowered.hasSuffix(".localized") { return true }
         if hiddenCachePrefixes.contains(where: { lowered.hasPrefix($0.lowercased()) }) { return true }
         // A plugin can keep its activation in a cache named for its bundle.
@@ -93,20 +76,14 @@ enum CleanerPolicy {
             && CleanerSupport.isOwned(candidate: name, byInstalled: audioPluginIDs)
     }
 
-    /// Plain named cache folders known to be pure downloads or build junk;
-    /// anything plain named outside this list stays unchecked because bare
-    /// names cannot be attributed (some are the system's own, like the maps
-    /// tile cache).
+    /// Plain-named caches known to be pure downloads or build junk.
     private static let safePlainNameCaches: Set<String> = [
         "homebrew", "pip", "node-gyp", "yarn", "npm", "google",
         "electron", "cypress", "typescript", "puppeteer",
     ]
 
-    /// Apple's own caches are safe to remove but the system rebuilds them
-    /// eagerly (slower first launches, re indexing), so they are listed for
-    /// the willing and pre checked for nobody. Third party caches start
-    /// checked unless they hold content worth keeping, and plain named
-    /// folders only when they are known download or build caches.
+    /// Apple's caches never start checked (eager rebuilds); third-party ones
+    /// do unless worth keeping; plain names only when known junk.
     static func precheckCacheEntry(_ name: String, audioPluginIDs: Set<String> = []) -> Bool {
         guard !isExcludedCacheEntry(name, audioPluginIDs: audioPluginIDs) else { return false }
         let lowered = name.lowercased()

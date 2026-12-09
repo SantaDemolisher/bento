@@ -4,18 +4,11 @@
 import Foundation
 
 /// Decides which Do Not Disturb shortcut a Focus session may run, so a session
-/// only ever undoes a Focus change it made itself.
-///
-/// macOS gives Bento no reliable way to read the current Focus (its store sits
-/// behind Full Disk Access and a private format), so ownership is tracked
-/// instead. The end shortcut runs only after this session ran the start
-/// shortcut, and never once something else in Bento (a Home routine's Focus
-/// step) has set the Focus: that Focus is left exactly as the other feature
-/// set it, through pauses and breaks and when the session ends.
+/// only ever undoes a Focus change it made itself. macOS can't report the
+/// current Focus, so ownership is tracked: a Focus set elsewhere in Bento (a
+/// Home routine) is left exactly as it was set.
 struct FocusDNDOwnership: Equatable {
-    /// How long a Focus set elsewhere while no session runs keeps the next
-    /// session's hands off Do Not Disturb. Long enough for an evening routine
-    /// to cover the night, short enough that tomorrow's sessions work again.
+    /// How long a Focus set elsewhere keeps later sessions off Do Not Disturb.
     static let claimLifetime: TimeInterval = 8 * 3600
 
     /// The end shortcut owed for the start shortcut this session ran; empty

@@ -79,11 +79,8 @@ struct AgentBillable: Equatable {
     var webSearches = 0
 }
 
-/// Every price the island knows, kept out of the code: a copy ships with the
-/// app, and a newer one published with the project replaces it, so a model
-/// launched after a release gets its API value without an update. Fields a
-/// later list adds are ignored; a list that breaks these rules is refused as a
-/// whole, and the last good one stays.
+/// Every price the island knows: a shipped copy, replaced by a newer published list. A list that
+/// breaks these rules is refused whole and the last good one stays.
 struct AgentPriceList: Equatable {
     struct Model: Equatable {
         let id: String
@@ -289,17 +286,13 @@ enum AgentPricing {
         let table = id.hasPrefix("claude-") ? list.claude : list.codex
         guard let match = table.filter({ matches(id, family: $0.id) })
             .max(by: { $0.id.count < $1.id.count }) else { return nil }
-        // A smaller, larger or specialized sibling the list does not name is
-        // priced very differently from its family; better no figure than a
-        // wrong one.
+        // An unnamed sibling is priced very differently; better no figure than a wrong one.
         let rest = id.dropFirst(match.id.count)
         if siblings.contains(where: { rest.contains($0) }) { return nil }
         return match.price
     }
 
-    /// A family matches at a word boundary: "gpt-5" is not "gpt-5.1", and a
-    /// number after it names another version, so "claude-opus-5" is not a
-    /// later "claude-opus-5-6". A snapshot date after it is the same model.
+    /// A family matches at a word boundary: "claude-opus-5" is not "claude-opus-5-6", but a snapshot date is the same model.
     private static func matches(_ id: String, family: String) -> Bool {
         guard id.hasPrefix(family) else { return false }
         let rest = id.dropFirst(family.count)
@@ -351,9 +344,7 @@ enum AgentPricing {
         return (charges, savings)
     }
 
-    /// Readable model names: "claude-opus-5-5" reads "Opus 5.5" and
-    /// "gpt-6-astra" reads "GPT-6 Astra". Built from the name itself, so a
-    /// model no list knows yet still reads well.
+    /// Readable model names: "claude-opus-5-5" reads "Opus 5.5", "gpt-6-astra" reads "GPT-6 Astra".
     static func displayName(_ model: String) -> String {
         let id = normalized(model)
         guard !id.isEmpty else { return "" }

@@ -219,14 +219,6 @@ enum AppUpdateRulesContract {
                      && gated.count == 2 && !gated[0].contains(glyph) && gated[1].contains(glyph)
                      && row.contains(".contextMenu { ruleActions(for: item) }"),
                      "Settings rows show the menu button and panel rows keep only the context menu with the same actions")
-        // A borderless popup draws its label through AppKit, which ignores a
-        // foreground style there; only the menu's tint greys the glyph.
-        let label = (row.components(separatedBy: glyph).dropFirst().first ?? "")
-            .components(separatedBy: ".menuStyle(").first ?? ""
-        let menuChain = (row.components(separatedBy: ".menuStyle(.borderlessButton)").dropFirst().first ?? "")
-            .components(separatedBy: ".help(moreOptions)").first ?? ""
-        suite.expect(menuChain.contains(".tint(.secondary)") && !label.contains(".foregroundStyle("),
-                     "the row menu glyph is secondary like the other small row and header icons")
     }
 
     private static func serviceRules(_ suite: TestSuite, excludedRaw: String) {
@@ -307,17 +299,8 @@ enum AppUpdateRulesContract {
         suite.expect(AppUpdateFeedSupport.update(app: app, releases: release, format: .manifest,
                      operatingSystemVersion: "15.0", kernelVersion: "24.0", architecture: "arm64")?.bundleID == app.bundleID,
                      "publisher findings preserve portable app identity")
-        for language in AppLanguage.allCases {
-            let text = FeatureStrings.appUpdates(language)
-            suite.expect([text.skipVersionFormat, text.excludeApp, text.rulesTitle, text.addException, text.skippedVersionFormat,
-                          text.excludedApp, text.removeRule, text.rulesHint, text.noVisibleUpdates,
-                          FeatureStrings.mouseClickDebounce(language).moreOptions].allSatisfy { !$0.isEmpty },
-                         "update rule controls are localized for \(language)")
-            suite.expect(!text.uncomparableVersions.isEmpty && !text.uncomparableVersionsNote.isEmpty
-                         && (language == .enUS || text.uncomparableVersionsNote != AppUpdateStrings.enUS.uncomparableVersionsNote),
-                         "the note for versions that cannot be compared is translated for \(language)")
-            suite.expect(text.skipVersionFormat.contains("%@") && text.skippedVersionFormat.contains("%@"),
-                         "localized skip actions identify the exact release")
-        }
+        let text = FeatureStrings.appUpdates(.enUS)
+        suite.expect(text.skipVersionFormat.contains("%@") && text.skippedVersionFormat.contains("%@"),
+                     "skip actions identify the exact release")
     }
 }

@@ -134,9 +134,7 @@ enum AgentUsageArchiveTests {
         suite.expect(AgentUsageArchive.decode(AgentUsageArchive.encode(negative, build: build), build: build) == nil,
                      "a negative count is rejected even under a valid checksum, as the parser rejects it")
 
-        // A log cut short and written again in place keeps its inode but
-        // not its contents, and here grows past where reading stopped. The
-        // next launch counts only what it holds now, as a fresh read would.
+        // A log rewritten in place keeps its inode; the next launch counts only what it holds now.
         func inode() -> UInt64 {
             var info = stat()
             return stat(log.path, &info) == 0 ? UInt64(info.st_ino) : 0
@@ -216,10 +214,8 @@ enum AgentUsageArchiveTests {
                         && again.state == rewrittenFresh.cursors.first?.state,
                      "a log rewritten in place on the same inode counts only what it holds now, with fresh context")
 
-        // A session resumed into a new log repeats a response the old one
-        // holds, here with a smaller count, as when copied mid-stream. With
-        // the old log deleted while the app was closed, what the new one holds
-        // stays at its own count and what only the old one gave goes.
+        // A session resumed into a new log repeats a smaller copy of a response. With the old log
+        // deleted while closed, the new one's count stays and what only the old one gave goes.
         write(firstHalf + secondHalf)
         let other = folder.appending(path: "rollout-resumed.jsonl")
         let copied = secondHalf[0].replacingOccurrences(of: #""output_tokens":20"#, with: #""output_tokens":5"#)
@@ -247,11 +243,8 @@ enum AgentUsageArchiveTests {
                         && gone.store.saved.turns.isEmpty && gone.store.saved.waiting.isEmpty,
                      "a log gone takes its open turn with it, since nothing polls it any more")
 
-        // Cut short and written again while the app runs, here past where
-        // reading stopped: neither its inode nor its size shows it. It is read
-        // again from its start at once. What its old contents gave stays
-        // counted until the next launch, so its progress is not saved, and
-        // that launch counts only what the log holds then.
+        // Rewritten in place while running, past where reading stopped: read again at once, and its
+        // progress is not saved until the next launch counts only what it holds.
         write(firstHalf + secondHalf)
         let live = readFresh([log])
         let liveInode = inode()
@@ -315,11 +308,8 @@ enum AgentUsageArchiveTests {
             suite.expect(false, "the archive fixture creates a fifo")
         }
 
-        // The layout lists every stored property by hand. One added later
-        // must find its place there, or the archive would drop it without a
-        // word while the restored cursors skip the lines that set it. A
-        // property that is not kept between launches is listed here too, as
-        // is everything only OpenCode sets, since nothing of it is saved.
+        // The layout lists every stored property by hand, so one added later must be listed here too,
+        // with properties never kept between launches and everything only OpenCode sets.
         func labels(_ value: Any) -> [String] { Mirror(reflecting: value).children.compactMap(\.label) }
         let sample = first.saved
         guard let sampleRecord = sample.records.first, let sampleLimits = sample.limits.first,
@@ -367,9 +357,7 @@ enum AgentUsageArchiveTests {
         }
     }
 
-    /// OpenCode's database is read again at each launch. Nothing from it is
-    /// saved, and a launch that resumes the other logs counts it once, as a
-    /// fresh read would.
+    /// OpenCode is never saved, so a resumed launch counts it once, as a fresh read would.
     private static func openCode(_ suite: TestSuite, now: Date) {
         guard let (folder, database) = NotchAgentTests.openCodeDatabase("""
         INSERT INTO session VALUES ('s_k', '/Users/me/code/web', NULL, 1790088000000, 1790088000000);

@@ -3,8 +3,7 @@
 
 import Foundation
 
-/// When the automatic cleanup runs. Pure calendar math, kept away from the
-/// timer so the tests can pin every boundary.
+/// When the automatic cleanup runs: pure calendar math.
 enum CleanerSchedule {
     static let catchUpDelay: TimeInterval = 120
 
@@ -42,8 +41,7 @@ enum CleanerSchedule {
                                  matchingPolicy: .nextTime)
     }
 
-    /// Twelve hour clock conversions for the schedule pickers, pinned by
-    /// tests because midnight and noon trip everyone up.
+    /// Twelve-hour conversions for the pickers.
     static func hour24(hour12: Int, isPM: Bool) -> Int {
         let clamped = min(max(hour12, 1), 12)
         return (clamped % 12) + (isPM ? 12 : 0)
@@ -55,8 +53,7 @@ enum CleanerSchedule {
         return (hour12, clamped >= 12)
     }
 
-    /// Whether a scheduled run was missed while the Mac was off or asleep:
-    /// the fire that followed the last run is already in the past.
+    /// Whether the fire after the last run is already past.
     static func missedRun(now: Date,
                           lastRun: Date?,
                           frequency: Frequency,
@@ -65,8 +62,7 @@ enum CleanerSchedule {
                           weekday: Int,
                           calendar: Calendar = .current) -> Bool {
         guard frequency != .off else { return false }
-        // Never ran before: the schedule starts counting from now, without
-        // a surprise catch up clean on the very first enable.
+        // Never ran: no surprise catch-up on first enable.
         guard let lastRun else { return false }
         guard let due = nextFireDate(after: lastRun, frequency: frequency,
                                      hour: hour, minute: minute,
@@ -74,10 +70,8 @@ enum CleanerSchedule {
         return due <= now
     }
 
-    /// A timer already armed before sleep is enough to establish a missed
-    /// run, including the first run on a fresh schedule. A run still ahead
-    /// keeps its time, but its timer needs arming again because timers don't
-    /// count the time the Mac was asleep.
+    /// After sleep, an armed timer whose time passed is a missed run; one still
+    /// ahead must be re-armed since timers don't count sleep.
     static func wakeFireDate(armedFire: Date, now: Date) -> Date {
         armedFire <= now ? now.addingTimeInterval(catchUpDelay) : armedFire
     }

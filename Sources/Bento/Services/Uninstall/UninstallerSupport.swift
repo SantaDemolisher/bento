@@ -17,9 +17,7 @@ enum UninstallerSupport {
         let inode: UInt64
     }
 
-    /// An app the uninstaller has agreed to take: its verified bundle
-    /// identifier, its standardized path, and the identities that later
-    /// prove the bundle on disk is still the one that was selected.
+    /// An accepted app, with the identities that prove it is unchanged later.
     struct Selection: Equatable {
         let bundleID: String
         let url: URL
@@ -33,8 +31,7 @@ enum UninstallerSupport {
         }
     }
 
-    /// Why the uninstaller turned an app down. A refused drop springs back,
-    /// so the empty state names the rule instead of staying silent (#1582).
+    /// Why the uninstaller turned an app down.
     enum Refusal: Error, Equatable {
         /// A web link, a document or a folder rather than an app.
         case notAnApp
@@ -73,9 +70,7 @@ enum UninstallerSupport {
         }
     }
 
-    /// Tokens that identify one selected app. Bundle identifiers stay exact;
-    /// display names are compared after stripping punctuation so "App Name"
-    /// and "AppName.plist" can meet without turning the name into a path.
+    /// Tokens that identify one selected app; names compare without punctuation.
     struct Identity: Equatable {
         var bundleIDs: Set<String>
         var nameTokens: Set<String>
@@ -91,8 +86,6 @@ enum UninstallerSupport {
         case related
     }
 
-    /// What a select-all control shows for the leftover rows: nothing chosen,
-    /// everything chosen, or some of each.
     enum BulkSelection: Equatable {
         case none, some, all
 
@@ -106,8 +99,7 @@ enum UninstallerSupport {
             }
         }
 
-        /// The choice the next click applies: anything short of all fills in
-        /// the rest, a full selection clears.
+        /// Short of all fills in the rest; all clears.
         var nextInclude: Bool { self != .all }
     }
 
@@ -137,17 +129,13 @@ enum UninstallerSupport {
         let extraChildDepth: Int
         let crashReporter: Bool
         let readsContainerMetadata: Bool
-        /// Display names are useful but ambiguous. Sensitive and Unix-style
-        /// roots only accept signed group or bundle identifiers.
+        /// Sensitive roots accept only signed group or bundle identifiers.
         let allowsNameMatches: Bool
-        /// Shared group containers require an exact group from the selected
-        /// app's valid signature; its bundle identifier alone is not proof.
+        /// Shared group containers need an exact group from a valid signature.
         let requiresSignedGroup: Bool
     }
 
-    /// Cancellation for one leftover scan. The main thread cancels it; the
-    /// scan's background work reads it between steps and stops early instead
-    /// of walking every folder for a result nobody is waiting for.
+    /// Set on the main thread, read by the scan between steps.
     final class ScanCancellation {
         private let lock = NSLock()
         private var cancelled = false
@@ -165,28 +153,20 @@ enum UninstallerSupport {
         }
     }
 
-    /// The symbol a finished removal shows. A tick is for a removal that took
-    /// everything; anything left behind gets a warning, so a done state cannot
-    /// report success over its own survivors.
+    /// A tick only when everything was removed.
     static func doneSymbol(hasLeftovers: Bool) -> String {
         hasLeftovers ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
     }
 
-    /// Whether Full Disk Access could have changed a failed removal. Only
-    /// sandboxed container data is gated by that permission; an item kept
-    /// back for ownership or identity reasons would fail exactly the same
-    /// with it granted, so offering the permission there misleads.
+    /// Whether Full Disk Access could have changed a failed removal: only
+    /// container data is gated by it.
     static func failureNeedsFullDiskAccess(paths: [String]) -> Bool {
         let protected = ["/Library/Containers/", "/Library/Group Containers/",
                          "/Library/Application Scripts/"]
         return paths.contains { path in protected.contains { path.contains($0) } }
     }
 
-    /// A bundle's Info.plist values, read from disk on every call.
-    /// Bundle(url:) caches by path for the life of the process, so a
-    /// different app that later sits at a path already read, such as a
-    /// Trash name reused after Empty Trash, would still show the old one.
-    /// This reads the same Info.plist Bundle would, wrappers included.
+    /// Info.plist values read fresh each call; Bundle(url:) caches by path.
     static func infoDictionary(of bundleURL: URL) -> [String: Any]? {
         CFBundleCopyInfoDictionaryInDirectory(bundleURL as CFURL) as? [String: Any]
     }
@@ -202,8 +182,7 @@ enum UninstallerSupport {
         return rawValue
     }
 
-    /// The one answer for "will the uninstaller take this app": the picker
-    /// offers only what this accepts, and a drop of anything else is refused.
+    /// Whether the uninstaller takes this app; pickers and drops both use it.
     static func selection(for appURL: URL) -> Selection? {
         try? evaluate(appURL).get()
     }
@@ -212,20 +191,15 @@ enum UninstallerSupport {
     static func evaluate(_ appURL: URL) -> Result<Selection, Refusal> {
         // Browser links are not bundles on disk and must be refused before loading one.
         guard appURL.isFileURL else { return .failure(.notAnApp) }
-        // An app inside another app's bundle, a tool it ships or a helper,
-        // belongs to that app: removing it alone would break the app.
+        // Removing an embedded app alone would break its parent.
         guard !appURL.standardizedFileURL.pathComponents.dropLast().contains(where: {
             $0.lowercased().hasSuffix(".app")
         }) else { return .failure(.insideAnotherApp) }
-        // Something named like an app that does not read as one is still
-        // reported as an app, never as a stray document.
         let unreadable: Refusal = appURL.pathExtension.lowercased() == "app" ? .unidentified : .notAnApp
         guard let info = infoDictionary(of: appURL) else { return .failure(unreadable) }
-        // System apps are SIP-protected and their support data is live OS
-        // state; removing either would be wrong, so refuse the selection.
+        // System apps and their data are live OS state.
         guard !InstalledApps.isSystemApplication(at: appURL) else { return .failure(.systemApp) }
-        // Only a verified bundle identifier becomes a path component. A
-        // display name is presentation only and can never claim user data.
+        // Only a verified bundle identifier becomes a path component.
         guard let rawBundleID = info["CFBundleIdentifier"] as? String,
               CleanerSupport.looksLikeBundleID(rawBundleID) else { return .failure(unreadable) }
         guard let bundleID = verifiedBundleID(rawBundleID) else {
@@ -243,11 +217,8 @@ enum UninstallerSupport {
                                   identity: selectedIdentity, infoIdentity: selectedInfoIdentity))
     }
 
-    /// The Info.plist that holds the identifier a selection verified. A Mac
-    /// app keeps it in Contents. An iPhone or iPad app installed on a Mac
-    /// with Apple silicon is a wrapper instead: the real bundle sits in its
-    /// Wrapper folder with the Info.plist at the top, and Bundle reads it
-    /// through the WrappedBundle link even when a Contents folder exists too.
+    /// The Info.plist a selection verified, inside the wrapper for iPhone and
+    /// iPad apps on Apple silicon.
     static func infoPlistURL(in appURL: URL) -> URL {
         guard let wrapped = wrappedBundleURL(in: appURL) else {
             return appURL.appendingPathComponent("Contents/Info.plist")
@@ -258,9 +229,7 @@ enum UninstallerSupport {
             : contents.appendingPathComponent("Info.plist")
     }
 
-    /// The bundle a wrapper's WrappedBundle link names. Bundle follows only a
-    /// relative link to an app inside the Wrapper folder, and only with a
-    /// lowercase .app, so nothing else counts as a wrapper here either.
+    /// The bundle a WrappedBundle link names, under the same rules Bundle uses.
     static func wrappedBundleURL(in appURL: URL) -> URL? {
         let link = appURL.appendingPathComponent("WrappedBundle")
         guard isSymbolicLink(link),
@@ -273,9 +242,7 @@ enum UninstallerSupport {
         return bundle
     }
 
-    /// Whether the app at url is still the one a selection verified: the same
-    /// bundle and the same Info.plist, found the way the selection found it,
-    /// so a wrapper stays selected once its scan ends.
+    /// Same bundle and same Info.plist as when selected.
     static func applicationIdentityMatches(
         _ url: URL,
         appIdentity: FileIdentity?,
@@ -296,15 +263,12 @@ enum UninstallerSupport {
         return name
     }
 
-    /// What the pickers list. An app that selection(for:) would refuse is
-    /// left out rather than offered and then silently turned down.
+    /// What the pickers list: only apps selection(for:) accepts.
     static func offeredApplications() -> [InstalledApps.InstalledApp] {
         InstalledApps.installedApplications().filter { selection(for: $0.url) != nil }
     }
 
-    /// The listed apps the same check accepts, for a list built on the main
-    /// thread. Each check reads the disk, so it runs once with the
-    /// background scan that found the apps.
+    /// The same check, run once with the background scan.
     static func acceptedApplicationIDs(_ apps: [InstalledApps.InstalledApp]) -> Set<String> {
         Set(apps.lazy.filter { !$0.isSystem && selection(for: $0.url) != nil }.map(\.id))
     }
@@ -315,10 +279,7 @@ enum UninstallerSupport {
         return FileIdentity(device: UInt64(info.st_dev), inode: UInt64(info.st_ino))
     }
 
-    /// A missing entry or ancestor is absence; an unreadable or invalid path
-    /// is not. Use the same lookup for both the entry and its error so an
-    /// earlier directory listing cannot turn lost access into success.
-    /// Unlike stat, lstat also sees dangling links as existing entries.
+    /// Only ENOENT from lstat is absence; lost access is not.
     static func isConfirmedAbsent(at url: URL) -> Bool {
         var info = stat()
         guard lstat(url.path, &info) != 0 else { return false }
@@ -387,8 +348,6 @@ enum UninstallerSupport {
 
     // MARK: - Trash
 
-    /// The user's Trash on the startup disk, where Finder moves an app
-    /// deleted from /Applications or ~/Applications.
     static func trashURL(home: URL) -> URL {
         home.appendingPathComponent(".Trash", isDirectory: true)
     }
@@ -400,8 +359,7 @@ enum UninstallerSupport {
         return parent == trash
     }
 
-    /// A witnessed rename from a real installation. A Trash path alone also
-    /// describes discarded downloads and old versions left by an updater.
+    /// A witnessed rename from a real installation into the Trash.
     struct TrashMove: Equatable {
         let originalURL: URL
         let selection: Selection
@@ -437,9 +395,7 @@ enum UninstallerSupport {
         }
     }
 
-    /// FSEvents reports both sides of a rename with the same file ID. Only
-    /// pair consecutive records. Two separate moves via Downloads, a lost
-    /// event or an update replacing the original path grant no ownership.
+    /// Pairs only consecutive FSEvents rename records with the same inode.
     struct TrashRenames {
         private var source: (id: UInt64, inode: UInt64, url: URL)?
 
@@ -474,8 +430,7 @@ enum UninstallerSupport {
             .filter { !$0.isEmpty && !$0.contains("$") && !$0.contains("/") && !$0.contains("..") }
     }
 
-    /// Lowercased letters and digits only, so "Example App 2" and "exampleapp2"
-    /// compare as the same token. Punctuation never becomes a path.
+    /// Lowercased letters and digits only.
     static func normalizedToken(_ raw: String) -> String {
         String(strippedAppName(raw).lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
     }
@@ -549,9 +504,7 @@ enum UninstallerSupport {
             if prefixToken.count >= 3, identity.nameTokens.contains(prefixToken) { return .related }
             if identity.bundleIDs.contains(where: { rawName.hasPrefix($0) }) { return .exact }
         }
-        // A reverse-DNS name is never claimed by a display-name fragment:
-        // com.vendor.editor2 must not follow from uninstalling Editor.
-        // Crash dumps are handled only in crash-reporter folders, by prefix.
+        // Display-name fragments never claim reverse-DNS names.
         let looksLikeIdentifier = CleanerSupport.looksLikeBundleID(stripped)
             || CleanerSupport.looksLikeBundleID(rawName)
         let looksLikeCrashDump = rawName.range(of: #"_\d{4}-\d{2}-\d{2}"#, options: .regularExpression) != nil
@@ -723,9 +676,7 @@ enum UninstallerSupport {
         return result
     }
 
-    /// Spotlight query scoped later to Library-like roots. Bundle identifiers
-    /// and display-name tokens match as prefixes so `.plist` siblings and
-    /// app containers come back. Never queries personal folders.
+    /// Prefix query for identifiers and name tokens, scoped to Library roots.
     static func leftoverSpotlightExpression(identity: Identity) -> String? {
         var clauses: [String] = []
         for id in identity.bundleIDs.sorted() {
@@ -752,8 +703,7 @@ enum UninstallerSupport {
         return components.count <= 2
     }
 
-    /// Spotlight spans the whole Library and must preserve the stricter rules
-    /// used by direct scans for shared containers and privileged locations.
+    /// Keeps the direct scans' stricter rules for sensitive locations.
     static func spotlightIdentity(for path: String, identity: Identity) -> Identity {
         if path.contains("/Group Containers/") {
             return Identity(bundleIDs: [], nameTokens: [], teamIDs: [],
@@ -794,8 +744,7 @@ enum UninstallerSupport {
         let requiresSignedGroup: Bool
     }
 
-    /// Last bundle-id components that name a role, not the app. Matching
-    /// those as folder names would claim helpers that belong to everyone.
+    /// Last bundle-id components that name a role, not the app.
     private static let ignoredLastComponents: Set<String> = [
         "app", "mac", "macos", "osx", "helper", "agent", "daemon", "service",
         "desktop", "client", "launcher", "plugin", "extension", "web", "free",
@@ -899,8 +848,6 @@ enum UninstallerSupport {
         }
     }
 
-    /// Bento's own identifiers, among the protected ones. No other app's
-    /// identifiers are Bento's.
     private static func isOwnBundleID(_ id: String) -> Bool {
         let lowered = id.lowercased()
         return lowered == "com.sachinmitra.bento" || lowered.hasPrefix("com.sachinmitra.bento.")

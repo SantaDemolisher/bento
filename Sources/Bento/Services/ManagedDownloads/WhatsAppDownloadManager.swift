@@ -98,10 +98,7 @@ final class WhatsAppDownloadManager: ObservableObject {
                 for path in WhatsAppDownloadOrganizer.managedDestinationPaths() {
                     let url = URL(fileURLWithPath: path).standardizedFileURL
                     if !WhatsAppDownloadSupport.isDirectChild(url, of: root) {
-                        // Organized files stay reviewable by hand but are
-                        // never trashed automatically: the person filed them
-                        // away to keep them, and the page only promises the
-                        // automation watches the top level of Downloads.
+                        // Organized files stay reviewable but are never trashed automatically.
                         locations.append((url, url.deletingLastPathComponent(), false, true))
                     }
                 }
