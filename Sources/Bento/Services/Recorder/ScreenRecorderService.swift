@@ -247,12 +247,8 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate {
     }
 }
 
-/// The screen recorder: picks an area the same way the screenshot tool does,
-/// records it with either optional sound source, and leaves a video file behind.
-///
-/// At rest it holds no recorder resource; the shared capture service owns the
-/// optional global shortcut. The stream, writer, floating indicator and the
-/// one timer that draws elapsed time are created only while recording.
+/// The screen recorder: picks an area like the screenshot tool, records it with optional
+/// sound, and leaves a video file. It holds no recorder resource between recordings.
 final class ScreenRecorderService: ObservableObject {
     static let shared = ScreenRecorderService()
     private(set) static var existing: ScreenRecorderService?

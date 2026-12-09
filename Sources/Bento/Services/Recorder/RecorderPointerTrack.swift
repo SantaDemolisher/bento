@@ -6,13 +6,8 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Where the pointer went, when it was pressed, and which pointer it was,
-/// stored next to the master.
-///
-/// Packed binary rather than JSON because it is written while a recording is
-/// running: ten minutes at 125 Hz is 75 000 samples, which is a megabyte here
-/// and several as text. Positions are normalized to the recorded area, so a
-/// later crop or a different export size cannot invalidate the track.
+/// Where the pointer went, when it was pressed and which pointer it was, packed as binary next
+/// to the master, with positions normalized to the recorded area.
 struct RecorderPointerTrack: Equatable {
 
     /// One pointer image the recording actually showed. Kept as PNG so the

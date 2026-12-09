@@ -3,20 +3,9 @@
 
 import AppKit
 
-/// Collects the real pointer images while a recording runs.
-///
-/// The recording is captured with the system pointer switched off so the
-/// editor can smooth it, which means the pointer in the video has to be drawn,
-/// and it has to be the pointer the person actually saw: the arrow, but also
-/// the I-beam over text, the hand over a link and the resize arrows at a
-/// window edge.
-///
-/// Three measured facts shape all of this. Asking the window server which
-/// pointer is current costs about 2 nanoseconds, so that is the gate. Asking
-/// it for the pixels costs about 22 microseconds, so that happens only when
-/// the gate says the shape changed. And the identity it hands out is NOT
-/// stable: setting the same arrow again produces a different number every
-/// time, so shapes are keyed by what they look like, never by that number.
+/// Collects the real pointer images while a recording runs, so the drawn pointer is the one the
+/// person saw. Shapes are keyed by their pixels, because the window server's cursor identity
+/// changes every time the same cursor is set.
 final class RecorderCursorCatalog {
 
     struct Shape {

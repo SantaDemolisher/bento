@@ -4,15 +4,8 @@
 import AppKit
 import SwiftUI
 
-/// The lane where the zooms live: a block for each one, which can be added,
-/// picked up, stretched from either end and thrown away.
-///
-/// One AppKit view rather than a stack of SwiftUI gestures, because eight
-/// different things start with a mouse-down in the same thirty points of
-/// height: create, select, move, two edge drags, duplicate. A single press
-/// decides which of those this drag is and stays with that decision, which is
-/// the only way the wrong one never fires. It is also what makes the pointer
-/// change shape over an edge, and without that the handles are invisible.
+/// The lane where the zooms live. One AppKit view rather than SwiftUI gestures, so a single
+/// press decides whether a drag creates, selects, moves or stretches a block.
 struct RecorderZoomLane: NSViewRepresentable {
     /// Which lane this is. They behave identically on purpose: one set of
     /// gestures to learn, whatever kind of thing is on the rail.

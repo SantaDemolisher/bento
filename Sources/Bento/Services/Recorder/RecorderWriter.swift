@@ -6,15 +6,9 @@ import CoreMedia
 import os.log
 import VideoToolbox
 
-/// Writes the master file a recording produces: the pixels exactly as they
-/// were on screen, plus one track per sound source. Nothing is composited
-/// here and nothing is paced here, so a screen that sits still costs almost
-/// nothing and every decision about how the recording finally looks stays
-/// open until the editor makes it.
-///
-/// Everything except `start()` and `finish()` runs on the session's serial
-/// writer queue. `finish()` is only called once every source has been stopped
-/// and awaited, so no buffer can still be in flight.
+/// Writes the master file: the screen pixels as they were plus one track per sound source,
+/// with nothing composited or paced. Everything except `start()` and `finish()` runs on the
+/// session's writer queue.
 final class RecorderWriter {
 
     private static let preparationQueue = DispatchQueue(label: "com.sachinmitra.bento.recorder.prepare",

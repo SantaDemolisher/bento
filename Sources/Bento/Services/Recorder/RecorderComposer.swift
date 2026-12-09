@@ -5,15 +5,8 @@ import AVFoundation
 import AppKit
 import CoreImage
 
-/// Turns a recording plus an edit into the picture the person sees, for both
-/// the editor preview and the export. One function decides what a frame looks
-/// like, so what is watched while editing and what lands in the file are the
-/// same pixels by construction.
-///
-/// Everything that does not change frame to frame is rendered once into a
-/// plate: the background, the shadow under the recording, the rounded mask.
-/// Per frame there is a transform, a mask and a composite, which is what keeps
-/// a Retina export running faster than the encoder behind it.
+/// Turns a recording plus an edit into the picture for both the editor preview and the export,
+/// so both are the same pixels. Everything static is rendered once into a plate.
 final class RecorderComposer {
 
     // MARK: - Plan
@@ -311,18 +304,9 @@ final class RecorderComposer {
 
     // MARK: - Composition
 
-    /// A composition that resamples the recording to a steady frame rate and
-    /// renders it through this composer.
-    ///
-    /// The master is written at a variable rate on purpose, so a still screen
-    /// costs nothing while recording; the steady rate is imposed here instead,
-    /// in the single decode pass the export already needs.
-    ///
-    /// Nil when a recording that carries an edit cannot be composed. The plain
-    /// path below draws the recording untouched, which is only ever right when
-    /// there is nothing drawn on it: answering with it after a failure would
-    /// hand back a file missing the areas kept unreadable, and everything else
-    /// the person put on the picture.
+    /// A composition that resamples the variable-rate master to a steady frame rate and renders
+    /// it through this composer. Nil when an edited recording cannot be composed: the plain path
+    /// would drop blurred areas and everything else drawn on the picture.
     static func videoComposition(track: AVAssetTrack,
                                  asset: AVAsset,
                                  duration: CMTime,

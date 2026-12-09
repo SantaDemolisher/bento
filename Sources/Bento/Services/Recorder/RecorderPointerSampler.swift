@@ -4,16 +4,9 @@
 import AppKit
 import QuartzCore
 
-/// Records where the pointer went while a recording runs.
-///
-/// A fixed-cadence sampler on its own thread rather than an event tap, for
-/// three reasons: it needs no permission at all, it costs about a hundred
-/// nanoseconds per sample, and a filter that runs offline wants its input on
-/// an even grid anyway. The presses come from a mouse-only global monitor,
-/// which is exact and, unlike key events, ungated.
-///
-/// Nothing here exists between recordings: the thread, the monitor and the
-/// buffer are all created in `start()` and gone after `stop()`.
+/// Records where the pointer went while a recording runs, on a fixed-cadence thread (no
+/// permission needed), with presses from a mouse-only global monitor. Nothing lives between
+/// `start()` and the next recording.
 final class RecorderPointerSampler {
 
     private let region: RecorderSupport.Region

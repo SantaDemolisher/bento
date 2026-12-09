@@ -3,14 +3,8 @@
 
 import Foundation
 
-/// Where recordings live before they become a file the person keeps.
-///
-/// A recording is a small folder holding the untouched master, so the editor
-/// can always start over from the original pixels instead of from an already
-/// rendered result. The person never sees the folder: they see a recording,
-/// and then a video file wherever they chose to save it. The folder lives
-/// exactly as long as the editor that owns it, so there is never a pile of
-/// intermediates nobody asked for.
+/// Where recordings live before they become a file the person keeps: a hidden folder holding
+/// the untouched master, which lives exactly as long as the editor that owns it.
 final class RecorderTakeStore: @unchecked Sendable {
     static let shared = RecorderTakeStore()
 

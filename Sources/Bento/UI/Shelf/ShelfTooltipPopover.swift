@@ -3,16 +3,8 @@
 
 import AppKit
 
-/// A hand-rolled stand-in for `NSView.toolTip`, used only for Shelf tiles.
-///
-/// The Shelf panel is a `.nonactivatingPanel` so dragging a file into it
-/// never steals focus from whatever app the file came from. AppKit's own
-/// tooltip manager, it turns out, only displays over a key window (or an
-/// active app) - it never has a reason to become either before the user
-/// clicks something, so native tooltips silently never appeared. This
-/// panel orders itself front without ever calling `makeKey()` or
-/// activating the app, so it shows on a plain hover with none of that
-/// side effect.
+/// A stand-in for `NSView.toolTip` on Shelf tiles: AppKit only shows tooltips over a key window
+/// or an active app, and the non-activating Shelf panel is neither.
 final class ShelfTooltipPopover {
     static let shared = ShelfTooltipPopover()
 

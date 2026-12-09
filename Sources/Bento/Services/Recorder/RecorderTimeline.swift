@@ -12,14 +12,8 @@ protocol RecorderTimelineBlock {
     var duration: Double { get }
 }
 
-/// The editable timeline: what is kept, what is cut out of the middle, and
-/// where the picture leans in.
-///
-/// Everything is keyed in the RECORDING's own time, never in the finished
-/// video's time. That single choice is what makes cutting a piece out of the
-/// middle safe: the pointer track, the zooms and anything else keyed to time
-/// all keep pointing at the same moments, and only one function has to know
-/// how the two clocks line up.
+/// The editable timeline: what is kept, what is cut out, and where the picture leans in, all
+/// keyed in the recording's own time so cuts never shift the pointer track or the zooms.
 enum RecorderTimeline {
 
     // MARK: - Pieces

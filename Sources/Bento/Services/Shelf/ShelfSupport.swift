@@ -801,20 +801,9 @@ enum ShelfPersistenceSupport {
         restoredIsEmpty || liveItemCount > 0
     }
 
-    /// Drops entries that can no longer be honored (missing files, empty text,
-    /// invalid links) and mirrors the live shelf's batch rules: an emptied
-    /// batch disappears and a single-child batch collapses to its child, the
-    /// same way removing items from a live batch behaves.
-    ///
-    /// `fileExists` decides whether a file item survives. Callers must answer
-    /// true for files on volumes that are merely NOT MOUNTED right now (see
-    /// unmountedVolumeRoot): the app can launch at login before an external
-    /// or network drive appears, and dropping those items would lose them
-    /// permanently the moment the pruned list is saved back.
-    ///
-    /// `resolveBookmark` gives a dead path one chance to heal: a file moved
-    /// or renamed behind the app's back is found again through its bookmark,
-    /// and the entry keeps living under its new path and name.
+    /// Drops entries that can no longer be honored and collapses batches the way a live shelf
+    /// does. `fileExists` must answer true for files on volumes that are only not mounted yet,
+    /// or a login launch would lose them; `resolveBookmark` finds a moved or renamed file.
     static func sanitized(_ items: [ShelfPersistedItem],
                           fileExists: (String) -> Bool,
                           resolveBookmark: (Data) -> String? = { _ in nil }) -> [ShelfPersistedItem] {

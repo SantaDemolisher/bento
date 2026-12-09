@@ -5,22 +5,8 @@ import AppKit
 import Combine
 import Foundation
 
-/// Apps whose copies never reach the clipboard history (issue #423).
-///
-/// The pasteboard says what was copied, never who copied it, so the app has to
-/// be worked out from who had the screen at the time. The history reads the
-/// pasteboard on a timer, which means a copy is only ever noticed some time
-/// after it happened, and by then the person may already be in the app they
-/// went to paste into. Asking only who is in front at that moment would name
-/// the wrong app exactly in the case this list exists for, since the windows
-/// that hold passwords usually close themselves the instant something is
-/// copied.
-///
-/// So instead of one guess, every app that came to the front since the last
-/// look is kept, and the copy is left out when any of them is on the list. The
-/// window is under a second, and leaving out one copy too many is the harmless
-/// side of being wrong here. The same window names the app a copy came from,
-/// but only when a single app held the front through it.
+/// Apps whose copies never reach the clipboard history (issue #423). The history polls, so
+/// every app that came to the front since the last look counts as a possible source.
 final class ClipboardIgnoredApps: ObservableObject {
     static let shared = ClipboardIgnoredApps()
 

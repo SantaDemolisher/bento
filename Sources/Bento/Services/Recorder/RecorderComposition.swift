@@ -51,12 +51,8 @@ enum RecorderAudioSource: String, CaseIterable, Hashable {
     }
 }
 
-/// Turns the stretches of a recording that survive the trim and the cuts into
-/// one continuous asset.
-///
-/// Both the editor preview and the export read from this, which is what makes
-/// the preview honest: a piece cut out of the middle is genuinely absent while
-/// scrubbing, not hidden by a player that skips over it.
+/// Turns the stretches of a recording that survive the trim and the cuts into one continuous
+/// asset, read by both the editor preview and the export.
 enum RecorderComposition {
 
     struct Result {

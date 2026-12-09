@@ -4,13 +4,8 @@
 import AppKit
 import QuartzCore
 
-/// The small pill that shows recording time and keeps pause and stop reachable.
-///
-/// It floats instead of living in the menu bar on purpose: a menu bar that is
-/// full drops the items that do not fit, and the one control that ends a
-/// recording can never be the one that disappears. It is one of this app's own
-/// windows, so the capture filter excludes it and it never shows up inside the
-/// video.
+/// The small floating pill that shows recording time and keeps pause and stop reachable even
+/// when a full menu bar hides items. The capture filter keeps it out of the video.
 final class RecorderIndicator {
 
     private var panel: NSPanel?

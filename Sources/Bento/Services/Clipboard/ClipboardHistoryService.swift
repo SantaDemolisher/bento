@@ -1084,13 +1084,7 @@ final class ClipboardHistoryService: ObservableObject {
         entries = decoded
         normalizeEntryOrder()
         trimToLimit()
-        // latestPasteboardEntry is deliberately left nil here rather than seeded from
-        // recentEntries.first: entries just came off disk and nothing has checked them against the
-        // pasteboard's actual content yet, so a blind seed could easily be wrong (nothing was
-        // copied since the last launch, or the top saved entry isn't the one that was on the
-        // clipboard when this quit). start() triggers the first captureIfChanged() right after,
-        // whose baseline branch matches the pasteboard's real content against entries and sets this
-        // correctly — or leaves it nil when nothing matches.
+        // Left nil: the first captureIfChanged() checks the saved entries against the pasteboard.
         ClipboardImageStore.cleanup(keeping: Set(decoded.compactMap(\.imageFile)),
                                     filePaths: Set(entries.flatMap(\.filePaths)))
         // A history read from the legacy blob migrates right away instead of waiting for the next

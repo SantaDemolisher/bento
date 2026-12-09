@@ -4,12 +4,8 @@
 import CoreGraphics
 import Foundation
 
-/// Everything the editor can change about a recording, as one value.
-///
-/// It is a value type on purpose: undo keeps a stack of these, which costs
-/// bytes, where the screenshot editor's undo keeps whole images. Nothing here
-/// touches the master, so any edit can be taken back at any point, including
-/// after the file has already been exported once.
+/// Everything the editor can change about a recording, as one value, so undo can stack them
+/// cheaply and the master is never touched.
 struct RecorderEditDocument: Codable, Equatable {
     /// Kept part of the recording, in seconds.
     var trimStart: Double

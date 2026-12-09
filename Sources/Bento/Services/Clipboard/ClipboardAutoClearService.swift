@@ -4,12 +4,8 @@
 import AppKit
 import Foundation
 
-/// Wipes the system pasteboard on four independent, opt-in triggers: a delay
-/// after the last copy, computer sleep, display sleep, and screen lock.
-/// Independent of clipboard history: someone who keeps no history at all is
-/// exactly the person who wants a copied password gone.
-///
-/// Saved history entries are never touched, only the pasteboard.
+/// Wipes the system pasteboard on opt-in triggers (a delay after the last copy, computer or
+/// display sleep, screen lock), independent of clipboard history.
 final class ClipboardAutoClearService {
     static let shared = ClipboardAutoClearService()
 

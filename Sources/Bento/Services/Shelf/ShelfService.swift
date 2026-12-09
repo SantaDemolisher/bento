@@ -7,15 +7,8 @@ import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A floating "shelf" that holds files, images, text and links you drop on it,
-/// to drag back out into any app later. It's summoned at the cursor by a global
-/// shortcut or, optionally, by shaking the mouse mid-drag. Items survive
-/// relaunches (and updates): payloads persist in UserDefaults, and pasted
-/// images and GIFs are stored next to the clipboard images in Application
-/// Support.
-///
-/// No permissions required: the shortcut is a Carbon hot key, and the shake
-/// detector is a passive global mouse monitor.
+/// A floating "shelf" that holds files, images, text and links to drag back out later. It opens
+/// at the cursor by shortcut or by shaking the mouse mid-drag, and needs no permissions.
 final class ShelfService: ObservableObject {
     static let shared = ShelfService()
 

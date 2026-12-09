@@ -5,13 +5,8 @@ import AVFoundation
 import CoreMedia
 import Foundation
 
-/// Encodes a video to a chosen file size.
-///
-/// The resolution mode drives `avconvert`, which only takes presets and so can
-/// never aim at a number of megabytes. Reading into a writer can: the bitrate
-/// is an explicit setting there, and a bitrate held for a known duration is a
-/// file size. Rate control still lands near the budget rather than on it, so a
-/// pass that overshoots hands the next one a smaller scale.
+/// Encodes a video to a chosen file size with an explicit bitrate, since `avconvert` only takes
+/// presets. A pass that overshoots hands the next one a smaller scale.
 enum MediaVideoTargetEncoder {
     struct Source {
         let asset: AVAsset

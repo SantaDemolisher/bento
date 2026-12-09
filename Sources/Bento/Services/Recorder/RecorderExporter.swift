@@ -5,12 +5,8 @@ import AVFoundation
 import CoreGraphics
 import CoreImage
 
-/// Writes the finished file: reads the master, applies the edit and encodes.
-///
-/// Deliberately AVAssetReader into AVAssetWriter rather than an export
-/// session: it is the only route that gives real control over the encoder
-/// settings and the output size, and it keeps peak memory flat, because the
-/// pixel buffer pool recycles instead of growing with the length of the clip.
+/// Writes the finished file: reads the master, applies the edit and encodes. A reader into a
+/// writer, not an export session, for control of encoder settings and flat peak memory.
 final class RecorderExporter {
 
     enum Output {

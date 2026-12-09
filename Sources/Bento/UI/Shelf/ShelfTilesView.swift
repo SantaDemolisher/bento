@@ -141,18 +141,9 @@ struct ShelfTilesView: NSViewRepresentable {
                           pinnedIDs: pinnedIDs, revealID: revealID, revealSerial: revealSerial, coordinator: context.coordinator)
     }
 
-    /// Updates the tile layout. Shared with `ShelfTileView`, which
-    /// calls this directly (bypassing SwiftUI) right after a successful
-    /// merge onto a tile, whether the drag came from outside the app or from
-    /// another tile: SwiftUI's own `updateNSView` observably lags behind the
-    /// mutation while an AppKit drag session is still unwinding, so the
-    /// merged tile otherwise stays visually stale until some later,
-    /// unrelated event forces a redraw.
-    ///
-    /// Skips the layout pass entirely when nothing has actually
-    /// changed since the last call for this view: SwiftUI calls updateNSView
-    /// on every re-render of the enclosing view, not only when this view's
-    /// own inputs change.
+    /// Updates the tile layout. `ShelfTileView` also calls this right after a merge, because
+    /// SwiftUI's `updateNSView` lags while an AppKit drag session unwinds. Skips the pass when
+    /// nothing changed since the last call.
     static func rebuildTiles(scroll: NSScrollView,
                              items: [ShelfService.Item],
                              selection: Set<UUID>,

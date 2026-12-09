@@ -147,13 +147,8 @@ enum ClipboardHistoryPasteTarget {
     }
 }
 
-/// Decides whether a polled pasteboard change count is a new copy.
-///
-/// The count normally only grows, but it lives in the pasteboard server
-/// (pboard): when that process crashes or is restarted, launchd starts a new
-/// one whose count begins again near zero. A plain `read > last` check then
-/// rejects every later copy until the new count climbs past the old one,
-/// which can take days, so history silently stops recording.
+/// Decides whether a polled pasteboard change count is a new copy. The count restarts near zero
+/// when the pasteboard server restarts, so a plain `read > last` check is not enough.
 enum ClipboardHistoryChangeCount {
     /// The count to adopt, or nil when the read carries nothing new.
     /// - Parameters:

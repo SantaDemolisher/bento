@@ -4,14 +4,8 @@
 import AppKit
 import CoreImage
 
-/// Builds everything a composer needs before the first frame is drawn: the
-/// background plate, the rounded mask, and the whole pointer and zoom timeline
-/// solved end to end.
-///
-/// Solving the motion here instead of per frame is the point of recording to a
-/// master first. Smoothing that can see the future has no lag, and a zoom can
-/// begin BEFORE the click that causes it, which is what makes it read as
-/// deliberate rather than as a reaction.
+/// Builds everything a composer needs before the first frame: the background plate, the
+/// rounded mask, and the pointer and zoom timeline solved end to end.
 extension RecorderComposer {
 
     /// `outputScale` folds the export preset into the canvas itself.

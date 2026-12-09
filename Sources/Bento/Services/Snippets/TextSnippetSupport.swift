@@ -167,25 +167,10 @@ enum TextSnippetSupport {
         text + trailingText.replacingOccurrences(of: "\r", with: "\n")
     }
 
-    /// The backspaces that clear the `deleteCount` characters of a trigger,
-    /// `typed`, from the focused text. A field that completes as you type
-    /// shows the rest selected after the caret: a browser's address bar turns
-    /// "gitgra" into "gitgra[ph]". The first backspace then removes only that
-    /// selection, so it takes one more, or the trigger keeps its first
-    /// character (issue #1377). Only a selection that starts after the
-    /// trigger and runs to the end of the text counts, measured in the UTF-16
-    /// units Accessibility counts in. A selection elsewhere is not where the
-    /// backspaces land: a terminal can keep one in its scrollback while you
-    /// type at the prompt.
-    ///
-    /// Such a selection is then checked against `textBefore`, the field's
-    /// text in the range right before it, which has to be the typed trigger:
-    /// keys can go to a launcher's panel that never activates its app, while
-    /// the field asked belongs to the app behind it. Compared without case,
-    /// since a field can capitalize what was typed. A field that does not say,
-    /// or does not answer in time, keeps the plain count: the extra backspace
-    /// would otherwise go out unchecked exactly when an app is slow. Without
-    /// `typed` there is nothing to check, so no selection counts.
+    /// The backspaces that clear a trigger of `deleteCount` characters. An autocompleting field
+    /// shows the rest selected after the caret, so the first backspace only removes that
+    /// selection (issue #1377): one more is added when the selection runs from the trigger to
+    /// the end of the text and `textBefore` matches `typed`, ignoring case.
     static func triggerDeleteCount(_ deleteCount: Int,
                                    typed: String,
                                    focusedSelection: (range: NSRange, textLength: Int)?,

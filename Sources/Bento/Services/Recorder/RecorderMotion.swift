@@ -4,14 +4,8 @@
 import CoreGraphics
 import Foundation
 
-/// The maths behind the two effects that make a recording read as produced:
-/// a pointer that glides instead of jittering, and a picture that leans in
-/// when something is clicked.
-///
-/// All of it is pure and offline, which is the whole advantage: the recording
-/// is already finished, so the smoothing can look at the future as well as the
-/// past. A filter that only sees the past buys smoothness with lag, and lag is
-/// exactly what makes a smoothed pointer feel wrong.
+/// The maths behind a pointer that glides and a picture that leans in on clicks. All of it runs
+/// offline on a finished recording, so smoothing can see the future and add no lag.
 enum RecorderMotion {
 
     // MARK: - Track

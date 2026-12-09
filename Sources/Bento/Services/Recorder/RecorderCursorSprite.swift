@@ -5,23 +5,13 @@ import AppKit
 import CoreGraphics
 
 /// The pointer the recorder draws, and the ring a click leaves behind.
-///
-/// Drawn by us rather than read from the system: the recording is captured
-/// with the real pointer switched off so the eased one can take its place, and
-/// the system's own cursor image is a deprecated read that Apple says will
-/// stop working. A vector arrow also stays crisp at any zoom.
 enum RecorderCursorSprite {
 
     private static var cache: [String: CGImage] = [:]
     private static let lock = NSLock()
 
-    /// The last-resort pointer, for a recording where the system never gave
-    /// up a real one. Black fill with a white outline and a soft shadow, which
-    /// is what the macOS arrow actually looks like; a white-filled arrow is
-    /// the single most obvious way to get this wrong.
-    ///
-    /// Drawn into a 28 by 40 box, the size of the real one, with its point at
-    /// (4.5, 4.0) so the hot spot lands where a click did.
+    /// The last-resort pointer when the system never gave a real one: a black arrow with a white
+    /// outline, drawn in a 28 by 40 box with its hot spot at (4.5, 4.0).
     static let fallbackSize = CGSize(width: 28, height: 40)
     static let fallbackHotSpot = CGPoint(x: 4.5, y: 4.0)
 

@@ -61,30 +61,12 @@ enum RecorderAudioProbe {
     }
 }
 
-/// The sound of the Mac for a recording, read from the audio system as one
-/// mix of every process but this one. A recording of one window hears only
-/// the app that owns it, so the sound follows the picture. An app that has
-/// not played since it launched has no audio process to tap yet, so its tap
-/// is built when the first one appears.
+/// The sound of the Mac for a recording: one mix of every process but this one, or only the
+/// app that owns a recorded window. ScreenCaptureKit's mix hears a mixer-adjusted app twice
+/// (issue #692); a process tap that excludes this process hears each app once.
 ///
-/// ScreenCaptureKit hands over the same mix, but an app the volume mixer
-/// adjusts reaches it twice: its own muted stream and this app's re-render
-/// of it, about 30 ms apart, and excluding this app from the stream's filter
-/// does not drop that re-render (measured 2026-09-01, issue #692). A process
-/// tap that excludes this process hears each app once.
-///
-/// Reading a tap needs an audio permission of its own. It is asked for at
-/// the first start and, while missing, answered with silence rather than an
-/// error, so the session keeps the stream's sound as the written source until
-/// this tap has heard sound over a whole recording.
-///
-/// The tap's stereo mixdown loses level on outputs with more than two
-/// channels, which `followProcesses` gives back.
-///
-/// Every mutable field is touched only on `queue`, except `heard`,
-/// `pipelineStarted`, `ran` and `levelCompensation`, which are atomic, and
-/// `onSample`, which the caller sets once before `start`. That confinement
-/// is what makes the reference safe to hand across threads.
+/// Every mutable field is touched only on `queue`, except `heard`, `pipelineStarted`, `ran`
+/// and `levelCompensation`, which are atomic, and `onSample`, set once before `start`.
 final class RecorderSystemAudioTap: @unchecked Sendable {
     /// Called on the audio system's own thread, with the sound retimed onto
     /// the recording's clock. Set before `start`.
@@ -475,23 +457,9 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
 
     // MARK: - Level
 
-    /// Keeps the level the tap gives back right for where the processes it
-    /// hears play: every other one for the whole Mac, the app's own for an
-    /// app's tap.
-    ///
-    /// The stereo mixdown divides what a process plays on an output with more
-    /// than two channels by that output's channel pairs, a known system issue
-    /// (FB13479345), so a recording made with a TV over HDMI or an audio
-    /// interface as the output came out at a half or a quarter of its level.
-    /// The mix holds every process wherever it plays (measured 2026-10-07:
-    /// two apps on two outputs, neither of them the default, both reached it
-    /// whole), so the correction is read from all of them, and the narrowest
-    /// output decides, as in the mixer: no process is ever recorded louder
-    /// than it plays. One gain cannot suit outputs of different widths at
-    /// once, so while an app holds a narrower output, the rest keeps the
-    /// level it had before this correction. The watch follows processes that
-    /// come or go, since a video started during the recording can play
-    /// through one the first read never saw.
+    /// Keeps the tap's level right where the processes it hears play: the stereo
+    /// mixdown divides a multichannel output's sound by its channel pairs (FB13479345),
+    /// so the narrowest output in use decides the gain, as in the mixer.
     private func followProcesses() {
         guard !stopped, levelWatch == nil else { return }
         let compensation = levelCompensation

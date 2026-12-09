@@ -4,13 +4,8 @@
 import CoreGraphics
 import Foundation
 
-/// A part of the picture kept unreadable for a while: a name, an address, a
-/// number that should not travel with the video.
-///
-/// The area lives in the recorded picture's own 0...1 space with a top-left
-/// origin, like a zoom's focus, so it stays on the same pixels whatever
-/// shape, quality or zoom the finished video ends up with. Unlike a caption
-/// it never fades: a blur that eases in shows what it is hiding.
+/// A part of the picture kept unreadable for a while, in the recording's own 0...1 top-left
+/// space. Unlike a caption it never fades, since a blur that eases in shows what it hides.
 struct RecorderBlurRegion: Codable, Equatable, Identifiable, RecorderTimelineBlock {
     var id: UUID
     /// In the recording's own time, like everything else on the timeline.

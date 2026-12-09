@@ -77,14 +77,8 @@ final class TextSnippetService {
             .flatMap { AlertSound(name: $0) }
     }
 
-    /// Picks up a change to the sound preferences on their own. The picker
-    /// fires on every arrow-key move through the list, and going through
-    /// syncWithPreferences would reload every snippet and tear down and
-    /// rebuild the event tap each time.
-    ///
-    /// `featureEnabled` is whether text snippets are on at all. Passed in
-    /// by syncWithPreferences, which has already worked it out, so the two
-    /// cannot answer that question differently.
+    /// Picks up a sound preference change without reloading snippets and rebuilding the event
+    /// tap, which the picker would trigger on every arrow key.
     func syncExpansionSound(featureEnabled: Bool? = nil) {
         let featureOn = featureEnabled ?? (AppFeature.textSnippets.isAvailable
             && UserDefaults.standard.bool(forKey: DefaultsKey.textSnippetsEnabled))
@@ -416,14 +410,8 @@ final class TextSnippetService {
         return Thread.isMainThread ? post() : DispatchQueue.main.sync(execute: post)
     }
 
-    /// Hung off the replacement going out rather than off `postExpansion`'s
-    /// return value: a transient paste reports success as soon as it reaches
-    /// the pasteboard lane, so its return cannot tell a paste that went out
-    /// from one that failed open to typing. It also keeps the sound behind
-    /// the paste instead of ahead of it, since the shortcut waits for the
-    /// modifiers to come up.
-    ///
-    /// Nil when no sound is retained, which is when the feature is off.
+    /// Played when the replacement goes out, since a transient paste reports success early. Nil
+    /// when the feature is off.
     private func expansionSoundCue() -> (() -> Void)? {
         guard let sound = inputLock.withLock({ expansionSound }) else { return nil }
         return {
