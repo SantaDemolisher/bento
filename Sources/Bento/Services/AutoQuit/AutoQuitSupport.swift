@@ -19,15 +19,12 @@ enum AutoQuitWindowEvent: Equatable {
 
 enum AutoQuitSupport {
     private static let hostBundleIdentifierKey = "CrBundleIdentifier"
-    /// Some guest-app windows run as generated helper apps outside their
-    /// container bundle. These identifiers are the only stable relationship
-    /// the host exposes between the helper and the app the user excepted.
+    /// Guest-app windows run as generated helper apps outside their container;
+    /// these identifiers are the only link back to the app the user excepted.
     private static let guestWindowHostBundleIdentifier = "com.parallels.desktop.console"
     private static let guestWindowBundleIdentifierPrefix = "com.parallels.winapp."
 
-    /// QWERTY position of the W key — only a fallback for when the event carries
-    /// no typed character; the service matches the layout-resolved character
-    /// first (key codes are positional: 13 types "z" on AZERTY).
+    /// QWERTY W key, a fallback when the event carries no typed character.
     static let commandWKeyCode: Int64 = 13
 
     static func shouldScheduleWindowCheck(for event: AutoQuitWindowEvent,
@@ -37,23 +34,13 @@ enum AutoQuitSupport {
             return true
         case .appHidden:
             return hasRecentCloseRequest
-        case .appDeactivated,
-             .appActivated,
-             .mainWindowChanged,
-             .focusedWindowChanged,
-             .windowCreated,
-             .windowDeminiaturized,
-             .appShown,
-             .other:
+        default:
             return false
         }
     }
 
-    /// Every found user window requires a registered destroy notification.
-    /// Accessibility-listed windows set that count directly; window-server
-    /// evidence when Accessibility lists none still requires one watch.
-    /// An app that has never yet shown any window also retries during its initial
-    /// watch window so apps creating windows asynchronously on launch are caught.
+    /// Every found user window needs a registered destroy notification; an app
+    /// that has shown no window yet also retries, for apps slow to open one.
     static func needsWindowWatchRetry(registeredWindows: Int,
                                       listedWindows: Int,
                                       foundUserWindow: Bool,
@@ -64,11 +51,8 @@ enum AutoQuitSupport {
         return !hadPriorWindows && registeredWindows == 0
     }
 
-    /// Whether adding a window notification left the observer watching for it.
-    /// Already registered is the ordinary answer, not a failure: every refresh
-    /// registers the windows it is already watching again, and counting those
-    /// as unwatched would zero the count above on every refresh and leave the
-    /// retry firing for as long as the app runs.
+    /// Whether adding a window notification left the observer watching for it;
+    /// already registered counts, since every refresh registers again.
     static func isWindowNotificationRegistered(_ result: AXError) -> Bool {
         result == .success || result == .notificationAlreadyRegistered
     }
@@ -86,9 +70,7 @@ enum AutoQuitSupport {
         return !hasUserFacingWindow
     }
 
-    /// An exception for an installed app also covers UI processes bundled
-    /// inside it. Some apps put their main windows in a nested application
-    /// with a different identifier, even though the user picked the outer app.
+    /// An exception for an app also covers UI processes bundled inside it.
     static func isExcepted(bundleIdentifier: String?,
                            bundleURL: URL?,
                            exceptions: [String]) -> Bool {
@@ -113,9 +95,8 @@ enum AutoQuitSupport {
         return false
     }
 
-    /// Some standalone apps depend on a separate host process and declare that
-    /// relationship in their bundle metadata. Quitting the host while one of
-    /// those apps is running would close both from a single window close.
+    /// Apps that declare this host in their metadata depend on it, so the
+    /// host must not quit while one runs.
     static func hasDependentApplication(hostBundleIdentifier: String?,
                                         applicationBundleURLs: [URL]) -> Bool {
         guard let hostBundleIdentifier, !hostBundleIdentifier.isEmpty else { return false }
@@ -143,10 +124,8 @@ enum AutoQuitSupport {
                                allowsMenuBarQuit: allowsMenuBarQuit)
     }
 
-    /// A current Dock icon cannot distinguish a permanent choice (#2516) from
-    /// a menu bar app that drops it after Settings closes (#1824). Keep the
-    /// exemption unless the user explicitly selected this app. Background-only
-    /// apps remain exempt regardless of that choice or their current policy.
+    /// Menu bar apps stay exempt unless the user explicitly selected them
+    /// (#2516, #1824); background-only apps are always exempt.
     static func isBackgroundApp(bundleURL: URL?,
                                 isInDock: Bool,
                                 allowsMenuBarQuit: Bool = false) -> Bool {
@@ -171,16 +150,14 @@ enum AutoQuitSupport {
         keyCode == commandWKeyCode && command && !control
     }
 
-    /// A click Accessibility names as one of these is never a close, wherever
-    /// it landed.
+    /// A click AX names as one of these is never a close.
     static func isWindowButtonOtherThanClose(subrole: String?) -> Bool {
         guard let subrole else { return false }
         return [kAXMinimizeButtonSubrole, kAXZoomButtonSubrole, kAXFullScreenButtonSubrole].contains(subrole)
     }
 
-    /// Phone is kept as a mandatory quit exception for Continuity calls, but on
-    /// macOS builds without Phone.app a locked row would show the raw bundle
-    /// id. Hide it from the settings list while leaving protection in place.
+    /// Phone stays a mandatory exception but is hidden when not installed, so
+    /// no raw bundle id shows in the list.
     static func shouldDisplayException(bundleID: String, isInstalled: Bool) -> Bool {
         if bundleID == Defaults.phoneBundleIdentifier { return isInstalled }
         return true
@@ -195,24 +172,16 @@ enum AutoQuitSupport {
     enum WindowServerWindowRole: Equatable {
         /// On screen and visible: the app is still in use.
         case shownOnScreen
-        /// A normal window the screen is not showing. It keeps the app only
-        /// from another Space; see `offscreenWindowKeepsAppAlive`.
+        /// A normal window the screen isn't showing; see `offscreenWindowKeepsAppAlive`.
         case normalWindowOffScreen
         /// Says nothing about the app.
         case unrelated
     }
 
-    /// How the window check reads one window of the app, or of a helper that
-    /// draws for it. Normal windows sit at layer 0. Before an app is asked to
-    /// quit, anything else it shows on screen counts too: a screen recorder's
-    /// control bar floating above other apps (layer 3, #2941), a slideshow that
-    /// covers the menu bar (#1721, #2013), and an Open panel, which Apple draws
-    /// in a service of its own (#1869). Only what is on screen when the check
-    /// runs counts there, so a palette already hidden by then still lets it
-    /// quit. Nothing watches these windows, so one going away later starts no
-    /// check of its own, and the app can stay until a normal window of it
-    /// closes again. Deciding whether an app ever had a window keeps reading
-    /// normal windows only.
+    /// How the window check reads one window of the app or of a helper drawing
+    /// for it. Normal windows sit at layer 0; right before a quit, anything else
+    /// on screen counts too (floating control bars #2941, slideshows #1721, Open
+    /// panels #1869).
     static func windowServerWindowRole(layer: Int,
                                        alpha: Double,
                                        width: Double,
@@ -229,17 +198,9 @@ enum AutoQuitSupport {
         return .shownOnScreen
     }
 
-    /// Whether a window the screen is not showing still counts as a window the
-    /// user has. A window parked on another Space is one swipe away, so it
-    /// keeps the app running; a window the app only hid sits on the Space that
-    /// is showing right now, and an app that hides its window instead of
-    /// destroying it should still quit on close. Accessibility cannot tell the
-    /// two apart (both leave the app with no windows at all), the window server
-    /// can. A successful empty Space answer identifies a leftover surface,
-    /// even if it retains a title (#2696). A failed query proves nothing, and
-    /// titles may be missing without Screen Recording permission, so keep the
-    /// app alive whenever Space membership or visibility is unknown. Callers
-    /// must check for minimized windows before discarding leftover surfaces.
+    /// Whether an off-screen window still counts: one on another Space does,
+    /// one the app hid on the visible Space doesn't (#2696). Unknown Space
+    /// membership keeps the app alive; check minimized windows first.
     static func offscreenWindowKeepsAppAlive(windowSpaces: [UInt64]?,
                                              visibleSpaces: Set<UInt64>?) -> Bool {
         guard let windowSpaces else { return true }
@@ -249,17 +210,9 @@ enum AutoQuitSupport {
                                                      visibleSpaces: visibleSpaces)
     }
 
-    /// Whether the window server's list (`CGWindowListCopyWindowInfo`) still
-    /// holds a window of the app at `pid` that the user has. The system
-    /// lookups come in as closures so any list can be judged:
-    /// `processDrawsForApp` says whether another process draws this app's own
-    /// interface, and `windowIsMinimized`, `visibleSpaces` and
-    /// `windowSpaces` judge a normal window off screen. A minimized window
-    /// sits off screen on the Space in front, exactly like a window the app
-    /// hid on close, so only the window server's minimized tag keeps it from
-    /// reading as closed when Accessibility cannot see it (issue #3249).
-    /// An unavailable minimized state also keeps the app running: no Space
-    /// membership alone must never discard a potentially minimized window.
+    /// Whether the window server's list still holds a user window of the app
+    /// at `pid`. System lookups come in as closures. Minimized (or unknown)
+    /// windows keep the app running, since AX may not see them (#3249).
     static func windowListHasUserWindow(_ windows: [[String: Any]],
                                         pid: pid_t,
                                         countsEverythingShown: Bool,
@@ -301,8 +254,7 @@ enum AutoQuitSupport {
             guard role == .normalWindowOffScreen,
                   let windowID = (window[kCGWindowNumber as String] as? NSNumber)?.uint32Value else { continue }
             if windowIsMinimized(CGWindowID(windowID)) != false { return true }
-            // Asked once per check, and only when there is an off-screen window
-            // to judge: the common case never pays for it.
+            // Asked once, and only when there is an off-screen window to judge.
             if !askedForVisibleSpaces {
                 shownSpaces = visibleSpaces()
                 askedForVisibleSpaces = true
