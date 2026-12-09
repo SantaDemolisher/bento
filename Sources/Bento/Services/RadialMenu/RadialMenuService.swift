@@ -6,11 +6,8 @@ import Carbon.HIToolbox
 import SwiftUI
 
 /// The radial menu: a wheel of user-configured actions summoned by a global
-/// shortcut. Its configurable activation mode can keep the wheel open after
-/// a press, run a pointed action on release, or preserve both gestures.
-/// At rest the feature holds only the Carbon hotkey and a pre-warmed, hidden
-/// panel (so the wheel appears instantly); every event monitor lives only
-/// while a wheel is on screen, and switching the feature off frees it all.
+/// shortcut. At rest it holds only the hotkeys and a pre-warmed hidden panel;
+/// event monitors live only while a wheel is on screen.
 final class RadialMenuService: ObservableObject {
     static let shared = RadialMenuService()
 
@@ -28,32 +25,21 @@ final class RadialMenuService: ObservableObject {
     @Published private(set) var holdPhase = false
     /// True when macOS refused a shortcut (taken by another app).
     @Published private(set) var registrationFailed = false
-    /// True while the app is actually able to watch for the chosen mouse
-    /// button. Off means the button can never open the wheel, whatever the
-    /// setting says, and the settings screen can say so instead of leaving
-    /// the user guessing.
+    /// True while the app can actually watch for the chosen mouse button.
     @Published private(set) var isWatchingMouseButton = false
-    /// The last extra mouse button that arrived while the settings screen was
-    /// asking. Nil means nothing has arrived yet.
+    /// The last extra mouse button seen while the settings screen asks.
     @Published private(set) var lastMouseButtonSeen: Int?
     /// Set only while the settings screen is on screen.
     private var isReportingMouseButtons = false
 
-    /// Starts and stops reporting which extra mouse buttons arrive. Costs
-    /// nothing: it only decides whether the tap that already exists writes
-    /// down what it sees.
     func setReportingMouseButtons(_ reporting: Bool) {
         isReportingMouseButtons = reporting
         if !reporting, lastMouseButtonSeen != nil { lastMouseButtonSeen = nil }
-        // A tap the system disabled behind our back reads exactly like a
-        // button that never arrives, so the state is refreshed on the way in.
+        // Rebuild a tap the system disabled, which would look like a dead button.
         if reporting { syncMouseTap() }
     }
 
-    /// Drives the wheel's arrival and departure: false while the panel is
-    /// being placed, true once it is on screen, and false again the moment a
-    /// session starts closing, which is what lets the wheel shrink away
-    /// instead of blinking out.
+    /// Drives the wheel's grow-in and shrink-away animations.
     @Published private(set) var visible = false
 
     private var hotkeys: [UUID: QuickToolHotkey] = [:]
@@ -68,8 +54,7 @@ final class RadialMenuService: ObservableObject {
     private var sessionActivationMode = RadialMenuActivationMode.pressOrHold
     private var sessionUsesSuperKey = false
     private var sessionID = 0
-    /// Set while a session was summoned by a mouse button and it is still
-    /// down; releasing it runs the pointed slice, mirroring the chord.
+    /// The mouse button that summoned this session while it is still down.
     private var holdButton: Int64?
     private var mouseTap: CFMachPort?
     private var mouseTapSource: CFRunLoopSource?
@@ -79,13 +64,9 @@ final class RadialMenuService: ObservableObject {
     private let dismissal = PanelDismissal()
 
     private init() {
-        // A filter tap owned by a switched-away login session keeps its place
-        // in the chain, so the account on screen waits out this tap's timeout
-        // on every extra-button click it makes (issue #1075). Hand the tap
-        // back on resign and build it again from preferences on the way in.
-        // The open wheel goes with it: this tap is the only thing that sees a
-        // held summoner released, so a wheel still up when the tap is handed
-        // back would come back stuck in hold phase with no release coming.
+        // A switched-away session's filter tap stalls the account on screen
+        // (#1075), so hand it back on resign. The open wheel goes too: only
+        // this tap sees a held summoner released.
         SessionActivity.shared.onChange { [weak self] active in
             if !active {
                 self?.endSession()
@@ -123,8 +104,7 @@ final class RadialMenuService: ObservableObject {
         syncHotkeys(profiles: profiles)
         syncScopedShortcutObserver(profiles: profiles)
         syncMouseTap(profiles: profiles)
-        // First render of a hosting view costs real time; pay it now so the
-        // wheel appears the instant the shortcut fires.
+        // Pay the first render now so the wheel appears instantly.
         ensurePanel().contentView?.layoutSubtreeIfNeeded()
     }
 
@@ -186,21 +166,13 @@ final class RadialMenuService: ObservableObject {
         panel = nil
     }
 
-    // MARK: - Mouse button trigger (a tap so the click never also reaches the
-    // app under the pointer; alive only while a button is configured, torn
-    // down with the feature)
+    // MARK: - Mouse button trigger (a tap, so the click never reaches the app)
 
-    /// Whether the button tap has a job right now. The feature check is here
-    /// rather than only in `syncWithPreferences`, because the resign handler
-    /// and the capture row call the sync directly and so never pass that
-    /// guard. The capture row wants the tap even with the feature switched
-    /// off, so it can tell a button this app cannot see from one that is
-    /// simply set to something else.
+    /// Whether the button tap has a job. The settings capture row wants it
+    /// even with the feature off, to tell an unseen button from an unset one.
     private func mouseTapWanted(profiles: [RadialMenuProfile]?) -> Bool {
         let defaults = UserDefaults.standard
-        // Asked of the stored buttons alone when the caller has no profiles in
-        // hand: this only needs to know whether any wheel is bound to a button,
-        // and the full decode pays for every item and icon to answer it.
+        // Without profiles in hand, the cheap read avoids decoding icons.
         let hasAnyButton = profiles.map { list in
             list.contains { RadialMenuMouseTrigger.sanitized($0.mouseButton).buttonNumber != nil }
         } ?? !RadialMenuSupport.claimedMouseButtons(
@@ -213,10 +185,7 @@ final class RadialMenuService: ObservableObject {
     }
 
     private func syncMouseTap(profiles: [RadialMenuProfile]? = nil) {
-        // Accessibility is asked of the system and not of `Permissions.shared`,
-        // whose answer is a poll up to `PermissionPollingSupport.interval` old.
-        // The re-arm hands a tap it declines to put back to this sync to be
-        // stopped, and a stale grant here would install it straight back.
+        // Asked live: a stale polled grant would reinstall a tap the re-arm stopped.
         guard SessionActivitySupport.tapShouldRun(
             featureWanted: mouseTapWanted(profiles: profiles),
             accessibilityGranted: AXIsProcessTrusted(),
@@ -225,8 +194,7 @@ final class RadialMenuService: ObservableObject {
             tearDownMouseTap()
             return
         }
-        // A tap the system disabled (Accessibility revoked and regranted)
-        // never revives on its own; rebuild it instead of keeping the corpse.
+        // A tap the system disabled never revives on its own.
         if let mouseTap, !CGEvent.tapIsEnabled(tap: mouseTap) {
             tearDownMouseTap()
         }
@@ -269,12 +237,8 @@ final class RadialMenuService: ObservableObject {
 
     private func handleMouseTap(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            // This tap's callback runs on the main run loop, so the session
-            // flag is read where it is written. A tap put straight back is a
-            // tap put back into whatever session is on screen now, which is
-            // the stall the gate exists to end (issue #1075). Accessibility is
-            // asked for the same reason as the sync: this tap swallows the
-            // click, so a revoked grant has to end it rather than put it back.
+            // Re-arm only for the session on screen (#1075) and with a live
+            // Accessibility grant, since this tap swallows clicks.
             if SessionActivitySupport.tapShouldRun(
                 featureWanted: mouseTapWanted(profiles: nil),
                 accessibilityGranted: AXIsProcessTrusted(),
@@ -289,16 +253,10 @@ final class RadialMenuService: ObservableObject {
             return Unmanaged.passUnretained(event)
         }
         let pressed = Int(event.getIntegerValueField(.mouseEventButtonNumber))
-        // While the mouse button shortcuts capture row is listening, the
-        // press belongs to it, even this wheel's own summoner: that capture
-        // tap swallows the gesture and tells the user the button is taken.
+        // The mouse button shortcuts capture row owns every press while it listens.
         if MouseButtonShortcutService.isCaptureActive {
             return Unmanaged.passUnretained(event)
         }
-        // While the settings screen is asking, every extra button that
-        // arrives is reported, so the user can tell a button this app cannot
-        // see from one that is simply set to something else. Nothing new
-        // watches for it: the tap that is already required does the telling.
         if isReportingMouseButtons, type == .otherMouseDown {
             lastMouseButtonSeen = pressed
         }
@@ -315,13 +273,10 @@ final class RadialMenuService: ObservableObject {
         let activeApp = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
         guard RadialMenuSupport.claimedMouseButtons(data, defaults: defaults, activeApp: activeApp).contains(button)
         else { return Unmanaged.passUnretained(event) }
-        // Claimed by the cheap read: both halves of this click are swallowed
-        // from here on, so the app under the pointer never gets half a click.
+        // Claimed: both halves of the click are swallowed from here on.
         consumedExtraButtons.insert(button)
         if type == .otherMouseDown {
             if !sessionActive {
-                // A profile the full decode drops but the cheap read keeps (a
-                // corrupt blob) opens nothing and still costs the app nothing.
                 let matches = RadialMenuSupport.decodeProfiles(data, defaults: defaults).filter {
                     RadialMenuMouseTrigger.sanitized($0.mouseButton).buttonNumber == button
                 }
@@ -341,9 +296,7 @@ final class RadialMenuService: ObservableObject {
         guard !ShortcutCapture.isCapturing,
               profile.applicationID == nil
                 || profile.applicationID == NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { return }
-        // Carbon hot keys never autorepeat, so a press during a session is
-        // always the user asking to close, even with the modifiers still
-        // held from the summoning chord.
+        // Carbon hot keys never autorepeat, so a press mid-session means close.
         if sessionActive {
             if activeProfile?.id == profile.id {
                 endSession()
@@ -423,11 +376,7 @@ final class RadialMenuService: ObservableObject {
             NSSound.beep()
             return
         }
-        // Summoned again mid-close, the wheel is taken back rather than left
-        // to be emptied by the closing it was already in the middle of.
         dismissal.cancel { forgetSession() }
-        // Small and clear until the panel is placed, so the wheel has somewhere
-        // to grow from.
         visible = false
         activeProfile = profile
         if RadialMenuSupport.containsNowPlaying(items) {
@@ -445,9 +394,7 @@ final class RadialMenuService: ObservableObject {
             requestedHold: hold,
             hasHeldButton: heldButton != nil,
             shortcutHasModifiers: !shortcut.modifiers.isEmpty)
-        // Only held sessions need to retain their summoner. Press mode ignores
-        // its release and stays up until selection, a second press or an
-        // outside click.
+        // Only held sessions keep their summoner.
         sessionActivationMode = activationMode
         sessionShortcut = startsHeld && heldButton == nil ? shortcut : nil
         sessionUsesSuperKey = startsHeld && heldButton == nil
@@ -461,8 +408,6 @@ final class RadialMenuService: ObservableObject {
                 guard let self,
                       self.sessionUsesSuperKey,
                       self.sessionID == activeSessionID else { return }
-                // No pointer event may mistake a queued cancellation for a
-                // physical release before the deferred resolution runs.
                 self.sessionShortcut = nil
                 DispatchQueue.main.async {
                     guard self.sessionUsesSuperKey,
@@ -495,8 +440,7 @@ final class RadialMenuService: ObservableObject {
         WheelMotion.present(panel)
         installMonitors(for: panel)
         refreshHighlight()
-        // On the next turn, so the wheel has been drawn small once and has a
-        // state to grow out of.
+        // Next turn, so the wheel was drawn small once and can grow.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.sessionActive, self.sessionID == activeSessionID else { return }
             self.visible = true
@@ -504,7 +448,6 @@ final class RadialMenuService: ObservableObject {
     }
 
     private func endSession() {
-        // A closing already under way finishes on its own.
         if dismissal.isActive { return }
         removeMonitors()
         stopTrackingSuperKeyHold()
@@ -512,8 +455,7 @@ final class RadialMenuService: ObservableObject {
             forgetSession()
             return
         }
-        // The wheel keeps its slices while it shrinks: emptying the stack now
-        // would leave a bare disc fading out where a menu used to be.
+        // The wheel keeps its slices while it shrinks.
         visible = false
         dismissal.begin(panel) { [weak self] in self?.forgetSession() }
     }
@@ -530,16 +472,14 @@ final class RadialMenuService: ObservableObject {
         holdButton = nil
         sessionShortcut = nil
         sessionActivationMode = .pressOrHold
-        // A try-it session can run with the feature off; nothing may stay
-        // resident for it once the wheel closes.
+        // A try-it session can run with the feature off; free the panel.
         if !AppFeature.radialMenu.isAvailable
             || !UserDefaults.standard.bool(forKey: DefaultsKey.radialMenuEnabled) {
             panel = nil
         }
     }
 
-    /// Wheels only show what can actually run today: tools whose feature was
-    /// uninstalled in the hub disappear instead of leaving a dead slice.
+    /// Only what can run today: uninstalled tools leave no dead slice.
     private func availableItems(_ items: [RadialMenuItem], includeDelays: Bool = false) -> [RadialMenuItem] {
         items.compactMap { item in
             var item = item
@@ -571,8 +511,7 @@ final class RadialMenuService: ObservableObject {
         if !pointerActivated {
             let dx = pointer.x - openPointerLocation.x
             let dy = pointer.y - openPointerLocation.y
-            // Until the pointer really travels, it owns nothing: a trackpad
-            // tremor must not erase a highlight the arrow keys picked.
+            // A tremor must not erase a highlight the arrow keys picked.
             guard (dx * dx + dy * dy).squareRoot() >= RadialMenuLayout.moveActivationDistance else {
                 return
             }
@@ -585,9 +524,8 @@ final class RadialMenuService: ObservableObject {
         if index != highlightedIndex { highlightedIndex = index }
     }
 
-    /// The wheel view's tap. Where the click lands decides: past the wheel's
-    /// edge dismisses, the hub steps back, a highlighted slice runs, and the
-    /// rest (a slice direction the pointer has not armed yet) does nothing.
+    /// A click past the edge dismisses, the hub steps back, a highlighted
+    /// slice runs.
     func activatePointer() {
         guard sessionActive else { return }
         let pointer = NSEvent.mouseLocation
@@ -610,10 +548,8 @@ final class RadialMenuService: ObservableObject {
             stack.append(item.children)
             trail.append(item.name)
             highlightedIndex = nil
-            // A hold-release over a submenu lands here; browsing children is
-            // a sticky affair by nature. Re-arming the pointer keeps a
-            // double-click from running the child that happens to sit in the
-            // parent slice's direction.
+            // Submenus are sticky; re-arming the pointer keeps a double-click
+            // from running the child in the parent slice's direction.
             enterStickyPhase()
             pointerActivated = false
             openPointerLocation = NSEvent.mouseLocation
@@ -711,9 +647,7 @@ final class RadialMenuService: ObservableObject {
 
     private func pointerMoved() {
         guard sessionActive else { return }
-        // A chord release can slip past the flags monitor when it lands
-        // between the press and the monitor's install; the next pointer move
-        // settles it. Button-held sessions end through the tap instead.
+        // Catches a chord release that landed before the flags monitor did.
         if holdPhase, holdButton == nil { handleFlagsChanged(NSEvent.modifierFlags) }
         refreshHighlight()
     }
@@ -728,9 +662,7 @@ final class RadialMenuService: ObservableObject {
         endHoldPhase()
     }
 
-    /// Resolve the summoner release according to the mode captured when this
-    /// session opened. Reading it once per session prevents a Settings change
-    /// mid-gesture from producing a half-old, half-new interaction.
+    /// Resolves the release with the mode captured when the session opened.
     private func endHoldPhase() {
         guard sessionActive, holdPhase else { return }
         switch sessionActivationMode.releaseAction(hasSelection: highlightedIndex != nil) {
@@ -765,9 +697,7 @@ final class RadialMenuService: ObservableObject {
             if let index = highlightedIndex { select(index) }
             return true
         case kVK_LeftArrow, kVK_UpArrow:
-            // In adaptive mode, reaching for the keyboard switches to sticky
-            // browsing. Strict hold deliberately keeps the release-to-run
-            // contract even when arrows move the highlight.
+            // Arrows make the wheel sticky, except in strict hold mode.
             if sessionActivationMode != .hold { enterStickyPhase() }
             rotateHighlight(by: -1)
             return true
@@ -875,8 +805,7 @@ final class RadialMenuService: ObservableObject {
 
     private func run(_ tool: RadialMenuTool) async {
         guard tool.isRunnable() else { return }
-        // The same beat the quick panel gives screen-touching tools, so the
-        // wheel is really gone before anything captures or presents.
+        // Let the wheel disappear before anything captures or presents.
         guard await pause(0.15) else { return }
         switch tool {
         case .screenshot: ScreenshotService.shared.capture()
@@ -923,8 +852,6 @@ final class RadialMenuService: ObservableObject {
 
     private func run(_ action: WindowLayoutAction) async {
         guard AppFeature.windowLayout.isAvailable, ensureAccessibilityPermission() else { return }
-        // Let the non-activating wheel disappear before resolving the window
-        // that was active behind it, matching the delay used by visual tools.
         guard await pause(0.15) else { return }
         if case .failure = WindowLayoutService.shared.apply(action) { NSSound.beep() }
     }
@@ -944,9 +871,8 @@ final class RadialMenuService: ObservableObject {
         return true
     }
 
-    /// Waits for the summoning chord to leave the keyboard before posting, or
-    /// the synthetic key merges with the still-held modifiers (checked every
-    /// 15 ms for up to ~1.5 s, with an extra beat once clean).
+    /// Waits up to ~1.5 s for the summoning chord's modifiers to lift, or the
+    /// synthetic key would merge with them.
     private func waitForModifiersToRelease() async -> Bool {
         guard ensureAccessibilityPermission() else { return false }
         for _ in 0..<100 {
@@ -964,8 +890,7 @@ final class RadialMenuService: ObservableObject {
               let keyUp = CGEvent(keyboardEventSource: nil,
                                   virtualKey: CGKeyCode(shortcut.keyCode), keyDown: false)
         else { return }
-        // The flags a real press carries, so a shortcut on an arrow or an F
-        // key is recognised beyond the app in front as well (issue #401).
+        // The flags a real press carries, so arrow and F keys work (#401).
         keyDown.flags = shortcut.syntheticEventFlags
         keyUp.flags = shortcut.syntheticEventFlags
         keyDown.post(tap: .cghidEventTap)
@@ -973,8 +898,7 @@ final class RadialMenuService: ObservableObject {
         keyUp.post(tap: .cghidEventTap)
     }
 
-    /// Posts the aux-button pair the physical media keys produce, so whatever
-    /// player owns the media keys reacts exactly as if F8 was pressed.
+    /// Posts the aux-button pair the physical media keys produce.
     private static func postMediaKey(_ key: RadialMenuMediaKey) {
         guard let auxKeyType = key.auxKeyType else { return }
         postAuxKey(auxKeyType, down: true)
@@ -1001,8 +925,7 @@ final class RadialMenuService: ObservableObject {
 
     // MARK: - Panel
 
-    /// Borderless panels refuse key status by default, and the wheel wants it
-    /// for Esc, arrows, digits and the hold-release detection.
+    /// The wheel needs key status for Esc, arrows and digits.
     private final class KeyableWheelPanel: OverlayPanel {
         override var canBecomeKey: Bool { true }
     }
@@ -1030,13 +953,10 @@ final class RadialMenuService: ObservableObject {
     }
 }
 
-/// The wheel's own arrival and departure. Reduce Motion is the only switch
-/// over it: this is how the menu opens now, not a preference.
+/// The wheel's fade in and out, skipped under Reduce Motion.
 private enum WheelMotion {
     static var isEnabled: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    /// Ordered while still transparent, so the wheel is never seen at full
-    /// strength for a frame before the fade starts.
     static func present(_ panel: NSPanel) {
         panel.ignoresMouseEvents = false
         guard isEnabled else {
@@ -1055,15 +975,9 @@ private enum WheelMotion {
         }
     }
 
-    /// Fades out, then hands back so the caller can order the panel away:
-    /// only the caller knows whether a new session claimed it meanwhile.
-    ///
-    /// The keyboard is given back on the first frame, not the last. This panel
-    /// takes key status without activating the app, and closing it is usually
-    /// the prelude to typing into whatever is underneath; a window that is
-    /// only fading out must not eat that. Ordering out and straight back in is
-    /// what drops key status, and the pair lands in a single commit, so
-    /// nothing blinks.
+    /// Fades out, then lets the caller order the panel away. Key status is
+    /// dropped on the first frame (out and straight back in, one commit) so
+    /// typing reaches the window underneath.
     static func dismiss(_ panel: NSPanel, completion: @escaping () -> Void) {
         guard isEnabled, panel.isVisible else {
             completion()
@@ -1082,17 +996,13 @@ private enum WheelMotion {
     }
 }
 
-/// The bookkeeping a fading wheel needs: only one closing at a time, and a
-/// closing that a new summon overtook must never order the panel away
-/// underneath it.
+/// One closing at a time, and one a new summon overtook never orders the
+/// panel away under it.
 final class PanelDismissal {
-    /// True while the panel is only a picture: its monitors and its keyboard
-    /// are already gone, so the wheel counts as closed from here.
+    /// True while the panel only fades: the wheel already counts as closed.
     private(set) var isActive = false
     private var token = 0
 
-    /// Fades the panel away and orders it out, then runs `finish` once, unless
-    /// a new session claimed the panel first.
     func begin(_ panel: NSPanel, finish: @escaping () -> Void) {
         isActive = true
         token &+= 1
@@ -1105,8 +1015,7 @@ final class PanelDismissal {
         }
     }
 
-    /// A new summon takes the panel back, so the closing it interrupted
-    /// finishes here and now instead of landing on the new one.
+    /// A new summon finishes the interrupted closing now.
     func cancel(finish: () -> Void) {
         guard isActive else { return }
         isActive = false
