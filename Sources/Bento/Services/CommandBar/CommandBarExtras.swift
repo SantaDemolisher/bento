@@ -5,9 +5,8 @@ import AppKit
 import Carbon.HIToolbox
 import CoreWLAN
 
-/// Typing into whatever app has the caret. The bar never activates, so the
-/// target still has focus; the only thing to wait for is the summoning chord
-/// leaving the keyboard, or every character would land as a shortcut.
+/// Types into the app with the caret, once the summoning chord is released
+/// so characters don't land as shortcuts.
 enum CommandBarTyping {
     static func post(text: String, attempt: Int) {
         let held = CGEventSource.flagsState(.combinedSessionState)
@@ -36,18 +35,10 @@ enum CommandBarTyping {
     }
 }
 
-/// The things a person tries in a command bar on the first day: put the Mac to
-/// sleep, restart it, turn Wi-Fi off, drop an emoji into what they are
-/// writing, get today's date, open a folder they use every day.
-///
-/// Each one is small on purpose and nothing here runs, polls or holds a
-/// resource while the bar is closed.
+/// Power, Wi-Fi and standard folder rows. Nothing here runs while the bar is closed.
 enum CommandBarExtras {
     // MARK: - Power
 
-    /// What the Mac itself can be told to do. Everything below sleep asks
-    /// first, in the bar, because losing unsaved work to a search field would
-    /// be unforgivable.
     enum PowerAction: String, CaseIterable {
         case sleep, restart, shutDown, logOut
 
@@ -60,8 +51,7 @@ enum CommandBarExtras {
             }
         }
 
-        /// Sleep is instant and harmless; the rest close everything, so they
-        /// are confirmed on the row before anything happens.
+        /// Everything but sleep closes apps, so the row confirms first.
         var needsConfirmation: Bool { self != .sleep }
 
         fileprivate var appleScript: String? {
@@ -74,10 +64,8 @@ enum CommandBarExtras {
         }
     }
 
-    /// Runs the action. Sleep goes through pmset, which needs no permission
-    /// at all; the others go through the system's own Apple Event, the same
-    /// one the Apple menu uses, and it asks the person to confirm on its own
-    /// screen as well.
+    /// Sleep uses pmset (no permission needed); the rest send the Apple menu's
+    /// own Apple Event.
     static func run(_ action: PowerAction) {
         DispatchQueue.global(qos: .userInitiated).async {
             guard let script = action.appleScript else {
@@ -93,21 +81,17 @@ enum CommandBarExtras {
 
     // MARK: - Wi-Fi
 
-    /// The last known Wi-Fi state, filled in by a background pass. The row
-    /// reads this instead of asking CoreWLAN on the main thread: the query
-    /// crosses to the Wi-Fi daemon, and the bar opens on a keystroke.
+    /// The last known Wi-Fi state, read in the background to keep CoreWLAN
+    /// off the open path.
     static var cachedWiFiPower: Bool?
 
-    /// Whether this Mac has a Wi-Fi interface at all, and whether it is on.
-    /// Blocking; callers run it on a background queue.
+    /// Nil without a Wi-Fi interface. Blocking: call it off the main thread.
     static func readWiFiPowerState() -> Bool? {
         guard let interface = CWWiFiClient.shared().interface() else { return nil }
         return interface.powerOn()
     }
 
-    /// Turns the radio on or off. The same crossing to the Wi-Fi daemon the read
-    /// above pays for and the heavier half of it, so it never runs on the
-    /// keystroke that ran the row; a failure reports itself with a beep.
+    /// Turns the radio on or off in the background; a failure beeps.
     static func setWiFiPower(_ on: Bool) {
         DispatchQueue.global(qos: .userInitiated).async {
             guard let interface = CWWiFiClient.shared().interface() else {
@@ -124,10 +108,7 @@ enum CommandBarExtras {
 
     // MARK: - Folders people live in
 
-    /// A fixed set of destinations, not a file search: the folders every Mac
-    /// has, opened in the Finder.
-    /// Read once: looking up a name asks Launch Services, which can hold up
-    /// an opening, and the names only change with the Mac's language.
+    /// The folders every Mac has. Read once: display names ask Launch Services.
     static let standardFolders: [(name: String, url: URL)] = {
         let manager = FileManager.default
         let directories: [(FileManager.SearchPathDirectory, String)] = [

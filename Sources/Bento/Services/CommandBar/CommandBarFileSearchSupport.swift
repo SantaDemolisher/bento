@@ -3,41 +3,24 @@
 
 import Foundation
 
-/// The rules behind finding a file from the bar: what is asked of Spotlight,
-/// which folders are searched and what never comes back. Pure, so every rule
-/// here is pinned by tests instead of being discovered against one Mac's disk.
-///
-/// Two of them are structural rather than preferences, and no setting can undo
-/// them: a hidden path and the inside of a package are never offered. They are
-/// what lets the whole feature work without asking for a single new permission,
-/// because what is left is what the person can already see in Finder.
+/// The rules behind file search. Hidden paths and package contents are never
+/// offered, whatever the settings, so results stay what Finder already shows.
 enum CommandBarFileSearchSupport {
-    /// Names that are almost never what somebody meant, and that a search
-    /// through a home folder otherwise fills up with. Shipped rather than
-    /// stored, so a later version can change the list and reach the Macs that
-    /// already ran this one.
+    /// Folders that flood a home search, shipped rather than stored.
     static let shippedIgnores = [
         "node_modules", ".git", "DerivedData", "Pods", ".build", "vendor",
     ]
 
-    /// Below this a filename search says almost nothing and Spotlight is asked
-    /// for the whole disk, so the bar simply does not ask.
     static let shortestQuery = 2
 
-    /// How many names Spotlight is allowed to hand back before anything is
-    /// filtered. A broad word like "a" would otherwise walk a hundred thousand
-    /// results through a filter that drops nearly all of them.
+    /// How many names Spotlight may return before filtering.
     static let candidateLimit = 1000
 
-    /// How many rows survive to be ranked. Past this the ranking is deciding
-    /// between files nobody will scroll to.
     static let resultLimit = 200
 
     // MARK: - What is asked of Spotlight
 
-    /// The query in Spotlight's own language, or nil when there is nothing
-    /// worth asking. Every word has to appear in the file's name, in any
-    /// order, which is what makes "annual report" find "Report annual.pdf".
+    /// The Spotlight query: every word in the file name, in any order.
     static func expression(for query: String) -> String? {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty,
@@ -47,9 +30,7 @@ enum CommandBarFileSearchSupport {
         return clauses.joined(separator: " && ")
     }
 
-    /// What a word has to look like inside that expression. The wildcards are
-    /// escaped along with the quotes: a person typing an asterisk means the
-    /// character, and leaving it live would quietly widen their search.
+    /// Escapes quotes and wildcards, so a typed "*" is a literal character.
     static func escaped(_ word: String) -> String {
         var result = ""
         for character in word {
@@ -63,17 +44,8 @@ enum CommandBarFileSearchSupport {
 
     // MARK: - Where it looks
 
-    /// The folders a saved list actually means.
-    ///
-    /// Paths are stored abbreviated with a tilde so a list made on one Mac
-    /// still points somewhere on another, and the home folder is expanded into
-    /// the folders inside it: handing Spotlight the home itself would drag in
-    /// `~/Library`, which is tens of thousands of files nobody was looking for
-    /// and the one place a filename search turns into noise.
-    ///
-    /// An empty list searches nothing. That is the feature being off, and it
-    /// is deliberate: falling back to the home folder would turn a list the
-    /// person cleared into the broadest search the bar can make.
+    /// The folders a saved list means. The home folder expands to its visible
+    /// children, leaving out ~/Library; an empty list searches nothing.
     static func resolvedScopes(_ saved: [String],
                                homeDirectory: String,
                                homeChildren: [String],
@@ -98,9 +70,6 @@ enum CommandBarFileSearchSupport {
         return scopes
     }
 
-    /// A tilde stands for the home folder handed in, never for whoever the
-    /// process happens to be running as. The whole point of taking the home
-    /// as an argument is that this file can be reasoned about without one.
     private static func expandingTilde(_ path: String, home: String) -> String {
         if path == "~" { return home }
         if path.hasPrefix("~/") { return home + path.dropFirst(1) }
@@ -115,9 +84,7 @@ enum CommandBarFileSearchSupport {
 
     // MARK: - What never comes back
 
-    /// Whether a path can be offered at all, before any preference is read.
-    /// Package status comes from filesystem metadata rather than a suffix
-    /// list, so a package type this app has never seen is still sealed.
+    /// False for hidden paths and anything inside a package.
     static func isOfferable(path: String, isPackage: (String) -> Bool) -> Bool {
         let standardizedPath = standardized(path)
         let components = standardizedPath.split(separator: "/").map(String.init)
@@ -131,9 +98,8 @@ enum CommandBarFileSearchSupport {
         return true
     }
 
-    /// Whether one of the names the person never wants to see stands in this
-    /// path. A pattern matches a whole folder or file name, never half of one:
-    /// "build" must not take out "rebuild-notes.md".
+    /// Whether an ignore pattern matches a whole name in the path ("build"
+    /// never matches "rebuild-notes.md"), or its extension.
     static func isIgnored(path: String, patterns: [String]) -> Bool {
         guard !patterns.isEmpty else { return false }
         let components = path.split(separator: "/").map { $0.lowercased() }
@@ -141,8 +107,6 @@ enum CommandBarFileSearchSupport {
             let wanted = pattern.trimmingCharacters(in: .whitespaces).lowercased()
             guard !wanted.isEmpty else { continue }
             if components.contains(wanted) { return true }
-            // A pattern written as an extension takes out the kind of file
-            // rather than a folder: "*.log", or just ".log".
             if wanted.hasPrefix("*."), let name = components.last,
                name.hasSuffix(String(wanted.dropFirst())) {
                 return true
@@ -155,9 +119,7 @@ enum CommandBarFileSearchSupport {
         return false
     }
 
-    /// The paths worth showing, in the order they should be ranked in: the
-    /// ones Spotlight found, minus what is structurally out and what the
-    /// person asked never to see, capped so the list stays a list.
+    /// Found paths minus hidden, packaged and ignored ones, capped.
     static func offerable(paths: [String],
                           patterns: [String],
                           isPackage: (String) -> Bool) -> [String] {
@@ -183,8 +145,7 @@ enum CommandBarFileSearchSupport {
 
     // MARK: - What is stored
 
-    /// One path or pattern per line, which is what makes the lists readable in
-    /// a settings export and easy to paste into.
+    /// One path or pattern per line.
     static func decodeList(_ raw: String) -> [String] {
         var seen = Set<String>()
         return raw.split(separator: "\n")
@@ -196,16 +157,13 @@ enum CommandBarFileSearchSupport {
         decodeList(items.joined(separator: "\n")).joined(separator: "\n")
     }
 
-    /// A path written the short way, for the row underneath a file's name and
-    /// for the list in Settings.
     static func abbreviating(_ path: String, homeDirectory: String) -> String {
         let home = standardized(homeDirectory)
         guard !home.isEmpty, path == home || path.hasPrefix(home + "/") else { return path }
         return "~" + path.dropFirst(home.count)
     }
 
-    /// Only the current request may publish. Typing an earlier query again
-    /// gives it a new identity so an old completion cannot stand in for it.
+    /// Only the current request may publish; retyping a query makes a new one.
     struct Requests {
         struct Request: Equatable {
             let query: String

@@ -4,25 +4,10 @@
 import CoreServices
 import Foundation
 
-/// Finds files by name in the folders the person named, through the index
-/// macOS already keeps.
-///
-/// Nothing is indexed, watched or remembered here: an empty field does no
-/// work, a query is asked of Spotlight once and its answer is thrown away when
-/// the bar closes. No permission is asked for either, because what comes back
-/// is filtered down to what the person can already see in Finder.
-///
-/// `MDQuery` rather than `NSMetadataQuery` for one reason: it can be told to
-/// stop at a thousand names. A broad word has hundreds of thousands of answers
-/// on a full disk, and the newer class has no way to say no to them.
-///
-/// Not part of the pure-function test harness (`./build.sh --test`): the rules
-/// live in `CommandBarFileSearchSupport` and are tested there; what is left is
-/// a timer and a call into Spotlight.
+/// Finds files by name in the chosen folders through Spotlight, once per
+/// query and only while the bar is open. `MDQuery` because, unlike
+/// `NSMetadataQuery`, it can cap the number of results.
 final class CommandBarFileSearch {
-    /// How long the field has to sit still before Spotlight is asked. Typing
-    /// is faster than this, which is the point: a query per keystroke would
-    /// ask for eight searches to answer one.
     static let debounce: TimeInterval = 0.12
 
     /// Called on the main thread when results for some query become ready.
@@ -37,8 +22,7 @@ final class CommandBarFileSearch {
     private var cancellationGeneration = 0
     private var activeQuery: (generation: Int, query: MDQuery)?
 
-    /// One opening of the bar owns its results. Clearing the session also
-    /// stops a search started before it closed from publishing into the next.
+    /// Forgets this opening of the bar and stops any search still running.
     func reset() {
         cancelPending()
         cache.removeAll()
@@ -51,14 +35,11 @@ final class CommandBarFileSearch {
         stopActiveQuery()
     }
 
-    /// The paths already found for exactly this query, or nil while nothing
-    /// has been asked for it yet.
     func cachedPaths(for query: String) -> [String]? {
         cache[query]
     }
 
-    /// Asks for this query once the field stops moving. A query already
-    /// answered, or already being answered, is left alone.
+    /// Asks for this query once typing pauses, unless it is answered or going.
     func schedule(query: String, scopes: [String], patterns: [String]) {
         guard !scopes.isEmpty,
               let expression = CommandBarFileSearchSupport.expression(for: query),
@@ -67,8 +48,6 @@ final class CommandBarFileSearch {
             return
         }
         guard let request = requests.begin(query) else { return }
-        // The newest query is the only one worth waiting for: a search whose
-        // text the person has already typed past must never land.
         pendingWorkItem?.cancel()
         stopActiveQuery()
         let runCancellationGeneration = activeQueryLock.withLock { cancellationGeneration }
@@ -105,8 +84,6 @@ final class CommandBarFileSearch {
         }
     }
 
-    /// The Spotlight call itself, kept inside one synchronous function so the
-    /// query object never outlives it.
     private func search(expression: String,
                         scopes: [String],
                         cancellationGeneration runGeneration: Int) -> [String] {
@@ -137,8 +114,7 @@ final class CommandBarFileSearch {
             guard let path = MDItemCopyAttribute(item, kMDItemPath) as? String else { continue }
             paths.append(path)
         }
-        // A name a person recognizes first, then the path, so two Macs with
-        // the same files answer in the same order.
+        // By name, then path, for a stable order.
         return paths.sorted {
             let left = ($0 as NSString).lastPathComponent
             let right = ($1 as NSString).lastPathComponent
@@ -147,9 +123,7 @@ final class CommandBarFileSearch {
         }
     }
 
-    /// Stops the synchronous Spotlight query itself, not merely its callback.
-    /// The queue is serial, so a slow old query can never overlap the text the
-    /// person is typing now or keep working after the bar closes.
+    /// Stops the running Spotlight query itself, not merely its callback.
     private func stopActiveQuery() {
         activeQueryLock.withLock {
             cancellationGeneration &+= 1
@@ -158,15 +132,12 @@ final class CommandBarFileSearch {
         }
     }
 
-    /// Finder package status comes from the filesystem, so document bundles
-    /// and future package types are sealed without maintaining an extension list.
     private static func isPackage(atPath path: String) -> Bool {
         let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
         return (try? url.resourceValues(forKeys: [.isPackageKey]).isPackage) == true
     }
 
-    /// A restored preference can point at something that moved or became a
-    /// file. Only live, ordinary directories become Spotlight scopes.
+    /// Only existing, ordinary directories become Spotlight scopes.
     static func isSearchableDirectory(atPath path: String) -> Bool {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory),
