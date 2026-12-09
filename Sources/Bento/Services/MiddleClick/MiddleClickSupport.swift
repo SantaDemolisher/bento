@@ -7,35 +7,21 @@ import Foundation
 enum MiddleClickClickAction: Equatable {
     case transform
     case passThrough
-    /// A second synthesized click right on the heels of a transformed one
-    /// (tap-to-click fires an extra click as the fingers release): passing it
-    /// through would open in the same tab, transforming it would open a
-    /// second tab, so it is dropped.
+    /// A synthesized bounce right after a transformed click is dropped.
     case swallow
 }
 
 enum MiddleClickSupport {
-    /// How recent the last contact frame must be for its finger count to
-    /// describe "now". Frames stream continuously while fingers touch the
-    /// trackpad, so anything older means the fingers already lifted.
+    /// Frames stream while fingers touch; an older one means they lifted.
     static let fingerFreshness: TimeInterval = 0.25
 
-    /// The fingers must have been resting this long before the press: a
-    /// click that arrives together with the last finger's touchdown is a
-    /// synthesized tap-to-click, not a press (a real press needs the fingers
-    /// on the pad before the force builds up).
+    /// A click arriving with the last finger's touchdown is tap-to-click, not a press.
     static let minimumSettle: TimeInterval = 0.04
 
-    /// Window after a transformed click in which another qualifying click is
-    /// treated as a synthesizer bounce and dropped.
     static let repeatGuard: TimeInterval = 0.30
 
-    /// Decides what an incoming press becomes. Only real presses count
-    /// (owner decision: taps, swipes and resting fingers must never click),
-    /// and while the system's own three-finger drag gesture is enabled it
-    /// owns three-finger touches: it synthesizes clicks from unpressed
-    /// contact that are indistinguishable from real presses here, so the
-    /// press moves to four fingers, as the tap does (issue #2061).
+    /// Only real presses count. System three-finger drag synthesizes clicks
+    /// from unpressed contact, so with it on the press moves to four fingers.
     static func actionForClick(fingerCount: Int,
                                frameAge: TimeInterval,
                                settledFor: TimeInterval,
@@ -53,30 +39,20 @@ enum MiddleClickSupport {
         return .transform
     }
 
-    // MARK: - Tap to middle click (issue #161, opt-in)
+    // MARK: - Tap to middle click (opt-in)
 
-    /// A touch that lasts longer than this is a rest or a press, not a tap.
     static let tapMaxDuration: TimeInterval = 0.35
 
-    /// How far the fingers' average position may travel (normalized trackpad
-    /// units, 0...1 across the pad) before the touch counts as a swipe. Space
-    /// switching and Mission Control travel far past this.
+    /// Centroid travel (normalized 0...1) before the touch is a swipe.
     static let tapMovementLimit: Float = 0.03
 
-    /// How much the fingers' spread (mean distance from their centroid) may
-    /// change before the touch counts as a pinch. A pinch or spread keeps the
-    /// centroid still, so the movement limit alone would let Launchpad and
-    /// show-desktop gestures fire a phantom middle click.
+    /// Spread change before the touch is a pinch, whose centroid stays still.
     static let tapSpreadChangeLimit: Float = 0.04
 
-    /// Briefly ignore tap candidates after ordinary typing so incidental
-    /// trackpad contact cannot move focus while the user is entering text.
+    /// Taps are ignored briefly after typing.
     static let tapKeyboardIdle: TimeInterval = 0.5
 
-    /// Decides whether a finished touch was a deliberate tap. `tapFingers` is
-    /// the user's chosen count (3 or 4); with the system three-finger drag
-    /// gesture enabled a three-finger tap belongs to macOS, so only the
-    /// four-finger option stays available.
+    /// With system three-finger drag on, only a four-finger tap can fire.
     static func tapShouldFire(duration: TimeInterval,
                               maxMovement: Float,
                               maxSpreadChange: Float,
@@ -96,10 +72,7 @@ enum MiddleClickSupport {
         return true
     }
 
-    /// The finger count whose tap opens the radial menu, or 0 for none. Only
-    /// four fingers: macOS keeps no gesture of its own there, while three
-    /// belong to Look Up and three-finger drag. A middle click already set to
-    /// four fingers keeps them, so turning this on never changes it.
+    /// Four fingers (three belong to macOS), or 0 when middle click already uses four.
     static func radialMenuTapFingers(radialMenuWantsTap: Bool, middleClickTapFingers: Int) -> Int {
         radialMenuWantsTap && middleClickTapFingers != 4 ? 4 : 0
     }
