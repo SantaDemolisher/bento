@@ -19,8 +19,7 @@ struct MouseClickDebounceInput: Equatable {
     let button: Int64
     let event: MouseClickDebounceEvent
 
-    /// Primary, secondary and middle clicks only. Extra buttons keep their
-    /// existing navigation, shortcut and gesture ownership untouched.
+    /// Primary, secondary and middle clicks only.
     static func resolve(type: CGEventType, buttonNumber: Int64) -> MouseClickDebounceInput? {
         switch type {
         case .leftMouseDown: return MouseClickDebounceInput(button: 0, event: .down)
@@ -40,12 +39,8 @@ struct MouseClickDebounceInput: Equatable {
     }
 }
 
-/// Conservative switch-bounce filtering with exact Down/Up ownership.
-///
-/// A healthy click passes through immediately. After its accepted Up, a new
-/// Down inside the short filter window is suppressed together with its own Up.
-/// The Up of an accepted Down is never suppressed, so resetting the state or
-/// stopping the tap cannot leave a button held in the target app.
+/// After an accepted Up, a new Down inside the window is suppressed with its
+/// own Up. An accepted Down's Up is never suppressed, so no button can stick.
 struct MouseClickDebounceState {
     private struct ButtonState {
         var acceptedDown = false
@@ -77,14 +72,8 @@ struct MouseClickDebounceState {
 
         switch event {
         case .down:
-            // Repeated Down while the accepted press is still held is noise,
-            // but its eventual Up still belongs to that accepted press.
-            if buttonState.acceptedDown {
-                return true
-            }
-            // More Down packets can arrive before the Up paired with a click
-            // already identified as bounce. They share the same suppressed Up.
-            if buttonState.suppressedDown {
+            // Extra Downs inside a held or suppressed press are noise.
+            if buttonState.acceptedDown || buttonState.suppressedDown {
                 return true
             }
 
@@ -100,8 +89,6 @@ struct MouseClickDebounceState {
             return false
 
         case .dragged:
-            // A suppressed Down must also own its drag packets; otherwise the
-            // target app would receive a drag with no matching press.
             return buttonState.suppressedDown
 
         case .up:
@@ -109,11 +96,7 @@ struct MouseClickDebounceState {
                 buttonState.suppressedDown = false
                 return true
             }
-            guard buttonState.acceptedDown else {
-                // An unmatched Up may be recovery from a disabled tap. Passing
-                // it through is the only fail-open choice and cannot stick.
-                return false
-            }
+            guard buttonState.acceptedDown else { return false }
             buttonState.acceptedDown = false
             buttonState.lastAcceptedUp = timestampNanoseconds
             return false

@@ -121,17 +121,9 @@ final class MouseAppExceptions: ObservableObject {
     func excludesActionTarget(_ scope: MouseExceptionScope,
                               at point: CGPoint,
                               sourceProcessID: Int64 = 0) -> Bool {
-        let (exceptions, sources) = lookup(scope)
+        if excludesPointerTarget(scope, at: point, sourceProcessID: sourceProcessID) { return true }
+        let exceptions = lookup(scope).exceptions
         guard !exceptions.isEmpty else { return false }
-        if let pid = MouseAppExceptionSupport.sourceProcessID(sourceProcessID),
-           sources.contains(pid) {
-            return true
-        }
-        let answer = pointerIdentity(at: point)
-        guard answer.known else { return true }
-        if MouseAppExceptionSupport.isExcepted(answer.identities, exceptions: exceptions) {
-            return true
-        }
         let frontmost = Self.onMain { identities(for: NSWorkspace.shared.frontmostApplication) }
         return MouseAppExceptionSupport.isExcepted(frontmost, exceptions: exceptions)
     }

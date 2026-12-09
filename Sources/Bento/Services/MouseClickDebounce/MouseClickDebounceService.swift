@@ -6,12 +6,8 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
-/// Filters a complete accidental click immediately after a healthy click.
-/// Healthy Down and Up events are never delayed. A suppressed bounce Down owns
-/// exactly one suppressed Up, while every Up belonging to an accepted Down is
-/// passed through, so lifecycle resets cannot leave a button stuck. This safe
-/// boundary filters complete extra clicks; it does not delay an Up to repair
-/// contact noise in the middle of a click being held.
+/// Filters a complete accidental click right after a healthy one; nothing is
+/// ever delayed.
 final class MouseClickDebounceService {
     static let shared = MouseClickDebounceService()
 
@@ -65,8 +61,6 @@ final class MouseClickDebounceService {
             )
         )
         eventLock.withLock {
-            // Changing the window while the tap is running preserves
-            // ownership of clicks that have already started.
             config = nextConfig
         }
 
@@ -252,11 +246,7 @@ final class MouseClickDebounceService {
             if shouldRearm, let currentTap {
                 CGEvent.tapEnable(tap: currentTap, enable: true)
             } else if !stopping {
-                // stop() switches the tap off itself, and that can still be
-                // reported here like a disable by the system. Its generation
-                // is already the current one, so the check below would let
-                // the recovery through and start the tap again under a
-                // suspend(), which Cleaning Mode counts on.
+                // A disable caused by stop() must not restart the tap under suspend().
                 let recoveryGeneration = lifecycleLock.withLock { lifecycleGeneration }
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
