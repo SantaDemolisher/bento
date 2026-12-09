@@ -659,7 +659,7 @@ final class CommandBarService: ObservableObject {
             return
         }
         presentation = .window
-        position(panel)
+        if !reopening { position(panel) }
         installMonitors(for: panel)
         panel.alphaValue = 1
         panel.orderFrontRegardless()
@@ -4307,10 +4307,9 @@ final class CommandBarService: ObservableObject {
 
     // MARK: - Moving the bar
 
-    /// Clamps and saves only after the person's drag has ended. Programmatic
-    /// positioning and content-driven resizing never rewrite this preference.
-    func finishPanelDrag() {
-        guard let panel else { return }
+    /// Plain drags last for this opening. Option-drag changes the opening position.
+    func finishPanelDrag(remember: Bool) {
+        guard let panel, panel.isVisible, presentation == .window else { return }
         let screen = panel.screen?.visibleFrame ?? panelScreen ?? NSScreen.pointerVisibleFrame
         panelScreen = screen
         let draggedOffset = CGSize(
@@ -4319,6 +4318,7 @@ final class CommandBarService: ObservableObject {
         let origin = CommandBarPreferences.clampedPanelOrigin(
             size: panel.frame.size, in: screen, offset: draggedOffset)
         if panel.frame.origin != origin { panel.setFrameOrigin(origin) }
+        guard remember else { return }
         let offset = CGSize(width: panel.frame.midX - screen.midX,
                             height: panel.frame.maxY - (screen.minY + screen.height * 0.72))
         let encoded = CommandBarPreferences.encodePositionOffset(offset)

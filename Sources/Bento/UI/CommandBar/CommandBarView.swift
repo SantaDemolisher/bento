@@ -58,6 +58,8 @@ struct CommandBarView: View {
         final class HandleView: NSView {
             private var moveObserver: NSObjectProtocol?
             private var saveTask: DispatchWorkItem?
+            private var rememberPosition = false
+            private var presentationID: UUID?
 
             deinit {
                 saveTask?.cancel()
@@ -80,6 +82,8 @@ struct CommandBarView: View {
                 }
                 guard let window else { return }
                 NSCursor.closedHand.set()
+                rememberPosition = event.modifierFlags.contains(.option)
+                presentationID = CommandBarService.shared.presentationID
                 observeMovement(of: window)
                 window.performDrag(with: event)
                 scheduleSave()
@@ -105,7 +109,9 @@ struct CommandBarView: View {
                     if let moveObserver { NotificationCenter.default.removeObserver(moveObserver) }
                     moveObserver = nil
                     saveTask = nil
-                    CommandBarService.shared.finishPanelDrag()
+                    let service = CommandBarService.shared
+                    guard service.presentationID == presentationID else { return }
+                    service.finishPanelDrag(remember: rememberPosition)
                 }
                 saveTask = task
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: task)
@@ -238,6 +244,7 @@ struct CommandBarView: View {
                     .allowsHitTesting(false)
                     .overlay(
                         DragHandle()
+                            .frame(width: 42, height: 44)
                             .help(text.dragHint)
                     )
             } else {

@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.6.8] - 2026-12-08
+
+### Fixed
+
+- Command Bar and Ask AI answer questions like “eight hours from now” immediately using the Mac’s clock. The answer includes the date when the calculation crosses midnight.
+
+### Changed
+
+- Drag the Bento mark beside the launcher’s search field to move the window for this opening. Option-drag to save a new opening position.
+
 ## [3.6.6] - 2026-12-08
 
 ### Fixed
