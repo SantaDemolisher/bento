@@ -336,7 +336,7 @@ enum SettingsDirectory {
         return [
             (categories.essentials, [
                 SettingsDirectoryItem(page: .general, title: s.tabGeneral, icon: "gearshape",
-                                       keywords: [s.launchAtLogin, s.languageLabel,
+                                       keywords: [s.launchAtLogin,
                                                   FeatureStrings.appearance(language).label,
                                                   FeatureStrings.appearance(language).dark,
                                                   FeatureStrings.feedback(language).sectionTitle] + liquidGlass,

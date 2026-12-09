@@ -153,7 +153,6 @@ struct CommandBarAppShortcutsView: View {
         .onChange(of: features.revision) { _, _ in
             if !AppFeature.commandBar.isAvailable { dismiss() }
         }
-        .onChange(of: l10n.language) { _, _ in message = nil }
     }
 
     private func visibleApps(shortcuts: [String: GlobalShortcut], aliases: [String: String],

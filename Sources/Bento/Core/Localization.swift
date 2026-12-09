@@ -226,7 +226,6 @@ struct Strings {
 
     // MARK: Settings — general
     let launchAtLogin: String
-    let languageLabel: String
     let menuBarSection: String
     let showCountdown: String
     let globalHotkeySection: String
@@ -824,7 +823,6 @@ struct Strings {
     let obWelcomeBullet2Body: String
     let obWelcomeBullet3Title: String
     let obWelcomeBullet3Body: String
-    let obLanguageLabel: String
     let obStepAccessibilityTitle: String
     let obStepAccessibilityBody: String
     let obAccessibilityWhy: String
@@ -1354,7 +1352,6 @@ extension Strings {
         advancedUninstallFailedBody: "Bento could not put back a system setting it changed: sleep, fan speed, mouse acceleration or Space order. Nothing was removed. Try again and allow the password request if it appears.",
 
         launchAtLogin: "Launch at login",
-        languageLabel: "Language",
         menuBarSection: "Menu bar",
         showCountdown: "Show remaining time next to the icon",
         globalHotkeySection: "Global shortcut",
@@ -1925,7 +1922,6 @@ extension Strings {
         obWelcomeBullet2Body: "CPU, GPU and battery temperatures, hardware usage and memory pressure in real time.",
         obWelcomeBullet3Title: "Mouse and windows, your way",
         obWelcomeBullet3Body: "Reversed mouse scrolling and a window switcher with thumbnails.",
-        obLanguageLabel: "Language",
         obStepAccessibilityTitle: "Accessibility",
         obStepAccessibilityBody: "Needed to invert mouse scrolling and for the window switcher to respond to the keyboard.",
         obAccessibilityWhy: "The app only watches the mouse wheel and the switcher shortcut. Nothing is recorded or sent anywhere.",

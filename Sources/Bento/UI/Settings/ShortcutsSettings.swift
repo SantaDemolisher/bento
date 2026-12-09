@@ -479,7 +479,6 @@ private struct CentralWindowLayoutShortcutRow: View {
                 )
             }
         }
-        .onChange(of: l10n.language) { _, _ in errorText = nil }
     }
 
     private var shortcut: GlobalShortcut? {
