@@ -467,18 +467,9 @@ private struct ScreenshotQuickPreviewView: View {
     }
 
     private var thumbnailDismissButton: some View {
-        Button(action: dismiss) {
-            Image(systemName: "xmark")
-                .font(.system(size: 11, weight: .semibold))
-                .frame(width: 24, height: 24)
-                .background(.regularMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .padding(6)
-        .screenshotSafeHelp("\(strings.done)  (⎋)")
-        .accessibilityLabel(strings.done)
+        thumbnailButton(symbol: "xmark", title: strings.done, help: "\(strings.done)  (⎋)",
+                        action: dismiss)
+            .padding(6)
     }
 
     private var thumbnailButtons: some View {
@@ -497,6 +488,7 @@ private struct ScreenshotQuickPreviewView: View {
 
     private func thumbnailButton(symbol: String,
                                  title: String,
+                                 help: String? = nil,
                                  action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
@@ -507,7 +499,7 @@ private struct ScreenshotQuickPreviewView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .screenshotSafeHelp(title)
+        .screenshotSafeHelp(help ?? title)
         .accessibilityLabel(title)
     }
 
