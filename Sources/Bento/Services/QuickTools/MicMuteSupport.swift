@@ -118,10 +118,14 @@ enum MicMuteSupport {
     }
 
     /// What is still owed after a restore. A control the device no longer has,
-    /// or can no longer change, is nothing this app can put back.
-    static func outstanding(_ saved: [String: Double], after controls: [Control]) -> [String: Double] {
+    /// or can no longer change, is nothing this app can put back, unless the
+    /// device only just arrived and may not list it yet.
+    static func outstanding(_ saved: [String: Double], after controls: [Control],
+                            keepingUnavailable: Bool = false) -> [String: Double] {
         saved.filter { key, target in
-            guard let control = controls.first(where: { $0.key == key }), control.writable else { return false }
+            guard let control = controls.first(where: { $0.key == key }), control.writable else {
+                return keepingUnavailable
+            }
             return control.value.map { !valuesMatch($0, target) } ?? true
         }
     }

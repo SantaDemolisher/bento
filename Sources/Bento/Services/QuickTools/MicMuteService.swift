@@ -83,6 +83,11 @@ final class MicMuteService: ObservableObject {
     private var controlsChanged = false
     private var serviceRestarted = false
     private var nextControlReapply: TimeInterval = 0
+    /// When the device list last changed. A device that just arrived can list
+    /// its streams and controls late, so for a few seconds afterwards levels
+    /// it can't take yet stay owed, and follow-up passes check it again.
+    private var lastDeviceListChange: TimeInterval = -.infinity
+    private static let deviceSettleTime: TimeInterval = 5
 
     // Main thread.
     private var generation = 0
@@ -393,7 +398,11 @@ final class MicMuteService: ObservableObject {
             for (control, value) in MicMuteSupport.restoreWrites(owed, controls: Self.controls(of: device.id)) {
                 Self.write(value, to: control, on: device.id)
             }
-            let left = MicMuteSupport.outstanding(owed, after: Self.controls(of: device.id))
+            let settling = lock.withLock {
+                ProcessInfo.processInfo.systemUptime - lastDeviceListChange < Self.deviceSettleTime
+            }
+            let left = MicMuteSupport.outstanding(owed, after: Self.controls(of: device.id),
+                                                  keepingUnavailable: settling)
             saved[device.uid] = left.isEmpty ? nil : left
         }
         Self.save(saved)
@@ -503,6 +512,20 @@ final class MicMuteService: ObservableObject {
     }
 
     private func audioChanged(controls: Bool, restarted: Bool) {
+        if !controls {
+            let now = ProcessInfo.processInfo.systemUptime
+            let first = lock.withLock {
+                defer { lastDeviceListChange = now }
+                return now - lastDeviceListChange >= 1
+            }
+            // Follow-up passes for devices that finish connecting late; the
+            // last one runs after the settle window so unavailable levels go.
+            if first {
+                for wait in [1, 3, Self.deviceSettleTime + 1] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.reapply() }
+                }
+            }
+        }
         let delay: TimeInterval? = lock.withLock {
             if controls { controlsChanged = true }
             if restarted { serviceRestarted = true }

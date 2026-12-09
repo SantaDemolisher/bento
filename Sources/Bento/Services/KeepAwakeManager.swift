@@ -837,7 +837,20 @@ final class KeepAwakeManager: ObservableObject {
             finishRecovery(completion)
             return
         }
-        restoreSleep(prompt: L10n.shared.s.adminPromptRecover) { self.finishRecovery(completion) }
+        // A stale marker (sleep already back on) must not cost a password prompt.
+        DispatchQueue.global(qos: .utility).async {
+            let report = Shell.run("/usr/bin/pmset", ["-g"])
+            let sleepOn = report.status == 0 && !SudoersSupport.sleepDisabled(inPmsetOutput: report.output)
+            DispatchQueue.main.async {
+                guard !self.isTerminating else { return }
+                if sleepOn {
+                    UserDefaults.standard.set(false, forKey: DefaultsKey.sleepDisabledFlag)
+                    self.finishRecovery(completion)
+                } else {
+                    self.restoreSleep(prompt: L10n.shared.s.adminPromptRecover) { self.finishRecovery(completion) }
+                }
+            }
+        }
     }
 
     private func finishRecovery(_ completion: (() -> Void)?) {
@@ -918,18 +931,19 @@ final class KeepAwakeManager: ObservableObject {
     }
 
     /// The saved level and its marker stay until a write succeeds: right as the
-    /// lid opens the panel may not be back yet. One retry follows, and the lid
-    /// observer stays armed so the next lid opening tries again.
-    private func restoreDimmedDisplay(retry: Bool = true) {
+    /// lid opens the panel can take a few seconds to come back. Retries cover
+    /// about three seconds, and the lid observer stays armed so the next lid
+    /// opening tries again.
+    private func restoreDimmedDisplay(attemptsLeft: Int = 6) {
         guard let saved = savedDisplayBrightness else { return }
         if LidDisplayDimmer.setBrightness(saved) {
             savedDisplayBrightness = nil
             UserDefaults.standard.removeObject(forKey: DefaultsKey.dimmedDisplaySavedBrightness)
             Self.log.log("restored the built-in display to \(saved)")
             updateLidObserver()
-        } else if retry {
+        } else if attemptsLeft > 1 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                self?.restoreDimmedDisplay(retry: false)
+                self?.restoreDimmedDisplay(attemptsLeft: attemptsLeft - 1)
             }
         }
     }

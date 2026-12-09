@@ -90,6 +90,10 @@ enum MicMuteSupportTests {
         suite.expect(MicMuteSupport.outstanding([gain(0).key: 0.5, gain(0.5, element: 3).key: 0.5, muteSwitch(0).key: 0],
                                                 after: [gain(nil), muteSwitch(1, writable: false)]) == [gain(0).key: 0.5],
                      "an unreadable level stays owed; a vanished or read-only control is dropped")
+        suite.expect(MicMuteSupport.outstanding([gain(0.5, element: 3).key: 0.5, muteSwitch(0).key: 0],
+                                                after: [muteSwitch(1, writable: false)],
+                                                keepingUnavailable: true).count == 2,
+                     "a device that only just arrived keeps every saved level owed")
         suite.expect(MicMuteSupport.droppingGains([gain(0).key: 0.5, muteSwitch(0).key: 0, gain(0.4, element: 1).key: 0.4])
                         == [muteSwitch(0).key: 0],
                      "a level the user sets replaces the saved one, and the switch is still owed")
