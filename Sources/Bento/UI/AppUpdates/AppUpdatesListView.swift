@@ -5,8 +5,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The app update list, shared by the Settings page and the menu bar panel so
-/// both look and behave the same. `compact` shrinks it for the panel.
+/// The app update list for Settings and (`compact`) the menu bar panel.
 struct AppUpdatesListView: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var updates = AppUpdatesService.shared
@@ -79,8 +78,7 @@ struct AppUpdatesListView: View {
 
     private var summaryRow: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            // No title here: both hosts already name the tool right above,
-            // and repeating it made the card read like a second window.
+            // Both hosts already show the title.
             Text(lastCheckLine)
                 .font(.system(size: compact ? 10.5 : 12))
                 .foregroundStyle(.secondary)
@@ -109,8 +107,7 @@ struct AppUpdatesListView: View {
         guard let last = updates.lastCheck else { return text.neverChecked }
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .full
-        // Named style so a check that just ran reads "now" instead of the
-        // literal "in 0 seconds".
+        // Named style reads "now", not "in 0 seconds".
         formatter.dateTimeStyle = .named
         return String(format: text.lastCheckFormat,
                       formatter.localizedString(for: last, relativeTo: Date()))
@@ -169,8 +166,7 @@ struct AppUpdatesListView: View {
         }
     }
 
-    /// Not a failure, so not a warning: the catalog answered, but the version
-    /// these apps report cannot be lined up with it.
+    /// Not a warning: the catalog answered but cannot be compared.
     private var uncomparableVersions: some View {
         VStack(alignment: .leading, spacing: 3) {
             Label(text.uncomparableVersions, systemImage: "info.circle")
@@ -230,8 +226,7 @@ struct AppUpdatesListView: View {
         panel.allowedContentTypes = [.applicationBundle]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.message = text.addException
-        // The island floats above the modal panel level, so there the picker
-        // opens on its own just above it, like the island's alerts.
+        // The island floats above modal panels, so open the picker above it.
         guard !inNotch else {
             DispatchQueue.main.async {
                 guard panel.runAboveIsland() == .OK, let url = panel.url else { return }
@@ -292,8 +287,7 @@ struct AppUpdatesListView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
 
         if compact {
-            // Height lands on whole rows, so the list never ends with half a
-            // row peeking out of the panel.
+            // Whole rows only.
             ScrollView { rows }
                 .frame(height: Self.compactHeight(rowCount: updates.items.count))
         } else {
@@ -362,9 +356,7 @@ struct AppUpdatesListView: View {
             .disabled(isBusy)
             .help(actionHint(for: item))
 
-            // The context menu alone was easy to miss; same actions, visible.
-            // The panel row has no width to spare for it (its badge and
-            // version would truncate), so there the context menu carries them.
+            // A visible menu in Settings; the narrow panel row keeps the context menu.
             if !compact, item.bundleID != nil {
                 Menu {
                     ruleActions(for: item)
@@ -372,8 +364,7 @@ struct AppUpdatesListView: View {
                     Image(systemName: "ellipsis.circle")
                 }
                 .menuStyle(.borderlessButton)
-                // The borderless popup ignores the label's foreground style;
-                // its tint is what greys the glyph like the header icons.
+                // A borderless popup ignores foreground style; tint greys it.
                 .tint(.secondary)
                 .menuIndicator(.hidden)
                 .fixedSize()

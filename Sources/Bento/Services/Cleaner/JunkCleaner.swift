@@ -4,28 +4,11 @@
 import AppKit
 import Combine
 
-/// Finds junk the Mac accumulates — leftovers of uninstalled apps, orphaned
-/// startup items, caches, logs, developer build junk, the Trash, forgotten
-/// screenshots — lets the user review every single path with its size, and
-/// moves what they confirm to the Trash. Nothing is deleted in place,
-/// nothing is touched while the scan runs, and nothing runs at all until the
-/// user opens the tool.
-///
-/// The safety model, in order of importance:
-/// 1. Review first. Every item shows its full path and size before anything
-///    happens, and uncertain finds start unchecked.
-/// 2. Trash, not delete. Every removal is a reversible move to the Trash
-///    (the Trash category itself is the one explicit exception).
-/// 3. Never guess against a living app. A leftover needs a bundle shaped
-///    name whose owner is not installed, not running, not Apple, and not
-///    related to any installed identifier (dot boundary family match),
-///    or container metadata that names that owner. Shared wrappers and plain
-///    names are never treated as proof in this general scan.
-/// 4. Scoped roots only. Items come from fixed, well known junk locations,
-///    plus the top level of the screenshot folders, where only files macOS
-///    itself marked as screen captures are ever considered. The general
-///    scan never enters another app's support tree; symbolic links are
-///    never followed and each item is bound to its observed file identity.
+/// Finds junk, lets the user review every path, and moves what they confirm
+/// to the Trash (emptying the Trash is the one permanent action). Leftovers
+/// need an owner that is not installed, running, Apple or related to an
+/// installed identifier. Only fixed roots are scanned, symbolic links are
+/// never followed, and each item is bound to its observed file identity.
 final class JunkCleaner: ObservableObject {
     static let shared = JunkCleaner()
 
@@ -42,12 +25,10 @@ final class JunkCleaner: ObservableObject {
         let url: URL
         let category: CleanerSupport.Category
         let size: Int64
-        /// A short secondary line: the owning bundle identifier or label.
+        /// The owning bundle identifier or label.
         let detail: String
         let fileIdentity: UninstallerSupport.FileIdentity?
-        /// Whether this find is safe enough to clean without a second look.
-        /// Recommended items start selected and live in the safe section of
-        /// the interface; the rest wait unchecked under optional.
+        /// Starts selected, in the safe section.
         let recommended: Bool
         var include: Bool
 
@@ -71,15 +52,12 @@ final class JunkCleaner: ObservableObject {
 
     @Published private(set) var phase: Phase = .idle
     @Published var items: [Item] = []
-    /// The category currently being scanned, for the progress line.
     @Published private(set) var scanningCategory: CleanerSupport.Category?
 
     private init() {}
 
-    /// Serializes scans so a re-scan started while one runs is ignored.
+    /// Guards what a scan delivers to the main thread.
     private var scanToken = UUID()
-    /// Lets the running scan's background loop see a cancel; the token only
-    /// guards what reaches the main thread.
     private var scanCancellation: CleanerSupport.ScanCancellation?
 
     var selectedSize: Int64 { items.filter(\.include).reduce(0) { $0 + $1.size } }
@@ -112,8 +90,7 @@ final class JunkCleaner: ObservableObject {
 
     // MARK: - Scan
 
-    /// `attended: false` is a pass nobody watches: it skips the screenshot
-    /// search, which reads the user's own folders and can ask for access.
+    /// An unattended pass skips screenshots, which can prompt for folder access.
     func scan(attended: Bool) {
         guard phase != .scanning else { return }
         let token = UUID()
@@ -129,8 +106,7 @@ final class JunkCleaner: ObservableObject {
             guard !cancellation.isCancelled else { return }
             let audioPluginIDs = Self.installedAudioPluginBundleIDs()
             let installedApps = Self.installedBundleIDs()
-            // A path claimed by the leftover scan must not reappear under
-            // caches or logs: one path, one row, one decision.
+            // A path claimed as a leftover is not listed again under caches or logs.
             var claimed = Set<String>()
             let categories: [(CleanerSupport.Category, () -> [Item])] = [
                 (.leftovers, {
@@ -188,9 +164,7 @@ final class JunkCleaner: ObservableObject {
         return { mayRemove($0, installedApps: installedApps, audioPluginIDs: audioPluginIDs) }
     }
 
-    /// `escalate: false` leaves whatever the Trash move refused in place
-    /// instead of handing it to Finder, which is an administrator password
-    /// prompt. No default: each caller says whether someone is there to answer.
+    /// `escalate` hands refused moves to Finder, which may ask for a password.
     func cleanSelected(escalate: Bool) {
         let chosen = items.filter(\.include)
         guard !chosen.isEmpty else { return }
@@ -202,10 +176,7 @@ final class JunkCleaner: ObservableObject {
             var failed = 0
             var stubborn: [Item] = []
 
-            // Emptying the Trash MUST come first: the row means the Trash as
-            // it was scanned. Running it after the moves would silently wipe
-            // the very items this clean just made recoverable, which reads
-            // as "nothing ever went to the Trash".
+            // Empty the Trash first, or it would wipe what this clean moves there.
             for item in chosen where item.category == .trash {
                 if Self.emptyTrash() { freed += item.size } else { failed += 1 }
             }
@@ -249,9 +220,7 @@ final class JunkCleaner: ObservableObject {
         }
     }
 
-    /// Exact match guard against ever removing a critical root, even if a
-    /// scanner bug produced one. Items are already scoped by construction;
-    /// this is the last line of defense.
+    /// Last line of defense, rechecked at removal time.
     private static func mayRemove(_ item: Item, installedApps: () -> Set<String>,
                                   audioPluginIDs: Set<String>) -> Bool {
         let url = item.url
@@ -275,8 +244,7 @@ final class JunkCleaner: ObservableObject {
             guard !CleanerPolicy.isExcludedCacheEntry(url.lastPathComponent,
                                                       audioPluginIDs: audioPluginIDs) else { return false }
         }
-        // A plugin alone cannot justify a recommendation that a fresh scan
-        // would now offer as an unchecked leftover.
+        // A plugin alone cannot justify a recommendation.
         if [.caches, .logs].contains(item.category), item.recommended, !audioPluginIDs.isEmpty,
            let owner = leftoverOwner(entry: url.lastPathComponent, url: url, usesContainerMetadata: false),
            !CleanerSupport.isProtectedBundleID(owner),
@@ -322,8 +290,7 @@ final class JunkCleaner: ObservableObject {
         _ = AppleScriptRunner.run(source)
     }
 
-    /// Emptying the Trash is the one permanent action here, clearly labeled
-    /// in the interface. Finder owns it, exactly like the menu command.
+    /// The one permanent action, done by Finder like its menu command.
     private static func emptyTrash() -> Bool {
         guard AppleScriptRunner.consentToAutomate(bundleID: "com.apple.finder") else { return false }
         return AppleScriptRunner.run("tell application \"Finder\" to empty trash").ok
@@ -331,10 +298,8 @@ final class JunkCleaner: ObservableObject {
 
     // MARK: - Installed apps oracle
 
-    /// Every bundle identifier that must be treated as
-    /// alive: apps found in the application folders (three levels deep,
-    /// covering subfolders and suites), everything currently running, and
-    /// login item helpers nested inside those apps.
+    /// Apps in the application folders (three levels), running apps, and
+    /// their login item helpers.
     private static func installedBundleIDs() -> Set<String> {
         var ids = Set<String>()
         let fm = FileManager.default
@@ -375,10 +340,7 @@ final class JunkCleaner: ObservableObject {
         return ids
     }
 
-    /// Audio plugins are not apps, yet they keep preferences, support data
-    /// and licenses under their own identifiers. An installed plugin is a
-    /// living owner like an app; without it, a plugin's license reads as the
-    /// leftover of an uninstalled app.
+    /// Installed audio plugins own data (licenses) like apps do.
     private static func installedAudioPluginBundleIDs() -> Set<String> {
         let extensions: Set<String> = ["component", "vst", "vst3", "clap", "aaxplugin"]
         let roots = [NSHomeDirectory() + "/Library", systemLibrary].flatMap {
@@ -399,10 +361,7 @@ final class JunkCleaner: ObservableObject {
         return ids
     }
 
-    /// The final say on whether a candidate identifier has a living owner:
-    /// the collected set (family match), the vendor namespace rule (suites
-    /// and updaters share a namespace with sibling identifiers), and Launch
-    /// Services, which knows apps registered anywhere on disk.
+    /// Family match, vendor namespace, or Launch Services.
     private static func hasLivingOwner(_ candidate: String, installed: Set<String>) -> Bool {
         if CleanerSupport.isOwned(candidate: candidate, byInstalled: installed) { return true }
         if CleanerSupport.sharesVendorNamespace(candidate: candidate, withInstalled: installed) { return true }
@@ -425,9 +384,7 @@ final class JunkCleaner: ObservableObject {
 
     private static let systemLibrary = "/Library"
 
-    /// Library locations where uninstalled apps leave data behind. Only direct
-    /// children are eligible. A selected app's Uninstaller can prove deeper
-    /// ownership; the general Cleaner cannot safely infer it.
+    /// Library locations where uninstalled apps leave data; direct children only.
     private static let leftoverRoots: [(path: String, usesContainerMetadata: Bool)] = [
         ("Application Support", false),
         ("Caches", false),
@@ -470,8 +427,7 @@ final class JunkCleaner: ObservableObject {
         return nil
     }
 
-    /// Plugin caches have a separate exclusion. The user log scanner recommends
-    /// eligible unclaimed entries, so only apps can establish ownership there.
+    /// Only apps establish ownership in Caches and the user's Logs.
     private static func usesAppOwnersForLeftovers(in directory: URL) -> Bool {
         if directory.lastPathComponent == "Caches" { return true }
         guard directory.lastPathComponent == "Logs" else { return false }
@@ -542,8 +498,6 @@ final class JunkCleaner: ObservableObject {
         return CleanerSupport.bundleIDCandidate(fromEntryName: entry)
     }
 
-    /// The owning bundle identifier of a container folder, from the metadata
-    /// the container manager writes inside it.
     private static func containerOwner(at url: URL) -> String? {
         let metadata = url.appendingPathComponent(".com.apple.containermanagerd.metadata.plist")
         guard let dict = NSDictionary(contentsOf: metadata),
@@ -552,9 +506,7 @@ final class JunkCleaner: ObservableObject {
         return CleanerSupport.bundleIDCandidate(fromEntryName: owner)
     }
 
-    /// Launch agents and daemons whose every referenced executable is gone
-    /// and whose label has no living owner: the classic ghost that keeps a
-    /// deleted app listed under Login Items and Extensions.
+    /// Launch agents and daemons whose executables are gone and label is unowned.
     private static func scanOrphanedLaunchPlists(installed: Set<String>) -> [Item] {
         let fm = FileManager.default
         let roots = [NSHomeDirectory() + "/Library/LaunchAgents",
@@ -651,11 +603,7 @@ final class JunkCleaner: ObservableObject {
         return sorted(found)
     }
 
-    /// Old iPhone and iPad backups under MobileSync: with caches, the other
-    /// classic tenant of the storage macOS files under "Other". They are the
-    /// user's safety net, so every find starts unchecked and names the
-    /// device and the backup date. Without Full Disk Access the folder is
-    /// unreadable and nothing is offered.
+    /// iPhone and iPad backups; needs Full Disk Access to read.
     private static func scanDeviceBackups() -> [Item] {
         let fm = FileManager.default
         let root = NSHomeDirectory() + "/Library/Application Support/MobileSync/Backup"
@@ -681,8 +629,7 @@ final class JunkCleaner: ObservableObject {
         return sorted(found)
     }
 
-    /// The folders and age of the forgotten screenshot search, or nil when
-    /// the user turned it off.
+    /// Nil when the screenshot search is off.
     private static func screenshotSearch() -> (folders: [URL], days: Int)? {
         let days = CleanerPolicy.sanitizedScreenshotAgeDays(
             UserDefaults.standard.integer(forKey: DefaultsKey.cleanerScreenshotAgeDays))
@@ -690,8 +637,7 @@ final class JunkCleaner: ObservableObject {
         return (screenshotFolders(), days)
     }
 
-    /// Where macOS saves screenshots and, when its screenshot tool is
-    /// installed, where this app saves its own.
+    /// macOS's screenshot folder and, if enabled, Bento's.
     private static func screenshotFolders() -> [URL] {
         let home = NSHomeDirectory()
         let location = CFPreferencesCopyAppValue("location" as CFString,
@@ -703,8 +649,7 @@ final class JunkCleaner: ObservableObject {
         }
         var seen = Set<String>()
         return paths
-            // The real path: the removal guard refuses anything reached
-            // through a symbolic link.
+            // The removal guard refuses paths reached through a link.
             .map { URL(fileURLWithPath: $0, isDirectory: true).resolvingSymlinksInPath().standardizedFileURL }
             .filter { seen.insert($0.path).inserted }
     }
@@ -713,11 +658,8 @@ final class JunkCleaner: ObservableObject {
         .isRegularFileKey, .isSymbolicLinkKey, .creationDateKey, .contentModificationDateKey,
     ]
 
-    /// Screenshots nobody touched for `days`: only the top level of the
-    /// screenshot folders, only files macOS itself marked as captures, and
-    /// only under the dated name they were saved with. Moving or renaming
-    /// one is a decision about it, so it never shows up again. Without
-    /// access to a folder nothing from it is offered.
+    /// Marked captures at the top of the folders, untouched for `days`, under
+    /// their original name.
     private static func scanScreenshots(in folders: [URL], days: Int) -> [Item] {
         let fm = FileManager.default
         let now = Date()
@@ -777,9 +719,7 @@ final class JunkCleaner: ObservableObject {
     private static func scanTrash() -> [Item] {
         let fm = FileManager.default
         let trash = NSHomeDirectory() + "/.Trash"
-        // Only what the user can see in the Trash counts: an "empty" Trash
-        // still carries hidden bookkeeping files (.DS_Store), and offering
-        // to empty those reads as a lie.
+        // Hidden files such as .DS_Store don't count.
         guard let entries = try? fm.contentsOfDirectory(atPath: trash) else { return [] }
         let visible = entries.filter { !$0.hasPrefix(".") }
         guard !visible.isEmpty else { return [] }
