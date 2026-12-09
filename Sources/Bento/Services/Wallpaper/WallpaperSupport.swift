@@ -151,14 +151,9 @@ enum WallpaperSupport {
             .appendingPathComponent("\(stem).heic")
         let plistThumbnail = madesktopThumbnailPath(at: url).map { URL(fileURLWithPath: $0) }
 
-        let imageURL: URL?
         // full-size still only; .thumbnails / thumbnailPath are preview-sized
-        if fileManager.fileExists(atPath: wallpaperAsset.path) {
-            imageURL = wallpaperAsset
-        } else {
-            imageURL = nil
-        }
-        guard let imageURL else { return nil }
+        guard fileManager.fileExists(atPath: wallpaperAsset.path) else { return nil }
+        let imageURL = wallpaperAsset
         let previewURL: URL
         if let plistThumbnail, fileManager.fileExists(atPath: plistThumbnail.path) {
             previewURL = plistThumbnail
@@ -273,16 +268,6 @@ enum WallpaperSupport {
         guard start < items.count else { return [] }
         let end = min(start + pageSize, items.count)
         return Array(items[start..<end])
-    }
-
-    static func targetScreenIDs(allDisplays: Bool,
-                                screenIDs: [UInt32],
-                                pointerScreenID: UInt32?) -> [UInt32] {
-        if allDisplays { return screenIDs }
-        if let pointerScreenID, screenIDs.contains(pointerScreenID) {
-            return [pointerScreenID]
-        }
-        return screenIDs.first.map { [$0] } ?? []
     }
 
     static let systemWallpaperSettingsURL = URL(

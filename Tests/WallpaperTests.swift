@@ -122,18 +122,6 @@ enum WallpaperContract {
         suite.expect(WallpaperSupport.filtered(merged, by: .apple).allSatisfy { $0.source == .apple },
                      "apple filter keeps only Apple entries")
 
-        suite.expect(WallpaperSupport.targetScreenIDs(allDisplays: true,
-                                                      screenIDs: [1, 2, 3],
-                                                      pointerScreenID: 2) == [1, 2, 3],
-                     "all displays returns every screen id")
-        suite.expect(WallpaperSupport.targetScreenIDs(allDisplays: false,
-                                                      screenIDs: [1, 2, 3],
-                                                      pointerScreenID: 2) == [2],
-                     "single display prefers the pointer screen")
-        suite.expect(WallpaperSupport.targetScreenIDs(allDisplays: false,
-                                                      screenIDs: [1, 2, 3],
-                                                      pointerScreenID: 9) == [1],
-                     "missing pointer screen falls back to the first display")
         suite.expect(WallpaperSupport.systemWallpaperSettingsURL != nil,
                      "System Settings wallpaper deep-link is present")
 
