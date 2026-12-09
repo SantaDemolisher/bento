@@ -3,10 +3,8 @@
 
 import SwiftUI
 
-/// Full-screen overlay shown while the keyboard is locked for cleaning. It makes
-/// the locked state unmistakable, shows live progress toward the unlock gesture,
-/// and offers a mouse-clickable Unlock button so there is always an obvious way
-/// out (the mouse is never locked).
+/// Full-screen overlay while the keyboard is locked: unlock progress and a
+/// clickable Unlock button (the mouse is never locked).
 struct CleaningOverlayView: View {
     @ObservedObject private var manager = CleaningModeManager.shared
     @ObservedObject private var l10n = L10n.shared

@@ -64,9 +64,8 @@ final class PortManagerService: ObservableObject {
         let result = Shell.run("/usr/sbin/lsof", ["-nP", "-w", "+c0", "-iTCP", "-sTCP:LISTEN", "-F", "pcftPn"])
         guard result.status == 0 || result.status == 1 else { return nil }
         let parsed = PortManagerSupport.parseLsof(result.output).map { entry in
-            // Only the same process observed across the entire listing may
-            // be terminated. New or reused PIDs remain visible without actions
-            // until a subsequent refresh can establish their identity.
+            // Only a process seen identically across the whole listing may be
+            // terminated; new or reused PIDs wait for the next refresh.
             let startedAt = identities[entry.pid]
             let stable = startedAt != nil && startedAt == KillProcessService.startTime(for: entry.pid)
             return PortManagerEntry(port: entry.port,
@@ -76,8 +75,7 @@ final class PortManagerService: ObservableObject {
                              processName: entry.processName,
                              startedAt: stable ? startedAt : nil)
         }
-        // No matches leaves the output empty. Diagnostics without any rows
-        // indicate a failed scan and must preserve the previous listing.
+        // Diagnostics without rows mean a failed scan: keep the last listing.
         if result.status == 1, parsed.isEmpty, !result.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return nil
         }

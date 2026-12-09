@@ -3,16 +3,12 @@
 
 import Foundation
 
-/// Tracks mouse presses that actually began while Cleaning Mode was active.
-///
-/// The gate never queries global button state and never synthesizes input. A
-/// user-requested deactivation waits until every tracked press receives its
-/// real matching release, including presses seen before queued teardown runs.
-/// Forced lifecycle teardown (session switch, permission reset) bypasses this gate.
+/// Tracks mouse presses that began while Cleaning Mode was active, so a user
+/// unlock waits for their real releases (never synthesized). Forced teardown
+/// bypasses it.
 struct CleaningMouseReleaseGate {
-    /// The longest a user unlock waits for a release. A release this tap never
-    /// sees, such as from a mouse that disconnects mid-press, must not keep the
-    /// keyboard locked with no way back.
+    /// The longest a user unlock waits for a release (a mouse may disconnect
+    /// mid-press).
     static let releaseWaitLimit: TimeInterval = 5
 
     private(set) var pressedButtons: Set<Int64> = []
