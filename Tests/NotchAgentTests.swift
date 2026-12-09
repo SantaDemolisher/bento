@@ -3218,9 +3218,6 @@ enum NotchAgentTests {
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
 
-        Defaults.migrateNotchAgentsOptIn(in: defaults, domainName: domain)
-        Defaults.migrateExistingNotchDefaults(in: defaults, domainName: domain)
-        Defaults.migrateNotchAgentsOptIn(in: defaults, domainName: domain)
         let fresh = defaults.persistentDomain(forName: domain) ?? [:]
         suite.expect(fresh[DefaultsKey.notchAgentsEnabled] == nil
                      && Defaults.registeredDefaults[DefaultsKey.notchAgentsEnabled] as? Bool == false
@@ -3230,31 +3227,6 @@ enum NotchAgentTests {
         suite.expect(defaults.bool(forKey: DefaultsKey.notchAgentsEnabled),
                      "explicitly installing Agents enables it on a fresh profile")
 
-        defaults.removePersistentDomain(forName: domain)
-        defaults.set(true, forKey: DefaultsKey.notchEnabled)
-        Defaults.migrateNotchAgentsOptIn(in: defaults, domainName: domain)
-        Defaults.migrateExistingNotchDefaults(in: defaults, domainName: domain)
-        suite.expect(defaults.persistentDomain(forName: domain)?[DefaultsKey.notchAgentsEnabled] as? Bool == false,
-                     "an older island profile keeps the off default supplied by its original migration")
-
-        defaults.removePersistentDomain(forName: domain)
-        defaults.set(true, forKey: DefaultsKey.notchDefaultProfileInitialized)
-        Defaults.migrateNotchAgentsOptIn(in: defaults, domainName: domain)
-        suite.expect(defaults.persistentDomain(forName: domain)?[DefaultsKey.notchAgentsEnabled] as? Bool == true,
-                     "an existing profile keeps its formerly implicit on choice")
-        defaults.set(false, forKey: DefaultsKey.notchAgentsEnabled)
-        Defaults.migrateNotchAgentsOptIn(in: defaults, domainName: domain)
-        suite.expect(!defaults.bool(forKey: DefaultsKey.notchAgentsEnabled),
-                     "migration never turns Agents back on after a later opt-out")
-
-        for choice in [false, true] {
-            defaults.removePersistentDomain(forName: domain)
-            defaults.set(true, forKey: DefaultsKey.notchDefaultProfileInitialized)
-            defaults.set(choice, forKey: DefaultsKey.notchAgentsEnabled)
-            Defaults.migrateNotchAgentsOptIn(in: defaults, domainName: domain)
-            suite.expect(defaults.bool(forKey: DefaultsKey.notchAgentsEnabled) == choice,
-                         "migration preserves the explicit Agents choice \(choice)")
-        }
         suite.expect(!SettingsBackupSupport.exportKeys().contains(DefaultsKey.notchAgentsOptInMigrated),
                      "the local migration marker never travels in settings backups")
     }

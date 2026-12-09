@@ -674,20 +674,6 @@ enum FeatureCatalogTests {
         suite.expect(!AppFeature.neverSwitchedOn(isAvailable: { $0 != .windowMaximizer }, boolFor: { _ in false },
                                                  isSaved: { _ in false }).contains(.windowMaximizer),
                "an uninstalled feature is never offered")
-        // The scroll axes migration saves the horizontal switch on every Mac
-        // at launch, before any registered default exists.
-        let migratedAxesSuiteName = "com.sachinmitra.bento.tests.never-switched-on.\(UUID().uuidString)"
-        if let migratedAxesDefaults = UserDefaults(suiteName: migratedAxesSuiteName) {
-            Defaults.migrateScrollInverterAxes(in: migratedAxesDefaults)
-            let migrated = migratedAxesDefaults.persistentDomain(forName: migratedAxesSuiteName) ?? [:]
-            suite.expect(migrated[DefaultsKey.scrollInverterHorizontalEnabled] != nil
-                    && AppFeature.neverSwitchedOn(isAvailable: everythingInstalled, boolFor: { _ in false },
-                                                  isSaved: { migrated[$0] != nil }).contains(.scrollInverter),
-                   "the scroll direction a launch migration saved still counts as never switched on")
-            migratedAxesDefaults.removePersistentDomain(forName: migratedAxesSuiteName)
-        } else {
-            suite.expect(false, "never switched on migration suite can be created")
-        }
         suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.featureHubKeptFeatures),
                "features someone chose to keep travel in backups, so a restored Mac never offers them again")
         let hubUndoSource = (try? String(contentsOfFile: "Sources/Bento/UI/Settings/FeatureHubSettings.swift",
@@ -1544,35 +1530,6 @@ enum FeatureCatalogTests {
                 && decodedLegacyFanSnapshot?.configuration == nil
                 && decodedLegacyFanSnapshot?.temperatures == nil,
                "fan snapshots remain compatible with an older installed helper")
-
-        let fanMigrationSuite = "com.sachinmitra.bento.tests.fan-migration.\(UUID().uuidString)"
-        if let fanMigration = UserDefaults(suiteName: fanMigrationSuite) {
-            fanMigration.set(true, forKey: DefaultsKey.monitorShowFanControlBeta)
-            Defaults.migrateFanControlVisibility(in: fanMigration)
-            suite.expect(fanMigration.bool(forKey: DefaultsKey.panelShowFanControl)
-                    && fanMigration.bool(forKey: AppFeature.fanControl.availabilityKey)
-                    && fanMigration.object(forKey: DefaultsKey.monitorShowFanControlBeta) == nil,
-                   "an old fan opt-in keeps the feature installed and visible")
-
-            fanMigration.removePersistentDomain(forName: fanMigrationSuite)
-            fanMigration.set(false, forKey: DefaultsKey.monitorShowFanControlBeta)
-            Defaults.migrateFanControlVisibility(in: fanMigration)
-            suite.expect(!fanMigration.bool(forKey: DefaultsKey.panelShowFanControl)
-                    && fanMigration.object(forKey: AppFeature.fanControl.availabilityKey) == nil,
-                   "an old fan opt-out does not install the feature")
-
-            fanMigration.removePersistentDomain(forName: fanMigrationSuite)
-            fanMigration.set(false, forKey: DefaultsKey.panelShowFanControl)
-            fanMigration.set(false, forKey: AppFeature.fanControl.availabilityKey)
-            fanMigration.set(true, forKey: DefaultsKey.monitorShowFanControlBeta)
-            Defaults.migrateFanControlVisibility(in: fanMigration)
-            suite.expect(!fanMigration.bool(forKey: DefaultsKey.panelShowFanControl)
-                    && !fanMigration.bool(forKey: AppFeature.fanControl.availabilityKey),
-                   "newer fan choices win over the legacy opt-in")
-            fanMigration.removePersistentDomain(forName: fanMigrationSuite)
-        } else {
-            suite.expect(false, "fan visibility migration suite can be created")
-        }
 
         func activeSet(_ permission: AppPermission,
                        available: Set<AppFeature> = Set(AppFeature.allCases),

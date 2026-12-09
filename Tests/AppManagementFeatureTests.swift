@@ -208,36 +208,6 @@ enum AppManagementFeatureTests {
                },
                "every hour of the day round trips through the twelve hour pickers")
 
-        // MARK: WhatsApp downloads
-
-        let whatsAppEnabledSuite = "vorss.tests.whatsapp.enabled"
-        if let migrationDefaults = UserDefaults(suiteName: whatsAppEnabledSuite) {
-            migrationDefaults.removePersistentDomain(forName: whatsAppEnabledSuite)
-            Defaults.migrateWhatsAppDownloadsEnabled(in: migrationDefaults)
-            suite.expect(migrationDefaults.object(forKey: DefaultsKey.whatsAppDownloadsEnabled) == nil,
-                   "an untouched setup keeps WhatsApp downloads off by leaving the new switch unset")
-            migrationDefaults.set(true, forKey: DefaultsKey.whatsAppDownloadsAutomaticEnabled)
-            Defaults.migrateWhatsAppDownloadsEnabled(in: migrationDefaults)
-            suite.expect(migrationDefaults.bool(forKey: DefaultsKey.whatsAppDownloadsEnabled),
-                   "an existing automatic WhatsApp cleanup keeps its Cleaner surface")
-            migrationDefaults.removePersistentDomain(forName: whatsAppEnabledSuite)
-            migrationDefaults.set(true, forKey: DefaultsKey.whatsAppOrganizerEnabled)
-            Defaults.migrateWhatsAppDownloadsEnabled(in: migrationDefaults)
-            suite.expect(migrationDefaults.bool(forKey: DefaultsKey.whatsAppDownloadsEnabled),
-                   "an existing WhatsApp organizer keeps its Cleaner surface")
-            migrationDefaults.removePersistentDomain(forName: whatsAppEnabledSuite)
-            migrationDefaults.set(true, forKey: DefaultsKey.whatsAppDownloadsAccessConfirmed)
-            Defaults.migrateWhatsAppDownloadsEnabled(in: migrationDefaults)
-            suite.expect(migrationDefaults.object(forKey: DefaultsKey.whatsAppDownloadsEnabled) == nil,
-                   "only opening Downloads does not keep the WhatsApp Cleaner surface")
-            migrationDefaults.set(false, forKey: DefaultsKey.whatsAppDownloadsEnabled)
-            Defaults.migrateWhatsAppDownloadsEnabled(in: migrationDefaults)
-            suite.expect(!migrationDefaults.bool(forKey: DefaultsKey.whatsAppDownloadsEnabled),
-                   "the WhatsApp downloads migration preserves a newer off choice")
-            migrationDefaults.removePersistentDomain(forName: whatsAppEnabledSuite)
-        } else {
-            suite.expect(false, "WhatsApp downloads migration suite can be created")
-        }
         suite.expect(WhatsAppDownloadSupport.isWhatsAppAgent("WhatsApp")
                 && WhatsAppDownloadSupport.isWhatsAppAgent(" whatsapp ")
                 && !WhatsAppDownloadSupport.isWhatsAppAgent("SomeBrowser")

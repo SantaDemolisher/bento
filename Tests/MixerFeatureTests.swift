@@ -151,47 +151,6 @@ enum MixerFeatureTests {
                "silence becomes a saved choice only after the one-time migration, and both travel in a backup")
         suite.expect(!SettingsBackupSupport.valueLooksRight(DefaultsKey.mixerHeadphonesDisconnectSilenceAllowed, "true"),
                "an imported silence marker must be a boolean")
-        let headphonesSuite = "vorss.tests.mixer.headphones"
-        if let silentHeadphoneVolume = UserDefaults(suiteName: headphonesSuite) {
-            let volumeKey = DefaultsKey.mixerHeadphonesDisconnectVolumePercent
-            let markerKey = DefaultsKey.mixerHeadphonesDisconnectSilenceAllowed
-            silentHeadphoneVolume.removePersistentDomain(forName: headphonesSuite)
-            silentHeadphoneVolume.set(0, forKey: volumeKey)
-            Defaults.migrateSilentHeadphonesDisconnectVolume(in: silentHeadphoneVolume)
-            suite.expect(silentHeadphoneVolume.integer(forKey: volumeKey)
-                   == Defaults.defaultMixerHeadphonesDisconnectVolumePercent
-                   && silentHeadphoneVolume.bool(forKey: markerKey),
-                   "a stored volume of zero from the first release of the option migrates to the default")
-            silentHeadphoneVolume.set(60, forKey: volumeKey)
-            Defaults.migrateSilentHeadphonesDisconnectVolume(in: silentHeadphoneVolume)
-            suite.expect(silentHeadphoneVolume.integer(forKey: volumeKey) == 60,
-                   "a volume the user chose is never migrated")
-            silentHeadphoneVolume.set(0, forKey: volumeKey)
-            Defaults.migrateSilentHeadphonesDisconnectVolume(in: silentHeadphoneVolume)
-            suite.expect(silentHeadphoneVolume.integer(forKey: volumeKey) == 0,
-                   "silence chosen after that migration is kept")
-            let kept = SettingsBackupSupport.sanitizedSettings(from: SettingsBackupSupport.payload(
-                appVersion: "3.4.1") { silentHeadphoneVolume.object(forKey: $0) }) ?? [:]
-            for key in SettingsBackupSupport.exportKeys() { silentHeadphoneVolume.removeObject(forKey: key) }
-            for (key, value) in kept { silentHeadphoneVolume.set(value, forKey: key) }
-            Defaults.migrateSilentHeadphonesDisconnectVolume(in: silentHeadphoneVolume)
-            suite.expect(silentHeadphoneVolume.integer(forKey: volumeKey) == 0
-                   && silentHeadphoneVolume.bool(forKey: markerKey),
-                   "restoring a backup keeps a chosen silence instead of rewriting it")
-            for key in SettingsBackupSupport.exportKeys() { silentHeadphoneVolume.removeObject(forKey: key) }
-            silentHeadphoneVolume.set(0, forKey: volumeKey)
-            Defaults.migrateSilentHeadphonesDisconnectVolume(in: silentHeadphoneVolume)
-            suite.expect(silentHeadphoneVolume.integer(forKey: volumeKey)
-                   == Defaults.defaultMixerHeadphonesDisconnectVolumePercent,
-                   "an old backup with the accidental zero is still rewritten once")
-            silentHeadphoneVolume.removeObject(forKey: markerKey)
-            silentHeadphoneVolume.set(Defaults.legacyMixerHeadphonesDisconnectVolumeFloor, forKey: volumeKey)
-            Defaults.migrateSilentHeadphonesDisconnectVolume(in: silentHeadphoneVolume)
-            suite.expect(silentHeadphoneVolume.integer(forKey: volumeKey)
-                   == Defaults.legacyMixerHeadphonesDisconnectVolumeFloor,
-                   "the old floor of 10 percent was a real choice and stays where it was set")
-            silentHeadphoneVolume.removePersistentDomain(forName: headphonesSuite)
-        }
         suite.expect(Defaults.sanitizedAppOutputDeviceUID(" BuiltInSpeakerDevice ") == "BuiltInSpeakerDevice",
                "audio output device UIDs are trimmed")
         suite.expect(Defaults.sanitizedAppOutputDeviceUID("") == nil,

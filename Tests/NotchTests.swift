@@ -1989,16 +1989,8 @@ enum NotchTests {
             defaults.set(value, forKey: key)
         }
         for (key, value) in AppFeature.availabilityDefaults { defaults.set(value, forKey: key) }
-        let firstInstall = "com.sachinmitra.bento.tests.notch-new-\(UUID().uuidString)"
-        let fresh = UserDefaults(suiteName: firstInstall)!
-        defer { fresh.removePersistentDomain(forName: firstInstall) }
-        fresh.set(NotchControlItem.defaultHidden, forKey: DefaultsKey.notchHiddenControls)
-        fresh.set(true, forKey: DefaultsKey.notchScratchpadControlHidden)
-        Defaults.migrateExistingNotchDefaults(in: fresh, domainName: firstInstall)
         let firstDefaults = Defaults.registeredDefaults
-        suite.expect(fresh.string(forKey: DefaultsKey.notchSize) == NotchSize.spacious.rawValue
-                     && !fresh.bool(forKey: DefaultsKey.notchInitialExtensionsInstalled)
-                     && firstDefaults[DefaultsKey.notchSize] as? String == NotchSize.spacious.rawValue
+        suite.expect(firstDefaults[DefaultsKey.notchSize] as? String == NotchSize.spacious.rawValue
                      && firstDefaults[DefaultsKey.notchOpenOnHover] as? Bool == false
                      && firstDefaults[DefaultsKey.notchAppPanel] as? Bool == false,
                      "a first island setup starts spacious, opens by click and uses a separate app panel")
@@ -2021,47 +2013,6 @@ enum NotchTests {
                      "new island setups leave local agent history reading off until chosen")
         suite.expect(firstDefaults[DefaultsKey.notchIncludeOtherPlayers] as? Bool == true,
                      "new island setups follow every player unless limited to music apps")
-
-        let priorInstall = "com.sachinmitra.bento.tests.notch-existing-\(UUID().uuidString)"
-        let existing = UserDefaults(suiteName: priorInstall)!
-        defer { existing.removePersistentDomain(forName: priorInstall) }
-        existing.set(true, forKey: DefaultsKey.notchEnabled)
-        existing.set(NotchSize.custom.rawValue, forKey: DefaultsKey.notchSize)
-        existing.set(true, forKey: DefaultsKey.notchNotificationsEnabled)
-        Defaults.migrateExistingNotchDefaults(in: existing, domainName: priorInstall)
-        suite.expect(existing.string(forKey: DefaultsKey.notchSize) == NotchSize.custom.rawValue
-                     && existing.bool(forKey: DefaultsKey.notchInitialExtensionsInstalled)
-                     && existing.bool(forKey: DefaultsKey.notchNotificationsEnabled)
-                     && existing.bool(forKey: DefaultsKey.notchOpenOnHover)
-                     && existing.bool(forKey: DefaultsKey.notchAppPanel)
-                     && !existing.bool(forKey: DefaultsKey.notchAgentsEnabled),
-                     "updating a configured island keeps explicit choices and previous implicit defaults")
-        Defaults.migrateExistingNotchDefaults(in: fresh, domainName: firstInstall)
-        suite.expect(fresh.string(forKey: DefaultsKey.notchSize) == NotchSize.spacious.rawValue,
-                     "a new Spacious setup keeps its size on subsequent launches")
-        for size in NotchSize.allCases {
-            existing.set(size.rawValue, forKey: DefaultsKey.notchSize)
-            Defaults.migrateExistingNotchDefaults(in: existing, domainName: priorInstall)
-            suite.expect(existing.string(forKey: DefaultsKey.notchSize) == size.rawValue,
-                         "every explicit island size survives the default change")
-        }
-        existing.removeObject(forKey: DefaultsKey.notchSize)
-        Defaults.migrateExistingNotchDefaults(in: existing, domainName: priorInstall)
-        suite.expect(existing.string(forKey: DefaultsKey.notchSize) == NotchSize.compact.rawValue,
-                     "an initialized profile preserves its previous implicit Compact size")
-        existing.removeObject(forKey: DefaultsKey.notchAppPanel)
-        Defaults.migrateExistingNotchDefaults(in: existing, domainName: priorInstall)
-        suite.expect(!existing.bool(forKey: DefaultsKey.notchAppPanel),
-                     "the one-time migration does not run again after a later preference change")
-
-        let priorChoice = "com.sachinmitra.bento.tests.notch-choice-\(UUID().uuidString)"
-        let configured = UserDefaults(suiteName: priorChoice)!
-        defer { configured.removePersistentDomain(forName: priorChoice) }
-        configured.set(true, forKey: DefaultsKey.notchReturnHome)
-        Defaults.migrateExistingNotchDefaults(in: configured, domainName: priorChoice)
-        suite.expect(configured.bool(forKey: DefaultsKey.notchOpenOnHover)
-                     && configured.bool(forKey: DefaultsKey.notchReturnHome),
-                     "a saved island choice stays configured even if the master switch was never used")
 
         suite.expect(!NotchSupport.isEnabled(in: defaults), "notch is opt-in")
         suite.expect(NotchSupport.controls(in: defaults) == [.volume, .brightness, .music, .mixer, .keepAwake, .timer, .calendar],

@@ -544,48 +544,6 @@ enum SwitcherModelFeatureTests {
         let shortcutSuite = "vorss.tests.switcher.shortcut"
         if let migrationDefaults = UserDefaults(suiteName: shortcutSuite) {
             migrationDefaults.removePersistentDomain(forName: shortcutSuite)
-            migrationDefaults.set("control+option+command:50", forKey: DefaultsKey.switcherWindowShortcut)
-            Defaults.migrateLegacySwitcherWindowShortcut(in: migrationDefaults)
-            suite.expect(migrationDefaults.string(forKey: DefaultsKey.switcherWindowShortcut)
-                   == GlobalShortcut.switcherWindowDefault.storageValue,
-                   "switcher window shortcut migrates the accidental Ctrl+Option+Cmd+Grave default back to Cmd+Grave")
-            migrationDefaults.removeObject(forKey: DefaultsKey.scrollInverterHorizontalEnabled)
-            migrationDefaults.set(true, forKey: DefaultsKey.scrollInverterEnabled)
-            Defaults.migrateScrollInverterAxes(in: migrationDefaults)
-            suite.expect(migrationDefaults.bool(forKey: DefaultsKey.scrollInverterHorizontalEnabled),
-                   "the former combined scroll switch keeps both directions on after updating")
-            migrationDefaults.set(false, forKey: DefaultsKey.scrollInverterHorizontalEnabled)
-            Defaults.migrateScrollInverterAxes(in: migrationDefaults)
-            suite.expect(!migrationDefaults.bool(forKey: DefaultsKey.scrollInverterHorizontalEnabled),
-                   "the direction migration preserves a newer horizontal choice")
-            migrationDefaults.set("option:50", forKey: DefaultsKey.switcherWindowShortcut)
-            Defaults.migrateLegacySwitcherWindowShortcut(in: migrationDefaults)
-            suite.expect(migrationDefaults.string(forKey: DefaultsKey.switcherWindowShortcut) == "option:50",
-                   "switcher window shortcut migration preserves real custom shortcuts")
-            migrationDefaults.set(30, forKey: DefaultsKey.keyboardDebounceWindowMs)
-            migrationDefaults.set(false, forKey: DefaultsKey.keyboardDebounceEnabled)
-            migrationDefaults.set("", forKey: DefaultsKey.keyboardDebounceKeyWindows)
-            Defaults.migrateLegacyKeyboardDebounceWindow(in: migrationDefaults)
-            suite.expect(migrationDefaults.integer(forKey: DefaultsKey.keyboardDebounceWindowMs)
-                   == Defaults.defaultKeyboardDebounceWindowMs,
-                   "keyboard debounce migration updates the old disabled Developer default")
-            migrationDefaults.set(10, forKey: DefaultsKey.keyboardDebounceWindowMs)
-            migrationDefaults.set(false, forKey: DefaultsKey.keyboardDebounceEnabled)
-            migrationDefaults.set("", forKey: DefaultsKey.keyboardDebounceKeyWindows)
-            Defaults.migrateLegacyKeyboardDebounceWindow(in: migrationDefaults)
-            suite.expect(migrationDefaults.integer(forKey: DefaultsKey.keyboardDebounceWindowMs)
-                   == Defaults.defaultKeyboardDebounceWindowMs,
-                   "keyboard debounce migration updates the old disabled 10 ms default")
-            migrationDefaults.set(30, forKey: DefaultsKey.keyboardDebounceWindowMs)
-            migrationDefaults.set(true, forKey: DefaultsKey.keyboardDebounceEnabled)
-            Defaults.migrateLegacyKeyboardDebounceWindow(in: migrationDefaults)
-            suite.expect(migrationDefaults.integer(forKey: DefaultsKey.keyboardDebounceWindowMs) == 30,
-                   "keyboard debounce migration preserves active user choices")
-            migrationDefaults.set(10, forKey: DefaultsKey.keyboardDebounceWindowMs)
-            migrationDefaults.set(true, forKey: DefaultsKey.keyboardDebounceEnabled)
-            Defaults.migrateLegacyKeyboardDebounceWindow(in: migrationDefaults)
-            suite.expect(migrationDefaults.integer(forKey: DefaultsKey.keyboardDebounceWindowMs) == 10,
-                   "keyboard debounce migration preserves active 10 ms user choices")
             migrationDefaults.removeObject(forKey: DefaultsKey.panelUtilityOrder)
             Defaults.migrateUtilityOrderForScreenshot(in: migrationDefaults)
             suite.expect(migrationDefaults.object(forKey: DefaultsKey.panelUtilityOrder) == nil,
@@ -602,43 +560,6 @@ enum SwitcherModelFeatureTests {
             suite.expect(migrationDefaults.string(forKey: DefaultsKey.panelUtilityOrder)
                    == "homebrew,screenshot,cleaner",
                    "utility migration preserves a screenshot position already chosen")
-            migrationDefaults.set(true, forKey: DefaultsKey.screenshotOpenEditorDirectly)
-            Defaults.migrateScreenshotOpenEditorDirectly(in: migrationDefaults)
-            suite.expect(migrationDefaults.string(forKey: DefaultsKey.screenshotDefaultAction)
-                   == ScreenshotDefaultAction.edit.rawValue
-                   && migrationDefaults.bool(forKey: DefaultsKey.screenshotOpenEditorDirectly) == false,
-                   "direct-to-editor migrates into the Edit after-capture action")
-            migrationDefaults.set(true, forKey: DefaultsKey.screenshotOpenEditorDirectly)
-            migrationDefaults.set(ScreenshotDefaultAction.save.rawValue,
-                                  forKey: DefaultsKey.screenshotDefaultAction)
-            Defaults.migrateScreenshotOpenEditorDirectly(in: migrationDefaults)
-            suite.expect(migrationDefaults.string(forKey: DefaultsKey.screenshotDefaultAction)
-                   == ScreenshotDefaultAction.save.rawValue,
-                   "direct-to-editor migration never overrides a newer picker choice")
-            migrationDefaults.removeObject(forKey: DefaultsKey.screenshotOpenEditorDirectly)
-            migrationDefaults.removeObject(forKey: DefaultsKey.screenshotDefaultAction)
-            Defaults.migrateScreenshotOpenEditorDirectly(in: migrationDefaults)
-            suite.expect(migrationDefaults.object(forKey: DefaultsKey.screenshotDefaultAction) == nil,
-                   "a setup that never used direct-to-editor keeps asking after capture")
-            migrationDefaults.set(false, forKey: DefaultsKey.switcherShowWindowlessFinder)
-            Defaults.migrateSwitcherWindowlessFinder(in: migrationDefaults)
-            suite.expect(migrationDefaults.string(forKey: DefaultsKey.switcherWindowlessApps)
-                   == SwitcherWindowlessApps.off.rawValue
-                   && migrationDefaults.bool(forKey: DefaultsKey.switcherShowWindowlessFinder),
-                   "hiding the windowless desktop app migrates into showing no windowless app at all")
-            migrationDefaults.set(SwitcherWindowlessApps.all.rawValue,
-                                  forKey: DefaultsKey.switcherWindowlessApps)
-            Defaults.migrateSwitcherWindowlessFinder(in: migrationDefaults)
-            suite.expect(migrationDefaults.string(forKey: DefaultsKey.switcherWindowlessApps)
-                   == SwitcherWindowlessApps.all.rawValue,
-                   "the windowless apps migration runs once and never fights a later choice")
-            migrationDefaults.removeObject(forKey: DefaultsKey.switcherShowWindowlessFinder)
-            migrationDefaults.removeObject(forKey: DefaultsKey.switcherWindowlessApps)
-            migrationDefaults.set(true, forKey: DefaultsKey.switcherShowWindowlessFinder)
-            Defaults.migrateSwitcherWindowlessFinder(in: migrationDefaults)
-            suite.expect(migrationDefaults.object(forKey: DefaultsKey.switcherWindowlessApps) == nil,
-                   "a setup that kept the windowless desktop app is left exactly as it was")
-
             for pairedRecheckCompleted in [false, true] {
                 migrationDefaults.set(pairedRecheckCompleted,
                                       forKey: DefaultsKey.brightnessDDCWriteOnlyPathsRechecked)
@@ -746,80 +667,6 @@ enum SwitcherModelFeatureTests {
             suite.expect(migrationDefaults.string(forKey: hiddenControlsKey) == "microphone,panel,scratchpad",
                    "an old backup restored after the first launch still hides the new Scratchpad tile")
 
-            migrationDefaults.removeObject(
-                forKey: DefaultsKey.unifiedScreenCaptureShortcutMigrated)
-            migrationDefaults.set(false, forKey: DefaultsKey.screenshotShortcutEnabled)
-            migrationDefaults.set(true, forKey: DefaultsKey.recorderShortcutEnabled)
-            migrationDefaults.set("control+option:42", forKey: DefaultsKey.recorderShortcut)
-            Defaults.migrateUnifiedScreenCaptureShortcut(in: migrationDefaults)
-            suite.expect(migrationDefaults.bool(forKey: DefaultsKey.screenshotShortcutEnabled)
-                   && migrationDefaults.string(forKey: DefaultsKey.screenshotShortcut)
-                        == "control+option:42"
-                   && migrationDefaults.bool(
-                        forKey: DefaultsKey.unifiedScreenCaptureShortcutMigrated),
-                   "the combined capture shortcut preserves an enabled recording shortcut")
-            Defaults.migrateRestoredScreenCaptureShortcuts(in: migrationDefaults)
-            suite.expect(!migrationDefaults.bool(forKey: DefaultsKey.screenshotShortcutEnabled)
-                   && migrationDefaults.bool(forKey: DefaultsKey.recorderShortcutEnabled)
-                   && migrationDefaults.bool(
-                        forKey: DefaultsKey.restoredScreenCaptureShortcutsMigrated),
-                   "restoring dedicated shortcuts removes the duplicate general registration")
-            migrationDefaults.set(true, forKey: DefaultsKey.screenshotShortcutEnabled)
-            migrationDefaults.set("command:12", forKey: DefaultsKey.recorderShortcut)
-            Defaults.migrateUnifiedScreenCaptureShortcut(in: migrationDefaults)
-            suite.expect(migrationDefaults.string(forKey: DefaultsKey.screenshotShortcut)
-                   == "control+option:42",
-                   "the capture shortcut migration runs once and preserves later choices")
-            migrationDefaults.removeObject(
-                forKey: DefaultsKey.restoredScreenCaptureShortcutsMigrated)
-            Defaults.migrateRestoredScreenCaptureShortcuts(in: migrationDefaults)
-            suite.expect(migrationDefaults.bool(forKey: DefaultsKey.screenshotShortcutEnabled),
-                   "a distinct general capture shortcut stays enabled when dedicated ones return")
-            migrationDefaults.set(true, forKey: AppFeature.screenRecorder.availabilityKey)
-            migrationDefaults.set(true, forKey: AppFeature.screenOCR.availabilityKey)
-            Defaults.migrateOrphanedCaptureShortcut(in: migrationDefaults)
-            suite.expect(migrationDefaults.bool(forKey: DefaultsKey.screenOCRShortcutEnabled)
-                   && migrationDefaults.string(forKey: DefaultsKey.screenOCRShortcut)
-                        == "control+option:42"
-                   && !migrationDefaults.bool(forKey: DefaultsKey.screenshotShortcutEnabled)
-                   && migrationDefaults.string(forKey: DefaultsKey.recorderShortcut)
-                        == "command:12",
-                   "an orphaned capture shortcut moves to the first available tool without its own")
-            migrationDefaults.set(true, forKey: DefaultsKey.screenshotShortcutEnabled)
-            migrationDefaults.set(false, forKey: DefaultsKey.screenOCRShortcutEnabled)
-            Defaults.migrateOrphanedCaptureShortcut(in: migrationDefaults)
-            suite.expect(migrationDefaults.bool(forKey: DefaultsKey.screenshotShortcutEnabled)
-                   && !migrationDefaults.bool(forKey: DefaultsKey.screenOCRShortcutEnabled),
-                   "the orphaned capture shortcut migration runs once")
-            migrationDefaults.removeObject(forKey: DefaultsKey.orphanedCaptureShortcutMigrated)
-            migrationDefaults.set(true, forKey: AppFeature.screenshot.availabilityKey)
-            Defaults.migrateOrphanedCaptureShortcut(in: migrationDefaults)
-            suite.expect(migrationDefaults.bool(forKey: DefaultsKey.screenshotShortcutEnabled)
-                   && !migrationDefaults.bool(forKey: DefaultsKey.screenOCRShortcutEnabled)
-                   && migrationDefaults.bool(
-                        forKey: DefaultsKey.orphanedCaptureShortcutMigrated),
-                   "a setup that kept the screenshot tool keeps its capture shortcut untouched")
-            migrationDefaults.removeObject(forKey: DefaultsKey.orphanedCaptureShortcutMigrated)
-            migrationDefaults.removeObject(forKey: DefaultsKey.screenshotShortcut)
-            migrationDefaults.removeObject(forKey: DefaultsKey.screenOCRShortcut)
-            migrationDefaults.set(false, forKey: AppFeature.screenshot.availabilityKey)
-            Defaults.migrateOrphanedCaptureShortcut(in: migrationDefaults)
-            suite.expect(migrationDefaults.bool(forKey: DefaultsKey.screenOCRShortcutEnabled)
-                   && migrationDefaults.string(forKey: DefaultsKey.screenOCRShortcut)
-                        == GlobalShortcut.screenshotDefault.storageValue
-                   && !migrationDefaults.bool(forKey: DefaultsKey.screenshotShortcutEnabled),
-                   "a never-customized capture combination moves as the default combination")
-            migrationDefaults.removeObject(forKey: DefaultsKey.orphanedCaptureShortcutMigrated)
-            migrationDefaults.set(true, forKey: DefaultsKey.screenshotShortcutEnabled)
-            migrationDefaults.set(false, forKey: DefaultsKey.screenOCRShortcutEnabled)
-            migrationDefaults.set(true, forKey: AppFeature.colorPicker.availabilityKey)
-            Defaults.migrateOrphanedCaptureShortcut(in: migrationDefaults)
-            suite.expect(migrationDefaults.bool(forKey: DefaultsKey.colorPickerShortcutEnabled)
-                   && migrationDefaults.string(forKey: DefaultsKey.colorPickerShortcut)
-                        == GlobalShortcut.screenshotDefault.storageValue
-                   && !migrationDefaults.bool(forKey: DefaultsKey.screenOCRShortcutEnabled)
-                   && !migrationDefaults.bool(forKey: DefaultsKey.screenshotShortcutEnabled),
-                   "a switched-off but customized shortcut is kept and the next tool takes over")
             migrationDefaults.removePersistentDomain(forName: shortcutSuite)
         } else {
             suite.expect(false, "test suite defaults are available")
@@ -2200,29 +2047,6 @@ enum SwitcherModelFeatureTests {
                                                                   DefaultsKey.monitorPwrTemperature,
                                                                   DefaultsKey.monitorSysBattery]),
                "preview appearance and moved battery visibility travel in settings backups")
-        let batteryVisibilitySuite = "com.sachinmitra.bento.tests.batteryVisibility.\(UUID().uuidString)"
-        if let batteryVisibilityDefaults = UserDefaults(suiteName: batteryVisibilitySuite) {
-            batteryVisibilityDefaults.removePersistentDomain(forName: batteryVisibilitySuite)
-            batteryVisibilityDefaults.set(false, forKey: DefaultsKey.monitorSysTemps)
-            Defaults.migrateBatteryTemperatureVisibility(in: batteryVisibilityDefaults)
-            suite.expect(!batteryVisibilityDefaults.bool(forKey: DefaultsKey.monitorPwrTemperature),
-                   "moving battery temperature preserves a hidden temperature section")
-            batteryVisibilityDefaults.set(true, forKey: DefaultsKey.monitorSysTemps)
-            Defaults.migrateBatteryTemperatureVisibility(in: batteryVisibilityDefaults)
-            suite.expect(!batteryVisibilityDefaults.bool(forKey: DefaultsKey.monitorPwrTemperature),
-                   "subsequent System visibility changes cannot overwrite the Power choice")
-            batteryVisibilityDefaults.removePersistentDomain(forName: batteryVisibilitySuite)
-            Defaults.migrateBatteryTemperatureVisibility(in: batteryVisibilityDefaults)
-            suite.expect(batteryVisibilityDefaults.bool(forKey: DefaultsKey.monitorPwrTemperature),
-                   "a fresh installation keeps battery temperature visible in Power")
-            batteryVisibilityDefaults.set(false, forKey: DefaultsKey.monitorSysTemps)
-            Defaults.migrateBatteryTemperatureVisibility(in: batteryVisibilityDefaults)
-            suite.expect(batteryVisibilityDefaults.bool(forKey: DefaultsKey.monitorPwrTemperature),
-                   "a restored Power preference wins over the previous temperature section")
-            batteryVisibilityDefaults.removePersistentDomain(forName: batteryVisibilitySuite)
-        } else {
-            suite.expect(false, "battery visibility migration has isolated preferences")
-        }
         let visibleDockCard = CGRect(x: 0, y: 25, width: 120, height: 80)
         for eventType: NSEvent.EventType in [.leftMouseDown, .rightMouseDown, .otherMouseDown, .otherMouseUp, .mouseMoved] {
             for button in [0, 1, 2, 3, 4] {
@@ -2530,9 +2354,7 @@ enum SwitcherModelFeatureTests {
         suite.expect(registeredDefaults[DefaultsKey.mixerHeadphonesDisconnectVolumePercent] as? Int
                == Defaults.defaultMixerHeadphonesDisconnectVolumePercent,
                "headphone disconnect protection starts at an audible volume until silence is chosen")
-        // Zero is now a choice, so the default is held to the old audible floor.
-        suite.expect(Defaults.defaultMixerHeadphonesDisconnectVolumePercent
-               >= Defaults.legacyMixerHeadphonesDisconnectVolumeFloor
+        suite.expect(Defaults.defaultMixerHeadphonesDisconnectVolumePercent > 0
                && Defaults.defaultMixerHeadphonesDisconnectVolumePercent < 100,
                "the headphone disconnect default is a real reduction that can still be heard")
         suite.expect(registeredDefaults[DefaultsKey.mixerShowFinder] as? Bool == true,
@@ -3610,34 +3432,6 @@ enum SwitcherModelFeatureTests {
                "battery time is shown in the Power panel by default")
         suite.expect(registeredDefaults[DefaultsKey.monitorPwrPeripherals] as? Bool == false,
                "peripheral batteries stay out of the Power card until turned on")
-        let peripheralsSuite = "com.sachinmitra.bento.tests.powerPeripherals.\(UUID().uuidString)"
-        if let peripheralsDefaults = UserDefaults(suiteName: peripheralsSuite) {
-            peripheralsDefaults.removePersistentDomain(forName: peripheralsSuite)
-            peripheralsDefaults.set(false, forKey: DefaultsKey.menuBarPeripheralBattery)
-            Defaults.migratePowerPeripheralsVisibility(in: peripheralsDefaults)
-            suite.expect(peripheralsDefaults.object(forKey: DefaultsKey.monitorPwrPeripherals) as? Bool == false,
-                   "an update with the menu bar item off starts no peripheral reads in Power")
-            peripheralsDefaults.set(true, forKey: DefaultsKey.menuBarPeripheralBattery)
-            Defaults.migratePowerPeripheralsVisibility(in: peripheralsDefaults)
-            suite.expect(!peripheralsDefaults.bool(forKey: DefaultsKey.monitorPwrPeripherals),
-                   "turning on the menu bar item later leaves the Power choice alone")
-            peripheralsDefaults.removePersistentDomain(forName: peripheralsSuite)
-            peripheralsDefaults.set(true, forKey: DefaultsKey.menuBarPeripheralBattery)
-            Defaults.migratePowerPeripheralsVisibility(in: peripheralsDefaults)
-            suite.expect(peripheralsDefaults.bool(forKey: DefaultsKey.monitorPwrPeripherals),
-                   "an update keeps peripheral batteries in Power for menu bar users")
-            peripheralsDefaults.set(false, forKey: DefaultsKey.menuBarPeripheralBattery)
-            Defaults.migratePowerPeripheralsVisibility(in: peripheralsDefaults)
-            suite.expect(peripheralsDefaults.bool(forKey: DefaultsKey.monitorPwrPeripherals),
-                   "hiding the menu bar item later leaves the Power choice alone")
-            peripheralsDefaults.removePersistentDomain(forName: peripheralsSuite)
-            Defaults.migratePowerPeripheralsVisibility(in: peripheralsDefaults)
-            suite.expect(peripheralsDefaults.object(forKey: DefaultsKey.monitorPwrPeripherals) as? Bool == false,
-                   "a fresh install keeps peripheral batteries out of Power")
-            peripheralsDefaults.removePersistentDomain(forName: peripheralsSuite)
-        } else {
-            suite.expect(false, "peripheral visibility migration has isolated preferences")
-        }
         suite.expect(registeredDefaults[DefaultsKey.windowLayoutShortcutsEnabled] as? Bool == false,
                "window layout shortcuts stay off until enabled")
         suite.expect(registeredDefaults[DefaultsKey.windowEdgeSnapEnabled] as? Bool == false,
@@ -4301,43 +4095,6 @@ enum SwitcherModelFeatureTests {
             UserDefaults.standard.set(previousSwitcherPreviewSize, forKey: DefaultsKey.switcherPreviewSize)
         } else {
             UserDefaults.standard.removeObject(forKey: DefaultsKey.switcherPreviewSize)
-        }
-        let previewSizeSuite = "com.sachinmitra.bento.tests.switcher-preview-size.\(UUID().uuidString)"
-        if let previewSizeDefaults = UserDefaults(suiteName: previewSizeSuite) {
-            previewSizeDefaults.set("large", forKey: DefaultsKey.previewSize)
-            Defaults.migrateSwitcherPreviewSize(in: previewSizeDefaults)
-            let upgradedSwitcherSize = previewSizeDefaults.string(forKey: DefaultsKey.switcherPreviewSize)
-            previewSizeDefaults.set("small", forKey: DefaultsKey.switcherPreviewSize)
-            Defaults.migrateSwitcherPreviewSize(in: previewSizeDefaults)
-            suite.expect(upgradedSwitcherSize == "large"
-                    && previewSizeDefaults.string(forKey: DefaultsKey.switcherPreviewSize) == "small",
-                   "an upgrade keeps the switcher at the preview size it shared with Dock Preview, once")
-            previewSizeDefaults.removePersistentDomain(forName: previewSizeSuite)
-            Defaults.migrateSwitcherPreviewSize(in: previewSizeDefaults)
-            previewSizeDefaults.set("large", forKey: DefaultsKey.previewSize)
-            Defaults.migrateSwitcherPreviewSize(in: previewSizeDefaults)
-            let switcherSize = previewSizeDefaults.string(forKey: DefaultsKey.switcherPreviewSize) ?? "normal"
-            suite.expect(switcherSize == "normal",
-                   "a Dock Preview size chosen after the first launch leaves the switcher at its default size")
-            previewSizeDefaults.removePersistentDomain(forName: previewSizeSuite)
-        }
-        let excludedAppsSuite = "com.sachinmitra.bento.tests.switcher-preview-excluded-apps.\(UUID().uuidString)"
-        if let excludedAppsDefaults = UserDefaults(suiteName: excludedAppsSuite) {
-            excludedAppsDefaults.set(["com.example.vault"], forKey: DefaultsKey.windowPreviewExcludedApps)
-            Defaults.migrateSwitcherPreviewExcludedApps(in: excludedAppsDefaults)
-            let upgradedSwitcherApps = excludedAppsDefaults.stringArray(forKey: DefaultsKey.switcherPreviewExcludedApps)
-            excludedAppsDefaults.set([String](), forKey: DefaultsKey.switcherPreviewExcludedApps)
-            Defaults.migrateSwitcherPreviewExcludedApps(in: excludedAppsDefaults)
-            suite.expect(upgradedSwitcherApps == ["com.example.vault"]
-                    && excludedAppsDefaults.stringArray(forKey: DefaultsKey.switcherPreviewExcludedApps) == [],
-                   "an upgrade keeps the switcher paused in the apps it shared with Dock Preview, once")
-            excludedAppsDefaults.removePersistentDomain(forName: excludedAppsSuite)
-            Defaults.migrateSwitcherPreviewExcludedApps(in: excludedAppsDefaults)
-            excludedAppsDefaults.set(["com.example.vault"], forKey: DefaultsKey.windowPreviewExcludedApps)
-            Defaults.migrateSwitcherPreviewExcludedApps(in: excludedAppsDefaults)
-            suite.expect(excludedAppsDefaults.stringArray(forKey: DefaultsKey.switcherPreviewExcludedApps) == [],
-                   "an app paused in Dock Preview after the first launch leaves the switcher list alone")
-            excludedAppsDefaults.removePersistentDomain(forName: excludedAppsSuite)
         }
         let previewDefaults = PreviewProvider.UserDefaults.standard
         previewDefaults.lists = [DefaultsKey.windowPreviewExcludedApps: ["com.example.vault"],

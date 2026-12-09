@@ -25,30 +25,7 @@ enum ClipboardSensitiveTextPreferenceTests {
         defaults.register(defaults: Defaults.registeredDefaults)
         suite.expect(!defaults.bool(forKey: key), "a fresh clipboard history does not guess secrets")
 
-        let history = Data("saved history sentinel".utf8)
         let ignoredApps = ["com.example.password-manager"]
-        defaults.set(history, forKey: DefaultsKey.clipboardHistoryEntries)
-        defaults.set(ignoredApps, forKey: DefaultsKey.clipboardHistoryIgnoredApps)
-        defaults.set(true, forKey: DefaultsKey.clipboardHistoryEnabled)
-        for oldValue in [true, false] {
-            defaults.set(oldValue, forKey: legacyKey)
-            Defaults.migrateClipboardSensitiveTextOptIn(in: defaults)
-            suite.expect(defaults.persistentDomain(forName: domain)?[legacyKey] == nil
-                         && !defaults.bool(forKey: key),
-                         "an old saved filter value does not opt into the new filter")
-        }
-        for choice in [true, false] {
-            defaults.set(choice, forKey: key)
-            Defaults.migrateClipboardSensitiveTextOptIn(in: defaults)
-            Defaults.migrateClipboardSensitiveTextOptIn(in: defaults)
-            suite.expect(defaults.bool(forKey: key) == choice,
-                         "later launches preserve the user's new filter choice")
-        }
-        suite.expect(defaults.data(forKey: DefaultsKey.clipboardHistoryEntries) == history
-                     && defaults.stringArray(forKey: DefaultsKey.clipboardHistoryIgnoredApps) == ignoredApps
-                     && defaults.bool(forKey: DefaultsKey.clipboardHistoryEnabled),
-                     "the filter migration preserves history, capture and ignored apps")
-
         let backupKeys = SettingsBackupSupport.exportKeys()
         suite.expect(backupKeys.contains(key) && !backupKeys.contains(legacyKey),
                      "backups carry the explicit opt-in but never the retired filter")

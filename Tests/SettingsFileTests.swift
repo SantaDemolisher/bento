@@ -242,17 +242,6 @@ enum SettingsFileTests {
                              "invalid recorder presets in a settings file preserve the saved collection")
             }
 
-            for oldVertical in [false, true] {
-                defaults.set(oldVertical, forKey: DefaultsKey.scrollInverterEnabled)
-                defaults.removeObject(forKey: DefaultsKey.scrollInverterHorizontalEnabled)
-                Defaults.migrateScrollInverterAxes(in: defaults)
-                try plist([DefaultsKey.scrollInverterEnabled: !oldVertical]).write(to: target, options: .atomic)
-                _ = launch()
-                suite.expect(defaults.bool(forKey: DefaultsKey.scrollInverterEnabled) == !oldVertical
-                             && defaults.bool(forKey: DefaultsKey.scrollInverterHorizontalEnabled) == oldVertical,
-                             "a vertical-only declaration preserves the horizontal direction migrated from this Mac")
-            }
-
             try plist([DefaultsKey.switcherShowWindowlessFinder: false,
                        DefaultsKey.screenshotOpenEditorDirectly: true]).write(to: target, options: .atomic)
             _ = launch()

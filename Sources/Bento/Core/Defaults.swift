@@ -446,7 +446,6 @@ enum DefaultsKey {
     static let menuBarCPUTemperature = "menuBarCPUTemperature"
     static let menuBarGPUTemperature = "menuBarGPUTemperature"
     static let menuBarBatteryTemperature = "menuBarBatteryTemperature"
-    static let menuBarTemperature = "menuBarTemperature" // legacy Developer key for the old generic temperature metric
     static let menuBarNetwork = "menuBarNetwork"
     static let menuBarDiskUsage = "menuBarDiskUsage"
     static let menuBarDiskActivity = "menuBarDiskActivity"
@@ -500,7 +499,6 @@ enum DefaultsKey {
     // Machine-only: arm resume only after the helper releases this connection's control.
     static let fanControlResumeConfiguration = "fanControlResumeConfiguration"
     // Previous panel visibility key, read once by the migration below.
-    static let monitorShowFanControlBeta = "monitorShowFanControlBeta"
     // Machine-only recovery state. A true value means the helper must confirm
     // automatic fan control before this marker can be cleared.
     static let fanControlRecoveryNeeded = "fanControlRecoveryNeeded"
@@ -897,7 +895,6 @@ enum DefaultsKey {
     static let notchIncludeOtherPlayers = "notchIncludeOtherPlayers"
     static let notchMusicShowVolume = "notchMusicShowVolume"
     static let notchPreferredPlayer = "notchPreferredPlayer"
-    static let notchDefaultProfileInitialized = "notchDefaultProfileInitialized" // local migration marker; never backed up
     static let notchInitialExtensionsInstalled = "notchInitialExtensionsInstalled" // local first-install marker; never backed up
     static let notchAgentsOptInMigrated = "notchAgentsOptInMigrated" // local migration marker; never backed up
     static let notchIdleContent = "notchIdleContent"
@@ -2188,35 +2185,15 @@ enum Defaults {
 
     static func register() {
         let defaults = UserDefaults.standard
-        migrateClipboardSensitiveTextOptIn(in: defaults)
-        migrateNotchAgentsOptIn(in: defaults)
-        migrateExistingNotchDefaults(in: defaults)
-        migrateLiquidGlassIsland(in: defaults)
-        migrateFanControlVisibility(in: defaults)
-        migrateScrollInverterAxes(in: defaults)
         migrateLinearScrollAvailability(in: defaults)
-        migrateWhatsAppDownloadsEnabled(in: defaults)
-        migrateBatteryTemperatureVisibility(in: defaults)
-        migratePowerPeripheralsVisibility(in: defaults)
-        migrateSwitcherPreviewSize(in: defaults)
-        migrateSwitcherPreviewExcludedApps(in: defaults)
         migrateNotchWatchAvailability(in: defaults)
         activateBetaChannelIfRunningBeta(in: defaults)
         defaults.register(defaults: registeredDefaults)
         defaults.register(defaults: AppFeature.availabilityDefaults)
         installCompanionForBetaCommandBar(in: defaults)
-        migrateLegacyMenuBarTemperatureMetric(in: defaults)
-        migrateLegacySwitcherWindowShortcut(in: defaults)
-        migrateLegacyKeyboardDebounceWindow(in: defaults)
         migrateUtilityOrderForScreenshot(in: defaults)
         migrateUtilityOrderForAppUpdates(in: defaults)
-        migrateScreenshotOpenEditorDirectly(in: defaults)
-        migrateUnifiedScreenCaptureShortcut(in: defaults)
-        migrateRestoredScreenCaptureShortcuts(in: defaults)
-        migrateOrphanedCaptureShortcut(in: defaults)
-        migrateSilentHeadphonesDisconnectVolume(in: defaults)
         migrateAppVolumesToPositions(in: defaults)
-        migrateSwitcherWindowlessFinder(in: defaults)
         recheckBrightnessDDCWriteOnlyPaths(in: defaults)
         recheckBrightnessDDCHDMIConverterPaths(in: defaults)
         hideScratchpadControlOnce(in: defaults)
@@ -2224,94 +2201,6 @@ enum Defaults {
         // The "all apps" output choice now lasts one session; a saved one
         // would move apps that chose their own output after every launch.
         defaults.removeObject(forKey: DefaultsKey.mixerUniversalOutputDevice)
-    }
-
-    /// Start text filtering off for existing installations as well. A distinct
-    /// key keeps older backups from re-enabling the previous on-by-default
-    /// heuristic, while preserving choices made after this update.
-    static func migrateClipboardSensitiveTextOptIn(in defaults: UserDefaults) {
-        defaults.removeObject(forKey: "clipboardHistorySkipSensitive")
-    }
-
-    /// Keep the implicit on choice of an existing island profile. A new
-    /// profile leaves the key unsaved so explicitly installing Agents can
-    /// enable it; the marker prevents a later launch from changing that choice.
-    static func migrateNotchAgentsOptIn(in defaults: UserDefaults,
-                                       domainName: String? = Bundle.main.bundleIdentifier) {
-        guard let domainName else { return }
-        let saved = defaults.persistentDomain(forName: domainName) ?? [:]
-        guard saved[DefaultsKey.notchAgentsOptInMigrated] == nil else { return }
-        if saved[DefaultsKey.notchDefaultProfileInitialized] as? Bool == true,
-           saved[DefaultsKey.notchAgentsEnabled] == nil {
-            defaults.set(true, forKey: DefaultsKey.notchAgentsEnabled)
-        }
-        defaults.set(true, forKey: DefaultsKey.notchAgentsOptInMigrated)
-    }
-
-    /// Existing users keep the island's previous glass choice. The island
-    /// value is saved once, even when off, so turning on glass for other
-    /// windows later never reaches the island on the next launch.
-    static func migrateLiquidGlassIsland(in defaults: UserDefaults,
-                                         domainName: String? = Bundle.main.bundleIdentifier) {
-        guard let domainName else { return }
-        let saved = defaults.persistentDomain(forName: domainName) ?? [:]
-        guard saved[DefaultsKey.notchLiquidGlassEnabled] == nil else { return }
-        defaults.set(saved[DefaultsKey.liquidGlassEnabled] as? Bool ?? false,
-                     forKey: DefaultsKey.notchLiquidGlassEnabled)
-    }
-
-    /// Keep the previous implicit choices for people who already configured
-    /// the island. A fresh setup gets the new profile instead.
-    static func migrateExistingNotchDefaults(in defaults: UserDefaults,
-                                             domainName: String? = Bundle.main.bundleIdentifier) {
-        guard let domainName else { return }
-        let saved = defaults.persistentDomain(forName: domainName) ?? [:]
-        guard saved[DefaultsKey.notchDefaultProfileInitialized] == nil else {
-            // The previous profile registered Compact without persisting it.
-            // Preserve that implicit choice before registering Spacious.
-            if saved[DefaultsKey.notchSize] == nil {
-                defaults.set(NotchSize.compact.rawValue, forKey: DefaultsKey.notchSize)
-            }
-            return
-        }
-        let automaticKeys: Set<String> = [DefaultsKey.notchScratchpadControlHidden,
-                                          DefaultsKey.notchKeyboardLightControlHidden,
-                                          DefaultsKey.notchHidesMenuBarIcon,
-                                          DefaultsKey.notchAgentsOptInMigrated]
-        let wasConfigured = saved.keys.contains {
-            $0.hasPrefix("notch") && !automaticKeys.contains($0)
-                && ($0 != DefaultsKey.notchHiddenControls
-                    || saved[$0] as? String != NotchControlItem.defaultHidden)
-        } || saved[DefaultsKey.notchHidesMenuBarIcon] as? Bool == true
-        if wasConfigured {
-            defaults.set(true, forKey: DefaultsKey.notchInitialExtensionsInstalled)
-            let previous: [String: Any] = [
-                DefaultsKey.notchSize: NotchSize.spacious.rawValue,
-                DefaultsKey.notchAppPanel: true,
-                DefaultsKey.notchKeyboardLight: false,
-                DefaultsKey.notchNotificationsEnabled: false,
-                DefaultsKey.notchCameraEnabled: false,
-                DefaultsKey.notchAccessoriesEnabled: false,
-                DefaultsKey.notchAgentsEnabled: false,
-                DefaultsKey.notchLyricsEnabled: false,
-                DefaultsKey.notchLiveEqualizer: false,
-                DefaultsKey.notchQueueEnabled: false,
-                DefaultsKey.notchDownloadsEnabled: false,
-                DefaultsKey.notchOpenOnHover: true,
-                DefaultsKey.notchClipboard: false,
-                DefaultsKey.notchCapture: false,
-                DefaultsKey.notchTrackChange: false,
-            ]
-            for (key, value) in previous where saved[key] == nil {
-                defaults.set(value, forKey: key)
-            }
-        }
-        if !wasConfigured {
-            // Pin the new choice so subsequent launches cannot mistake this
-            // setup for an older profile with an implicit Compact size.
-            defaults.set(NotchSize.spacious.rawValue, forKey: DefaultsKey.notchSize)
-        }
-        defaults.set(true, forKey: DefaultsKey.notchDefaultProfileInitialized)
     }
 
     /// The Scratchpad tile joined the controls hidden by default after lists
@@ -2362,44 +2251,6 @@ enum Defaults {
         defaults.removeObject(forKey: DefaultsKey.brightnessDDCWriteOnlyPaths)
     }
 
-    /// The app switcher used to share Dock Preview's thumbnail size. Copy it
-    /// once, before defaults are registered, so neither changes on upgrade.
-    /// With no size chosen yet, store the default all the same: a Dock size
-    /// picked later would otherwise be copied at the next launch.
-    static func migrateSwitcherPreviewSize(in defaults: UserDefaults) {
-        guard defaults.object(forKey: DefaultsKey.switcherPreviewSize) == nil else { return }
-        defaults.set(defaults.string(forKey: DefaultsKey.previewSize) ?? "normal",
-                     forKey: DefaultsKey.switcherPreviewSize)
-    }
-
-    /// The app switcher used to share Dock Preview's paused apps. Copy the
-    /// list once, before defaults are registered, so both keep pausing in
-    /// the same apps after the upgrade. With no list saved yet, store an
-    /// empty one: an app paused in Dock Preview later would otherwise be
-    /// copied at the next launch.
-    static func migrateSwitcherPreviewExcludedApps(in defaults: UserDefaults) {
-        guard defaults.object(forKey: DefaultsKey.switcherPreviewExcludedApps) == nil else { return }
-        defaults.set(defaults.stringArray(forKey: DefaultsKey.windowPreviewExcludedApps) ?? [],
-                     forKey: DefaultsKey.switcherPreviewExcludedApps)
-    }
-
-    static func migrateBatteryTemperatureVisibility(in defaults: UserDefaults) {
-        guard defaults.object(forKey: DefaultsKey.monitorPwrTemperature) == nil else { return }
-        defaults.set(defaults.object(forKey: DefaultsKey.monitorSysTemps) as? Bool ?? true,
-                     forKey: DefaultsKey.monitorPwrTemperature)
-    }
-
-    /// The Power card listed peripheral batteries only while the menu bar
-    /// showed them. Copy that choice once, before defaults are registered,
-    /// so an update keeps the same card and starts no Bluetooth reads that
-    /// were not running. The value is saved even when off: turning on the
-    /// menu bar item later must not change the card at the next launch.
-    static func migratePowerPeripheralsVisibility(in defaults: UserDefaults) {
-        guard defaults.object(forKey: DefaultsKey.monitorPwrPeripherals) == nil else { return }
-        defaults.set(defaults.bool(forKey: DefaultsKey.menuBarPeripheralBattery),
-                     forKey: DefaultsKey.monitorPwrPeripherals)
-    }
-
     /// When the user installs or runs a beta pre-release, activate the beta
     /// channel default once so they seamlessly receive subsequent beta builds.
     static func activateBetaChannelIfRunningBeta(in defaults: UserDefaults,
@@ -2434,32 +2285,6 @@ enum Defaults {
         defaults.set(true, forKey: DefaultsKey.notchMascotEnabled)
     }
 
-    /// The downloads cleanup for a messaging app used to sit in Cleaner for
-    /// everyone. Keep it visible only when someone already turned automatic
-    /// cleanup or the organizer on; everyone else gets the new off-by-default
-    /// choice.
-    static func migrateWhatsAppDownloadsEnabled(in defaults: UserDefaults) {
-        guard defaults.object(forKey: DefaultsKey.whatsAppDownloadsEnabled) == nil else {
-            return
-        }
-        let alreadyUsing = defaults.bool(forKey: DefaultsKey.whatsAppDownloadsAutomaticEnabled)
-            || defaults.bool(forKey: DefaultsKey.whatsAppOrganizerEnabled)
-        if alreadyUsing {
-            defaults.set(true, forKey: DefaultsKey.whatsAppDownloadsEnabled)
-        }
-    }
-
-    /// The former single switch also reversed vertical wheel events redirected
-    /// sideways with Shift. Mirror that choice once so updates and older
-    /// settings backups keep the same behavior until the user separates axes.
-    static func migrateScrollInverterAxes(in defaults: UserDefaults) {
-        guard defaults.object(forKey: DefaultsKey.scrollInverterHorizontalEnabled) == nil else {
-            return
-        }
-        defaults.set(defaults.bool(forKey: DefaultsKey.scrollInverterEnabled),
-                     forKey: DefaultsKey.scrollInverterHorizontalEnabled)
-    }
-
     /// Watch arrived installed, as one of the island's extensions. Whoever
     /// left the island out keeps it out: an extension installed on its own
     /// would bring the Dynamic Island page back to Settings after an update.
@@ -2479,164 +2304,6 @@ enum Defaults {
         defaults.set(true, forKey: AppFeature.linearScroll.availabilityKey)
     }
 
-
-    static func migrateFanControlVisibility(in defaults: UserDefaults) {
-        if let oldValue = defaults.object(forKey: DefaultsKey.monitorShowFanControlBeta) as? Bool {
-            if defaults.object(forKey: DefaultsKey.panelShowFanControl) == nil {
-                defaults.set(oldValue, forKey: DefaultsKey.panelShowFanControl)
-            }
-            if oldValue,
-               defaults.object(forKey: AppFeature.fanControl.availabilityKey) == nil {
-                defaults.set(true, forKey: AppFeature.fanControl.availabilityKey)
-            }
-        }
-        defaults.removeObject(forKey: DefaultsKey.monitorShowFanControlBeta)
-    }
-
-    /// The "show the desktop app without windows" toggle became one choice of
-    /// the windowless apps picker. Only an explicit off has to travel: the
-    /// picker ships on the same choice the toggle shipped on, so a setup that
-    /// never touched it keeps the switcher it already had. Clearing the old
-    /// toggle is what makes this run once and never fight a later choice.
-    static func migrateSwitcherWindowlessFinder(in defaults: UserDefaults) {
-        let showsWindowlessFinder = defaults.bool(forKey: DefaultsKey.switcherShowWindowlessFinder)
-        guard !showsWindowlessFinder else { return }
-        defaults.set(true, forKey: DefaultsKey.switcherShowWindowlessFinder)
-        let mode = SwitcherWindowlessApps.migrated(showsWindowlessFinder: showsWindowlessFinder)
-        defaults.set(mode.rawValue, forKey: DefaultsKey.switcherWindowlessApps)
-    }
-
-    /// The "open the editor right after capturing" toggle became the Edit
-    /// choice of the after-capture action picker. A setup that jumped
-    /// straight into the editor keeps doing exactly that, unless a newer
-    /// picker choice already exists.
-    static func migrateScreenshotOpenEditorDirectly(in defaults: UserDefaults) {
-        guard defaults.bool(forKey: DefaultsKey.screenshotOpenEditorDirectly) else { return }
-        defaults.set(false, forKey: DefaultsKey.screenshotOpenEditorDirectly)
-        let action = defaults.string(forKey: DefaultsKey.screenshotDefaultAction) ?? ""
-        guard action.isEmpty else { return }
-        defaults.set(ScreenshotDefaultAction.edit.rawValue,
-                     forKey: DefaultsKey.screenshotDefaultAction)
-    }
-
-    /// The four screen tools now share the screenshot shortcut. Preserve the
-    /// first dedicated shortcut an existing setup had enabled, while fresh
-    /// installs keep the combined shortcut off by default.
-    static func migrateUnifiedScreenCaptureShortcut(in defaults: UserDefaults) {
-        guard !defaults.bool(forKey: DefaultsKey.unifiedScreenCaptureShortcutMigrated) else {
-            return
-        }
-        defer {
-            defaults.set(true, forKey: DefaultsKey.unifiedScreenCaptureShortcutMigrated)
-        }
-        guard !defaults.bool(forKey: DefaultsKey.screenshotShortcutEnabled) else { return }
-
-        let legacyChoices: [(enabled: String, shortcut: String, fallback: GlobalShortcut)] = [
-            (DefaultsKey.recorderShortcutEnabled,
-             DefaultsKey.recorderShortcut,
-             .screenRecorderDefault),
-            (DefaultsKey.screenOCRShortcutEnabled,
-             DefaultsKey.screenOCRShortcut,
-             .screenOCRDefault),
-            (DefaultsKey.colorPickerShortcutEnabled,
-             DefaultsKey.colorPickerShortcut,
-             .colorPickerDefault),
-        ]
-        guard let choice = legacyChoices.first(where: {
-            defaults.bool(forKey: $0.enabled)
-        }) else { return }
-        let shortcut = defaults.string(forKey: choice.shortcut) ?? choice.fallback.storageValue
-        defaults.set(true, forKey: DefaultsKey.screenshotShortcutEnabled)
-        defaults.set(shortcut, forKey: DefaultsKey.screenshotShortcut)
-    }
-
-    /// The unified-capture migration copied an enabled dedicated shortcut to
-    /// the general capture role. Now that dedicated shortcuts are back, keep
-    /// the original role instead of registering the same combination twice.
-    static func migrateRestoredScreenCaptureShortcuts(in defaults: UserDefaults) {
-        guard !defaults.bool(forKey: DefaultsKey.restoredScreenCaptureShortcutsMigrated) else {
-            return
-        }
-        defer {
-            defaults.set(true, forKey: DefaultsKey.restoredScreenCaptureShortcutsMigrated)
-        }
-        guard defaults.bool(forKey: DefaultsKey.screenshotShortcutEnabled),
-              let generalShortcut = defaults.string(forKey: DefaultsKey.screenshotShortcut)
-        else { return }
-
-        let dedicatedKeys = [
-            (DefaultsKey.recorderShortcutEnabled, DefaultsKey.recorderShortcut),
-            (DefaultsKey.screenOCRShortcutEnabled, DefaultsKey.screenOCRShortcut),
-            (DefaultsKey.colorPickerShortcutEnabled, DefaultsKey.colorPickerShortcut),
-        ]
-        guard dedicatedKeys.contains(where: { enabledKey, shortcutKey in
-            defaults.bool(forKey: enabledKey)
-                && defaults.string(forKey: shortcutKey) == generalShortcut
-        }) else { return }
-        defaults.set(false, forKey: DefaultsKey.screenshotShortcutEnabled)
-    }
-
-    /// The general capture shortcut now belongs to the screenshot tool, so on
-    /// an install without that tool a saved combination would register
-    /// nothing. Move it once onto the first available tool that has no
-    /// shortcut of its own, so the combination keeps opening the chooser.
-    /// A tool whose shortcut is switched off but was customized still counts
-    /// as having its own, so its saved combination is never overwritten.
-    /// Availability is read from the passed defaults — the same key
-    /// `isAvailable` reads from the standard ones — to stay testable.
-    static func migrateOrphanedCaptureShortcut(in defaults: UserDefaults) {
-        guard !defaults.bool(forKey: DefaultsKey.orphanedCaptureShortcutMigrated) else {
-            return
-        }
-        defer {
-            defaults.set(true, forKey: DefaultsKey.orphanedCaptureShortcutMigrated)
-        }
-        guard defaults.bool(forKey: DefaultsKey.screenshotShortcutEnabled),
-              !defaults.bool(forKey: AppFeature.screenshot.availabilityKey)
-        else { return }
-        let shortcut = defaults.string(forKey: DefaultsKey.screenshotShortcut)
-            ?? GlobalShortcut.screenshotDefault.storageValue
-
-        let candidates: [(feature: AppFeature, enabled: String,
-                          shortcut: String, unset: String)] = [
-            (.screenRecorder, DefaultsKey.recorderShortcutEnabled,
-             DefaultsKey.recorderShortcut,
-             GlobalShortcut.screenRecorderDefault.storageValue),
-            (.screenOCR, DefaultsKey.screenOCRShortcutEnabled,
-             DefaultsKey.screenOCRShortcut,
-             GlobalShortcut.screenOCRDefault.storageValue),
-            (.colorPicker, DefaultsKey.colorPickerShortcutEnabled,
-             DefaultsKey.colorPickerShortcut,
-             GlobalShortcut.colorPickerDefault.storageValue),
-        ]
-        guard let target = candidates.first(where: {
-            defaults.bool(forKey: $0.feature.availabilityKey)
-                && !defaults.bool(forKey: $0.enabled)
-                && (defaults.string(forKey: $0.shortcut) ?? $0.unset) == $0.unset
-        }) else { return }
-        defaults.set(true, forKey: target.enabled)
-        defaults.set(shortcut, forKey: target.shortcut)
-        defaults.set(false, forKey: DefaultsKey.screenshotShortcutEnabled)
-    }
-
-    static func migrateLegacySwitcherWindowShortcut(in defaults: UserDefaults) {
-        let wrongDeveloperDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_Grave),
-                                                   modifiers: [.control, .option, .command]).storageValue
-        guard defaults.string(forKey: DefaultsKey.switcherWindowShortcut) == wrongDeveloperDefault else {
-            return
-        }
-        defaults.set(GlobalShortcut.switcherWindowDefault.storageValue,
-                     forKey: DefaultsKey.switcherWindowShortcut)
-    }
-
-    static func migrateLegacyKeyboardDebounceWindow(in defaults: UserDefaults) {
-        guard let storedWindow = defaults.object(forKey: DefaultsKey.keyboardDebounceWindowMs) as? Int,
-              storedWindow == 30 || storedWindow == 10,
-              defaults.bool(forKey: DefaultsKey.keyboardDebounceEnabled) == false,
-              (defaults.string(forKey: DefaultsKey.keyboardDebounceKeyWindows) ?? "").isEmpty
-        else { return }
-        defaults.set(defaultKeyboardDebounceWindowMs, forKey: DefaultsKey.keyboardDebounceWindowMs)
-    }
 
     static func migrateUtilityOrderForScreenshot(in defaults: UserDefaults) {
         guard let storedOrder = defaults.object(forKey: DefaultsKey.panelUtilityOrder) as? String else {
@@ -2803,30 +2470,6 @@ enum Defaults {
         return result
     }
 
-    private static func migrateLegacyMenuBarTemperatureMetric(in defaults: UserDefaults) {
-        guard let domainName = Bundle.main.bundleIdentifier,
-              let domain = defaults.persistentDomain(forName: domainName),
-              let legacyEnabled = domain[DefaultsKey.menuBarTemperature] as? Bool
-        else { return }
-
-        let newKeys = [
-            DefaultsKey.menuBarCPUTemperature,
-            DefaultsKey.menuBarGPUTemperature,
-            DefaultsKey.menuBarBatteryTemperature,
-        ]
-        let alreadyMigrated = newKeys.contains { domain[$0] != nil }
-        if legacyEnabled, !alreadyMigrated {
-            for key in newKeys {
-                defaults.set(true, forKey: key)
-            }
-        }
-        if let rawOrder = domain[DefaultsKey.menuBarMetricOrder] as? String {
-            defaults.set(sanitizedMenuBarMetricOrder(rawOrder).joined(separator: ","),
-                         forKey: DefaultsKey.menuBarMetricOrder)
-        }
-        defaults.removeObject(forKey: DefaultsKey.menuBarTemperature)
-    }
-
     static func sanitizedMenuBarLabelStyle(_ style: String) -> String {
         allowedMenuBarLabelStyles.contains(style) ? style : "compact"
     }
@@ -2922,23 +2565,9 @@ enum Defaults {
     static let defaultMixerHeadphonesDisconnectVolumePercent = 25
     /// The stepper used to stop here. Anything stored below it comes from the
     /// first release, where an untouched control saved 0.
-    static let legacyMixerHeadphonesDisconnectVolumeFloor = 10
 
     static func sanitizedMixerHeadphonesDisconnectVolumePercent(_ percent: Int) -> Int {
         min(max(percent, minimumMixerHeadphonesDisconnectVolumePercent), 100)
-    }
-
-    /// Rewrites that accidental silence once. After the marker is saved, 0 is
-    /// a choice and is left alone, including when a backup of that choice is
-    /// restored.
-    static func migrateSilentHeadphonesDisconnectVolume(in defaults: UserDefaults) {
-        guard !defaults.bool(forKey: DefaultsKey.mixerHeadphonesDisconnectSilenceAllowed) else { return }
-        if let stored = defaults.object(forKey: DefaultsKey.mixerHeadphonesDisconnectVolumePercent) as? Int,
-           stored < legacyMixerHeadphonesDisconnectVolumeFloor {
-            defaults.set(defaultMixerHeadphonesDisconnectVolumePercent,
-                         forKey: DefaultsKey.mixerHeadphonesDisconnectVolumePercent)
-        }
-        defaults.set(true, forKey: DefaultsKey.mixerHeadphonesDisconnectSilenceAllowed)
     }
 
     /// App volumes were saved as the gain itself until the sliders followed
