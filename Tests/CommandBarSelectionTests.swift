@@ -76,7 +76,7 @@ enum CommandBarSelectionTests {
                      "copy and search continue to use the trimmed selection")
 
         let english = FeatureStrings.commandBar(.enUS)
-        for language in [AppLanguage.zhHans, .ja, .ko] {
+        for language in [AppLanguage.enUS] {
             let localized = FeatureStrings.commandBar(language)
             let rows = Catalog.selectionEntries("Hello wORLD", bar: localized, useInSearch: { _ in })
             for (id, title, englishTitle) in [

@@ -797,8 +797,6 @@ enum ShelfFeatureTests {
                "the list only claims command-delete over an explicit selection")
         suite.expect(String(format: FeatureStrings.clipboard(.enUS).deleteSelectedFormat, 3) == "Delete 3",
                "English bulk delete string formats count correctly")
-        suite.expect(String(format: FeatureStrings.clipboard(.ptBR).deleteSelectedFormat, 3) == "Apagar 3",
-               "Portuguese bulk delete string formats count correctly")
 
         // The switcher's header names the app and then the window under it. A
         // window titled after its own app made that header say the same word
@@ -881,11 +879,6 @@ enum ShelfFeatureTests {
             suite.expect(slovakStrings.form(for: count) == wanted,
                    "a language that reads the whole number asks for the right form at \(count)")
         }
-        suite.expect(AppLanguage.allCases.filter { $0.countAgreement != .oneAndMany } == [.ru, .sk, .uk]
-               && AppLanguage.ru.countAgreement == .byLastDigits
-               && AppLanguage.uk.countAgreement == .byLastDigits
-               && AppLanguage.sk.countAgreement == .byWholeNumber,
-               "Russian, Slovak and Ukrainian are the three languages of the fifteen that ask for the middle form, each by its own rule")
 
         expectEqual(ShelfTooltipSupport.text(forFileNamed: "risaPOGCHAMP.gif", resolvedKind: "GIF Image"),
                     "risaPOGCHAMP.gif\nGIF Image",

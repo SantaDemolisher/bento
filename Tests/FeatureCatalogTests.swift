@@ -1517,10 +1517,6 @@ enum FeatureCatalogTests {
             expectFormat(strings.targetRPMFormat, ["d"],
                          "target fan speed format stays valid for \(language.rawValue)")
         }
-        suite.expect(FanControlFeatureStrings.ru.rpmFormat == "%d об/мин"
-                && FanControlFeatureStrings.de.rpmFormat == "%d U/min"
-                && FanControlFeatureStrings.fr.rpmFormat == "%d tr/min",
-               "existing localized RPM units stay intact")
 
         let legacyFanSnapshot = Data(#"{"fans":[],"isCooling":false}"#.utf8)
         let decodedLegacyFanSnapshot = try? JSONDecoder().decode(FanControlSnapshot.self,
@@ -1950,9 +1946,6 @@ enum FeatureCatalogTests {
             expectFormat(clipboard.deleteSelectedFormat, ["d"],
                          "\(language.rawValue) clipboard bulk-delete format")
         }
-        suite.expect(FeatureStrings.hub(.ptBR).pageTitle == "Recursos"
-                && FeatureStrings.hub(.enUS).pageTitle == "Features",
-               "hub page title reads naturally in the owner languages")
         for language in AppLanguage.allCases {
             suite.expect(FeatureStrings.backup(language).description.contains(
                 FeatureStrings.scratchpad(language).pageTitle),
@@ -2069,20 +2062,6 @@ enum FeatureCatalogTests {
             let strings: Strings = {
                 switch language {
                 case .enUS: return .enUS
-                case .ptBR: return .ptBR
-                case .tr: return .tr
-                case .ru: return .ru
-                case .es: return .es
-                case .sk: return .sk
-                case .de: return .de
-                case .fr: return .fr
-                case .it: return .it
-                case .ja: return .ja
-                case .ko: return .ko
-                case .uk: return .uk
-                case .zhHans: return .zhHans
-                case .zhTW: return .zhTW
-                case .zhHK: return .zhHK
                 }
             }()
             suite.expect(!strings.obPurposeTitle.isEmpty && !strings.obPurposeBody.isEmpty

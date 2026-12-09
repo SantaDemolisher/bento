@@ -110,7 +110,7 @@ enum UpstreamSeparationTests {
                      "a notice is allowed anywhere, and every other use only in its own file")
 
         var scanned = Set<String>()
-        for (root, minimum) in [("Sources", 300), ("Resources", 20), ("Tools", 10), ("build.sh", 1), ("Package.swift", 1)] {
+        for (root, minimum) in [("Sources", 300), ("Resources", 10), ("Tools", 10), ("build.sh", 1), ("Package.swift", 1)] {
             let children = (try? FileManager.default.subpathsOfDirectory(atPath: root)) ?? []
             let paths = [root] + children.map { "\(root)/\($0)" }.filter { path in
                 // Finder and Python leave these behind. They're never committed.

@@ -82,7 +82,7 @@ enum NotchAgentLimitReadingTests {
     }
 
     @MainActor private static func costReadings(_ suite: TestSuite, in window: NSWindow) {
-        let language = AppLanguage.ptBR
+        let language = AppLanguage.enUS
         let text = FeatureStrings.notchAgents(language)
         let locale = language.formattingLocale()
         let now = Date(timeIntervalSince1970: 1_800_000_000)

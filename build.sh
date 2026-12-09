@@ -471,7 +471,6 @@ if (( TEST )); then
         Sources/Bento/Core/SymbolicHotKeys.swift
         Sources/Bento/Services/SystemShortcutTakeoverSupport.swift
         Sources/Bento/Core/Localization.swift
-        Sources/Bento/Core/Localizations/Strings+*.swift
         Sources/Bento/Core/FeatureStrings.swift
         Sources/Bento/Core/KillProcessStrings.swift
         Sources/Bento/Core/PortManagerStrings.swift

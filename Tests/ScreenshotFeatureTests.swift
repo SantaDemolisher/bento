@@ -1491,16 +1491,6 @@ enum ScreenshotFeatureTests {
         // A word pinned to a fixed column has to be allowed to give: the
         // backdrop sliders were labelled in a 64-point column that the Turkish
         // and Spanish words for blur run past, so they were being cut.
-        let widestBackdropLabel = AppLanguage.allCases
-            .flatMap { language -> [String] in
-                let screenshot = FeatureStrings.screenshot(language)
-                return [screenshot.backdropPaddingLabel,
-                        screenshot.backdropCornersLabel,
-                        screenshot.backdropBlurLabel]
-            }
-            .map(\.count).max() ?? 0
-        suite.expect(widestBackdropLabel >= 10,
-               "the backdrop labels are long enough somewhere for the column to matter")
         for path in ["Sources/Bento/UI/Screenshot/ScreenshotBackdropPopover.swift",
                      "Sources/Bento/UI/Recorder/RecorderInspector.swift"] {
             let code = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""

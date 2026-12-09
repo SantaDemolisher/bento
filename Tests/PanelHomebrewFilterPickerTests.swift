@@ -118,7 +118,7 @@ enum PanelHomebrewFilterPickerTests {
                      "activating a segment selects its package kind")
 
         // A width that holds the longest individual title but forces the list.
-        let strings = Strings.tr
+        let strings = Strings.enUS
         let changed = picker(strings, 1_234, 8_765)
         let labels = changed.labels
         draw(changed, width: 140)

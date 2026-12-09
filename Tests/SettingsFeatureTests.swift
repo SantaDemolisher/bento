@@ -273,7 +273,7 @@ enum SettingsFeatureTests {
         defaults.set(false, forKey: DefaultsKey.notchLyricsEnabled)
         verify(music.online, opens: musicDestination, commandID: "settings.feature.notchLyrics", shown: false)
         verify(music.enableLyrics, opens: musicDestination, commandID: "settings.notch.content.music", without: [.notchLyrics])
-        for language in [AppLanguage.ptBR, .enUS] {
+        for language in [AppLanguage.enUS] {
             let lead = FeatureStrings.notchCalendar(language).countdownLead
             let destination = FeatureSettingsDestination(notch: .module(.calendar))
             verify(lead, opens: destination, commandID: "settings.feature.notchCalendar", language: language)

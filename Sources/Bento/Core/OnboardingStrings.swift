@@ -136,7 +136,7 @@ struct OnboardingStrings {
 extension FeatureStrings {
     static func onboarding(_ language: AppLanguage) -> OnboardingStrings {
         switch language {
-        case .enUS, .ptBR, .tr, .ru, .es, .sk, .de, .fr, .it, .ja, .ko, .zhHans, .zhTW, .zhHK, .uk:
+        case .enUS:
             return .english
         }
     }

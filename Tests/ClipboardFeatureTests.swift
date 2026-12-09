@@ -1214,31 +1214,6 @@ enum ClipboardFeatureTests {
                                                                 triggerIsEnabled: false),
                "a queued clear is invalidated when its setting changes before pasteboard access")
 
-        let featureTitles: [(AppLanguage, String, String, String, String)] = [
-            (.enUS, "Clipboard", "Window layout", "Utilities", "Alerts"),
-            (.ptBR, "Clipboard", "Layout de janelas", "Utilitários", "Alertas"),
-            (.tr, "Pano", "Pencere yerleşimi", "Araçlar", "Uyarılar"),
-            (.es, "Portapapeles", "Diseño de ventanas", "Utilidades", "Alertas"),
-            (.de, "Zwischenablage", "Fensterlayout", "Dienstprogramme", "Warnungen"),
-            (.fr, "Presse-papiers", "Disposition des fenêtres", "Utilitaires", "Alertes"),
-            (.it, "Appunti", "Layout finestre", "Utilità", "Avvisi"),
-            (.ja, "クリップボード", "ウインドウ配置", "ユーティリティ", "アラート"),
-            (.ko, "클립보드", "윈도우 정렬", "유틸리티", "알림"),
-            (.ru, "Буфер обмена", "Раскладка окон", "Утилиты", "Оповещения"),
-            (.zhHans, "剪贴板", "窗口布局", "实用工具", "提醒"),
-            (.zhTW, "剪貼簿", "視窗排列", "工具程式", "提醒"),
-            (.zhHK, "剪貼簿", "視窗排列", "工具", "提示"),
-        ]
-        for (language, clipboardTitle, windowTitle, utilitiesTitle, alertsTitle) in featureTitles {
-            suite.expect(FeatureStrings.clipboard(language).title == clipboardTitle,
-                   "\(language.rawValue) clipboard title is localized")
-            suite.expect(FeatureStrings.windowLayout(language).title == windowTitle,
-                   "\(language.rawValue) window layout title is localized")
-            suite.expect(FeatureStrings.settingsCategories(language).utilities == utilitiesTitle,
-                   "\(language.rawValue) settings category title is localized")
-            suite.expect(FeatureStrings.monitorAlerts(language).section == alertsTitle,
-                   "\(language.rawValue) monitor alert section is localized")
-        }
         for language in AppLanguage.allCases {
             let clipboardStrings = FeatureStrings.clipboard(language)
             expectFormat(clipboardStrings.pasteSelectedFormat, ["d"],
@@ -1307,8 +1282,6 @@ enum ClipboardFeatureTests {
         }
         suite.expect(FeatureStrings.monitorAlerts(.enUS).cooldown == "Repeat the same alert after",
                "English monitor repeat control is explicit")
-        suite.expect(FeatureStrings.monitorAlerts(.ptBR).cooldown == "Repetir o mesmo alerta depois de",
-               "Portuguese monitor repeat control is explicit")
 
         // MARK: Settings search navigation
 

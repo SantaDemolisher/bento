@@ -59,15 +59,6 @@ enum LocalizationFeatureContractTests {
                    "work in progress ends with the ellipsis character in \(language.rawValue)")
         }
         for (language, strings) in localizedStrings {
-            let values = Mirror(reflecting: strings).children.compactMap { $0.value as? String }
-            let anglesUsed = values.contains { $0.contains("«") || $0.contains("»") }
-            suite.expect(anglesUsed == (language == .fr || language == .ru || language == .uk),
-                   "only French, Russian and Ukrainian quote with angled marks (\(language.rawValue))")
-            let lowOpenUsed = values.contains { $0.contains("„") }
-            suite.expect(lowOpenUsed == (language == .de || language == .sk),
-                   "only German and Slovak open a quote with the low mark (\(language.rawValue))")
-        }
-        for (language, strings) in localizedStrings {
             let prefix = "localization \(language.rawValue)"
             suite.expect(!strings.smoothScrollStepLabel.isEmpty
                    && !strings.smoothScrollResponseLabel.isEmpty
@@ -334,8 +325,6 @@ enum LocalizationFeatureContractTests {
         }
         let infoPlist = NSDictionary(contentsOfFile: "Resources/Info.plist") as? [String: Any]
         let bundleLocalizations = infoPlist?["CFBundleLocalizations"] as? [String] ?? []
-        suite.expect(bundleLocalizations.contains("tr"), "Info.plist declares Turkish as a bundle localization")
-        suite.expect(bundleLocalizations.contains("ko"), "Info.plist declares Korean as a bundle localization")
         let baseAudioPrompt = infoPlist?["NSAudioCaptureUsageDescription"] as? String ?? ""
         suite.expect(baseAudioPrompt.contains("Bento uses each app's audio"),
                "base audio permission prompt is an English fallback")
@@ -461,16 +450,6 @@ enum LocalizationFeatureContractTests {
         }
         suite.expect(rejectedByOwnFilter.isEmpty,
                "a restored backup keeps every setting the app itself ships (\(rejectedByOwnFilter.prefix(6).joined(separator: ", ")))")
-        let turkishInfoPlistStrings = (try? String(contentsOfFile: "Resources/tr.lproj/InfoPlist.strings",
-                                                   encoding: .utf8)) ?? ""
-        suite.expect(turkishInfoPlistStrings.contains("NSAudioCaptureUsageDescription")
-               && turkishInfoPlistStrings.contains("Hiçbir şey kaydedilmez"),
-               "Turkish InfoPlist.strings localizes the audio permission prompt")
-        let koreanInfoPlistStrings = (try? String(contentsOfFile: "Resources/ko.lproj/InfoPlist.strings",
-                                                  encoding: .utf8)) ?? ""
-        suite.expect(koreanInfoPlistStrings.contains("NSAudioCaptureUsageDescription")
-               && koreanInfoPlistStrings.contains("Mac 밖으로 나가지"),
-               "Korean InfoPlist.strings localizes the audio permission prompt")
 
     }
 }

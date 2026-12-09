@@ -365,15 +365,11 @@ enum NotchTests {
         suite.expect(AppLanguage.allCases.allSatisfy {
             NotchCaptureControlsLayout(geometry: roomy, titleWidth: titleWidth($0), capturesAudio: false).cameraGap > 0
         }, "every capture title fits beside a narrow camera in the spacious preset")
-        let crowded = NotchGeometry(screen: screen, safeAreaTop: 32, cameraWidth: 210, layout: .compact)
-        suite.expect(NotchCaptureControlsLayout(geometry: crowded, titleWidth: titleWidth(.es),
-                                                capturesAudio: false).cameraGap == 0,
-                     "the longest capture title keeps its row below a wide camera in the compact preset")
         let audio = NotchCaptureControlsLayout(geometry: roomy, titleWidth: titleWidth(.enUS), capturesAudio: true)
         let silent = NotchCaptureControlsLayout(geometry: roomy, titleWidth: titleWidth(.enUS), capturesAudio: false)
         suite.expect(audio.size.height == silent.size.height + 40, "recording keeps room for its audio switches")
         let simulated = NotchGeometry(screen: screen, safeAreaTop: 0, cameraWidth: 0, layout: .spacious)
-        let top = NotchCaptureControlsLayout(geometry: simulated, titleWidth: titleWidth(.es), capturesAudio: false)
+        let top = NotchCaptureControlsLayout(geometry: simulated, titleWidth: titleWidth(.enUS), capturesAudio: false)
         suite.expect(top.headerTop == 0 && top.cameraGap == 0 && top.headerHeight == NotchLayout.headerHeight
                      && top.size.height < simulated.safeContentTop + 28 + 12 + NotchLayout.shortcutHeight + 16,
                      "without a camera the capture title and buttons take the top row, as the open header does")

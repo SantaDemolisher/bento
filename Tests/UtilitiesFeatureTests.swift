@@ -205,12 +205,6 @@ enum UtilitiesFeatureTests {
                "macOS has shown Tink as Boop in Sound settings since Big Sur")
         suite.expect(AlertSoundStrings.displayName(for: "Ping", language: .enUS) == "Sonar",
                "macOS has shown Ping as Sonar in Sound settings since Big Sur")
-        suite.expect(AlertSoundStrings.displayName(for: "Tink", language: .fr) == "Boop",
-               "a supported language other than English gets its own translated name")
-        suite.expect(AlertSoundStrings.displayName(for: "Ping", language: .ru) == "Сонар",
-               "a supported language other than English gets its own translated name")
-        suite.expect(AlertSoundStrings.displayName(for: "Tink", language: .ja) == "Boop",
-               "Apple's own table keeps the English display name for Japanese, Korean and Chinese")
         suite.expect(AlertSoundStrings.displayName(for: "Custom", language: .enUS) == "Custom",
                "a name outside the table is shown unchanged rather than dropped")
         suite.expect(TextSnippetSupport.fallbackAlertSoundNames.allSatisfy {

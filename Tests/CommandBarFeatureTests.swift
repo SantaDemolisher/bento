@@ -15,7 +15,7 @@ enum CommandBarFeatureTests {
     enum CatalogBuildHost {
         final class L10n {
             static let shared = L10n()
-            var language = AppLanguage.zhHans
+            var language = AppLanguage.enUS
             var s: Strings { Strings.localized(language) }
         }
         enum CommandBarLinks {
@@ -275,7 +275,7 @@ enum CommandBarFeatureTests {
             merged[0].run(nil)
             suite.expect(ranLocalized == before + 1, "English metadata retains the localized action closure")
         }
-        for language in [AppLanguage.zhHans, .ja] {
+        for language in [AppLanguage.enUS] {
             let bar = FeatureStrings.commandBar(language)
             let quitFormats = [bar.quitFormat, englishBar.quitFormat]
             for query in ["quit safari", String(format: bar.quitFormat, "Safari")] {
@@ -684,15 +684,6 @@ enum CommandBarFeatureTests {
         suite.expect(!CommandBarClipboardAccess.canUseHistory(captureEnabled: false,
                                                         hasSavedItems: false),
                "an empty disabled clipboard still points to setup")
-        let japaneseClipboard = FeatureStrings.clipboard(.ja)
-        let clipboardClearKeywords = [japaneseClipboard.title,
-                                      ClipboardFeatureStrings.enUS.title,
-                                      ClipboardFeatureStrings.enUS.clearRecent]
-            .joined(separator: " ")
-        suite.expect(CommandBarSearch.matches(title: japaneseClipboard.clearRecent,
-                                        keywords: clipboardClearKeywords,
-                                        query: "clear clipboard"),
-               "the clipboard clear action stays findable by its English name in a non-Latin locale")
         for language in AppLanguage.allCases {
             let clipboard = FeatureStrings.clipboard(language)
             let keywords = [clipboard.title, ClipboardFeatureStrings.enUS.title,
@@ -704,7 +695,7 @@ enum CommandBarFeatureTests {
                                                   query: clipboard.clearRecentKeywords),
                    "the clipboard clear action keeps its former \(language) name as a search term")
         }
-        for (language, query) in [(AppLanguage.enUS, "screen 40"), (.zhHans, "屏幕 40")] {
+        for (language, query) in [(AppLanguage.enUS, "screen 40")] {
             let bar = FeatureStrings.commandBar(language)
             let split = CommandBarSearch.splitTrailingNumber(query)
             suite.expect(split.number == 40

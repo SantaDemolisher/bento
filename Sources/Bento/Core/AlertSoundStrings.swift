@@ -67,37 +67,6 @@ enum AlertSoundStrings {
         case .enUS:
             return english
 
-        case .ptBR:
-            return portugueseBrazil
-
-        case .tr:
-            return turkish
-
-        case .ru:
-            return russian
-
-        case .es:
-            return spanish
-
-        case .sk:
-            return slovak
-
-        case .de:
-            return german
-
-        case .fr:
-            return french
-
-        case .it:
-            return italian
-
-        case .uk:
-            return ukrainian
-
-        // Apple's AlertSounds localization data keeps the English
-        // display names for these locales.
-        case .ja, .ko, .zhHans, .zhTW, .zhHK:
-            return english
         }
     }
 

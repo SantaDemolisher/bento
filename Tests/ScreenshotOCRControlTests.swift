@@ -67,7 +67,7 @@ enum ScreenshotOCRControlTests {
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         let image = context.makeImage()!
         for embedded in [false, true] {
-            for language in [AppLanguage.enUS, .de] {
+            for language in [AppLanguage.enUS] {
                 FeatureRuntime.shared.available = false
                 let strings = FeatureStrings.screenshot(language)
                 let model = ScreenshotQuickPreviewModel()

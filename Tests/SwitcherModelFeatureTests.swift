@@ -3272,7 +3272,7 @@ enum SwitcherModelFeatureTests {
                     && allowanceCheck!.lowerBound < identityReset!.lowerBound,
                "the setting is checked before the identity reset burns the arranged spot")
         suite.expect(!Strings.enUS.menuBarIconDisallowedBody.isEmpty
-                    && !Strings.ptBR.menuBarIconDisallowedBody.isEmpty
+
                     && Strings.enUS.menuBarIconDisallowedBody.contains("Allow in the Menu Bar"),
                "the hint names the System Settings switch by its own label")
         suite.expect(registeredDefaults[DefaultsKey.panelControlAutoQuit] as? Bool == true,
