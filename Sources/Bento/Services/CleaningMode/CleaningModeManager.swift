@@ -7,19 +7,11 @@ import Combine
 import CoreGraphics
 import SwiftUI
 
-/// "Cleaning mode" temporarily locks the keyboard so the user can wipe it down
-/// without typing gibberish, then restores it on a deliberate gesture. The lock
-/// is a HID-level event tap that swallows key events before the system handles
-/// them, including keyboard system keys such as brightness, media and volume.
-/// The very same tap watches for the unlock gesture, so there is always a way
-/// back.
-///
-/// Two deliberate escapes guarantee no one is ever stranded:
-///   1. press Escape five times in a row,
-///   2. click Unlock on the overlay (pointer movement and clicks stay available).
-///
-/// Requires Accessibility, like the app's other event taps. If it is missing the
-/// tap can't be created, so we never lock the keyboard with no way to unlock it.
+/// "Cleaning mode" locks the keyboard so the user can wipe it down. A HID-level
+/// event tap swallows key events (system keys included) and also watches for the
+/// unlock gesture: five Escape presses in a row, or Unlock on the overlay
+/// (pointer and clicks stay available). Needs Accessibility; without the tap we
+/// never lock.
 final class CleaningModeManager: ObservableObject {
     static let shared = CleaningModeManager()
 
@@ -44,12 +36,10 @@ final class CleaningModeManager: ObservableObject {
     }
 
     @Published private(set) var isActive = false
-    /// Consecutive Escape presses so far (0...unlockThreshold). The
-    /// overlay shows this as progress.
+    /// Consecutive Escape presses so far, shown as progress on the overlay.
     @Published private(set) var unlockProgress = 0
 
-    /// Deliberate Escape presses needed to unlock. Other keys reset the count so
-    /// wiping the keyboard cannot complete the gesture accidentally.
+    /// Escape presses needed to unlock; any other key resets the count.
     let unlockThreshold = 5
 
     private var tap: CFMachPort?
@@ -57,29 +47,21 @@ final class CleaningModeManager: ObservableObject {
     private var overlays: [NSPanel] = []
     private var screenObserver: NSObjectProtocol?
     private var shouldRestoreSuspendedFeaturesOnSessionReturn = false
-    // Mouse events still pass through Cleaning Mode. We only remember the
-    // down/up lifecycle so teardown never cuts a click in half.
+    // Clicks pass through; their down/up is tracked so teardown never cuts one in half.
     private var mouseReleaseGate = CleaningMouseReleaseGate()
     /// Ends a user unlock's wait for a release this tap never sees.
     private var releaseDeadline: DispatchWorkItem?
 
-    /// The unlock-gesture state machine (pure, unit-tested separately).
-    /// The 6s press window forgives hesitant, deliberate presses — at 2s a user
-    /// pressing Escape slower than once per two seconds could never unlock
-    /// (progress restarted at 1 on every press). The window's one remaining job
-    /// is rejecting five isolated Esc-only contacts spread across a long wipe:
-    /// every other key resets the count — modifiers included, they reach the
-    /// counter as flags-changed events — and auto-repeat never counts, but a
-    /// cloth can strike Escape alone. Widening to 6s weakens that guard on
-    /// purpose — a gesture a deliberate user cannot complete protects nothing.
+    /// The unlock-gesture state machine. The 6 s press window forgives slow,
+    /// deliberate presses while still rejecting stray Escape hits over a long
+    /// wipe (other keys, modifiers included, reset; auto-repeat never counts).
     private lazy var unlock = CleaningUnlockCounter(requiredKeyCode: Self.escapeKeyCode,
                                                     threshold: unlockThreshold,
                                                     pressWindow: 6.0)
 
     private init() {
-        // A switched-away login session cannot keep a filter tap in the input
-        // chain. Cleaning is a temporary local state, so leaving the session
-        // ends it; suspended features resume only after this session returns.
+        // Leaving the login session ends cleaning; suspended features resume
+        // only when this session returns.
         SessionActivity.shared.onChange { [weak self] active in
             guard let self else { return }
             if active {
@@ -94,31 +76,23 @@ final class CleaningModeManager: ObservableObject {
 
     func toggle() { isActive ? deactivate() : activate() }
 
-    /// Starts the lock. No-op (and guides the user) when Accessibility is missing,
-    /// because without the tap there would be no way to unlock the keyboard.
+    /// Starts the lock, or asks for Accessibility when it is missing.
     func activate() {
         guard !isActive else { return }
-        // Check Accessibility explicitly (same gate the other event taps use) so a
-        // missing grant is reported clearly, rather than inferred from a nil tap.
         guard Permissions.shared.accessibility else {
             promptForAccessibility()
             return
         }
         mouseReleaseGate.reset()
         guard installTap() else { return }
-        // Debounce must not filter while the lock is up: its tap can run ahead
-        // of ours (head-insert order depends on creation order) and would eat
-        // the repeated same-key presses the unlock gesture counts on.
+        // Debounce taps may run ahead of ours and eat the repeated Escape
+        // presses the unlock gesture counts on.
         KeyboardDebounceService.shared.suspend()
         MouseClickDebounceService.shared.suspend()
-        // Wiping the trackpad is nothing but stray three-finger contacts;
-        // middle-click emulation must not fire from them.
+        // Wiping the trackpad must not fire middle-click emulation.
         MiddleClickService.shared.suspend()
         MouseNavigationService.shared.suspend()
-        // A stray side-button press while wiping the mouse must not type a
-        // key combination into the frontmost app (the synthesized keys are
-        // posted below this lock's keyboard tap) nor open the wheel over
-        // the cleaning overlay.
+        // Stray side-button presses must not post shortcuts or open the wheel.
         MouseButtonShortcutService.shared.suspend()
         RadialMenuService.shared.suspend()
         unlock.reset()
@@ -130,16 +104,14 @@ final class CleaningModeManager: ObservableObject {
 
     func deactivate() {
         guard isActive else { return }
-        // If a click began while the overlay was up, keep the overlay and tap
-        // alive until its real mouse-up passes through. Never manufacture a
-        // release: the physical event is the only event that completes the click.
+        // Keep the overlay and tap until a click in progress gets its real
+        // mouse-up; a release is never manufactured.
         armReleaseDeadline()
         guard mouseReleaseGate.requestDeactivation() else { return }
         scheduleUserDeactivation()
     }
 
-    /// Every unlock path waits on the gate, and the overlay can cover the menu
-    /// bar, so the wait is bounded. Nothing is posted; it only stops waiting.
+    /// Bounds the wait for a release (the overlay can cover the menu bar).
     private func armReleaseDeadline() {
         guard releaseDeadline == nil else { return }
         let work = DispatchWorkItem { [weak self] in
@@ -159,15 +131,13 @@ final class CleaningModeManager: ObservableObject {
 
     private func deactivate(restoreSuspendedFeatures: Bool) {
         guard isActive else { return }
-        // Session/tap failure paths cannot wait for another input event. They
-        // retain the existing fail-open behaviour and tear down immediately.
+        // Session/tap failures can't wait for input: tear down immediately.
         finishDeactivation(restoreSuspendedFeatures: restoreSuspendedFeatures)
     }
 
     private func scheduleUserDeactivation() {
-        // Even when no button is currently held, leave the AppKit control action
-        // before unmapping its non-activating panel. A new press may arrive before
-        // this block runs, so keep the request pending until teardown completes.
+        // Leave the AppKit control action before unmapping its panel; a new
+        // press may arrive first, so the request stays pending until teardown.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.isActive, self.mouseReleaseGate.deactivationPending,
                   self.mouseReleaseGate.pressedButtons.isEmpty else { return }
@@ -195,8 +165,7 @@ final class CleaningModeManager: ObservableObject {
     }
 
     private func resumeSuspendedFeatures() {
-        // Each owner reads its current availability, preference and permission,
-        // so a feature changed while Cleaning Mode was active stays changed.
+        // Each owner rereads its availability, preference and permission.
         KeyboardDebounceService.shared.syncWithPreferences()
         MouseClickDebounceService.shared.syncWithPreferences()
         MiddleClickService.shared.syncWithPreferences()
@@ -239,18 +208,13 @@ final class CleaningModeManager: ObservableObject {
         runLoopSource = nil
     }
 
-    /// The tap callback. Its run-loop source lives on the main run loop, so this
-    /// runs on the main thread and can touch published state and AppKit directly.
+    /// The tap callback, on the main run loop.
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        // The system disables taps that stall or when the session locks; re-arm so
-        // the keyboard stays locked instead of silently coming back.
+        // Re-arm a disabled tap so the keyboard stays locked.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if SessionActivity.shared.isActive, AXIsProcessTrusted(), let tap {
-                // A disabled tap creates an observation gap: any tracked mouseDown
-                // may already have received its real mouseUp while we were blind.
-                // Invalidate that incomplete sequence so no later unlock can wait
-                // forever for a release that already happened. If the user had
-                // already requested deactivation, fail open after the callback.
+                // The gap may have hidden a mouse-up, so forget tracked presses
+                // (and finish a pending unlock rather than wait forever).
                 let shouldFinishUserDeactivation = mouseReleaseGate.deactivationPending
                 mouseReleaseGate.invalidateTrackedPresses()
                 CGEvent.tapEnable(tap: tap, enable: true)
@@ -266,25 +230,19 @@ final class CleaningModeManager: ObservableObject {
             return Unmanaged.passUnretained(event)
         }
 
-        // Mouse clicks are never locked. Observe only their boundaries so a
-        // user-requested teardown can wait for a matching real release.
+        // Clicks pass through; only their boundaries are observed.
         if handleMouseButton(type: type, event: event) {
             return Unmanaged.passUnretained(event)
         }
 
-        // Feed key-downs to the unlock state machine. Auto-repeat (holding a key)
-        // is ignored, so only distinct, deliberate taps of the same key count.
+        // Auto-repeat is ignored, so only distinct taps count.
         if type == .keyDown {
             let code = event.getIntegerValueField(.keyboardEventKeycode)
             let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
             registerUnlockKeyDown(code: code, isRepeat: isRepeat)
         } else if type == .flagsChanged {
-            // Shift, control, option, command, fn and caps lock arrive here rather
-            // than as key-downs, and they are the keys nearest Escape — a cloth
-            // resting on them must reset the count like any other key. Both the
-            // press and the release report the same key code and neither is
-            // Escape, so each one resets and the pair is idempotent. Modifiers
-            // never auto-repeat.
+            // Modifiers arrive here, not as key-downs, and must reset the count
+            // too; press and release both reset, so the pair is idempotent.
             registerUnlockKeyDown(code: event.getIntegerValueField(.keyboardEventKeycode),
                                   isRepeat: false)
         } else if type == Self.systemDefinedEventType,
@@ -293,43 +251,28 @@ final class CleaningModeManager: ObservableObject {
             registerUnlockKeyDown(code: systemKey.code, isRepeat: systemKey.isRepeat)
         }
 
-        // Swallow keys, scrolling and trackpad gestures while the lock is on.
-        // Pointer movement and clicks remain available for the Unlock button.
+        // Swallow keys, scrolling and trackpad gestures while locked.
         return nil
     }
 
     private func handleMouseButton(type: CGEventType, event: CGEvent) -> Bool {
         let button: Int64
-        let isDown: Bool
         switch type {
-        case .leftMouseDown:
+        case .leftMouseDown, .leftMouseUp:
             button = 0
-            isDown = true
-        case .leftMouseUp:
-            button = 0
-            isDown = false
-        case .rightMouseDown:
+        case .rightMouseDown, .rightMouseUp:
             button = 1
-            isDown = true
-        case .rightMouseUp:
-            button = 1
-            isDown = false
-        case .otherMouseDown:
+        case .otherMouseDown, .otherMouseUp:
             button = event.getIntegerValueField(.mouseEventButtonNumber)
-            isDown = true
-        case .otherMouseUp:
-            button = event.getIntegerValueField(.mouseEventButtonNumber)
-            isDown = false
         default:
             return false
         }
+        let isDown = type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown
 
         if isDown {
             mouseReleaseGate.buttonDown(button)
         } else if mouseReleaseGate.buttonUp(button) {
-            // The callback is running on this tap's run loop. Removing the tap
-            // here would invalidate it from its own callback stack, so finish on
-            // the next main-loop turn after the real release has propagated.
+            // Never remove the tap from its own callback: finish next turn.
             scheduleUserDeactivation()
         }
         return true
@@ -347,8 +290,7 @@ final class CleaningModeManager: ObservableObject {
                                               isRepeat: isRepeat)
         unlockProgress = unlock.progress
         if unlocked {
-            // deactivate() only records the request here; actual teardown is
-            // scheduled after this tap callback has returned.
+            // Only records the request; teardown runs after this callback.
             deactivate()
         }
     }
@@ -360,8 +302,7 @@ final class CleaningModeManager: ObservableObject {
         let targetFrames = frames.isEmpty
             ? [NSRect(x: 0, y: 0, width: 800, height: 600)]
             : frames
-        // Screen notifications can arrive in bursts even when the frames stay
-        // unchanged. Reuse those panels so the overlay never flashes or drops a click.
+        // Reuse panels whose frame is unchanged, so bursts never flash.
         var reusable = overlays
         overlays = targetFrames.map { frame in
             if let index = reusable.firstIndex(where: { $0.frame == frame }) {
@@ -377,16 +318,12 @@ final class CleaningModeManager: ObservableObject {
                                  styleMask: [.borderless, .nonactivatingPanel],
                                  backing: .buffered, defer: false)
         panel.isFloatingPanel = true
-        // Above the menu bar and full-screen apps — the shielding level macOS uses
-        // for its own lock-style windows.
+        // Shielding level: above the menu bar and full-screen apps.
         panel.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()))
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        // acceptsFirstMouse so the Unlock button fires on the very first click even
-        // though the panel never becomes key or activates the app — otherwise that
-        // click would just be absorbed as the window-activating click.
         let host = OverlayHostingView(rootView: CleaningOverlayView())
         host.frame = NSRect(origin: .zero, size: frame.size)
         host.autoresizingMask = [.width, .height]
@@ -419,8 +356,7 @@ final class CleaningModeManager: ObservableObject {
         screenObserver = nil
     }
 
-    /// Hosting view that accepts the first click into the (non-key, non-activating)
-    /// overlay panel, so the Unlock button works without a throwaway activating click.
+    /// Accepts the first click into the non-activating overlay panel.
     private final class OverlayHostingView: NSHostingView<CleaningOverlayView> {
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     }
