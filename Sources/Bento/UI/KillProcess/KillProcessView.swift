@@ -4,9 +4,8 @@
 import AppKit
 import SwiftUI
 
-/// Kill Process, embedded as a Settings page: a live, searchable list of
-/// every running process with kill, force-kill, kill-all, kill-tree, and
-/// restart actions.
+/// Kill Process settings page: a live, searchable list of running processes
+/// with kill, force-kill, kill-all, kill-tree and restart actions.
 struct KillProcessView: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = KillProcessService.shared
@@ -104,9 +103,7 @@ struct KillProcessView: View {
 
     // MARK: Column header
 
-    /// Mirrors `row(_:)`'s HStack widths exactly, so each label sits over its
-    /// column: the leading `22`pt gap matches the row icon, and the trailing
-    /// `98`pt gap matches the Kill + "..." button cluster.
+    /// Mirrors `row(_:)`'s widths: 22 pt for the row icon, 98 pt for the buttons.
     private var columnHeader: some View {
         HStack(spacing: 10) {
             Spacer().frame(width: 22)
@@ -146,10 +143,8 @@ struct KillProcessView: View {
     @ViewBuilder
     private var list: some View {
         if service.filteredEntries.isEmpty {
-            // A transient ps hiccup no longer clears `entries` (KillProcessService
-            // keeps the last good snapshot), so an empty list here means either
-            // the very first load hasn't landed yet, or a search genuinely
-            // matched nothing - two different messages, not one.
+            // Empty means either the first load hasn't landed or the search
+            // matched nothing.
             if service.hasLoadedOnce {
                 emptyState
             } else {
@@ -283,12 +278,8 @@ struct KillProcessView: View {
         NSPasteboard.general.setString(value, forType: .string)
     }
 
-    /// Ticks only while this page is open AND its window is key, so the
-    /// CPU/memory columns read live without polling `ps` in the background -
-    /// neither while some other Settings page is showing, nor while this one
-    /// is open but not the focused window.
-    /// The interval matches the service's own freshness cache exactly, so
-    /// every tick does real work instead of a third of them being no-ops.
+    /// Ticks only while this page is open and its window is key, at the
+    /// service's own cache interval.
     private func updateTimer(for state: ControlActiveState) {
         guard state != .inactive else {
             stopTimer()

@@ -195,10 +195,8 @@ final class QuitProtectionService: ObservableObject {
             return Unmanaged.passUnretained(event)
         }
 
-        // The native switcher keeps the original app frontmost while another
-        // app is selected. Its Q must reach the Dock, never a confirmation
-        // targeting that original app. Track the Command chord without an AX
-        // query on the tap, including reverse navigation and dismissal.
+        // While the native switcher is up its Q belongs to the Dock, not to
+        // the still-frontmost app: track the Command chord without AX.
         if !event.flags.contains(.maskCommand) {
             nativeSwitcherSessionActive = false
         } else if type == .keyDown {
@@ -247,26 +245,19 @@ final class QuitProtectionService: ObservableObject {
             return nil
         }
 
-        // Every branch below either needs Command held or belongs to a press
-        // already in flight, and reading which key this is costs an NSEvent
-        // plus a layout lookup on a tap that sees every keystroke on the Mac.
-        // Ordinary typing stops here.
+        // Ordinary typing stops here, before the costly key lookup.
         guard event.flags.contains(.maskCommand) || hasPressInFlight else {
             return Unmanaged.passUnretained(event)
         }
 
         let shortcut = matchingShortcut(for: event)
 
-        if let swallowShortcut {
-            if shortcut == swallowShortcut || isRepeat {
-                return nil
-            }
+        if swallowShortcut != nil, shortcut == swallowShortcut || isRepeat {
+            return nil
         }
 
-        if let currentPending = pending {
-            if shortcut != currentPending.shortcut {
-                cancelPending()
-            }
+        if let pending, shortcut != pending.shortcut {
+            cancelPending()
         }
 
         guard let shortcut else {
@@ -293,38 +284,26 @@ final class QuitProtectionService: ObservableObject {
         let shift = flags.contains(.maskShift)
         let character = NSEvent(cgEvent: event)?.charactersIgnoringModifiers?.lowercased()
         let commandLabel = GlobalShortcut.layoutKeyLabel(for: keyCode, usesCommand: true)
+        let isBase = QuitProtectionSupport.isBaseShortcut(
+            keyCharacter: character,
+            keyCode: keyCode,
+            commandLabel: commandLabel,
+            command: command,
+            control: control,
+            option: option,
+            shift: shift,
+            shortcut: shortcut
+        )
 
         switch configuration.mode {
         case .hold:
-            guard QuitProtectionSupport.isBaseShortcut(
-                keyCharacter: character,
-                keyCode: keyCode,
-                commandLabel: commandLabel,
-                command: command,
-                control: control,
-                option: option,
-                shift: shift,
-                shortcut: shortcut
-            ) else {
-                return Unmanaged.passUnretained(event)
-            }
+            guard isBase else { return Unmanaged.passUnretained(event) }
             beginPending(shortcut: shortcut, mode: .hold, event: event)
             showHUD(for: shortcut, configuration: configuration, extraModifierOnly: false)
             return nil
 
         case .doublePress:
-            guard QuitProtectionSupport.isBaseShortcut(
-                keyCharacter: character,
-                keyCode: keyCode,
-                commandLabel: commandLabel,
-                command: command,
-                control: control,
-                option: option,
-                shift: shift,
-                shortcut: shortcut
-            ) else {
-                return Unmanaged.passUnretained(event)
-            }
+            guard isBase else { return Unmanaged.passUnretained(event) }
             if let pending, pending.shortcut == shortcut, pending.mode == .doublePress {
                 if QuitProtectionSupport.isWithinDoublePressInterval(
                     firstTimestamp: pending.event.timestamp,
@@ -364,18 +343,7 @@ final class QuitProtectionService: ObservableObject {
                         removing: configuration.extraModifier)
                 return nil
             }
-            guard QuitProtectionSupport.isBaseShortcut(
-                keyCharacter: character,
-                keyCode: keyCode,
-                commandLabel: commandLabel,
-                command: command,
-                control: control,
-                option: option,
-                shift: shift,
-                shortcut: shortcut
-            ) else {
-                return Unmanaged.passUnretained(event)
-            }
+            guard isBase else { return Unmanaged.passUnretained(event) }
             beginPending(shortcut: shortcut, mode: .extraModifier, event: event)
             showHUD(for: shortcut, configuration: configuration, extraModifierOnly: true)
             return nil
@@ -383,9 +351,7 @@ final class QuitProtectionService: ObservableObject {
     }
 
     private func handleKeyUp(_ event: CGEvent) -> Unmanaged<CGEvent>? {
-        // A release only matters to a press this service is holding. Command
-        // cannot be required here the way it is above: the release of Q may
-        // well arrive after Command was let go.
+        // Only a held press matters; Command may already be up at release.
         guard hasPressInFlight else {
             return Unmanaged.passUnretained(event)
         }
@@ -405,25 +371,15 @@ final class QuitProtectionService: ObservableObject {
             return Unmanaged.passUnretained(event)
         }
 
-        switch pending.mode {
-        case .hold:
+        // A double press stays pending across its release.
+        if pending.mode != .doublePress {
             cancelPending()
-            return nil
-
-        case .doublePress:
-            return nil
-
-        case .extraModifier:
-            cancelPending()
-            return nil
         }
+        return nil
     }
 
     private func handleFlagsChanged(_ event: CGEvent) {
-        guard pending != nil else { return }
-        let flags = event.flags
-        let commandHeld = flags.contains(.maskCommand)
-        if !commandHeld {
+        if pending != nil, !event.flags.contains(.maskCommand) {
             cancelPending()
         }
     }
@@ -469,24 +425,17 @@ final class QuitProtectionService: ObservableObject {
                 QuitProtectionSupport.sanitizedHoldDuration(configuration.holdDurationMilliseconds) / 1_000,
                 repeats: false
             ) { [weak self] _ in self?.completeHold() }
-        case .doublePress:
+        case .doublePress, .extraModifier:
+            let lifetime = mode == .extraModifier
+                ? 1.5
+                : (QuitProtectionSupport.sanitizedDoublePressInterval(
+                    configuration.doublePressIntervalMilliseconds) + 100) / 1_000
             let expiry = DispatchWorkItem { [weak self] in
-                guard let self, self.pending?.mode == .doublePress else { return }
+                guard let self, self.pending?.mode == mode else { return }
                 self.cancelPending()
             }
             pendingExpiry = expiry
-            DispatchQueue.main.asyncAfter(deadline: .now()
-                + (QuitProtectionSupport.sanitizedDoublePressInterval(
-                    configuration.doublePressIntervalMilliseconds
-                ) + 100) / 1_000,
-                                           execute: expiry)
-        case .extraModifier:
-            let expiry = DispatchWorkItem { [weak self] in
-                guard let self, self.pending?.mode == .extraModifier else { return }
-                self.cancelPending()
-            }
-            pendingExpiry = expiry
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: expiry)
+            DispatchQueue.main.asyncAfter(deadline: .now() + lifetime, execute: expiry)
         }
     }
 
@@ -623,9 +572,7 @@ final class QuitProtectionService: ObservableObject {
         }
     }
 
-    /// A press this service took over: either waiting for the confirmation
-    /// that lets it through, or waiting for the release that closes it. Both
-    /// make the keys that follow this service's business.
+    /// A press this service took over, awaiting confirmation or its release.
     private var hasPressInFlight: Bool { pending != nil || swallowShortcut != nil }
 
     private func isSynthetic(_ event: CGEvent) -> Bool {
@@ -663,8 +610,7 @@ final class QuitProtectionService: ObservableObject {
         return app.terminate()
     }
 
-    /// Answers whether the press was posted, so a failed copy never leaves the
-    /// key up travelling alone.
+    /// Whether the press was posted, so a key up never travels alone.
     private func postSyntheticKeyDown(from event: CGEvent,
                                       removing modifier: QuitProtectionExtraModifier? = nil) -> Bool {
         guard let copy = event.copy() else { return false }

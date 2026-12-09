@@ -67,33 +67,23 @@ enum SuperKeySoloAction: String, CaseIterable, Identifiable {
     }
 }
 
-/// One entry of the keyboard's key mapping table: a source key that arrives as
-/// a destination key, both written as HID usage values.
+/// One key mapping table entry, as HID usage values.
 struct SuperKeyMapping: Equatable {
     let source: UInt64
     let destination: UInt64
 }
 
-/// Why the key mapping could not be applied. Every refusal carries one, so
-/// the feature can say what stopped it instead of switching itself back off
-/// with nothing on screen.
+/// Why the key mapping could not be applied, shown in Settings.
 enum SuperKeyMappingFailure: Equatable, CaseIterable {
-    /// Another app's key mapping is in the way.
     case foreignMapping
     /// hidutil refused the read, the write, or the readback.
     case systemRefused
-    /// The keyboard event tap could not be created, so the key cannot add modifiers.
     case keyboardTapRefused
 }
 
-/// The pure half of the super key: which keys are involved, how the mapping
-/// table is read and written, and the small state machine that decides what to
-/// do with each key event while the key is held.
-///
-/// Caps Lock cannot be held: the keyboard reports it as a lock that flips on
-/// one press and off on the next, so no software above the driver ever sees it
-/// go down and up. The mapping table below turns it into an ordinary key
-/// first, which is what makes holding it possible at all.
+/// The pure half of the super key: the mapping table and the per-event state
+/// machine. Caps Lock is a lock above the driver, so it must be remapped to an
+/// ordinary key before it can be held at all.
 enum SuperKeySupport {
     static let defaultModifiers: GlobalShortcutModifiers = .validMask
 
@@ -122,32 +112,19 @@ enum SuperKeySupport {
             .storageTokens.joined(separator: "+")
     }
 
-    /// F18 is the destination: a key defined by the standard, so the system
-    /// delivers it like any other, and one no portable keyboard carries.
+    /// F18: a standard key no portable keyboard carries.
     static let triggerUsage: UInt64 = 0x70000006D
     static let userMappingProperty = "UserKeyMapping"
 
-    /// Virtual key code of the destination key, as it arrives in key events.
     static let triggerKeyCode: Int64 = 79
 
-    /// What the held-key watchdog does when its deadline fires.
     enum HeldKeyWatchdogOutcome {
-        /// The key is still physically down: the hold is real, so watch again.
         case reArm
-        /// The key is up (its release was missed) or the hold is already gone:
-        /// let the modifiers go.
         case forget
     }
 
-    /// Decides whether a hold that reached its deadline survives, from three
-    /// independent facts that must ALL be true to keep it:
-    ///   - `physicalKeyDown`: the real hardware key state (ground truth)
-    ///   - `stateThinksHeld`: what our state machine currently believes
-    ///   - `tapAlive`: whether the tap can still stamp the modifiers
-    /// Any disagreement means let go: a stale belief, a lost key-up, or a dead
-    /// tap each end the hold. A held F18 never autorepeats, so the deadline
-    /// alone cannot tell a steady hold from a lost release — only the physical
-    /// key state can.
+    /// A hold survives its deadline only if the key is physically down, the
+    /// state still thinks it is held, and the tap is alive.
     static func heldKeyWatchdogOutcome(physicalKeyDown: Bool,
                                        stateThinksHeld: Bool,
                                        tapAlive: Bool) -> HeldKeyWatchdogOutcome {
@@ -156,9 +133,7 @@ enum SuperKeySupport {
 
     // MARK: - Key mapping table
 
-    /// The table to write for the wanted state. A mapping the user set up
-    /// elsewhere stays as it is; only the entries created for this feature are
-    /// removed when it is turned off.
+    /// The table to write; only this feature's own entries are ever removed.
     static func mappings(enablingSuperKey enabled: Bool,
                          existing: [SuperKeyMapping],
                          source: SuperKeySource = .capsLock,
@@ -171,9 +146,8 @@ enum SuperKeySupport {
         return [SuperKeyMapping(source: source.usage, destination: triggerUsage)] + others
     }
 
-    /// The source can have only one destination. A mapping shaped like ours is
-    /// owned only when the persistent marker says a prior confirmed write made
-    /// it; otherwise activation is refused instead of claiming external state.
+    /// A mapping shaped like ours is owned only when the persistent marker
+    /// says we wrote it; otherwise it is someone else's and activation refuses.
     static func hasMappingConflict(in mappings: [SuperKeyMapping],
                                    source: SuperKeySource = .capsLock,
                                    ownedSource: SuperKeySource? = nil) -> Bool {
@@ -187,19 +161,13 @@ enum SuperKeySupport {
         lhs.count == rhs.count && lhs.allSatisfy(rhs.contains)
     }
 
-    /// What a hidutil read of the key-mapping property means to the feature.
     enum MappingRead: Equatable {
-        /// No keyboard is present yet: the report has no keyboard table at all.
-        /// Transient — there is nothing to read, write or refuse. Distinct from
-        /// a conflict so a Bluetooth keyboard that connects a few seconds after
-        /// launch recovers on its own instead of being refused forever.
+        /// Transient: a keyboard that connects later recovers on its own.
         case noKeyboard
         /// Every matched keyboard carries the same external mappings.
         case consistent([SuperKeyMapping])
-        /// Keyboards disagree: one or more carry different external mappings, so
-        /// copying a single table onto every keyboard would be wrong.
+        /// Keyboards carry different external mappings.
         case foreignMapping
-        /// The command returned output, but no recognizable keyboard report.
         case unreadable
     }
 
@@ -208,8 +176,6 @@ enum SuperKeySupport {
         return fields.isEmpty || fields == ["RegistryID", "Key", "Value"]
     }
 
-    /// Reads the report into a decision. The empty report means "no keyboard
-    /// yet", not "someone else mapped this key".
     static func readMappings(_ report: String,
                              property: String,
                              ownedSource: SuperKeySource? = nil) -> MappingRead {
@@ -225,11 +191,8 @@ enum SuperKeySupport {
         return .consistent(first)
     }
 
-    /// Returns one safe table only when every matched keyboard has the same
-    /// external mappings. A newly connected keyboard may differ solely by the
-    /// entries this feature already owns; those are removed before comparison
-    /// so repair and cleanup can still converge without copying someone else's
-    /// device-specific mapping onto every keyboard.
+    /// One table only when every keyboard has the same external mappings,
+    /// ignoring this feature's own entries.
     static func consistentMappings(_ report: String,
                                    property: String,
                                    ownedSource: SuperKeySource? = nil) -> [SuperKeyMapping]? {
@@ -258,17 +221,14 @@ enum SuperKeySupport {
         return tables
     }
 
-    /// `hidutil --matching keyboard` reports one table per keyboard. A merged
-    /// set is insufficient: one mapped keyboard and one empty table must not be
-    /// accepted as a successful global write.
+    /// Every keyboard's own table must match, not just the merged set.
     static func mappingReportConfirms(_ report: String,
                                       expected: [SuperKeyMapping]) -> Bool {
         let tables = mappingTables(report, property: userMappingProperty)
         return !tables.isEmpty && tables.allSatisfy { mappingsMatch($0, expected) }
     }
 
-    /// An unconfirmed clear never changes the write-ahead machine-state
-    /// marker, so a failed clear remains eligible for retry.
+    /// An unconfirmed clear keeps the marker, so it is retried.
     static func mappingMarkerAfterClear(previous: Bool,
                                         readbackConfirmed: Bool) -> Bool {
         readbackConfirmed ? false : previous
@@ -289,8 +249,7 @@ enum SuperKeySupport {
         return "{\"UserKeyMapping\":[\(entries.joined(separator: ","))]}"
     }
 
-    /// Reads the mapping table back. The report lists one block per keyboard,
-    /// so the same entry shows up once per device and is kept once.
+    /// Entries repeated across keyboards are kept once.
     static func parseMappings(_ report: String) -> [SuperKeyMapping] {
         var result: [SuperKeyMapping] = []
         for block in report.components(separatedBy: "{").dropFirst() {
@@ -336,8 +295,7 @@ enum SuperKeySupport {
         }
     }
 
-    /// A missing UserKeyMapping is normal on a newly connected keyboard.
-    /// Preserve foreign Caps Lock rules and any table whose sources cannot be read.
+    /// A missing table means native Caps Lock; an unreadable one is left alone.
     static func hasNativeCapsLock(in mapping: Any?) -> Bool {
         guard let mapping else { return true }
         guard let entries = mapping as? [[String: Any]] else { return false }
@@ -357,36 +315,26 @@ enum SuperKeySupport {
 
     // MARK: - What each event means
 
-    /// A key event, reduced to the only distinctions the decision needs.
     enum Event: Equatable {
-        /// The key the super key arrives as, pressed (or repeating while held).
+        /// F18, pressed or repeating.
         case triggerDown(isRepeat: Bool, hasPrimaryModifiers: Bool, timestamp: UInt64)
         case triggerUp(timestamp: UInt64)
-        /// Any other key going down or up.
         case otherKey
-        /// The raw source key, which means that keyboard is not mapped yet.
+        /// The raw source key: that keyboard is not mapped yet.
         case sourceKey
-        /// Any other modifier changing state.
         case otherModifier
     }
 
     enum Decision: Equatable {
-        /// The event belongs to the super key and goes no further.
         case swallow
-        /// The configured modifiers ride along with this key.
         case addModifiers
-        /// The event carries on untouched.
         case pass
-        /// The key was tapped with nothing else, so its solo action runs.
         case soloTap(repeated: Bool)
-        /// The key was held on its own long enough for its hold action.
         case soloHold(repeated: Bool)
-        /// A raw source key is kept out while its keyboard mapping is repaired.
+        /// Keep a raw source key out while its keyboard is remapped.
         case interceptAndRemap
     }
 
-    /// Holding the key is the whole feature, so the state tracks whether it is
-    /// down, whether anything else has happened and when it went down.
     struct State: Equatable {
         static let soloHoldThresholdNanoseconds: UInt64 = 500_000_000
 
@@ -396,9 +344,8 @@ enum SuperKeySupport {
         private var didRepeat = false
         private var forwardedTriggerDown = false
 
-        /// When an app receives F18 before the mapping is armed, it also needs
-        /// the repeats and release from that press. A fresh down starts a new
-        /// press even if the old keyboard disconnected before sending its up.
+        /// A press forwarded before the mapping was armed keeps going to its
+        /// recipient until release.
         mutating func shouldCapture(_ event: Event, enabled: Bool) -> Bool {
             switch event {
             case .triggerDown(let isRepeat, _, _):
@@ -457,8 +404,7 @@ enum SuperKeySupport {
             }
         }
 
-        /// Forgets the Super Key hold. A forwarded F18 still belongs to its
-        /// recipient until release, even if the tap restarts in the meantime.
+        /// Keeps `forwardedTriggerDown`: that press belongs to its recipient.
         mutating func reset() {
             isHeld = false
             isAlone = false

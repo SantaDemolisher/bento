@@ -25,10 +25,8 @@ enum KillProcessSupport {
         return ascending ? comparison == .orderedAscending : comparison == .orderedDescending
     }
 
-    /// Every descendant of `root` from a flat parent table, breadth first so
-    /// the caller can reverse it and kill deepest first. A pid is visited
-    /// once, so a self-parenting or circular row cannot loop, and the total
-    /// is capped well above any real process tree.
+    /// Every descendant of `root` from a flat parent table, breadth first (the
+    /// caller reverses it). Each pid is visited once, and the total is capped.
     static func descendants(of root: pid_t, parents: [(pid: pid_t, ppid: pid_t)]) -> [pid_t] {
         var children: [pid_t: [pid_t]] = [:]
         for row in parents {

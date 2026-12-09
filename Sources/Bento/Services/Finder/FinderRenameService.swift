@@ -20,7 +20,6 @@ final class FinderRenameService {
 
     private let lifecycleLock = NSLock()
     private var tap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
     private var tapRunLoop: CFRunLoop?
     private var tapThread: Thread?
     private var shouldStopTapThread = false
@@ -39,9 +38,7 @@ final class FinderRenameService {
         if SessionActivitySupport.tapShouldRun(featureWanted: enabled,
                                                accessibilityGranted: AXIsProcessTrusted(),
                                                sessionIsActive: SessionActivity.shared.isActive) {
-            // This tap is tail-append, so the WindowServer answers a symbolic
-            // hotkey long before the key reaches it: on a taken-over key the
-            // claim is what makes the key arrive at all.
+            // A tail-append tap only sees a symbolic hotkey once it is claimed.
             SystemShortcutTakeover.claim(DefaultsKey.finderRenameShortcut, shortcut: shortcut)
             installTap()
         } else {
@@ -71,9 +68,7 @@ final class FinderRenameService {
     }
 
     private func removeTap() {
-        // The claim goes with the tap, so a key held for a rename that is no
-        // longer listening — switched off, or suspended for an uninstall —
-        // goes back to macOS.
+        // The claim goes with the tap, so the key goes back to macOS.
         SystemShortcutTakeover.release(DefaultsKey.finderRenameShortcut)
         let snapshot = lifecycleLock.withLock {
             () -> (runLoop: CFRunLoop?, tap: CFMachPort?, threadExists: Bool) in
@@ -131,10 +126,7 @@ final class FinderRenameService {
             }
 
             let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-            lifecycleLock.withLock {
-                self.tap = tap
-                runLoopSource = source
-            }
+            lifecycleLock.withLock { self.tap = tap }
             CFRunLoopAddSource(runLoop, source, .commonModes)
             CGEvent.tapEnable(tap: tap, enable: true)
 
@@ -155,7 +147,6 @@ final class FinderRenameService {
         lifecycleLock.withLock {
             let shouldRestart = pendingStartAfterStop
             tap = nil
-            runLoopSource = nil
             tapRunLoop = nil
             tapThread = nil
             shouldStopTapThread = false

@@ -3,10 +3,8 @@
 
 import Foundation
 
-/// Pure state machine for the cleaning-mode unlock gesture: it counts deliberate
-/// presses of one required key. Other keys reset the count, auto-repeat is ignored,
-/// and a long pause restarts it. Extracted from the event tap so the logic can be
-/// tested deterministically.
+/// Pure state machine for the cleaning-mode unlock gesture: counts deliberate
+/// presses of one key; other keys reset, auto-repeat is ignored, a long pause restarts.
 struct CleaningUnlockCounter {
     let requiredKeyCode: Int64
     let threshold: Int
@@ -23,9 +21,8 @@ struct CleaningUnlockCounter {
         self.pressWindow = pressWindow
     }
 
-    /// Registers a key-down at `time` (a monotonic clock). `isRepeat` is true for
-    /// auto-repeat events, which never count. Returns true once `progress` reaches
-    /// the threshold, signalling the caller to unlock.
+    /// Registers a key-down at monotonic `time`; returns true once the threshold
+    /// is reached.
     mutating func registerKeyDown(code: Int64, time: TimeInterval, isRepeat: Bool) -> Bool {
         guard !isRepeat else { return false }
         guard code == requiredKeyCode else {

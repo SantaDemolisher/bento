@@ -10,34 +10,25 @@ import HIDEventSystem
 import IOKit
 import IOKit.hidsystem
 
-/// The outcome of one mapping write. Richer than `SuperKeyMappingFailure`
-/// because a missing keyboard is a transient "not yet", not a refusal to show.
+/// The outcome of one mapping write. A missing keyboard is a transient
+/// "not yet", not a refusal to show.
 enum SuperKeyMappingResult: Equatable {
-    /// The mapping is in place and the readback confirms it.
     case applied
-    /// No keyboard was available to read or confirm the mapping.
     case noKeyboard
-    /// A refusal the feature must surface.
     case failed(SuperKeyMappingFailure)
 }
 
-/// Turns one key into the user's chosen modifiers.
-///
-/// Two halves make it work. The keyboard mapping table turns the source into
-/// F18; the event tap then keeps that key to itself and adds the user's
-/// chosen modifiers to whatever is pressed while it is down. Nothing is
-/// installed while the feature is off, and the mapping is always taken back
-/// out when the feature goes off or the app quits. Requires Accessibility:
-/// without it the tap cannot modify events, and the mapping is not applied
-/// either, so the source is never left as a key that does nothing.
+/// Turns one key into the user's chosen modifiers: hidutil maps the source to
+/// F18, and an event tap swallows F18 and adds the modifiers to whatever is
+/// pressed while it is down. The mapping is taken back out whenever the
+/// feature stops or the app quits, and is never applied without
+/// Accessibility, so the source is never left as a dead key.
 final class SuperKeyService: ObservableObject {
     static let shared = SuperKeyService()
 
-    /// True while the key is actually working: tap up and mapping applied.
+    /// True while the tap is up and the mapping applied.
     @Published private(set) var isRunning = false
     @Published private(set) var isPausedForApplication = false
-    /// What stopped the mapping, while it is stopped. The feature has several
-    /// reasons to refuse, and none of them is visible in the key itself.
     @Published private(set) var mappingFailure: SuperKeyMappingFailure?
     @Published private(set) var modifiers = SuperKeySupport.defaultModifiers
     @Published private(set) var source = SuperKeySource.capsLock
@@ -45,8 +36,7 @@ final class SuperKeyService: ObservableObject {
     /// Published on the main thread after the system confirms the mapping.
     private(set) static var isEngaged = false
 
-    /// The recorder sits ahead of our tap. It must handle the same F18 events
-    /// as that tap, including ones that arrive before mapping readback finishes.
+    /// The recorder sits ahead of our tap and must handle the same F18 events.
     var keyboardTapForRecording: CFMachPort? {
         guard stateLock.withLock({ capturesMappedKeys }),
               let keyboard = lifecycleLock.withLock({ shouldStopTapThread ? nil : tap }),
@@ -54,34 +44,21 @@ final class SuperKeyService: ObservableObject {
         return keyboard
     }
 
-    /// A held gesture can follow this virtual modifier. True means the key was
-    /// released; false means the hold was cancelled by teardown or recovery.
+    /// True when the key was released; false when the hold was cancelled.
     var onHoldEnded: ((_ released: Bool) -> Void)?
     var isHeld: Bool { stateLock.withLock { state.isHeld } }
 
     private let hidutilPath = "/usr/bin/hidutil"
-    /// Matches every keyboard, including one plugged in later.
     private let keyboardMatch = "keyboard"
 
-    // The active tap must answer every key before the window server can deliver
-    // it. A user-interactive run loop keeps that answer independent from UI,
-    // window enumeration and every other main-thread task.
+    // The tap runs on its own user-interactive thread so a busy main thread
+    // never delays a keystroke.
     private let lifecycleLock = NSLock()
     private var tap: CFMachPort?
     private var mouseTap: CFMachPort?
-    /// How many times in a row the mouse tap was asked for and refused. A
-    /// refusal is otherwise indistinguishable from never having asked, and the
-    /// keyboard half would keep working with drag chords quietly still broken.
-    /// Only the first one counts as a dead tap: the cure is a full rebuild, and
-    /// that takes the healthy keyboard tap down with it, dropping held-key
-    /// state and letting events through untapped for the gap. A system that
-    /// refuses once refuses the retry too, so one is all it is worth — after
-    /// that the mouse half stays broken and the keyboard half is left alone.
-    /// Back to zero only when a tap is actually created, so a refusal after a
-    /// working stretch is a new episode with its own single retry.
+    /// Refusals of the mouse tap in a row. Only the first triggers a rebuild,
+    /// since a rebuild also takes the healthy keyboard tap down.
     private var mouseTapRefusals = 0
-    /// The presses the mouse tap watches, one list for both the tap mask and
-    /// classify, so a button added later is added in one place.
     private static let mouseDownTypes: [CGEventType] = [
         .leftMouseDown, .rightMouseDown, .otherMouseDown,
     ]
@@ -89,51 +66,37 @@ final class SuperKeyService: ObservableObject {
     private var tapThread: Thread?
     private var shouldStopTapThread = false
     private var pendingTapRestart = false
-    /// Invalidates a mapping request that was captured before a stop. Without
-    /// this, a raw-key repair can enqueue a new mapping after the final clear.
+    /// Invalidates mapping requests captured before a stop.
     private var mappingGeneration: UInt = 0
     private let stateLock = NSLock()
     private var state = SuperKeySupport.State()
-    /// Protected by stateLock. The kernel can deliver F18 as soon as we write
-    /// the mapping, but a physical or externally mapped F18 is free until then.
+    /// Protected by stateLock. F18 is ours only once we write the mapping.
     private var capturesMappedKeys = false
     private var soloAction: SuperKeySoloAction = .none
     private var eventModifiers = SuperKeySupport.defaultModifiers
     private var eventSource = SuperKeySource.capsLock
-    // Protected by stateLock. Track event order across the hop from the tap
-    // to main, including two solo releases waiting for the same busy queue.
+    // Protected by stateLock. Orders Caps Lock events across the hop to main.
     private var rawCapsLockCount: UInt = 0
     private var soloCapsLockWrite: (generation: UInt, count: UInt, on: Bool)?
     private var wakeObserver: NSObjectProtocol?
     private var exceptionObservation: AnyCancellable?
-    /// The mapping is written off the main thread, and in the order it was
-    /// asked for: a queue of one keeps an apply and a clear from crossing.
+    /// Serial, so an apply and a clear never cross.
     private let mappingQueue = DispatchQueue(label: "com.sachinmitra.bento.superkey-mapping")
-    /// Lives only while the mapping is owned and clears it if this process is
-    /// killed before applicationWillTerminate can run.
+    /// Clears the mapping if this process is killed.
     private var mappingGuard: SuperKeyMappingGuard.Handle?
-    /// When the last mapping went in, so a keyboard that arrives without one
-    /// is repaired once and not on every keystroke.
+    /// Throttles repairs for a keyboard that arrives unmapped.
     private var lastMappingAt: TimeInterval = 0
-    /// A stop requested while an apply is queued must enqueue a clear behind
-    /// it, even though the persistent marker is not written until readback.
+    /// Makes a stop enqueue a clear behind a queued apply.
     private var pendingMappingEnableCount = 0
     private let mappingRepairInterval: TimeInterval = 3
-    /// Main-thread only, and scheduled only while the keyboard is absent.
+    /// Main thread; scheduled only while no keyboard is present.
     private var keyboardRetry: DispatchWorkItem?
     private var keyboardRetryDelay: TimeInterval = 0.25
-    /// Lets go of a press whose release never arrived. Without it the chosen
-    /// modifiers would ride every keystroke from then on, with no way back but
-    /// pressing the key again, and typing would be dead in the meantime.
+    /// Lets go of a press whose release never arrived, so the modifiers do
+    /// not ride every keystroke from then on.
     private var heldKeyWatchdog: DispatchWorkItem?
-    /// How long before a held press is re-checked. The source is remapped to
-    /// F18, which does not autorepeat, so the deadline cannot lean on repeats to
-    /// know the key is still down: when it fires the watchdog reads the key's
-    /// real state and either watches again or lets go (`reevaluateHold`).
-    /// So this is both the poll interval while held and the longest a press
-    /// whose key-up was lost keeps the modifiers down. Taken from the keyboard's
-    /// own first-repeat delay and bounded at both ends: never so short it churns,
-    /// never so long a lost release strands the keyboard.
+    /// How often a held key is re-checked against the hardware (F18 does not
+    /// autorepeat), from the first-repeat delay, bounded to 3...30 s.
     private var heldKeyTimeout: TimeInterval {
         let firstRepeat = NSEvent.keyRepeatDelay
         guard firstRepeat.isFinite, firstRepeat > 0 else { return 3 }
@@ -171,12 +134,8 @@ final class SuperKeyService: ObservableObject {
             stop()
             return
         }
-        // A tap the system disabled (Accessibility revoked and granted again)
-        // never revives on its own; rebuild it instead of keeping the corpse.
-        // A mouse tap the system refused counts as dead too, or it would stay
-        // missing for the rest of the run with nothing to notice — but only
-        // the first refusal does, or every sync from here on would tear the
-        // working keyboard tap down to ask a question already answered.
+        // A tap the system disabled never revives; rebuild it. A refused mouse
+        // tap counts as dead once only.
         let deadTap = lifecycleLock.withLock { () -> Bool in
             let keyboardDead = tap.map { !CGEvent.tapIsEnabled(tap: $0) } ?? false
             let mouseDead = mouseTap.map { !CGEvent.tapIsEnabled(tap: $0) }
@@ -187,8 +146,7 @@ final class SuperKeyService: ObservableObject {
         start()
     }
 
-    /// Quitting takes the mapping out on the spot: the process is about to go
-    /// away, and a mapping left behind would leave its source doing nothing.
+    /// Quitting clears the mapping synchronously.
     func suspend() {
         syncExceptionMonitoring(enabled: false)
         stop(synchronously: true)
@@ -208,7 +166,6 @@ final class SuperKeyService: ObservableObject {
             exceptionObservation = nil
         }
         // Tracking outlives a pause: the final app exit must restart the key.
-        // An empty list leaves the shared workspace observer stopped.
         exceptions.setSourceTracking(enabled, for: .superKey)
         let paused = enabled && exceptions.runningScopes.contains(.superKey)
         if isPausedForApplication != paused { isPausedForApplication = paused }
@@ -217,10 +174,8 @@ final class SuperKeyService: ObservableObject {
     private func start() {
         let tapExists = lifecycleLock.withLock { tap != nil && !shouldStopTapThread }
         guard !tapExists else { return }
-        // Without Accessibility the tap cannot add the modifiers, and a
-        // mapping alone would turn its source into a dead key. One left by a
-        // run that was killed comes out here too: with the feature still
-        // enabled, the launch-time stop() that normally clears it never runs.
+        // Without Accessibility a mapping alone would be a dead key; this
+        // also clears one left by a killed run.
         guard AXIsProcessTrusted() else {
             clearLeftoverMapping()
             isRunning = false
@@ -289,9 +244,8 @@ final class SuperKeyService: ObservableObject {
             let mask = (CGEventMask(1) << CGEventType.keyDown.rawValue)
                 | (CGEventMask(1) << CGEventType.keyUp.rawValue)
                 | (CGEventMask(1) << CGEventType.flagsChanged.rawValue)
-            // Transform keys before every session shortcut consumer, even one
-            // that starts or restarts after us (#3556). The HID tail keeps raw
-            // filters and shortcut recording ahead of the transformation.
+            // The HID tail runs before every session consumer but after raw
+            // filters and shortcut recording.
             guard let tap = CGEvent.tapCreate(
                 tap: .cghidEventTap,
                 place: .tailAppendEventTap,
@@ -325,18 +279,9 @@ final class SuperKeyService: ObservableObject {
             CFRunLoopAddSource(runLoop, source, .commonModes)
             CGEvent.tapEnable(tap: tap, enable: true)
 
-            // Mouse button presses need the modifiers too — a drag chord like
-            // "move and resize by dragging" reads them off the mouse-down, not
-            // off any keyboard event (#888). They are stamped from a separate
-            // tap at the HID stage, which runs before every session tap
-            // regardless of creation order, so consumers in this process and
-            // clicks delivered to other apps both see the held modifiers.
-            // Moves and drags stay out of the mask: chords are read on the
-            // press, and per-move tap work is a known stutter source. Middle,
-            // back and forward are in: their consumers read the button number
-            // and set their own flags on anything they send on, so a stamped
-            // press changes nothing for them and every mouse shortcut is
-            // reached by the same chord as every other click.
+            // Drag chords read modifiers off the mouse-down, so presses are
+            // stamped at the HID stage too. Moves and drags stay out of the
+            // mask to avoid per-move tap work.
             let mouseMask = Self.mouseDownTypes.reduce(CGEventMask(0)) {
                 $0 | (CGEventMask(1) << $1.rawValue)
             }
@@ -389,9 +334,7 @@ final class SuperKeyService: ObservableObject {
             let shouldRestart = pendingTapRestart
             tap = nil
             mouseTap = nil
-            // mouseTapRefusals deliberately stays: it has to outlive the
-            // teardown its own count asked for, or the rebuild it triggers
-            // would clear the count and ask again for the rest of the run.
+            // mouseTapRefusals survives teardown so the rebuild happens once.
             tapRunLoop = nil
             tapThread = nil
             shouldStopTapThread = false
@@ -413,10 +356,7 @@ final class SuperKeyService: ObservableObject {
         confirmMapping(for: startedTap, generation: generation, publishingRunState: true)
     }
 
-    /// The mapping is cleared even when this service never applied it: an
-    /// app that was killed while the feature was on leaves one behind, and
-    /// every path that ends without a live tap takes it out, so the source is
-    /// never left as a key that does nothing.
+    /// Also clears a mapping left behind by a killed run.
     private func clearLeftoverMapping(synchronously: Bool = false) {
         let mappingMayBeApplied = UserDefaults.standard.bool(
             forKey: DefaultsKey.superKeyMappingApplied
@@ -426,8 +366,7 @@ final class SuperKeyService: ObservableObject {
         }
     }
 
-    /// Sleep can bring the keyboard back without the mapping, and so can
-    /// plugging in another one. Waking is the cheap moment to put it back.
+    /// Sleep can bring the keyboard back without the mapping.
     private func observeWake() {
         guard wakeObserver == nil else { return }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -512,12 +451,8 @@ final class SuperKeyService: ObservableObject {
         }
     }
 
-    /// Applies or clears the mapping, and answers with what happened. A missing
-    /// keyboard is a distinct "not yet", not a refusal.
-    ///
-    /// Modifier Keys rules cannot be read here: hidd keeps
-    /// `HIDKeyboardModifierMappingPairs` per client connection, so hidutil
-    /// answers null for rules written by System Settings.
+    /// Applies or clears the mapping. System Settings' Modifier Keys rules are
+    /// per-connection in hidd, so hidutil cannot see them.
     private func performMapping(_ enabled: Bool,
                                 source: SuperKeySource,
                                 ownedSource: SuperKeySource?,
@@ -535,9 +470,6 @@ final class SuperKeyService: ObservableObject {
             ownedSource: ownedSource
         ) {
         case .noKeyboard:
-            // No keyboard is present yet. Nothing was read, so nothing can be
-            // written or refused; the caller keeps the tap up and retries once
-            // a keyboard appears.
             return .noKeyboard
         case .foreignMapping:
             return .failed(.foreignMapping)
@@ -574,9 +506,7 @@ final class SuperKeyService: ObservableObject {
                 mappingGuard = guardHandle
                 startedGuard = true
             }
-            // Recovery is write-ahead only after every external-mapping check
-            // passed. A crash after the command starts must leave the next
-            // launch authorized to remove a possibly partial application.
+            // Write-ahead marker, so a crash mid-write is cleaned up next launch.
             UserDefaults.standard.set(true, forKey: DefaultsKey.superKeyMappingApplied)
             UserDefaults.standard.set(source.rawValue, forKey: DefaultsKey.superKeyMappedSource)
         }
@@ -591,9 +521,7 @@ final class SuperKeyService: ObservableObject {
                 }
             }
         }
-        // A wake or an already queued repair can adopt a new keyboard before
-        // the work for its raw key runs. Clear its native lock while the
-        // missing mapping still identifies that keyboard.
+        // Clear a new keyboard's native lock while it is still unmapped.
         if enabled, source == .capsLock,
            !SuperKeySupport.mappingReportConfirms(report.output, expected: wanted) {
             clearUnmappedCapsLock(reportedOn: false)
@@ -687,7 +615,7 @@ final class SuperKeyService: ObservableObject {
         keyboardRetryDelay = 0.25
     }
 
-    /// Use hidutil when enumeration fails. Only a known absence can skip it.
+    /// Nil when enumeration fails; only a known absence skips hidutil.
     private static func hasKeyboardService() -> Bool? {
         let client = IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault)
         defer { withExtendedLifetime(client) {} }
@@ -695,8 +623,7 @@ final class SuperKeyService: ObservableObject {
         for service in services where IOHIDServiceClientConformsTo(
             service, UInt32(kHIDPage_GenericDesktop), UInt32(kHIDUsage_GD_Keyboard)
         ) != 0 {
-            // A mouse with keyboard buttons can also conform to Keyboard.
-            // hidutil's keyboard selector matches the primary usage.
+            // hidutil matches the primary usage, unlike ConformsTo.
             guard let page = IOHIDServiceClientCopyProperty(service, kIOHIDPrimaryUsagePageKey as CFString) as? NSNumber,
                   let usage = IOHIDServiceClientCopyProperty(service, kIOHIDPrimaryUsageKey as CFString) as? NSNumber
             else { return nil }
@@ -717,24 +644,20 @@ final class SuperKeyService: ObservableObject {
         Self.isEngaged = true
     }
 
-    /// Repair runs every few seconds while typing; republishing an unchanged
-    /// reason would redraw Settings just as often.
+    /// Avoids redrawing Settings on every repair.
     private func setMappingFailure(_ failure: SuperKeyMappingFailure?) {
         guard mappingFailure != failure else { return }
         mappingFailure = failure
     }
 
-    /// A keyboard that arrives after the mapping was applied still sends the
-    /// raw source; the first press on it is the signal to map it too. Repaired
-    /// at most once every few seconds. A keyboard that refuses the mapping
-    /// cannot turn typing into a stream of commands.
+    /// A raw source press means a keyboard arrived unmapped; remap at most
+    /// once per `mappingRepairInterval`.
     private func repairMappingIfStale(rawCapsLockOn: Bool?) {
         guard let active = lifecycleLock.withLock({
             shouldStopTapThread ? nil : tap.map { ($0, mappingGeneration) }
         }) else { return }
         if let rawCapsLockOn {
-            // Inspect the devices before our queued repair installs F18. Even
-            // a throttled repair must neutralize a newly attached keyboard.
+            // Even a throttled repair neutralizes a new keyboard's lock.
             mappingQueue.async { [weak self] in
                 guard let self, self.lifecycleLock.withLock({
                     self.tap === active.0 && self.mappingGeneration == active.1 && !self.shouldStopTapThread
@@ -773,12 +696,8 @@ final class SuperKeyService: ObservableObject {
             guard state.shouldCapture(event0, enabled: capturesMappedKeys) else { return nil }
             return state.decide(event0)
         }) else { return Unmanaged.passUnretained(event) }
-        // Only the key's own events say it is still down: the first press and
-        // the repeats the system sends while it is held. Keys pressed meanwhile
-        // must NOT push the deadline out. Someone whose keyboard is stuck under
-        // a press that never lifted is typing, and letting that typing hold the
-        // deadline open would keep it stuck for exactly as long as they kept
-        // trying to get out of it.
+        // Only the key's own events arm the watchdog; other typing must not
+        // keep a stuck hold alive.
         switch event0 {
         case .triggerDown:
             DispatchQueue.main.async { [weak self] in
@@ -829,21 +748,13 @@ final class SuperKeyService: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + heldKeyTimeout, execute: work)
     }
 
-    /// Decides whether a hold that reached its deadline should survive, and
-    /// acts on it — re-arm the watchdog or let the modifiers go. The watchdog
-    /// exists for a press whose key-up was lost, but the physical key (F18) does
-    /// not autorepeat, so a key held perfectly steadily reaches here too. The
-    /// only way to tell those apart is the real hardware state: still down means
-    /// the hold is real, so watch again; up means the release was missed, so let
-    /// go. Runs on the main thread, where the watchdog is scheduled; only the
-    /// hardware read is moved off it.
+    /// Keeps a hold whose key is physically down; otherwise lets go.
     private func reevaluateHold() {
         guard stateLock.withLock({ state.isHeld }),
               lifecycleLock.withLock({ tap != nil && !shouldStopTapThread })
         else { forgetHeldKey(); return }
         readPhysicalKeyDown { [weak self] physicalKeyDown in
             guard let self else { return }
-            // Re-read on the way back: the key may have come up during the hop.
             let stateThinksHeld = self.stateLock.withLock { self.state.isHeld }
             let tapAlive = self.lifecycleLock.withLock { self.tap != nil && !self.shouldStopTapThread }
             switch SuperKeySupport.heldKeyWatchdogOutcome(physicalKeyDown: physicalKeyDown,
@@ -857,14 +768,8 @@ final class SuperKeyService: ObservableObject {
         }
     }
 
-    /// Reads whether the physical source key is down, then calls `handler` on
-    /// the main thread. It queries `triggerKeyCode` (F18), not `source.keyCode`:
-    /// the key the user presses is remapped to F18 by hidutil, so that is what
-    /// the hardware reports as down. Two things force the read off the main
-    /// thread: keyState reaches the window server over a lock the main run loop
-    /// itself has to service, so calling it from a main-queue block deadlocks
-    /// the app; and only `.hidSystemState` reflects the remapped key — the
-    /// combined session state reports it up even while it is held.
+    /// Reads F18's hardware state off the main thread (keyState from a main
+    /// queue block deadlocks); only `.hidSystemState` sees the remapped key.
     private func readPhysicalKeyDown(_ handler: @escaping (Bool) -> Void) {
         let key = CGKeyCode(SuperKeySupport.triggerKeyCode)
         DispatchQueue.global(qos: .userInitiated).async {
@@ -878,8 +783,7 @@ final class SuperKeyService: ObservableObject {
         heldKeyWatchdog = nil
     }
 
-    /// Back to the key being up. State resets synchronously; UI callbacks stay
-    /// on the main thread.
+    /// State resets synchronously; callbacks run on the main thread.
     private func forgetHeldKey() {
         let wasHeld = stateLock.withLock { () -> Bool in
             let held = state.isHeld
@@ -899,11 +803,7 @@ final class SuperKeyService: ObservableObject {
 
     private static func classify(type: CGEventType, source: SuperKeySource,
                                  event: CGEvent) -> SuperKeySupport.Event {
-        // A mouse press while the key is held behaves like any other key: the
-        // modifiers ride along and the press cancels the solo action. Answered
-        // above the keycode read on purpose: a mouse event carries no keycode
-        // and the field reads back as 0 on one, which is the keycode for A.
-        // Kept here, no caller can hand that phantom key to anything.
+        // Before the keycode read: a mouse event's keycode reads as 0 (A).
         if mouseDownTypes.contains(type) { return .otherKey }
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         if type == .flagsChanged {
@@ -935,9 +835,7 @@ final class SuperKeyService: ObservableObject {
         case .capsLock:
             toggleCapsLock(flags: flags)
         case .inputSource:
-            // Must finish before this tap returns: the next keystroke is already
-            // in flight, and hopping to main (or waiting on Accessibility) left
-            // that character in the old source.
+            // Synchronous, so the next keystroke lands in the new source.
             Self.selectNextInputSource()
         }
     }
@@ -963,12 +861,7 @@ final class SuperKeyService: ObservableObject {
         return true
     }
 
-    /// Cycle enabled keyboard sources through TIS before the tap lets the next
-    /// key through. An earlier path asked another app for marked text (up to
-    /// 200 ms) and then slept 100 ms so Control-Space could commit IME
-    /// composition; that wait ran on every tap, including ones with nothing to
-    /// commit. Selecting the next source directly lets the input method commit
-    /// or cancel on its own, the same way the Input menu does.
+    /// Selects the next enabled source directly, like the Input menu does.
     private static func selectNextInputSource() {
         let apply = {
             let sources = InputSourceSelection.selectableInputSources()
@@ -985,9 +878,7 @@ final class SuperKeyService: ObservableObject {
             else { return }
             _ = TISSelectInputSource(next)
         }
-        // TIS talks to the text-input server from the main thread. sync (not
-        // async) keeps the switch ahead of the next keystroke this tap is
-        // about to let through.
+        // TIS is main-thread only; sync keeps the switch ahead of the next key.
         if Thread.isMainThread {
             apply()
         } else {
@@ -1021,9 +912,8 @@ final class SuperKeyService: ObservableObject {
         }
     }
 
-    /// Setting the system lock emits flagsChanged on mapped keyboards too.
-    /// Only a keyboard that still has a native Caps Lock needs a corrective
-    /// write. A system-wide reset here would undo a solo tap on another device.
+    /// Clears the lock only on keyboards that still have a native Caps Lock,
+    /// so a solo tap on another device survives.
     private func clearUnmappedCapsLock(reportedOn: Bool) {
         let client = IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault)
         // The services read and write properties through their client's connection.
@@ -1041,8 +931,6 @@ final class SuperKeyService: ObservableObject {
         }
     }
 
-    /// The lock state lives with the system's own keyboard service, which is
-    /// also what lights the key.
     private func withHIDSystem<T>(_ body: (io_connect_t) -> T?) -> T? {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass))
         guard service != 0 else { return nil }

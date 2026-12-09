@@ -5,19 +5,11 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
-/// While a shortcut field is listening, every key press belongs to the field.
-/// This active tap swallows key events ahead of the system, other apps'
-/// global shortcuts and this app's own menu, and hands them to the field.
-/// Without it, typing a combination something answers to performs that action
-/// instead of landing in the field: recording Command Q would quit an app,
-/// and combinations the system consumes could never be recorded at all.
-///
-/// The tap lives only while a field records, plus the tail of any keys still
-/// held when recording ends, so their releases and autorepeats cannot reach the
-/// app as a fresh press of the recorded combination. Only one field ever
-/// records at a time (the ShortcutCapture invariant), so one static tap is
-/// enough. Main thread only. Without Accessibility, begin fails and the
-/// field falls back to plain view events, which is how it always worked.
+/// While a shortcut field records, this tap swallows key presses ahead of the
+/// system and other apps and hands them to the field, so recording Command-Q
+/// does not quit anything. It lingers only to swallow the releases of keys
+/// still held when recording ends. One field records at a time; main thread
+/// only. Without Accessibility the field falls back to view events.
 enum ShortcutRecordingTap {
     private static var tap: CFMachPort?
     private static var runLoopSource: CFRunLoopSource?
@@ -25,24 +17,19 @@ enum ShortcutRecordingTap {
     /// Keys whose original Down was swallowed and whose Up is still owed.
     private static var heldKeyCodes: Set<Int64> = []
     private static var drainWatchdog: DispatchWorkItem?
-    /// This tap sits at the HID head, ahead of the super key's HID tail even
-    /// after a restart, so the trigger key arrives bare. Reading it the same way
-    /// as the super key lets a field record the combination the way it will be
-    /// pressed later, instead of asking for the chosen modifiers by hand.
+    /// This tap runs ahead of the super key's, so F18 arrives bare; reading it
+    /// the same way records the combination as it will be pressed later.
     private static var superState = SuperKeySupport.State()
     private static var superKeyTap: CFMachPort?
     private static var observingSession = false
 
-    /// Starts swallowing key events and delivering each fresh press to the
-    /// handler. Returns false when the tap cannot exist (no Accessibility),
-    /// in which case the caller keeps its ordinary event path.
+    /// False without Accessibility; the caller keeps its ordinary event path.
     @discardableResult
     static func begin(_ newHandler: @escaping (Int64, GlobalShortcutModifiers, CGEventFlags) -> Void) -> Bool {
         drainWatchdog?.cancel()
         drainWatchdog = nil
         resetSuperKey()
-        // Registered before the Accessibility check: ShortcutCapture.begin() has
-        // already switched the global shortcuts off, and the resign must give them back.
+        // Before the Accessibility check: a resign must still end the capture.
         if !observingSession {
             observingSession = true
             SessionActivity.shared.onChange { if !$0 { tearDown(); ShortcutCapture.end() } }
@@ -87,10 +74,8 @@ enum ShortcutRecordingTap {
         }
     }
 
-    /// The drain must outlive the key, not the clock: each swallowed
-    /// autorepeat pushes the deadline back, so the tap dies after a second of
-    /// silence instead of mid-hold, where the key's remaining repeats would
-    /// reach the frontmost app as fresh presses of the recorded combination.
+    /// Each swallowed autorepeat re-arms it, so the tap dies after a second
+    /// of silence, never mid-hold.
     private static func armDrainWatchdog() {
         drainWatchdog?.cancel()
         let watchdog = DispatchWorkItem { tearDown() }
@@ -139,8 +124,7 @@ enum ShortcutRecordingTap {
                 // A key held before recording began still needs its Up.
                 return Unmanaged.passUnretained(event)
             }
-            // Holding the super key while recording means the modifiers it
-            // stands for, and the key holding them is never the shortcut.
+            // A held super key records as the modifiers it stands for.
             var heldModifiers: GlobalShortcutModifiers = []
             let keyboard = SuperKeyService.shared.keyboardTapForRecording
             if keyboard !== superKeyTap {

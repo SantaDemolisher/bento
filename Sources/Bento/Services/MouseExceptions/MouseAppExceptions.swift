@@ -5,55 +5,31 @@ import AppKit
 import Combine
 import CoreGraphics
 
-/// Apps each mouse feature leaves alone (issue #358). Some apps drive
-/// themselves with the wheel and the extra buttons, so a glide or a swallowed
-/// click lands as a wrong command inside them; while one of those apps is the
-/// one being scrolled or clicked, the feature that named it stands down and
-/// the events reach the app exactly as the system produced them. Every
-/// feature keeps its own list, so leaving an app out of one never changes
-/// what the others do there.
+/// Apps each mouse feature leaves alone. The app is resolved from the window
+/// under the pointer (or the app in front), cached until the pointer leaves
+/// that window; with every list empty nothing is resolved at all.
 ///
-/// The app is resolved from the window under the pointer, which is where
-/// macOS delivers both the wheel and the click, and falls back to the app in
-/// front when the pointer is over no window of its own. A surface, a window
-/// above the app band that takes the event there such as Launchpad, a menu or
-/// a banner, answers in place of the app window it covers. Resolving asks the
-/// window server, so the answer is cached until the pointer leaves that
-/// window; with every list empty, which is the normal case, nothing is
-/// resolved at all and the taps cost exactly what they always did.
-///
-/// The lists are written on the main thread; the taps that ask run on the
-/// pointer thread (`PointerTapRunLoop`), so everything they read is guarded by
-/// `lock`. Pointer callbacks reuse the last answer and schedule a refresh on
-/// the main thread without waiting for it.
+/// Lists are written on main; the taps read them on the pointer thread under
+/// `lock`, reuse the last answer and schedule a refresh without waiting.
 final class MouseAppExceptions: ObservableObject {
     static let shared = MouseAppExceptions()
 
-    /// Guards the lookups, the source ids and the resolved-app cache: written
-    /// on the main thread, read from the tap callbacks.
     private let lock = NSLock()
 
-    /// The stored lists, as bundle identifiers per feature.
     @Published private(set) var lists: [MouseExceptionScope: [String]] = [:]
     @Published private(set) var runningScopes = Set<MouseExceptionScope>()
 
-    /// The same lists as sets, for the lookups the taps make. Under `lock`.
     private var lookups: [MouseExceptionScope: Set<String>] = [:]
-    /// True while every list is empty, the fast path out of every question.
     private var allEmpty = true
-    /// True while some list names a program by its path, the only time a
-    /// program's path is read (issue #1009).
+    /// Only then is a program's path read.
     private var listsNamePath = false
 
-    /// Source process ids are resolved outside the event tap. The scroll taps
-    /// only ask these sets, never AppKit or the workspace, for each wheel event.
+    /// Resolved outside the event tap, so the scroll taps never ask AppKit.
     private var sourceProcessIDs: [MouseExceptionScope: Set<Int32>] = [:]
     private var trackedSourceScopes: Set<MouseExceptionScope> = []
     private var runningApplicationsObservation: NSKeyValueObservation?
 
-    /// The last resolved answer: what the app answers to, the window it came
-    /// from (nil when the pointer was over nothing), where the pointer was and
-    /// when.
+    /// The last resolved answer; a nil region means the pointer was over nothing.
     private var cachedIdentities: [String] = []
     private var cachedRegion: CGRect?
     private var cachedPoint: CGPoint = .zero
@@ -102,19 +78,14 @@ final class MouseAppExceptions: ObservableObject {
 
     func list(_ scope: MouseExceptionScope) -> [String] { lists[scope] ?? [] }
 
-    /// The lists and source ids a tap needs, copied out under the lock.
     private func lookup(_ scope: MouseExceptionScope) -> (exceptions: Set<String>, sources: Set<Int32>) {
         lock.withLock { (lookups[scope] ?? [], sourceProcessIDs[scope] ?? []) }
     }
 
-    /// AppKit answers on the main thread, since the taps that ask no longer
-    /// run there.
     private static func onMain<T>(_ work: () -> T) -> T {
         Thread.isMainThread ? work() : DispatchQueue.main.sync(execute: work)
     }
 
-    /// Sanitized here the same way `reload` sanitizes what it reads, so an
-    /// entry cannot be stored in one spelling and looked for in another.
     func add(_ identity: String, to scope: MouseExceptionScope) {
         let updated = Defaults.sanitizedBundleIdentifierList(list(scope) + [identity])
         guard updated != list(scope) else { return }
@@ -130,9 +101,7 @@ final class MouseAppExceptions: ObservableObject {
 
     // MARK: - The question the taps ask
 
-    /// True when the app under the pointer or the app that posted the event is
-    /// on this feature's list. Source ids are used only by the two scroll taps;
-    /// hardware wheel events have no app source and keep the original path.
+    /// True when the app under the pointer or the app that posted the event is listed.
     func excludesPointerTarget(_ scope: MouseExceptionScope,
                                at point: CGPoint,
                                sourceProcessID: Int64 = 0) -> Bool {
@@ -143,38 +112,24 @@ final class MouseAppExceptions: ObservableObject {
             return true
         }
         let answer = pointerIdentity(at: point)
-        // An app cannot be told apart from a listed one while it is unknown,
-        // and a list exists to keep hands off, so hands stay off.
+        // An unknown app might be a listed one, so hands stay off.
         guard answer.known else { return true }
         return MouseAppExceptionSupport.isExcepted(answer.identities, exceptions: exceptions)
     }
 
-    /// True when the app under the pointer or the app in front is on this
-    /// feature's list. The side buttons and the button shortcuts send their
-    /// command to the app in front, while the click they swallow belonged to
-    /// the app under the pointer, so an exception on either side means hands
-    /// off.
+    /// Also true when the app in front, which receives the command, is listed.
     func excludesActionTarget(_ scope: MouseExceptionScope,
                               at point: CGPoint,
                               sourceProcessID: Int64 = 0) -> Bool {
-        let (exceptions, sources) = lookup(scope)
+        if excludesPointerTarget(scope, at: point, sourceProcessID: sourceProcessID) { return true }
+        let exceptions = lookup(scope).exceptions
         guard !exceptions.isEmpty else { return false }
-        if let pid = MouseAppExceptionSupport.sourceProcessID(sourceProcessID),
-           sources.contains(pid) {
-            return true
-        }
-        let answer = pointerIdentity(at: point)
-        guard answer.known else { return true }
-        if MouseAppExceptionSupport.isExcepted(answer.identities, exceptions: exceptions) {
-            return true
-        }
         let frontmost = Self.onMain { identities(for: NSWorkspace.shared.frontmostApplication) }
         return MouseAppExceptionSupport.isExcepted(frontmost, exceptions: exceptions)
     }
 
-    /// Services that intercept wheel events call this with their tap lifecycle.
-    /// With every such feature off, unavailable or carrying an empty list, no
-    /// workspace observer or source cache remains alive.
+    /// Wheel-tap services call this with their tap lifecycle; nothing is
+    /// observed while no tracked scope has entries.
     func setSourceTracking(_ active: Bool, for scope: MouseExceptionScope) {
         lock.withLock {
             if active {
@@ -232,9 +187,7 @@ final class MouseAppExceptions: ObservableObject {
         }
     }
 
-    /// Helpers bundled inside a selected app inherit its exception. This uses
-    /// only public bundle URLs and runs on launch or preference changes, never
-    /// in the wheel callback.
+    /// Helpers bundled inside a selected app inherit its exception.
     private func sourceBundleIdentifiers(for app: NSRunningApplication) -> [String] {
         var identifiers = identities(for: app)
 
@@ -254,16 +207,11 @@ final class MouseAppExceptions: ObservableObject {
 
     // MARK: - Resolving
 
-    /// What the app that owns the window under the pointer answers to, falling
-    /// back to the app in front when the pointer is over none. A surface that
-    /// takes the event there answers in place of both. `known` is false only
-    /// on the pointer thread, which never waits for the main one.
+    /// What the surface or window under the pointer (or the app in front)
+    /// answers to. `known` is false only on the pointer thread, which never
+    /// waits for main and keeps an aged answer only inside its own window.
     private func pointerIdentity(at point: CGPoint) -> (known: Bool, identities: [String]) {
         let now = uptime()
-        // The pointer thread must return even while the main thread is busy.
-        // An answer that aged out still names the window it came from, so the
-        // pointer resting in that window keeps it; anywhere else the answer
-        // belongs to another window and is no answer at all.
         let isMainThread = Thread.isMainThread
         var needsRefresh = false
         let answer = lock.withLock { () -> (settled: Bool, known: Bool, identities: [String]) in
@@ -297,19 +245,16 @@ final class MouseAppExceptions: ObservableObject {
         let surface = MouseAppExceptionSupport.pointerSurface(in: windows,
                                                               receivingWindowID: receivingWindow(point),
                                                               ownProcessID: Self.ownProcessID)
-        // A surface no app owns, such as the menu bar the window server draws
-        // for the app in front, names nobody, so the usual answer stands.
+        // A surface no app owns (the menu bar) names nobody.
         let surfaceIdentities = surface.map {
             MouseAppExceptionSupport.surfaceIdentities(identities(forProcess: $0.processID))
         } ?? []
         let resolved: [String]
         let region: CGRect?
         if let surface, !surfaceIdentities.isEmpty {
-            // A surface may take less than its rectangle: the Dock's spans the
-            // screen and takes events over the Dock only. One that also takes
-            // them at its center, as Launchpad and menus do, is taken to fill
-            // its rectangle and is cached like a window; any other answers for
-            // its exact spot only, like an answer of nothing.
+            // The Dock's window spans the screen but takes events over the
+            // Dock only. A surface that takes its own center is cached like a
+            // window; any other answers for its exact spot only.
             resolved = surfaceIdentities
             let center = CGPoint(x: surface.frame.midX, y: surface.frame.midY)
             region = receivingWindow(center) == surface.number ? surface.frame : nil
@@ -330,10 +275,6 @@ final class MouseAppExceptions: ObservableObject {
         return (true, resolved)
     }
 
-    /// While a list names a program by its path, a program answers to the
-    /// file being run as well as to its bundle identifier, so a Java runtime
-    /// picked by its path (issue #1009) is matched even when AWT registered
-    /// the JVM under the identifier of Java's launcher.
     private func identities(for app: NSRunningApplication?) -> [String] {
         guard let app else { return [] }
         return MouseAppExceptionSupport.identities(bundleID: app.bundleIdentifier,

@@ -21,7 +21,6 @@ enum LinearScrollTapTests {
         static let shared = Target()
         var isOwn = false
         var enabled = false
-        let clickThroughWindowIDs = Set<CGWindowID>()
         func contains(_ point: CGPoint) -> Bool { isOwn }
         func setEnabled(_ enabled: Bool) { self.enabled = enabled }
     }

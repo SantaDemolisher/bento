@@ -88,8 +88,7 @@ final class FocusFollowsMouseService {
         }
         guard isRunning else { return }
         // Raising always waits for the pointer to stop, so windows passed on
-        // the way are not reshuffled. Without a raise, the user may instead
-        // have the delay count time over a window while the pointer moves.
+        // the way are not reshuffled.
         let waitsForStop = UserDefaults.standard.bool(forKey: DefaultsKey.focusFollowsMouseRaise)
             || UserDefaults.standard.bool(forKey: DefaultsKey.focusFollowsMouseWaitForStop)
         state.recordMovement(to: point, at: ProcessInfo.processInfo.systemUptime,
@@ -116,10 +115,7 @@ final class FocusFollowsMouseService {
         timer = nil
     }
 
-    /// Nothing held down: no mouse button pressed and no modifier. Asked
-    /// again when the window query answers, because the query takes long
-    /// enough for a click or a shortcut to begin while it runs, and a pointer
-    /// that never moved keeps the answer looking current.
+    /// No mouse button or modifier held; asked again when the query answers.
     private var nothingIsHeldDown: Bool {
         NSEvent.pressedMouseButtons == 0
             && NSEvent.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
@@ -191,11 +187,8 @@ final class FocusFollowsMouseService {
                     self.finishEvaluation(evaluation, succeeded: true)
                     return
                 }
-                // The window server reports a desktop switch only once
-                // its animation ends, so a target it still parks on a
-                // hidden Space is a switch in flight: the activator would
-                // travel there and macOS replays the slide. Hover never
-                // travels between desktops.
+                // A target parked on a hidden Space means a Space switch is
+                // still animating; hover never travels between desktops.
                 guard !SpaceWindowBridge.isParkedOnHiddenSpace(target.windowID) else {
                     self.finishEvaluation(evaluation, succeeded: false)
                     return
@@ -220,9 +213,7 @@ final class FocusFollowsMouseService {
         }
     }
 
-    /// AppKit resolves the window that would receive a click, skipping
-    /// input-transparent overlays. Keep this on the main thread; the worker
-    /// receives just the ID and never needs a system-wide Accessibility query.
+    /// The window that would receive a click. Main thread only.
     static func receivingWindow(at axPoint: CGPoint) -> CGWindowID? {
         WindowServerSupport.receivingWindow(at: axPoint)
     }
@@ -264,9 +255,8 @@ final class FocusFollowsMouseService {
                                               parentWindowID: SpaceWindowBridge.parentWindowID(of:))
     }
 
-    /// A sheet holds focus for the window it is attached to, and an app-modal
-    /// window for every window of its app. Accessibility hit tests land on
-    /// the window behind the sheet, so the two look like different windows.
+    /// A sheet blocks the window it is attached to, an app-modal window every
+    /// window of its app.
     private func focusedWindowBlocks(_ windowID: CGWindowID, in application: AXUIElement) -> Bool {
         guard var element = elementAttribute(application, kAXFocusedWindowAttribute as String) else { return false }
         AXUIElementSetMessagingTimeout(element, 0.25)

@@ -4,11 +4,9 @@
 import AppKit
 import Foundation
 
-/// Switches WindowServer symbolic hotkeys off for as long as a Bento
-/// feature wants a key macOS would otherwise answer, and gives them back on
-/// every exit path. Only ids that are enabled right now are ever touched, and
-/// the marker is written before each change so a crash can be repaired at the
-/// next launch. Callers decide which ids; this decides how.
+/// Switches macOS symbolic hotkeys off while a Bento feature wants their key,
+/// and gives them back on every exit path. Only currently enabled ids are
+/// touched, and a marker is written first so a crash is repaired next launch.
 enum SystemShortcutTakeover {
     private static let lock = NSLock()
     private static var suppressed: Set<Int32> = SystemShortcutTakeoverSupport.migratedMarker(
@@ -29,9 +27,7 @@ enum SystemShortcutTakeover {
         applyLocked(desired: SystemShortcutTakeoverSupport.union(of: wanted))
     }
 
-    /// A feature whose hotkey just registered. Only shortcuts the user chose to
-    /// take over resolve to any ids; everything else is a no-op that costs one
-    /// dictionary write.
+    /// Only shortcuts the user chose to take over resolve to any ids.
     static func claim(_ storageKey: String, shortcut: GlobalShortcut) {
         lock.lock()
         claims[storageKey] = shortcut
@@ -61,10 +57,7 @@ enum SystemShortcutTakeover {
         return takeOverKeys.contains(storageKey)
     }
 
-    /// What a shortcut field must ask before it decides. A key this service is
-    /// holding is missing from the live table's answer, so asking the table
-    /// alone tells the row that the combination it took over is free — and the
-    /// row saves it as an ordinary key, dropping the opt-in that was keeping it.
+    /// Counts keys this service holds too, which the live table reports free.
     static func conflictsWithMacOS(_ shortcut: GlobalShortcut, for role: GlobalShortcutRole? = nil) -> Bool {
         lock.lock()
         let held = suppressed
@@ -77,8 +70,7 @@ enum SystemShortcutTakeover {
             role: role)
     }
 
-    /// The live table can change under us (System Settings, another app, wake).
-    /// Re-resolve every claim; `apply` only writes what actually differs.
+    /// Re-resolves every claim against a live table that may have changed.
     static func reconcile() {
         let keys: [String]
         lock.lock()
@@ -95,15 +87,12 @@ enum SystemShortcutTakeover {
             setWanted([], for: storageKey)
             return
         }
-        // A nil table means the private calls are missing on this macOS, so
-        // nothing could have been taken over and nothing needs handing back.
+        // Nil: the private calls are missing, so nothing was taken over.
         guard let entries = SymbolicHotKeys.liveEntries() else { return }
         setWanted(SystemShortcutTakeoverSupport.ids(matching: shortcut, in: entries), for: storageKey)
     }
 
-    /// Quit: every key a feature took over goes back, whichever feature held
-    /// it. Not every claimant suspends in `applicationWillTerminate`, and the
-    /// ones that do should not each have to remember this.
+    /// Quit: every key goes back, whichever feature held it.
     static func restoreAll() {
         lock.lock()
         defer { lock.unlock() }
@@ -112,8 +101,7 @@ enum SystemShortcutTakeover {
         applyLocked(desired: [])
     }
 
-    /// The transition itself. Callers hold `lock`, so the decision about what
-    /// every source wants and the writes that follow are one critical section.
+    /// Callers hold `lock`.
     private static func applyLocked(desired: Set<Int32>) {
         guard let setEnabled = SymbolicHotKeys.setEnabled,
               let isEnabled = SymbolicHotKeys.isEnabled else { return }
@@ -128,11 +116,8 @@ enum SystemShortcutTakeover {
         observeWake(!suppressed.isEmpty)
     }
 
-    /// Launch only repairs previous ownership. Keep ids a feature will claim
-    /// again without toggling them; new suppression waits for its live handler.
-    /// The old switcher marker, already absorbed into `suppressed`, is written to
-    /// the shared key before it is removed, so a restore that fails here still
-    /// has a marker to retry from.
+    /// Launch only repairs previous ownership, keeping ids a feature will
+    /// claim again; new suppression waits for its live handler.
     static func recoverIfNeeded(keeping desired: Set<Int32>) {
         lock.lock()
         defer { lock.unlock() }
@@ -140,9 +125,7 @@ enum SystemShortcutTakeover {
             UserDefaults.standard.removeObject(forKey: DefaultsKey.switcherNativeHotkeysSuppressed)
         }
         guard let setEnabled = SymbolicHotKeys.setEnabled else { return }
-        // A feature that claimed before recovery ran (keep-awake registers
-        // first) is a source too; keeping only the switcher's ids would give
-        // its key back and leave it off.
+        // Features that claimed before recovery ran are kept too.
         let keep = desired.union(SystemShortcutTakeoverSupport.union(of: wanted))
         suppressed = SystemShortcutTakeoverSupport.apply(
             SystemShortcutTakeoverSupport.recoveryTransition(from: suppressed, keeping: keep),
@@ -150,26 +133,15 @@ enum SystemShortcutTakeover {
             setEnabled: { setEnabled($0, $1) == .success },
             persist: persist)
         observeWake(!suppressed.isEmpty)
-        // What stayed off for the switcher is held on its behalf until its tap
-        // comes up and says so itself. Recorded as its source, or the first
-        // claim of the launch resolves what every source wants without those
-        // ids and hands them straight back — the flip the keeping exists to
-        // avoid. Only ids the marker already owned and that are still off are
-        // recorded, so this still takes nothing new — an owned id macOS has
-        // since re-enabled is left to the tap; if the tap never starts,
-        // `syncWithPreferences` clears the entry and the keys go back as before.
+        // Hold what stayed off for the switcher until its tap claims it, or the
+        // first claim of the launch would hand those ids straight back.
         let isEnabled = SymbolicHotKeys.isEnabled
         let held = desired.intersection(suppressed).filter { isEnabled?($0) != true }
         if !held.isEmpty { wanted[switcherSource] = held }
     }
 
-    /// Wake can leave the live table changed under a claim that is still ours,
-    /// so a held key is re-resolved after the switcher's own three seconds, which
-    /// keep the two reconciles from racing the WindowServer right after wake.
-    /// The observer exists only while some feature holds a key and goes away
-    /// when the last one is given back, as the switcher does with its own; a Mac
-    /// where nothing was ever taken over never installs it. Callers hold `lock`;
-    /// the notification arrives later on the main queue and takes it afresh.
+    /// Re-resolves held keys three seconds after wake, matching the switcher.
+    /// Installed only while some key is held. Callers hold `lock`.
     private static func observeWake(_ holding: Bool) {
         if holding, wakeObserver == nil {
             wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(

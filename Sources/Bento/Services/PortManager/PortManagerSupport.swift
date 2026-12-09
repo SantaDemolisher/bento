@@ -33,10 +33,8 @@ enum PortManagerSupport {
         return components.url
     }
 
-    /// Whether an lsof endpoint such as `*:3000` or `127.0.0.1:3000` is bound
-    /// to every interface rather than one specific address. A wildcard bind
-    /// accepts connections from other machines on the network unless a
-    /// firewall stops them, so it is worth pointing out.
+    /// Whether an lsof endpoint such as `*:3000` is bound to every interface,
+    /// so other machines on the network can reach it.
     static func listensOnAllInterfaces(_ endpoint: String) -> Bool {
         guard let separator = endpoint.lastIndex(of: ":") else { return false }
         var host = endpoint[..<separator]
