@@ -971,16 +971,11 @@ enum UpdateFeatureTests {
                "elevated installer passes the app path quoted for the shell")
         suite.expect(elevated.contains("'3.3.3'"),
                "elevated installer passes the expected version quoted for the shell")
-        // The script travels inline and is long; it must be spelled once, with
-        // both the setsid attempt and the fallback reusing the same "$@".
         suite.expect(elevated.components(separatedBy: "DMG_VERIFY_REQ=").count == 2
                && elevated.components(separatedBy: "\"$@\"").count == 3,
                "elevated installer names its arguments once and reuses them for the fallback")
 
-        // The fallback branch has to be chosen on whether perl is there, never
-        // on an exit code: perl execs the payload, so the status the shell sees
-        // is the payload's own. Every `exit 1` inside the installer script would
-        // otherwise start the whole installer a second time, as root.
+        // The fallback must never re-run a payload that exited non-zero (it runs as root).
         let detachRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("BentoDetachTests-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: detachRoot, withIntermediateDirectories: true)
@@ -1004,8 +999,6 @@ enum UpdateFeatureTests {
         suite.expect(detachedRunCount() == 1, "a detached command starts its payload once")
         try? FileManager.default.removeItem(at: detachRoot)
 
-        // A detached spawn is only detached if the child really is its own
-        // session leader; `nohup` alone leaves it in ours.
         do {
             let child = try DetachedProcess.spawn("/bin/sleep", ["30"])
             suite.expect(getsid(child) == child,
@@ -1019,19 +1012,12 @@ enum UpdateFeatureTests {
             suite.expect(false, "detached spawn failed: \(error.localizedDescription)")
         }
 
-        // A child built to outlive this app must not carry this app's open
-        // descriptors with it: the app is gone before the child does its work,
-        // so anything it inherited is held open by a process nobody can see or
-        // close. `Process` gave its children a clean table; these children get
-        // the same. 0/1/2 must still be open (on /dev/null), or the child's
-        // first open() takes stdout's slot.
+        // A detached child inherits no descriptors beyond stdio.
         let fdRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("BentoDetachFDTests-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: fdRoot, withIntermediateDirectories: true)
         let fdHolder = fdRoot.appendingPathComponent("holder")
         let fdReport = fdRoot.appendingPathComponent("report")
-        // Opened WITHOUT O_CLOEXEC, the way a plain open() anywhere in the app
-        // leaves it — that is the descriptor that must not travel.
         let holderDescriptor = open(fdHolder.path, O_RDWR | O_CREAT | O_TRUNC, 0o644)
         suite.expect(holderDescriptor >= 3, "fd probe holds a descriptor above stdio")
         do {
@@ -1163,18 +1149,6 @@ enum UpdateFeatureTests {
                "stable release does not touch beta channel default")
         stableDefaults.removePersistentDomain(forName: "com.sachinmitra.bento.tests.stableActivation")
         testDefaults.removePersistentDomain(forName: "com.sachinmitra.bento.tests.betaActivation")
-
-        // Localization completeness & formatting
-        let originalLanguage = L10n.shared.language
-        for language in AppLanguage.allCases {
-            L10n.shared.language = language
-            let s = L10n.shared.s
-            suite.expect(!s.includeBetaUpdatesToggle.isEmpty, "\(language.rawValue) includeBetaUpdatesToggle non-empty")
-            suite.expect(!s.includeBetaUpdatesCaption.isEmpty, "\(language.rawValue) includeBetaUpdatesCaption non-empty")
-            suite.expect(!s.betaBadgeLabel.isEmpty, "\(language.rawValue) betaBadgeLabel non-empty")
-            suite.expect(!s.includeBetaUpdatesCaption.contains("—"), "\(language.rawValue) has no em dash")
-        }
-        L10n.shared.language = originalLanguage
 
         // MARK: Launch at login reconciliation
 

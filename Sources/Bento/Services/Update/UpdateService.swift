@@ -73,8 +73,7 @@ final class UpdateService: ObservableObject {
     func startAutomaticChecks() {
         consumeInstallResult()
         guard AppInfo.checksForUpdates else { state = .upToDate; return }
-        // The local dev build never auto-updates, but can simulate the
-        // "update available" UI via the `simulateUpdate` default, for testing.
+        // Developer builds never auto-update but can simulate an offer.
         if AppInfo.isDeveloperBuild {
             if UserDefaults.standard.bool(forKey: DefaultsKey.simulateUpdate) {
                 let simulatedVersion = AppInfo.isBeta ? "9.9.9-beta.1" : "9.9.9"
@@ -95,8 +94,6 @@ final class UpdateService: ObservableObject {
         refreshTimer?.invalidate()
         refreshTimer = nil
         guard autoCheckEnabled else { return }
-        // Hourly (was daily). Combined with the activate / panel-open checks, a new
-        // release surfaces within the hour instead of up to a day later.
         let timer = Timer(timeInterval: 60 * 60, repeats: true) { [weak self] _ in
             self?.check(manual: false)
         }
@@ -110,8 +107,6 @@ final class UpdateService: ObservableObject {
     func check(manual: Bool) {
         guard manual || autoCheckEnabled else { return }
         if AppInfo.isDeveloperBuild || !AppInfo.checksForUpdates {
-            // No real update target; reflect the simulation default so the
-            // notification UI can be exercised locally.
             if UserDefaults.standard.bool(forKey: DefaultsKey.simulateUpdate) {
                 state = .available(version: "9.9.9")
                 availableNotes = ReleaseNotes.rawNotes(for: AppInfo.version)
@@ -207,9 +202,7 @@ final class UpdateService: ObservableObject {
         }.resume()
     }
 
-    /// Re-checks only if the last check is stale — called when the app reactivates
-    /// or the panel opens, so a new release surfaces promptly without hammering the
-    /// API. The hourly timer is the floor; this makes it feel immediate.
+    /// Re-checks when the app reactivates or the panel opens, if the last check is stale.
     func checkIfStale(maxAge: TimeInterval = 15 * 60) {
         if AppInfo.isDeveloperBuild { return }
         guard autoCheckEnabled else { return }
@@ -226,9 +219,7 @@ final class UpdateService: ObservableObject {
     func downloadAndInstall() {
         if AppInfo.isDeveloperBuild { return }  // never replace the local dev build over itself
         guard case let .available(offered) = state, let downloadURL else { return }
-        // Pre-flight BEFORE spending the download: a translocated app or one
-        // running from a read-only volume (the mounted DMG) can never be
-        // replaced in place, so say so now instead of after the download.
+        // A translocated app or one on the mounted DMG can never be replaced in place.
         if UpdateInstallerSupport.runsFromImmutableLocation(appPath: Bundle.main.bundlePath,
                                                             volumeIsReadOnly: Self.volumeIsReadOnly) {
             let s = L10n.shared.s
@@ -239,9 +230,6 @@ final class UpdateService: ObservableObject {
             alert.runModal()
             return
         }
-        // Remember the offer so a failed download restores it (the user can retry)
-        // instead of dropping to a dead .failed state that hides the update and
-        // blocks checkIfStale for 15 min.
         installError = nil
         state = .downloading(progress: nil)
 
@@ -274,10 +262,7 @@ final class UpdateService: ObservableObject {
                         }
                         return
                     }
-                    // A response that cannot be the asset is dropped here, before it is
-                    // moved out of the scratch space and mounted. The installer still
-                    // verifies the signature; this only keeps a wrong body from getting
-                    // that far.
+                    // The installer still verifies the signature; this drops a wrong body early.
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     let received = (try? FileManager.default.attributesOfItem(atPath: tempURL.path))
                         .flatMap { $0[.size] as? NSNumber }?.int64Value ?? 0
@@ -325,12 +310,9 @@ final class UpdateService: ObservableObject {
         QuickToolHUD.show(icon: "exclamationmark.triangle", message: reason)
     }
 
-    /// Hands the swap to a detached shell script: it waits for this process to
-    /// quit, verifies and mounts the DMG, replaces the bundle, clears
-    /// quarantine and relaunches. Running it outside the app means the bundle
-    /// can be replaced safely while we exit. When the app's folder is not
-    /// writable by this user (standard account with the app in /Applications),
-    /// the script runs through an admin prompt instead of failing silently.
+    /// Hands the swap to a detached shell script that waits for this process to
+    /// quit, verifies and mounts the DMG, replaces the bundle and relaunches.
+    /// An unwritable app folder runs it through an admin prompt.
     private func launchInstaller(dmgPath: String, offered: String?) {
         let appPath = Bundle.main.bundlePath
         let pid = ProcessInfo.processInfo.processIdentifier
@@ -356,9 +338,7 @@ final class UpdateService: ObservableObject {
             launchUserInstaller(appPath: appPath, dmgPath: dmgPath, pid: pid,
                                 resultPath: resultURL.path, expectedVersion: expectedVersion)
         } else {
-            // Either the folder is not writable, or the last attempt died at
-            // the copy/swap step: retry with admin rights instead of failing
-            // the same way twice.
+            // Unwritable folder, or the last attempt died at the copy/swap step.
             launchAdminInstaller(appPath: appPath, dmgPath: dmgPath, pid: pid,
                                  resultPath: resultURL.path, expectedVersion: expectedVersion)
         }
@@ -377,8 +357,7 @@ final class UpdateService: ObservableObject {
         }
 
         do {
-            // Its own session: a plain child would be swept away with this
-            // app's session and launchd job, before the swap it is here for.
+            // Its own session, so it survives this app quitting.
             try DetachedProcess.spawn("/bin/sh",
                                       [scriptURL.path, appPath, dmgPath, "\(pid)", resultPath,
                                        "\(getuid())", expectedVersion])
@@ -393,12 +372,8 @@ final class UpdateService: ObservableObject {
         }
     }
 
-    /// Same installer, behind the system admin prompt via AdminShell, which
-    /// serializes prompts and brings this menu bar app forward so the dialog
-    /// cannot open behind another window. The script goes inline inside the
-    /// elevated command (never a user-writable file run as root), started in
-    /// its own session so the prompt returns while the installer waits for our
-    /// exit — and so it survives that exit.
+    /// Same installer behind the admin prompt. The script goes inline (never a
+    /// user-writable file run as root) and starts in its own session.
     private func launchAdminInstaller(appPath: String, dmgPath: String, pid: Int32,
                                       resultPath: String, expectedVersion: String) {
         let command = UpdateInstallerSupport.elevatedInstallCommand(appPath: appPath,
@@ -407,12 +382,7 @@ final class UpdateService: ObservableObject {
                                                                     resultPath: resultPath,
                                                                     uid: getuid(),
                                                                     expectedVersion: expectedVersion)
-        // The in-process authorization holds the main thread until it is
-        // answered, and the system dialog never appears while the Extra
-        // Brightness overlay is on screen (#1917). Once the request waits,
-        // nothing can take the overlay down, not even the menu, so it
-        // leaves first and returns if the prompt is declined; an approved
-        // install quits.
+        // The admin dialog never appears over the Extra Brightness overlay.
         ExtraBrightnessService.shared.stop()
         AdminShell.runInProcess(command, prompt: L10n.shared.s.adminPromptUpdate) { [weak self] granted in
             DispatchQueue.main.async {
@@ -421,16 +391,12 @@ final class UpdateService: ObservableObject {
                     NSApp.terminate(nil)
                 } else {
                     ExtraBrightnessService.shared.syncWithPreferences()
-                    // The user dismissed the admin prompt: keep the offer so
-                    // the button simply works again.
                     self.abortInstall(dmgPath: dmgPath, offered: expectedVersion)
                 }
             }
         }
     }
 
-    /// Puts the world back as if the install had not been attempted: the
-    /// downloaded DMG is discarded and the offer (or idle state) returns.
     private func abortInstall(dmgPath: String, offered: String?) {
         try? FileManager.default.removeItem(atPath: dmgPath)
         if let offered {
@@ -445,9 +411,7 @@ final class UpdateService: ObservableObject {
         state = .failed(message)
     }
 
-    /// Whether the volume holding `path` is mounted read-only (the DMG). An
-    /// unanswerable query counts as read-only: refusing with a clear message
-    /// beats quitting for an install that cannot happen.
+    /// An unanswerable query counts as read-only.
     private static func volumeIsReadOnly(_ path: String) -> Bool {
         let values = try? URL(fileURLWithPath: path)
             .resourceValues(forKeys: [.volumeIsReadOnlyKey])
@@ -456,9 +420,7 @@ final class UpdateService: ObservableObject {
 
     // MARK: - Install result
 
-    /// Marker the installer script writes; read on the next launch so a swap
-    /// that failed after the app quit is reported instead of looking like the
-    /// update was simply ignored.
+    /// Written by the installer script and read on the next launch.
     private static var installResultURL: URL? {
         guard let base = FileManager.default.urls(for: .applicationSupportDirectory,
                                                   in: .userDomainMask).first,
@@ -471,20 +433,13 @@ final class UpdateService: ObservableObject {
 
     private func consumeInstallResult() {
         guard let url = Self.installResultURL else { return }
-        // A leftover progress file means an installer died mid-run (or is
-        // still running right now); it is never a finished verdict.
         guard let marker = try? String(contentsOf: url, encoding: .utf8) else { return }
         try? FileManager.default.removeItem(at: url)
         guard let code = UpdateInstallerSupport.installFailureCode(fromMarker: marker) else {
-            // The swap finished: this launch IS the new version, so any
-            // remembered failure no longer applies.
             UserDefaults.standard.removeObject(forKey: DefaultsKey.updateLastInstallFailure)
             return
         }
-        // Remember the failing step so the next attempt can route around it
-        // (copy/swap failures retry through the admin prompt), and check
-        // again soon so the update offer comes right back instead of
-        // looking silently dropped.
+        // Remembered so a copy/swap failure retries through the admin prompt.
         UserDefaults.standard.set(code, forKey: DefaultsKey.updateLastInstallFailure)
         let s = L10n.shared.s
         let message = "\(s.updateInstallFailedBody) (\(code))"
@@ -495,13 +450,6 @@ final class UpdateService: ObservableObject {
                 self?.check(manual: false)
             }
         }
-    }
-
-    // MARK: - Version compare
-
-    /// True when `latest` is a higher semantic version than `current`.
-    static func isNewer(_ latest: String, than current: String) -> Bool {
-        UpdateServiceSupport.isNewer(latest, than: current)
     }
 }
 

@@ -23,8 +23,7 @@ final class HomebrewManager: ObservableObject {
     @Published private(set) var log = ""
     @Published private(set) var errorMessage: String?
     @Published private(set) var terminalFallbackCommand: String?
-    /// A third-party tap Homebrew refused to load until the user trusts it,
-    /// with the interrupted work retried right after the one-click trust.
+    /// A tap Homebrew refused to load until trusted, and the work to retry.
     @Published private(set) var untrustedTap: String?
     @Published private(set) var isTrustingTap = false
     private var untrustedTapRetry: (() -> Void)?
@@ -70,8 +69,6 @@ final class HomebrewManager: ObservableObject {
         return .lastLog(dismissedStatus)
     }
 
-    // The checklist already shows a matching status card. Its last run must
-    // also be reachable from the completion screen or after changing targets.
     func uninstallerLastLog(showingPackageID: String?) -> HomebrewOperationStatus? {
         guard let status = operationStatus ?? dismissedStatus,
               status.fromUninstaller, !status.isActive,
@@ -97,9 +94,7 @@ final class HomebrewManager: ObservableObject {
         brewPath = detectBrewPath()
     }
 
-    /// - Parameter clearingError: pass `false` when refreshing straight after a
-    ///   failed operation, so the reason that operation gave is still on screen
-    ///   while the fresh state loads.
+    /// - Parameter clearingError: `false` keeps a failed operation's reason on screen.
     func refreshInstalled(clearingError: Bool = true) {
         outdatedGeneration += 1
         isLoadingOutdated = false
@@ -235,9 +230,7 @@ final class HomebrewManager: ObservableObject {
         perform(.uninstall, package: package, fromUninstaller: fromUninstaller)
     }
 
-    /// Removal needs a fresh inventory: an app may have just been installed
-    /// outside Bento. Concurrent requests for the same path share one read.
-    /// A failed read must never be mistaken for an unmanaged app.
+    /// Reads a fresh inventory; a failed read is never an unmanaged app.
     func packageManagingApplication(at url: URL,
                                     completion: @escaping (Result<HomebrewPackage?, HomebrewOwnershipError>) -> Void) {
         let path = url.standardizedFileURL.path
@@ -276,10 +269,7 @@ final class HomebrewManager: ObservableObject {
         perform(.upgradeAll, package: nil)
     }
 
-    /// Upgrades exactly the casks asked for, through the same single
-    /// operation lane as every other Homebrew action, so the app never runs
-    /// two package commands at once. Used by the app update list, where the
-    /// person picks which apps to update.
+    /// Upgrades exactly the casks the app update list picked.
     func upgradeCasks(_ tokens: [String]) {
         guard operation == nil,
               let brewPath = brewPath ?? detectBrewPath(),
@@ -348,9 +338,7 @@ final class HomebrewManager: ObservableObject {
         updateShellConfigStatus(brewPath: brewPath)
     }
 
-    /// Opens the command in the person's own terminal (see
-    /// `HomebrewTerminalScript`), with no Automation consent involved;
-    /// `opened` runs on the main thread once macOS has handed it over.
+    /// `opened` runs on the main thread once macOS has handed the script over.
     private func openTerminal(command: String, opened: (() -> Void)? = nil) {
         let script: URL
         do {
@@ -365,8 +353,6 @@ final class HomebrewManager: ObservableObject {
                     opened?()
                     return
                 }
-                // Nothing ran the script, so nothing deleted it; a file that is
-                // already gone needs no report.
                 try? FileManager.default.removeItem(at: script)
                 self?.errorMessage = error.localizedDescription
             }
@@ -411,8 +397,6 @@ final class HomebrewManager: ObservableObject {
                 guard let self else { return }
                 self.activeProcess = nil
                 self.operation = nil
-                // A pipe read may end midway through a UTF-8 scalar. The
-                // complete stream and errors that prevented launch arrive here.
                 self.log = HomebrewOperationOutput.retainedText(output)
                 if self.cancelRequested { self.appendLog("\nCancelled.\n") }
                 if status == 0 {
@@ -438,8 +422,6 @@ final class HomebrewManager: ObservableObject {
                     self.markOperationComplete(result: .needsTerminal,
                                                phase: self.operationStatus?.phase ?? .finalizing,
                                                activity: HomebrewProgressParser.visibleError(from: output))
-                    // Same partly-done case: `upgrade` moves the formulae, then a
-                    // cask asks for a password and brew stops there.
                     self.refreshInstalled(clearingError: false)
                 } else if let tap = HomebrewCommandBuilder.untrustedTapName(fromOutput: output) {
                     self.presentUntrustedTap(tap) { [weak self] in
@@ -448,8 +430,7 @@ final class HomebrewManager: ObservableObject {
                     self.markOperationComplete(result: .failed,
                                                phase: self.operationStatus?.phase ?? .finalizing,
                                                activity: nil)
-                    // No refresh here: `refreshInstalled` calls `clearUntrustedTap()`,
-                    // which would drop the prompt and retry closure just installed.
+                    // No refresh: it would clear the trust prompt just shown.
                 } else {
                     let message = HomebrewProgressParser.visibleError(from: output)
                     let reason = message.isEmpty ? output.trimmingCharacters(in: .whitespacesAndNewlines) : message
@@ -457,11 +438,7 @@ final class HomebrewManager: ObservableObject {
                     self.markOperationComplete(result: .failed,
                                                phase: self.operationStatus?.phase ?? .finalizing,
                                                activity: self.errorMessage)
-                    // brew reports a run as failed when it could not do all of it,
-                    // not only when it did none of it: one disabled package makes
-                    // `upgrade` skip that one, upgrade the rest and still exit
-                    // non-zero. Re-read regardless, or the panel keeps showing the
-                    // versions from before a run that moved most of them.
+                    // A partly done run also exits non-zero, so re-read regardless.
                     self.refreshInstalled(clearingError: false)
                 }
                 self.cancelRequested = false
@@ -666,8 +643,6 @@ final class HomebrewManager: ObservableObject {
         scheduleCleanup(delay, item)
     }
 
-    /// One click on the trust card: marks the tap as trusted for Homebrew
-    /// and picks the interrupted work back up.
     func trustTapAndContinue() {
         guard let tap = untrustedTap, !isTrustingTap,
               HomebrewCommandBuilder.isValidToken(tap),
@@ -699,19 +674,13 @@ final class HomebrewManager: ObservableObject {
         untrustedTapRetry = nil
     }
 
-    /// Timeout for read-only Homebrew commands (info, search, outdated).
-    /// These are normally fast, but a hung NFS share or locked database can
-    /// make them stall indefinitely.
+    /// Timeout for read-only Homebrew commands.
     private static let brewReadTimeout: TimeInterval = 30
-    /// Install/upgrade/uninstall run on the same serial queue as every read, so a
-    /// hung one must end eventually. A big download, a source build and a copy into
-    /// Applications are all slow but never silent, so the bound is on silence: a cap
-    /// on total time would end work that was still going.
+    /// Changes are bounded by silence, not total time: slow work still prints.
     private static let brewSilenceTimeout: TimeInterval = 15 * 60
     private static let processTerminationGrace: TimeInterval = 2
 
-    /// SIGTERM is cooperative. Escalate only when a command ignores it so a
-    /// cancelled or timed-out operation cannot keep the serial queue forever.
+    /// Escalates past SIGTERM so a stuck command cannot hold the serial queue.
     private static func stop(_ process: Process, finished: DispatchSemaphore? = nil) {
         guard process.isRunning else { return }
         process.terminate()
@@ -730,8 +699,7 @@ final class HomebrewManager: ObservableObject {
         }
     }
 
-    /// Called on `workQueue` only: the first `HomebrewEnvironment.forBrew` read
-    /// waits on the login shell.
+    /// `workQueue` only: the first environment read waits on the login shell.
     private static func makeProcess(_ command: HomebrewCommand) -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: command.executable)
