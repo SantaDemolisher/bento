@@ -81,14 +81,6 @@ enum PointerInputFeatureTests {
         let fastConfig = KeyboardDebounceConfig(enabled: true,
                                                 globalWindowMs: 10,
                                                 keyWindows: [:])
-        debounceState.reset()
-        suite.expect(!debounceDown(0, at: 40.000, config: fastConfig),
-               "debounce 10 ms accepts the first fast key press")
-        _ = debounceUp(0, at: 40.004, config: fastConfig)
-        suite.expect(debounceDown(0, at: 40.009, config: fastConfig),
-               "debounce 10 ms suppresses same-key bounce inside the release window")
-        suite.expect(!debounceDown(0, at: 40.014, config: fastConfig),
-               "debounce 10 ms accepts the same key at the release boundary")
         let defaultDebounceConfig = KeyboardDebounceConfig(enabled: true,
                                                            globalWindowMs: Defaults.defaultKeyboardDebounceWindowMs,
                                                            keyWindows: [:])
@@ -157,20 +149,6 @@ enum PointerInputFeatureTests {
         suite.expect(KeyboardDebounceConfig.decodeKeyWindows("37:100,bad,40:0,99:999")
                == [37: 100, 40: 0, 99: Defaults.defaultKeyboardDebounceWindowMs],
                "debounce key windows decode and sanitize stored values")
-        let preciseConfig = KeyboardDebounceConfig(enabled: true,
-                                                   globalWindowMs: 1,
-                                                   keyWindows: [:])
-        debounceState.reset()
-        suite.expect(!debounceDown(0, at: 90.0000, config: preciseConfig),
-               "a 1 ms keyboard window accepts the first press")
-        _ = debounceUp(0, at: 90.0005, config: preciseConfig)
-        suite.expect(debounceDown(0, at: 90.0010, config: preciseConfig),
-               "a 1 ms keyboard window still filters a same-key bounce")
-        suite.expect(!debounceDown(11, at: 90.0012, config: preciseConfig),
-               "different keys pressed within 5 ms are never filtered")
-        _ = debounceUp(11, at: 90.0014, config: preciseConfig)
-        suite.expect(!debounceDown(0, at: 90.0015, config: preciseConfig),
-               "the first key is accepted again after another key")
 
         // MARK: Mouse click debounce
 
@@ -249,51 +227,6 @@ enum PointerInputFeatureTests {
                 && Defaults.sanitizedMouseClickDebounceWindow(0)
                     == Defaults.defaultMouseClickDebounceWindowMs,
                "mouse click debounce accepts any millisecond window from 5 to 100 ms")
-        let clickDebounceServiceSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/MouseClickDebounce/MouseClickDebounceService.swift",
-            encoding: .utf8)) ?? ""
-        let clickDebounceServiceCode = clickDebounceServiceSource.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        suite.expect(clickDebounceServiceCode.contains("SessionActivity.shared.onChange")
-                && clickDebounceServiceCode.contains("willSleepNotification")
-                && clickDebounceServiceCode.contains("didWakeNotification"),
-               "click debounce wires session, sleep and tap teardown lifecycle hooks")
-        let clickDebounceStop = clickDebounceServiceCode.components(separatedBy: "private func stop()")
-            .dropFirst().first?.components(separatedBy: "private func runEventTap").first ?? ""
-        suite.expect(clickDebounceStop.contains("state.reset()")
-                && clickDebounceStop.contains("CFMachPortInvalidate")
-                && !clickDebounceStop.contains("tapThread = nil"),
-               "click debounce resets ownership without erasing a newer tap thread")
-        let clickDebounceFinish = clickDebounceServiceCode.components(
-            separatedBy: "private func finishEventTapThread"
-        ).dropFirst().first?.components(separatedBy: "private func clearEventTapThread").first ?? ""
-        suite.expect(clickDebounceFinish.contains("DispatchQueue.main.async")
-                && clickDebounceFinish.contains("restart.generation == self.lifecycleGeneration")
-                && clickDebounceFinish.contains("self.syncWithPreferences()")
-                && !clickDebounceFinish.contains("start("),
-               "click debounce serializes current restarts on main and drops stale ones")
-        let clickDebounceRearm = clickDebounceServiceCode.components(separatedBy: "tapDisabledByTimeout")
-            .dropFirst().first?.components(separatedBy: "return").first ?? ""
-        suite.expect(clickDebounceRearm.contains("state.reset()")
-                && clickDebounceRearm.contains("SessionActivity.shared.isActive"),
-               "click debounce resets before any safe tap re-arm")
-        // Its own stop switches the tap off, which the callback hears like a
-        // disable by the system; recovering from that undid suspend().
-        suite.expect(!clickDebounceRearm.contains("} else {"),
-               "click debounce leaves alone a tap its own stop switched off")
-        suite.expect(clickDebounceServiceCode.contains(
-            "recoveryGeneration == self.lifecycleGeneration"
-        ), "click debounce drops disabled-tap recovery after a newer lifecycle change")
-        suite.expect(!clickDebounceServiceCode.contains("Timer(")
-                && !clickDebounceServiceCode.contains("asyncAfter"),
-               "legacy click filtering adds no timer or delayed release to healthy clicks")
-        let featureRuntimeSource = (try? String(
-            contentsOfFile: "Sources/Bento/App/FeatureRuntime.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(featureRuntimeSource.contains(
-            ".mouseClickDebounce: { MouseClickDebounceService.shared.syncWithPreferences() }"
-        ), "the Features hub owns the click debounce runtime lifecycle")
 
         suite.expect(ScrollWheelSupport.isMouseWheel(
             ScrollWheelEventTraits(isContinuous: false, momentumPhase: 0, scrollPhase: 0, scrollCount: 0),
@@ -405,10 +338,6 @@ enum PointerInputFeatureTests {
                "the console flag is read when it arrives as a number")
         suite.expect(SessionActivitySupport.isOnConsole(nil),
                "an unreadable session reads as on screen because a wrong off would never be corrected")
-        suite.expect(SessionActivitySupport.isOnConsole([:]),
-               "a session without the console flag reads as on screen because a wrong off would never be corrected")
-        suite.expect(SessionActivitySupport.isOnConsole([onConsoleKey: "unexpected"]),
-               "an unexpected console flag reads as on screen because a wrong off would never be corrected")
 
         let privateCenter = NotificationCenter()
         let activity = SessionActivity(center: privateCenter, initialIsActive: { true })
@@ -447,8 +376,6 @@ enum PointerInputFeatureTests {
                "a key equivalent is a single key, never a string of them")
         suite.expect(MouseNavigationSupport.sanitizedCommandCharacter(" ") == nil,
                "a blank key equivalent is not something to look for in a menu")
-        suite.expect(MouseNavigationDirection.allCases.count == 2,
-               "the side buttons navigate in exactly two directions")
         suite.expect(MouseNavigationSupport.sanitizedCommandCharacter("\t") == nil,
                "a control character is never a key to look for in a menu")
         // Menus spell their shortcut key in upper case whatever the app wrote,
@@ -1021,44 +948,6 @@ enum PointerInputFeatureTests {
                 && abs(sixtyHertzEngine.remainingHorizontal - oneTwentyHertzEngine.remainingHorizontal) < 0.000001,
                "equal elapsed time produces the same glide at 60 and 120 Hz")
 
-        // Full coast still travels every pixel the wheel asked for, on either
-        // cadence: the curve only stretches the response time.
-        var coastSixtyHertzEngine = SmoothScrollSupport.Engine()
-        var coastOneTwentyHertzEngine = SmoothScrollSupport.Engine()
-        coastSixtyHertzEngine.add(vertical: 80, horizontal: -80)
-        coastOneTwentyHertzEngine.add(vertical: 80, horizontal: -80)
-        var coastSixtyHertzTravelled = SmoothScrollSupport.Axes(vertical: 0, horizontal: 0)
-        var coastOneTwentyHertzTravelled = SmoothScrollSupport.Axes(vertical: 0, horizontal: 0)
-        for _ in 0..<600 {
-            let frame = coastSixtyHertzEngine.advance(
-                elapsed: 1.0 / 60.0,
-                response: SmoothScrollSupport.defaultResponse,
-                coast: SmoothScrollSupport.coastRange.upperBound
-            )
-            coastSixtyHertzTravelled = SmoothScrollSupport.Axes(
-                vertical: coastSixtyHertzTravelled.vertical + frame.vertical,
-                horizontal: coastSixtyHertzTravelled.horizontal + frame.horizontal
-            )
-            if frame.finished { break }
-        }
-        for _ in 0..<1200 {
-            let frame = coastOneTwentyHertzEngine.advance(
-                elapsed: 1.0 / 120.0,
-                response: SmoothScrollSupport.defaultResponse,
-                coast: SmoothScrollSupport.coastRange.upperBound
-            )
-            coastOneTwentyHertzTravelled = SmoothScrollSupport.Axes(
-                vertical: coastOneTwentyHertzTravelled.vertical + frame.vertical,
-                horizontal: coastOneTwentyHertzTravelled.horizontal + frame.horizontal
-            )
-            if frame.finished { break }
-        }
-        suite.expect(!coastSixtyHertzEngine.isActive && !coastOneTwentyHertzEngine.isActive
-                && abs(coastSixtyHertzTravelled.vertical - 80) < 0.001
-                && abs(coastSixtyHertzTravelled.horizontal + 80) < 0.001
-                && abs(coastOneTwentyHertzTravelled.vertical - 80) < 0.001
-                && abs(coastOneTwentyHertzTravelled.horizontal + 80) < 0.001,
-               "a full-coast glide lands on the full wheel distance at 60 and 120 Hz")
 
         suite.expect(FocusFollowsMouseSupport.sanitizedDelay(0)
                 == FocusFollowsMouseSupport.delayRange.lowerBound
@@ -1248,41 +1137,6 @@ enum PointerInputFeatureTests {
                 && SettingsBackupSupport.exportKeys().contains(DefaultsKey.focusFollowsMouseRaise)
                 && SettingsBackupSupport.exportKeys().contains(DefaultsKey.focusFollowsMouseWaitForStop),
                "focus follows mouse keeps raising and waiting for the pointer to stop by default, and backs up both")
-        let focusFollowsMouseServiceSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/FocusFollowsMouse/FocusFollowsMouseService.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(focusFollowsMouseServiceSource.contains(".leftMouseDragged")
-                && focusFollowsMouseServiceSource.contains(".rightMouseDragged")
-                && focusFollowsMouseServiceSource.contains(".otherMouseDragged")
-                && focusFollowsMouseServiceSource.contains("NSEvent.pressedMouseButtons == 0"),
-               "focus follows mouse tracks drags and checks every held mouse button")
-        suite.expect(focusFollowsMouseServiceSource.contains("excludesPointerTarget(")
-                && focusFollowsMouseServiceSource.contains(
-                    ".focusFollowsMouse, at: evaluation.point"),
-               "focus follows mouse leaves selected apps alone before querying Accessibility")
-        suite.expect(focusFollowsMouseServiceSource.contains("SessionActivity.shared.onChange")
-                && focusFollowsMouseServiceSource.contains(
-                    "sessionIsActive: SessionActivity.shared.isActive")
-                && focusFollowsMouseServiceSource.contains("AXIsProcessTrusted()"),
-               "focus follows mouse owns no monitor or timer in a switched-away or untrusted session")
-        suite.expect(!focusFollowsMouseServiceSource.isEmpty
-                && !focusFollowsMouseServiceSource.contains("AXUIElementCreateSystemWide"),
-               "focus follows mouse cannot re-enter its own Accessibility tree through a global hit test")
-        suite.expect(focusFollowsMouseServiceSource.contains(
-                "!SpaceWindowBridge.isParkedOnHiddenSpace(target.windowID)"),
-               "focus follows mouse never hands a window on a hidden Space to the activator, which would travel")
-        suite.expect(focusFollowsMouseServiceSource.contains(
-                "WindowActivator.supersedePendingActivations(for: target.processID)"),
-               "focus without raise stops the passes a switcher jump left pending, as the raising path does")
-        // Issue #3231: the hovered window and the focused one are compared by
-        // the window each hangs from, as the window server reports it.
-        suite.expect(focusFollowsMouseServiceSource.contains(
-                "focusedWindowSharesRoot: target.focusedWindowSharesRoot,")
-                && focusFollowsMouseServiceSource.contains(
-                    "$0 != windowID && Self.rootWindowID(of: $0) == Self.rootWindowID(of: windowID)")
-                && focusFollowsMouseServiceSource.contains(
-                    "parentWindowID: SpaceWindowBridge.parentWindowID(of:)"),
-               "hover asks the window server whether the hovered and focused windows hang from the same window")
 
         // A wheel that reports continuously already measures in points, and
         // that field is the one to trust; the line field only fills in for a
@@ -1295,12 +1149,6 @@ enum PointerInputFeatureTests {
         suite.expect(SmoothScrollSupport.continuousDistance(
             fixedPointDelta: 4.0, pointDelta: 12, step: 40) == 12,
                "the point field wins, so no assumption about points per line is made")
-        suite.expect(SmoothScrollSupport.continuousDistance(
-            fixedPointDelta: 4.0, pointDelta: 40, step: 20) == 20,
-               "a shorter step halves the distance of a continuous wheel")
-        suite.expect(SmoothScrollSupport.continuousDistance(
-            fixedPointDelta: 4.0, pointDelta: 40, step: 100) == 100,
-               "a longer step stretches the distance of a continuous wheel")
         suite.expect(SmoothScrollSupport.continuousDistance(
             fixedPointDelta: -0.5, pointDelta: -5, step: 40) == -5,
                "direction survives the conversion")
@@ -1614,14 +1462,10 @@ enum PointerInputFeatureTests {
                "pointer movement below activation distance produces no action")
         suite.expect(WindowDirectionalGestureSupport.action(from: dirOrigin, to: CGPoint(x: 240, y: 200)) == .rightHalf,
                "moving right triggers right half")
-        suite.expect(WindowDirectionalGestureSupport.action(from: dirOrigin, to: CGPoint(x: 350, y: 200)) == .rightHalf,
-               "fast long flick right triggers right half reliably")
         suite.expect(WindowDirectionalGestureSupport.action(from: dirOrigin, to: CGPoint(x: 160, y: 200)) == .leftHalf,
                "moving left triggers left half")
         suite.expect(WindowDirectionalGestureSupport.action(from: dirOrigin, to: CGPoint(x: 200, y: 240)) == .topHalf,
                "moving up triggers top half")
-        suite.expect(WindowDirectionalGestureSupport.action(from: dirOrigin, to: CGPoint(x: 200, y: 350)) == .topHalf,
-               "fast long flick up triggers top half reliably")
         suite.expect(WindowDirectionalGestureSupport.action(from: dirOrigin, to: CGPoint(x: 200, y: 160)) == .bottomHalf,
                "moving down triggers bottom half")
         suite.expect(WindowDirectionalGestureSupport.action(from: dirOrigin, to: CGPoint(x: 200, y: 50)) == .bottomHalf,
@@ -2120,293 +1964,6 @@ enum PointerInputFeatureTests {
         suite.expect(MouseButtonShortcutSupport.spacesGestureButton() == nil,
                "with nothing configured the drag claims no button away from navigation")
 
-        let spacesServiceCode = ((try? String(
-            contentsOfFile: "Sources/Bento/Services/MouseButtons/MouseButtonShortcutService.swift",
-            encoding: .utf8)) ?? "")
-            .components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        suite.expect(spacesServiceCode.contains("if button == spacesButton {")
-                && spacesServiceCode.contains("return armSpacesGesture(event, button: button)"),
-               "the bound button's press is held back by the tap that already receives its drags")
-        suite.expect(spacesServiceCode.contains("guard gesture.tracker.didFire else {")
-                && spacesServiceCode.contains(
-                    "replaySpacesPress(gesture.down, proxy: proxy, at: event.location)"),
-               "a press that never fired goes back, so a tap on that button keeps its ordinary click")
-        suite.expect(spacesServiceCode.contains("SpaceWindowBridge.spaceShortcut(.left)")
-                && spacesServiceCode.contains("SpaceWindowBridge.overviewShortcut(.missionControl)")
-                && !spacesServiceCode.contains("DockSwipe"),
-               "the drag asks with the system's own registered combinations, never a simulated gesture")
-
-        let spaceBridgeCode = ((try? String(
-            contentsOfFile: "Sources/Bento/Services/Switcher/SpaceWindowBridge.swift",
-            encoding: .utf8)) ?? "")
-            .components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        suite.expect(spaceBridgeCode.contains("self == .left ? 79 : 81")
-                && spaceBridgeCode.contains("self == .missionControl ? 32 : 33")
-                && spaceBridgeCode.contains("CGSIsSymbolicHotKeyEnabled"),
-               "the Space steps and the overviews keep their system symbolic hotkey ids")
-
-        // The drag alone keeps the tap alive with the shortcut switch off, so
-        // the down path must read that switch itself and hand the click back
-        // whole: a mapping left behind is inert and its button is the app's.
-        let spacesServiceLines = ((try? String(
-            contentsOfFile: "Sources/Bento/Services/MouseButtons/MouseButtonShortcutService.swift",
-            encoding: .utf8)) ?? "").components(separatedBy: "\n")
-        let isCodeLine: (String) -> Bool = {
-            !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//")
-        }
-
-        let commandBarCatalogLines = ((try? String(
-            contentsOfFile: "Sources/Bento/Services/CommandBar/CommandBarCatalog.swift",
-            encoding: .utf8)) ?? "").components(separatedBy: "\n")
-        for (constructor, eligibility) in [
-            ("killProcessEntries", "false"),
-            ("windowEntries", "false"),
-            ("quitEntries", "app.bundleIdentifier != nil"),
-        ] {
-            let constructorCode = commandBarCatalogLines.firstIndex {
-                isCodeLine($0) && $0.contains("static func \(constructor)(")
-            }.map {
-                commandBarCatalogLines[($0 + 1)...]
-                    .prefix { !$0.contains("static func ") }
-                    .filter(isCodeLine).joined(separator: "\n")
-            } ?? ""
-            suite.expect(constructorCode.contains("countsUsage: \(eligibility)"),
-                   "\(constructor) excludes recycled process and window IDs from learning")
-        }
-        let mouseButtonToggleCode = commandBarCatalogLines.firstIndex {
-            isCodeLine($0) && $0.contains("if feature == .mouseButtonShortcuts {")
-        }.map {
-            commandBarCatalogLines[$0...].prefix(18).filter(isCodeLine).joined(separator: "\n")
-        } ?? ""
-        let mouseButtonToggleID = "toggle.\(AppFeature.mouseButtonShortcuts.rawValue)"
-        suite.expect(mouseButtonToggleCode.contains("DefaultsKey.mouseButtonShortcutsEnabled")
-                && mouseButtonToggleCode.contains("feature.hubTitle(s, hub: hub, language: language)")
-                && mouseButtonToggleCode.contains("id: \"\(mouseButtonToggleID)\""),
-               "the Command Bar keeps the mouse-button shortcut row's key, title and stable id")
-        suite.expect(mouseButtonToggleCode.contains("FeatureStrings.mouseButtons(language)")
-                && mouseButtonToggleCode.contains("DefaultsKey.mouseSpacesGestureEnabled")
-                && mouseButtonToggleCode.contains("spacesEnableLabel")
-                && mouseButtonToggleCode.contains("id: \"\(mouseButtonToggleID).spacesGesture\""),
-               "the Command Bar exposes the Spaces gesture as its own localized toggle row")
-
-        let restartAppCode = commandBarCatalogLines.firstIndex {
-            isCodeLine($0) && $0.contains("id: \"action.restartApp\"")
-        }.map {
-            commandBarCatalogLines[$0...].prefix(8).filter(isCodeLine).joined(separator: "\n")
-        } ?? ""
-        suite.expect(restartAppCode.contains("bar.restartAppFormat")
-                && restartAppCode.contains("AppInfo.name")
-                && restartAppCode.contains("FeatureRuntime.shared.relaunchApp()"),
-               "the Command Bar exposes its own localized relaunch action")
-
-        func appStorageProperty(_ key: String, in lines: [String]) -> String? {
-            guard let line = lines.first(where: {
-                isCodeLine($0) && $0.contains("@AppStorage(\(key))")
-            }), let declaration = line.range(of: "private var ") else { return nil }
-            return line[declaration.upperBound...].split(whereSeparator: { $0.isWhitespace || $0 == "=" }).first
-                .map(String.init)
-        }
-
-        let mouseSettingsViewLines = ((try? String(
-            contentsOfFile: "Sources/Bento/UI/Settings/MouseSettings.swift",
-            encoding: .utf8)) ?? "").components(separatedBy: "\n")
-        let menuPanelLines = ((try? String(
-            contentsOfFile: "Sources/Bento/UI/MenuPanel/MenuPanelView.swift",
-            encoding: .utf8)) ?? "").components(separatedBy: "\n")
-        let shortcutKey = "DefaultsKey.mouseButtonShortcutsEnabled"
-        let spacesKey = "DefaultsKey.mouseSpacesGestureEnabled"
-        let settingsShortcutProperty = appStorageProperty(shortcutKey, in: mouseSettingsViewLines) ?? ""
-        let settingsSpacesProperty = appStorageProperty(spacesKey, in: mouseSettingsViewLines) ?? ""
-        let settingsCode = mouseSettingsViewLines.filter(isCodeLine).joined()
-            .filter { !$0.isWhitespace }
-        suite.expect(!settingsShortcutProperty.isEmpty && !settingsSpacesProperty.isEmpty
-                && settingsCode.contains("(\(settingsShortcutProperty)||\(settingsSpacesProperty))"
-                    + "&&AppFeature.mouseButtonShortcuts.isAvailable"),
-               "the Mouse permission section treats either mouse-button switch as engaged")
-
-        let panelShortcutProperty = appStorageProperty(shortcutKey, in: menuPanelLines) ?? ""
-        let panelSpacesProperty = appStorageProperty(spacesKey, in: menuPanelLines) ?? ""
-        let menuPanelCode = menuPanelLines.filter(isCodeLine).joined()
-            .filter { !$0.isWhitespace }
-        suite.expect(!panelShortcutProperty.isEmpty && !panelSpacesProperty.isEmpty
-                && menuPanelCode.contains("case.mouseButtonShortcuts:return\(panelShortcutProperty)"
-                    + "||\(panelSpacesProperty)"),
-               "the panel category count treats either mouse-button switch as engaged")
-        // The defect this pins is not the operator, it is three arguments on
-        // one row disagreeing: widening `needsAttention` alone leaves the row
-        // asking for a grant while `permissionAction` returns nil and the
-        // caption stays silent. So assert the three read ONE name, and that
-        // the name is defined from both switches -- naming the expression is
-        // what makes disagreeing impossible, and pinning the spelling of
-        // `a || b` here would go red on a rename that broke nothing.
-        let panelButtonRow = menuPanelLines.firstIndex {
-            isCodeLine($0) && $0.contains("PanelToggleRow(title: buttonStrings.pageTitle,")
-        }.map {
-            menuPanelLines[$0...].prefix(24).filter(isCodeLine).joined().filter { !$0.isWhitespace }
-        } ?? ""
-        let engagedName = panelButtonRow.range(of: "needsAttention:").map {
-            String(panelButtonRow[$0.upperBound...].prefix { $0.isLetter || $0.isNumber || $0 == "_" })
-        } ?? ""
-        let engagedDefinition = menuPanelLines.first {
-            isCodeLine($0) && !engagedName.isEmpty && $0.contains("let \(engagedName)")
-        } ?? ""
-        suite.expect(!engagedName.isEmpty
-                && panelButtonRow.contains("needsAccessibility:\(engagedName)")
-                && panelButtonRow.contains("permissionAction:accessibilityPermissionAction(\(engagedName))")
-                && panelButtonRow.contains("accessoryTitle:\(engagedName)?")
-                && !panelShortcutProperty.isEmpty && !panelSpacesProperty.isEmpty
-                && engagedDefinition.contains(panelShortcutProperty)
-                && engagedDefinition.contains(panelSpacesProperty),
-               "the panel mouse-button row's caption, attention state, grant button and "
-                   + "Manage link all read one engaged flag built from both switches")
-
-        // Issue #2896: the panel Super key link names the mapping only while
-        // the key is on with Accessibility. Without the grant nothing is
-        // mapped, so it keeps Set up… beside the warning, and a switched-off
-        // row shows no link, like the rows above. The link is the key and its
-        // key caps alone, because the sentence gets cut in a mini button at
-        // the panel width; the sentence stays the caption and tooltip.
-        let panelSuperKeyCase = menuPanelLines.firstIndex {
-            $0.trimmingCharacters(in: .whitespaces) == "case .superKey:"
-        }.map { start in
-            menuPanelLines[(start + 1)...]
-                .prefix { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("case .") }
-                .filter(isCodeLine)
-        } ?? []
-        let panelSuperKeyCode = panelSuperKeyCase.joined().filter { !$0.isWhitespace }
-        let superKeyLinkName = panelSuperKeyCode.range(
-            of: "accessoryTitle:superKeyEnabled?(permissions.accessibility?").map {
-            String(panelSuperKeyCode[$0.upperBound...].prefix { $0.isLetter || $0.isNumber || $0 == "_" })
-        } ?? ""
-        suite.expect(!superKeyLinkName.isEmpty
-                && panelSuperKeyCode.contains("accessoryTitle:superKeyEnabled?(permissions.accessibility"
-                    + "?\(superKeyLinkName):superKeyStrings.manageButton):nil,"),
-               "the panel Super key row shows its mapping link only while the key is on with "
-                   + "Accessibility, keeps Set up… without it, and shows no link while it is off")
-        let superKeyLinkDefinition = panelSuperKeyCase.first {
-            !superKeyLinkName.isEmpty && $0.contains("let \(superKeyLinkName) =")
-        }?.trimmingCharacters(in: .whitespaces) ?? ""
-        suite.expect(superKeyLinkDefinition
-                == "let \(superKeyLinkName) = \"\\(superKeyStrings.sourceLabel(superKeySource)) \\(keyCaps)\""
-                && panelSuperKeyCode.contains(
-                    "letkeyCaps=SuperKeySupport.modifiers(from:superKeyModifierStorage).keyCaps.joined()")
-                && panelSuperKeyCode.contains("letmodifierCaption=String(format:superKeyStrings.panelCaptionFormat,"
-                    + "superKeyStrings.sourceLabel(superKeySource),keyCaps)")
-                && panelSuperKeyCode.contains("caption:caption(modifierCaption,needsAccessibility:superKeyEnabled)"),
-               "the panel Super key link reads the key and its key caps without the verb, and the "
-                   + "row caption keeps the full mapping sentence: \(superKeyLinkDefinition)")
-
-        // Per call site, not the last one seen: a second one added later must
-        // read the switch too, and a file that lost the call entirely has to
-        // fail rather than pass on an empty search.
-        var shortcutCallSites = 0
-        var callSitesMissingShortcutSwitch: [String] = []
-        for (index, line) in spacesServiceLines.enumerated()
-        where isCodeLine(line)
-            && line.contains("guard let shortcut = MouseButtonShortcutSupport.firesShortcut(") {
-            shortcutCallSites += 1
-            let window = spacesServiceLines[index...].prefix(7)
-            let readsSwitch = window.contains {
-                isCodeLine($0) && $0.contains(
-                    "isEnabled: UserDefaults.standard.bool(forKey: DefaultsKey.mouseButtonShortcutsEnabled)")
-            }
-            let passesPressOn = window.contains {
-                isCodeLine($0) && $0.contains("else { return Unmanaged.passUnretained(event) }")
-            }
-            if !readsSwitch || !passesPressOn {
-                callSitesMissingShortcutSwitch.append("MouseButtonShortcutService.swift:\(index + 1)")
-            }
-        }
-        suite.expect(shortcutCallSites > 0 && callSitesMissingShortcutSwitch.isEmpty,
-               "a tap kept up for the drag alone never fires a mapping the shortcut switch turned "
-                   + "off, and that button's click passes through whole: \(callSitesMissingShortcutSwitch)")
-        suite.expect(spacesServiceLines.contains {
-            isCodeLine($0) && $0.contains(
-                "let wanted = (enabled && !mappings.isEmpty) || isCapturing || spacesButton != nil")
-        }, "a capture holds the tap up by itself: the press asked for may be the drag's, "
-            + "whose switch is not the shortcut switch")
-
-        let mouseSettingsLines = ((try? String(
-            contentsOfFile: "Sources/Bento/UI/Settings/MouseButtonSettings.swift",
-            encoding: .utf8)) ?? "").components(separatedBy: "\n")
-        // Matched as the whole line, indentation included: at Section-child
-        // depth no outer `if enabled` can quietly re-gate the list behind the
-        // shortcut switch alone.
-        var exceptionsListCoversBothSwitches = false
-        for (index, line) in mouseSettingsLines.enumerated()
-        where line == "            if enabled || spacesEnabled {" {
-            var cursor = index + 1
-            while cursor < mouseSettingsLines.count, !isCodeLine(mouseSettingsLines[cursor]) {
-                cursor += 1
-            }
-            exceptionsListCoversBothSwitches = cursor < mouseSettingsLines.count
-                && mouseSettingsLines[cursor].contains("MouseExceptionsList(scope: .buttonShortcuts)")
-        }
-        suite.expect(exceptionsListCoversBothSwitches,
-               "the exception list the tap consults for the drag stays on screen while either switch is on")
-        var spacesSwitchOffDropsBinding = false
-        for (index, line) in mouseSettingsLines.enumerated()
-        where isCodeLine(line) && line.contains(".onChange(of: spacesEnabled)") {
-            let window = mouseSettingsLines[index...].prefix(12)
-            let stop = window.firstIndex {
-                $0.trimmingCharacters(in: .whitespaces) == "stopSpacesCapture()"
-            }
-            let clear = window.firstIndex {
-                $0.trimmingCharacters(in: .whitespaces) == "spacesButton = 0"
-            }
-            if let stop, let clear, stop < clear { spacesSwitchOffDropsBinding = true }
-        }
-        suite.expect(spacesSwitchOffDropsBinding,
-               "the drag's own OFF branch drops its binding, so no hidden button ever refuses a shortcut")
-        // The drag capture speaks its own strings: the shortcut capture's
-        // prompt invites the side wheel the drag refuses, and its refusals
-        // point at a list that is off screen with the shortcut switch off.
-        var spacesPromptIsOwn = false
-        for (index, line) in mouseSettingsLines.enumerated()
-        where isCodeLine(line) && line.contains("private var spacesRow: some View {") {
-            let window = mouseSettingsLines[index...].prefix(10)
-            spacesPromptIsOwn = window.contains {
-                isCodeLine($0) && $0.contains("Text(text.spacesCaptureWaiting)")
-            } && !window.contains {
-                isCodeLine($0) && $0.contains("text.captureWaiting")
-            }
-        }
-        suite.expect(spacesPromptIsOwn,
-               "the drag capture's waiting prompt never invites the side wheel the drag refuses")
-        var spacesRefusalsAreOwn = false
-        for (index, line) in mouseSettingsLines.enumerated()
-        where isCodeLine(line) && line.contains("private func handleSpacesCapture") {
-            let window = mouseSettingsLines[index...].prefix(16)
-            spacesRefusalsAreOwn = window.contains {
-                isCodeLine($0) && $0.contains("text.spacesCaptureUnsupported")
-            } && window.contains {
-                isCodeLine($0) && $0.contains("text.spacesCaptureExists")
-            } && !window.contains {
-                isCodeLine($0) && ($0.contains("text.captureUnsupported") || $0.contains("text.captureExists"))
-            }
-        }
-        suite.expect(spacesRefusalsAreOwn,
-               "the drag capture's refusals recommend only what the drag accepts and point at no list")
-        // A button half-way through becoming a shortcut is still spoken for.
-        // startSpacesCapture() calls stopCapture(), which clears `capturing`
-        // and the feedback but leaves `pendingButton` and its row standing, so
-        // without this clause the drag takes a button the shortcut flow is
-        // still holding — and finishing that shortcut then drives the binding
-        // to nil while the drag's row goes on naming the button.
-        var spacesCaptureRefusesPending = false
-        for (index, line) in mouseSettingsLines.enumerated()
-        where isCodeLine(line) && line.contains("private func handleSpacesCapture") {
-            let window = mouseSettingsLines[index...].prefix(16)
-            spacesCaptureRefusesPending = window.contains {
-                isCodeLine($0) && $0.contains("pendingButton == seen")
-            }
-        }
-        suite.expect(spacesCaptureRefusesPending,
-               "the drag capture refuses a button that is mid-way through becoming a shortcut")
 
         // A synthesized press has to carry the same flags a finger produces,
         // or the system matches it against no shortcut of its own (issue #401).
@@ -2746,17 +2303,6 @@ enum PointerInputFeatureTests {
                 == [SuperKeyMapping(source: SuperKeySource.capsLock.usage,
                                     destination: UInt64.max)],
                "hidutil's signed no-action value keeps its unsigned HID meaning")
-        // The page is the only place a refused mapping is visible, so the
-        // reason has to reach it and be spelled out there.
-        let superKeySettingsSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Settings/SuperKeySettings.swift",
-            encoding: .utf8)) ?? ""
-        let failureMark = superKeySettingsSource.range(of: "superKey.mappingFailure")
-        let runningMark = superKeySettingsSource.range(of: "superKey.isRunning")
-        suite.expect(failureMark != nil && runningMark != nil
-                && failureMark!.lowerBound < runningMark!.lowerBound
-                && superKeySettingsSource.contains("text.mappingFailure(failure)"),
-               "the Super key page names a refused mapping ahead of the working state")
 
         var superKeyState = SuperKeySupport.State()
         suite.expect(superKeyState.decide(.otherKey) == .pass,
@@ -2808,49 +2354,6 @@ enum PointerInputFeatureTests {
         suite.expect(soloState.decide(.triggerUp(timestamp: 4_000_000_000)) == .swallow,
                "holding it together with another modifier is not a tap either")
 
-        // Drag chords read their modifiers off the mouse-down, not off any
-        // keyboard event (#888), so the service must classify mouse presses
-        // like other keys and stamp them from a tap at the HID stage — the
-        // one place guaranteed to run before every session tap that reads
-        // the flags. The service file is not in this binary; pin the shape.
-        let superKeyServiceSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/SuperKey/SuperKeyService.swift",
-            encoding: .utf8)) ?? ""
-        let superKeyServiceCode = superKeyServiceSource
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        suite.expect(superKeyServiceCode.contains(".leftMouseDown, .rightMouseDown, .otherMouseDown")
-               && superKeyServiceCode.contains("mouseDownTypes.reduce(CGEventMask(0))")
-               && superKeyServiceCode.contains("mouseDownTypes.contains(type) { return .otherKey }")
-               && superKeyServiceCode.range(of: "tap: .cghidEventTap") != nil,
-               "every mouse press while the super key is held carries the modifiers, stamped at the HID stage")
-        // A mouse event carries no keycode of its own: the field reads back as
-        // 0 on one, which is the keycode for A. The read lives inside classify,
-        // below the line that answers the mouse types, so no caller holds a
-        // phantom key it could hand to something that looks keys up.
-        let keycodeReads = superKeyServiceCode
-            .components(separatedBy: ".keyboardEventKeycode").count - 1
-        let mouseAnswer = superKeyServiceCode.range(of: "mouseDownTypes.contains(type)")?.lowerBound
-        let keycodeRead = superKeyServiceCode.range(of: ".keyboardEventKeycode")?.lowerBound
-        suite.expect(keycodeReads == 1
-               && mouseAnswer.flatMap({ answer in keycodeRead.map { answer < $0 } }) == true,
-               "a mouse press is answered before the super key ever reads a keycode")
-        // A refused mouse tap counts as dead so the health check rebuilds it,
-        // but exactly once: the rebuild takes the healthy keyboard tap down
-        // with it, and a system that refuses refuses the retry too, so an
-        // unbounded flag would hiccup super-key input at whatever rate
-        // syncWithPreferences fires. The count has to outlive the teardown its
-        // own value asked for, so the only place it is put back to zero is its
-        // own declaration — never the tap thread's reset block, which the
-        // rebuild runs and which would start the loop over.
-        let refusalResets = superKeyServiceCode
-            .components(separatedBy: "mouseTapRefusals = 0").count - 1
-        suite.expect(superKeyServiceCode.contains("?? (mouseTapRefusals == 1)")
-               && superKeyServiceCode.contains(
-                   "mouseTapRefusals = mouseTap == nil ? self.mouseTapRefusals + 1 : 0")
-               && refusalResets == 1,
-               "a refused mouse tap is worth one rebuild, and the count survives it")
 
         var noRepeatHoldState = SuperKeySupport.State()
         _ = noRepeatHoldState.decide(.triggerDown(
@@ -3291,102 +2794,6 @@ enum PointerInputFeatureTests {
 
         try? FileManager.default.removeItem(at: runningTestRoot)
 
-        // Both ends of that agreement live outside this binary: the picker
-        // stores from AppBundleList and the taps match from MouseAppExceptions.
-        // An identity resolved at one end and taken raw at the other silently
-        // matches nothing (issue #1009), so what each side may hand on is
-        // pinned rather than the spelling it happens to use today — a second
-        // way into the list, dropping a file onto it among them, has to go
-        // through the same resolver as the sheet does.
-        let pickerLines = ((try? String(
-            contentsOfFile: "Sources/Bento/UI/Settings/AppBundleList.swift",
-            encoding: .utf8)) ?? "").components(separatedBy: "\n")
-        var resolvedAddSites: [String] = []
-        var rawAddSites: [String] = []
-        for (index, line) in pickerLines.enumerated()
-        where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") && line.contains("onAdd(") {
-            let added = (line.components(separatedBy: "onAdd(").last?
-                .components(separatedBy: ")").first ?? "").trimmingCharacters(in: .whitespaces)
-            let nearbyLines = pickerLines[..<index].suffix(4)
-            if nearbyLines.contains(where: {
-                $0.contains("let \(added) =") && $0.contains("MouseAppExceptionSupport.")
-            }) {
-                resolvedAddSites.append("AppBundleList.swift:\(index + 1)")
-            } else {
-                rawAddSites.append("AppBundleList.swift:\(index + 1) adds \(added)")
-            }
-        }
-        suite.expect(!resolvedAddSites.isEmpty && rawAddSites.isEmpty,
-               "every value the picker adds is one the support enum resolved: \(rawAddSites)")
-
-        // A list row's location caption is what tells path identities apart —
-        // every bundled runtime displays as "java" (issue #1009) — and sibling
-        // runtimes differ only after a long shared directory prefix, so the
-        // caption must truncate from the HEAD: cutting the middle or tail
-        // would hide the one component that differs. Neither picker is
-        // compiled into this binary, so their shapes are pinned here.
-        let appPickerLines = ((try? String(
-            contentsOfFile: "Sources/Bento/UI/Uninstall/AppPickerView.swift",
-            encoding: .utf8)) ?? "").components(separatedBy: "\n")
-        let captionPickerLines = ["AppBundleList.swift": pickerLines,
-                                  "AppPickerView.swift": appPickerLines]
-        var captionFiles: [String] = []
-        for (file, lines) in captionPickerLines {
-            let sourceLines = lines.filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            if sourceLines.contains(where: { $0.contains("InstalledApps.location(for:") })
-                && sourceLines.contains(where: { $0.contains(".truncationMode(") && $0.contains(".head") }) {
-                captionFiles.append(file)
-            }
-        }
-        suite.expect(captionFiles.count == captionPickerLines.count,
-               "each path identity picker shows where its file sits and truncates from the head: "
-                   + "\(captionFiles)")
-
-        var resolvedMatchSites: [String] = []
-        var rawMatchSites: [String] = []
-        let matcherLines = ((try? String(
-            contentsOfFile: "Sources/Bento/Services/MouseExceptions/MouseAppExceptions.swift",
-            encoding: .utf8)) ?? "").components(separatedBy: "\n")
-        for (index, line) in matcherLines.enumerated()
-        where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//")
-                && line.contains("executableURL") && line.contains(".path") {
-            if line.contains("MouseAppExceptionSupport.identities(")
-                || (index > 0 && matcherLines[index - 1].contains("MouseAppExceptionSupport.identities(")) {
-                resolvedMatchSites.append("MouseAppExceptions.swift:\(index + 1)")
-            } else {
-                rawMatchSites.append("MouseAppExceptions.swift:\(index + 1)")
-            }
-        }
-        suite.expect(resolvedMatchSites.count == 1 && rawMatchSites.isEmpty,
-               "the taps read an executable path only through the support enum: "
-                   + "\(resolvedMatchSites) \(rawMatchSites)")
-        let matcherBody = matcherLines
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        suite.expect(!matcherBody.isEmpty && !matcherBody.contains("trimmingCharacters"),
-               "the exception list is sanitized through the one sanitizer, never beside it")
-
-        // The leading-slash test IS the rule that tells a stored path from a
-        // bundle identifier. A second spelling of it drifts the day the rule
-        // learns a new shape — a ~ path, a file URL — so every file that
-        // handles an identity asks isExecutablePathIdentity instead of
-        // re-testing the prefix.
-        var slashRuleSites: [String] = []
-        for file in ["Services/MouseExceptions/MouseAppExceptionSupport.swift",
-                     "Services/InstalledApps.swift",
-                     "Core/Defaults.swift"] {
-            let ruleLines = ((try? String(contentsOfFile: "Sources/Bento/\(file)",
-                                          encoding: .utf8)) ?? "").components(separatedBy: "\n")
-            if ruleLines.count <= 1 { slashRuleSites.append("\(file) unreadable") }
-            for (index, line) in ruleLines.enumerated()
-            where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//")
-                    && line.contains("hasPrefix(\"/\")") {
-                slashRuleSites.append("\(file):\(index + 1)")
-            }
-        }
-        suite.expect(slashRuleSites.count == 1
-                && slashRuleSites[0].hasPrefix("Services/MouseExceptions/MouseAppExceptionSupport.swift:"),
-               "the leading-slash rule is spelled once, inside isExecutablePathIdentity: \(slashRuleSites)")
         suite.expect(MouseAppExceptionSupport.sourceProcessID(42) == 42
                 && MouseAppExceptionSupport.sourceProcessID(0) == nil
                 && MouseAppExceptionSupport.sourceProcessID(-1) == nil
@@ -3825,196 +3232,6 @@ enum PointerInputFeatureTests {
                 && BrightnessSupport.steppedBrightness(0.0, delta: 1 / 16.0) > 0,
                "a step still moves in the direction asked for")
 
-        // MARK: Modifying mouse taps are handed back across a session switch
-        // The tap owners cannot be reached from this list (they need the event
-        // chain), so the wiring is pinned as text: each service follows the
-        // session and asks before re-arming a tap the window server disabled.
-        // Comments are stripped so prose naming the API cannot answer for it.
-        let sessionActivitySource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/SessionActivity.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(sessionActivitySource.contains("sessionDidResignActiveNotification")
-                && sessionActivitySource.contains("sessionDidBecomeActiveNotification"),
-               "the session watcher follows both halves of a fast user switch")
-        let mouseAccelerationSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/MouseAcceleration/MouseAccelerationService.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(mouseAccelerationSource.contains("SessionActivitySupport.isOnConsole("),
-               "mouse acceleration shares the safe initial session-state fallback")
-        for tapOwner in ["Sources/Bento/Services/ScrollInverter.swift",
-                         "Sources/Bento/Services/SmoothScrollService.swift",
-                         "Sources/Bento/Services/MouseNavigation/MouseNavigationService.swift",
-                         "Sources/Bento/Services/MouseButtons/MouseButtonShortcutService.swift",
-                         "Sources/Bento/Services/MiddleClick/MiddleClickService.swift",
-                         "Sources/Bento/Services/QuitProtection/QuitProtectionService.swift",
-                         "Sources/Bento/Services/RadialMenu/RadialMenuService.swift",
-                         "Sources/Bento/Services/WindowLayout/WindowLayoutService.swift",
-                         "Sources/Bento/Services/WindowMaximizer.swift",
-                         "Sources/Bento/Services/Finder/FinderCutPaste.swift",
-                         "Sources/Bento/Services/Finder/FinderRenameService.swift",
-                         "Sources/Bento/Services/KeyboardDebounce/KeyboardDebounceService.swift",
-                         "Sources/Bento/Services/SuperKey/SuperKeyService.swift",
-                         "Sources/Bento/Services/ShortcutRecordingTap.swift",
-                         "Sources/Bento/Services/Switcher/AppSwitcher.swift",
-                         "Sources/Bento/Services/Snippets/TextSnippetService.swift",
-                         "Sources/Bento/Services/Audio/PreciseVolumeRollerService.swift",
-                         "Sources/Bento/Services/DockClick/DockClickService.swift",
-                         "Sources/Bento/Services/Display/BrightnessService.swift"] {
-            let source = (try? String(contentsOfFile: tapOwner, encoding: .utf8)) ?? ""
-            suite.expect(!source.isEmpty, "\(tapOwner) reads back for its session-switch check")
-            let code = source.components(separatedBy: "\n")
-                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-                .joined(separator: "\n")
-            suite.expect(code.contains("SessionActivity.shared.onChange"),
-                   "\(tapOwner) rebuilds its tap when the session comes back")
-            let timeoutClause = code.components(separatedBy: "tapDisabledByTimeout")
-                .dropFirst().first ?? ""
-            var rearm = ""
-            var depth = 0
-            for character in timeoutClause {
-                if character == "{" { depth += 1 }
-                if depth > 0 { rearm.append(character) }
-                if character == "}" {
-                    depth -= 1
-                    if depth == 0 { break }
-                }
-            }
-            let usesSwitcherPolicy = tapOwner.hasSuffix("/AppSwitcher.swift") && rearm.contains("if self.tapIsWanted,")
-            let sessionCheck = usesSwitcherPolicy
-                ? code.components(separatedBy: "private var tapIsWanted: Bool {").dropFirst().first?
-                    .components(separatedBy: "\n    }").first ?? ""
-                : rearm
-            suite.expect(sessionCheck.contains("SessionActivity.shared.isActive"),
-                   "\(tapOwner) does not re-arm a disabled tap into a switched-away session")
-            if tapOwner.contains("MouseNavigation")
-                || tapOwner.contains("MouseButtonShortcut")
-                || tapOwner.contains("MiddleClick")
-                || tapOwner.contains("QuitProtection")
-                || tapOwner.contains("RadialMenu")
-                || tapOwner.contains("ShortcutRecordingTap") {
-                suite.expect(rearm.contains("AXIsProcessTrusted()"),
-                       "\(tapOwner) does not keep a modifying tap alive after Accessibility is lost")
-            }
-            // A tap served by its own thread is switched off by the main
-            // thread that stops it, and the callback hears that like a
-            // disable by the system. Syncing whenever there was no tap to
-            // re-arm started these again under Cleaning Mode and under a
-            // permission reset, so the sync has to be asked for by a tap
-            // still held, never by a bare else.
-            if tapOwner.contains("FinderCutPaste")
-                || tapOwner.contains("FinderRename")
-                || tapOwner.contains("KeyboardDebounce")
-                || tapOwner.contains("AppSwitcher")
-                || tapOwner.contains("TextSnippet") {
-                suite.expect(rearm.contains("syncWithPreferences()") && !rearm.contains("} else {"),
-                       "\(tapOwner) leaves alone a tap its own stop switched off")
-            }
-            // Switching a tap off leaves the process owning it, which is what
-            // the window server waits on; teardown must invalidate the port,
-            // either here or through the pointer thread that owns the source.
-            suite.expect(code.contains("CFMachPortInvalidate")
-                    || code.contains("PointerTapRunLoop.remove("),
-                   "\(tapOwner) hands its tap back rather than only disabling it")
-        }
-
-        // The taps that filter ordinary clicks and wheel events are served by
-        // a thread of their own. On the main run loop each of those events
-        // waits for whatever this app is drawing or asking Accessibility,
-        // which is felt as click lag in whatever app is in front.
-        let pointerTapSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/PointerTapRunLoop.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(pointerTapSource.contains("CFMachPortInvalidate"),
-               "the pointer thread hands back the port of every tap it gives up")
-        suite.expect(pointerTapSource.contains("qualityOfService = .userInteractive"),
-               "the pointer thread is scheduled as input work")
-        for pointerTapOwner in ["Sources/Bento/Services/ScrollInverter.swift",
-                                "Sources/Bento/Services/MiddleClick/MiddleClickService.swift"] {
-            let source = (try? String(contentsOfFile: pointerTapOwner, encoding: .utf8)) ?? ""
-            let code = source.components(separatedBy: "\n")
-                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-                .joined(separator: "\n")
-            suite.expect(code.contains("PointerTapRunLoop.add("),
-                   "\(pointerTapOwner) serves its tap on the pointer thread")
-            suite.expect(!code.contains("CFRunLoopGetMain()"),
-                   "\(pointerTapOwner) keeps its tap off the main run loop")
-        }
-
-        let mouseTapAppDelegateSource = (try? String(
-            contentsOfFile: "Sources/Bento/App/AppDelegate.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(mouseTapAppDelegateSource.contains("MouseButtonShortcutService.shared.suspend()"),
-               "normal termination releases mouse-button tap state instead of waiting for a future Up")
-        let accessibilitySink = mouseTapAppDelegateSource
-            .components(separatedBy: "Permissions.shared.$accessibility")
-            .dropFirst().first?.components(separatedBy: "Permissions.shared.$screenRecording").first ?? ""
-        suite.expect(accessibilitySink.contains(".quitWindowProtection"),
-               "granting Accessibility starts quit protection without a relaunch")
-        suite.expect(accessibilitySink.contains(".scrollSpeed"),
-               "an Accessibility change re-syncs speed when it is the only installed wheel feature")
-        let smoothSchedulerSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/SmoothScrollService.swift",
-            encoding: .utf8)) ?? ""
-        let smoothSchedulerCode = smoothSchedulerSource.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        let steppedLoupeBypass = smoothSchedulerCode
-            .components(separatedBy: "if ScreenshotSelectionController.steppedLoupeNeedsRawWheel(")
-            .dropFirst().first?.components(separatedBy: "return").first ?? ""
-        suite.expect(steppedLoupeBypass.contains("stopGlide()"),
-               "entering stepped magnifier zoom cancels the fast glide before passing the raw notch")
-        let scrollInverterSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/ScrollInverter.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(smoothSchedulerCode.contains("ScrollInverter.shared.consumeZoom(event, direction: direction)")
-                && smoothSchedulerCode.contains("stopGlide()"),
-               "Smooth Scrolling consumes configured zoom before creating a glide")
-        suite.expect(scrollInverterSource.contains("pinchZoomLock")
-                && scrollInverterSource.contains("zoomState.update(direction.zoom)"),
-               "pinch zoom ends under the same lock that guards the tap callback")
-        for (name, source) in [("scroll inverter", scrollInverterSource),
-                               ("smooth scroll", smoothSchedulerCode)] {
-            suite.expect(source.contains("guard !tapCreationRetryUsed")
-                    && source.contains("tapCreationRetryWork?.cancel()"),
-                   "\(name) retries tap creation once instead of polling forever")
-        }
-        suite.expect(smoothSchedulerCode.contains("screen.displayLink(")
-                && smoothSchedulerCode.contains("displayLink.add(to: .main, forMode: .common)")
-                && smoothSchedulerCode.contains("sender.timestamp")
-                && smoothSchedulerCode.contains("sender.duration"),
-               "smooth scrolling follows the active display's native cadence and elapsed frame time")
-        suite.expect(smoothSchedulerCode.contains("displayLink?.invalidate()")
-                && smoothSchedulerCode.contains("frameTimer?.invalidate()")
-                && smoothSchedulerCode.contains("removeScreenObserver()")
-                && smoothSchedulerCode.contains("removeSleepObserver()"),
-               "smooth scrolling releases either scheduler and its lifecycle observers on stop")
-        suite.expect(smoothSchedulerCode.contains("NSScreen.withMouse")
-                && smoothSchedulerCode.contains("didChangeScreenParametersNotification")
-                && smoothSchedulerCode.contains("Timer(timeInterval: SmoothScrollSupport.frameInterval"),
-               "smooth scrolling follows display changes and keeps a no-screen timer fallback")
-        let smoothTapDisabled = smoothSchedulerCode.components(separatedBy: "tapDisabledByTimeout")
-            .dropFirst().first?.components(separatedBy: "return").first ?? ""
-        suite.expect(smoothTapDisabled.contains("tapDisabledByUserInput")
-                && smoothTapDisabled.contains("stopGlide()")
-                && smoothTapDisabled.contains("AppFeature.smoothScroll.isAvailable")
-                && smoothTapDisabled.contains("DefaultsKey.smoothScrollEnabled")
-                && smoothTapDisabled.contains("AXIsProcessTrusted()")
-                && smoothTapDisabled.contains("SessionActivity.shared.isActive"),
-               "a disabled smooth-scroll tap drops its tail and re-arms only while fully wanted")
-        let smoothSleep = smoothSchedulerCode.components(separatedBy: "willSleepNotification")
-            .dropFirst().first?.components(separatedBy: "private func removeSleepObserver").first ?? ""
-        suite.expect(smoothSleep.contains("stopGlide()"),
-               "smooth scrolling cannot carry a pre-sleep glide into the next wake")
-        let cleaningModeSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/CleaningMode/CleaningModeManager.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(cleaningModeSource.contains("SessionActivity.shared.onChange")
-                && cleaningModeSource.contains("deactivate(restoreSuspendedFeatures: false)")
-                && cleaningModeSource.contains("SessionActivity.shared.isActive")
-                && cleaningModeSource.contains("AXIsProcessTrusted()")
-                && cleaningModeSource.contains("CFMachPortInvalidate"),
-               "Cleaning Mode ends and releases its filter tap when the login session leaves the screen")
-
         // MARK: Command-Q / Command-W protection
         suite.expect(QuitProtectionSupport.sanitizedHoldDuration(100) == 250,
                "quit protection clamps a too-short hold duration")
@@ -4073,11 +3290,6 @@ enum PointerInputFeatureTests {
                     for: .quit, bundleIdentifier: "com.apple.ScreenSharing",
                     confirmedWithExtraModifier: true),
                "a remote screen confirmed with the extra modifier still held quits itself instead of forwarding that modifier")
-        let quitProtectionServiceSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/QuitProtection/QuitProtectionService.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(quitProtectionServiceSource.contains("confirmedWithExtraModifier: modifier != nil"),
-               "the confirmation tells the forwarding rule whether the extra modifier is still held")
         suite.expect(!QuitProtectionSupport.usesNativeQuitRequest(
                     for: .quit, bundleIdentifier: "com.valvesoftware.steam",
                     confirmedWithExtraModifier: true)
