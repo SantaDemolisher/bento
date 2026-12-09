@@ -105,11 +105,11 @@ enum CommandBarMicMuteTests {
                      "the open bar clears a stale warning when all inputs are confirmed")
         let confirmed = bar.refreshes
         mic.isMuted = false
-        mic.warning = .init(message: Strings.enUS.micManualRestore)
+        mic.warning = .init(message: Strings.enUS.micUnmutePartialHUD)
         waitForRefresh(after: confirmed)
         suite.expect(bar.catalog.first?.isActive == false
-                     && bar.catalog.first.map(bar.accessibilityLabel)?.contains(Strings.enUS.micManualRestore) == true,
-                     "the open bar announces manual recovery while the Mic Mute action is off")
+                     && bar.catalog.first.map(bar.accessibilityLabel)?.contains(Strings.enUS.micUnmutePartialHUD) == true,
+                     "the open bar announces an unconfirmed restore while the Mic Mute action is off")
         bar.isVisible = false
         let count = bar.refreshes
         mic.warning = nil

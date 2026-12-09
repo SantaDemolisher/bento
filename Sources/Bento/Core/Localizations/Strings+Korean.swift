@@ -205,9 +205,6 @@ extension Strings {
         micUnmutedHUD: "마이크 음소거 기능 꺼짐",
         micMutePartialHUD: "일부 마이크의 음소거 상태를 확인할 수 없습니다",
         micUnmutePartialHUD: "일부 마이크의 설정이 복원되었는지 확인할 수 없습니다",
-        micRestoreExhaustedHUD: "자동 복원을 확인할 수 없습니다. 마이크의 음소거 스위치를 확인하고 믹서에서 입력 음량을 조절하세요.",
-        micManualRestore: "마이크 설정을 모두 확인하지 못했습니다. 음소거 스위치와 각 채널의 입력 레벨을 확인하세요. 필요하면 믹서나 사운드 설정을 사용하세요.",
-        micManualRestoreChecked: "마이크를 확인했습니다",
         micMuteMenuBarToggle: "기능이 켜져 있을 때 메뉴 막대에 표시",
         micMuteMenuBarCaption: "메뉴 막대의 빨간 마이크는 이 기능이 켜져 있음을 나타냅니다. 모든 앱의 오디오 수집이 중단되었음을 보장하지는 않습니다.",
 
