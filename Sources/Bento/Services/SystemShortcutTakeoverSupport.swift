@@ -8,8 +8,7 @@ struct SystemShortcutTransition: Equatable {
     let restore: Set<Int32>
 }
 
-/// Pure rules behind `SystemShortcutTakeover`, kept apart so the unit tests
-/// can exercise them without a WindowServer.
+/// Pure rules behind `SystemShortcutTakeover`.
 enum SystemShortcutTakeoverSupport {
     /// Recovery runs before a replacement handler exists, so it must never
     /// disable a key, including an owned key the system has re-enabled.
@@ -24,12 +23,8 @@ enum SystemShortcutTakeoverSupport {
                                  restore: current.subtracting(desired))
     }
 
-    /// One pass over a transition. The marker is written before each disable
-    /// and again after each change, so a crash between the two still leaves a
-    /// record of the key. A disable the WindowServer refuses takes its id back
-    /// out of the marker; an enable it refuses keeps its id in, so the next
-    /// pass or the next launch retries instead of dropping the key with
-    /// nothing left to restore it.
+    /// The marker is written before each disable and after each change. A
+    /// refused enable keeps its id in the marker, so it is retried later.
     static func apply(_ transition: SystemShortcutTransition, owned: Set<Int32>,
                       setEnabled: (Int32, Bool) -> Bool,
                       persist: (Set<Int32>) -> Bool) -> Set<Int32> {
@@ -64,30 +59,23 @@ enum SystemShortcutTakeoverSupport {
         wanted.values.reduce(into: Set<Int32>()) { $0.formUnion($1) }
     }
 
-    /// The switcher kept its own marker before the take-over was shared. Fold
-    /// it into the shared one on first launch so a crash marker from an older
-    /// build still restores; ids that do not fit Int32 are noise, not keys.
+    /// Folds the switcher's old marker into the shared one.
     static func migratedMarker(old: [Int]?, new: [Int]?) -> Set<Int32> {
         Set(((old ?? []) + (new ?? [])).compactMap { Int32(exactly: $0) })
     }
 }
 
-/// What the recorder does with a combination that has already passed every
-/// Bento-side check. One rule for all four rows, and testable.
+/// What the recorder does with a combination that passed every Bento check.
 enum RecorderTakeOverDecision: Equatable {
-    /// Save it. `clearTakeOver` drops a stale take-over entry once the row has
-    /// moved to a key macOS does not answer.
+    /// `clearTakeOver` drops a stale take-over once macOS no longer answers.
     case save(clearTakeOver: Bool)
-    /// Ask first: macOS answers this combination and the user has not agreed
-    /// to take exactly this one over.
+    /// macOS answers this combination and the user has not agreed to take it.
     case offer
 }
 
 extension SystemShortcutTakeoverSupport {
-    /// Whether macOS would answer this combination if Bento were not
-    /// holding it. The live rule only counts entries that are enabled, so a
-    /// key already taken over reads as free; the ids the service suppresses
-    /// are macOS's too, and count here.
+    /// Whether macOS would answer this combination if Bento were not holding
+    /// it: held ids count even though the live table reports them disabled.
     static func conflictsWithMacOS(_ shortcut: GlobalShortcut,
                                    liveEntries: [LiveSystemShortcut]?,
                                    symbolicHotKeys: @autoclosure () -> [String: Any]?,
@@ -99,9 +87,7 @@ extension SystemShortcutTakeoverSupport {
                                                       role: role) {
             return true
         }
-        // Nothing can be held without a live table, so the fallback above is
-        // the whole answer when the private calls are missing. A role's own
-        // permitted ids are not in its way even while held, as in the live rule.
+        // A role's own permitted ids are never in its way.
         guard let liveEntries else { return false }
         let permitted = role?.permittedSystemShortcutIDs ?? []
         return !ids(matching: shortcut, in: liveEntries).subtracting(permitted).isDisjoint(with: held)
