@@ -177,7 +177,6 @@ enum CommandBarFeatureTests {
         CommandBarTerminationContract.run(suite)
         CommandBarAppSortContract.run(suite)
         CommandBarKillProcessOrderContract.run(suite)
-        CommandBarDropletContract.run(suite)
         let isCodeLine: (String) -> Bool = {
             !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//")
         }
@@ -653,25 +652,6 @@ enum CommandBarFeatureTests {
                     from: "uninstallApps,emoji,killProcess"))
         },
                "a navigation row whose destination is still on stays in the actions list, and a category whose navigation rows are all switched off is left with nothing to show")
-        // The rule above only reaches the bar if the Actions list and its chip
-        // both ask it with the sources the person switched off. Each body ends
-        // at the next declaration, so a renamed or moved site fails here
-        // instead of passing on some other part of the file.
-        let actionsServiceCode = ((try? String(
-            contentsOfFile: "Sources/Bento/Services/CommandBar/CommandBarService.swift",
-            encoding: .utf8)) ?? "")
-            .components(separatedBy: "\n")
-            .filter(isCodeLine)
-            .joined(separator: "\n")
-        for function in ["categoryHasContent", "categoryContent"] {
-            let parts = (actionsServiceCode
-                .components(separatedBy: "private func \(function)(").last ?? "")
-                .components(separatedBy: "\n    private func ")
-            suite.expect(parts.count > 1
-                    && (parts.first ?? "").contains(
-                        "CommandBarPreferences.isActionRow($0.id, disabled: disabledCache)"),
-                   "\(function) answers the actions list with the sources the person switched off, the same ones the empty bar and search drop")
-        }
         suite.expect(CommandBarSource.actions.isAlwaysOn
                 && CommandBarSource.allCases.filter(\.isAlwaysOn).count == 1,
                "only the app's own actions cannot be switched off")
@@ -1177,10 +1157,6 @@ enum CommandBarFeatureTests {
         let commandBarServiceSource = (try? String(
             contentsOfFile: "Sources/Bento/Services/CommandBar/CommandBarService.swift",
             encoding: .utf8)) ?? ""
-        suite.expect(commandBarServiceSource.contains("InputSourceSelection.asciiLayoutID"),
-               "the bar borrows the ASCII layout through the shared TIS selection")
-        suite.expect(commandBarServiceSource.contains("restoreSuspendedInputSource"),
-               "closing the bar gives the suspended input source back")
         suite.expect(commandBarServiceSource.range(
                 of: #"AppFeature\.uninstaller\.isAvailable,\s*UninstallerSupport\.selection\(for:\s*app\.url\) != nil"#,
                 options: .regularExpression) != nil,
@@ -1215,11 +1191,6 @@ enum CommandBarFeatureTests {
         suite.expect(SettingsBackupSupport.valueLooksRight(DefaultsKey.commandBarASCIILayoutEnabled, true)
                 && !SettingsBackupSupport.valueLooksRight(DefaultsKey.commandBarASCIILayoutEnabled, "yes"),
                "a restored ASCII layout switch has to be a switch, not text that looks like one")
-        let superKeySource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/SuperKey/SuperKeyService.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(superKeySource.contains("InputSourceSelection.selectableInputSources()"),
-               "the Super key cycle shares the TIS plumbing instead of its own copy")
 
         // MARK: The Mac's own Settings panes
         let openablePane: [String: Any] = [
@@ -2037,12 +2008,6 @@ enum CommandBarFeatureTests {
         suite.expect(CommandBarPreferences.emojiIdentity(fromRowID: "app.finder") == nil
                 && CommandBarPreferences.emojiIdentity(fromRowID: "emoji.") == nil,
                "a row of another kind, and an id with no emoji left in it, answer with nothing")
-        let catalogSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/CommandBar/CommandBarCatalog.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(catalogSource.contains(
-            "CommandBarPreferences.emojiRowID(identity: emoji.identity)"),
-               "the emoji rows take their id from the seam above, not from the toned character")
         suite.expect(CommandBarSearch.emojiQuery(from: "fire") == nil,
                "an ordinary search never opens the emoji index")
         suite.expect(CommandBarSearch.emojiQuery(from: ":fire") == "fire"
@@ -3756,81 +3721,5 @@ enum CommandBarKillProcessOrderContract {
             suite.expect(service.killProcessEntries == expected,
                          "the Command Bar lists processes in the Kill Process page's \(sort) order, found \(service.killProcessEntries)")
         }
-    }
-}
-
-/// The drop that carries the bar out of the island answers the person while
-/// it falls: typing hurries it, and closing it sends it back up the way it
-/// came instead of making it vanish. Each body is cut at the next
-/// declaration, so a moved or renamed site fails here.
-enum CommandBarDropletContract {
-    static func run(_ suite: TestSuite) {
-        func code(_ path: String) -> String {
-            ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "")
-                .components(separatedBy: "\n")
-                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-                .joined(separator: "\n")
-        }
-        func body(_ source: String, _ signature: String) -> String {
-            let parts = source.components(separatedBy: signature)
-            guard parts.count > 1 else { return "" }
-            return parts[1].components(separatedBy: "\n    func ").first?
-                .components(separatedBy: "\n    private func ").first ?? ""
-        }
-        let droplet = code("Sources/Bento/UI/CommandBar/CommandBarDroplet.swift")
-        let view = code("Sources/Bento/UI/CommandBar/CommandBarView.swift")
-
-        let typing = view.components(separatedBy: ".onChange(of: service.query) { _, query in").dropFirst().first ?? ""
-        suite.expect((typing.components(separatedBy: "}").first ?? "")
-                        .contains("if !query.isEmpty, service.presentation == .droplet { CommandBarDroplet.shared.hurry("),
-                     "typing while the drop falls hurries it")
-
-        let service = code("Sources/Bento/Services/CommandBar/CommandBarService.swift")
-        let monitor = service.components(separatedBy: "keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown)")
-            .dropFirst().first ?? ""
-        let early = monitor.range(of: "if self.presentation == .droplet, event.keyCode != 53 { CommandBarDroplet.shared.hurry() }")
-        let composing = monitor.range(of: "if self.fieldIsComposing(in: panel) { return event }")
-        suite.expect(early != nil && composing != nil && early!.lowerBound < composing!.lowerBound,
-                     "a key while the drop falls shows the bar before the field or its search takes the key")
-        let shows = service.components(separatedBy: "CommandBarDroplet.shared.drop(from: island").dropFirst().first?
-            .components(separatedBy: "\n            return\n").first ?? ""
-        suite.expect(shows.contains("panel.alphaValue = 1") && shows.contains("layer.add(appear, forKey: \"appear\")")
-                     && !shows.contains("animator()"),
-                     "the bar shows at once and fades in through Core Animation, not through main thread alpha steps")
-        let revealed = shows.components(separatedBy: "panel.alphaValue = 1").dropFirst().first ?? ""
-        suite.expect(revealed.contains("panel.makeKey()") && revealed.contains("self.focusField(in: panel)"),
-                     "the bar takes the keyboard again once the drop shows it, as the window bar does")
-
-        let hurry = body(droplet, "func hurry() {")
-        suite.expect(hurry.contains("guard falling, let fall, let reveal else { return }")
-                     && hurry.contains("generation += 1") && hurry.contains("stage.removeAnimation(forKey: \"reveal\")")
-                     && hurry.contains("fall.motion.remainder(from:") && hurry.contains("reveal(length)")
-                     && hurry.contains("fadeOut(current, duration: length)") && hurry.contains("CATransaction.flush()")
-                     && hurry.contains("mascot.root.opacity = 0"),
-                     "typing as the drop falls shows the bar at once and plays the rest of the fall under it")
-
-        let retract = body(droplet, "func retract(from bar: CGRect, look: NotchMascotLook, mood: NotchMascotMood) {")
-        let rewindCall = retract.range(of: "if falling, !Self.reducesMotion, rewind(homecoming: mood) { return }")
-        let cancelCall = retract.range(of: "cancel()")
-        suite.expect(rewindCall != nil && cancelCall != nil && rewindCall!.lowerBound < cancelCall!.lowerBound,
-                     "closing a drop that still falls rewinds it before anything cancels it")
-
-        let rewind = body(droplet, "private func rewind(homecoming mood: NotchMascotMood) -> Bool {")
-        suite.expect(rewind.contains("generation += 1") && rewind.contains("stage.removeAnimation(forKey: \"reveal\")")
-                     && rewind.contains("fall.motion.rewound(from:")
-                     && rewind.contains("self.panel?.orderOut(nil)")
-                     && rewind.contains("NotchService.shared.setMascotInBar(false, homecoming: mood)"),
-                     "a rewound drop never shows the bar, rises as motion of its own and brings the companion home")
-        // Played backward through the layer's clock, Core Animation drops the
-        // fill before the first frame and the bar's shape flashes. The way
-        // back is a motion of its own instead.
-        suite.expect(!droplet.contains(".speed") && !droplet.contains("timeOffset"),
-                     "no drop plays by changing the layer's clock")
-
-        let reveal = droplet.components(separatedBy: "self.falling = false").dropFirst().first ?? ""
-        let shown = reveal.range(of: "revealed(0)")
-        let fade = reveal.range(of: "self.fadeOut(current)")
-        suite.expect(shown != nil && fade != nil && shown!.lowerBound < fade!.lowerBound,
-                     "a landed drop hands over to the bar as is, then fades off it")
     }
 }

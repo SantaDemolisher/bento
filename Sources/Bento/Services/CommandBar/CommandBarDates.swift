@@ -3,16 +3,9 @@
 
 import Foundation
 
-/// The questions about time that people put into a search field: what day is
-/// it three weeks from now, how many days until a date, what time it is
-/// somewhere else. Answered by the calendar this Mac already carries, never by
-/// the network: the bar promised it does not go to the internet, and that
-/// promise is worth more than a currency rate.
-///
-/// Deliberately narrow, like the calculator: every answer needs a full pattern
-/// (a number, a unit and a direction, or a time word and a place). Anything
-/// short of that is left to the search, because a launcher that guesses at
-/// dates turns "3 dias" into an answer nobody asked for.
+/// Time questions typed into the bar ("in 3 weeks", "days until 25/12",
+/// "time in tokyo"), answered offline from the Mac's calendar. Every answer
+/// needs a full pattern; anything less stays a search.
 enum CommandBarDates {
     struct Result: Equatable {
         /// The answer itself, written the way this Mac writes dates.
@@ -146,10 +139,7 @@ enum CommandBarDates {
             clockCalendar.timeZone = zone
             place = LauncherAnswerParsing.placeName(name, zone: zone)
         }
-        let time = DateFormatter()
-        time.locale = locale
-        time.calendar = clockCalendar
-        time.timeZone = clockCalendar.timeZone
+        let time = formatter(locale: locale, calendar: clockCalendar)
         time.timeStyle = .short
         let date = longDate(target, calendar: clockCalendar, locale: locale)
         return Result(formatted: time.string(from: target), detail: place.map { $0 + " · " + date } ?? date)
@@ -221,8 +211,7 @@ enum CommandBarDates {
                                      now: Date,
                                      calendar: Calendar,
                                      locale: Locale) -> Result? {
-        // The number and its unit have to sit together; everything else in the
-        // phrase only decides which way to count.
+        // The number and its unit sit together; the other words only give the direction.
         var amount: Int?
         var component: Calendar.Component?
         for index in tokens.indices.dropLast() {
@@ -238,8 +227,7 @@ enum CommandBarDates {
         let hasPast = tokens.contains(where: pastWords.contains)
         let hasFuture = tokens.contains(where: futureWords.contains)
         let hasMinus = tokens.contains("-")
-        // Without a direction "3 days" is not a question, and answering it
-        // would push aside whatever the person was really looking for.
+        // Without a direction "3 days" is a search, not a question.
         guard hasToday || hasPast || hasFuture else { return nil }
 
         let backwards = hasPast || hasMinus
@@ -290,16 +278,12 @@ enum CommandBarDates {
         let name = rest.joined(separator: " ")
         guard let zone = zonesByCity[name] ?? zonesByCity[rest[rest.count - 1]] else { return nil }
 
-        let time = DateFormatter()
-        time.locale = locale
-        time.timeZone = zone
-        time.dateStyle = .none
+        var zoned = locale.calendar
+        zoned.timeZone = zone
+        let time = formatter(locale: locale, calendar: zoned)
         time.timeStyle = .short
-        let day = DateFormatter()
-        day.locale = locale
-        day.timeZone = zone
+        let day = formatter(locale: locale, calendar: zoned)
         day.dateStyle = .full
-        day.timeStyle = .none
         let place = zone.identifier.split(separator: "/").last
             .map { $0.replacingOccurrences(of: "_", with: " ") } ?? zone.identifier
         return Result(formatted: time.string(from: now),
@@ -308,23 +292,24 @@ enum CommandBarDates {
 
     // MARK: - Writing and reading dates
 
-    private static func longDate(_ date: Date, calendar: Calendar, locale: Locale) -> String {
+    private static func formatter(locale: Locale, calendar: Calendar) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
-        formatter.dateStyle = .long
-        formatter.timeStyle = .none
-        return formatter.string(from: date)
+        return formatter
+    }
+
+    private static func longDate(_ date: Date, calendar: Calendar, locale: Locale) -> String {
+        let long = formatter(locale: locale, calendar: calendar)
+        long.dateStyle = .long
+        return long.string(from: date)
     }
 
     private static func weekday(_ date: Date, calendar: Calendar, locale: Locale) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.setLocalizedDateFormatFromTemplate("EEEE")
-        return formatter.string(from: date)
+        let day = formatter(locale: locale, calendar: calendar)
+        day.setLocalizedDateFormatFromTemplate("EEEE")
+        return day.string(from: date)
     }
 
     /// A date the person wrote, read the way their Mac writes dates. A year
@@ -341,18 +326,12 @@ enum CommandBarDates {
             gregorian.timeZone = calendar.timeZone
             return date(year: year, month: month, day: day, calendar: gregorian)
         }
-        let short = DateFormatter()
-        short.locale = locale
-        short.calendar = calendar
-        short.timeZone = calendar.timeZone
+        let short = formatter(locale: locale, calendar: calendar)
         short.dateStyle = .short
-        short.timeStyle = .none
         if let date = short.date(from: written) { return date }
 
-        // Without a year the formatter refuses, so the missing year is filled
-        // in: the first year, from this one, where that day exists and has not
-        // gone by. A 29 February waits for the next leap year instead of
-        // sliding into a neighbouring day.
+        // No year: the next year in which that day exists and has not gone by
+        // (29 February waits for a leap year).
         let parts = written.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
         guard parts.count == 2 else { return nil }
         let order = dayComesFirst(locale: locale)
