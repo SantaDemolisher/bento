@@ -2202,18 +2202,6 @@ final class ShelfService: ObservableObject {
         }
     }
 
-    private func cleanLegacyTemporaryFiles() {
-        let legacyDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("BentoShelf", isDirectory: true)
-        guard legacyDir != tempDir,
-              let entries = try? FileManager.default.contentsOfDirectory(at: legacyDir,
-                                                                         includingPropertiesForKeys: nil)
-        else { return }
-        for url in entries where url.pathExtension.lowercased() == "png" {
-            try? FileManager.default.removeItem(at: url)
-        }
-    }
-
     private func isShelfOwnedFile(_ url: URL) -> Bool {
         let path = url.standardizedFileURL.path
         if path.hasPrefix(tempDir.standardizedFileURL.path + "/") { return true }
@@ -2369,7 +2357,6 @@ final class ShelfService: ObservableObject {
             }
         }
         cleanTemporaryFiles(keeping: keptPaths, writtenBefore: cutoff)
-        cleanLegacyTemporaryFiles()
     }
 
     // MARK: - Panel
