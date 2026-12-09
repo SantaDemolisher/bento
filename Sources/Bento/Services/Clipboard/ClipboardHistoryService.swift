@@ -90,9 +90,7 @@ final class ClipboardHistoryService: ObservableObject {
     private var adjustingPanelFrame = false
     private var panelSizeLimit: ClipboardPanelSizeLimit?
     private var keyMonitor: Any?
-    private var localClickMonitor: Any?
-    private var outsideClickMonitor: Any?
-    private var activationObserver: NSObjectProtocol?
+    private let dismissMonitors = PanelDismissMonitors()
     private var hotKeyRef: EventHotKeyRef?
     private var hotKeyHandler: EventHandlerRef?
     private var registeredShortcut: GlobalShortcut?
@@ -1256,7 +1254,7 @@ final class ClipboardHistoryService: ObservableObject {
         resetQuickSelection()
         position(panel)
         installKeyMonitor(for: panel)
-        installDismissMonitors(for: panel)
+        dismissMonitors.install(for: panel) { [weak self] in self?.hideHistoryWindow() }
         // A copy made just before opening is read while the panel does not
         // hold the keys yet, so it keeps the app it came from.
         captureIfChanged()
@@ -1271,7 +1269,7 @@ final class ClipboardHistoryService: ObservableObject {
         // made right after in the app behind is credited to that app.
         if panel?.isVisible == true { captureIfChanged(historyPanelClosing: true) }
         removeKeyMonitor()
-        removeDismissMonitors()
+        dismissMonitors.remove()
         // Ordering out keeps an open confirmation attached, and it would come
         // back with its old count the next time the window opens.
         if let panel, let sheet = panel.attachedSheet { panel.endSheet(sheet) }
@@ -1574,63 +1572,11 @@ final class ClipboardHistoryService: ObservableObject {
                 return nil
             }
             if modifiers == [.command],
-               let index = Self.digitIndex(for: event.keyCode) {
+               let index = PanelDismissMonitors.digitIndex(for: event.keyCode) {
                 self.copyQuickEntry(at: index)
                 return nil
             }
             return event
-        }
-    }
-
-    private func installDismissMonitors(for panel: NSPanel) {
-        removeDismissMonitors()
-        let mouseEvents: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
-            guard let self, let panel, panel.isVisible else { return event }
-            if event.window !== panel, !Self.mouseIsInside(panel) {
-                self.hideHistoryWindow()
-            }
-            return event
-        }
-        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
-            guard let self, let panel, panel.isVisible else { return }
-            if event.windowNumber != panel.windowNumber, !Self.mouseIsInside(panel),
-               // Every key on the Accessibility Keyboard is a click outside this
-               // panel. Dismissing on those makes the panel impossible to type into.
-               !AssistiveKeyboard.ownsCocoaPoint(NSEvent.mouseLocation) {
-                self.hideHistoryWindow()
-            }
-        }
-        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let self,
-                  let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                  app.bundleIdentifier != Bundle.main.bundleIdentifier,
-                  app.bundleIdentifier != AssistiveKeyboard.bundleID
-            else { return }
-            self.hideHistoryWindow()
-        }
-    }
-
-    private static func mouseIsInside(_ panel: NSPanel) -> Bool {
-        panel.frame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
-    }
-
-    private func removeDismissMonitors() {
-        if let localClickMonitor {
-            NSEvent.removeMonitor(localClickMonitor)
-            self.localClickMonitor = nil
-        }
-        if let outsideClickMonitor {
-            NSEvent.removeMonitor(outsideClickMonitor)
-            self.outsideClickMonitor = nil
-        }
-        if let activationObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
-            self.activationObserver = nil
         }
     }
 
@@ -1663,21 +1609,6 @@ final class ClipboardHistoryService: ObservableObject {
     private func pruneQuickBatchSelection() {
         let validIDs = Set(entries.map(\.id))
         quickBatchEntryIDs = Set(quickBatchEntryIDs.filter { validIDs.contains($0) })
-    }
-
-    private static func digitIndex(for keyCode: UInt16) -> Int? {
-        switch Int(keyCode) {
-        case kVK_ANSI_1, kVK_ANSI_Keypad1: return 0
-        case kVK_ANSI_2, kVK_ANSI_Keypad2: return 1
-        case kVK_ANSI_3, kVK_ANSI_Keypad3: return 2
-        case kVK_ANSI_4, kVK_ANSI_Keypad4: return 3
-        case kVK_ANSI_5, kVK_ANSI_Keypad5: return 4
-        case kVK_ANSI_6, kVK_ANSI_Keypad6: return 5
-        case kVK_ANSI_7, kVK_ANSI_Keypad7: return 6
-        case kVK_ANSI_8, kVK_ANSI_Keypad8: return 7
-        case kVK_ANSI_9, kVK_ANSI_Keypad9: return 8
-        default: return nil
-        }
     }
 
     /// A highlighted entry that left the results falls back to the first.

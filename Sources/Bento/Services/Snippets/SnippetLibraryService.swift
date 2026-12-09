@@ -21,9 +21,7 @@ final class SnippetLibraryService: ObservableObject {
     private let hotkey = QuickToolHotkey(id: 19)
     private var panel: NSPanel?
     private var keyMonitor: Any?
-    private var localClickMonitor: Any?
-    private var outsideClickMonitor: Any?
-    private var activationObserver: NSObjectProtocol?
+    private let dismissMonitors = PanelDismissMonitors()
     private var insertionID = UUID()
     /// The permission prompt fires at most once per launch; later attempts
     /// without Accessibility beep instead of nagging (PastePlain's pattern).
@@ -331,42 +329,14 @@ final class SnippetLibraryService: ObservableObject {
                 // Plain digits belong to the search text; only ⌘1…⌘9 insert
                 // by position.
                 if event.modifierFlags.contains(.command),
-                   let index = Self.digitIndex(for: event.keyCode) {
+                   let index = PanelDismissMonitors.digitIndex(for: event.keyCode) {
                     self.insert(at: index)
                     return nil
                 }
                 return event
             }
         }
-        let mouseEvents: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
-            guard let self, let panel, panel.isVisible else { return event }
-            if event.window !== panel, !Self.mouseIsInside(panel) {
-                self.hide()
-            }
-            return event
-        }
-        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
-            guard let self, let panel, panel.isVisible else { return }
-            if event.windowNumber != panel.windowNumber, !Self.mouseIsInside(panel),
-               // Every key on the Accessibility Keyboard is a click outside this
-               // panel. Dismissing on those makes the panel impossible to type into.
-               !AssistiveKeyboard.ownsCocoaPoint(NSEvent.mouseLocation) {
-                self.hide()
-            }
-        }
-        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let self,
-                  let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                  app.bundleIdentifier != Bundle.main.bundleIdentifier,
-                  app.bundleIdentifier != AssistiveKeyboard.bundleID
-            else { return }
-            self.hide()
-        }
+        dismissMonitors.install(for: panel) { [weak self] in self?.hide() }
     }
 
     private func removeMonitors() {
@@ -374,36 +344,6 @@ final class SnippetLibraryService: ObservableObject {
             NSEvent.removeMonitor(keyMonitor)
             self.keyMonitor = nil
         }
-        if let localClickMonitor {
-            NSEvent.removeMonitor(localClickMonitor)
-            self.localClickMonitor = nil
-        }
-        if let outsideClickMonitor {
-            NSEvent.removeMonitor(outsideClickMonitor)
-            self.outsideClickMonitor = nil
-        }
-        if let activationObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
-            self.activationObserver = nil
-        }
-    }
-
-    private static func mouseIsInside(_ panel: NSPanel) -> Bool {
-        panel.frame.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
-    }
-
-    private static func digitIndex(for keyCode: UInt16) -> Int? {
-        switch Int(keyCode) {
-        case kVK_ANSI_1, kVK_ANSI_Keypad1: return 0
-        case kVK_ANSI_2, kVK_ANSI_Keypad2: return 1
-        case kVK_ANSI_3, kVK_ANSI_Keypad3: return 2
-        case kVK_ANSI_4, kVK_ANSI_Keypad4: return 3
-        case kVK_ANSI_5, kVK_ANSI_Keypad5: return 4
-        case kVK_ANSI_6, kVK_ANSI_Keypad6: return 5
-        case kVK_ANSI_7, kVK_ANSI_Keypad7: return 6
-        case kVK_ANSI_8, kVK_ANSI_Keypad8: return 7
-        case kVK_ANSI_9, kVK_ANSI_Keypad9: return 8
-        default: return nil
-        }
+        dismissMonitors.remove()
     }
 }
