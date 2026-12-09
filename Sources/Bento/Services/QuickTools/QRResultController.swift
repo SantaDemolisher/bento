@@ -7,8 +7,7 @@ import SwiftUI
 
 /// Shows what a scanned QR code actually holds before anything is copied: the
 /// decoded content is spelled out, with a copy action and, for a plain web
-/// link, an open action. Shared by the screen text tool and the screenshot
-/// preview and editor so a code reads the same everywhere.
+/// link, an open action.
 final class QRResultController {
     static let shared = QRResultController()
 
@@ -111,9 +110,7 @@ final class QRResultController {
             }
             return event
         }
-        // A click anywhere outside the panel dismisses it. The global
-        // monitor covers other apps; clicks on our own windows (the
-        // screenshot editor under this panel) only reach the local one.
+        // A click anywhere outside the panel dismisses it.
         localMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
             if event.window !== self?.panel { self?.close() }

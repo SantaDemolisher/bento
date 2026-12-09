@@ -7,13 +7,6 @@ import SwiftUI
 
 /// The capture surface: one borderless panel per screen, above everything,
 /// where the user drags a region, clicks a window or confirms a full screen.
-///
-/// With freeze on (the default) every display is photographed first and the
-/// panels show that still image while the area is chosen. With freeze off the
-/// panels are transparent and pixels are captured at confirmation time.
-///
-/// More than one feature picks an area this way, so the surface says what the
-/// area is for and only one session is ever on screen.
 final class ScreenshotSelectionController {
 
     struct Capture {
@@ -25,9 +18,7 @@ final class ScreenshotSelectionController {
         var sourceFormat: MediaImageFormat = .png
     }
 
-    /// What the caller wants out of the same gesture. The screenshot tool
-    /// wants pixels; the recorder wants to know WHERE, and takes its own
-    /// pixels afterwards, for as long as the person keeps recording.
+    /// What the caller wants out of the same gesture.
     enum Mode {
         case image
         case geometry
@@ -149,15 +140,11 @@ final class ScreenshotSelectionController {
     /// The last confirmed region, per display, so R repeats it instantly.
     private static var lastRegion: (displayID: CGDirectDisplayID, viewRect: CGRect)?
 
-    /// True while a session owns the screen. Two surfaces at once would stack
-    /// dim over dim and split the keyboard between them, so whichever feature
-    /// asks second is turned away.
+    /// True while a session owns the screen.
     private(set) static var isSessionOnScreen = false
     private static weak var activeSession: ScreenshotSelectionController?
 
-    /// Step mode needs the physical wheel event immediately. Fast mode keeps
-    /// the normal smooth-scroll packet train, which is what gives it its
-    /// deliberately accelerated sweep through the zoom range.
+    /// Step mode needs the physical wheel event immediately.
     static func steppedLoupeNeedsRawWheel(optionPressed: Bool) -> Bool {
         guard activeSession?.loupeEnabled == true else { return false }
         return ScreenshotSupport.captureLoupeUsesSteppedZoom(
@@ -288,8 +275,7 @@ final class ScreenshotSelectionController {
         panels.forEach { $0.overlayView.refreshCaptureGuide() }
         screenCaptureOptions?.offersRepeatLastRegion = offersRepeatLastRegion
         installKeyMonitor()
-        // Give key ownership to only one destination. Opening and immediately
-        // resigning a full-screen key panel can flash the surrounding chrome.
+        // Give key ownership to only one destination.
         screenCaptureOptions?.onPresentationReady?()
         guard !finished else { return }
         panels.forEach { $0.orderFrontRegardless() }
@@ -398,8 +384,7 @@ final class ScreenshotSelectionController {
     }
 
     /// Live selection stays transparent, but the loupe still needs source
-    /// pixels. Capture them once after the overlays exist; ScreenCaptureKit
-    /// excludes this app's own panels, so the screen itself remains live.
+    /// pixels.
     private func loadLiveLoupeImages() {
         let generation = sourceGeneration
         let hideWindows = hideBentoWindows
@@ -513,10 +498,7 @@ final class ScreenshotSelectionController {
 
     private func toggleLoupe() {
         loupeEnabled.toggle()
-        // Live mode has no frozen shot to sample. Pixels are fetched only
-        // when the loupe actually turns on, and fresh each time, so it
-        // magnifies what is on screen now instead of the session's opening
-        // frame and idle sessions never pay for a capture.
+        // Live mode has no frozen shot to sample.
         if loupeEnabled, !freeze {
             loadLiveLoupeImages()
         }
@@ -539,8 +521,7 @@ final class ScreenshotSelectionController {
     }
 
     /// Accept either the character promised by the shortcut hint or its
-    /// physical ANSI key. The latter keeps shortcuts reachable on layouts
-    /// whose printable character is non-Latin.
+    /// physical ANSI key.
     private static func matchesShortcutKey(_ event: NSEvent,
                                            character: String,
                                            physicalKeyCode: Int) -> Bool {
@@ -563,20 +544,13 @@ final class ScreenshotSelectionController {
 
     private func copyLoupeColor() {
         guard loupeAcceptsKeyboardActions else { return }
-        // The readout, ring and copy all sample the same loupe image. In live
-        // selection that image is the snapshot loaded when the loupe opens;
-        // toggling Z refreshes it without letting C copy a different frame
-        // from the one currently drawn.
+        // The readout, ring and copy all sample the same loupe image.
         panelUnderMouse()?.overlayView.copyLoupeColorUnderPointer()
     }
 
     /// Arrow keys nudge the pointer by exactly one device pixel (ten with
     /// Shift) while the loupe is up and no drag is in flight; nudging under
     /// a held button would resize the selection behind the person's back.
-    /// The pointer may cross onto a neighbouring display; only when no
-    /// display contains the target does it stop at the current edge.
-    /// Warping generates no mouse event, so the overlays are refreshed by
-    /// hand with the position just warped to.
     private func nudgePointer(keyCode: Int, fast: Bool) {
         guard loupeAcceptsKeyboardActions else { return }
         var dx: CGFloat = 0
@@ -635,8 +609,7 @@ final class ScreenshotSelectionController {
     }
 
     /// The surfaces stop answering the pointer the instant a picture starts
-    /// being taken. They are either about to leave the screen or already gone,
-    /// and the rest of the gesture must not begin a second capture.
+    /// being taken.
     private func markCapturePending() {
         capturePending = true
         panels.forEach { $0.overlayView.isCapturePending = true }
@@ -644,8 +617,7 @@ final class ScreenshotSelectionController {
 
     /// The picked area as the recorder needs it: whole even pixels of the
     /// source display, plus the same area in Cocoa points so a panel can be
-    /// anchored to it. The point rectangle is derived from the SNAPPED pixels,
-    /// so what gets recorded and what the person was shown never disagree.
+    /// anchored to it.
     private func region(fromView viewRect: CGRect,
                         on panel: ScreenshotOverlayPanel,
                         windowID: CGWindowID?) -> RecorderSupport.Region {
@@ -728,8 +700,7 @@ final class ScreenshotSelectionController {
             return
         }
         // The desktop still may contain another app over the target or only
-        // one display's slice. Retire the opaque chooser so a video producer
-        // can resume drawing, then capture only the selected window(s).
+        // one display's slice.
         let wasFrozen = panel.frozenImage != nil
         if wasFrozen { retirePanels() }
         Task { @MainActor [weak self] in
@@ -808,8 +779,7 @@ final class ScreenshotSelectionController {
     }
 
     /// Live-mode confirmation: the panels leave the screen, the display is
-    /// photographed, and only then does the session end. The brief hide is
-    /// what the capture must not contain.
+    /// photographed, and only then does the session end.
     private func captureLive(displayID: CGDirectDisplayID,
                              pixelRect: CGRect?,
                              scale: CGFloat,
@@ -849,10 +819,7 @@ final class ScreenshotSelectionController {
 
     /// A panel takes every press until its window is really gone, and AppKit
     /// fades it out after `orderOut`, so a quick click or the first scroll
-    /// after a capture landed on the leaving panel. A session never shows its
-    /// panels again, so they let go of the mouse first. Set alone, the flag
-    /// reaches the window server only with the next commit, too late for a
-    /// panel already fading, so the flush sends it before the panels leave.
+    /// after a capture landed on the leaving panel.
     private func retirePanels() {
         panels.forEach { $0.ignoresMouseEvents = true }
         CATransaction.flush()
@@ -862,8 +829,7 @@ final class ScreenshotSelectionController {
     deinit {
         // A session that goes away without ending would otherwise leave the
         // screen marked as taken and every capture feature dead until the app
-        // is restarted. The wrong flag is always the one that lets a capture
-        // start, never the one that blocks it.
+        // is restarted.
         if !finished {
             Self.isSessionOnScreen = false
             if Self.activeSession === self { Self.activeSession = nil }
@@ -902,9 +868,7 @@ final class ScreenshotSelectionController {
 
 /// The window server ignores cursor changes from an app in the background,
 /// and the capture panels keep the app there, so the crosshair the surface
-/// asked for never appeared (measured on macOS 27). The connection property
-/// lifts that only while a session is up. Resolved at runtime, so a macOS
-/// that drops it degrades to the arrow pointer as before.
+/// asked for never appeared (measured on macOS 27).
 private enum BackgroundCursor {
     private typealias ConnectionID = UInt32
     private typealias SetPropertyFunction =
@@ -934,13 +898,11 @@ private enum BackgroundCursor {
 
 // MARK: - Panel
 
-/// Full-screen borderless panel for one display. Never activates the app;
-/// becomes key only so Esc and friends arrive.
+/// Full-screen borderless panel for one display.
 private final class ScreenshotOverlayPanel: OverlayPanel {
     let screenFrame: CGRect
     let displayID: CGDirectDisplayID
-    /// Height reserved by macOS chrome at the top of this display. The
-    /// full-screen action stays below it even when there is no notch surface.
+    /// Height reserved by macOS chrome at the top of this display.
     let topChromeHeight: CGFloat
     private(set) var frozenImage: CGImage?
     let pixelScale: CGFloat
@@ -980,19 +942,14 @@ private final class ScreenshotOverlayPanel: OverlayPanel {
         backgroundColor = frozenImage == nil ? .clear : .black
         hasShadow = false
         // A frame change on this visible shielding window is scaled by the
-        // window server around the window's centre. The dim, and the still
-        // under it, then sit inside the display for a fraction of a second
-        // instead of covering its width and height.
+        // window server around the window's centre.
         animationBehavior = .none
         level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()))
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         hidesOnDeactivate = false
         acceptsMouseMovedEvents = true
         // Live, the panel is clear, and with the controls in Dynamic Island it
-        // draws nothing over the desktop until a drag starts. Left at its
-        // default, a window hands a press on a fully transparent pixel to
-        // whatever is under it, so the desktop took the drag instead of the
-        // selection (#3005). Set explicitly, the panel takes every press.
+        // draws nothing over the desktop until a drag starts.
         ignoresMouseEvents = false
 
         // The frozen still sits in its own view UNDER the chrome: a backing
@@ -1022,7 +979,6 @@ private final class ScreenshotOverlayPanel: OverlayPanel {
     }
 
     /// Tool chrome lives in hosting views whose ideal size is a small bar.
-    /// Accepting that size pulls this window in from every edge.
     override func setFrame(_ frameRect: NSRect, display displayFlag: Bool) {
         super.setFrame(Self.frameCoveringScreen(screenFrame, insteadOf: frameRect), display: displayFlag)
     }
@@ -1052,16 +1008,13 @@ private final class ScreenshotOverlayPanel: OverlayPanel {
 // MARK: - View
 
 /// Draws the frozen background, the dim, the selection, window highlights
-/// and the magnifier; owns all mouse interaction. Flipped so
-/// geometry matches image pixels (top-left origin) with no sign juggling.
+/// and the magnifier; owns all mouse interaction.
 private final class ScreenshotOverlayView: NSView {
     private var pointerHasMoved = false
     private var frozenImage: CGImage?
     fileprivate var loupeImage: CGImage?
     private var windows: [ScreenshotSupport.PickableWindow]
-    /// Both are held weakly on purpose. The session hands its result over
-    /// after the panels leave the screen, so the controller is already gone
-    /// while the window server still delivers the tail of a gesture here.
+    /// Both are held weakly on purpose.
     private weak var controller: ScreenshotSelectionController?
     private weak var panel: ScreenshotOverlayPanel?
     private let strings: ScreenshotFeatureStrings
@@ -1118,8 +1071,6 @@ private final class ScreenshotOverlayView: NSView {
     override var acceptsFirstResponder: Bool { true }
     /// With the controls in Dynamic Island, the island's panel holds key
     /// focus for its shortcuts and this surface never becomes key on its own.
-    /// AppKit would then spend the first click making the window key and
-    /// swallow it, so the first drag drew nothing. Claim it instead.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     init(frame: CGRect,
@@ -1301,8 +1252,7 @@ private final class ScreenshotOverlayView: NSView {
     }
 
     // System chrome can take pointer ownership without the pointer leaving
-    // this display. Re-evaluate the real location so the chooser does not
-    // disappear over the Dock, menu bar or its own interactive controls.
+    // this display.
     override func mouseExited(with event: NSEvent) {
         refreshPointerState()
         refreshGuideVisibility()
@@ -1430,9 +1380,7 @@ private final class ScreenshotOverlayView: NSView {
     }
 
     func setNotchCaptureControlsHeight(_ height: CGFloat?) {
-        // The island collapses on its own timer. Do not move the action out
-        // from under a pointer that is already aiming at it; apply the latest
-        // surface geometry as soon as the pointer leaves instead.
+        // The island collapses on its own timer.
         if fullScreenControlHovered {
             deferredNotchCaptureControlsHeight = height
             hasDeferredNotchCaptureControlsHeight = true
@@ -1502,7 +1450,6 @@ private final class ScreenshotOverlayView: NSView {
               let panel
         else { return }
         // Opening controls in the notch should not darken the whole desktop.
-        // Keep selection feedback, without the initial full-screen dim/tint.
         let notchChooser = screenCaptureOptions?.controlsInNotch == true
         let dimAlpha = ScreenshotSupport.selectionDimAlpha(notchControls: notchChooser,
                                                           isFrozen: frozenImage != nil, isDragging: isDragging)
@@ -1841,9 +1788,7 @@ private final class FullScreenControlHoverRelay {
 private final class PassThroughHostingView<Content: View>: NSHostingView<Content> {
     var passesThrough = true
     var acceptsFirstClick = false
-    /// The guide gets its frame from the overlay's layout. Its changing
-    /// ideal size must not resize the shielding window. Other hosts keep
-    /// intrinsic sizing, including the full-screen button measured by layout.
+    /// The guide gets its frame from the overlay's layout.
     convenience init(fixedFrameRootView rootView: Content) {
         self.init(rootView: rootView)
         sizingOptions = []
@@ -1905,13 +1850,6 @@ private struct FullScreenCaptureButton: View {
 }
 
 /// The backing plate the capture chrome draws behind its text.
-///
-/// The shared `HUDBackdrop` cannot serve here: its material blends with what
-/// sits behind the window, and this chrome lives inside the overlay window,
-/// which is opaque while it shows the frozen still. Blending there would read
-/// the live desktop instead of the still the person is aiming at. The plate is
-/// the part that fixes contrast anyway, so keep the material these panels
-/// already draw and add only the plate over it.
 private struct CaptureChromeBackdrop<S: Shape>: View {
     let material: Material
     let shape: S
@@ -2148,8 +2086,7 @@ private struct UnifiedCaptureGuideContent: View {
         let title = tool.settingsTitle(l10n.s, language: l10n.language)
         return Button {
             // Animating this publishes the new tool through the hosting view
-            // that fills the display. That view then asks the window to adopt
-            // the bar's size, and the window server scales the request.
+            // that fills the display.
             options.select(tool)
         } label: {
             VStack(spacing: 3) {

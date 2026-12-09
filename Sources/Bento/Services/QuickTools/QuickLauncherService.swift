@@ -5,12 +5,10 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// Everything the quick launcher can hold. Raw values are storage ids for
-/// the user's order and hidden set.
+/// Everything the quick launcher can hold.
 enum QuickLauncherItem: String, PanelOrderItem, Identifiable {
     // Case order is the default grid order; the cleaner comes second, right
-    // after Keep awake, by the owner's decision. Saved orders are untouched
-    // (a case added later joins a saved order at the end).
+    // after Keep awake, by the owner's decision.
     case keepAwake, cleaner, toggles, micMute, screenOCR, colorPicker, clipboard, windowLayout,
          cleaning, homebrew, media, urlCleaner, uninstaller, screenshot, screenRecorder,
          cameraPreview, scratchpad
@@ -44,8 +42,7 @@ enum QuickLauncherItem: String, PanelOrderItem, Identifiable {
 
 /// The floating quick panel: a small, pretty launcher with the user's
 /// favorite tools, summoned from anywhere with a global shortcut (⌃⌘V by
-/// default). Fully customizable in place: items can be hidden,
-/// brought back and reordered by dragging.
+/// default).
 final class QuickLauncherService: ObservableObject {
     static let shared = QuickLauncherService()
 
@@ -53,18 +50,14 @@ final class QuickLauncherService: ObservableObject {
 
     @Published private(set) var shortcutRegistrationFailed = false
     @Published var isEditing = false
-    /// The tile whose inline options card is open in edit mode. Lives here
-    /// (not in the view) so the Esc key monitor can close the card first,
-    /// before leaving edit mode and before hiding the panel.
+    /// The tile whose inline options card is open in edit mode.
     @Published var editingOptionsItem: QuickLauncherItem?
     /// A utility view (Homebrew, Uninstaller…) currently hosted INSIDE the
-    /// launcher, replacing the grid. Everything happens in this panel; the
-    /// menu bar popover is never involved.
+    /// launcher, replacing the grid.
     @Published private(set) var activeUtility: QuickLauncherItem?
     @Published private(set) var selectedIndex: Int?
     /// Where the keyboard moved the selection, which the island's rail
-    /// scrolls to. Hover clears it: centering a hovered tile slid the next
-    /// one under the pointer, and the rail kept scrolling by itself.
+    /// scrolls to.
     @Published private(set) var keyboardIndex: Int?
     @Published private(set) var presentationID = UUID()
     @Published private(set) var hiddenItemsRaw: String = UserDefaults.standard.string(
@@ -166,8 +159,7 @@ final class QuickLauncherService: ObservableObject {
         }
     }
 
-    /// Both destinations start with usable keyboard navigation. A utility that
-    /// is still installed keeps its working state when the island is reopened.
+    /// Both destinations start with usable keyboard navigation.
     func prepareForPresentation() {
         refreshAvailability()
         presentationID = UUID()
@@ -210,8 +202,7 @@ final class QuickLauncherService: ObservableObject {
     /// The single owner of the dismissal policy: the bare grid behaves like a
     /// transient HUD, but with a utility hosted inside the launcher is a
     /// working window that must survive its own dialogs, admin prompts and
-    /// clicks in other apps (dragging a file into Media). Every dismissal
-    /// trigger consults this, so a future one cannot forget the rule.
+    /// clicks in other apps (dragging a file into Media).
     private var dismissesOnOutsideInteraction: Bool {
         // Edit mode counts as a working window too: the clamshell toggle in
         // the Keep awake options card can raise an admin password prompt,
@@ -261,8 +252,7 @@ final class QuickLauncherService: ObservableObject {
         keyboardIndex = selectedIndex
     }
 
-    /// The pointer's selection. The hovered tile is already in view, so the
-    /// rail stays where it is.
+    /// The pointer's selection.
     func select(_ item: QuickLauncherItem) {
         selectedIndex = visibleItems.firstIndex(of: item)
         keyboardIndex = nil
@@ -335,8 +325,7 @@ final class QuickLauncherService: ObservableObject {
     // MARK: - Panel
 
     /// Borderless panels refuse key status by default, and the launcher needs
-    /// it for arrows, digits and Esc. Borderless also removes the invisible
-    /// title-bar strip that would swallow clicks on the header controls.
+    /// it for arrows, digits and Esc.
     private final class KeyableLauncherPanel: OverlayPanel {
         override var canBecomeKey: Bool { true }
     }
@@ -438,8 +427,7 @@ final class QuickLauncherService: ObservableObject {
         // With a utility hosted inside (Media, Homebrew, Uninstaller…) the
         // launcher is a small working window, not a transient HUD: it must
         // survive its own file dialogs and admin prompts, and clicks in other
-        // apps to drag a file onto its drop zones. Only the bare grid keeps
-        // the Spotlight-like dismiss-on-outside-click behavior.
+        // apps to drag a file onto its drop zones.
         let mouseEvents: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseEvents) { [weak self, weak panel] event in
             guard let self, let panel, panel.isVisible, self.dismissesOnOutsideInteraction else { return event }

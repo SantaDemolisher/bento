@@ -7,8 +7,7 @@ import Combine
 import SwiftUI
 
 /// The Quit apps window (issue #855): every open app with its own Quit button,
-/// plus Quit all and Quit all except the front app. Every entry point opens
-/// it, so nothing quits in bulk without the list in front of the user first.
+/// plus Quit all and Quit all except the front app.
 final class QuitAppsPanelController {
     static let shared = QuitAppsPanelController()
 
@@ -254,8 +253,7 @@ final class QuitAppsModel: ObservableObject {
         self.frontmostPID = frontmostPID
     }
 
-    /// The front app, when it has a row and is not a kept app. A kept front app
-    /// makes "Quit all except" the same as Quit all, so it gets no button.
+    /// The front app, when it has a row and is not a kept app.
     var exceptFrontName: String? {
         rows.first { $0.isFrontmost && !$0.isKept }?.name
     }
@@ -460,8 +458,7 @@ private struct QuitAppsRowView: View {
             } else {
                 // One quit control, on the highlighted row only: the pointer
                 // highlights the row it rests on, so the mouse always finds it,
-                // and Return quits that same row. Laid out on every row so
-                // nothing shifts as the highlight moves.
+                // and Return quits that same row.
                 Button(action: quit) {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 15))

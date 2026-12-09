@@ -349,8 +349,7 @@ enum ScreenshotCanvasModelTests {
         }
     }
 
-    /// Exercises the full-size drawing contexts on demand. Each edit goes through
-    /// the same expansion and history methods as the editor, using generated pixels.
+    /// Exercises the full-size drawing contexts on demand.
     private static func largeCanvasHistory(_ suite: TestSuite) {
         let width = 5120, height = 2880
         let host = Host(image: frame(width: width, height: height))
@@ -514,9 +513,7 @@ enum ScreenshotCanvasModelTests {
 
     /// A spotlight moves with the content like any mark and dims the whole
     /// new canvas outside its regions, where transparent margins stay
-    /// transparent. Pasted images below its topmost region dim, those above
-    /// stay bright, and a blur area over an image keeps its sample however
-    /// the regions change.
+    /// transparent.
     private static func spotlightAfterExpansion(_ suite: TestSuite) {
         let base = ScreenshotImageLayerTests.solid(
             NSColor(deviceRed: 0.8, green: 0.8, blue: 0.8, alpha: 1), width: 40, height: 40)

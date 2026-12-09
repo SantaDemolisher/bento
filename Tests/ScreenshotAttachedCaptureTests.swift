@@ -5,8 +5,7 @@ import AppKit
 import ScreenCaptureKit
 
 /// Runs the production compositor with real pixel buffers and stream
-/// configurations. Window acquisition and display scales are isolated doubles;
-/// these checks do not replace a capture across physical displays.
+/// configurations.
 enum ScreenshotAttachedCaptureTests {
     enum NSScreen {
         struct Screen {

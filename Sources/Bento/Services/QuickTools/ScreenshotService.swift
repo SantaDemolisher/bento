@@ -6,9 +6,7 @@ import ImageIO
 
 /// The screenshot tool: freeze-first area, window and full screen capture
 /// with an annotation editor, pinned floating captures and direct clipboard
-/// or file output. Purely on demand and needs Screen Recording, requested
-/// contextually on first use. The shared screen-capture service owns the
-/// general shortcut and hands completed pictures back here.
+/// or file output.
 final class ScreenshotService: ObservableObject {
     static let shared = ScreenshotService()
 
@@ -30,7 +28,6 @@ final class ScreenshotService: ObservableObject {
     private var autoCopyGeneration = 0
     private var autoShelfTasks: [UUID: Task<Void, Never>] = [:]
     /// Only the latest capture still has a preview that can discard it.
-    /// Older captures stay on the shelf without a growing item registry.
     private var autoShelvedItem: (capture: UUID, item: UUID)?
     private var scrollingTask: Task<Void, Never>?
     private var scrollingCaptureID: UUID?
@@ -41,10 +38,7 @@ final class ScreenshotService: ObservableObject {
         UserDefaults.standard.bool(forKey: DefaultsKey.screenshotHideBentoWindows)
     }
 
-    /// The surfaces that make up the act of capturing. The quick preview is
-    /// here rather than with the content windows because it dismisses itself
-    /// after a few seconds: back-to-back captures would otherwise photograph
-    /// the previous capture's toast.
+    /// The surfaces that make up the act of capturing.
     private var workflowWindowIDs: Set<CGWindowID> {
         var ids = ScreenCaptureService.shared.protectedWindowIDs
         if NotchSupport.isEnabled() { ids.formUnion(NotchService.shared.protectedWindowIDs) }
@@ -346,10 +340,6 @@ final class ScreenshotService: ObservableObject {
     /// A finished capture runs its configured after-capture action first, then
     /// either stays quiet, shows a confirmation/recovery preview, or opens the
     /// editor directly.
-    ///
-    /// The clipboard copy happens first and independently, so it also reaches
-    /// the captures that open straight in the editor, where no preview button
-    /// exists to reach for.
     private func route(_ capture: ScreenshotSelectionController.Capture) {
         beginLatestCapture(capture)
         let captureID = latestCaptureToken
@@ -363,8 +353,7 @@ final class ScreenshotService: ObservableObject {
         }
         let defaultAction = ScreenshotDefaultAction.current
         if defaultAction == .edit {
-            // The editor decides what is kept. Its Add to Shelf puts the
-            // finished picture there, so the raw capture is not shelved too.
+            // The editor decides what is kept.
             openEditor(with: capture)
             return
         }
@@ -468,8 +457,6 @@ final class ScreenshotService: ObservableObject {
                     // If this capture was already written to disk — whether
                     // by the default action or a manual Save — Trash should
                     // undo that rather than leave an orphaned file behind.
-                    // Into the actual Trash: the person may be discarding a
-                    // file the HUD just announced as saved.
                     if let saved {
                         try? FileManager.default.trashItem(at: saved.url,
                                                            resultingItemURL: nil)
@@ -649,8 +636,7 @@ final class ScreenshotService: ObservableObject {
 
     /// Automatic copy stays quiet on success: the preview or the editor is
     /// already appearing and says the capture happened, so a HUD on top of it
-    /// would only repeat that. A failure still beeps, since nothing else
-    /// would reveal an empty clipboard before the paste.
+    /// would only repeat that.
     private func autoCopy(_ capture: ScreenshotSelectionController.Capture) {
         let downscale = UserDefaults.standard.bool(forKey: DefaultsKey.screenshotDownscale)
         let imageOnly = UserDefaults.standard.bool(forKey: DefaultsKey.screenshotCopyImageOnly)
@@ -703,9 +689,7 @@ final class ScreenshotService: ObservableObject {
     }
 
     /// Runs `body` once an automatic copy still being prepared has reached
-    /// the clipboard, or at once when none is. A preview's Copy text waits
-    /// for it: the capture lands first, as the after-capture setting asks,
-    /// and the text then replaces it, while a capture with no text stays.
+    /// the clipboard, or at once when none is.
     func afterAutoCopy(_ body: @escaping () -> Void) {
         guard let pending = autoCopyTask else {
             body()
@@ -718,11 +702,7 @@ final class ScreenshotService: ObservableObject {
     }
 
     /// The shelf gets a copy of its own, not the file a Save wrote, which can
-    /// later be deleted or moved to the Trash outside Bento. A saved
-    /// capture lends its bytes and name, so nothing is encoded twice. Any
-    /// other is encoded off the main thread. Each capture owns its task so
-    /// taking another capture cannot lose one still being prepared. Quiet on
-    /// success like the automatic copy; a shelf that refuses it beeps.
+    /// later be deleted or moved to the Trash outside Bento.
     private func autoShelve(_ capture: ScreenshotSelectionController.Capture, saved: URL?) {
         autoShelvedItem = nil
         guard ScreenshotSupport.addsCapturesToShelf() else { return }
@@ -849,7 +829,6 @@ final class ScreenshotService: ObservableObject {
     }
 
     /// Vends a full-resolution image for dragging into a folder or another app.
-    /// The temporary write begins only when the person starts the drag.
     static func dragItemProvider(image: CGImage,
                                  scale: CGFloat,
                                  strings: ScreenshotFeatureStrings,
@@ -866,8 +845,7 @@ final class ScreenshotService: ObservableObject {
     }
 
     /// A dated image in its own temporary folder, for a drag or the system
-    /// share sheet. The receiving side reads the file after the gesture ends,
-    /// so the folder stays for an hour before it is removed.
+    /// share sheet.
     static func temporaryExportFile(image: CGImage,
                                     scale: CGFloat,
                                     strings: ScreenshotFeatureStrings,
@@ -928,8 +906,7 @@ final class ScreenshotService: ObservableObject {
 
     /// The default localized "Screenshot yyyy-MM-dd at HH.mm.ss.png" name
     /// when no pattern is set, otherwise the pattern with date tokens and
-    /// an optional "%#" number sequence expanded. Advances and persists the
-    /// number sequence when the pattern actually uses it.
+    /// an optional "%#" number sequence expanded.
     private static func fileName(strings: ScreenshotFeatureStrings,
                                   fileExtension: String) -> (name: String, consumedNumber: Int?) {
         let defaults = UserDefaults.standard

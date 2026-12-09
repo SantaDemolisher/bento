@@ -5,12 +5,7 @@ import AppKit
 import ApplicationServices
 import ScreenCaptureKit
 
-/// Raw pixel acquisition for the screenshot tool. Displays go through
-/// ScreenCaptureKit; a clicked window prefers the window server so the result
-/// is the window's own crisp buffer (rounded corners, no neighbors bleeding
-/// in), with ScreenCaptureKit as the fallback. The windows the screenshot
-/// workflow puts on screen are always excluded so captures never contain the
-/// tool taking them; the rest of the app follows the visibility preference.
+/// Raw pixel acquisition for the screenshot tool.
 enum ScreenshotCaptureEngine {
 
     /// Full-resolution capture of one display.
@@ -33,8 +28,7 @@ enum ScreenshotCaptureEngine {
                                     includePointer: includePointer)
     }
 
-    /// Immutable capture configuration owned by one scrolling session. Resolving
-    /// shareable windows for every frame adds latency and loses page overlap.
+    /// Immutable capture configuration owned by one scrolling session.
     final class RegionCapture: @unchecked Sendable {
         private let filter: SCContentFilter
         private let configuration: SCStreamConfiguration
@@ -85,8 +79,7 @@ enum ScreenshotCaptureEngine {
         return RegionCapture(filter: filter, configuration: configuration)
     }
 
-    /// Captures every given screen, keyed by display id. Screens that fail
-    /// are simply absent; the caller decides how to degrade.
+    /// Captures every given screen, keyed by display id.
     static func captureAllDisplays(includePointer: Bool,
                                    hideBentoWindows: Bool,
                                    protectedWindowIDs: Set<CGWindowID>) async -> [CGDirectDisplayID: CGImage] {
@@ -123,9 +116,7 @@ enum ScreenshotCaptureEngine {
             window.owningApplication?.processID == getpid() ? window.windowID : nil
         })
         // The island has its own preference for captures, independent of
-        // hiding the app's ordinary windows. It leaves itself out while it is
-        // the capture interface, so a selection's photograph, taken before
-        // the island turns into the controls, shows it as people saw it.
+        // hiding the app's ordinary windows.
         let islandIDs = !keepsIslandOut && NotchSupport.isEnabled()
             ? NotchService.shared.captureVisibleWindowIDs : []
         let excludedIDs = ScreenshotCapturePolicy.excludedWindowIDs(
@@ -154,16 +145,11 @@ enum ScreenshotCaptureEngine {
     /// switcher thumbnails use), full resolution, falling back to
     /// ScreenCaptureKit when the private route is unavailable or when it
     /// returns only the visible slice of a window that runs off the screen.
-    /// The scale comes back with the image: a composite with what the app
-    /// stacked on the window is drawn at the scale its layers were captured
-    /// at, which on mixed displays can differ from the one asked for.
     static func captureWindow(_ windowID: CGWindowID,
                               scale: CGFloat,
                               preferComposited: Bool = false) async -> (image: CGImage, scale: CGFloat)? {
         // A sheet or dialog the app stacked on the window is a window of its
-        // own, and neither single-window route draws it (issue #1098). The
-        // window list answers this without waiting on shareable content, so
-        // the ordinary capture keeps the faster route.
+        // own, and neither single-window route draws it (issue #1098).
         let onScreen = onScreenWindows()
         if let target = onScreen.first(where: { $0.id == windowID }) {
             var plan = ScreenshotCapturePolicy.attachedCapturePlan(target: target, frontToBack: onScreen)
@@ -193,8 +179,7 @@ enum ScreenshotCaptureEngine {
                 return composited
             }
         }
-        // The frozen chooser promised the whole isolated window. A display
-        // seam or an offscreen portion must never turn into a cropped preview.
+        // The frozen chooser promised the whole isolated window.
         if preferComposited {
             return await captureIndependentWindow(windowID, scale: scale, requireFullFrame: true)
                 .map { ($0, scale) }
@@ -228,8 +213,7 @@ enum ScreenshotCaptureEngine {
         configuration.height = max(1, Int((window.frame.height * scale).rounded()))
         // The resolution choice only exists for an independent window, and
         // its automatic setting may render below the window's own scale and
-        // stretch the result to the size asked for. The recorder already asks
-        // for the best one; this is the only window stream here.
+        // stretch the result to the size asked for.
         configuration.captureResolution = .best
         if requireFullFrame { configuration.ignoreGlobalClipSingleWindow = true }
         configuration.showsCursor = false
@@ -244,8 +228,7 @@ enum ScreenshotCaptureEngine {
     }
 
     /// On-screen windows front to back, as the attached-window decision needs
-    /// them. Ordinary layer-zero windows only, so a menu or the Dock cannot
-    /// read as something stacked on the clicked window.
+    /// them.
     private static func onScreenWindows() -> [ScreenshotCapturePolicy.CaptureWindow] {
         guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                     kCGNullWindowID) as? [[String: Any]]
@@ -273,8 +256,7 @@ enum ScreenshotCaptureEngine {
     }
 
     /// The geometric candidates Accessibility does not positively identify as
-    /// standard windows. `nil` means the app did not provide a window map that
-    /// names the target.
+    /// standard windows.
     private static func accessibilityAttachedWindowIDs(
         targetWindowID: CGWindowID,
         ownerPID: pid_t,
@@ -329,10 +311,6 @@ enum ScreenshotCaptureEngine {
     }
 
     /// Draws the clicked window together with what the app stacked on it.
-    /// ScreenCaptureKit is the only route that takes more than one window. It
-    /// captures their composited display, then crops it to the area they cover.
-    /// `nil` leaves the single-window routes to answer. The scale is that
-    /// display's, which the crop keeps.
     private static func captureAttached(
         _ plan: ScreenshotCapturePolicy.AttachedCapturePlan) async -> (image: CGImage, scale: CGFloat)? {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(
@@ -402,13 +380,7 @@ enum ScreenshotCaptureEngine {
 
     /// The clicked window and what the app stacked on it, each from its own
     /// buffer, layered back to front on a canvas the size of the clicked
-    /// window. Every layer has to cover its frame whole at one scale: a
-    /// window-server buffer cut at a display edge or seam (a window spanning
-    /// two displays is drawn on only one of them while displays have
-    /// separate Spaces) is recaptured through its own ScreenCaptureKit
-    /// filter, and `nil` leaves the single-window capture to answer when that
-    /// is not whole either. The scale is the one the layers were captured
-    /// at, not necessarily the clicked display's.
+    /// window.
     private static func composeAttached(_ plan: ScreenshotCapturePolicy.AttachedCapturePlan,
                                         frames: [CGWindowID: CGRect]) async -> (image: CGImage, scale: CGFloat)? {
         let candidates = Array(Set(NSScreen.screens.map(\.backingScaleFactor)))
@@ -427,7 +399,6 @@ enum ScreenshotCaptureEngine {
             configuration.showsCursor = false
             configuration.colorSpaceName = CGColorSpace.sRGB
             // A desktop-independent window may extend beyond its source display.
-            // Requested dimensions alone do not restore pixels clipped there.
             configuration.ignoreGlobalClipSingleWindow = true
             return try? await SCScreenshotManager.captureImage(
                 contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: configuration)
@@ -490,8 +461,7 @@ enum ScreenshotCaptureEngine {
     }
 
     /// On-screen windows a click can capture, front to back, in the window
-    /// server's global top-left coordinates. Ordinary layer-zero windows from
-    /// this process follow the visibility preference, except for capture UI.
+    /// server's global top-left coordinates.
     static func pickableWindows(hideBentoWindows: Bool,
                                 protectedWindowIDs: Set<CGWindowID>)
         -> [(id: CGWindowID, bounds: CGRect)] {

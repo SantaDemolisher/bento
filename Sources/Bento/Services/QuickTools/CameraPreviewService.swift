@@ -8,8 +8,7 @@ import SwiftUI
 
 /// A quick mirror before video calls: a small floating panel with the live
 /// camera image, summoned from the panel, the quick panel or a global
-/// shortcut. The capture session exists only while the panel is on screen,
-/// so the camera light and every resource die the moment it closes.
+/// shortcut.
 final class CameraPreviewService: ObservableObject {
     static let shared = CameraPreviewService()
 
@@ -26,8 +25,7 @@ final class CameraPreviewService: ObservableObject {
     private var sessionRequest: CameraPreviewRequest?
     private var sessionObservers: [NSObjectProtocol] = []
 
-    /// The session is created on show and destroyed on hide. The view builds
-    /// its preview layer from it while the panel is up.
+    /// The session is created on show and destroyed on hide.
     private(set) var session: AVCaptureSession?
 
     private let hotkey = QuickToolHotkey(id: 16)
@@ -80,8 +78,7 @@ final class CameraPreviewService: ObservableObject {
             || permissionResolvedAt.map { Date().timeIntervalSince($0) < 1 } == true)
     }
 
-    /// The notch calls this only from its explicit camera button. Ownership
-    /// transfers from the floating mirror; the two never capture together.
+    /// The notch calls this only from its explicit camera button.
     func showEmbedded() {
         let notch = NotchService.shared
         guard SessionActivity.shared.isActive,
@@ -259,9 +256,7 @@ final class CameraPreviewService: ObservableObject {
         selectedDeviceID = device.uniqueID
         if rememberChoice {
             // The system remembers this choice per app, so the next preview
-            // opens on the same camera without a key of our own. Only an
-            // explicit pick may land here: a fallback after a disconnect
-            // would overwrite the remembered camera with a stand-in.
+            // opens on the same camera without a key of our own.
             AVCaptureDevice.userPreferredCamera = device
         }
         guard let session, let request = sessionRequest else { return }

@@ -174,9 +174,7 @@ struct ScreenshotToolOrderControls: View {
         }
     }
 
-    /// A digit moves the tool and skips every conflict check. Anything else
-    /// has to be free before it is saved; a rejection leaves the previous
-    /// binding in place and says who owns the key.
+    /// A digit moves the tool and skips every conflict check.
     private func assign(_ shortcut: GlobalShortcut?, to tool: ScreenshotSupport.Tool,
                         capsLockOn: Bool = false) {
         let digit = shortcut.flatMap { ScreenshotSupport.Tool.shortcutDigit($0, capsLockOn: capsLockOn) }
@@ -213,8 +211,7 @@ struct ScreenshotToolOrderControls: View {
     }
 }
 
-/// Only visible editor/shortcut controls observe keyboard context. Saved
-/// preferences stay unchanged; badges reflect which bindings can work now.
+/// Only visible editor/shortcut controls observe keyboard context.
 final class ScreenshotShortcutContext: ObservableObject {
     @Published private(set) var capsLockOn = false
     private var flagsMonitor: Any?

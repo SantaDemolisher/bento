@@ -13,22 +13,18 @@ enum QuickToolHUD {
     private static var scrollingModel: ScrollingCaptureHUDModel?
     private static var dismissWork: DispatchWorkItem?
     private static weak var bluetoothNotice: BluetoothConnectionNotice?
-    /// Confirmations size to their text up to this width. Persistent capture
-    /// instructions wrap at this width and grow vertically to remain readable.
+    /// Confirmations size to their text up to this width.
     fileprivate static let messageWidthLimit: CGFloat = 360
-    /// Bumped by every show(). A dismiss whose fade-out was overtaken by a
-    /// newer show() must not order the panel out from its completion handler.
+    /// Bumped by every show().
     private static var generation = 0
 
-    /// The confirmation panel, when one is on screen. A recording in progress
-    /// leaves it out of the picture; nothing else needs to know it exists.
+    /// The confirmation panel, when one is on screen.
     static var currentWindowNumber: Int? {
         guard let panel, panel.isVisible else { return nil }
         return panel.windowNumber
     }
 
-    /// The scrolling capture controls, when they are on screen. They belong to
-    /// the capture in progress and must stay out of its own pictures.
+    /// The scrolling capture controls, when they are on screen.
     static var currentScrollingWindowNumber: Int? {
         guard let scrollingPanel, scrollingPanel.isVisible else { return nil }
         return scrollingPanel.windowNumber
@@ -56,19 +52,10 @@ enum QuickToolHUD {
             Text(message)
                 .font(.system(size: 12, weight: .semibold))
                 // What was copied can be a whole paragraph, and the panel is
-                // laid out at whatever the text asks for. Unbounded, one long
-                // line measures wider than the screen and the panel, centred on
-                // that width, hangs off both edges with nothing readable left.
-                //
-                // Truncating at the tail rather than the middle so that the
-                // ellipsis is always drawn: a value whose first paragraph ends
-                // on the second line is cut at a line break, not inside one,
-                // and middle truncation leaves no mark at all there — the
-                // preview then reads as the whole of what was copied.
+                // laid out at whatever the text asks for.
                 .lineLimit(showsFullMessage ? nil : 2)
                 .truncationMode(.tail)
                 // The hosting panel measures its ideal size before showing.
-                // Give full instructions a width at which Text can wrap.
                 .fixedSize(horizontal: false, vertical: showsFullMessage)
                 .frame(width: showsFullMessage ? messageWidthLimit : nil, alignment: .leading)
                 .frame(maxWidth: messageWidthLimit, alignment: .leading)
@@ -111,8 +98,6 @@ enum QuickToolHUD {
     }
 
     /// The scrolling capture stays visible while the person moves the target.
-    /// Its non-activating panel takes key focus only so Return and Escape do
-    /// not leak into the page being captured.
     static func showScrollingCapture(message: String,
                                      finishTitle: String,
                                      cancelTitle: String,

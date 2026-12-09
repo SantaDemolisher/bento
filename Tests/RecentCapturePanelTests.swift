@@ -4,8 +4,7 @@
 import Foundation
 import Carbon.HIToolbox
 
-/// The production dismissal methods run against plain doubles. No AppKit
-/// windows, native monitors or input events are created by this contract.
+/// The production dismissal methods run against plain doubles.
 enum RecentCapturePanelTests {
     static var calls: [String] = []
 

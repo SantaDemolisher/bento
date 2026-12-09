@@ -6,9 +6,7 @@ import UniformTypeIdentifiers
 
 /// The watermark picker: a line of text in one of the editor's colors or a
 /// picture from disk, set on one of nine places with size, opacity and tilt
-/// sliders. Everything applies live and is remembered for the next capture,
-/// like the backdrop, and a mark worth keeping goes into the presets row so
-/// switching between a logo and a caption is one click.
+/// sliders.
 struct ScreenshotWatermarkPopover: View {
     @ObservedObject var model: ScreenshotEditorModel
     @ObservedObject private var l10n = L10n.shared

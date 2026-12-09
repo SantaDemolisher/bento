@@ -7,8 +7,7 @@ import UniformTypeIdentifiers
 
 /// Pastes the clipboard as plain text on a global shortcut: strips fonts,
 /// colors and links, pastes, and quietly puts the original rich content back
-/// so later normal pastes keep their formatting. Requires Accessibility for
-/// the synthesized ⌘V.
+/// so later normal pastes keep their formatting.
 final class PastePlainService: ObservableObject {
     static let shared = PastePlainService()
 
@@ -82,8 +81,7 @@ final class PastePlainService: ObservableObject {
         // insertion point stuck with the styling of what it landed in,
         // issue #349), the pasteboard keeps the original formatting for
         // later pastes, and held modifier keys don't matter to a menu
-        // press. The strip-and-restore dance below stays as the fallback
-        // for every app without that command.
+        // press.
         if plain != nil, let press = nativeMatchStyleAction() {
             isReadingPasteboard = true
             GeneralPasteboardAccess.shared.async({ NSPasteboard.general.changeCount }) { [weak self] count in
@@ -121,7 +119,6 @@ final class PastePlainService: ObservableObject {
                                                    didPostShortcut: didPostShortcut, didFail: { NSSound.beep() })
         } else {
             // A global ⌘V registration already consumed the original press.
-            // Forward the paste without reading or replacing media payloads.
             accepted = TransientPaste.shared.pasteCurrentContents(expectedChangeCount: changeCount,
                                                                   canPostShortcut: canPost,
                                                                   willPostShortcut: willPostShortcut,
@@ -132,14 +129,7 @@ final class PastePlainService: ObservableObject {
     }
 
     /// Presses the frontmost app's own matching-style paste when its menus
-    /// carry the universal ⌥⇧⌘V equivalent. Found by key equivalent, never by
-    /// localized title, same as the mouse navigation menu press. Returns
-    /// false when the app has no such command (or refuses the press) so the
-    /// caller falls back to the synthesized paste.
-    /// Bundles known to carry no ⌥⇧⌘V menu item, so their menu bar is not
-    /// re-walked on every single press. An app gets another chance after a
-    /// relaunch (the pid changes) — menus rarely grow the item mid-run, and
-    /// the synthesized fallback covers it if they do.
+    /// carry the universal ⌥⇧⌘V equivalent.
     private var noMatchStyleItem: [pid_t: Bool] = [:]
 
     private func nativeMatchStyleAction() -> (() -> Bool)? {
@@ -221,10 +211,7 @@ final class PastePlainService: ObservableObject {
         }
         if carriesMedia {
             // A picture or clip copied on its own may name its link or file
-            // as text, which is not text the user asked us to strip. Cells,
-            // slides and documents also carry a picture or PDF of what was
-            // copied, often with their rich text, and their text still
-            // pastes plain.
+            // as text, which is not text the user asked us to strip.
             guard let plain = pasteboard.string(forType: .string),
                   !plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             let carriesRichText = types.contains { raw in

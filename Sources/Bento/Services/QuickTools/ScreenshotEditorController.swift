@@ -7,8 +7,7 @@ import SwiftUI
 import Vision
 
 /// Everything the annotation editor can do to one capture: the mutable
-/// document (image, annotations, undo history) and the export paths. The
-/// SwiftUI editor view observes this model; geometry is in image pixels.
+/// document (image, annotations, undo history) and the export paths.
 final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     @Published private(set) var baseImage: CGImage
     @Published var annotations: [ScreenshotSupport.Annotation] = []
@@ -60,9 +59,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     /// The recognized words joined into the runs text only blur areas cover,
     /// or nil until recognition has read all of the current capture.
     @Published private(set) var textRuns: [CGRect]?
-    /// Runs a crop carried over to the capture it made. Recognition misses a
-    /// line the crop cut through, so the cropped capture's runs keep these
-    /// once it is read, and after an undo or redo back to it.
+    /// Runs a crop carried over to the capture it made.
     private var carriedRuns: [ObjectIdentifier: [CGRect]] = [:]
     @Published private(set) var selectedWordIndexes: [Int] = []
     private var textSelectionAnchor: CGPoint?
@@ -168,14 +165,12 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
         }
     }
     @Published var cropDraft: CGRect?
-    /// Exact image pixel under a crop resize grip. Nil while moving the
-    /// whole crop so the loupe appears only when it adds precision.
+    /// Exact image pixel under a crop resize grip.
     @Published private(set) var cropLoupePoint: CGPoint?
     /// Continuous zoom (view points per image pixel); nil fits the window.
     @Published var zoomOverride: CGFloat?
     /// What the view actually laid out last, so pinch and scroll zoom start
-    /// from the visible scale even in fit mode. Plain var on purpose: the
-    /// view writes it during layout.
+    /// from the visible scale even in fit mode.
     var currentDisplayZoom: CGFloat = 0.5
     // The toolbar commits the active caption before stepping through history.
     var canUndo: Bool {
@@ -236,7 +231,6 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     private var editingSelectedAnnotation = false
     private var newTextID: UUID?
     /// System uptime of the last press, drag or release in the editor window.
-    /// Nothing on screen reads it, so it is not published.
     private(set) var lastPointerActivityUptime: TimeInterval = -.infinity
 
     func notePointerActivity() {
@@ -465,9 +459,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
         let width = CGFloat(image.width)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let tiles = ScreenshotSupport.recognitionTiles(width: image.width, height: image.height)
-            // One read per band, nil for a band recognition failed on. A band
-            // left out or failed keeps text only areas covering all of
-            // themselves, because its text is unknown.
+            // One read per band, nil for a band recognition failed on.
             var reads: [[ScreenshotSupport.BandWord]?] = []
             var lineOffset = 0
             for band in tiles {
@@ -531,8 +523,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     }
 
     /// Scans the capture for a QR code off the main thread; the result drives
-    /// the copy or open action in the toolbar. Re-run whenever the base image
-    /// changes (crop, undo) so a cropped out code stops being offered.
+    /// the copy or open action in the toolbar.
     func recognizeQRCodes() {
         let image = baseImage
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -587,9 +578,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
         let oldBounds = CGRect(origin: .zero, size: oldSize)
         annotations = annotations.compactMap { annotation in
             var moved = annotation
-            // A spotlight region lights only its part on the image. Past the
-            // old edge it would land in the new margin and light it, or start
-            // dimming the canvas while lighting nothing of the content.
+            // A spotlight region lights only its part on the image.
             if moved.tool == .spotlight {
                 let lit = moved.rect.standardized.intersection(oldBounds)
                 guard !lit.isEmpty else { return nil }
@@ -629,8 +618,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
         isDirty = true
     }
 
-    /// Both directions share one budget. Drop the most distant step first,
-    /// preserving the immediate reverse operation even for an oversized image.
+    /// Both directions share one budget.
     private func trimHistory(afterUndo: Bool) {
         var references = [ObjectIdentifier: Int]()
         var bytes = 0
@@ -687,8 +675,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
             baseImage = state.image
             pixelated = [:]
             softBlurred = [:]
-            // The runs belong to the other image. Text only areas cover all
-            // of themselves until this one is read.
+            // The runs belong to the other image.
             textRuns = nil
             textWords = []
             clearTextSelection()
@@ -806,7 +793,6 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     }
 
     /// Copies only the controls that have meaning for the picked annotation.
-    /// Unused values remain available as defaults for the next new mark.
     private func syncControls(to annotation: ScreenshotSupport.Annotation) {
         let style = ScreenshotSupport.selectionStyle(for: annotation)
         if let color = style.color { self.color = color }
@@ -1098,9 +1084,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
         }
     }
 
-    /// The visible selection remains directly editable after creation. A new
-    /// tool or a gesture outside it ends that priority and creates normally.
-    /// Without the interior, an area mark answers only at its handles and edge.
+    /// The visible selection remains directly editable after creation.
     func selectedAnnotationOwns(_ point: CGPoint, includingInterior: Bool = true) -> Bool {
         guard let selectedID,
               let selected = annotations.first(where: { $0.id == selectedID })
@@ -1138,9 +1122,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     }
 
     /// A click on an existing mark always means "edit this", even while a
-    /// creation tool is active. Real drags still create with the active tool.
-    /// Sticker selection updates the style picker without mutating the mark;
-    /// text enters its inline editor immediately.
+    /// creation tool is active.
     @discardableResult
     private func selectExistingAnnotation(at point: CGPoint) -> Bool {
         guard let hitID = hitTest(point, includeShapeInteriors: false),
@@ -1254,9 +1236,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
     }
 
     /// Moves the selected annotation one step through the drawing order, so a
-    /// box drawn last can sit behind text written first. Counters are numbered
-    /// by their place in the array, so moving one past another renumbers both,
-    /// the same way deleting one already does.
+    /// box drawn last can sit behind text written first.
     func moveSelected(_ move: ScreenshotSupport.LayerMove) {
         guard let selectedID else { return }
         let reordered = ScreenshotSupport.reordering(annotations, moving: selectedID, move)
@@ -1339,8 +1319,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
             return ScreenshotSupport.RecognizedWord(text: word.text, rect: moved, line: word.line)
         }
         // Moved runs still cover the cropped capture's text, including what
-        // the words alone miss, and stay once it is read again. If the old
-        // one was never read, text only areas keep waiting for recognition.
+        // the words alone miss, and stay once it is read again.
         let previousCarried = carriedRuns[ObjectIdentifier(previousImage)]
         textRuns = ScreenshotSupport.croppedRuns(textRuns, by: cropRect)
         if let carried = textRuns ?? ScreenshotSupport.croppedRuns(previousCarried, by: cropRect), !carried.isEmpty {
@@ -1440,8 +1419,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
         let minimumSize = ScreenshotSupport.editorMinimumContentSize(visibleSize: screen.size)
         // The hosting view rewrites the window's size limits on its first
         // layout pass, so a contentMinSize set on the window is silently
-        // lost. Declare the minimum on the hosted view and track just that:
-        // the hosting controller then maintains contentMinSize itself.
+        // lost.
         let content = ScreenshotEditorView(model: model, controller: self)
             .frame(minWidth: minimumSize.width, minHeight: minimumSize.height)
         let host = NSHostingController(rootView: content)
@@ -1690,8 +1668,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
                          imageOnly: Bool = UserDefaults.standard.bool(
                             forKey: DefaultsKey.screenshotCopyImageOnly)) -> Bool {
         // Chromium treats a file URL as a file even when the same item has
-        // PNG/TIFF data. Keep the file representation for apps that need it,
-        // and let image-only copies reach image paste targets instead.
+        // PNG/TIFF data.
         if imageOnly { return copyClipboardPayload(payload) }
         guard let url else { return false }
         let pasteboard = NSPasteboard.general

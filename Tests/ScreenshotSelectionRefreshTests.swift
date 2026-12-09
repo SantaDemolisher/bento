@@ -5,7 +5,6 @@ import AppKit
 import Foundation
 
 /// Real selection methods run with controlled capture replies and inert panels.
-/// Images carry exclusion identities; no desktop pixels or input events are used.
 enum ScreenshotSelectionRefreshContract {
     final class SurfaceOptions {
         var onCaptureControlsSurfaceChange: ((CGRect, CGFloat) -> Void)?

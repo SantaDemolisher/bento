@@ -7,9 +7,7 @@ import Carbon.HIToolbox
 import ImageIO
 import SwiftUI
 
-/// A bounded, on-demand list of captures. Screenshots live in this cache so
-/// copy-only captures can return after their preview closes. Recordings keep
-/// only their file path and a small thumbnail, never a second video copy.
+/// A bounded, on-demand list of captures.
 final class RecentCaptureService: ObservableObject {
     static let shared = RecentCaptureService()
 
@@ -101,8 +99,7 @@ final class RecentCaptureService: ObservableObject {
         panel.title = FeatureStrings.recentCaptures(L10n.shared.language).title
         panel.isReleasedWhenClosed = false
         panel.isMovableByWindowBackground = true
-        // The palette is summoned from other apps. A panel that hides on deactivate
-        // stays off screen until this app activates, so it would appear late.
+        // The palette is summoned from other apps.
         panel.hidesOnDeactivate = false
         panel.isFloatingPanel = true
         panel.level = .floating
@@ -162,8 +159,7 @@ final class RecentCaptureService: ObservableObject {
         panelLocalClickMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown]) { [weak self, weak panel] event in
                 // The Clear history confirmation is a sheet, a window of its own
-                // attached to the palette. Hiding on a click there closed the
-                // palette before the button could act (issue #3380).
+                // attached to the palette.
                 if event.window !== panel, event.window?.sheetParent !== panel {
                     self?.hideHistoryWindow()
                 }
@@ -340,7 +336,6 @@ final class RecentCaptureService: ObservableObject {
 
     func remove(id: UUID) {
         // This runs on the same queue as screenshot encoding and insertion.
-        // Discard can arrive before the new entry is visible on the main thread.
         queue.async { [weak self] in
             guard let self else { return }
             guard self.store.loadIfNeeded() else { return }

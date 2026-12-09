@@ -143,9 +143,7 @@ final class ScreenshotQuickPreviewController {
         panel.orderFrontRegardless()
         // On by default: leaving the keyboard behind after a capture is what
         // #1463 reported, since Command-C and Command-S did nothing until a
-        // click. Taking it costs the caret in the app being typed into
-        // (#1089), so persistent previews always leave focus where it was;
-        // a click can still hand focus to the preview explicitly.
+        // click.
         if presentationPolicy.takesFocus {
             panel.makeKey()
         }
@@ -168,8 +166,7 @@ final class ScreenshotQuickPreviewController {
     }
 
     /// Scans the full resolution capture off the main thread and reveals the
-    /// QR button if a code is found. Silent when there is none, so a plain
-    /// screenshot preview is untouched.
+    /// QR button if a code is found.
     private func scanForQR() {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let image = self?.capture.image, let reading = BarcodeDetector.read(image) else { return }
@@ -252,8 +249,7 @@ final class ScreenshotQuickPreviewController {
         dismissWork = nil
         if requested == .edit {
             // Release the island's non-activating key panel before promoting
-            // the app and constructing another SwiftUI window. Defer past the
-            // button's current update rather than nesting editor layout in it.
+            // the app and constructing another SwiftUI window.
             let action = action
             close()
             DispatchQueue.main.async { _ = action(requested) }
@@ -267,8 +263,7 @@ final class ScreenshotQuickPreviewController {
     }
 
     /// The system share sheet: AirDrop, messages and every other target the
-    /// Mac offers. The preview waits while the sheet is up, and a chosen
-    /// target finishes it the way Copy does.
+    /// Mac offers.
     private func performSystemShare() {
         guard !closed, !systemSharing else { return }
         dismissWork?.cancel()
@@ -371,10 +366,7 @@ final class ScreenshotQuickPreviewController {
                 self.perform(.discard)
                 return nil
             case kVK_Escape:
-                // Escape only dismisses. Before the after-capture actions it
-                // was equivalent to discard; now a discard can delete a file
-                // the HUD just announced as saved, and "make this popup go
-                // away" must never do that. Deleting stays on Trash and ⌫.
+                // Escape only dismisses.
                 self.close()
                 return nil
             default:
@@ -389,11 +381,7 @@ private final class ScreenshotQuickPreviewPanel: OverlayPanel {
 
     /// The preview shows up unasked for, so presenting it leaves the keyboard
     /// where it was unless the person opted in, and a click is what hands it
-    /// over. Its shortcuts read a local monitor, and that monitor is delivered
-    /// nothing until this panel is key. The hand-off sits in `sendEvent`
-    /// rather than `mouseDown` because the hosted SwiftUI content answers a
-    /// press on a button itself, and a window's `mouseDown` never runs for the
-    /// clicks a view has taken.
+    /// over.
     override func sendEvent(_ event: NSEvent) {
         if event.type == .leftMouseDown, !isKeyWindow {
             makeKey()
@@ -591,8 +579,7 @@ private struct ScreenshotQuickPreviewView: View {
     }
 
     private func previewHoverChanged(_ inside: Bool) {
-        // The island tracks the image and header together. Leaving just the
-        // image must not restart dismissal while its actions are still hovered.
+        // The island tracks the image and header together.
         guard !embedded else { return }
         hoverChanged(inside)
     }

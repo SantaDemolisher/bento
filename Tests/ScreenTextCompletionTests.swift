@@ -4,8 +4,6 @@
 import Foundation
 
 /// Runs the production OCR entry points and completion with controlled queues.
-/// Vision, feature preferences and the clipboard are local fakes; no user data
-/// or system pasteboard is touched.
 enum ScreenTextCompletionTests {
     typealias CGImage = Int
     enum BarcodeDetector { typealias Reading = String }

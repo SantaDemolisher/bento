@@ -5,8 +5,7 @@ import AppKit
 import SwiftUI
 
 /// Hosts the production preview view and presses its actual accessibility
-/// button. Only the feature store and unrelated sharing/QR dependencies are
-/// substituted; visibility, observation, labels and button actions are real.
+/// button.
 enum ScreenshotOCRControlTests {
     enum AppFeature { case screenOCR }
     final class FeatureRuntime: ObservableObject {
@@ -47,9 +46,7 @@ enum ScreenshotOCRControlTests {
 
     static func run(_ suite: TestSuite) {
         _ = NSApplication.shared
-        // SwiftUI builds its accessibility tree lazily. Enable it only for
-        // this process through AppKit's legacy attribute API, preserving the
-        // prior value. No Accessibility permission or desktop input is used.
+        // SwiftUI builds its accessibility tree lazily.
         let attribute = "AXEnhancedUserInterface"
         let getter = NSSelectorFromString("accessibilityAttributeValue:")
         let setter = NSSelectorFromString("accessibilitySetValue:forAttribute:")
@@ -107,9 +104,7 @@ enum ScreenshotOCRControlTests {
                     suite.expect(buttons(host, label: strings.copyTextButton).isEmpty,
                                  "\(language.rawValue) embedded=\(embedded): disabling OCR removes the button from the same view")
                 }
-                // The island toolbar makes room for the button. The floating
-                // action row was already full in longer languages, so there
-                // the button rides on the thumbnail and the row keeps its width.
+                // The island toolbar makes room for the button.
                 func rowWidth(ocr: Bool) -> CGFloat {
                     FeatureRuntime.shared.available = ocr
                     let row = NSHostingView(rootView: view.toolbar.defaultAppStorage(defaults))

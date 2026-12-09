@@ -5,12 +5,10 @@ import AVFoundation
 import SwiftUI
 
 /// The floating mirror: the live camera image with a camera picker that
-/// appears on hover when more than one camera is around. Esc, a click
-/// anywhere else or switching to the meeting app closes it.
+/// appears on hover when more than one camera is around.
 struct CameraPreviewView: View {
     var size = CGSize(width: 320, height: 240)
-    /// The picker over the image on hover. The island turns it off: its top
-    /// row holds the picker and the stop button, clear of the image.
+    /// The picker over the image on hover.
     var showsCameraMenu = true
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = CameraPreviewService.shared
@@ -149,9 +147,7 @@ struct CameraPreviewView: View {
     }
 }
 
-/// Hosts the AVCaptureVideoPreviewLayer. The mirror flip lives on the layer's
-/// connection, which only exists once the session has its input, so it is
-/// (re)applied on every update.
+/// Hosts the AVCaptureVideoPreviewLayer.
 private struct CameraLayerView: NSViewRepresentable {
     let session: AVCaptureSession
 

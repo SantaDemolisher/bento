@@ -4,8 +4,7 @@
 import AppKit
 
 /// Picks the color of any pixel from the shared capture surface and copies it
-/// in the configured format. The native sampler remains the permission-free
-/// fallback. Clipboard history keeps every picked color automatically.
+/// in the configured format.
 final class ColorSamplerService: ObservableObject {
     static let shared = ColorSamplerService()
 
@@ -50,9 +49,7 @@ final class ColorSamplerService: ObservableObject {
                                  bareHex: UserDefaults.standard.bool(forKey: DefaultsKey.colorPickerBareHex))
     }
 
-    /// Copies without the HUD. The capture surface calls this while its
-    /// shielding-level panels are still up, where the HUD would be invisible,
-    /// and shows its own confirmation instead.
+    /// Copies without the HUD.
     @discardableResult
     func copyQuietly(_ color: NSColor) -> String? {
         guard let value = formattedValue(color) else { return nil }

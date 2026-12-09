@@ -27,8 +27,7 @@ struct RecentCaptureEntry: Codable, Equatable, Identifiable {
     }
 }
 
-/// Queue-confined history storage. Only a readable index permits writes, and
-/// only a committed index permits cleanup of the files it no longer references.
+/// Queue-confined history storage.
 final class RecentCaptureStore {
     let directoryURL: URL?
     var entries: [RecentCaptureEntry] = []

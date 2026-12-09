@@ -4,12 +4,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The backdrop picker: gradient presets, the user's saved customs, the
-/// Mac's current wallpapers and any image from disk, plus a custom solid or
-/// gradient builder and the margin and corner sliders. Everything applies
-/// live; the save button keeps a custom look in the presets row.
-/// Values the picker shares across every editor that shows it. A generic view
-/// cannot hold stored statics, so they live here.
+/// The backdrop picker: gradient presets, the user's saved customs, the Mac's
+/// current wallpapers and any image from disk, plus a custom solid or
+/// gradient builder and the margin and corner sliders.
 enum BackdropPickerAssets {
     static func previewColors(for style: ScreenshotSupport.BackdropStyle) -> [Color] {
         let sanitized = style.sanitized()
@@ -73,8 +70,7 @@ enum BackdropPickerAssets {
 }
 
 /// What the shared background picker needs from whichever editor is showing
-/// it. Both editors keep the same BackdropStyle and the same saved list, so a
-/// look built in one is a look the other already understands.
+/// it.
 protocol BackdropEditing: ObservableObject {
     var backdropStyle: ScreenshotSupport.BackdropStyle { get set }
     var backdropPresets: [ScreenshotSupport.BackdropStyle] { get }

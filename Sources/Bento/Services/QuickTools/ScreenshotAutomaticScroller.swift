@@ -4,8 +4,7 @@
 import AppKit
 import CoreGraphics
 
-/// Sends small downward steps to the window selected at capture start. The
-/// target stays fixed even if the pointer moves onto the capture controls.
+/// Sends small downward steps to the window selected at capture start.
 final class ScreenshotAutomaticScroller: ScreenshotScrollingCapture.AutomaticScroller {
     private let windowID: CGWindowID
     private let processID: pid_t
@@ -43,9 +42,7 @@ final class ScreenshotAutomaticScroller: ScreenshotScrollingCapture.AutomaticScr
               let event = Self.scrollEvent(processID: processID,
                                            point: point, step: step)
         else { return false }
-        // New wheel events need the window server's routing metadata. Direct
-        // process delivery works for copied hardware events, but can leave a
-        // newly created event without a destination window.
+        // New wheel events need the window server's routing metadata.
         event.post(tap: .cgSessionEventTap)
         return true
     }

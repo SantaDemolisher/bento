@@ -4,7 +4,6 @@
 import AppKit
 
 /// The production confirmation and alert helper run with an inert Trash action.
-/// Windows stay hidden, and the modal double reproduces AppKit's level resets.
 enum QuickTogglesAlertTests {
     enum Action { case emptyTrash }
     enum RunState { case running }
