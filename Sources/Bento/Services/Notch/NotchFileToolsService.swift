@@ -82,8 +82,7 @@ final class NotchFileToolsService: ObservableObject {
     }
 
     /// A real stop, including application termination, must not depend on the
-    /// saved switches. Killing the owned child now also works when there will
-    /// be no future run-loop turn to deliver a delayed cancellation fallback.
+    /// saved switches.
     func stop() {
         if isRunning { wasCancelled = true }
         generation = UUID()

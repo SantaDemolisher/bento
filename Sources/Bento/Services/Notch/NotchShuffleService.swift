@@ -3,10 +3,7 @@
 
 import Foundation
 
-/// The playing app's own shuffle switch. Some players do not offer shuffle
-/// to the system's Now Playing, so the music page asks the player through
-/// its scripting dictionary, with the same Automation consent the playback
-/// controls use. It is read only while the page is open.
+/// The playing app's own shuffle switch.
 final class NotchShuffleService: ObservableObject {
     static let shared = NotchShuffleService()
     @Published private(set) var availability: NotchMusicAutomation.Availability?
@@ -78,7 +75,7 @@ final class NotchShuffleService: ObservableObject {
             }
             // Some players answer with the old state for about a second after
             // the switch, so the player's own answer is asked for a moment
-            // later. It also corrects a song change's read in the meantime.
+            // later.
             self?.queue.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                 let state = NotchMusicAutomation.shuffle(of: available)
                 DispatchQueue.main.async {

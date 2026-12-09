@@ -110,8 +110,7 @@ struct NotchCalendarView: View {
     }
 
     /// The month the page shows, named in the language's own words: in full
-    /// where the row has room, abbreviated where the camera leaves less. Over
-    /// the week strip it opens the month grid, and over that grid it closes it.
+    /// where the row has room, abbreviated where the camera leaves less.
     private var monthTitle: some View {
         let title = ViewThatFits(in: .horizontal) {
             Text(focus, format: .dateTime.month(.wide).year())
@@ -143,8 +142,7 @@ struct NotchCalendarView: View {
 
     /// Calendar itself follows the arrows where the row has room for four
     /// buttons, the last one apart; the island's own update or pin give way
-    /// to it. Elsewhere an empty agenda offers it, and every appointment card
-    /// opens it as well.
+    /// to it.
     private var rowOpensCalendar: Bool { !band.besideCamera || band.side >= 28 * 4 + 6 }
 
     /// The arrows step by week over the strip and by month over a grid,

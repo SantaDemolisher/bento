@@ -159,8 +159,7 @@ final class NotchTimerService: ObservableObject {
         }
     }
 
-    /// The companion comes out for a countdown's last seconds. Paused, the
-    /// countdown sends it back behind the camera.
+    /// The companion comes out for a countdown's last seconds.
     private func scheduleCountdown() {
         countdownTask?.cancel(); countdownTask = nil
         guard !suspended, let deadline = session.deadline else {

@@ -5,8 +5,7 @@ import SwiftUI
 
 /// The closed island while Keep Awake runs: the cup of its tile left of the
 /// camera, in the tile's yellow, and on the right the time a timed session
-/// has left, or infinity for one without an end. Both open Controls, where
-/// the tile is. The wings are as wide as the wider side needs.
+/// has left, or infinity for one without an end.
 struct NotchKeepAwakeStrip: View {
     @ObservedObject var service: NotchService
     /// Where the island draws it: its own strip as of the last update, or

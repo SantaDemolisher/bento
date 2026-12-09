@@ -6,13 +6,9 @@ import Foundation
 import ImageIO
 
 /// Firefox and the browsers built on it publish no cover to macOS Now Playing,
-/// or a 60-pixel one for YouTube Music. Their saved session lists every open
-/// tab with its title and address, so the tab that plays the track leads to
-/// the site's own thumbnail. YouTube and YouTube Music are the sites whose
-/// cover address follows from the page.
+/// or a 60-pixel one for YouTube Music.
 enum NotchBrowserArtworkSupport {
-    /// The island draws a cover up to 320 pixels across. Anything smaller on
-    /// its short side blurs once stretched, so the lookup replaces it.
+    /// The island draws a cover up to 320 pixels across.
     static let minimumCoverPixels = 300
 
     /// The lookup reads the browser's saved session and goes online, so it
@@ -33,8 +29,7 @@ enum NotchBrowserArtworkSupport {
 
     /// What the lookup of one track goes by, or nil when it has none to run:
     /// the option is off, the player is no Firefox-family browser, or its own
-    /// cover is sharp. Two songs can share a title, so the artist keeps their
-    /// covers and their cooldowns apart.
+    /// cover is sharp.
     static func lookupKey(for playback: NotchPlayback, defaults: UserDefaults = .standard) -> String? {
         guard isEnabled(in: defaults),
               let bundle = playback.track.appBundleIdentifier, profileFolders[bundle] != nil,
@@ -61,7 +56,7 @@ enum NotchBrowserArtworkSupport {
     ]
 
     /// The session files a profile writes, newest first by Firefox's own
-    /// schedule. The recovery file updates while the browser runs.
+    /// schedule.
     static let sessionFiles = ["sessionstore-backups/recovery.jsonlz4", "sessionstore.jsonlz4"]
 
     struct SessionTab: Equatable {
@@ -87,8 +82,7 @@ enum NotchBrowserArtworkSupport {
         return written == size ? output : nil
     }
 
-    /// The page each open tab shows now. A tab keeps its back history in
-    /// `entries`, and `index` counts from 1 to the current one.
+    /// The page each open tab shows now.
     static func openTabs(inSession json: Data) -> [SessionTab] {
         guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
               let windows = root["windows"] as? [[String: Any]] else { return [] }
@@ -108,35 +102,24 @@ enum NotchBrowserArtworkSupport {
     private static let youTubeHosts: Set<String> = ["youtube.com", "www.youtube.com", "m.youtube.com",
                                                     "music.youtube.com", "youtu.be"]
 
-    /// The tabs a cover can come from. Every other tab is dropped as soon as
-    /// the session is read, so nothing else stays in memory.
+    /// The tabs a cover can come from.
     static func youTubeTabs(_ tabs: [SessionTab]) -> [SessionTab] {
         tabs.filter { youTubeHosts.contains($0.url.host?.lowercased() ?? "") }
     }
 
-    /// Whether Apple's catalog may be asked for a song no tab names. YouTube
-    /// Music keeps playing while its tab shows another page, where the
-    /// session holds no video, so an open YouTube Music tab is required. A
-    /// session saved before the lookup began may not list a new video's tab
-    /// yet, so only a later one counts, and a plain YouTube video is found by
-    /// its own tab instead of going to Apple. Waiting gives no such proof:
-    /// once the user is idle for three minutes, Firefox saves only hourly.
+    /// Whether Apple's catalog may be asked for a song no tab names.
     static func asksAppleMusic(tabs: [SessionTab], savedAt: Date, lookupStarted: Date) -> Bool {
         savedAt >= lookupStarted && tabs.contains { $0.url.host?.lowercased() == "music.youtube.com" }
     }
 
-    /// Cover addresses for the tab that plays the track, best first. Only tabs
-    /// with a known cover take part, so a search for the same song never wins.
+    /// Cover addresses for the tab that plays the track, best first.
     static func artworkURLs(forTrack title: String?, artist: String? = nil, in tabs: [SessionTab]) -> [URL] {
         guard let title else { return [] }
         let track = normalizedTabTitle(title)
         guard track.count >= 2 else { return [] }
         let credit = artist.map(normalizedTabTitle)
         // Sites wrap the track in their own name ("Title - YouTube") or an
-        // unread count ("(3) Title"). Without those the tab must name the
-        // track alone, or the track and its artist the way YouTube Music can,
-        // so "Stay" never takes the cover of "Stay - Someone Else" and "Home"
-        // never takes the cover of "Homeland".
+        // unread count ("(3) Title").
         guard let tab = tabs.first(where: {
             !thumbnailURLs(forPage: $0.url).isEmpty && names(normalizedTabTitle($0.title), track, artist: credit)
         }) else { return [] }
@@ -164,7 +147,6 @@ enum NotchBrowserArtworkSupport {
     }
 
     /// A search of Apple's music catalog for one song, by its title and artist.
-    /// Without an artist, a title alone would match covers of other songs.
     static func appleMusicSearchURL(title: String, artist: String?, country: String?) -> URL? {
         guard let artist, !artist.trimmingCharacters(in: .whitespaces).isEmpty,
               !title.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
@@ -180,9 +162,7 @@ enum NotchBrowserArtworkSupport {
     }
 
     /// The 600-pixel album art of the result whose title and artist both match
-    /// the track. A near miss such as a piano version or a cover by someone
-    /// else counts as no match, so a wrong cover never shows. The art loads
-    /// only from Apple's own image servers, whatever the reply names.
+    /// the track.
     static func appleMusicArtworkURL(inSearch json: Data, title: String, artist: String?) -> URL? {
         guard let artist,
               let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
@@ -224,8 +204,6 @@ enum NotchBrowserArtworkSupport {
 
     /// YouTube serves every video's thumbnail from the video's ID. The full
     /// size one is missing for some older videos, so the medium one follows.
-    /// Both are 16:9 without the black bands `hqdefault` adds, which a square
-    /// crop would show.
     static func thumbnailURLs(forPage url: URL) -> [URL] {
         guard ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
               let host = url.host?.lowercased() else { return [] }

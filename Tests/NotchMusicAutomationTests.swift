@@ -5,7 +5,7 @@ import AppKit
 import CoreServices
 
 /// Only the permission system, scheduling and final Apple Event delivery are
-/// doubles. The production command/validation/cancellation bodies are generated.
+/// doubles.
 enum NotchMusicAutomationFlowContract {
     typealias Scheduler = NotchMusicCommandContract.Scheduler
     enum DispatchQueue {
@@ -447,8 +447,7 @@ enum NotchMusicAutomationTests {
     }
 
     /// Each page that shows the controls checks the player again when it
-    /// appears. Until that check lands, the controls keep the player's last
-    /// answer instead of flashing the fallback row on every open.
+    /// appears.
     private static func refresh(_ suite: TestSuite) {
         typealias Context = NotchMusicAutomationFlowContract
         typealias Automation = Context.NotchMusicAutomation

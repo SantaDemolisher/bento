@@ -4,8 +4,7 @@
 import AppKit
 import Foundation
 
-/// Runs the production lookup flow with delayed network replies. Browser files,
-/// image decoding and the network are replaced; no personal data is read.
+/// Runs the production lookup flow with delayed network replies.
 enum NotchBrowserArtworkLifecycleTests {
     struct NotchPlayback {
         struct Track {

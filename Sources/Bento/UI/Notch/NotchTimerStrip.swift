@@ -3,11 +3,7 @@
 
 import SwiftUI
 
-/// The clock keeps the right of the camera. The left shows the timer's mark,
-/// or its explicitly chosen companion: a download, working agents, the next
-/// event's clock or the music playing, each opening its own page. The wings
-/// are as wide as the wider side needs, and both sit at the ends, where the
-/// island shows.
+/// The clock keeps the right of the camera.
 struct NotchTimerStrip: View {
     @ObservedObject var service: NotchService
     /// Where the island draws it: its own strip as of the last update, or

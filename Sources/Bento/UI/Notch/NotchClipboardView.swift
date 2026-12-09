@@ -25,7 +25,7 @@ struct NotchClipboardView: View {
     @State private var highlightedID: UUID?
     @FocusState private var searching: Bool
     /// The search field shows only once it is wanted: the header's magnifier
-    /// opens it, and so does typing. Hidden, it keeps the focus.
+    /// opens it, and so does typing.
     @State private var searchOpen = false
     @AppStorage(DefaultsKey.notchClipboardCardSize) private var cardSize = NotchClipboardCardSize.comfortable.rawValue
     /// The entry under the pointer, and the one it has rested on long enough to open.
@@ -170,21 +170,14 @@ struct NotchClipboardView: View {
     }
 
     /// The page opens on the entry copied last, so Return pastes it and the
-    /// arrows move from it. Typing filters it from the first key, as in
-    /// Explore: the field takes the focus while it is still hidden.
+    /// arrows move from it.
     private func appeared() {
         guard !preview else { return }
         highlightedID = searchHighlight(keeping: nil)
         searching = true
     }
 
-    /// The list follows the highlight the least that shows it whole. With no
-    /// highlight before it, the list has just appeared at its top, as when the
-    /// page opens, and the pinned entries above the highlight keep their room:
-    /// the list stays there while half a compact entry's height of the
-    /// highlighted one shows, a comfortable one's first line or a compact
-    /// one's outline and top, and otherwise moves by whole entries, the
-    /// fewest that show that much, so the entry at its top is never cut.
+    /// The list follows the highlight the least that shows it whole.
     private func follow(_ id: UUID, from previous: UUID?, in proxy: ScrollViewProxy) {
         var target = id, anchor: UnitPoint?
         if previous == nil {
@@ -201,8 +194,7 @@ struct NotchClipboardView: View {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { proxy.scrollTo(target, anchor: anchor) }
     }
 
-    /// A new search starts from its top result instead of a row it hid. Text
-    /// that reaches the hidden field, pasted into it too, shows it.
+    /// A new search starts from its top result instead of a row it hid.
     private func queryChanged(_ query: String) {
         keysMoved = false
         highlightedID = searchHighlight(keeping: nil)
@@ -239,12 +231,7 @@ struct NotchClipboardView: View {
     }
 
     /// The open entry, from its row's top and moved only as far as it takes
-    /// to show all of it within the list. It is lifted over the rows it
-    /// covers and casts a soft shadow on them. Beneath it, a backing one
-    /// point wider all around edges it the way a window lifted over others is
-    /// edged, its corners following the card's own: it covers what those
-    /// corners leave of a covered row, whose text starts 10 points in, where
-    /// they still leave almost a point.
+    /// to show all of it within the list.
     private func openCard(_ entry: ClipboardHistoryEntry, place: Int) -> some View {
         GeometryReader { proxy in
             let visible = proxy.bounds(of: .named(Self.listSpace))?.height ?? size.height
@@ -298,8 +285,7 @@ struct NotchClipboardView: View {
     }
 
     /// A compact entry opens once the pointer has rested on it and closes a
-    /// moment after the pointer leaves it. Only coming back to that entry
-    /// keeps it open; resting on another one or leaving the list closes it.
+    /// moment after the pointer leaves it.
     private func hover(_ entry: ClipboardHistoryEntry, _ inside: Bool) {
         guard !preview, !comfortable else { return }
         if inside {
@@ -350,11 +336,7 @@ struct NotchClipboardView: View {
         entry.kind == .image ? "photo" : entry.kind == .files ? "doc" : "text.alignleft"
     }
 
-    /// The surface an entry sits on, with its menu and actions. An open entry
-    /// is lifted over the rows around it, which must not show through it: an
-    /// opaque surface a step lighter than theirs and edged by a hairline, so
-    /// the rows it covers read as underneath. On a frosted pane it lies on
-    /// Liquid Glass instead, as an opaque gray would stand out of the glass.
+    /// The surface an entry sits on, with its menu and actions.
     private func card<Content: View>(_ entry: ClipboardHistoryEntry, lifted: Bool = false,
                                      @ViewBuilder content: () -> Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -419,8 +401,7 @@ struct NotchClipboardView: View {
     }
 
     /// What a compact row leads with: the files' own icon, the one Finder
-    /// shows for their type, or the glyph of the kind of entry. All of them
-    /// take one column, so the rows' text lines up.
+    /// shows for their type, or the glyph of the kind of entry.
     private func leadingIcon(_ entry: ClipboardHistoryEntry) -> some View {
         Group {
             if entry.kind == .files, let icon = ClipboardFileIcons.icon(for: entry.filePaths) {
@@ -497,8 +478,7 @@ struct NotchClipboardView: View {
     }
 
     /// The search field stays mounted and focused while it is hidden, so its
-    /// editor and any input method get every key from the first one. The
-    /// magnifier or typing shows it; until then the entries keep its room.
+    /// editor and any input method get every key from the first one.
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -536,8 +516,7 @@ struct NotchClipboardView: View {
         searching = true
     }
 
-    /// Up/Control-P and Down/Control-N move the highlight. Return pastes or
-    /// copies it like a click. A typed letter shows the search field and goes on to it.
+    /// Up/Control-P and Down/Control-N move the highlight.
     private func handleKey(_ event: NSEvent, composing: Bool, editing: Bool) -> Bool {
         // Control produces control characters; match its shortcuts by the
         // layout's letter, while ordinary typing keeps the original text.
@@ -598,8 +577,7 @@ struct NotchClipboardView: View {
     }
 
     /// A picture rounded at its own edges, then placed in the room it may
-    /// take. Rounding that room instead would leave square corners wherever
-    /// the picture is narrower than it.
+    /// take.
     private func thumbnail<Picture: View>(_ picture: Picture, compact: Bool) -> some View {
         picture
             .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -668,7 +646,7 @@ struct NotchClipboardView: View {
 
 /// Reads the arrows, Control-P/N and Return before the search field's editor,
 /// which would otherwise spend them moving the caret, and shows the hidden
-/// field as typing reaches it. It lives as long as the page does.
+/// field as typing reaches it.
 private struct ClipboardKeyMonitor: NSViewRepresentable {
     var handleKey: (NSEvent, Bool, Bool) -> Bool
     /// A dead key or an input method's first key marks text in the field.
@@ -733,9 +711,7 @@ private struct ClipboardKeyMonitor: NSViewRepresentable {
     }
 }
 
-/// Name and icon of the apps entries were copied from, looked up once each. An
-/// app removed since the copy has nothing to show; a miss is not kept, so an app
-/// installed later shows up without a restart.
+/// Name and icon of the apps entries were copied from, looked up once each.
 @MainActor
 private enum ClipboardSourceApps {
     struct App { let name: String; let icon: NSImage }

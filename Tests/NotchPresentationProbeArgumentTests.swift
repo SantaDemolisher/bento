@@ -5,8 +5,6 @@ import Foundation
 
 /// Any mode of the Developer presentation probe runs it on its own, rather
 /// than launching the whole app, while ordinary launches still reach the app.
-/// `Mode` is the table `runAndExit` dispatches on and `isRequested` the
-/// production check, both generated from source.
 enum NotchPresentationProbeArgumentTests {
     static func run(_ suite: TestSuite) {
         let binary = "/Applications/Bento (Developer).app/Contents/MacOS/BentoDeveloper"

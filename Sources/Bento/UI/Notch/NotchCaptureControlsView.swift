@@ -8,7 +8,6 @@ private enum NotchCaptureControl: Hashable {
 }
 
 /// The same selection model drives keyboard shortcuts and the screen overlay.
-/// Only the controls change their destination; capture remains in its owner.
 struct NotchCaptureControlsView: View {
     @ObservedObject var options: ScreenCaptureSelectionOptions
     let service: NotchService

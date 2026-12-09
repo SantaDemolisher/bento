@@ -5,8 +5,6 @@ import AppKit
 import QuartzCore
 
 /// Small decorative layers, stepped at a limited rate while they show.
-/// Settings retains its view hierarchy when closed, so disappearance alone
-/// cannot stop motion: observe the actual window's visibility as well.
 final class NotchAgentAnimationView: NSView {
     private let artwork = CALayer()
     private var image: NSImage?
@@ -88,7 +86,6 @@ final class NotchAgentAnimationView: NSView {
     }
 
     /// Rasterize only when the mark, tint, size or display scale changes.
-    /// The compositor reuses this small image for every animation frame.
     private func renderArtwork() {
         guard !isPulse, let image, size > 0 else { return }
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
@@ -150,7 +147,7 @@ final class NotchAgentAnimationView: NSView {
 
     /// The glyph grows and brightens and settles back, and the pulse's ring
     /// spreads from the dot as it fades, in the rhythm of the animations they
-    /// replace. With no time, both rest.
+    /// replace.
     private func show(at time: CFTimeInterval?) {
         var glyph = (scale: 1.0, opacity: 1.0)
         var spreading = (scale: 1.0, opacity: 0.0)

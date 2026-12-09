@@ -3,8 +3,7 @@
 
 import SwiftUI
 
-/// What the island shows closed, drawn for another display. It takes no
-/// clicks itself: a click on its window brings the island there, open.
+/// What the island shows closed, drawn for another display.
 struct NotchMirrorView: View {
     @ObservedObject var service: NotchService
     @ObservedObject var mirror: NotchMirrorModel

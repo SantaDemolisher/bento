@@ -48,8 +48,7 @@ actor NotchCalendarReader {
     }
 }
 
-/// Owned by the notch lifecycle, including sleep and lock. No event text is
-/// persisted; events chosen for the countdown are kept by identifier only.
+/// Owned by the notch lifecycle, including sleep and lock.
 final class NotchCalendarService: NSObject, ObservableObject {
     static let shared = NotchCalendarService()
     @Published private(set) var events: [NotchCalendarEvent] = []
@@ -74,8 +73,7 @@ final class NotchCalendarService: NSObject, ObservableObject {
 
     private override init() { super.init() }
 
-    /// Every event calendar on this Mac, for the Settings list. Works while
-    /// the island's reader is stopped, since the list is edited from Settings.
+    /// Every event calendar on this Mac, for the Settings list.
     func calendarChoices() async -> [NotchCalendarChoice] {
         await (reader ?? NotchCalendarReader()).calendars()
     }
@@ -200,8 +198,7 @@ final class NotchCalendarService: NSObject, ObservableObject {
     @objc private func timedRefresh() { refresh() }
 
     /// A chosen event read again keeps its current end, and one that has
-    /// ended is forgotten. Only the week holding every countdown the island
-    /// can show is read; a choice further ahead keeps its end until then.
+    /// ended is forgotten.
     private func updateChosenCountdowns(_ events: [NotchCalendarEvent], now: Date) {
         guard !chosenCountdowns.isEmpty,
               let choices = NotchCalendarSupport.refreshedChoices(NotchCalendarSupport.chosenCountdowns(),

@@ -4,8 +4,7 @@
 import AppKit
 import Combine
 
-/// The system monitor remains the only battery sampler. Native connection
-/// notifications report an actual connection, independently of missing readings.
+/// The system monitor remains the only battery sampler.
 final class NotchAccessoryService: NSObject {
     static let shared = NotchAccessoryService()
     private var subscription: AnyCancellable?
@@ -26,8 +25,7 @@ final class NotchAccessoryService: NSObject {
         generation = UUID()
         let currentGeneration = generation
         // The baseline is silent, including devices that were already low
-        // before the user enabled this feature. Connection baselines are
-        // rebuilt silently after lock/sleep; battery episodes survive both.
+        // before the user enabled this feature.
         connectionMonitor.start { [weak self] event in
             guard let self, self.active, self.generation == currentGeneration,
                   NotchAccessorySupport.isEnabled() else { return }

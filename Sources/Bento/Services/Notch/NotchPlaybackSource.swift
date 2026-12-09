@@ -59,20 +59,16 @@ struct NotchPlaybackSource: Equatable {
     }
 
     /// Automatic playback follows music apps and, unless the user turns them
-    /// off, other players too. A manual source choice always takes precedence.
-    /// Paused music keeps its resume control when nothing eligible is playing,
-    /// except that a followed player that is not a music app keeps its place
-    /// while paused.
+    /// off, other players too.
     static func preferred(in sources: [Self], previousPID: Int32?, systemPID: Int32?, selection: Selection? = nil,
                           includeOtherPlayers: Bool = false) -> Self? {
         let available = sources.filter { $0.pid > 0 && $0.hasTrack }
         // An explicit choice remains controllable while paused, even if another
-        // source is playing. Without a track, the automatic order fills in.
+        // source is playing.
         if let selection, let chosen = available.first(where: { $0.selection == selection }) { return chosen }
         let music = available.filter(\.isMusicApp)
         // Registered clients can be playing while macOS still remembers a
-        // paused music app as its system player. Other players follow their
-        // live playback too; ownership only breaks a tie between eligible clients.
+        // paused music app as its system player.
         let other = includeOtherPlayers ? available.filter { !$0.isMusicApp } : []
         // The followed player keeps its place while paused, so pausing a
         // video never switches playback to music paused earlier.

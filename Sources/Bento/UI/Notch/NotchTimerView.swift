@@ -57,7 +57,7 @@ struct NotchTimerView: View {
 
     /// The ruler's row, whatever the mode: the timer and the Pomodoro's
     /// focus set on the ruler beside their clock, the stopwatch's clock
-    /// alone in that row. The Pomodoro adds one quiet line of readouts.
+    /// alone in that row.
     private var setup: some View {
         let rulerHeight = NotchLayout.timerRulerHeight(mode: mode, height: size.height)
         let locale = Locale(identifier: l10n.language.rawValue)
@@ -146,8 +146,6 @@ struct NotchTimerView: View {
 
     /// Three words in a row, the current one underlined in the ruler's
     /// orange: a heading beside Start, not a control with a box of its own.
-    /// Each label is as wide as its word, so the three fit beside Start in
-    /// every language from the compact preset's width on.
     private var modePicker: some View {
         HStack(spacing: NotchTimerSupport.ModePicker.spacing) {
             ForEach(NotchTimerMode.allCases, id: \.self) { candidate in
@@ -252,8 +250,7 @@ struct NotchTimerView: View {
 
     /// The breaks and the sessions as readouts in the ruler's own language:
     /// the name small and dim, the value in orange, the usual values behind
-    /// a native menu. They spread across a wide island and run sideways past
-    /// a narrow one.
+    /// a native menu.
     private var pomodoroSettings: some View {
         let readouts = NotchPomodoroOption.allCases.filter { $0 != .focus }
         return ViewThatFits(in: .horizontal) {

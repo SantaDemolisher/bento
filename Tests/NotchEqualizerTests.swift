@@ -6,7 +6,7 @@ import QuartzCore
 
 enum NotchEqualizerTests {
     /// Real native views and layers, with visibility supplied by a window
-    /// that is never ordered onscreen. No player or user preference is touched.
+    /// that is never ordered onscreen.
     private final class Window: NSWindow, NotchWaveHold {
         var shown = true
         var exposed = true
@@ -125,8 +125,6 @@ enum NotchEqualizerTests {
         }
         expect(releasedClock == nil, "a running motion clock is released with the view that owns it")
         // The run loop keeps a scheduled display link until it is invalidated.
-        // A link left behind would wake the app thirty times a second after
-        // its clock stopped or went away.
         let keptClock = NotchDecorativeClock { _ in }
         weak var stoppedLink: CADisplayLink?
         var range: CAFrameRateRange?

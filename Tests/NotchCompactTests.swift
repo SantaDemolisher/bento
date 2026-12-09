@@ -5,8 +5,7 @@ import AppKit
 import AVFoundation
 import SwiftUI
 
-/// Production rail, editor, and focus bodies with inert services. Windows stay
-/// hidden; these contracts neither capture pixels nor send input events.
+/// Production rail, editor, and focus bodies with inert services.
 enum NotchCompactTests {
     typealias L10n = NotchUpdateTests.L10n
     final class CameraPreviewService: ObservableObject {
@@ -380,8 +379,6 @@ enum NotchCompactTests {
                && abs((frames[3].minX + frames[4].maxX) / 2 - host.bounds.midX) < 0.5,
                "a short last row keeps the cell width and sits centered under the row above")
         // Four tiles in one row just miss the narrowest page with their gaps.
-        // A rail that may close them keeps every tile whole, side by side;
-        // any other still scrolls its last column past the edge.
         state.count = 4
         state.rows = 1
         state.width = 304
@@ -427,8 +424,7 @@ enum NotchCompactTests {
             window.makeFirstResponder(editor)
             editor.undoManager?.undo()
             suite.expect(editor.string == "original note", "one native undo restores the complete note")
-            // This window never becomes key. Commit the restored text explicitly
-            // to exercise the editor's delegate independently of AppKit's event loop.
+            // This window never becomes key.
             editor.didChangeText()
             settle(host)
             suite.expect(pad.text == "original note", "committing the restored text updates the shared document")
@@ -481,9 +477,7 @@ enum NotchCompactTests {
     }
     /// The formatted reading draws each task with the system checklist
     /// circle, which VoiceOver meets as a checkbox, and keeps done tasks
-    /// where they are. A click on a box is one edit of the editor's own: one
-    /// undo puts the box back, and what was typed before the click can still
-    /// be undone, on the island and in the floating pad.
+    /// where they are.
     private static func readingTasks(_ suite: TestSuite, pad: ScratchpadService, host: NSView,
                                      editor: NSTextView, window: NSWindow) {
         pad.isPreviewing = false
@@ -874,9 +868,7 @@ enum NotchCompactTests {
     }
 }
 
-/// The island's top row as the scratchpad page uses it. The row itself is not
-/// part of these tests, so a page's items are drawn above it, built from the
-/// page's state as the island builds them.
+/// The island's top row as the scratchpad page uses it.
 private struct NotchCompactBandKey: EnvironmentKey {
     static let defaultValue = NotchBand()
 }

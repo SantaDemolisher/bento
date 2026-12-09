@@ -21,7 +21,7 @@ struct NotchMusicView: View {
     @Environment(\.notchBand) private var band
     private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu(l10n.language) }
     /// The cover's own colour, used for the moving parts that belong to this
-    /// track. Neutral covers keep them white.
+    /// track.
     private var accent: Color { service.artworkTint?.color ?? .white }
     private var showsLyrics: Bool { lyricsEnabled && AppFeature.notchLyrics.isAvailable }
     private var showsQueue: Bool { queueEnabled && AppFeature.notchQueue.isAvailable }
@@ -41,8 +41,7 @@ struct NotchMusicView: View {
     var body: some View {
         // A custom size can be too short to hold both, and the player yields
         // there; elsewhere the island grows by the extra and the player keeps
-        // its height. That height comes from the geometry, not from this page,
-        // which is still the idle page when music starts with lyrics chosen.
+        // its height.
         let geometry = NotchService.shared.geometry
         let split = NotchLayout.musicSplit(
             height: size.height, extras: extrasHeight,
@@ -125,15 +124,7 @@ struct NotchMusicView: View {
         service.setQueueVisible(extra == .queue)
     }
 
-    /// The cover and what goes beside it. Beside a camera the cover reaches
-    /// up into the row and the song sits below the camera, level with the
-    /// cover's foot; without one the song is centred on the cover.
-    /// The cover and what goes beside it: the song level with the cover's
-    /// foot, below the camera where the cover reaches up beside it, and the
-    /// bars at the far end, level with the cover's middle. Without a camera
-    /// row the song's toggles and the way to the sections take the corner
-    /// above the bars; a camera's row too narrow for that way leaves it
-    /// beside the bars.
+    /// The cover and what goes beside it.
     private func head<Artwork: View, Titles: View, Accessory: View, Corner: View>(
         corner showsCorner: Bool = false,
         @ViewBuilder artwork: () -> Artwork, @ViewBuilder titles: () -> Titles,
@@ -234,8 +225,7 @@ struct NotchMusicView: View {
         }
     }
 
-    /// The player's own shuffle switch. A player not yet allowed to be
-    /// controlled asks for that first, as the playback buttons do.
+    /// The player's own shuffle switch.
     private var shuffleButton: some View {
         let strings = FeatureStrings.notchMusicExtras(l10n.language)
         let consent = shuffle.availability?.access == .consent
@@ -292,8 +282,7 @@ struct NotchMusicView: View {
                 if service.sources.count > 1 || !service.sourceIsAutomatic {
                     sourceMenu(playback)
                 }
-                // Quiet beside the song, as the timeline's times are. The
-                // bars rest flat while paused, so the title keeps its width.
+                // Quiet beside the song, as the timeline's times are.
                 NotchLiveEqualizerBars(isPlaying: playback.isPlaying, bars: 4, barWidth: 2.5, height: 15,
                                        tint: .white.opacity(0.5))
                 if band.besideCamera { sectionsButton }
@@ -383,9 +372,7 @@ struct NotchMusicView: View {
 }
 
 /// A switch beside the transport, drawn like its buttons: a dimmed glyph
-/// with no plate while it is off. On, it takes the timeline's colour on the
-/// faint plate the island's other toggles use, which still reads where a
-/// neutral cover leaves that colour white.
+/// with no plate while it is off.
 private struct NotchMusicSideButton: View {
     let symbol: String
     let title: String
@@ -420,8 +407,7 @@ private struct NotchMusicSideButton: View {
 }
 
 /// A player's name and icon, looked up once per running process: the player
-/// redraws every second while a song plays. A process number another app
-/// took since is looked up again.
+/// redraws every second while a song plays.
 private enum NotchPlayerApps {
     private static var known: [Int32: (bundle: String?, name: String?, icon: NSImage?)] = [:]
 
@@ -473,8 +459,7 @@ private struct NotchMusicOutputButton: View {
     private var items: [NotchMenuItem] { NotchAudioControls.outputItems(mixer: mixer, notch: notch, l10n: l10n) }
 }
 
-/// The transport as it looks with nothing playing. Every button opens the
-/// music app, since there is no player to send a command to yet.
+/// The transport as it looks with nothing playing.
 struct NotchMusicIdleTransport: View {
     var compact = false
     let openTitle: String
@@ -523,7 +508,7 @@ private struct NotchMusicTransport: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.notchSettingsPreview) private var preview
     /// What a tap on play or pause asked for, shown at once while the player
-    /// takes its round trip to say so. It gives way to the player's word.
+    /// takes its round trip to say so.
     @State private var requestedPlaying: Bool?
     private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu(l10n.language) }
     private var height: CGFloat { compact ? 36 : 44 }
@@ -552,7 +537,7 @@ private struct NotchMusicTransport: View {
     }
 
     /// The player's own glyphs, white on the island with no plate behind
-    /// them, as on the lock screen. Play and pause stand out by size.
+    /// them, as on the lock screen.
     private var transportButtons: some View {
         HStack(spacing: slot == nil ? (compact ? 12 : 18) : 0) {
             if !service.lacksTrackSkipping(.previous) {

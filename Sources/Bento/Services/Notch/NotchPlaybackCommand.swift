@@ -3,8 +3,7 @@
 
 import Foundation
 
-/// The adapter's recording revision travels with the user's action. A process
-/// alone is not enough: it may start another recording before the pipe is read.
+/// The adapter's recording revision travels with the user's action.
 struct NotchPlaybackContext: Equatable {
     let pid: Int32
     let revision: UUID
@@ -20,8 +19,7 @@ struct NotchPlaybackContext: Equatable {
     }
 }
 
-/// Immutable context from the queue row the user actually chose. Native caches
-/// may change before a queued command runs; they cannot replace this context.
+/// Immutable context from the queue row the user actually chose.
 struct NotchQueueSelection: Equatable {
     static let maximumItems = 20
     let requestID: UUID
@@ -135,8 +133,7 @@ enum NotchPlaybackCommand: Equatable {
     }
 }
 
-/// Queue actions already carry their own immutable selection. Basic controls
-/// also need a destination; a bare legacy command is never accepted by the pipe.
+/// Queue actions already carry their own immutable selection.
 struct NotchPlaybackRequest: Equatable {
     let command: NotchPlaybackCommand
     let context: NotchPlaybackContext?
@@ -168,8 +165,7 @@ struct NotchPlaybackRequest: Equatable {
     }
 }
 
-/// Pipe delivery can split one line or batch many. An oversized line is discarded
-/// through its newline only; subsequent queue-stop and valid commands still run.
+/// Pipe delivery can split one line or batch many.
 struct NotchPlaybackCommandFramer {
     private var line = Data()
     private var discarding = false

@@ -6,8 +6,6 @@ import SwiftUI
 
 /// The island's clipboard page as it reads its entry size, its keys and the
 /// pointer, compiled from the page itself onto a page that only keeps state.
-/// An open compact entry is drawn over the list, so only the pointer decides
-/// when it closes: resting on the entry below must not keep it open.
 enum NotchClipboardPageTests {
     /// The history's own entry, whose card preview the page's open entries show.
     typealias HistoryEntry = ClipboardHistoryEntry
@@ -97,8 +95,7 @@ enum NotchClipboardPageTests {
         // The page opens at the list's top, the pinned entries whole, while
         // the entry copied last shows half a compact entry's height or more:
         // below one pinned comfortable 104-point entry it keeps 68 points of a
-        // 180-point list, and below two 40 of a 264-point one. Otherwise the
-        // list moves by whole entries, keeping the one at its top whole.
+        // 180-point list, and below two 40 of a 264-point one.
         let pinnedToo = Page.ClipboardHistoryEntry(id: UUID(), isPinned: true)
         func scrollsOpening(_ entries: [Page.ClipboardHistoryEntry], comfortable: Bool = true,
                      height: CGFloat) -> [(id: UUID, anchor: UnitPoint?)] {
@@ -155,8 +152,7 @@ enum NotchClipboardPageTests {
         suite.expect(keys.query.isEmpty && !keys.searchOpen && keys.searching,
                      "closing the clipboard search empties and hides it, keeping the field focused for the next key")
 
-        // Real Control events carry control characters. The letters come from
-        // the active layout, so these deliberately use other physical keys.
+        // Real Control events carry control characters.
         let next = key(0, "\u{e}", .control, unmodified: "n")
         let previous = key(2, "\u{10}", [.control, .capsLock], unmodified: "P")
         for searchOpen in [false, true] {

@@ -19,16 +19,11 @@ enum NotchMascotCue: Equatable {
     /// The eyes dart about, searching.
     case glance
     /// Something was typed: the eyes go to it for a moment, in shares of
-    /// its size, then come back. Nil looks ahead again at once.
+    /// its size, then come back.
     case look(CGPoint?)
 }
 
-/// The companion, drawn with shape layers. Every motion is a Core Animation
-/// animation: the app says where it goes once and the render server draws
-/// the way there, with no timer or redraw in the app. Even the blinks chain
-/// through Core Animation, each one starting from the end of the last.
-/// `root` is its square, and its parent must lay out from the top, as a
-/// flipped view does.
+/// The companion, drawn with shape layers.
 final class NotchMascotRig: NSObject {
     let root = CALayer()
     private(set) var look = NotchMascotLook.standard
@@ -95,8 +90,7 @@ final class NotchMascotRig: NSObject {
 
     // MARK: Look
 
-    /// Draws the companion at `size` points with `look`. Nothing moves, and a
-    /// new look at the same size cross-fades in, as a choice in Settings does.
+    /// Draws the companion at `size` points with `look`.
     func configure(look: NotchMascotLook, size: CGFloat, contentsScale scale: CGFloat) {
         guard !configured || look != self.look || size != self.size || scale != root.contentsScale else { return }
         let restyled = configured && look != self.look && size == self.size && !reduceMotion
@@ -236,8 +230,7 @@ final class NotchMascotRig: NSObject {
     }
 
     /// Turns to `mood` at `time` on the media clock and keeps it there, for
-    /// a face set ahead of a moment, such as a drop landing. The face it
-    /// keeps on its own stays as it was.
+    /// a face set ahead of a moment, such as a drop landing.
     func turn(to mood: NotchMascotMood, at time: CFTimeInterval) {
         guard size > 0 else { return }
         let from = self.mood.expression, to = mood.expression
@@ -308,9 +301,7 @@ final class NotchMascotRig: NSObject {
     var isDozing: Bool { dozed }
 
     /// Turns its eyes toward `target`, in shares of its size, on top of the
-    /// face it keeps. With `hold`, they stay that long and come back, so
-    /// keys typed in a row keep them there. Without it, they stay. Each turn
-    /// starts where the eyes are, never where the last one meant to go.
+    /// face it keeps.
     func attend(to target: CGPoint, hold: TimeInterval? = nil) {
         guard size > 0, !reduceMotion else { return }
         attended = CACurrentMediaTime()
@@ -492,8 +483,7 @@ final class NotchMascotRig: NSObject {
     // MARK: Reactions
 
     /// A short reaction to something the island saw happen, over the face it
-    /// keeps. `lift` is how high a hop may take it where it stands. With
-    /// Reduce Motion it only changes face.
+    /// keeps.
     func react(_ reaction: NotchMascotReaction, lift: CGFloat) {
         guard size > 0 else { return }
         // Whatever it is, it wakes up for it.
@@ -537,8 +527,7 @@ final class NotchMascotRig: NSObject {
             flashFace(.confused, duration: 1.2)
             wobble()
         case .wakeUp:
-            // Heavy eyes, a stretch, and a glad face. A robot's bulb lights
-            // up again as it stretches.
+            // Heavy eyes, a stretch, and a glad face.
             if dozed {
                 setMood(.idle, animated: false)
                 relightBulb(after: 0.35)
@@ -658,11 +647,7 @@ final class NotchMascotRig: NSObject {
     // MARK: Visits
 
     /// Plays a stroll that began at `start` on the media clock, from where it
-    /// should be now. `baseline` is the height of its center in its parent.
-    /// With Reduce Motion it does not walk, and greets at `stand` instead.
-    /// `holdsEnd` keeps it where the visit ends, out of sight, until what
-    /// comes next takes over: the timer that ends a visit can fire a frame
-    /// late, and it stood in its place for that frame.
+    /// should be now.
     func playVisit(_ path: NotchMascotPath, greeting: NotchMascotMood, baseline: CGFloat, stand: CGPoint,
                    start: CFTimeInterval, holdsEnd: Bool = false) {
         guard size > 0, path.duration > 0, path.x.count == path.keyTimes.count else { return }
@@ -774,8 +759,7 @@ final class NotchMascotRig: NSObject {
         syncBlinking()
     }
 
-    /// One blink, a few seconds from now. It starts the next one when it ends,
-    /// so blinking costs a short animation every few seconds and nothing in between.
+    /// One blink, a few seconds from now.
     private func scheduleBlink() {
         let now = CACurrentMediaTime()
         let interval = NotchMascotSupport.blinkInterval(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
@@ -789,8 +773,7 @@ final class NotchMascotRig: NSObject {
         // Reduce Motion: the eyes close and open without a motion between.
         if reduceMotion { blink.calculationMode = .discrete }
         // Now and then its eyes wander to one side, and the blink comes as
-        // they find their way back, as eyes do. Not while they follow
-        // something, which would pull them apart.
+        // they find their way back, as eyes do.
         if !twice, !reduceMotion, now - attended > 3, Double.random(in: 0...1) < NotchMascotSupport.glanceChance {
             let away = CATransform3DMakeTranslation((Bool.random() ? 1 : -1) * size * 0.12, 0, 0)
             let glance = CAKeyframeAnimation(keyPath: "transform")
@@ -827,8 +810,7 @@ final class NotchMascotRig: NSObject {
     }
 }
 
-/// Core Animation keeps its delegate alive. This one keeps only a weak
-/// reference, so a companion taken off screen is let go even with a blink pending.
+/// Core Animation keeps its delegate alive.
 private final class NotchMascotAnimationRelay: NSObject, CAAnimationDelegate {
     weak var target: NotchMascotRig?
 
@@ -839,8 +821,7 @@ private final class NotchMascotAnimationRelay: NSObject, CAAnimationDelegate {
     }
 }
 
-/// Holds the companion in a view. It draws only through its layers and never
-/// takes a click: what it stands on decides what a click does.
+/// Holds the companion in a view.
 final class NotchMascotHostView: NSView {
     let mascot = NotchMascotRig()
     private let stage = CALayer()
@@ -849,11 +830,10 @@ final class NotchMascotHostView: NSView {
     private var idlesWhenVisible = false
     private var playedVisit: UUID?
     private var lastCueID = 0
-    /// The face last asked for. Asked again, it changes nothing: a companion
-    /// grown sleepy on its own stays so until something new happens.
+    /// The face last asked for.
     private var requestedMood: NotchMascotMood?
     /// Where it stands, its center, or nil for the middle of the view, and
-    /// where it can be seen, nil everywhere. Kept for when the view is resized.
+    /// where it can be seen, nil everywhere.
     private var placement: (center: CGPoint?, visible: [CGRect]?) = (nil, nil)
     /// A resting companion's eyes follow the pointer over the island, and
     /// the pointer wakes it from a long rest.
@@ -918,8 +898,7 @@ final class NotchMascotHostView: NSView {
 
     /// Resting in the closed island, it fades out in the first half of the
     /// crossfade an arriving activity brings, and the strip comes in over the
-    /// second. SwiftUI fades a hosted view out over the whole crossfade
-    /// whatever its transition says, which left it half seen over the text.
+    /// second.
     var yieldsToActivities = false {
         didSet {
             guard yieldsToActivities != oldValue else { return }
@@ -943,8 +922,7 @@ final class NotchMascotHostView: NSView {
         fade.fillMode = .forwards
         fade.isRemovedOnCompletion = false
         root.add(fade, forKey: "yield")
-        // The view is gone once the crossfade is over. One still on screen
-        // after it comes back.
+        // The view is gone once the crossfade is over.
         DispatchQueue.main.asyncAfter(deadline: .now() + NotchMascotMotion.restCrossfade * 2) { [weak self] in
             self?.layer?.removeAnimation(forKey: "yield")
         }
@@ -1007,7 +985,7 @@ final class NotchMascotHostView: NSView {
     }
 
     /// A second of the pointer resting on it brings out the hearts, at most
-    /// once in a while. One work item waits per pat, nothing ticks.
+    /// once in a while.
     private func notePetting(at point: CGPoint) {
         let center = mascot.root.position
         let reach = mascot.size / 2 + 3
@@ -1146,8 +1124,7 @@ final class NotchMascotHostView: NSView {
         mascot.play(cue)
     }
 
-    /// Plays `visit` once. A cameo's reaction plays as it lands, `lift`
-    /// being how high a hop may take it there.
+    /// Plays `visit` once.
     func playVisit(_ visit: NotchMascotVisit?, path: @autoclosure () -> NotchMascotPath, baseline: CGFloat,
                    stand: CGPoint, lift: CGFloat) {
         let shift = figureShift
@@ -1168,7 +1145,7 @@ final class NotchMascotHostView: NSView {
                          holdsEnd: visit.kind.endsOutOfSight)
         guard let reaction = visit.kind.reaction else { return }
         // A strip drawn again after it landed picks the visit up there, and
-        // does not play the reaction late. Lingering, it is already there.
+        // does not play the reaction late.
         let arrival = visit.kind == .linger(reaction) ? 0 : NotchMascotMotion.cameoArrival
         let wait = visit.start + arrival - CACurrentMediaTime()
         guard wait > -0.2 else { return }
@@ -1222,7 +1199,7 @@ struct NotchMascotView: NSViewRepresentable {
 }
 
 /// The companion in a closed strip: resting beside the camera, or strolling
-/// through on a visit. It is hidden behind the camera as it passes.
+/// through on a visit.
 struct NotchMascotTrackView: NSViewRepresentable {
     var look: NotchMascotLook
     var track: NotchMascotTrack
@@ -1272,8 +1249,7 @@ struct NotchMascotTrackView: NSViewRepresentable {
 }
 
 /// The companion over an activity's closed strip, which steps aside while
-/// it visits or comes out to react. `track` is nil when the strip has no
-/// room for it.
+/// it visits or comes out to react.
 struct NotchMascotActivityVisit: ViewModifier {
     @ObservedObject var service: NotchService
     let track: NotchMascotTrack?
@@ -1284,15 +1260,12 @@ struct NotchMascotActivityVisit: ViewModifier {
     func body(content: Content) -> some View {
         // A lap or a homecoming ends where it rests, which an activity's
         // strip has no place for, so only what ends out of sight comes over it.
-        // A countdown is watched from beside a camera; a capsule copy has
-        // none, and stepping its timer aside there would only blank it.
         let visit = track == nil ? nil : service.mascotVisit.flatMap {
             $0.kind.endsOutOfSight && !($0.kind.watchesTimer && track?.hidden == nil) ? $0 : nil
         }
         // Reacting or watching a countdown beside a camera, it covers only
         // the wing it stands in, as the black of the closed island, and the
-        // other side stays in view. A capsule has no wings, so what it shows
-        // steps aside instead.
+        // other side stays in view.
         let hidden = track?.hidden
         let ownWing = visit?.kind.takesOnlyItsWing == true && hidden != nil
         let stepsAside = visit != nil && service.mascotStepsAside && !ownWing
@@ -1307,8 +1280,7 @@ struct NotchMascotActivityVisit: ViewModifier {
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: stepsAside)
             .overlay(alignment: .top) {
                 // Handed back with the strip, halfway home, so what it covered
-                // returns as it goes behind the camera. The companion's track
-                // stays centered over the camera while the strip grows.
+                // returns as it goes behind the camera.
                 if ownWing, service.mascotStepsAside, let track, let hidden {
                     Color.black
                         .frame(width: rightWing ? track.width - hidden.upperBound : max(0, hidden.lowerBound - clearance),

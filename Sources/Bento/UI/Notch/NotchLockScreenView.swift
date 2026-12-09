@@ -30,8 +30,7 @@ final class NotchLockScreenModel: ObservableObject {
 }
 
 /// The island at rest with a padlock beside the camera, and the music's bars
-/// on the other side while a song plays. The padlock closes as the Mac locks
-/// and opens as it unlocks, before the island returns underneath.
+/// on the other side while a song plays.
 struct NotchLockScreenIsland: View {
     @ObservedObject var model: NotchLockScreenModel
     let size: CGSize
@@ -83,9 +82,7 @@ struct NotchLockScreenIsland: View {
 
 /// The player's own Liquid Glass, clear so the wallpaper still reads through
 /// it and bends at its edges, and smoked just enough for white type over any
-/// photo: the glass the island itself takes when it is set to glass. Before
-/// macOS 26 the frosted panel of the app's floating surfaces stands in, and
-/// Reduce Transparency makes it solid.
+/// photo: the glass the island itself takes when it is set to glass.
 private struct NotchLockScreenGlass: ViewModifier {
     let cornerRadius: CGFloat
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -149,7 +146,6 @@ private struct NotchLockScreenMaterial: NSViewRepresentable {
 
 /// The song in the middle of the lock screen, on one pane of Liquid Glass:
 /// the cover, its title, a timeline that seeks and the player's own buttons.
-/// A smaller display takes a smaller cover, then lays it beside the title.
 struct NotchLockScreenPlayer: View {
     @ObservedObject var model: NotchLockScreenModel
     let size: CGSize
@@ -262,7 +258,7 @@ struct NotchLockScreenPlayer: View {
         Button {
             let playing = requestedPlaying ?? playback.isPlaying
             // Only a player the island writes to directly answers fast enough
-            // to show its word early. A slower path waits for the player.
+            // to show its word early.
             if music.send(command, context: playback.commandContext), command == .toggle,
                playback.canSendCommandsDirectly { requestedPlaying = !playing }
         } label: {
@@ -294,8 +290,7 @@ private extension View {
 }
 
 /// The activities as one line under the clock, where a phone keeps the
-/// widgets of its lock screen: a mark and a reading each, with no card. A
-/// line too long for the display gives up its last activities first.
+/// widgets of its lock screen: a mark and a reading each, with no card.
 struct NotchLockScreenActivities: View {
     @ObservedObject var model: NotchLockScreenModel
     let size: CGSize

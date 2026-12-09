@@ -4,8 +4,7 @@
 import AppKit
 import SwiftUI
 
-/// Only the transition owns animation state. No timer or display link survives
-/// the reveal, and a reversed transition cannot enable a departing button.
+/// Only the transition owns animation state.
 final class NotchQuickAccessMotion: ObservableObject {
     @Published private(set) var progress: CGFloat = 0
     @Published private(set) var interactive = false
@@ -182,8 +181,7 @@ private struct NotchQuickAccessDrops: View {
 
 /// On glass each drop takes the island's shade at its own height, so it
 /// leaves the island without a seam and buttons below the island are as
-/// translucent as its lip. The island no longer hides what lies beneath its
-/// edge, so a drop still inside it is cut away.
+/// translucent as its lip.
 private struct NotchQuickAccessGlassSurface: ViewModifier {
     @ObservedObject var presentation: NotchBackdropPresentation
     let drops: NotchQuickAccessDrops
@@ -242,7 +240,6 @@ struct NotchQuickAccessDrop: Shape {
         let radius = NotchQuickAccessLayout.diameter / 2 * (0.4 + 0.6 * phase)
         var path = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
         // The narrow connection dissolves before the circle finishes moving.
-        // Its other end sits under the notch, so there is no visible seam.
         let neck = radius * max(0, 1 - phase / 0.84)
         if neck > 0, center.x + radius < anchor {
             path.move(to: CGPoint(x: anchor + 2, y: center.y + neck))

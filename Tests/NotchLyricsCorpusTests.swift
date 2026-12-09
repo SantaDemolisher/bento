@@ -3,8 +3,7 @@
 
 import Foundation
 
-/// Offline replay of captured LRCLIB metadata. Lyrics are synthetic fingerprints;
-/// equal/different payloads remain equal/different without redistributing lyrics.
+/// Offline replay of captured LRCLIB metadata.
 enum NotchLyricsCorpusTests {
     static func run(_ suite: TestSuite) {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

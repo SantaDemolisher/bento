@@ -4,9 +4,7 @@
 import AppKit
 import SwiftUI
 
-/// The production panel class is compiled here. Creating it deferred neither
-/// shows a window nor needs a running application; the sheet check orders a
-/// fully transparent panel in off screen, since a sheet brings its parent in.
+/// The production panel class is compiled here.
 enum NotchPanelTests {
     static func run(expect: (Bool, String) -> Void) {
         let panel = NotchPanel(contentRect: CGRect(x: 0, y: 0, width: 200, height: 40),
@@ -27,9 +25,7 @@ enum NotchPanelTests {
         activeGlass(expect: expect)
     }
 
-    /// Liquid Glass draws a dull stand-in in a window that looks inactive. The
-    /// island never takes key focus when hover opens it, yet its glass must
-    /// render as in a window that holds focus. Neither panel is ordered in.
+    /// Liquid Glass draws a dull stand-in in a window that looks inactive.
     private static func activeGlass(expect: (Bool, String) -> Void) {
 #if compiler(>=6.2)
         guard #available(macOS 26, *) else { return }

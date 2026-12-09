@@ -7,10 +7,7 @@ import Foundation
 import SwiftUI
 
 /// On a display without a camera the island can float in the menu bar as a
-/// capsule. The capsule sits centred inside the bar; closed, it runs its
-/// content from end to end and is as wide as that content, within limits the
-/// bar and its kind set; open, it keeps the island's sizes with its header
-/// clear of the rounded corners. A physical camera never floats.
+/// capsule.
 enum NotchCapsuleTests {
     static func run(_ suite: TestSuite) {
         preferenceContracts(suite)

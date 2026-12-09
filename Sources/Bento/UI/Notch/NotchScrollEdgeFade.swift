@@ -4,8 +4,7 @@
 import SwiftUI
 
 /// A scrolling page fades where more of it lies beyond an edge, so a card is
-/// never sliced by a hard line. At rest at the start there is nothing to fade,
-/// and the last row at the end stays clear. Earlier systems keep the hard edge.
+/// never sliced by a hard line.
 struct NotchScrollEdgeFade: ViewModifier {
     var axis: Axis = .vertical
     var length: CGFloat = 16

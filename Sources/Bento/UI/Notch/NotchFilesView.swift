@@ -116,9 +116,7 @@ struct NotchFilesView: View {
     private func mediaHeightChanged(_ height: CGFloat, id: UUID) {
         let previous = archives.mediaContentHeight
         archives.updateMediaHeight(id: id, height: height)
-        // Start the native resize in the same layout callback. Waiting for a
-        // second SwiftUI update leaves the new controls inside the old frame,
-        // and an unrelated preference refresh can settle it without animation.
+        // Start the native resize in the same layout callback.
         if archives.mediaContentHeight != previous { service.refreshPresentation() }
     }
 
@@ -140,8 +138,7 @@ struct NotchFilesView: View {
         .opacity(available ? 1 : 0.5)
     }
 
-    // A sheet dims the window's transparent margins. A native menu keeps the
-    // explicit confirmation beside its trigger and uses the existing menu tracking.
+    // A sheet dims the window's transparent margins.
     private var clearMenu: some View {
         Menu {
             Button(l10n.s.shelfClearAll, role: .destructive) { shelf.clear() }
@@ -303,8 +300,7 @@ struct NotchFilesView: View {
             return
         }
         // The island floats above ordinary windows, and a sheet would move and
-        // reskin it. The panel opens on its own just above it instead, and the
-        // pending outputPanel keeps the island open meanwhile.
+        // reskin it.
         panel.level = NSWindow.Level(rawValue: island.level.rawValue + 1)
         // Like the island's other dialogs, it stays up while another app is active.
         panel.hidesOnDeactivate = false

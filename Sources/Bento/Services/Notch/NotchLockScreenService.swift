@@ -8,11 +8,7 @@ import SwiftUI
 
 /// The island over the lock screen: music on a pane of Liquid Glass between
 /// the clock and the login controls, the activities as a line under the
-/// clock, the padlock at the camera, and the padlock sounds. The
-/// island drives it from its own session state. On locking it follows the
-/// island's teardown, which stops the sources this service then restarts.
-/// On unlocking the scene starts leaving before the island comes back, and
-/// stops none of the sources the island takes back.
+/// clock, the padlock at the camera, and the padlock sounds.
 final class NotchLockScreenService {
     static let shared = NotchLockScreenService()
 
@@ -64,8 +60,7 @@ final class NotchLockScreenService {
         var sound: SystemSoundID = 0
         guard AudioServicesCreateSystemSoundID(url as CFURL, &sound) == noErr else { return }
         // Asked for here, so it plays even with interface sound effects off
-        // in System Settings. The alert volume and the sound effects output
-        // still apply, as they do to the Mac's own sounds.
+        // in System Settings.
         var interface: UInt32 = 0
         AudioServicesSetProperty(kAudioServicesPropertyIsUISound, UInt32(MemoryLayout<SystemSoundID>.size), &sound,
                                  UInt32(MemoryLayout<UInt32>.size), &interface)
@@ -198,15 +193,13 @@ final class NotchLockScreenService {
         }
         // The lock screen is gone about 0.3 s after the unlock is announced;
         // the player leaves with it rather than lingering over the desktop.
-        // The padlock opens first, then the island underneath takes over.
         var remaining = scene.count + (island == nil ? 0 : 1)
         let finished = { remaining -= 1; if remaining == 0 { space.close() } }
         scene.forEach { Self.fadeOut($0, after: 0, completion: finished) }
         if let island {
             model.padlockOpen = true
             // The island comes back on this turn and holds the main thread, so
-            // the padlock is first seen opening once that is done. Its time
-            // starts there, or the island would fade while the padlock opens.
+            // the padlock is first seen opening once that is done.
             DispatchQueue.main.async { Self.fadeOut(island, after: 0.55, completion: finished) }
         }
     }
@@ -216,8 +209,7 @@ final class NotchLockScreenService {
         let fade = {
             // AppKit steps its fades on the main thread, which the island
             // coming back holds as the Mac unlocks, so the player could stay
-            // over the desktop for a second. The window server fades on its own,
-            // once a fade-in AppKit may still be stepping stops where it is.
+            // over the desktop for a second.
             panel.alphaValue = panel.alphaValue
             if NotchWindowServerFade.fadeOut(panel, duration: duration) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
@@ -251,10 +243,7 @@ final class NotchLockScreenService {
         panel.appearance = NSAppearance(named: .darkAqua)
         panel.level = NotchPanel.normalLevel
         panel.collectionBehavior = NotchPanel.overlayCollectionBehavior
-        // Only the player's pane takes clicks, where it draws. Left unset, a
-        // window lets clicks through its clear pixels, so the room around the
-        // pane and a player with no song pass them to the lock screen beneath.
-        // Set to false, the whole frame would take them even with nothing shown.
+        // Only the player's pane takes clicks, where it draws.
         if !interactive { panel.ignoresMouseEvents = true }
         let host = NotchLockScreenHostingView(rootView: AnyView(content))
         host.sizingOptions = []
@@ -265,7 +254,7 @@ final class NotchLockScreenService {
 }
 
 /// A fade the window server runs by itself, whatever the main thread is
-/// doing. The symbols are resolved at runtime. Without them AppKit fades.
+/// doing.
 private enum NotchWindowServerFade {
     private typealias AlphaFunction = @convention(c) (UInt32, UnsafePointer<UInt32>, Int32, Float, Float) -> Int32
 

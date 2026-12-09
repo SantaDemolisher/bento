@@ -70,7 +70,6 @@ enum NotchSectionPagingTests {
     }
 
     // The generated Service uses the production scroll handlers verbatim.
-    // Events stay inside this fixture and never post input to the desktop.
     struct NSEvent {
         var locationInWindow: CGPoint
         var scrollingDeltaY: CGFloat = -24

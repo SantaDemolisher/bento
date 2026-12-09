@@ -9,10 +9,7 @@ import CoreAudioTapCompat
 import Foundation
 
 /// Reads the current player's audio output and turns it into seven levels
-/// for the island's bars. Off unless chosen, and running only while that
-/// player is playing: the tap follows the player's process, listens to
-/// nothing else, keeps a fraction of a second of samples in memory and never
-/// stores or sends audio.
+/// for the island's bars.
 final class NotchAudioLevelService: ObservableObject {
     static let shared = NotchAudioLevelService()
 
@@ -64,8 +61,7 @@ final class NotchAudioLevelService: ObservableObject {
             return
         }
         // A reader that has not heard sound may already be reporting silence
-        // from the pause. Give the resumed play a fresh chance, and a new
-        // reader identity, while keeping audible readers through short pauses.
+        // from the pause.
         let resumeBeforeSound = stopWork != nil && levels == nil
         stopWork?.cancel(); stopWork = nil
         guard readerPID != pid || resumeBeforeSound else { return }
@@ -80,7 +76,7 @@ final class NotchAudioLevelService: ObservableObject {
 
     private func read(_ pid: pid_t, on identity: NotchMusicIdentity) {
         // A stopped reader can finish a slow device call after its replacement
-        // has started for the same player. Only this reading may publish.
+        // has started for the same player.
         let id = UUID()
         readerID = id
         let created = NotchAudioLevelReader(pid: pid, onLevels: { [weak self] next in
@@ -108,9 +104,7 @@ final class NotchAudioLevelService: ObservableObject {
         created.start()
     }
 
-    /// The player moved its sound to another process. The bars go back to
-    /// their usual motion while a new tap is built, and the wait for sound
-    /// starts over, since the new process may be the silent kind.
+    /// The player moved its sound to another process.
     private func restart(_ pid: pid_t, on identity: NotchMusicIdentity) {
         guard enabled, readerPID == pid else { return }
         // Paused, the player may have just let go of its audio: reading again
@@ -133,7 +127,6 @@ final class NotchAudioLevelService: ObservableObject {
     }
 
     /// No tap could be created, or the one there lost its device for good.
-    /// Nothing is marked, so the next change is free to try again.
     private func release(_ pid: pid_t) {
         guard readerPID == pid else { return }
         stop()
@@ -158,18 +151,6 @@ final class NotchAudioLevelService: ObservableObject {
 }
 
 /// Names a reader's Core Audio listener registrations.
-///
-/// The registrations use the plain callback and a client pointer, the way
-/// the mixer does. Handing a closure back to be removed never matches the
-/// one that was registered: the call answers that it worked and the listener
-/// stays, so every reader would leave its listeners behind and they would go
-/// on firing for the rest of the session.
-///
-/// That pointer is a number to look up here, never the reader's own address.
-/// A reader lives for one play, and a notification can still be on its way
-/// from a HAL thread when the last one goes away; the entry holds the reader
-/// until it has given its listeners back, and a forgotten number simply
-/// finds nothing.
 private enum NotchAudioLevelListeners {
     private static let lock = NSLock()
     private static var readers: [UInt: NotchAudioLevelReader] = [:]
@@ -208,10 +189,6 @@ private enum NotchAudioLevelListeners {
 /// The player's process taps, read through a private aggregate device on the
 /// default output, the same shape the recorder uses, feeding a ring of mono
 /// samples that a timer analyses off the audio thread.
-///
-/// Every Core Audio call runs on this object's own queue. Creating a tap or
-/// starting a device can block for as long as a Bluetooth or USB device takes
-/// to reconnect, and the island must never wait on that.
 private final class NotchAudioLevelReader {
     private let queue = DispatchQueue(label: "com.sachinmitra.bento.notch-audio-levels", qos: .utility)
     private static let teardownQueue = DispatchQueue(label: "com.sachinmitra.bento.notch-audio-levels.teardown", qos: .utility)
@@ -235,7 +212,7 @@ private final class NotchAudioLevelReader {
     private var sampleRate: Double = 0
     private var tapped: [AudioObjectID] = []
     /// What the tap's mixdown took from the player's sound, given back before
-    /// the analysis. See `followLevel`.
+    /// the analysis.
     private var levelCompensation: Float = 1
     private var levelWatch: LevelCompensationWatch?
     /// Names this reader's listener registrations. See `NotchAudioLevelListeners`.
@@ -260,8 +237,7 @@ private final class NotchAudioLevelReader {
         Self.destroy(aggregateID: aggregateID, ioProc: ioProc, tapID: tapID)
     }
 
-    /// Builds and starts on the reader's queue. A failure is reported through
-    /// `onUnavailable` rather than returned, since the caller is not waiting.
+    /// Builds and starts on the reader's queue.
     func start() {
         queue.async { [self] in
             guard !stopped else { return }
@@ -307,8 +283,7 @@ private final class NotchAudioLevelReader {
     /// The mixdown divides what the player plays on an output with more than
     /// two channels by that output's channel pairs (FB13479345, see
     /// `MixerRoutingSupport.tapLevelCompensation`), so the bars moved less
-    /// with a TV or an audio interface as the output. The analysis gives that
-    /// level back, and the watch follows the player to another output.
+    /// with a TV or an audio interface as the output.
     private func followLevel(of objects: [AudioObjectID]) {
         let watch = LevelCompensationWatch.started(objects: objects) { [weak self] value in
             self?.queue.async { [weak self] in
@@ -394,8 +369,7 @@ private final class NotchAudioLevelReader {
         Self.destroy(aggregateID: aggregateID, ioProc: ioProc, tapID: 0)
     }
 
-    /// Gives everything back for good, optionally saying why. The tap goes
-    /// too, and this reader builds no other: the service makes the next one.
+    /// Gives everything back for good, optionally saying why.
     private func release(reporting callback: (() -> Void)?) {
         stopped = true
         stopAnalysis()
@@ -427,8 +401,6 @@ private final class NotchAudioLevelReader {
 
     /// Headphones that come and go, or a device that changes its rate for a
     /// call, would otherwise leave the bars still while the music plays on.
-    /// Only a real change rebuilds, so the notifications a rebuild raises
-    /// settle instead of looping.
     private func rebuildIfDeviceChanged() {
         guard !stopped, aggregateID != 0 else { return }
         guard Self.hostDeviceUID() != hostDeviceUID
@@ -462,11 +434,7 @@ private final class NotchAudioLevelReader {
     }
 
     /// A browser makes its sound in a helper process that it opens and shuts
-    /// as tabs come and go. One that leaves takes the tap's ears with it;
-    /// one that arrives is a part of the player the tap cannot hear, such as
-    /// a tab that starts playing a moment after the tap was built. Either
-    /// way the tap has to be made again from the player's processes as they
-    /// are now, and `TapChange` says what that costs the bars.
+    /// as tabs come and go.
     private func tappedProcessesChanged() {
         processCheck = nil
         guard !stopped, !tapped.isEmpty else { return }
@@ -491,8 +459,7 @@ private final class NotchAudioLevelReader {
         if !buildTap() || !buildPipeline() { release(reporting: onProcessesLeft) }
     }
 
-    /// One app launching stirs the whole process list. The player's own
-    /// processes are read once the burst has settled, not on each of them.
+    /// One app launching stirs the whole process list.
     private func scheduleProcessCheck() {
         guard !stopped, !tapped.isEmpty else { return }
         processCheck?.cancel()
@@ -505,8 +472,7 @@ private final class NotchAudioLevelReader {
 
     /// The default output device and the aggregate's sample rate ask the
     /// same question: is the tap still reading the device the music comes
-    /// out of. Both notifications arrive on a HAL thread, so each one hops
-    /// to the reader's queue before touching anything.
+    /// out of.
     private static let deviceCallback: AudioObjectPropertyListenerProc = { _, _, _, client in
         NotchAudioLevelListeners.reader(for: client)?.deviceChanged()
         return noErr
@@ -592,9 +558,7 @@ private final class NotchAudioLevelReader {
         }
     }
 
-    /// Every audio process the player is responsible for. Some browsers make
-    /// their sound in a helper process, so a tap on the app's own pid alone
-    /// would never hear them; the mixer gathers its rows the same way.
+    /// Every audio process the player is responsible for.
     @available(macOS 14.4, *)
     private static func processObjects(for pid: pid_t) -> [AudioObjectID] {
         var objects: [AudioObjectID] = []
@@ -640,8 +604,7 @@ private final class NotchAudioLevelReader {
     }
 }
 
-/// Mono samples from the audio thread, most recent last. The audio thread
-/// skips a buffer rather than wait when the analysis thread is reading.
+/// Mono samples from the audio thread, most recent last.
 private final class NotchAudioRing {
     private let lock = NSLock()
     private var samples: [Float]
@@ -652,9 +615,7 @@ private final class NotchAudioRing {
     private let capacity: Int
 
     /// Whether any sample so far, turned up by `gain`, carried sound rather
-    /// than digital silence. The gain is what the tap's mixdown took, so a
-    /// quiet player on a wide output is not written off as silent. Once
-    /// heard, a lower correction must not undo that proof of sound.
+    /// than digital silence.
     func hasHeard(gain: Float) -> Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -687,8 +648,7 @@ private final class NotchAudioRing {
         peak = max(peak, loudest)
     }
 
-    /// The most recent `output.count` samples, oldest first. False until
-    /// that many have arrived.
+    /// The most recent `output.count` samples, oldest first.
     func latest(into output: inout [Float]) -> Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -731,8 +691,6 @@ private final class NotchAudioAnalyzer {
     deinit { vDSP_DFT_DestroySetup(setup) }
 
     /// Magnitudes of the first `size / 2` bins relative to full scale.
-    /// Every vDSP call takes explicit buffer pointers: the implicit array
-    /// conversions read fine on the newest compiler and not on Swift 6.0.
     func magnitudes(of samples: [Float]) -> [Float] {
         guard samples.count == size else { return magnitudes }
         let length = vDSP_Length(size)

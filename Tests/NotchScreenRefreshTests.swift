@@ -609,9 +609,7 @@ enum NotchScreenRefreshContract {
                      "suspending the island removes its pointer monitors and drops a pending move")
     }
 
-    /// Executes the shipped move and cancellation bodies. Display selection,
-    /// presentation and native window operations remain controlled boundaries;
-    /// these checks cover callback ownership, not AppKit drawing or interaction.
+    /// Executes the shipped move and cancellation bodies.
     private static func relocationContracts(_ suite: TestSuite) {
         DispatchQueue.main = Scheduler()
         defer { DispatchQueue.main = Scheduler(); NSScreen.screens = [] }

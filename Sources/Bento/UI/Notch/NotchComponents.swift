@@ -4,9 +4,7 @@
 import AppKit
 import SwiftUI
 
-/// Feedback is local to a visible control. No recurring work is needed.
-/// The pointer lifts a control slightly and a press settles it back, which is
-/// what makes the panel feel physical rather than painted on.
+/// Feedback is local to a visible control.
 struct NotchButtonStyle: ButtonStyle {
     var cornerRadius: CGFloat = 10
     var lifts = true
@@ -38,8 +36,7 @@ extension NotchArtworkTint {
     var color: Color { Color(.sRGB, red: red, green: green, blue: blue, opacity: 1) }
 }
 
-/// The bars with the live levels attached. Only this small view observes the
-/// audio service, so its thirty updates a second never re-render the island.
+/// The bars with the live levels attached.
 struct NotchLiveEqualizerBars: View {
     var isPlaying = true
     var bars = 4
@@ -94,9 +91,6 @@ struct NotchRollingDigits: ViewModifier {
 }
 
 /// Draws a strip from what its activity reported while it was on the island.
-/// An activity that ends says so before the island swaps its strip out, and
-/// the strip on its way out drew the empty reading for those frames and
-/// through the fade into what comes next.
 struct NotchStripHold<Value: Equatable, Content: View>: View {
     private let value: Value
     private let shows: Bool
@@ -179,7 +173,6 @@ struct NotchSectionsButton: View {
 }
 
 /// A short island puts the glyph beside its message; taller ones stack them.
-/// Actions, when a page has a next step to offer, follow the message.
 struct NotchEmptyView<Actions: View>: View {
     let symbol: String
     let message: String
@@ -227,8 +220,7 @@ extension NotchEmptyView where Actions == EmptyView {
     }
 }
 
-/// An empty page's next step, as a word on a pill. The step the page leads
-/// to is filled, and any other stays plain beside it.
+/// An empty page's next step, as a word on a pill.
 struct NotchPillButton: View {
     let title: String
     var prominent = false
@@ -283,10 +275,7 @@ struct NotchArtwork: View {
 }
 
 /// Items fill each column top to bottom and continue sideways, so a short
-/// island scrolls to the side and never down. Whenever everything fits
-/// without scrolling, the items read left to right instead, in rows of equal
-/// cells across the full width, and a short last row sits centered. A rail
-/// given `leastSpacing` closes its gaps toward it before it scrolls.
+/// island scrolls to the side and never down.
 struct NotchRail<Item: Identifiable, Content: View>: View {
     let items: [Item]
     let rows: Int
@@ -374,8 +363,7 @@ extension EnvironmentValues {
         set { self[NotchGlassSurfaceKey.self] = newValue }
     }
 
-    /// A page drawn in Settings to preview the island. It shows what the
-    /// island shows but must leave the island's state and the keyboard alone.
+    /// A page drawn in Settings to preview the island.
     var notchSettingsPreview: Bool {
         get { self[NotchSettingsPreviewKey.self] }
         set { self[NotchSettingsPreviewKey.self] = newValue }
@@ -399,10 +387,7 @@ extension EnvironmentValues {
     }
 }
 
-/// Controls a page hands the island's top row. The island names no page, so
-/// the row holds what the page needs at hand, and the island adds its own
-/// around them: the way back on its leading side, an update or the pin on
-/// its trailing side.
+/// Controls a page hands the island's top row.
 struct NotchBandItems {
     var leading: AnyView?
     var trailing: AnyView?
@@ -420,9 +405,7 @@ struct NotchBandKey: PreferenceKey {
 
 extension View {
     /// Puts controls in the island's top row, beside the camera where they
-    /// fit there. The page keeps their state: they are drawn from its body.
-    /// Each call sets only its own sides, so an outer call leaves the other
-    /// side to what the page inside it set.
+    /// fit there.
     func notchBand<Leading: View, Trailing: View>(@ViewBuilder leading: () -> Leading,
                                                   @ViewBuilder trailing: () -> Trailing) -> some View {
         let leading = AnyView(leading()), trailing = AnyView(trailing())
@@ -479,8 +462,7 @@ struct NotchBandRow<Leading: View, Trailing: View>: View {
     }
 }
 
-/// The native host publishes the same path used by its animated mask. Keeping
-/// this in canvas coordinates avoids scaling the glass's corners independently.
+/// The native host publishes the same path used by its animated mask.
 final class NotchBackdropPresentation: ObservableObject {
     @Published var contour = Path()
     @Published var usesGlass = false
@@ -497,9 +479,7 @@ final class NotchBackdropPresentation: ObservableObject {
     var openness: Double { Double(fade.openness(atHeight: contourBottom + floatingGap)) }
     fileprivate var contourBottom: CGFloat { contour.boundingRect.isNull ? 0 : contour.boundingRect.maxY }
 
-    /// How much of the resting black still lies beneath the glass. It lets go
-    /// as the glass opens and is gone once the glass is fully open, so an
-    /// opening never settles over a black that then vanishes at once.
+    /// How much of the resting black still lies beneath the glass.
     var restingBlack: Double { 1 - openness }
 
     /// Plans a resize from `start` to `end` from what is on screen now.
@@ -587,9 +567,7 @@ struct NotchSurfaceBackground: View {
         .accessibilityHidden(true)
     }
 
-    /// The dimming over the glass, from the top of the island to its lip. Near
-    /// a black strip the lip closes up, so the last frames of a collapse
-    /// already match the resting island.
+    /// The dimming over the glass, from the top of the island to its lip.
     static func shade(openness: Double, contrast: ColorSchemeContrast) -> [Gradient.Stop] {
         (0...64).map { index in
             let t = Double(index) / 64
@@ -603,7 +581,7 @@ struct NotchSurfaceBackground: View {
 extension NotchSurfaceBackground {
     /// The system's behind-window blur while the island is open, black over
     /// the camera strip so every open state meets the housing as the resting
-    /// island does. Reduce Transparency keeps it black.
+    /// island does.
     @ViewBuilder var translucentOrBlack: some View {
         if translucent, presentation.usesGlass, !reduceTransparency {
             let shape = NotchBackdropShape(contour: presentation.contour)
@@ -612,9 +590,7 @@ extension NotchSurfaceBackground {
                                                    openness: presentation.openness,
                                                    increasedContrast: contrast == .increased)
                 .map { Gradient.Stop(color: .black.opacity($0.opacity), location: $0.location) }
-            // The blur covers only the island's box. Its mask image is drawn
-            // again on every frame of a resize, and at the stage's size it
-            // would be as large as the largest display.
+            // The blur covers only the island's box.
             let box = presentation.contour.boundingRect.integral
             ZStack(alignment: .topLeading) {
                 if !box.isNull, box.width > 0, box.height > 0 {
@@ -660,7 +636,7 @@ private final class NotchTranslucentView: NSVisualEffectView {
     override var isFlipped: Bool { true }
 
     /// The view follows the island's box, so each new size gets its mask at
-    /// once. Without one the whole view would blur.
+    /// once.
     override func setFrameSize(_ newSize: NSSize) {
         let resized = newSize != frame.size
         super.setFrameSize(newSize)
@@ -736,10 +712,7 @@ struct NotchMenuItem {
     var isSeparator: Bool { title.isEmpty }
 }
 
-/// A control SwiftUI draws in full that pops up a native menu. `Menu`
-/// cannot do this: its borderless style turns the label into a pop-up
-/// button title, one line cut with an ellipsis, images moved to the front
-/// and frames ignored, so anything but a lone glyph loses its shape.
+/// A control SwiftUI draws in full that pops up a native menu.
 struct NotchMenuButton<Label: View>: View {
     let title: String
     let items: [NotchMenuItem]
@@ -755,8 +728,7 @@ struct NotchMenuButton<Label: View>: View {
     }
 }
 
-/// The way back in the island's top row. It names where it is, as a title
-/// did above a detail before the island stopped naming its pages.
+/// The way back in the island's top row.
 struct NotchBandBackButton: View {
     let title: String
     let action: () -> Void
@@ -842,7 +814,7 @@ struct NotchDeviceMenu: View {
 }
 
 /// Owns the native menu's targets while it is up and remembers the view it
-/// pops up from. Menu tracking keeps the island open on its own.
+/// pops up from.
 final class NotchMenuAnchor: NSObject {
     fileprivate weak var view: NSView?
     private var actions: [() -> Void] = []
@@ -899,9 +871,7 @@ private struct NotchMenuAnchorView: NSViewRepresentable {
 
 extension NSAlert {
     /// A SwiftUI alert or confirmation dialog hangs from the island as a
-    /// sheet, which moves and reskins the borderless surface. Inside the
-    /// island a tool asks the same question on its own, just above it, like
-    /// the Scratchpad page does, and the island gets the keyboard back after.
+    /// sheet, which moves and reskins the borderless surface.
     static func confirmAboveIsland(_ title: String, message: String, action: String,
                                    destructive: Bool, cancel: String) -> Bool {
         let alert = NSAlert()
@@ -919,7 +889,7 @@ extension NSAlert {
         if let island {
             // The modal session puts the alert at the modal panel level, below
             // the island, and puts it back there when it activates the app or
-            // makes the alert key. Raise it once running and after each of those.
+            // makes the alert key.
             let level = NSWindow.Level(rawValue: island.level.rawValue + 1)
             let alertWindow = window
             let raise: (Notification) -> Void = { _ in alertWindow.level = level }
@@ -946,7 +916,7 @@ extension NSSavePanel {
         var observers: [NSObjectProtocol] = []
         if let island {
             // The modal session resets the level when it activates the app or
-            // makes the panel key. Raise it once running and after each reset.
+            // makes the panel key.
             let level = NSWindow.Level(rawValue: island.level.rawValue + 1)
             let raise: (Notification) -> Void = { [weak self] _ in self?.level = level }
             observers = [NSWindow.didBecomeKeyNotification, NSApplication.didBecomeActiveNotification].map {

@@ -3,12 +3,7 @@
 
 import SwiftUI
 
-/// An in-place destination gallery. It only observes navigation, never the
-/// contents or services of the sections represented by its buttons.
-///
-/// Rows step in whole, so the grid always rests on a row boundary; a dot per
-/// resting position shows where it is and that more rows follow. Rows that
-/// have stepped away keep their place for the motion but take no clicks.
+/// An in-place destination gallery.
 struct NotchSectionsView: View {
     @ObservedObject var service: NotchService
     @ObservedObject private var l10n = L10n.shared
@@ -19,10 +14,7 @@ struct NotchSectionsView: View {
     private static let pitch = NotchLayout.sectionTileHeight + NotchLayout.sectionSpacing
 
     var body: some View {
-        // The gallery stays mounted under the empty state. Swapping one for
-        // the other rebuilt the island's top row, and the search field in it
-        // took focus again with its text selected, so the next key replaced
-        // the query.
+        // The gallery stays mounted under the empty state.
         gallery
         .accessibilityHidden(sections.isEmpty)
         .overlay {
@@ -77,9 +69,7 @@ struct NotchSectionsView: View {
         .accessibilityHint(text.sectionKeyboardHint)
     }
 
-    /// One dot per resting position, the current one lit. Clicking a dot
-    /// rests the gallery there; the wheel and the arrow keys step rows. The
-    /// column keeps its width when everything fits, so tiles never shift.
+    /// One dot per resting position, the current one lit.
     @ViewBuilder private func indicator(positions: Int, current: Int) -> some View {
         if positions > 1 {
             VStack(spacing: 5) {
@@ -171,8 +161,7 @@ struct NotchSectionSearch: View {
 
     /// The whole prompt where it fits, otherwise the plain word, and no
     /// prompt where even that would be cut, so the placeholder never ends
-    /// in a letter cut in half. The magnifier and the accessibility label
-    /// still say what the field is for.
+    /// in a letter cut in half.
     private var prompt: String {
         let font = NSFont.systemFont(ofSize: 12)
         // The field's text sits a few points inside its frame.

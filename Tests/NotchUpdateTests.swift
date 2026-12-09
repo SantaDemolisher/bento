@@ -5,8 +5,7 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// Production action and view bodies. No network, download, visible window,
-/// screenshot or input event is used by this contract.
+/// Production action and view bodies.
 enum NotchUpdateTests {
     final class Delegate {
         var previews = 0
@@ -68,8 +67,7 @@ enum NotchUpdateTests {
 
     private static func layout(_ suite: TestSuite) {
         // The compact control shares the narrowest wing beside the camera
-        // with the header menu. The menu, its indicator and the spacing
-        // between them take 44 points.
+        // with the header menu.
         let wing = narrowestCameraWing()
         suite.expect(wing.isFinite && wing > 44, "some island layout places the header beside the camera")
         let samples: [UpdateService.State] = [.available(version: "3.4.0-beta.3"),

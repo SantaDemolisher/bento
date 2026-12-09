@@ -377,9 +377,7 @@ enum NotchTests {
 
     /// The island names no page: its top row holds the page's own controls,
     /// wrapping the camera wherever each side keeps a 100-point wing, and a
-    /// row below the camera elsewhere. A page with nothing for the row starts
-    /// below the camera, or at the top of an island without one, and the
-    /// player starts at the top of the row, wrapping the camera itself.
+    /// row below the camera elsewhere.
     private static func pageTopContracts(_ suite: TestSuite) {
         let screen = CGRect(x: 0, y: 0, width: 1710, height: 1112)
         var geometries: [NotchGeometry] = []
@@ -444,8 +442,6 @@ enum NotchTests {
     /// Under a preset each page takes the width it needs, up to the preset's:
     /// the player about 380 points between its sides, still wrapping the
     /// camera, the home page its row of shortcuts, and lists the whole width.
-    /// A width set by hand is the island's on every page, so a wider one
-    /// makes the player, the timer and the home page wider too.
     private static func pageWidthContracts(_ suite: TestSuite) {
         let screens: [(CGFloat, CGFloat)] = [(0, 0), (156, 28), (179, 32), (185, 37.5), (210, 37.5), (224, 37.5)]
         for (camera, top) in screens {
@@ -514,13 +510,7 @@ enum NotchTests {
 
     /// Without a floating Explore button each page's row starts with the
     /// island's own way to the sections, and the player's row ends with it
-    /// after its toggles. A page with a width of its own grows by it beside a
-    /// camera, up to the chosen width, so its controls keep the room they
-    /// have while the button floats; the player grows only when its toggles
-    /// leave no room, and never changes where it wraps the camera; the home
-    /// page's levels keep their narrowest past it, or share the row below the
-    /// camera; a page with nothing for the row still gets one for the button;
-    /// and a level reading drops only its percentage where a side has no room.
+    /// after its toggles.
     private static func sectionsButtonContracts(_ suite: TestSuite) {
         let screen = CGRect(x: 0, y: 0, width: 1710, height: 1112)
         let home: [NotchControlItem] = [.volume, .brightness, .music, .mixer, .keepAwake, .timer, .calendar]
@@ -681,10 +671,7 @@ enum NotchTests {
                      "the player shows the sections button in its corners, its row of toggles, beside its bars and on the cover's side of the row while it is away, where the row does not")
     }
 
-    /// The home page's rail never scrolls a tile it could show whole. Where
-    /// its tiles would just miss the island's width it closes the gaps
-    /// between them, so four fit across at every allowed width, beside a
-    /// camera and in a capsule; a rail that fit already keeps its gaps.
+    /// The home page's rail never scrolls a tile it could show whole.
     private static func homeRailContracts(_ suite: TestSuite) {
         let screen = CGRect(x: 0, y: 0, width: 1710, height: 1112)
         let levels: [NotchControlItem] = [.volume, .brightness, .keyboardLight]
@@ -784,7 +771,7 @@ enum NotchTests {
     /// A home page rail a few points short of its next row closes its rows,
     /// as it closes its columns, before it scrolls sideways: down to 6 points,
     /// where a title on two lines sits as near the circle under it as its own
-    /// circle above. Any other rail keeps its rows and gaps, presets included.
+    /// circle above.
     private static func homeRailRowContracts(_ suite: TestSuite) {
         let screen = CGRect(x: 0, y: 0, width: 1710, height: 1112)
         let levels: [NotchControlItem] = [.volume, .brightness, .keyboardLight]
@@ -879,7 +866,7 @@ enum NotchTests {
         suite.expect(filled == nil, "an island whose rows close takes the height chosen for it: \(filled ?? "")")
         // The report: eight shortcuts and no player in the smallest custom
         // island, its row below a 32-point camera, 2 points short of a second
-        // row. Its rows close to 6 points and hold all eight, four across.
+        // row.
         for camera: CGFloat in [156, 185, 224] {
             var cameraControls = Array(levels.prefix(2))
             cameraControls += tiles.prefix(8)
@@ -908,9 +895,7 @@ enum NotchTests {
     }
 
     /// The Tools page's rail never scrolls a column it could show whole
-    /// either. Its titles span their cells, so where it closes its gaps they
-    /// give up what was closed and stay as far apart as anywhere else, and
-    /// the arrows walk rows exactly when the rail draws rows.
+    /// either.
     private static func toolRailContracts(_ suite: TestSuite) {
         let screen = CGRect(x: 0, y: 0, width: 1710, height: 1112)
         let tile = NotchLayout.toolWidth, spacing = NotchLayout.toolSpacing
@@ -1125,8 +1110,7 @@ enum NotchTests {
         suite.expect(wrapping.preferredWings.trailing == layout.wingRange.upperBound
                      && wrapped < layout.wingRange.upperBound && wrapped > layout.wingRange.upperBound / 2,
                      "a message wrapped onto two lines takes the width of its lines, not the whole side")
-        // The wing is measured with AppKit; SwiftUI draws the text. The air
-        // has to cover any difference, in every script a banner can carry.
+        // The wing is measured with AppKit; SwiftUI draws the text.
         for sample in ["done", "Your code is 482913", "会议提醒 项目评审", "🚀🎉 launch", "مرحبا بالعالم", "שלום עולם"] {
             for font in [layout.titleFont, layout.messageFont] {
                 let drawn = NSHostingView(rootView: Text(sample).font(Font(font as CTFont)).lineLimit(1).fixedSize())
@@ -1467,8 +1451,7 @@ enum NotchTests {
     }
 
     /// macOS rounds the camera housing it reports, so an edge of the real
-    /// notch can show past the island. A fit set by hand moves whatever
-    /// follows the cutout and nothing else, and stays on the Mac it was set on.
+    /// notch can show past the island.
     private static func cameraFitContracts(_ suite: TestSuite) {
         let handWritten = NotchCameraFit(width: 2.4, height: 0.3)
         let negative = NotchCameraFit(width: -2.6, height: -1.3)
@@ -1977,8 +1960,6 @@ enum NotchTests {
         defaults.removePersistentDomain(forName: domain)
         defer { defaults.removePersistentDomain(forName: domain) }
         // Registration defaults are shared across suites within the process.
-        // Keep this fixture inside its own persistent domain so migration
-        // tests later in the harness still see a genuinely untouched setup.
         for (key, value) in Defaults.registeredDefaults
         where key.hasPrefix("notch") || key == DefaultsKey.clipboardHistoryEnabled
             || key == DefaultsKey.brightnessControlEnabled {

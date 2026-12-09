@@ -6,7 +6,7 @@ import Foundation
 
 /// When the lock screen shows the island's activities, the room it keeps for
 /// the system's clock and login controls, and what gives way on a short
-/// display. Nothing here locks the Mac or opens a window.
+/// display.
 enum NotchLockScreenTests {
     static func run(_ suite: TestSuite) {
         sessionContracts(suite)
@@ -119,10 +119,7 @@ enum NotchLockScreenTests {
         suite.expect(Layout.rowFrame(in: CGRect(x: 0, y: 0, width: 400, height: 956)) == nil
                      && Layout.playerFrame(in: CGRect(x: 0, y: 0, width: CGFloat.nan, height: 956)) == nil,
                      "a narrow or unreadable display keeps the lock screen as it is")
-        // The fit a person sets moves the island's camera. The locked island
-        // is drawn at exactly the fitted camera's height and the music strip's
-        // size, even when the fit leaves half a point or the width is odd; only
-        // its window grows out to whole points, with the extra room clear.
+        // The fit a person sets moves the island's camera.
         let fits = [NotchCameraFit(width: 6, height: 3), NotchCameraFit(width: 0, height: 0.5),
                     NotchCameraFit(width: 0, height: -0.5), NotchCameraFit(width: 1, height: 1.5)]
         for fit in fits {

@@ -1222,9 +1222,7 @@ enum NotchAgentTests {
     }
 
     private static func openCodeLifecycleIdempotence(_ suite: TestSuite, now: Date) {
-        // Ordering 1: Turn 1 starts with usr_1, ast_1 finishes turn 1. Turn 2 starts with usr_2.
-        // An update to ast_1 arrives: Turn 2 remains open and active (turnOpen == true),
-        // and ast_1 does not close Turn 2. Then ast_2 arrives and properly closes Turn 2.
+        // Ordering 1: Turn 1 starts with usr_1, ast_1 finishes turn 1.
         var o1State = AgentLogState()
         let o1User1 = line(#"{"id":"usr_1","session_id":"s_o1","time_created":1790089600,"directory":"/p","role":"user","parts":[{"type":"text","text":"do 1"}]}"#)
         let o1Ast1 = line(#"{"id":"ast_1","parentID":"usr_1","session_id":"s_o1","time_created":1790089605,"directory":"/p","role":"assistant","finish":"stop","tokens":{"input":100,"output":50}}"#)
@@ -1257,9 +1255,7 @@ enum NotchAgentTests {
                      "ast_2 properly closes Turn 2")
         suite.expect(o1State.openCodeSessions["s_o1"]?.turnOpen == false, "Turn 2 is now closed")
 
-        // Ordering 2: Turn 1 starts with usr_1. Before ast_1 arrives, user sends usr_2.
-        // When ast_1 (with parentID: usr_1, finish: stop) arrives, it does NOT close Turn 2
-        // (matchesActivePrompt is false). Turn 2 stays open until ast_2 arrives.
+        // Ordering 2: Turn 1 starts with usr_1.
         var o2State = AgentLogState()
         let o2User1 = line(#"{"id":"usr_1","session_id":"s_o2","time_created":1790089700,"directory":"/p","role":"user","parts":[{"type":"text","text":"first"}]}"#)
         let o2User2 = line(#"{"id":"usr_2","session_id":"s_o2","time_created":1790089705,"directory":"/p","role":"user","parts":[{"type":"text","text":"second"}]}"#)
@@ -1556,8 +1552,7 @@ enum NotchAgentTests {
 
     // MARK: OpenCode database helpers
 
-    /// A database laid out like OpenCode's, in a folder of its own. OpenCode
-    /// 1.15 and later also keep a session_message table of their own.
+    /// A database laid out like OpenCode's, in a folder of its own.
     static func openCodeDatabase(_ sql: String) -> (folder: URL, path: String)? {
         let folder = FileManager.default.temporaryDirectory.appending(path: "bento-opencode-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1581,7 +1576,7 @@ enum NotchAgentTests {
     }
 
     /// OpenCode 2's own tables, column for column as OpenCode 2.0.27 creates
-    /// them. A fresh install has only these.
+    /// them.
     static let openCodeTwoTables = """
     CREATE TABLE session_v2 (id text PRIMARY KEY, project_id text NOT NULL, workspace_id text, parent_id text,
       fork_session_id text, fork_boundary text, slug text NOT NULL, directory text NOT NULL, path text, title text,
@@ -2258,7 +2253,7 @@ enum NotchAgentTests {
         func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
 
         // A tool call rejected: the step completes with tool calls and the
-        // loop stops. A new prompt comes a couple of minutes later.
+        // loop stops.
         var state = AgentLogState()
         let store = AgentUsageStore()
         store.reportsTransitions = true
@@ -2932,7 +2927,6 @@ enum NotchAgentTests {
         }
 
         // An invalid line may keep growing over several file-change events.
-        // None of its later fragments may become a pending valid line.
         try? Data(repeating: 0x78, count: AgentLogReader.maximumLine + 1).write(to: large)
         let discarded = AgentLogCursor(path: large.path, provider: .claude)
         var recovered: [String] = []

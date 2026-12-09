@@ -30,10 +30,7 @@ enum NotchSectionPaging {
     }
 }
 
-/// Wheel and trackpad input becomes whole rows. A flick moves one row: the
-/// first step needs the same small distance as the island's own gestures,
-/// later steps of one continuous drag follow the row pitch, and momentum
-/// after the fingers lift is left alone. A wheel notch steps one row.
+/// Wheel and trackpad input becomes whole rows.
 struct NotchSectionScroll {
     static let firstStep = 24.0
     static let rowStep = Double(NotchLayout.sectionTileHeight + NotchLayout.sectionSpacing)
@@ -45,8 +42,7 @@ struct NotchSectionScroll {
     private var stepped = false
     private var lastTimestamp: TimeInterval?
 
-    /// Rows to move; positive reveals the rows below. `deltaY` is AppKit's
-    /// scrolling delta, already flipped for natural scrolling.
+    /// Rows to move; positive reveals the rows below.
     mutating func steps(deltaY: Double, timestamp: TimeInterval, precise: Bool, hasPhase: Bool,
                         began: Bool, ended: Bool, momentum: Bool) -> Int {
         guard deltaY.isFinite, timestamp.isFinite else { self = Self(); return 0 }

@@ -5,7 +5,7 @@ import Foundation
 import Carbon.HIToolbox
 
 /// Production opening and availability methods run with inert presentation
-/// doubles. Feature choices live only in a disposable test preferences domain.
+/// doubles.
 enum NotchDestinationContract {
     enum ReviewDefaults { static var current: UserDefaults! }
     enum NotchContentTransition { case none, reveal, replace }
@@ -277,9 +277,7 @@ enum NotchDestinationContract {
         captureControlsContracts(suite)
     }
 
-    /// The capture controls cover the open page and hold collapsing off. While
-    /// they are up, a route that opens the island expands them instead, so no
-    /// page waits behind them to open by itself once they end.
+    /// The capture controls cover the open page and hold collapsing off.
     private static func captureControlsContracts(_ suite: TestSuite) {
         let shortcuts: [(String, NotchModule, (Service) -> Bool)] = [
             ("Clipboard", .clipboard, { $0.showClipboard(toggle: true) }),
@@ -517,8 +515,7 @@ enum NotchDestinationContract {
         }
     }
 
-    /// The island resigns by hand while it stays on screen. The keyboard goes
-    /// back to a regular Bento window only while Bento is in front.
+    /// The island resigns by hand while it stays on screen.
     private static func keyHandoffContracts(suite: TestSuite) {
         let bento = RunningApplication(processIdentifier: ProcessInfo.processInfo.processIdentifier)
         /// Returns the windows that were made key, front to back.
@@ -860,9 +857,7 @@ enum NotchDestinationContract {
     }
 
     /// The lock screen follows the island's own teardown, so what it starts is
-    /// never stopped under it. On unlock it starts leaving before the island
-    /// returns and stops nothing the island takes back. The padlock plays only
-    /// for a lock or unlock made at the Mac.
+    /// never stopped under it.
     private static func lockScreenContracts(defaults: UserDefaults, suite: TestSuite) {
         defer {
             NotchLockScreenService.shared = LockScreen()
@@ -971,8 +966,7 @@ enum NotchDestinationContract {
     }
 
     /// Like a click on the closed island, the shortcut expands the capture
-    /// controls while they are up and otherwise toggles the island. It holds its
-    /// key only while it is on and no other shortcut is recording.
+    /// controls while they are up and otherwise toggles the island.
     private static func shortcutContracts(defaults: UserDefaults, suite: TestSuite) {
         defer {
             ShortcutCapture.isCapturing = false

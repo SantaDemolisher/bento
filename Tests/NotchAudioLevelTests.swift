@@ -51,9 +51,7 @@ enum NotchAudioLevelTests {
         NotchAudioRingContract.run(expect: expect)
     }
 
-    /// What the player's audio processes moving asks of the tap. A browser
-    /// opens and closes the process that makes its sound as tabs come and
-    /// go, and the tap is deaf to every one it was not built from.
+    /// What the player's audio processes moving asks of the tap.
     private static func tapChangeContracts(expect: (Bool, String) -> Void) {
         let built: Set<Int> = [10, 11]
         expect(NotchAudioLevelSupport.tapChange(tapped: built, current: built) == .none,
@@ -96,7 +94,7 @@ enum NotchAudioLevelTests {
 }
 
 /// The real ring receives memory-backed audio buffers, without a device or
-/// an audio thread. Its declaration is extracted on every test build.
+/// an audio thread.
 enum NotchAudioRingContract {
     static func run(expect: (Bool, String) -> Void) {
         let ring = NotchAudioRing(capacity: 2)

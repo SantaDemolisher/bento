@@ -4,8 +4,7 @@
 import AppKit
 
 /// A running Keep Awake session as a live activity of the closed island, for
-/// those who turn it on. With the island standing in for the menu bar glyph,
-/// it is the one sign left that the Mac is being kept awake.
+/// those who turn it on.
 enum NotchKeepAwakeSupport {
     /// The mark of the island's Keep Awake tile, filled as the active tile is.
     static let symbol = "cup.and.saucer.fill"
@@ -32,8 +31,7 @@ enum NotchKeepAwakeSupport {
         return NotchTimerSupport.hoursText(hours: minutes / 60, minutes: minutes % 60)
     }
 
-    /// The minute boundary the reading last crossed. A schedule that ticks
-    /// once a minute from there wakes exactly when the reading changes.
+    /// The minute boundary the reading last crossed.
     static func tickStart(until end: Date, now: Date) -> Date {
         end.addingTimeInterval(-TimeInterval(minutesLeft(until: end, now: now)) * 60)
     }
@@ -58,8 +56,7 @@ enum NotchKeepAwakeSupport {
             + NotchTimerSupport.stripCameraGap
     }
 
-    /// Symbols draw wider than their point size. The island asks for its
-    /// geometry on every layout, so each one is measured once per size.
+    /// Symbols draw wider than their point size.
     private static var measuredSymbols: [String: CGFloat] = [:]
 
     static func symbolWidth(_ name: String, size: CGFloat) -> CGFloat {

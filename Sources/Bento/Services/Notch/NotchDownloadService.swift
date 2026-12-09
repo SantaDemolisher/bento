@@ -8,8 +8,7 @@ import Darwin
 final class NotchDownloadService: ObservableObject {
     static let shared = NotchDownloadService()
 
-    /// Progress may unpublish on any queue. Only this main-actor boundary
-    /// holds the weak UI owner; native callbacks carry a Sendable reference.
+    /// Progress may unpublish on any queue.
     @MainActor private final class ProgressCallbacks {
         weak var owner: NotchDownloadService?
         let generation: UUID
@@ -115,7 +114,7 @@ final class NotchDownloadService: ObservableObject {
             guard let parent else { return }
             let returnID = self.chooserID
             // Native panel dismissal restores its previous key window after the
-            // completion callback. Return on the next turn without changing pin.
+            // completion callback.
             DispatchQueue.main.async { [weak self, weak parent] in
                 guard let self, let parent, self.chooserID == returnID, self.chooser == nil,
                       self.canReturnToDownloads(parent) else { return }
@@ -123,9 +122,7 @@ final class NotchDownloadService: ObservableObject {
             }
         }
         if let parent {
-            // An attached sheet moves/reskins a borderless island. Keep the
-            // chooser independent and above its parent instead, without
-            // changing the pin; isChoosingFolder keeps the surface alive.
+            // An attached sheet moves/reskins a borderless island.
             panel.level = NSWindow.Level(rawValue: parent.level.rawValue + 1)
             // Like the sheet it replaces, it stays up while another app is active.
             panel.hidesOnDeactivate = false
@@ -171,7 +168,7 @@ final class NotchDownloadService: ObservableObject {
 
     /// The island's Downloads page went away: a folder chosen now could no
     /// longer return to it and would be dropped in silence, so its chooser
-    /// ends with it. One begun in Settings stays up.
+    /// ends with it.
     func cancelNotchFolderChoice() {
         guard chooserInNotch, chooser != nil else { return }
         cancelFolderChoice()
@@ -332,7 +329,6 @@ final class NotchDownloadService: ObservableObject {
                 completed.forEach(self.recordCompletion)
                 if !failed.isEmpty {
                     // The publisher may finish just after its partial vanishes.
-                    // Wait for its evidence, never for an unrelated arrival.
                     self.queue.asyncAfter(deadline: .now() + 2) { [weak self] in
                         let unfinished = failed.contains { observer?.didFinish($0) != true }
                         DispatchQueue.main.async {

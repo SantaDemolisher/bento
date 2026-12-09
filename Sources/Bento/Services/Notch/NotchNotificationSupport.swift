@@ -77,7 +77,7 @@ struct NotchNotificationInbox {
     }
 
     /// The opening stays unresolved across slow reads and failed focus
-    /// queries. Only a fresh check for this window may publish its arrivals.
+    /// queries.
     mutating func settleArrivals(_ check: ArrivalCheck, centerFocused: Bool?, checkedAt: TimeInterval)
         -> [NotchSystemNotification]? {
         guard opening == check, checkedAt >= check.notBefore, let centerFocused else { return nil }
@@ -102,8 +102,7 @@ struct NotchNotificationInbox {
     mutating func clear() { items.removeAll(); pendingItems.removeAll() }
 }
 
-/// Only labelled notification text belongs in the mirror. Controls, widgets
-/// and editable native fields never become message content.
+/// Only labelled notification text belongs in the mirror.
 enum NotchNotificationSupport {
     struct Text: Equatable {
         let identifier: String
@@ -114,25 +113,21 @@ enum NotchNotificationSupport {
     static let stackRoles: Set<String> = ["AXNotificationCenterAlertStack", "AXNotificationCenterBannerStack"]
     static let maximumItems = 50
     /// A brief grace avoids cutting off short alert tones when closing the
-    /// original banner. This does not observe playback; longer sounds may stop.
+    /// original banner.
     static let nativeCloseGrace: TimeInterval = 1.2
     /// Opening the center makes a window, and the center takes the keyboard
-    /// a moment later. A read in between finds its list without the focus that
-    /// marks it as the open center.
+    /// a moment later.
     static let centerOpeningGrace: TimeInterval = 0.3
 
     /// Moving the window that holds a banner was measured on macOS 27, where
     /// the center keeps its banners in one window it places again each time
-    /// it shows one. A moved banner stays where it was put on macOS 26 as
-    /// well, so the same close works there. Versions before 26 close the
-    /// original after the grace.
+    /// it shows one.
     static var movesNativeWindow: Bool {
         if #available(macOS 26, *) { return true }
         return false
     }
 
-    /// Resolve only an unambiguous installed source. Formatting marks used by
-    /// localized app labels are not part of the application's name.
+    /// Resolve only an unambiguous installed source.
     static func sourceBundleIdentifier(for names: [String],
                                        applications: [(name: String, bundleIdentifier: String)]) -> String? {
         func label(_ value: String) -> String {
@@ -149,8 +144,7 @@ enum NotchNotificationSupport {
     }
 
     /// Many messages arrive while their app is closed, so installed apps can
-    /// name a source too. A running match wins; otherwise the name must stay
-    /// unambiguous across both lists.
+    /// name a source too.
     static func sourceBundleIdentifier(for names: [String],
                                        running: [(name: String, bundleIdentifier: String)],
                                        installed: [(name: String, bundleIdentifier: String)]) -> String? {
@@ -159,8 +153,7 @@ enum NotchNotificationSupport {
     }
 
     /// Native formatted descriptions include the app before the same labelled
-    /// message fields. Remove that exact suffix rather than splitting names or
-    /// message text at commas, which may be part of their content.
+    /// message fields.
     static func applicationLabel(from description: String, content: NotchNotificationContent) -> String? {
         let suffix = ", " + [content.title, content.subtitle, content.body].filter { !$0.isEmpty }.joined(separator: ", ")
         guard description.utf8.count <= 50_000, description.hasSuffix(suffix) else { return nil }
@@ -205,8 +198,7 @@ enum NotchNotificationSupport {
                                         subtitle: subtitles.first ?? "", body: bodies.first ?? "")
     }
 
-    /// Structural view markers are not durable message identities. Opening
-    /// still requires the unchanged native target and notification content.
+    /// Structural view markers are not durable message identities.
     static func nativeIdentity(_ identifier: String?) -> String? {
         guard let identifier, identifier.utf8.count <= 2_048,
               identifier.range(of: "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}",
@@ -216,9 +208,7 @@ enum NotchNotificationSupport {
 }
 
 /// The banner beside the camera: the app's icon and title on one side, the
-/// message on the other. Both sides take the width the longer one needs, so
-/// a short message leaves no band of empty black at the ends, while a long
-/// one keeps the widest banner and wraps or truncates within it.
+/// message on the other.
 enum NotchNotificationBannerLayout {
     static let iconSize: CGFloat = 22
     static let spacing: CGFloat = 8
@@ -234,9 +224,7 @@ enum NotchNotificationBannerLayout {
     /// A strip tall enough for two lines wraps a long message onto a second.
     static func messageLines(stripHeight: CGFloat) -> Int { stripHeight >= 30 ? 2 : 1 }
 
-    /// The sender and the message each take a side as wide as they need. A
-    /// message that wraps takes the width its lines need once wrapped at the
-    /// widest side, not the whole side.
+    /// The sender and the message each take a side as wide as they need.
     static func wings(for content: NotchNotificationContent, wrapsMessage: Bool = false) -> NotchNoticeWings {
         func width(_ text: String, _ font: NSFont) -> CGFloat {
             // A line or two is all the banner shows, and the widest wing is

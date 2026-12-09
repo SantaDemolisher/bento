@@ -6,8 +6,7 @@ import CoreGraphics
 import Foundation
 
 /// With the island on every display, each other display shows a copy of
-/// what it shows closed. The copies' bodies come from production; displays,
-/// windows, Spaces and preferences are controlled boundaries.
+/// what it shows closed.
 enum NotchMirrorContract {
     final class NSScreen: Equatable {
         static var screens: [NSScreen] = []

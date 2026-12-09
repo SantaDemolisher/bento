@@ -147,8 +147,7 @@ private struct NotchTrackArtwork: View {
 /// Level feedback occupies the header while the current page stays usable.
 struct NotchExpandedLevelView: View {
     let notice: NotchNotice
-    /// The percentage after the meter. A side too narrow for it, as across
-    /// from the player's cover, keeps the glyph and a meter long enough to read.
+    /// The percentage after the meter.
     var showsDetail = true
 
     var body: some View {

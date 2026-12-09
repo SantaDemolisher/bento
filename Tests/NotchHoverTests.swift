@@ -4,7 +4,6 @@
 import AppKit
 
 /// Exercises the production hover handler with a controlled clock and pointer.
-/// No input is posted and the user's preferences are never read or changed.
 enum NotchHoverTests {
     typealias DispatchQueue = NotchScreenRefreshContract.DispatchQueue
     final class NSEvent {
@@ -571,8 +570,7 @@ enum NotchHoverTests {
                      "the hover-open island closes after its normal pointer exit delay")
 
         // AppKit's last exit can come while the pointer is still in the margin
-        // around the floating controls. Leaving from there over transparent
-        // pixels or out of the window reports nothing more to the island.
+        // around the floating controls.
         func openWithPointerInMargin() -> Service {
             let service = fixture()
             service.hover(true)
@@ -622,8 +620,7 @@ enum NotchHoverTests {
         suite.expect(NSEvent.global.isEmpty && NSEvent.local.isEmpty && stopped.closures == 0,
                      "stopping the island releases the pointer observers")
         // Pinning, a drag from the shelf, or a menu or dialog keeps the island
-        // and ends the watch. A menu that closes with the pointer still in the
-        // margin starts it again.
+        // and ends the watch.
         for protect: (Service) -> Void in [{ $0.pinned = true }, { $0.heldDrag = true }, { $0.keepsWorkingSurface = true }] {
             let held = openWithPointerInMargin()
             protect(held)
@@ -712,7 +709,7 @@ enum NotchHoverTests {
                          "an unreported exit to the display above still hides that picker and releases its observers")
         }
         // A full opening has no hover emphasis, but still needs an uninterrupted
-        // stay. Leaving without a tracking exit must discard the old deadline.
+        // stay.
         for physical in [false, true] {
             for reduced in [false, true] {
                 for local in [false, true] {
@@ -782,8 +779,7 @@ enum NotchHoverTests {
                          "the closed island holding a capture keeps it paused and does not follow the pointer")
         }
         // Hidden until hover, the island follows every move on screen to see
-        // the pointer arrive. A timed capture still attached to it would hear
-        // each one as an entry and never dismiss while the island stays hidden.
+        // the pointer arrive.
         for local in [false, true] {
             let hidden = fixture()
             UserDefaults.standard.hides = true
@@ -820,8 +816,7 @@ enum NotchHoverTests {
                          "a capture paused over the open island resumes once it hides and the pointer moves away")
         }
         // Set to show activity, a hidden island beside a simulated cutout
-        // draws one only with room from the menus. With none it stays out of
-        // sight, so it keeps following the pointer to open where it waits.
+        // draws one only with room from the menus.
         for silhouette in [NotchSilhouette.notch, .capsule] {
             for room in [64, nil] as [CGFloat?] {
                 let waiting = fixture()
@@ -1225,8 +1220,7 @@ enum NotchHoverTests {
     }
 
     /// A click on the bars while they show the button plays or pauses the
-    /// song in place. Anywhere else, or for a player that cannot take the
-    /// command, the strip opens the island as before.
+    /// song in place.
     private static func musicStripClickContracts(fixture: (Bool) -> Service, leave: (Service) -> Void,
                                                  expect: (Bool, String) -> Void) {
         let context = NotchPlaybackContext(pid: 42, revision: UUID())
@@ -1369,8 +1363,7 @@ enum NotchHoverTests {
     }
 
     /// The closed music strip names its song for a pointer resting on its
-    /// cover and keeps it named while the pointer stays on the island. It
-    /// answers the pointer only where hovering never opens the island.
+    /// cover and keeps it named while the pointer stays on the island.
     private static func musicStripContracts(fixture: (Bool) -> Service, leave: (Service) -> Void,
                                             expect: (Bool, String) -> Void) {
         func strip(_ physical: Bool, capsule: Bool = false) -> Service {
@@ -1526,8 +1519,7 @@ enum NotchHoverTests {
                && !crowded.musicStripAnswers(.cover) && !crowded.musicStripAnswers(.bars),
                "a capsule without wings leaves its strip to the preview that opens over it")
 
-        // A capsule names a new song for a moment. Only a rest on its cover
-        // keeps it named after that, as at any other time.
+        // A capsule names a new song for a moment.
         let starting = strip(false, capsule: true)
         starting.hover(true)
         starting.nameCapsuleSong()

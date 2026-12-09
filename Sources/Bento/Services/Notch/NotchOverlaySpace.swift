@@ -4,22 +4,6 @@
 import AppKit
 
 /// A Space of the island's own, shown over the desktops at the default level.
-/// A stationary window stays put when the desktop is revealed, but it belongs
-/// to the desktops, so a swipe between desktops or into a full-screen app
-/// slides it away with the wallpaper and back. A window that joins this Space
-/// before it is first shown belongs to no desktop at all, so no desktop change
-/// moves it, like the menu bar. Windows still order by their own level
-/// against every other window: native menus and dialogs stay above the island.
-///
-/// AppKit then never counts the window as on the active Space; key focus,
-/// tracking and the display link work as before. Its only Space must never
-/// be destroyed under it, or the window would have none and never show
-/// again. The symbols are resolved at runtime; without them the island keeps
-/// sliding with the desktop, as before.
-///
-/// Given an absolute level, the Space is drawn with the system's own layers
-/// instead: at the level of its lock screen notifications, over the lock
-/// screen itself.
 final class NotchOverlaySpace {
     private typealias ConnectionID = UInt32
     private typealias CreateFunction = @convention(c) (ConnectionID, Int32, CFDictionary?) -> UInt64
@@ -83,8 +67,7 @@ final class NotchOverlaySpace {
     deinit { close() }
 
     /// Joins a window before it is first ordered in: one already on screen
-    /// would stay on its desktop as well and still slide with it. Ordering
-    /// out and in again keeps the window here.
+    /// would stay on its desktop as well and still slide with it.
     func add(_ window: NSWindow) {
         guard !closed, window.windowNumber > 0, windows.insert(window.windowNumber).inserted else { return }
         bridge.add(bridge.connection, [NSNumber(value: window.windowNumber)] as CFArray,

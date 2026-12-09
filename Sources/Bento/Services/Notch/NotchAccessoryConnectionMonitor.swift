@@ -17,9 +17,7 @@ protocol NotchAccessoryConnectionSource: AnyObject {
     func stop()
 }
 
-/// Lifecycle belongs to the main thread. Native work and cleanup share one
-/// run loop, even across disable/enable, so a stuck request cannot create a
-/// growing set of Bluetooth workers. Neither start nor stop waits for it.
+/// Lifecycle belongs to the main thread.
 final class NotchAccessoryConnectionMonitor {
     typealias Perform = (@escaping () -> Void) -> Void
 
@@ -76,7 +74,7 @@ final class NotchAccessoryConnectionMonitor {
         guard let session else { return }
         self.session = nil
         // Invalidate immediately, including while start is inside the system
-        // framework. Unregistration can wait for that call to return.
+        // framework.
         session.cancel()
         perform {
             session.source?.stop()
@@ -85,8 +83,7 @@ final class NotchAccessoryConnectionMonitor {
     }
 }
 
-/// IOBluetooth does not promise a callback queue. Its selectors only enqueue
-/// work, without querying devices or synchronously calling into the UI.
+/// IOBluetooth does not promise a callback queue.
 private final class NotchAccessoryBluetoothSource: NSObject, NotchAccessoryConnectionSource {
     private let perform: NotchAccessoryConnectionMonitor.Perform
     private var isCancelled: () -> Bool = { true }
@@ -173,8 +170,7 @@ private final class NotchAccessoryBluetoothSource: NSObject, NotchAccessoryConne
     }
 }
 
-/// Starts lazily and asynchronously. A serial dispatch queue alone is not a
-/// stable thread/run loop for IOBluetooth's notification registrations.
+/// Starts lazily and asynchronously.
 private final class NotchAccessoryBluetoothRunLoop {
     static let shared = NotchAccessoryBluetoothRunLoop()
     private let lock = NSLock()

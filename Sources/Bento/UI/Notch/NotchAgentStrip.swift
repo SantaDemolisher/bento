@@ -4,8 +4,7 @@
 import SwiftUI
 
 /// The closed island while an agent works: its mark on one side of the
-/// camera, one reading the person chose on the other. The wings are as wide
-/// as the reading, and both sit at the ends, where the island shows.
+/// camera, one reading the person chose on the other.
 struct NotchAgentStrip: View {
     @ObservedObject var service: NotchService
     /// Where the island draws it: its own strip as of the last update, or
@@ -35,9 +34,7 @@ struct NotchAgentStrip: View {
     }
 
     @ViewBuilder private func strip(live: [AgentLiveSession]) -> some View {
-        // Resolve layout once per presentation update. The timeline captures
-        // these values, so ticking the clock never remeasures the island or
-        // walks the preferences for every font, inset and frame.
+        // Resolve layout once per presentation update.
         let geometry = displayGeometry ?? service.compactActivityGeometry
         let working = working(live)
         let tint = working.first?.provider.tint ?? .white
