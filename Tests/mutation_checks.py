@@ -392,7 +392,7 @@ MUTATIONS = [
      'return appliesToLid && assertion["AssertLevel"] as? Int != 0', 'return false',
      "a live monitor transition overrides a stale allowed lid policy"),
     ("lid sleep forgets to retry a refusal", "keep-awake", "Sources/Bento/Services/KeepAwakeManager.swift",
-     "guard result != kIOReturnSuccess, attemptsLeft > 1 else { return }",
+     "guard result != kIOReturnSuccess, attempts > 1 else { return }",
      "guard false else { return }",
      "a refused lid sleep retries until the system accepts it"),
     ("match mode labels grow back into sentences", "preferences", "Sources/Bento/Core/KeepAwakeStrings.swift",
