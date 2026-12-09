@@ -84,6 +84,7 @@ struct MetricsTests {
                 AirPlayBacklogContract.run(suite)
                 AirPlayIdleContract.run(suite)
                 MixerInputVolumeContract.run(suite)
+                MicMuteSupportTests.run(suite)
                 MixerPercentKeyTests.run(suite)
                 MixerFeatureTests.run(suite)
             }),
