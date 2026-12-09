@@ -3,16 +3,14 @@
 
 import Foundation
 
-/// A failed read must never authorize a later autosave or migration cleanup.
+/// A failed read must never authorize a later autosave.
 struct ScratchpadStore {
     let directoryURL: URL?
-    let defaults: UserDefaults
     private(set) var lastSavedDocument: ScratchpadDocument?
     private var canSave = false
 
-    init(directoryURL: URL?, defaults: UserDefaults) {
+    init(directoryURL: URL?) {
         self.directoryURL = directoryURL
-        self.defaults = defaults
     }
 
     mutating func load(defaultName: String,
@@ -22,26 +20,10 @@ struct ScratchpadStore {
         lastSavedDocument = nil
         guard let directoryURL else { throw CocoaError(.fileReadUnknown) }
         let url = directoryURL.appendingPathComponent("Scratchpad.json")
-        let legacyURL = directoryURL.appendingPathComponent("Scratchpad.txt")
-        let storedData = try Self.readIfPresent(at: url)
-        let preference = defaults.object(forKey: DefaultsKey.scratchpadDocument)
         let decoded: ScratchpadDocument
-        var migratedLegacyFile = false
-
-        if let storedData {
+        if let storedData = try Self.readIfPresent(at: url) {
             decoded = try JSONDecoder().decode(ScratchpadDocument.self, from: storedData)
             lastSavedDocument = decoded
-        } else if let preference {
-            guard let data = preference as? Data else { throw CocoaError(.fileReadCorruptFile) }
-            decoded = try JSONDecoder().decode(ScratchpadDocument.self, from: data)
-        } else if let data = try Self.readIfPresent(at: legacyURL) {
-            guard let text = String(data: data, encoding: .utf8) else {
-                throw CocoaError(.fileReadInapplicableStringEncoding)
-            }
-            let attributes = try FileManager.default.attributesOfItem(atPath: legacyURL.path)
-            decoded = .initial(defaultName: defaultName, text: text,
-                               modifiedAt: attributes[.modificationDate] as? Date)
-            migratedLegacyFile = true
         } else {
             decoded = .initial(defaultName: defaultName)
         }
@@ -49,10 +31,7 @@ struct ScratchpadStore {
         var loaded = decoded.sanitized(defaultName: defaultName)
         loaded.applyRetention(retention, now: now)
         canSave = true
-        if save(loaded) {
-            if preference != nil { defaults.removeObject(forKey: DefaultsKey.scratchpadDocument) }
-            if migratedLegacyFile { try? FileManager.default.removeItem(at: legacyURL) }
-        }
+        save(loaded)
         return loaded
     }
 

@@ -7,11 +7,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// A floating pad for short-lived text: meeting notes, numbers, fragments on
-/// their way somewhere else. Summoned from the panel, the quick panel or a
-/// global shortcut, it saves every edit by itself in a small tabbed document, so
-/// nothing runs at rest and edits remain available between openings. It steps
-/// aside on a click outside, and an option keeps it floating over other apps
-/// instead.
+/// their way somewhere else.
 final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     static let shared = ScratchpadService()
 
@@ -20,8 +16,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     @Published private(set) var isPreviewing = false
     /// Not a preference: the row is a thing you reach for while writing, not a
     /// choice about the pad, so every opening starts without it and one click
-    /// brings it back. Held here rather than in either view so both pads agree
-    /// while the pad is up.
+    /// brings it back.
     @Published private(set) var marksExpanded = false
     @Published private(set) var pads: [ScratchpadPad] = []
     @Published private(set) var selectedPadID: UUID?
@@ -48,8 +43,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     private weak var textView: NSTextView?
     private var pendingSave: DispatchWorkItem?
     private var document: ScratchpadDocument?
-    private var store = ScratchpadStore(directoryURL: PrivateFileStore.containerURL,
-                                        defaults: .standard)
+    private var store = ScratchpadStore(directoryURL: PrivateFileStore.containerURL)
     private var hasLoaded = false
     private var isReplacingText = false
     private(set) var modalInteractionActive = false
@@ -259,8 +253,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
         if hasLoaded { flushSave() } else { loadApplyingRetention() }
     }
 
-    /// Notes live outside settings backups. Save any pending edit before the
-    /// import relaunches the app, keeping the document open if the write fails.
+    /// Notes live outside settings backups.
     func prepareForSettingsRestore() -> Bool {
         guard hasLoaded else { return true }
         commitEdits()
@@ -278,8 +271,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     /// Clearing goes through the text view when it is up, so one Cmd+Z brings
-    /// everything back while the pad stays open. The island passes its own
-    /// editor for the same undo there.
+    /// everything back while the pad stays open.
     func clear(through editor: NSTextView? = nil) {
         guard !text.isEmpty else { return }
         if let textView = editor ?? textView.flatMap({ $0.window === panel ? $0 : nil }) {
@@ -304,8 +296,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
 
     /// A checkbox clicked in the formatted reading flips its box through the
     /// text view when it is up, so the click is one edit that Cmd+Z takes
-    /// back and the history typed before it stays. The island passes its own
-    /// editor for the same undo there.
+    /// back and the history typed before it stays.
     func toggleTask(box: Int, through editor: NSTextView? = nil) {
         if let textView = editor ?? textView.flatMap({ $0.window === panel ? $0 : nil }) {
             // A live input-method composition holds a marked range into the
@@ -325,8 +316,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     /// The toolbar types the Markdown the user would have typed, through the
-    /// text view so one Cmd+Z takes the whole mark back. The island passes its
-    /// own editor for the same undo there.
+    /// text view so one Cmd+Z takes the whole mark back.
     func apply(_ mark: ScratchpadMark, through editor: NSTextView? = nil) {
         guard !isPreviewing else { return }
         guard let textView = editor ?? textView.flatMap({ $0.window === panel ? $0 : nil }) else { return }
@@ -375,8 +365,6 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     /// Activate for dialog input and return focus to the originating host.
-    /// The island's dialog floats just above it: a sheet would move and
-    /// reskin the borderless surface.
     func exportText(suggestedName: String, from window: NSWindow? = nil) {
         guard !text.isEmpty, !modalInteractionActive, let padID = selectedPadID,
               let sourceWindow = window ?? panel, sourceWindow.isVisible else { return }
@@ -392,8 +380,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
             if response == .OK, let url = savePanel.url {
                 do {
                     // The island's dialog leaves the pad editable, so the file
-                    // gets the pad as it is when the save is confirmed. A pad
-                    // closed meanwhile is reported like any failed write.
+                    // gets the pad as it is when the save is confirmed.
                     guard let content = self?.document?.pads.first(where: { $0.id == padID })?.text else {
                         throw CocoaError(.fileNoSuchFile)
                     }
@@ -435,8 +422,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
         textView = view
     }
 
-    /// Document actions keep focus in their host. Only an explicit show may
-    /// bring the floating pad forward while the island or another app is key.
+    /// Document actions keep focus in their host.
     private func focusText(requiresKeyWindow: Bool = true) {
         guard let panel, panel.isVisible, !requiresKeyWindow || panel.isKeyWindow else { return }
         panel.makeKey()
@@ -512,8 +498,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
 
     /// Esc always closes the pad, and so does a click anywhere outside it
     /// unless the user asked for a pad that stays put while working in other
-    /// apps. The choice is read at click time, so flipping it in Settings
-    /// takes effect on an open pad.
+    /// apps.
     private var closesOnClickOutside: Bool {
         UserDefaults.standard.bool(forKey: DefaultsKey.scratchpadCloseOnClickOutside)
     }
@@ -546,9 +531,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     /// finder's actions was asked for, and that arrives as a sender's tag.
     func performFind(_ action: NSTextFinder.Action, in editor: NSTextView? = nil) {
         guard let textView = editor ?? textView.flatMap({ $0.window === panel ? $0 : nil }) else { return }
-        // Both hosts keep the editor at zero opacity while previewing. Finding
-        // there would open a bar or select a match nobody can see, over a
-        // source nobody is reading, so the pad comes back to the text first.
+        // Both hosts keep the editor at zero opacity while previewing.
         let leftPreview = isPreviewing
         if isPreviewing {
             isPreviewing = false
@@ -556,8 +539,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
         let sender = NSMenuItem()
         sender.tag = action.rawValue
         // Stepping through matches leaves the keyboard where it is, so
-        // Command-G from the search field keeps typing in the field. Preview
-        // took the keyboard from the text, so a step out of it gives it back.
+        // Command-G from the search field keeps typing in the field.
         if action == .showFindInterface || leftPreview {
             textView.window?.makeFirstResponder(textView)
         }

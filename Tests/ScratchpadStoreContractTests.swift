@@ -23,28 +23,23 @@ enum ScratchpadStoreContractTests {
         let originalData = original.encoded()!
         let empty = ScratchpadDocument.initial(defaultName: "Scratchpad")
 
-        func fixture(_ check: (URL, UserDefaults, inout ScratchpadStore) throws -> Void) {
+        func fixture(_ check: (URL, inout ScratchpadStore) throws -> Void) {
             let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            let suiteName = "com.sachinmitra.bento.tests.scratchpad.\(UUID().uuidString)"
-            let defaults = UserDefaults(suiteName: suiteName)!
-            defer {
-                try? manager.removeItem(at: directory)
-                defaults.removePersistentDomain(forName: suiteName)
-            }
+            defer { try? manager.removeItem(at: directory) }
             do {
                 try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-                var store = ScratchpadStore(directoryURL: directory, defaults: defaults)
-                try check(directory, defaults, &store)
+                var store = ScratchpadStore(directoryURL: directory)
+                try check(directory, &store)
             } catch {
                 suite.expect(false, "scratchpad fixture completes: \(error)")
             }
         }
 
-        fixture { directory, _, store in
+        fixture { directory, store in
             suite.expect(!store.save(empty), "scratchpad cannot save before its first successful read")
             let loaded = try store.load(defaultName: "Scratchpad", retention: .never, now: now)
             suite.expect(loaded.pads.count == 1 && loaded.pads[0].text.isEmpty,
-                   "a scratchpad with no files or preferences starts empty")
+                   "a scratchpad with no file starts empty")
             suite.expect(store.save(original), "a new scratchpad saves edits after a successful read")
             let reopened = try store.load(defaultName: "Scratchpad", retention: .never, now: now)
             suite.expect(reopened == original, "scratchpad edits survive reopening")
@@ -54,21 +49,15 @@ enum ScratchpadStoreContractTests {
         }
 
         for damaged in [Data(), Data("{broken".utf8), Data("{}".utf8)] {
-            fixture { directory, defaults, store in
+            fixture { directory, store in
                 let url = directory.appendingPathComponent("Scratchpad.json")
-                let legacyURL = directory.appendingPathComponent("Scratchpad.txt")
                 try damaged.write(to: url)
-                try Data("Older notes".utf8).write(to: legacyURL)
-                defaults.set(originalData, forKey: DefaultsKey.scratchpadDocument)
                 suite.expect((try? store.load(defaultName: "Scratchpad", retention: .day, now: now)) == nil,
                        "damaged scratchpad data fails without applying retention or falling back")
                 suite.expect(!store.save(empty) && !store.save(original),
                        "a damaged scratchpad blocks subsequent saves of empty and nonempty documents")
                 suite.expect(try Data(contentsOf: url) == damaged,
                        "damaged scratchpad bytes are preserved exactly")
-                suite.expect(defaults.data(forKey: DefaultsKey.scratchpadDocument) == originalData
-                        && (try? String(contentsOf: legacyURL, encoding: .utf8)) == "Older notes",
-                       "a damaged current file keeps both older copies")
                 try originalData.write(to: url)
                 let retried = try store.load(defaultName: "Scratchpad", retention: .never, now: now)
                 suite.expect(retried == original && store.save(original),
@@ -76,11 +65,10 @@ enum ScratchpadStoreContractTests {
             }
         }
 
-        fixture { directory, defaults, store in
+        fixture { directory, store in
             let url = directory.appendingPathComponent("Scratchpad.json")
             try originalData.write(to: url)
             _ = try store.load(defaultName: "Scratchpad", retention: .never, now: now)
-            defaults.set(originalData, forKey: DefaultsKey.scratchpadDocument)
             try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
             defer { try? manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
             suite.expect((try? store.load(defaultName: "Scratchpad", retention: .day, now: now)) == nil,
@@ -90,86 +78,9 @@ enum ScratchpadStoreContractTests {
             try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
             suite.expect(try Data(contentsOf: url) == originalData,
                    "a read permission failure preserves the original file")
-            suite.expect(defaults.data(forKey: DefaultsKey.scratchpadDocument) == originalData,
-                   "a read permission failure preserves a valid preference copy")
         }
 
-        for preference: Any in [Data("{broken".utf8), "unexpected preference type"] {
-            fixture { directory, defaults, store in
-                defaults.set(preference, forKey: DefaultsKey.scratchpadDocument)
-                let legacyURL = directory.appendingPathComponent("Scratchpad.txt")
-                try Data("Older notes".utf8).write(to: legacyURL)
-                suite.expect((try? store.load(defaultName: "Scratchpad", retention: .never, now: now)) == nil
-                        && !store.save(empty), "an invalid preference blocks replacement and legacy migration")
-                suite.expect(defaults.object(forKey: DefaultsKey.scratchpadDocument) != nil
-                        && !manager.fileExists(atPath: directory.appendingPathComponent("Scratchpad.json").path)
-                        && (try? String(contentsOf: legacyURL, encoding: .utf8)) == "Older notes",
-                       "invalid preferences and older notes survive a failed load")
-            }
-        }
-
-        fixture { directory, defaults, store in
-            defaults.set(originalData, forKey: DefaultsKey.scratchpadDocument)
-            let migrated = try store.load(defaultName: "Scratchpad", retention: .never, now: now)
-            let saved = try Data(contentsOf: directory.appendingPathComponent("Scratchpad.json"))
-            suite.expect(migrated == original && ScratchpadDocument.decoded(saved, defaultName: "Scratchpad") == original,
-                   "valid preferences migrate with all note content intact")
-            suite.expect(defaults.object(forKey: DefaultsKey.scratchpadDocument) == nil,
-                   "a migrated preference is removed after the replacement is verified")
-        }
-
-        for legacy in [false, true] {
-            fixture { directory, defaults, store in
-                let legacyURL = directory.appendingPathComponent("Scratchpad.txt")
-                if legacy {
-                    try Data("Older notes".utf8).write(to: legacyURL)
-                } else {
-                    defaults.set(originalData, forKey: DefaultsKey.scratchpadDocument)
-                }
-                try manager.setAttributes([.immutable: true], ofItemAtPath: directory.path)
-                defer { try? manager.setAttributes([.immutable: false], ofItemAtPath: directory.path) }
-                let loaded = try store.load(defaultName: "Scratchpad", retention: .never, now: now)
-                suite.expect(store.lastSavedDocument == nil
-                        && !manager.fileExists(atPath: directory.appendingPathComponent("Scratchpad.json").path),
-                       "a blocked migration never counts as a saved document")
-                suite.expect(legacy
-                        ? (try? String(contentsOf: legacyURL, encoding: .utf8)) == "Older notes"
-                        : defaults.data(forKey: DefaultsKey.scratchpadDocument) == originalData,
-                       "a failed migration write keeps the source copy")
-                try manager.setAttributes([.immutable: false], ofItemAtPath: directory.path)
-                suite.expect(store.save(loaded), "migration can retry saving once storage becomes writable")
-            }
-        }
-
-        for unreadable in [false, true] {
-            fixture { directory, _, store in
-                let legacyURL = directory.appendingPathComponent("Scratchpad.txt")
-                let legacyData = unreadable ? Data("Keep these notes".utf8) : Data([0xff, 0xfe, 0xff])
-                try legacyData.write(to: legacyURL)
-                if unreadable { try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: legacyURL.path) }
-                defer { try? manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: legacyURL.path) }
-                suite.expect((try? store.load(defaultName: "Scratchpad", retention: .day, now: now)) == nil
-                        && !store.save(empty), "unreadable or invalid legacy text blocks saving")
-                try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: legacyURL.path)
-                suite.expect(try Data(contentsOf: legacyURL) == legacyData,
-                       "failed legacy reads preserve the exact original bytes")
-                suite.expect(!manager.fileExists(atPath: directory.appendingPathComponent("Scratchpad.json").path),
-                       "failed legacy reads never create an empty replacement")
-            }
-        }
-
-        fixture { directory, _, store in
-            let legacyURL = directory.appendingPathComponent("Scratchpad.txt")
-            try Data("Older notes".utf8).write(to: legacyURL)
-            let migrated = try store.load(defaultName: "Scratchpad", retention: .never, now: now)
-            let saved = try Data(contentsOf: directory.appendingPathComponent("Scratchpad.json"))
-            suite.expect(migrated.pads[0].text == "Older notes"
-                    && ScratchpadDocument.decoded(saved, defaultName: "Scratchpad") == migrated
-                    && !manager.fileExists(atPath: legacyURL.path),
-                   "valid legacy text is removed only after its replacement is verified")
-        }
-
-        fixture { directory, _, store in
+        fixture { directory, store in
             let url = directory.appendingPathComponent("Scratchpad.json")
             try originalData.write(to: url)
             let loaded = try store.load(defaultName: "Scratchpad", retention: .day, now: now)
@@ -179,19 +90,14 @@ enum ScratchpadStoreContractTests {
                    "retention still clears expired notes after a successful read")
         }
 
-        fixture { _, defaults, _ in
-            defaults.set(originalData, forKey: DefaultsKey.scratchpadDocument)
-            var unavailable = ScratchpadStore(directoryURL: nil, defaults: defaults)
-            suite.expect((try? unavailable.load(defaultName: "Scratchpad", retention: .never, now: now)) == nil
-                    && !unavailable.save(empty)
-                    && defaults.data(forKey: DefaultsKey.scratchpadDocument) == originalData,
-                   "an unavailable private container never discards stored notes")
-        }
+        var unavailable = ScratchpadStore(directoryURL: nil)
+        suite.expect((try? unavailable.load(defaultName: "Scratchpad", retention: .never, now: now)) == nil
+                && !unavailable.save(empty),
+               "an unavailable private container never saves over stored notes")
     }
 }
 
 /// The production export method runs against inert window and panel doubles.
-/// No system dialog opens, and writes stay inside a disposable directory.
 enum ScratchpadExportContract {
     final class Window {
         struct Level { let rawValue: Int }
@@ -353,9 +259,7 @@ enum ScratchpadExportContract {
         }
     }
 
-    /// The island's dialog does not block its pad. Choosing another tab
-    /// meanwhile still saves the pad that asked; closing that pad reports the
-    /// failed export and writes nothing.
+    /// The island's dialog does not block its pad.
     private static func editsWhileOpen(_ suite: TestSuite, root: URL) throws {
         let island = Window()
         Island.shared.presentationWindow = island
