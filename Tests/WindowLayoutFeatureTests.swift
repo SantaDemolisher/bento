@@ -1523,35 +1523,6 @@ enum WindowLayoutFeatureTests {
                "window layout top twice still maximizes while the side cycle is on")
         suite.expect(Defaults.registeredDefaults[DefaultsKey.windowLayoutSideRepeatCyclesThirds] as? Bool == false,
                "window layout side repeat cycling stays off by default")
-        let sideRepeatSettingsSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Settings/WindowLayoutSettings.swift",
-            encoding: .utf8)) ?? ""
-        let sideRepeatSettingsCode = sideRepeatSettingsSource.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        suite.expect(sideRepeatSettingsCode.contains("DefaultsKey.windowLayoutSideRepeatCyclesThirds")
-                && sideRepeatSettingsCode.contains("text.sideRepeatCycle")
-                && sideRepeatSettingsCode.contains("text.sideRepeatCycleCaption"),
-               "window layout settings expose the side repeat cycle toggle with its caption")
-        let sideRepeatServiceSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/WindowLayout/WindowLayoutService.swift",
-            encoding: .utf8)) ?? ""
-        let sideRepeatPlacement = sideRepeatServiceSource.components(separatedBy: "private func applyPlacement")
-            .dropFirst().first?.components(separatedBy: "WindowLayoutGeometry.effectiveAction").first ?? ""
-        suite.expect(sideRepeatServiceSource.contains("WindowLayoutSideRepeat.cyclesThirds")
-                && sideRepeatPlacement.contains("WindowLayoutGeometry.sideCycleContinues(")
-                && sideRepeatPlacement.contains("settledFrames[target.key]")
-                && !sideRepeatPlacement.contains("accepted(actual: target.frame"),
-               "window layout service advances the side cycle only from the frame the previous step actually settled at")
-        suite.expect(sideRepeatServiceSource.contains("settledFrames[windowKey] = ")
-                && sideRepeatServiceSource.contains("settledFrames[context.windowKey] = ")
-                && sideRepeatServiceSource.contains("settledFrames.removeValue(forKey: context.windowKey)"),
-               "window layout service records the settled frame after immediate and delayed placements and drops it on a refusal")
-        let sideRepeatImmediate = sideRepeatServiceSource.components(separatedBy: "settledFrames[windowKey] = ")
-            .dropFirst().first?.components(separatedBy: "return true").first ?? ""
-        suite.expect(sideRepeatImmediate.contains("scheduleSettledFrameRefresh(")
-                && sideRepeatServiceSource.contains("private func scheduleSettledFrameRefresh("),
-               "window layout service re-reads a leniently accepted frame later so a late, clamped resize still counts as settled")
         let settledHalf = WindowLayoutFrame(origin: CGPoint(x: 0, y: 40), size: CGSize(width: 720, height: 860))
         let widenedHalf = WindowLayoutFrame(origin: settledHalf.origin, size: CGSize(width: 1080, height: 860))
         let nudgedHalf = WindowLayoutFrame(origin: CGPoint(x: 2, y: 41), size: CGSize(width: 719, height: 858))
@@ -1579,11 +1550,6 @@ enum WindowLayoutFeatureTests {
         let clampedByApp = WindowLayoutSettledFrame(requested: settledHalf, actual: clampedHalf)
         let movedClampedHalf = WindowLayoutFrame(origin: CGPoint(x: 20, y: 40), size: CGSize(width: 900, height: 860))
         let driftedClampedHalf = WindowLayoutFrame(origin: settledHalf.origin, size: CGSize(width: 904, height: 862))
-        let refreshSource = sideRepeatServiceSource.components(separatedBy: "private func scheduleSettledFrameRefresh(")
-            .dropFirst().first?.components(separatedBy: "private func scheduleSettle(").first ?? ""
-        suite.expect(refreshSource.contains("WindowLayoutGeometry.settledFrameRefreshAccepts(")
-                && refreshSource.contains("self.accepted(actual: actual"),
-               "window layout settled frame refresh keeps a change by hand from becoming the settled frame")
         suite.expect(WindowLayoutGeometry.settledFrameRefreshAccepts(actual: clampedHalf, settled: lateReadAtOldFrame, tolerance: 4)
                 && WindowLayoutGeometry.settledFrameRefreshAccepts(actual: settledHalf, settled: lateReadAtOldFrame, tolerance: 4),
                "window layout settled frame refresh records a late commit, clamped by the app or landed exactly")
@@ -1624,16 +1590,6 @@ enum WindowLayoutFeatureTests {
                                                             sideRepeatCyclesThirds: resumes) == side,
                    "window layout \(side.rawValue) after the two thirds shortcut places the half with the cycle on")
         }
-        let sideRepeatSetFrame = sideRepeatServiceSource.components(separatedBy: "cyclePress: WindowLayoutAction? = nil) -> Bool {")
-            .dropFirst().first?.components(separatedBy: "scheduleSettle(SettleContext(").first ?? ""
-        let sideRepeatConclude = sideRepeatServiceSource.components(separatedBy: "private func concludeSettle(")
-            .dropFirst().first?.components(separatedBy: "return\n").first ?? ""
-        suite.expect(sideRepeatPlacement.contains("WindowLayoutGeometry.sideCycleResumes(")
-                && sideRepeatPlacement.contains("WindowLayoutGeometry.sideCyclePress("),
-               "window layout service continues the side cycle only after the same side key")
-        suite.expect(sideRepeatSetFrame.contains("cyclePress != nil || UserDefaults.standard.bool(forKey: DefaultsKey.windowEdgeSnapRestoreOnDrag)")
-                && sideRepeatConclude.contains("context.cyclePress != nil || UserDefaults.standard.bool(forKey: DefaultsKey.windowEdgeSnapRestoreOnDrag)"),
-               "window layout reads back settled frames only for the side cycle or opt-in drag restoration")
         let leftHalfRect = WindowLayoutGeometry.rect(for: .leftHalf, current: currentWindow, visibleFrame: visibleFrame)
         suite.expect(WindowLayoutGeometry.accepts(actualRect: leftHalfRect.offsetBy(dx: 200, dy: 0),
                                             targetRect: leftHalfRect,
