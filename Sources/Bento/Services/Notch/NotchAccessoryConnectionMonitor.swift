@@ -143,15 +143,13 @@ private final class NotchAccessoryBluetoothSource: NSObject, NotchAccessoryConne
         perform { [weak self] in
             guard let self, !self.isCancelled(), self.connectNotification === notification,
                   device.isConnected() else { return }
-            guard !self.isCancelled() else { return }
             let major = UInt32(device.deviceClassMajor)
             guard !self.isCancelled(), NotchAccessorySupport.announcesConnection(majorClass: major),
                   let id = device.addressString, self.connectionState.connected(id) else { return }
             self.observeDisconnect(device, id: id)
-            guard !self.isCancelled(),
-                  let name = device.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return }
-            guard !self.isCancelled() else { return }
+            guard let name = device.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return }
             let minor = UInt32(device.deviceClassMinor)
+            // A framework call can run a nested run loop that stops this source.
             guard !self.isCancelled() else { return }
             self.onEvent?(.connected(address: id, name: name, majorClass: major, minorClass: minor))
         }
