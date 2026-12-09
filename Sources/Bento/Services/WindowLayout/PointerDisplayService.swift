@@ -4,8 +4,7 @@
 import AppKit
 
 /// Sends the pointer to the centre of the next display on a shortcut, in the
-/// same order Next display cycles through. Warping the pointer needs no
-/// permission.
+/// same order Next display cycles through.
 final class PointerDisplayService: ObservableObject {
     static let shared = PointerDisplayService()
 

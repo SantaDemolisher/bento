@@ -6,7 +6,6 @@ import CoreGraphics
 import Foundation
 
 /// Runs the production remote-token loop with a clock and AX transport doubles.
-/// This checks request budgets and selection, not undocumented macOS behavior.
 enum AXHiddenSpaceLookupTests {
     final class Element: NSObject {
         let id: UInt64

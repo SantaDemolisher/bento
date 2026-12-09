@@ -6,8 +6,7 @@ import CoreGraphics
 import Foundation
 
 /// The move and resize gesture's frame-write queue, extracted from production on
-/// every test build and run on a real serial queue. Only the write itself is
-/// replaced, by one that can be held the way a busy app holds its answer.
+/// every test build and run on a real serial queue.
 enum WindowGestureApplyRuntimeTests {
     class Fixture {
         let gestureApplyQueue = DispatchQueue(label: "test window gesture apply", qos: .userInteractive)

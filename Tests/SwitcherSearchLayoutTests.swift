@@ -5,8 +5,6 @@ import AppKit
 import SwiftUI
 
 /// Production panel and search bodies, with inert content of the same size.
-/// Geometry is measured without presenting a window or sending desktop input;
-/// the actual materials and foreground contrast still need visual validation.
 enum SwitcherSearchLayoutTests {
     enum Mode: CaseIterable { case grid, icons, simpleApps, simpleWindows }
     struct NSScreen { let visibleFrame: CGRect }

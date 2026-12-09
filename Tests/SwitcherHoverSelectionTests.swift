@@ -5,9 +5,7 @@ import AppKit
 import Combine
 
 /// Production hover, click callbacks, keyboard routing, commit, close and
-/// teardown bodies run with synthetic entries and an explicit clock. Only OS
-/// effects and layout are doubles. Private windows supply real WindowServer
-/// IDs without posting input or changing desktop focus.
+/// teardown bodies run with synthetic entries and an explicit clock.
 enum SwitcherHoverSelectionTests {
     typealias NSEvent = Pointer
     typealias NSWorkspace = Workspace
@@ -734,7 +732,6 @@ enum SwitcherHoverSelectionTests {
         }
 
         // Whichever request reaches the native call first holds the queue.
-        // Both clients use the shared provider and its real refresh loop.
         let provider = WindowPreviewProvider.shared
         for dockFirst in [false, true] {
             Fake.reset(holding: [dockFirst ? 3 : 1])

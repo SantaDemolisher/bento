@@ -6,26 +6,7 @@ import ApplicationServices
 import CoreGraphics
 
 /// Remembers which windows and applications the user actually used, most
-/// recent first. The switcher's order is exactly as good as this history.
-///
-/// Application activation alone cannot answer the question. The system posts
-/// nothing when focus moves between two windows of the *same* app, so a
-/// history built only from activation is blind to a large part of what the
-/// user does, and a history built only from the switcher's own commits knows
-/// nothing about the mouse. Focus is therefore observed directly through
-/// Accessibility on whichever application is in front, which is the one place
-/// a window can take focus without an activation being posted.
-///
-/// The window server's front-to-back order seeds the history at startup and
-/// files windows that were never focused since, so the very first press is
-/// already ordered by use instead of by the arbitrary order the window server
-/// hands out.
-///
-/// Accessibility calls block for as long as the target application takes to
-/// answer; an app with a hung main thread was measured holding a bare observer
-/// install for 1.5 seconds. All of them run on this object's own thread, never
-/// on the main run loop, and carry a messaging timeout on top — a stalled main
-/// thread here would freeze typing system wide (issues #189 and #275).
+/// recent first.
 final class WindowUseTracker {
     static let shared = WindowUseTracker()
 
@@ -37,10 +18,7 @@ final class WindowUseTracker {
     private var windowHistory: [CGWindowID] = []
     private var appHistory: [pid_t] = []
     private var focusHistory = WindowFocusHistory()
-    /// False from the moment the feature is switched off. The watcher thread is
-    /// stopped from the outside and never joined, so without this a callback
-    /// already in flight could write a window back into a history that was
-    /// just cleared.
+    /// False from the moment the feature is switched off.
     private var recording = false
 
     private let lifecycleLock = NSLock()
@@ -96,10 +74,7 @@ final class WindowUseTracker {
         stateLock.withLock { appHistory.firstIndex(of: pid) ?? Int.max }
     }
 
-    /// Records a switch the switcher itself performed. `previous` becomes the
-    /// second-most-recent window, so a quick repeat toggles straight back.
-    /// Applied immediately because the window server's order lags an
-    /// activation by a frame or two, and a flick is faster than that.
+    /// Records a switch the switcher itself performed.
     func recordSwitch(to windowID: CGWindowID?, pid: pid_t, from previous: CGWindowID?, focusPID: pid_t? = nil,
                       sourceRequest: WindowFocusHistory.Request? = nil) {
         stateLock.withLock {
@@ -112,7 +87,6 @@ final class WindowUseTracker {
     }
 
     /// A grouped switch can commit before the source app's new window is listed.
-    /// Resolve that use at its original position, behind any newer activations.
     func confirmSwitchSource(_ window: CGWindowID, replacing previous: CGWindowID, for request: WindowFocusHistory.Request) {
         stateLock.withLock {
             guard recording, window != previous, let anchor = windowHistory.firstIndex(of: previous),
@@ -127,16 +101,12 @@ final class WindowUseTracker {
     }
 
     /// Drops what no longer exists and files windows that were never focused,
-    /// using the window server's front-to-back order. Called by the enumerator,
-    /// which already has both lists in hand.
+    /// using the window server's front-to-back order.
     func reconcile(existingWindows: Set<CGWindowID>, frontToBack: FrontToBack,
                    running: Set<pid_t>, revision: UUID) {
         stateLock.withLock {
             guard recording else { return }
             // The window set belongs to the query that captured `revision`.
-            // Focus recorded while that query ran bumps the revision, and
-            // must not lose the window MRU that recording promoted. A matching
-            // revision is the only proof the set is still current.
             if focusHistory.revision == revision {
                 windowHistory = WindowUseOrder.reconciled(windowHistory,
                                                           existing: existingWindows,
@@ -217,10 +187,9 @@ final class WindowUseTracker {
     @objc private func appActivated(_ note: Notification) {
         guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
         let pid = app.processIdentifier
-        // Our own activation during a handoff is `ActivationHandoff`
-        // self-activating on the way out; ranking it would put Bento ahead
-        // of the app the user left. Every other activation of Bento, the
-        // Dock icon and its own windows included, is a real use and is kept.
+        // Our own activation during a handoff is `ActivationHandoff` self-
+        // activating on the way out; ranking it would put Bento ahead of the
+        // app the user left.
         let own = pid == ProcessInfo.processInfo.processIdentifier && ActivationHandoff.isHandingOff
         // The application half is exact and free, so it lands right away; the
         // window half needs Accessibility and happens on the watcher thread.
@@ -280,8 +249,7 @@ final class WindowUseTracker {
         }
     }
 
-    /// Hands work to the watcher's run loop. The result says whether the work
-    /// was handed over at all: a watcher that is not running drops it.
+    /// Hands work to the watcher's run loop.
     @discardableResult
     private func performOnWatcher(_ work: @escaping () -> Void) -> Bool {
         guard let runLoop = lifecycleLock.withLock({ watcherRunLoop }) else { return false }
@@ -341,14 +309,7 @@ final class WindowUseTracker {
 
     // MARK: - Accessibility observation (watcher thread only)
 
-    /// Watches the front application only. A window can take focus without an
-    /// activation being posted solely inside the application that already has
-    /// the keyboard, so one observer at a time covers every case the
-    /// activation notifications miss — for the cost of a single one.
-    ///
-    /// Every step of the chain is measured on its own, so a late observation
-    /// can be told apart into a late dispatch, a slow teardown of the old
-    /// observer and a slow registration of the new one.
+    /// Watches the front application only.
     private func retargetObserver(request: WindowFocusHistory.Request?, attempt: Int = 0) {
         // The same two guards as before, in the same order and with the same
         // number of lock round trips: the second one is not read at all when
@@ -392,8 +353,7 @@ final class WindowUseTracker {
         }
 
         // Activation itself posts no focus change, so the window the app came
-        // back to has to be asked for once. Any change that races this arrives
-        // through the observer, which is already installed.
+        // back to has to be asked for once.
         let foundFocus = readFocusedWindow(for: request)
         if needsRetry || !foundFocus {
             scheduleRetry(request, attempt: attempt)
@@ -406,8 +366,7 @@ final class WindowUseTracker {
     }
 
     private func scheduleRetry(_ request: WindowFocusHistory.Request, attempt: Int, reason: String = "") {
-        // A launch may not yet serve AX. Three one-shot retries, no idle polling.
-        // The request is not read at all once the attempts are used up.
+        // A launch may not yet serve AX.
         let withinLimit = attempt < 3
         let requestIsCurrent: Bool = withinLimit ? stateLock.withLock({ recording && focusHistory.current == request }) : false
         guard withinLimit, requestIsCurrent else {
@@ -427,8 +386,6 @@ final class WindowUseTracker {
         }
         CFRunLoopRemoveSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(observer), .defaultMode)
         // This observer is being destroyed, not kept with fewer subscriptions.
-        // Drop it only after detaching its source on this watcher runloop;
-        // per-notification Remove would add synchronous remote AX round trips.
         self.observer = nil
         observedPID = nil
     }
@@ -459,7 +416,6 @@ final class WindowUseTracker {
             return
         }
         // Main-window notifications may name a window that does not have focus.
-        // Read actual focus and reject replies from an older activation.
         _ = tracker.readFocusedWindow(for: request)
     }
 
@@ -471,9 +427,7 @@ final class WindowUseTracker {
         let apps: [pid_t]
     }
 
-    /// On-screen windows and their applications, front to back. This is real
-    /// z-order, and for anything never seen taking focus it is the only
-    /// evidence of how recently it was used.
+    /// On-screen windows and their applications, front to back.
     static func frontToBack() -> FrontToBack {
         let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                              kCGNullWindowID) as? [[String: Any]] ?? []

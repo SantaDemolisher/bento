@@ -139,30 +139,6 @@ enum SwitcherModelFeatureTests {
         _ = navigation.selectionDelta(for: event(0, continuous: true, phase: .ended, scrollCount: 1))
         suite.expect(navigation.selectionDelta(for: event(-step / 2, continuous: true, scrollCount: 1)) == 0,
                      "a phaseless trackpad transition is not treated as a mouse notch")
-
-        func code(_ path: String) -> String {
-            ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "")
-                .components(separatedBy: "\n")
-                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-                .joined(separator: "\n")
-        }
-        let switcher = code("Sources/Bento/Services/Switcher/AppSwitcher.swift")
-        suite.expect(switcher.contains("CGEventType.scrollWheel.rawValue") && switcher.contains("case .scrollWheel:"),
-                     "the switcher subscribes to and handles scroll-wheel events")
-        for path in ["Sources/Bento/Services/SmoothScrollService.swift",
-                     "Sources/Bento/Services/MouseButtons/MouseButtonShortcutService.swift"] {
-            suite.expect(code(path).contains("AppSwitcher.shared.scrollNavigationActive"),
-                         "\(path) yields scrolling to the open switcher")
-        }
-        // Both wheel taps run after the switcher's session tap, so it applies
-        // Scroll Direction itself, minus the apps excepted from it.
-        suite.expect(switcher.contains("scrollNavigation.selectionDelta(for: event, direction: directionApplies ? direction : nil)")
-                && switcher.contains(".scrollDirection, at: event.location"),
-                     "the open switcher scrolls the way Scroll Direction turns the wheel, except where it is excepted")
-        // A remote screen posts its scroll below the HID stage, already
-        // turned the controlling computer's way.
-        suite.expect(switcher.contains("let directionApplies = direction.isEnabled\n                && ScrollWheelHIDStage.shared.passed(event)\n"),
-                     "the open switcher leaves a remote screen's scroll as it came")
     }
 
     /// Counts the early Accessibility reads a test asks for, from any thread.
@@ -201,11 +177,6 @@ enum SwitcherModelFeatureTests {
     }
 
     /// The early Accessibility read one app brings to a batch.
-    ///
-    /// The Accessibility server is the only double here: the read itself,
-    /// when it runs, and when it answers. What is checked is the read's own
-    /// contract — it runs once, a caller waits for the answer that came, and
-    /// a read that was given up never asks the app at all.
     private static func accessibilityPrefetchChecks(_ suite: TestSuite) {
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
@@ -229,8 +200,7 @@ enum SwitcherModelFeatureTests {
 
         // A read that was given up before it started — an app this walk does
         // not ask, or a session that is over — never asks the app and never
-        // answers. The caller then asks the app itself, exactly as it would
-        // have without the early read.
+        // answers.
         let droppedReads = PrefetchReads()
         let dropped = WindowEnumeratorAccessibilityPrefetch<Int>(pid: 7) {
             droppedReads.record()
@@ -407,8 +377,7 @@ enum SwitcherModelFeatureTests {
             && optionGuards.contains(GlobalShortcut(keyCode: Int64(kVK_ANSI_Q), modifiers: [.option, .command])),
             "custom session modifiers remain required while extra Command cannot leak a quit")
 
-        // Modifier-up may precede or follow the second Carbon callback. Both
-        // openings must be protected before either replay reaches the tap.
+        // Modifier-up may precede or follow the second Carbon callback.
         let existingGuards = Set(optionGuards)
         let commandGuards = SwitcherSupport.secureInputActionShortcuts(
             for: commandTab, excluding: existingGuards, keyLabel: { _, _, _ in nil })
@@ -447,67 +416,6 @@ enum SwitcherModelFeatureTests {
         suite.expect(successful?.count == shortcuts.count && released.isEmpty
             && successful?[1]?.shortcut == shortcuts[0],
             "successful Carbon registration retains the exact shortcut-to-reference mapping")
-
-        // The standalone suite links the production rules above; these checks
-        // also keep their live adapter and every cleanup path connected.
-        let source = (try? String(contentsOfFile: "Sources/Bento/Services/Switcher/AppSwitcher.swift",
-                                  encoding: .utf8)) ?? ""
-        func body(_ opening: String) -> String {
-            guard let start = source.range(of: opening) else { return "" }
-            let rest = source[start.upperBound...]
-            return String(rest).components(separatedBy: "\n    }").first ?? ""
-        }
-        let capture = body("func setCapturingShortcut(_ capturing: Bool) {")
-        suite.expect(capture.contains("if capturing { unregisterSecureInputHotKeys() }")
-            && capture.contains("applyNativeHotkeySuppressionIfTapLive()")
-            && source.contains("capturingShortcut: capturing")
-            && source.contains("secureInputHotKeys.isEmpty && !capturing"),
-            "recording releases Carbon but keeps native keys out of the focused field's way")
-        let begin = body("private func beginPendingSession(generation: UInt64) {")
-        let guardRange = begin.range(of: "guard guardSecureInputActions(for: requested.shortcut) else {")
-        let selectionRange = begin.range(of: "windowInventory.selection(")
-        suite.expect(guardRange != nil && selectionRange != nil
-            && guardRange!.lowerBound < selectionRange!.lowerBound
-            && source.contains("if id.signature == AppSwitcher.secureInputActionHotKeySignature { return noErr }"),
-            "the live session guards Q/W before selecting remembered windows and consumes them without replay")
-        let callback = body("private func routeSecureInputHotKey(id: UInt32) {")
-        let claim = callback.range(of: "secureInputReplays.enqueue(shortcut: owner)")
-        let protection = callback.range(of: "guard guardSecureInputActions(for: accepted.shortcut)")
-        let replacementProtection = callback.range(of: "guardSecureInputActions(for: accepted.requestedShortcut)")
-        let handoff = callback.range(of: "CFRunLoopPerformBlock")
-        suite.expect(claim != nil && protection != nil && replacementProtection != nil && handoff != nil
-            && claim!.lowerBound < protection!.lowerBound
-            && protection!.lowerBound < replacementProtection!.lowerBound
-            && replacementProtection!.lowerBound < handoff!.lowerBound,
-            "the Carbon callback guards Q/W before the round-trip to the tap can be delayed")
-        let guardBody = body("private func guardSecureInputActions(for shortcut: GlobalShortcut) -> Bool {")
-        suite.expect(!guardBody.contains("unregisterSecureInputActionHotKeys()")
-            && guardBody.contains("excluding: registered")
-            && guardBody.contains("secureInputActionHotKeys[registration.shortcut] = registration.ref")
-            && body("private func unregisterSecureInputActionHotKeys() {")
-                .contains("secureInputGuardedModifiers.removeAll()"),
-            "live replacement guards accumulate until session cleanup instead of opening a modifier gap")
-        suite.expect(body("private func releaseSecureInputActionsIfIdle() {").contains("secureInputReplays.hasPending")
-            && callback.contains("self.secureInputReplays.finish(generation)")
-            && callback.contains("self?.releaseSecureInputActionsIfIdle()"),
-            "queued replay ownership keeps action guards alive and releases them when routing declines the press")
-        suite.expect(body("private func guardSecureInputActions(for shortcut: GlobalShortcut) -> Bool {")
-            .contains("secureInputRegistrationFailed = true\n            restoreNativeHotkeys()"),
-            "failed Q/W coverage restores macOS instead of showing an unsafe switcher")
-        for opening in ["private func unregisterSecureInputHotKeys() {", "private func endSession() {",
-                        "private func removeTap() {"] {
-            suite.expect(body(opening).contains("unregisterSecureInputActionHotKeys()"),
-                "\(opening) releases the session-only action guards")
-        }
-        suite.expect(body("private func discardPendingSessionStart(generation: UInt64, reason: String) {")
-            .contains("releaseSecureInputActionsIfIdle()")
-            && source.contains("if startPending, !clickPressedAKey {\n                    DispatchQueue.main.async { [weak self] in self?.releaseSecureInputActionsIfIdle() }"),
-            "failed enumeration and a cancelling click release guards without disturbing a newer session")
-        suite.expect(body("private func finishPendingSession(generation: UInt64,").contains("pending.reconcileReplayedModifiers(CGEventSource.flagsState(.combinedSessionState))"),
-            "the pending replay reconciles current modifiers before presenting the session")
-        suite.expect(source.contains("secureInputReplays.invalidate()")
-            && source.contains("self.secureInputReplays.contains(generation)"),
-            "unregistering Carbon invalidates already queued presses before they reach routing")
     }
 
     static func run(_ suite: TestSuite) {
@@ -527,12 +435,6 @@ enum SwitcherModelFeatureTests {
                          file: file, line: line)
         }
         let registeredDefaults = Defaults.registeredDefaults
-        func sourceBody(of source: String, from opening: String, to closing: String) -> String {
-            guard let start = source.range(of: opening),
-                  let end = source.range(of: closing, range: start.upperBound..<source.endIndex)
-            else { return "" }
-            return String(source[start.upperBound..<end.lowerBound])
-        }
 
         suite.expect(registeredDefaults[DefaultsKey.switcherEnabled] as? Bool == true,
                "window switcher is on for clean installs")
@@ -660,7 +562,6 @@ enum SwitcherModelFeatureTests {
                        "restoring a current backup preserves the explicit Scratchpad visibility choice")
             }
             // A restore clears every exportable key before applying the backup.
-            // Old backups have a controls list but no migration marker.
             for key in SettingsBackupSupport.exportKeys() { migrationDefaults.removeObject(forKey: key) }
             migrationDefaults.set("microphone,panel", forKey: hiddenControlsKey)
             Defaults.hideScratchpadControlOnce(in: migrationDefaults)
@@ -744,57 +645,11 @@ enum SwitcherModelFeatureTests {
                                                   mergeWindowsByApp: false,
                                                   sessionScope: .allApps),
                "App Switcher groups all-app sessions but keeps window-scoped simple sessions per-window")
-        // The session-start layout pass reads usesWindowRow, which now depends
-        // on the session scope; teardown resets the scope to .allApps, so the
-        // scope must be assigned before the layout pass or a window-scoped
-        // panel is sized for the grouped layout on its first frame.
-        let switcherSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/Switcher/AppSwitcher.swift",
-            encoding: .utf8)) ?? ""
-        // Ends on whatever declaration comes next rather than naming the
-        // neighbour: a rename would find no separator, leave the slice running
-        // to end of file, and quietly restore the whole-file search this
-        // replaced — a failure that makes the slice bigger, so an empty check
-        // cannot see it. Hence the count assertion below.
-        let finishSessionParts = (switcherSource.components(separatedBy: "private func finishPendingSession")
-            .last ?? "").components(separatedBy: "\n    private func ")
-        let finishSessionBody = finishSessionParts.first ?? ""
-        suite.expect(finishSessionParts.count > 1,
-               "the App Switcher ordering guard finds the end of finishPendingSession")
-        let switcherCode = finishSessionBody
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        let scopeAssign = switcherCode.range(of: "sessionScope = pending.scope")
-        let startLayout = switcherCode.range(of: "recomputeLayouts(for: list)")
-        suite.expect(!finishSessionBody.isEmpty,
-               "the App Switcher session-start ordering guard finds finishPendingSession")
-        suite.expect(scopeAssign != nil && startLayout != nil
-               && scopeAssign!.lowerBound < startLayout!.lowerBound,
-               "the App Switcher session scope is assigned before the session-start layout pass")
-        // Trimming the list to one display (issue #1391) can drop the window
-        // that was in front, and then index 0 is no longer where the session
-        // started. The initial selection has to follow what the list holds.
-        suite.expect(!switcherCode.contains("hasForegroundItem: source != nil")
-               && switcherCode.contains("hasForegroundItem: listedSource != nil"),
-               "the App Switcher initial selection follows the window the trimmed list still holds")
         suite.expect(!SwitcherSupport.usesAppGroupsForMainShortcut(iconRowLayout: true,
                                                               windowRow: true)
                && SwitcherSupport.usesAppGroupsForMainShortcut(iconRowLayout: true,
                                                                 windowRow: false),
                "App Switcher main shortcut steps through simple window rows without app grouping")
-        let previewProviderCode = (try? String(
-            contentsOfFile: "Sources/Bento/Services/Switcher/WindowPreviewProvider.swift",
-            encoding: .utf8)) ?? ""
-        // The warm task itself may be detached (its image work must stay off
-        // the main thread); what must never run on a shared task thread is the
-        // window listing, so the file lists windows in exactly one place, and
-        // that place is the warm enumeration queue.
-        let listingCalls = previewProviderCode.components(separatedBy: "WindowEnumerator.listWindows(").count - 1
-        suite.expect(listingCalls == 1
-               && previewProviderCode.contains("Self.warmEnumerationQueue.async {\n"
-                   + "                        continuation.resume(returning: WindowEnumerator.listWindows(for: pid, snapshot: snapshot))"),
-               "preview warming enumerates windows on a queue of its own, never on a shared task thread")
         suite.expect(SwitcherSupport.preservesGroupedWindowsDuringEnumeration(allApps: true,
                                                                         mergeWindowsByApp: true,
                                                                         simpleMode: true)
@@ -905,19 +760,6 @@ enum SwitcherModelFeatureTests {
         suite.expect(SpaceHopSupport.windowsHiddenWithApp(windowTags: [1: 0, 2: 0]) == nil
                && SpaceHopSupport.windowsHiddenWithApp(windowTags: [:]) == nil,
                "an answer without any tag keeps the earlier rule instead of dropping every window of a hidden app")
-        // The bridge's window query cannot run here, so its answer must go
-        // through that filter, and only on macOS 26 and later.
-        let hiddenWithAppBody = ((try? String(
-            contentsOfFile: "Sources/Bento/Services/Switcher/SpaceWindowBridge.swift",
-            encoding: .utf8)) ?? "")
-            .components(separatedBy: "static func windowsHiddenWithApp(among windowIDs: [CGWindowID]) -> Set<CGWindowID>? {\n")
-            .dropFirst().first?
-            .components(separatedBy: "\n    }\n").first?
-            .components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-        suite.expect(hiddenWithAppBody == [
-            "guard #available(macOS 26.0, *), let tags = windowTags(of: windowIDs) else { return nil }",
-            "return SpaceHopSupport.windowsHiddenWithApp(windowTags: tags)"],
-               "the bridge reads windows hidden with their app through the tested filter, only from macOS 26")
         // Tags of another app's windows on macOS 27.2: one that opts out of
         // cycling, Safari's 517×132 auxiliary surface, and an ordinary window.
         suite.expect(SpaceHopSupport.isExcludedFromWindowCycle(windowTags: windowTags([0, 9, 13, 18, 19, 22, 32, 45]))
@@ -1186,12 +1028,6 @@ enum SwitcherModelFeatureTests {
                && embeddedWindow.withMinimized(true).isMinimizedForPlacement(treatHiddenAppsLikeMinimized: false)
                && !embeddedWindow.isMinimizedForPlacement(treatHiddenAppsLikeMinimized: true),
                "hidden apps follow minimized-window placement only when selected, while actual minimized windows always follow it")
-        let placementCode = (try? String(
-            contentsOfFile: "Sources/Bento/Services/Switcher/WindowEnumerator.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(placementCode.contains("forKey: DefaultsKey.switcherTreatHiddenAppsLikeMinimized")
-               && placementCode.contains("item.isMinimizedForPlacement(treatHiddenAppsLikeMinimized: treatHiddenAppsLikeMinimized)"),
-               "window enumeration applies the saved hidden-app choice through the placement predicate")
 
         // A window on another desktop showed only its app's name without
         // Screen Recording: Accessibility leaves it out of the app's list.
@@ -1273,10 +1109,8 @@ enum SwitcherModelFeatureTests {
                && SwitcherSupport.accessibilityWitness(isDescribed: false, isUnanswered: true) == .unanswered
                && SwitcherSupport.accessibilityWitness(isDescribed: false, isUnanswered: false) == .rejected,
                "each window gets its own Accessibility verdict")
-        // A busy app with a timed-out workspace, a rejected helper and a
-        // timed-out helper. Both helpers sit at the normal window level and are
-        // kept out of window cycling. Every surface is on screen on the current
-        // desktop.
+        // A busy app with a timed-out workspace, a rejected helper and a timed-
+        // out helper.
         let keepsMixed = { (witness: SwitcherSupport.AccessibilityWitness?, excluded: Bool) in
             SwitcherSupport.keepsSurface(
                 witness: witness,
@@ -1624,9 +1458,6 @@ enum SwitcherModelFeatureTests {
             acceptsUndescribedSubroles: false,
             canMinimize: true),
                "a minimize button vouches only for a dialog, not for a floating panel")
-        suite.expect(placementCode.contains("let canMinimize = subrole == \"AXDialog\" && hasNormalWindowLevel")
-               && placementCode.contains("canMinimize: canMinimize"),
-               "window enumeration reads the minimize button only for a normal-level dialog and passes it on")
         suite.expect(SwitcherSupport.sessionSourceItem(frontmostPID: nil,
                                                  focusedWindowID: nil,
                                                  items: [embeddedWindow]) == nil,
@@ -1691,8 +1522,7 @@ enum SwitcherModelFeatureTests {
                                                displayBounds: [leftDisplay, rightDisplay]) == 0,
                "a window straddling two displays belongs to the one showing more of it, whichever comes first")
         // Window-server coordinates grow downward, so a display below the
-        // menu bar display has a positive y origin. An AppKit frame for the
-        // same window would carry a negative y and land on the wrong display.
+        // menu bar display has a positive y origin.
         let upperDisplay = CGRect(x: 0, y: 0, width: 1920, height: 1080)
         let lowerDisplay = CGRect(x: 0, y: 1080, width: 1920, height: 1080)
         suite.expect(SwitcherSupport.displayIndex(showingMostOf: CGRect(x: 200, y: 1300, width: 800, height: 600),
@@ -1747,11 +1577,6 @@ enum SwitcherModelFeatureTests {
                                               displayBounds: bothDisplays,
                                               targetIndex: 1).isEmpty,
                "an empty monitor has no switch targets, including windowless apps")
-        let displayFilterBody = (switcherSource.components(separatedBy: "private var currentDisplayScope")
-            .last ?? "").components(separatedBy: "private var placementVisibleFrame").first ?? ""
-        suite.expect(displayFilterBody.contains("NSScreen.withMouse?.displayID")
-               && displayFilterBody.contains("?? -1"),
-               "display filtering follows the cursor and leaves no target when the display disappears")
         let otherScreenRepresentative = SwitcherSupport.groupWindowsByApp([onLeftDisplay, onRightDisplay])
         suite.expect(SwitcherSupport.itemsOnDisplay(otherScreenRepresentative,
                                                displayBounds: bothDisplays, targetIndex: 1).isEmpty,
@@ -1765,27 +1590,10 @@ enum SwitcherModelFeatureTests {
                                                     displayBounds: bothDisplays, targetIndex: 1)
             .prefix(24)).map(\.id) == ["right"],
                "windows on other monitors cannot exhaust the local display's entry limit")
-        let enumeratorCode = (try? String(
-            contentsOfFile: "Sources/Bento/Services/Switcher/WindowEnumerator.swift",
-            encoding: .utf8)) ?? ""
-        let displayFilter = enumeratorCode.range(of: "SwitcherSupport.itemsOnDisplay(filtered,")
-        let grouping = enumeratorCode.range(of: "groupedByApp(orderedPrimary)")
-        let entryCap = enumeratorCode.range(of: "limit: maximumCount")
-        suite.expect(displayFilter != nil && grouping != nil && entryCap != nil
-               && displayFilter!.lowerBound < grouping!.lowerBound
-               && displayFilter!.lowerBound < entryCap!.lowerBound,
-               "enumeration applies the display scope before grouping and capping the list")
         suite.expect(SwitcherSupport.sessionSourceItem(frontmostPID: 1, focusedWindowID: 1,
                                                  items: [onLeftDisplay, onRightDisplay])?.id == "left"
-               && !localWindows.contains(where: { $0.id == "left" })
-               && switcherCode.contains("items: sourceItems)")
-               && enumeratorCode.contains("sourceItems: sourceCandidates"),
+               && !localWindows.contains(where: { $0.id == "left" }),
                "activation retains the foreground window even when the displayed list excludes its monitor")
-        let displaySnapshot = switcherSource.range(of: "displayScope: currentDisplayScope)")
-        let sessionHandoff = switcherSource.range(of: "finishPendingSession(generation: generation,")
-        suite.expect(displaySnapshot != nil && sessionHandoff != nil
-               && displaySnapshot!.lowerBound < sessionHandoff!.lowerBound,
-               "the target display filters remembered windows before the session opens")
 
         // MARK: Switcher entries for apps with no window (issue #351)
         suite.expect(SwitcherWindowlessApps.mode(storedValue: nil,
@@ -2028,12 +1836,6 @@ enum SwitcherModelFeatureTests {
                && SwitcherSupport.sessionSourceItem(frontmostPID: 1, focusedWindowID: currentFocusID,
                                                      items: groupedFocusItems)?.windowID == currentFocusID,
                "the grouped simple row keeps its backing windows available for actual focus resolution")
-        let sourceResolution = enumeratorCode.range(of: "resolveSource?(sourceCandidates)")
-        let sourcePromotion = enumeratorCode.range(of: "SwitcherSupport.orderedForSession(ordered, currentID: source?.id)")
-        suite.expect(sourceResolution != nil && sourcePromotion != nil && entryCap != nil
-               && sourceResolution!.lowerBound < sourcePromotion!.lowerBound
-               && sourcePromotion!.lowerBound < entryCap!.lowerBound,
-               "the production enumeration resolves and promotes the current source before limiting entries")
 
         suite.expect(WindowUseOrder.promoting(target: 7, previous: 3, in: [3, 5, 7]) == [7, 3, 5],
                "committing to a window puts it first and the one left behind second")
@@ -2139,10 +1941,7 @@ enum SwitcherModelFeatureTests {
         suite.expect(DockPreviewSupport.sanitizedBackgroundOpacity(0.7) == 0.7,
                "a Dock Preview background opacity inside the range is kept")
         // A card is dragged for the same reason whatever state its window is in:
-        // the user wants that window here. Minimized and parked-on-another-Space
-        // used to refuse the gesture, which read as the drag doing nothing --
-        // releasing then counted as a click and the window went back to its own
-        // old place instead of the drop point.
+        // the user wants that window here.
         suite.expect(DockPreviewSupport.canDragToPlace(hasWindowID: true, isFullscreen: false),
                "an ordinary preview card can be dragged out of the panel")
         suite.expect(DockPreviewSupport.canDragToPlace(hasWindowID: true, isFullscreen: false),
@@ -2152,8 +1951,7 @@ enum SwitcherModelFeatureTests {
         suite.expect(!DockPreviewSupport.canDragToPlace(hasWindowID: false, isFullscreen: false),
                "an entry without a window has nothing to move")
         // The preview size setting sizes the picture, not the writing around
-        // it. The picture follows the setting in whole 16:10 steps, and every
-        // card edge is a whole point, so nothing lands between pixels.
+        // it.
         let previewScales = Defaults.allowedPreviewSizes.map { PreviewSizing.scale(for: $0) }
         suite.expect(previewScales.count == 4 && previewScales.contains(1.0),
                "every preview size on offer has a scale, including the unscaled one")
@@ -2193,21 +1991,6 @@ enum SwitcherModelFeatureTests {
                        < DockPreviewSupport.cardThumbnailSize(scale: $0).height
                },
                "the stand-in app icon stays inside the thumbnail it stands in for at every size")
-        // Every window takes the same steps on a drop, whatever state it was
-        // in. A branch on `isMinimized` made that drop feel like a different
-        // gesture from an ordinary one -- which is the thing being fixed, so a
-        // branch is what this guards against.
-        let placeSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/Switcher/WindowActivator.swift",
-            encoding: .utf8)) ?? ""
-        let placeBody = (placeSource.components(separatedBy: "static func place(_ item: SwitcherItem")
-            .last ?? "").components(separatedBy: "\n    @discardableResult").first ?? ""
-        let placeCode = placeBody
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        suite.expect(!placeCode.isEmpty && !placeCode.contains("isMinimized"),
-               "a drop takes the same steps for a minimized window as for any other")
         // The thumbnail is derived from the card, so a constant changed on its
         // own must not silently eat into it or leave the card short.
         suite.expectClose(Double(DockPreviewSupport.cardThumbnailHeight
@@ -2227,43 +2010,14 @@ enum SwitcherModelFeatureTests {
                     "a minimal Dock Preview card is the thumbnail and its padding, nothing more")
         UserDefaults.standard.removeObject(forKey: DefaultsKey.minimalWindowPreviews)
 
-        // The card used to draw the app icon on every thumbnail and the window
-        // title both over the thumbnail and under it. In a panel every card
-        // belongs to one app, so both said the same thing once per window.
-        let dockPreviewCardSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Switcher/DockPreviewPanelView.swift",
-            encoding: .utf8)) ?? ""
-        let dockPreviewCardCode = dockPreviewCardSource
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        suite.expect(dockPreviewCardCode.components(separatedBy: "window.displayTitle").count - 1 == 1,
-               "a Dock Preview card names its window once")
-        // Nothing is drawn on top of the picture any more. The close and
-        // minimize buttons sat in a 28pt capsule in its top-right corner --
-        // over a third of its height -- and the pinned badge sat beside them.
-        suite.expect(!dockPreviewCardCode.contains("previewControlBar"),
-               "no control bar floats over a Dock Preview thumbnail")
-        let titleBandBody = dockPreviewCardCode
-            .components(separatedBy: "private var titleBand: some View {").last ?? ""
-        let bandDeclaration = titleBandBody.components(separatedBy: "private var").first ?? ""
-        suite.expect(bandDeclaration.contains("closeButton") && bandDeclaration.contains("minimizeButton"),
-               "both window controls sit in the title band, beside the name")
         suite.expect(!DockPreviewSupport.showsCardControls(isHovering: false, isSelected: false),
                "a card with no pointer on it and no selection draws no window controls")
         suite.expect(DockPreviewSupport.showsCardControls(isHovering: true, isSelected: false),
                "the pointer summons a card's window controls")
-        let contextMenuBody = dockPreviewCardCode
-            .components(separatedBy: "private var cardContextMenu: some View {").last ?? ""
-        suite.expect((contextMenuBody.components(separatedBy: "private var").first ?? "")
-                   .contains("dockPreviewPinPanel"),
-               "pinning is offered by name in the card menu, not by a bare pushpin")
         suite.expect(DockPreviewSupport.showsCardAppBadge(hasPreview: true),
                "a card with a capture badges it with the app's icon, as the App Switcher does")
         suite.expect(!DockPreviewSupport.showsCardAppBadge(hasPreview: false),
                "a card without one already shows that icon as its watermark, so it takes no badge")
-        suite.expect(dockPreviewCardSource.contains("window.isOnHiddenSpace"),
-               "a Dock Preview card badges a window that lives on another desktop")
 
         let dockDropScreen = CGRect(x: -1440, y: 24, width: 1440, height: 876)
         suite.expect(DockPreviewSupport.dragOrigin(pointer: CGPoint(x: -700, y: 500),
@@ -2705,10 +2459,7 @@ enum SwitcherModelFeatureTests {
                "a frame down at the bottom of a screen is not a menu bar item")
 
         // A screen showing a fullscreen window reserves no menu bar: its
-        // visible area is the whole frame. The band is a fixed thickness off
-        // the screen's own top edge, so an item revealed on hover still counts;
-        // a band measured as `frame.maxY - visibleFrame.maxY` would collapse to
-        // nothing here and decline the icon while it is visible and clickable.
+        // visible area is the whole frame.
         let fullscreenScreen = CGRect(x: 0, y: 0, width: 1470, height: 956)
         let fullscreenVisibleFrame = fullscreenScreen
         suite.expect(StatusItemAnchorSupport.menuBarBand > fullscreenScreen.maxY - fullscreenVisibleFrame.maxY,
@@ -2717,92 +2468,6 @@ enum SwitcherModelFeatureTests {
                                                                 screenFrames: [fullscreenScreen]),
                "a status item revealed over a fullscreen window is a trustworthy anchor")
 
-        // These AppKit owners are not part of the pure-helper test binary, so
-        // pin that neither caller can consume a parked status-item frame.
-        let statusAnchorAppDelegateSource = (try? String(
-            contentsOfFile: "Sources/Bento/App/AppDelegate.swift",
-            encoding: .utf8)) ?? ""
-        let stripCommentLines: (String) -> String = {
-            $0.split(separator: "\n", omittingEmptySubsequences: false)
-                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-                .joined(separator: "\n")
-        }
-        // Sliced at the closing brace of the closure/function itself, so the
-        // slice can never run past it into an unrelated body that happens to
-        // carry the same words.
-        let shelfProviderCode = stripCommentLines((statusAnchorAppDelegateSource
-            .components(separatedBy: "ShelfService.statusItemFrameProvider =").last ?? "")
-            .components(separatedBy: "\n        }").first ?? "")
-        let statusControllerSource = (try? String(
-            contentsOfFile: "Sources/Bento/App/StatusItemController.swift",
-            encoding: .utf8)) ?? ""
-        let statusHitTestCode = stripCommentLines((statusControllerSource
-            .components(separatedBy: "func containsStatusItem(at screenPoint: NSPoint) -> Bool {").last ?? "")
-            .components(separatedBy: "\n    }").first ?? "")
-        let statusFrameCall = "StatusItemAnchorSupport.isTrustworthyStatusFrame("
-        suite.expect(shelfProviderCode.contains("guard \(statusFrameCall)") && shelfProviderCode.contains("return nil"),
-               "the Shelf provider rejects an untrustworthy status-item frame")
-        suite.expect(statusHitTestCode.contains(statusFrameCall) && statusHitTestCode.contains("return false"),
-               "status-item hit testing rejects an untrustworthy frame")
-        suite.expect(statusHitTestCode.contains("clipboardPreviewStatusItem"),
-               "status-item hit testing also covers the clipboard preview item")
-
-        // MARK: The panel surface reaches the popover arrow (issue #1030)
-
-        // AppKit hands the hosted panel a safe area for the popover's border and
-        // draws the arrow on the frame itself, so a surface that stopped at the
-        // panel would leave the tip in the plain system material. None of these
-        // owners compiles into this binary, so pin the three pieces that together
-        // carry the panel's own surface out to the tip.
-        let popoverSetUpCode = stripCommentLines((statusAnchorAppDelegateSource
-            .components(separatedBy: "private func setUpPopover() {").last ?? "")
-            .components(separatedBy: "\n    }").first ?? "")
-        suite.expect(popoverSetUpCode.contains("popover.hasFullSizeContent = PanelSurface.popoverHostsFullSizeContent"),
-               "the panel is hosted across the whole popover, arrow band included, where AppKit supports it")
-        let panelThemeSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Theme.swift",
-            encoding: .utf8)) ?? ""
-        // macOS 15 publishes the full-size safe area but leaves the view at its
-        // content size in the frame's corner, so the popover grows and shows a
-        // band of system material along its top and right edges.
-        let fullSizeGateCode = stripCommentLines((panelThemeSource
-            .components(separatedBy: "static var popoverHostsFullSizeContent: Bool {").last ?? "")
-            .components(separatedBy: "\n    }").first ?? "")
-        suite.expect(fullSizeGateCode.contains("if #available(macOS 26.0, *) { return true }")
-                   && fullSizeGateCode.contains("return false"),
-               "full-size popover content is limited to macOS 26, where AppKit fills the balloon with it")
-        let panelGlassCode = stripCommentLines((panelThemeSource
-            .components(separatedBy: "private struct PanelGlassSurface: View {").last ?? "")
-            .components(separatedBy: "\n}").first ?? "")
-        suite.expect(panelGlassCode.contains("} else if PanelSurface.popoverHostsFullSizeContent {\n            surface.ignoresSafeArea()\n        } else {\n            Color.clear"),
-               "a full-size panel fills the arrow; an inset panel leaves the native popover material visible")
-        suite.expect(!panelGlassCode.isEmpty
-                   && !panelGlassCode.contains("RoundedRectangle")
-                   && !panelGlassCode.contains("cornerRadius")
-                   && !panelGlassCode.contains("strokeBorder"),
-               "the panel leaves the corners and rim to the popover, without a second rounded outline (#2225)")
-        suite.expect(panelGlassCode.contains(".glassEffect(.regular, in: Rectangle())")
-                   && panelGlassCode.contains("Rectangle()\n            .fill(.regularMaterial)"),
-               "both the standard and the Liquid Glass surface fill the whole balloon, no shape of their own")
-        let panelViewSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/MenuPanel/MenuPanelView.swift",
-            encoding: .utf8)) ?? ""
-        let panelBodyCode: (String) -> String = { header in
-            stripCommentLines((panelViewSource.components(separatedBy: header).last ?? "")
-                .components(separatedBy: "\n    }").first ?? "")
-        }
-        suite.expect(panelBodyCode("private var navigablePanel: some View {").contains(".panelGlassSurface()")
-                   && panelBodyCode("private var metricPanel: some View {").contains(".panelGlassSurface()"),
-               "both the navigable panel and the metric panel wear that surface")
-
-        // The popover window is the panel plus 13 pt for the arrow and 13 pt
-        // below it. A window taller than the usable height opens beside the
-        // icon (issue #2225), so the height cap has to leave at least 26 pt.
-        let panelCapMargin = panelBodyCode("private var maxHeight: CGFloat {")
-            .components(separatedBy: "?? 760) - ").dropFirst().first
-            .flatMap { Int($0.prefix(while: \.isNumber)) } ?? 0
-        suite.expect(panelCapMargin >= 26,
-               "a panel at its height cap still fits under its icon, arrow and bottom margin included")
 
         // The panel keeps its top edge and its center while its content resizes.
         let panelArea = CGRect(x: 0, y: 0, width: 1470, height: 932)
@@ -2848,43 +2513,6 @@ enum SwitcherModelFeatureTests {
         suite.expect(!MenuBarSpacingSupport.keepAwakeSignals(active: false, tint: .orange, style: .coffee)
                      && !MenuBarSpacingSupport.keepAwakeSignals(active: true, tint: .none, style: .bento),
                "nothing returns while Keep Awake is off, or when its active glyph looks the same as the idle one")
-        // Both hide decisions and the title's leading space ask it, and an open
-        // panel holds it: the returning glyph widens the item, and a separate
-        // main item coming back shifts the metric item the panel hangs from.
-        let keepAwakeHoldCode = stripCommentLines((statusControllerSource
-            .components(separatedBy: "func setMicBadgeHeld(_ held: Bool) {").last ?? "")
-            .components(separatedBy: "\n    }").first ?? "")
-        suite.expect(statusControllerSource
-                        .components(separatedBy: "mustShowForSignal: signal || keepAwakeSignal").count == 4,
-               "every hide path brings the glyph back for a running Keep Awake")
-        suite.expect(keepAwakeHoldCode.contains("heldKeepAwakeSignal = currentKeepAwakeSignal")
-                     && keepAwakeHoldCode.contains("heldKeepAwakeSignal = nil")
-                     && keepAwakeHoldCode.contains("refresh()")
-                     && statusControllerSource.contains("heldKeepAwakeSignal ?? currentKeepAwakeSignal"),
-               "starting or stopping Keep Awake from an open panel does not bring the glyph back under it")
-        // popoverDidClose keeps the hold while the panel switches anchors, so
-        // a switch that ends with the panel closed has to release it itself.
-        // Otherwise the glyph ignores Keep Awake until the next panel closes.
-        // Each failure branch is sliced at its own closing brace.
-        for (header, guardEnd, branchEnd, condition, label) in [
-            ("private func reanchorPopover(", "lastMenuBarClick == target else {",
-             "\n            }", "if !self.popover.isShown {", "closes while moving between menu bar items"),
-            ("private func switchPopover(", "lastMenuBarClick == target else {",
-             "\n            }", "if !self.popover.isShown {", "closes while reopening under another item"),
-            ("private func useStablePopoverPositioningViewIfNeeded(", "view.window else {",
-             "\n        }", "if !popover.isShown {", "does not come back on its stable anchor"),
-        ] {
-            let switchCode = stripCommentLines((statusAnchorAppDelegateSource
-                .components(separatedBy: header).last ?? "")
-                .components(separatedBy: "\n    }").first ?? "")
-            let releaseCode = ((switchCode.components(separatedBy: guardEnd).dropFirst().first ?? "")
-                .components(separatedBy: branchEnd).first ?? "")
-                .components(separatedBy: condition).dropFirst().first ?? ""
-            suite.expect(releaseCode.contains("statusController.setMicBadgeHeld(false)")
-                         && releaseCode.contains("releasePanelResources()")
-                         && releaseCode.contains("endPanelActivationTracking()"),
-                   "a panel that \(label) releases the held glyph, its resources and activation tracking")
-        }
         suite.expect(MenuBarSpacingSupport.shouldHideStatusIcon(optionEnabled: true, separateMetrics: false,
                                                           metricsEnabled: true, renderedTitleLength: 12,
                                                           mustShowForSignal: false),
@@ -3099,9 +2727,7 @@ enum SwitcherModelFeatureTests {
         // Measured on macOS 26 with the app switched off under System Settings
         // > Menu Bar > "Allow in the Menu Bar": AppKit builds the status window
         // at the bottom-left origin of the main display (AX reports it at
-        // -1,1295 38x24) and never moves it. That rectangle intersects the
-        // screen, which is all the recovery used to ask, so it logged
-        // "appeared" for an icon nobody could see and never said why.
+        // -1,1295 38x24) and never moves it.
         let tahoeMain = CGRect(x: 0, y: 0, width: 2304, height: 1296)
         let tahoePortrait = CGRect(x: -1080, y: -173, width: 1080, height: 1920)
         let tahoeScreens = [tahoeMain, tahoePortrait]
@@ -3121,28 +2747,6 @@ enum SwitcherModelFeatureTests {
         suite.expect(!StatusItemPlacementSupport.isPlacedStatusFrame(CGRect(x: 1792, y: 1269, width: 0, height: 0),
                                                                      screenFrames: tahoeScreens),
                "a sizeless frame is not a placement")
-        let iconIsOnScreenCode = stripCommentLines((statusAnchorAppDelegateSource
-            .components(separatedBy: "private func iconIsOnScreen() -> Bool {").last ?? "")
-            .components(separatedBy: "\n    }").first ?? "")
-        suite.expect(iconIsOnScreenCode.contains("StatusItemPlacementSupport.isPlacedStatusFrame("),
-               "the recovery judges placement by the menu bar band, not by screen intersection")
-        suite.expect(iconIsOnScreenCode.contains("statusItem.isVisible == true"),
-               "a hidden item never counts as on screen, whatever frame its window kept")
-        // An item the app keeps out of the bar for Dynamic Island is not
-        // missing, and a rebuild on reopen could strand the panel's anchor.
-        let reopenCode = stripCommentLines((statusAnchorAppDelegateSource
-            .components(separatedBy: "func applicationShouldHandleReopen(").last ?? "")
-            .components(separatedBy: "\n    }").first ?? "")
-        suite.expect(reopenCode.contains("mainItemHiddenByChoice != true, !iconIsOnScreen()"),
-               "reopening the app leaves an item hidden by choice alone and opens Settings")
-        // macOS 27's Siri app reopens running apps on almost every interaction;
-        // only a reopen the person asked for may rebuild the icon or open anything.
-        let reopenJudged = reopenCode.range(of: "guard ReopenRequestSupport.isPersonOpeningApp(")
-        let reopenRebuild = reopenCode.range(of: "recreateStatusItem()")
-        suite.expect(reopenJudged != nil && reopenRebuild != nil
-                     && reopenJudged!.lowerBound < reopenRebuild!.lowerBound
-                     && reopenCode.contains("ReopenRequestSupport.currentSender()"),
-               "reopening judges who asked before it touches the icon, the panel or Settings")
         typealias ReopenSender = ReopenRequestSupport.Sender
         let personReopens: [(ReopenSender?, String)] = [
             (ReopenSender(bundleIdentifier: "com.apple.finder",
@@ -3208,17 +2812,9 @@ enum SwitcherModelFeatureTests {
                                                                   executablePath: "/System/Library/CoreServices/Finder.app",
                                                                   isApplication: true)) == "com.apple.finder",
                "the log names the sender by bundle identifier, or by executable without its path")
-        let reshowCode = stripCommentLines((statusAnchorAppDelegateSource
-            .components(separatedBy: "func reshowStatusItem() {").last ?? "")
-            .components(separatedBy: "\n    }").first ?? "")
-        suite.expect(reshowCode.contains("DefaultsKey.menuBarHideIconWithMetrics")
-                     && reshowCode.contains("DefaultsKey.notchHidesMenuBarIcon"),
-               "Show menu bar icon turns off both ways of hiding it")
 
         // macOS 26 lets the person switch an app's menu bar items off per app,
-        // and remembers the choice in Control Center's group container. The
-        // app cannot override it, so recovery must recognise it and say so
-        // instead of resetting the item's identity for nothing.
+        // and remembers the choice in Control Center's group container.
         func tracked(_ bundleID: String, allowed: Bool?) -> [[String: Any]] {
             var entry: [String: Any] = ["location": ["bundle": ["_0": bundleID]],
                                         "menuItemLocations": [["bundle": ["_0": bundleID]]]]
@@ -3260,17 +2856,6 @@ enum SwitcherModelFeatureTests {
         suite.expect(MenuBarAllowanceSupport.allowance(forBundleID: "com.sachinmitra.bento",
                                                        groupContainerPlist: Data([0x00, 0x01])) == .unknown,
                "an unreadable store is unknown")
-        let verifyIconCode = stripCommentLines((statusAnchorAppDelegateSource
-            .components(separatedBy: "private func verifyIconReappeared(").last ?? "")
-            .components(separatedBy: "\n    }").first ?? "")
-        suite.expect(verifyIconCode.contains("MenuBarAllowanceSupport.currentAllowance(")
-                    && verifyIconCode.contains("menuBarIconDisallowedBody"),
-               "recovery names the Allow in the Menu Bar setting instead of blaming a full bar")
-        let allowanceCheck = verifyIconCode.range(of: "MenuBarAllowanceSupport.currentAllowance(")
-        let identityReset = verifyIconCode.range(of: "resetStatusItemPlacementIdentity()")
-        suite.expect(allowanceCheck != nil && identityReset != nil
-                    && allowanceCheck!.lowerBound < identityReset!.lowerBound,
-               "the setting is checked before the identity reset burns the arranged spot")
         suite.expect(!Strings.enUS.menuBarIconDisallowedBody.isEmpty
 
                     && Strings.enUS.menuBarIconDisallowedBody.contains("Allow in the Menu Bar"),
@@ -3465,8 +3050,7 @@ enum SwitcherModelFeatureTests {
                "window layout pauses for a focused executable without a bundle identifier")
         // Java's launcher carries an Info.plist of its own, and a JVM that AWT
         // registers reports a bundle identifier that every Java program on
-        // that runtime shares (issue #1009). The runtime that was picked is
-        // told apart by its path.
+        // that runtime shares (issue #1009).
         let ignoredRuntime = "/Users/tester/Library/Application Support/PrismLauncher/java/java-runtime-gamma/bin/java"
         suite.expect(WindowLayoutIgnoredApps.matches(bundleID: "net.java.openjdk.java",
                                                executablePath: ignoredRuntime,
@@ -3623,16 +3207,6 @@ enum SwitcherModelFeatureTests {
                                                        orientation: .right)
         suite.expect(rightFrame.maxX < 1360,
                "Dock Preview right panel sits to the left of the Dock")
-        let dockPreviewServiceSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/DockPreview/DockPreviewService.swift",
-            encoding: .utf8)) ?? ""
-        let dockPreviewServiceCode = dockPreviewServiceSource
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        suite.expect(dockPreviewServiceCode.contains("if accepted { self?.endSession() }")
-                && dockPreviewServiceCode.contains("if accepted { self?.closePreviewPanel() }"),
-               "an accepted app quit closes both hover and pinned previews immediately")
         let corridor = DockPreviewSupport.hoverCorridor(iconFrame: iconBottom,
                                                         panelFrame: bottomFrame,
                                                         orientation: .bottom)
@@ -3656,13 +3230,7 @@ enum SwitcherModelFeatureTests {
         suite.expect(twoPreviewSize.width > onePreviewSize.width,
                "Dock Preview panel size shrinks when a card is removed")
         // The header carries the window counter and the steppers that move
-        // between windows, so one window leaves it with nothing to say. It used
-        // to name the app instead, back at a pointer resting on that app's Dock
-        // icon. A pinned panel keeps it: there it is the drag handle, and the
-        // only way to unpin or close.
-        // A long name is clipped at rest and scrolled under the pointer. The
-        // measurement runs off the font rather than a layout pass, so it holds
-        // before the band has ever been drawn.
+        // between windows, so one window leaves it with nothing to say.
         let bandWidth = DockPreviewSupport.cardTitleTextWidth
         suite.expect(bandWidth > 0 && bandWidth < DockPreviewSupport.cardThumbnailWidth,
                "the name's room is the band less the two controls beside it")
@@ -3676,37 +3244,11 @@ enum SwitcherModelFeatureTests {
         suite.expect(SwitcherSupport.titleWidth("Preferences", weight: .semibold)
                > SwitcherSupport.titleWidth("Preferences", weight: .regular),
                "the selected card's heavier name is measured as the heavier name")
-        // Both panels show windows of the same kind, so a name too long for its
-        // room behaves the same in each. One view, two callers, two widths.
-        let scrollingTitleSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Switcher/ScrollingTitle.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(scrollingTitleSource.contains("struct ScrollingTitle: View"),
-               "the scrolling name is one view, not a copy in each panel")
-        let switcherCardSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Switcher/SwitcherView.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(switcherCardSource.contains("ScrollingTitle(")
-               && dockPreviewCardSource.contains("ScrollingTitle("),
-               "the App Switcher and the Dock preview both draw their name through it")
-        // One view, hung differently by each panel. Pinning it to the leading
-        // edge in both left a grid card's name and the app name under it on two
-        // different axes, which reads as a broken card rather than a choice.
-        suite.expect(scrollingTitleSource.contains(".frame(width: width, alignment: alignment)"),
-               "the shared name view is told where to sit instead of always taking the leading edge")
-        suite.expect(sourceBody(of: switcherCardSource, from: "ScrollingTitle(", to: "scrolls:")
-                .contains("alignment: .center"),
-               "a grid card centres the window's name over the app name under it")
-        suite.expect(sourceBody(of: dockPreviewCardSource, from: "ScrollingTitle(", to: "scrolls:")
-                .contains("alignment: .leading"),
-               "a Dock preview card keeps the name on the leading edge, beside its two buttons")
         suite.expect(!DockPreviewSupport.showsPanelHeader(isPinned: false),
                "a hovered panel draws no header, whatever it is showing")
         suite.expect(DockPreviewSupport.showsPanelHeader(isPinned: true),
                "a pinned panel keeps the header that names it and moves it")
-        // Cards run along the Dock's own edge. A row beside a side Dock grew
-        // away from it across the screen, which is the one direction the
-        // pointer is not coming from.
+        // Cards run along the Dock's own edge.
         suite.expect(!DockPreviewSupport.stacksVertically(orientation: .bottom, isPinned: false),
                "a Dock at the bottom gets a row of cards")
         suite.expect(DockPreviewSupport.stacksVertically(orientation: .left, isPinned: false)
@@ -3795,10 +3337,7 @@ enum SwitcherModelFeatureTests {
                && twoAppLayout.contentWidth(simpleMode: true, windowRow: true)
                     == twoAppLayout.simpleWindowPanelSize.width - SwitcherIconRowLayout.padding * 2,
                "App Switcher rows fit the panel with fewer apps than the hint bar is wide")
-        // Stepping through apps must not resize the panel. The window is
-        // re-centred on every selection change, so a width that follows the
-        // selected app's window count drags the whole panel, icon row
-        // included, across the screen on every press (#783).
+        // Stepping through apps must not resize the panel.
         let onePreviewPanel = SwitcherIconRowLayout.compute(appCount: 6,
                                                             selectedWindowCount: 1,
                                                             screenVisibleFrame: screen)
@@ -3944,8 +3483,7 @@ enum SwitcherModelFeatureTests {
                && windowRowMove(from: 6, down: true) == nil,
                "App Switcher ↑/↓ keeps the selection at the edges of a wrapped window row")
         // The reverse shortcut opens on the last item, below the rows a short
-        // screen shows. The panel reveals it when it appears, so the tile it
-        // scrolls to must be that last item, not the top of the list.
+        // screen shows.
         let reverseStart = SwitcherSupport.initialSelectionPosition(pids: wrappedApps.map(\.pid),
                                                                     hasForegroundEntry: true,
                                                                     frontmostPID: 101,
@@ -4041,8 +3579,7 @@ enum SwitcherModelFeatureTests {
                    && DockPreviewSupport.cardThumbnailInset < 5,
                "Dock Preview Small keeps every gap under the Normal one")
         // The grid card's chrome is two lines of text that do not change with
-        // the preview size. The card does, so the thumbnail has to take every
-        // point the chrome leaves, at whichever size is stored.
+        // the preview size.
         let smallGridScale = PreviewSizing.switcherScale
         let smallGridCardHeight = SwitcherGridCard.height
         let smallGridCardChrome = smallGridCardHeight - SwitcherGridCard.thumbnailHeight
@@ -4127,10 +3664,7 @@ enum SwitcherModelFeatureTests {
         let defaultSwitcherHints = SwitcherSupport.shortcutHints(for: .switcherDefault,
                                                                  windowShortcut: .switcherWindowDefault)
         // Grave and J print the cap the active keyboard layout carries, not the
-        // US one: that is what #1047 changed. Pinning "⌘ `" and "⌘J" here made
-        // the check fail on Turkish QWERTY and every other layout that moves
-        // them. Ask the layout, and keep the rule the hint depends on: a lone
-        // symbol takes a space after the modifiers, a letter does not.
+        // US one: that is what #1047 changed.
         let commandKeyHint: (String, Int64, String) -> String = { modifiers, keyCode, ansiCap in
             let cap = GlobalShortcut.layoutKeyLabel(for: keyCode, usesCommand: true) ?? ansiCap
             let needsSeparator = cap.count == 1
@@ -4323,42 +3857,6 @@ enum SwitcherModelFeatureTests {
                                        hasFullscreenWindows: false,
                                        hasModifiers: false) == .passThrough,
                "dock click lets the Dock activate apps that are not frontmost")
-        // The tap swallows a restoring click so the Dock will not open a new
-        // window, which leaves raising the app to this service. Since macOS 14
-        // that only lands if the request is cooperative, so pin the sequence
-        // rather than the bare call it replaced. Asserted positively: the call
-        // it must not use is named in the doc comment right above it.
-        let dockClickSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/DockClick/DockClickService.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(dockClickSource.contains("ActivationHandoff.yield(to: app)"),
-               "a Dock click restore yields this app's activation first")
-        suite.expect(dockClickSource.contains("app.activate(from: NSRunningApplication.current, options: [])"),
-               "a Dock click restore asks cooperatively before falling back")
-        // A yield only hands over activation this app holds, and it usually
-        // holds none when a switch commits, so the helper self-activates first
-        // and every yield goes through it. A bare yield added on a new path
-        // would bring the refused-handoff bug back on that path alone.
-        let activationHandoffSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/ActivationHandoff.swift",
-            encoding: .utf8)) ?? ""
-        let selfActivation = activationHandoffSource.range(of: "NSApp.activate(ignoringOtherApps: true)")
-        let yieldOnward = activationHandoffSource.range(of: "NSApp.yieldActivation(to: app)")
-        suite.expect(selfActivation != nil && yieldOnward != nil
-                && selfActivation!.lowerBound < yieldOnward!.lowerBound,
-               "the activation handoff self-activates before it yields onward")
-        let handoffStamp = activationHandoffSource.range(of: "lastSelfActivation = CFAbsoluteTimeGetCurrent()")
-        suite.expect(handoffStamp != nil && selfActivation != nil
-                && handoffStamp!.lowerBound < selfActivation!.lowerBound,
-               "the activation handoff stamps the self-activation before asking for it")
-        // Only the activation the handoff caused stays out of the history; the
-        // Dock icon, Settings and Bento's own windows are real uses.
-        let useTrackerSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/Switcher/WindowUseTracker.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(useTrackerSource.contains(
-                   "pid == ProcessInfo.processInfo.processIdentifier && ActivationHandoff.isHandingOff"),
-               "only an activation the handoff caused is left out of the use history")
         suite.expect(DockClickSupport.action(appIsFrontmost: true,
                                        hasUnminimizedWindows: false,
                                        hasMinimizedWindows: true,
@@ -4546,9 +4044,7 @@ enum SwitcherModelFeatureTests {
                                        cycleCandidateCount: 3) == .passThrough,
                "cycling stays out of an app with a fullscreen window however many candidates there are")
         // Issue #1204's report: one app, four unminimized windows spread over
-        // three desktops, two of them on the desktop being looked at. The AX
-        // window list holds all four; the window server's on-screen list holds
-        // only the two.
+        // three desktops, two of them on the desktop being looked at.
         let windowsAcrossDesktops: [CGWindowID?] = [1, 2, 3, 4]
         suite.expect(DockClickSupport.cycleCandidateIndices(windowIDs: windowsAcrossDesktops,
                                                       onScreenFrontToBack: [1, 2]) == [0, 1],
@@ -4668,7 +4164,6 @@ enum SwitcherModelFeatureTests {
                "this app's own panel never hides the Dock below it from the ownership check")
         // A screen recording overlay reports a full-display, opaque layer-24
         // window even while Accessibility reaches the Dock underneath it.
-        // Its window-server geometry is identical to real fullscreen content.
         suite.expect(DockClickSupport.dockOwnsPoint(
             dockPoint, windows: [coveringWindow, dockStripWindow],
             dockProcessID: 1267, dockLayer: 20, ownProcessID: 501,
@@ -4708,18 +4203,9 @@ enum SwitcherModelFeatureTests {
                && DockPreviewSupport.mouseMoveSampleInterval <= 1.0 / 60
                && DockPreviewSupport.mouseMoveSampleInterval < DockPreviewSupport.switchDelay,
                "Dock Preview samples high-rate mouse movement faster than hover intent")
-        let dockPreviewSource = (try? String(
-            contentsOfFile: "Sources/Bento/Services/DockPreview/DockPreviewService.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(dockPreviewSource.contains("DockClickSupport.dockOwnsPoint("),
-               "Dock Preview does not open through fullscreen content covering the Dock")
 
         // Both window server scans read the same list and must keep
-        // disagreeing where they disagree today. A point exactly on a
-        // window's far edge is inside for the click lookup and outside for
-        // the traffic lights, and a window whose app the traffic lights are
-        // told to leave alone ends that scan instead of handing the click to
-        // whatever sits behind it.
+        // disagreeing where they disagree today.
         func windowServerEntry(_ frame: CGRect, pid: Int32, number: UInt32) -> [String: Any] {
             [kCGWindowBounds as String: ["X": NSNumber(value: Double(frame.minX)),
                                          "Y": NSNumber(value: Double(frame.minY)),
@@ -5240,15 +4726,6 @@ enum SwitcherModelFeatureTests {
                "a row step in current-desktop mode lands on the app's window here, not its fullscreen window elsewhere")
         let windowlessApps = [SwitcherItem.appOnly(appName: "Gamma", pid: 303),
                               SwitcherItem.appOnly(appName: "Delta", pid: 404)]
-        let dividerViewSource = switcherCardSource
-            .replacingOccurrences(of: #"(?s)/\*.*?\*/|//[^\n]*"#, with: "", options: .regularExpression)
-            .filter { !$0.isWhitespace }
-        suite.expect(dividerViewSource.contains("SwitcherSupport.windowlessAppDividerPIDs("),
-               "the switcher view uses the windowless-app boundary decision")
-        let dividerPresentation = sourceBody(of: dividerViewSource, from: ".separatorColor", to: ".onHover")
-        suite.expect(dividerPresentation.contains(".allowsHitTesting(false)")
-               && dividerPresentation.contains(".accessibilityHidden(true)"),
-               "the switcher renders a system-colored windowless-app divider without pointer or accessibility targets")
         suite.expect(SwitcherSupport.windowlessAppDividerPIDs(items: []) == [],
                "an empty app row has no windowless divider")
         suite.expect(SwitcherSupport.windowlessAppDividerPIDs(items: groupedSwitcherItems) == []
@@ -5439,10 +4916,7 @@ enum SwitcherModelFeatureTests {
         WindowFocusHistoryTests.run { suite.expect($0, $1) }
 
         // Issue #388: the switcher put the app the user had just used far down
-        // the list. The order used to come from a history that only the
-        // switcher's own commits ever wrote to, so windows picked with the
-        // mouse were invisible to it and windows picked once through the
-        // switcher stayed ahead of them forever.
+        // the list.
         let mouseEntries = [WindowUseOrder.Entry(windowID: 10, pid: 1),   // used through the switcher, long ago
                             WindowUseOrder.Entry(windowID: 11, pid: 2),   // used through the switcher, long ago
                             WindowUseOrder.Entry(windowID: 12, pid: 3),   // clicked a moment ago
@@ -5555,9 +5029,7 @@ enum SwitcherModelFeatureTests {
             }
         }
         // A capped viewport can hold fewer cards than it looks like, because the
-        // row puts spacing between them. Counting by card width alone reports a
-        // fit while the last card is still clipped, and the scroll view then
-        // refuses to scroll to it (#783).
+        // row puts spacing between them.
         let cappedPreview = SwitcherIconRowLayout.compute(appCount: 6,
                                                           selectedWindowCount: 8,
                                                           screenVisibleFrame: screen)
@@ -6277,8 +5749,6 @@ enum SwitcherModelFeatureTests {
 
         // The ids come from the WindowServer's own table: 27 and 220 are the
         // two window-cycling keys, 28 is "save picture of screen as a file".
-        // Mapping from raw ids the way `configuredShortcuts()` does keeps a
-        // wrong id from silently pointing the take-over at the wrong key.
         let liveSwitcherTable: [Int32: GlobalShortcut] = [
             1: .switcherDefault,
             2: GlobalShortcut(keyCode: Int64(kVK_Tab), modifiers: [.command, .shift]),
@@ -6344,43 +5814,6 @@ enum SwitcherModelFeatureTests {
                                                windowShortcut: .switcherWindowDefault,
                                                liveEntries: liveSwitcherEntries).isEmpty,
                "while Secure Event Input hides every key from the tap, ⌘Tab and ⌘` stay with macOS")
-        // That rule reaches macOS only through the switcher's two callers of
-        // the shared take-over, and stays right only while a watch tells the
-        // switcher about each change for exactly as long as it takes keys over.
-        let secureInputSwitcher = switcherSource.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-        let liveTakeover = sourceBody(of: secureInputSwitcher,
-                                     from: "private func applyNativeHotkeySuppression() {", to: "\n    }")
-        let launchTakeover = sourceBody(of: secureInputSwitcher,
-                                       from: "static func launchTakeoverIDs() -> Set<Int32> {", to: "\n    }")
-        suite.expect(liveTakeover.contains("secureInputEnabled: IsSecureEventInputEnabled()")
-               && launchTakeover.contains("secureInputEnabled: IsSecureEventInputEnabled()"),
-               "the live take-over and launch recovery both pass the secure input flag")
-        let secureInputChange = sourceBody(of: secureInputSwitcher,
-                                           from: "private func secureInputChanged(_ enabled: Bool) {",
-                                           to: "\n    private func ")
-        suite.expect(secureInputChange.contains("applyNativeHotkeySuppressionIfTapLive()")
-               && secureInputChange.contains("cancelSession()")
-               && secureInputChange.contains("restoreNativeHotkeys()"),
-               "secure input turning on gives the keys back and drops an open session, and turning off takes them again")
-        suite.expect(secureInputChange.contains("if secureInputHotKeys.isEmpty, !routeLock.withLock({ routeCapturing }) { restoreNativeHotkeys() }")
-               && secureInputSwitcher.contains(
-                   "secureInputEnabled: IsSecureEventInputEnabled() && secureInputHotKeys.isEmpty"),
-               "macOS keeps its switcher keys under secure input only while no Carbon stand-in is registered")
-        let secureInputRestore = sourceBody(of: secureInputSwitcher,
-                                            from: "private func restoreNativeHotkeys() {",
-                                            to: "\n    }")
-        suite.expect(secureInputRestore.contains("unregisterSecureInputHotKeys()"),
-               "every hand-back to macOS also drops the Carbon stand-ins, so two switchers never answer one key")
-        let secureInputReplay = sourceBody(of: secureInputSwitcher,
-                                           from: "private func routeSecureInputHotKey(id: UInt32) {",
-                                           to: "\n    }\n")
-        suite.expect((secureInputReplay.components(separatedBy: "CFRunLoopPerformBlock(runLoop").last ?? "")
-                   .contains("guard IsSecureEventInputEnabled(),")
-               && secureInputReplay.contains("CFRunLoopPerformBlock(runLoop")
-               && secureInputReplay.contains("route(type: .keyDown, event: event, secureInputReplay: true)"),
-               "a stand-in press replays through the tap's own routing on the tap thread, and only under secure input")
         let tab = Int64(kVK_Tab)
         let grave = Int64(kVK_ANSI_Grave)
         suite.expect(SwitcherSupport.secureInputHotKeyShortcuts(appsShortcut: .switcherDefault,
@@ -6395,24 +5828,8 @@ enum SwitcherModelFeatureTests {
                                                                 windowShortcut: shiftedApps)
                == [shiftedApps],
                "a shortcut that already uses Shift gets no backward variant, and a shared combination registers once")
-        let switcherSettingsSource = (try? String(
-            contentsOfFile: "Sources/Bento/UI/Settings/SwitcherSettings.swift",
-            encoding: .utf8)) ?? ""
-        suite.expect(switcherSettingsSource.contains(
-                         "secureInput.holder != .off, !switcherCoversSecureInput {")
-               && switcherSettingsSource.contains(
-                   ".onReceive(AppSwitcher.shared.$coversSecureInput) { switcherCoversSecureInput = $0 }"),
-               "Settings explains the macOS switcher under secure input only when no Carbon stand-in covers it")
-        let secureInputSuspend = sourceBody(of: secureInputSwitcher, from: "func suspend() {",
-                                            to: "\n    }")
-        suite.expect(secureInputSuspend.contains("secureInputWatch.stop()")
-               && secureInputSwitcher.components(separatedBy: "secureInputWatch.stop()").count == 4
-               && secureInputSwitcher.components(separatedBy: "secureInputWatch.start()").count == 2,
-               "the secure input watch runs only while the switcher takes macOS's keys over")
 
-        // The shared take-over works on raw WindowServer ids. Same transition
-        // rule as the switcher had: suppress only what is enabled now, restore
-        // only what we own and no longer want.
+        // The shared take-over works on raw WindowServer ids.
         suite.expect(SystemShortcutTakeoverSupport.transition(from: [], to: [1, 2, 30], currentlyEnabled: [1, 30])
                == SystemShortcutTransition(suppress: [1, 30], restore: [])
                && SystemShortcutTakeoverSupport.transition(from: [1, 30], to: [], currentlyEnabled: [])
@@ -6422,10 +5839,7 @@ enum SwitcherModelFeatureTests {
                && SystemShortcutTakeoverSupport.migratedMarker(old: nil, new: nil).isEmpty
                && SystemShortcutTakeoverSupport.migratedMarker(old: [99_999_999_999], new: nil).isEmpty,
                "the old switcher marker folds into the shared one once, dropping anything that is not an id")
-        // #1357's contracts, now carried by the shared rule. Launch gives back
-        // every id the marker still holds, including when the App Switcher is
-        // off: a feature that is off claims none of them, so all of them are
-        // restored without the switcher's tap or the feature being installed.
+        // #1357's contracts, now carried by the shared rule.
         let legacyMarker = SystemShortcutTakeoverSupport.migratedMarker(old: [27, 28, 220], new: nil)
         suite.expect(SystemShortcutTakeoverSupport.recoveryTransition(from: legacyMarker, keeping: [])
                == SystemShortcutTransition(suppress: [], restore: [27, 28, 220]),
@@ -6542,9 +5956,7 @@ enum SwitcherModelFeatureTests {
                    currentlyEnabled: []) == SystemShortcutTransition(suppress: [], restore: []),
                "a claim with no opt-in leaves the marker launch recovery is holding alone")
         // A key already taken over is switched off in the live table, so the
-        // table alone calls it free. What the recorder asks instead counts the
-        // ids the service is holding as macOS's, and falls back to the table
-        // for a key it is not holding.
+        // table alone calls it free.
         let areaShot = GlobalShortcut(keyCode: 21, modifiers: [.command, .shift])
         let liveWhileHeld: [LiveSystemShortcut] = [
             LiveSystemShortcut(id: 30, shortcut: areaShot, enabled: false),

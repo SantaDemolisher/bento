@@ -81,8 +81,7 @@ struct DockPreviewPreferences: Equatable {
     let magnifiedTileSize: CGFloat
 
     /// The tallest an icon under the cursor can get: the magnified size while
-    /// magnification is on, the resting tile size otherwise. Geometry that must
-    /// cover a hovered icon (like the proximity band) sizes against this.
+    /// magnification is on, the resting tile size otherwise.
     var hoverTileSize: CGFloat {
         magnification ? max(tileSize, magnifiedTileSize) : tileSize
     }
@@ -133,13 +132,6 @@ struct DockPreviewMouseDownDecision: Equatable {
 }
 
 /// A thin keep-alive region connecting a Dock icon to its preview panel.
-///
-/// Intentionally *not* the padded union of the icon and panel: a union spans the
-/// panel's full width down at the Dock row, so it swallows neighbouring icons and
-/// the session can never be handed over to another app (or closed) when the mouse
-/// returns to the Dock. Instead this is the icon, the panel, and a narrow bridge
-/// across the gap between them — wide enough to follow the cursor from icon to
-/// panel, narrow enough that the next Dock icon stays outside it.
 struct HoverCorridor: Equatable {
     let rects: [CGRect]
 
@@ -169,8 +161,7 @@ enum DockPreviewSupport {
         quitAppOnClose ? .quitApp : .closeWindow
     }
 
-    /// Reorders Dock Preview cards. Last-use keeps the enumerator’s MRU order;
-    /// creation sorts by ascending window ID (a stable creation-time proxy).
+    /// Reorders Dock Preview cards.
     static func orderedWindows(_ windows: [SwitcherItem],
                                order: DockPreviewWindowOrder) -> [SwitcherItem] {
         switch order {
@@ -194,10 +185,7 @@ enum DockPreviewSupport {
         closeWindow()
     }
 
-    /// How long the cursor must rest on an icon before its panel opens. Long
-    /// enough that the Dock can be crossed on the way somewhere else, short
-    /// enough that a cursor which stopped is answered. Adjustable: that line
-    /// falls differently for every pointer speed.
+    /// How long the cursor must rest on an icon before its panel opens.
     static let defaultOpenDelayMilliseconds = 200
     /// The floor keeps two properties: the window list is read `prefetchLead`
     /// earlier, so a shorter wait would read it the moment the cursor lands;
@@ -215,8 +203,7 @@ enum DockPreviewSupport {
     }
 
     /// Handing an already open panel to the app under the cursor: the panel is
-    /// on screen and only has to re-point. Kept under the shortest open delay
-    /// on offer, so a switch is never slower than an open.
+    /// on screen and only has to re-point.
     static let switchDelay: TimeInterval = 0.1
 
     /// How far ahead of the panel the window list is read: far enough that an
@@ -239,27 +226,17 @@ enum DockPreviewSupport {
     /// width away) stay clear of the corridor.
     static let corridorMargin: CGFloat = 12
     /// Whether a preview card can be lifted out of the panel and dropped
-    /// somewhere else. A minimized window has no on-screen position to aim at,
-    /// and a fullscreen window owns its Space and ignores the position it is
-    /// given — dragging either one would move nothing while still tearing the
-    /// panel down.
-    /// A minimized window, or one parked on another desktop, is still a window
-    /// the user wants somewhere: the drop restores it and brings it here rather
-    /// than refusing the gesture. Fullscreen is the one refusal left -- it owns
-    /// a Space of its own and discards any position it is given, so a drag of
-    /// it could only ever pretend to work.
+    /// somewhere else.
     static func canDragToPlace(hasWindowID: Bool, isFullscreen: Bool) -> Bool {
         hasWindowID && !isFullscreen
     }
 
     /// How far the pointer must travel before a press on a card becomes a
-    /// drag. Large enough that a click with a shaky hand still opens the
-    /// window, small enough that the lift feels immediate.
+    /// drag.
     static let dragLiftDistance: CGFloat = 6
 
     /// Keeps the dropped window fully reachable on the screen under the
-    /// pointer. Oversized windows align to the visible frame instead of
-    /// leaving their title bar beyond an edge.
+    /// pointer.
     static func dragOrigin(pointer: CGPoint,
                            windowSize: CGSize,
                            visibleFrame: CGRect) -> CGPoint {
@@ -299,8 +276,6 @@ enum DockPreviewSupport {
 
     /// 16:10, the shape of the screen the captured window came from, so a
     /// full-height window fills the well instead of sitting between two bars.
-    /// The width is a multiple of 8, which keeps the height whole: 144x90,
-    /// 200x125, 280x175 and 360x225 across the four sizes.
     static func cardPictureSize(scale: CGFloat) -> CGSize {
         let width = (200 * scale / 8).rounded(.down) * 8
         return CGSize(width: width, height: width * 5 / 8)
@@ -325,9 +300,7 @@ enum DockPreviewSupport {
     }
 
     /// The app's icon along the bottom edge of the picture, the size the App
-    /// Switcher draws it. App artwork sits on the system icon grid with a clear
-    /// margin around it, so the frame hangs past the row by that margin and the
-    /// artwork, not its empty edge, lines up with the picture.
+    /// Switcher draws it.
     static var cardAppBadgeSize: CGFloat { (32 * PreviewSizing.scale).rounded() }
     static var cardAppBadgeArtworkInset: CGFloat { (cardAppBadgeSize * 0.094).rounded() }
 
@@ -346,11 +319,7 @@ enum DockPreviewSupport {
     }
     static var cardFallbackIconSize: CGFloat { cardFallbackIconSize(scale: PreviewSizing.scale) }
 
-    /// How solid the panel's frosted background is drawn, as a fraction. The
-    /// floor is not zero on purpose: the panel's title sits straight on the
-    /// material, so past a certain point it is reading against the desktop and
-    /// the panel stops looking like a panel. Anything the slider can reach has
-    /// to still look finished.
+    /// How solid the panel's frosted background is drawn, as a fraction.
     static let backgroundOpacityRange: ClosedRange<Double> = 0.4...1
 
     static func sanitizedBackgroundOpacity(_ value: Double) -> Double {
@@ -359,12 +328,7 @@ enum DockPreviewSupport {
     }
 
     /// How far in from the Dock's screen edge the cursor can be and still sit over
-    /// a Dock item. Used to gate the per-mouse-move Accessibility hit-test to the
-    /// Dock's strip instead of running it across the whole screen — that hit-test
-    /// is a synchronous AX round-trip, and firing it on every move anywhere
-    /// saturates the main thread and the process's AX access (which, among other
-    /// things, starves other AX-driven features like quit-on-last-window-close).
-    /// Size against `hoverTileSize` so magnified icons stay inside the band.
+    /// a Dock item.
     static func dockProximityBand(tileSize: CGFloat) -> CGFloat {
         max(160, tileSize * 1.5 + 60)
     }
@@ -373,9 +337,7 @@ enum DockPreviewSupport {
     /// polling rate while remaining much faster than the hover delay.
     static let mouseMoveSampleInterval: TimeInterval = 1.0 / 60
 
-    /// How long a Dock hit-test may wait on the Dock before giving up. It
-    /// runs on the main thread inside the mouse handler, so a stuck Dock
-    /// must cost a skipped move rather than the default six-second stall.
+    /// How long a Dock hit-test may wait on the Dock before giving up.
     static let dockHitTimeout: Float = 0.25
 
     static func availability(enabled: Bool,
@@ -439,12 +401,7 @@ enum DockPreviewSupport {
         return CGRect(x: x, y: y, width: width, height: height)
     }
 
-    /// Whether the panel draws a header row. A hovered panel has no use for
-    /// one: it named the app whose Dock icon the pointer is resting on, and
-    /// carried steppers for walking windows the pointer is already on top of.
-    /// A pinned panel keeps it -- there it is the drag handle, the only way to
-    /// unpin or close, and the only place that says which app it belongs to
-    /// once the pointer has gone.
+    /// Whether the panel draws a header row.
     static func showsPanelHeader(isPinned: Bool) -> Bool {
         isPinned
     }
@@ -453,28 +410,17 @@ enum DockPreviewSupport {
     /// controls beside it, whose place is held whether or not they are drawn.
     static var cardTitleTextWidth: CGFloat { cardThumbnailWidth - 40 }
 
-    /// Whether a name is longer than the room it has. Measured against the font
-    /// it is drawn in rather than a layout pass, so the answer is the same
-    /// before the band has ever been on screen and can be checked without one.
-    /// Whether a card draws the app's icon in the corner of its picture. With
-    /// no capture the icon already fills the well as a watermark, so the badge
-    /// would only repeat it.
+    /// Whether a name is longer than the room it has.
     static func showsCardAppBadge(hasPreview: Bool) -> Bool {
         hasPreview
     }
 
-    /// Whether a card draws its close and minimize buttons. A pinned panel
-    /// counted as permanent hover, which held both open on every card it
-    /// showed for as long as it stayed up.
+    /// Whether a card draws its close and minimize buttons.
     static func showsCardControls(isHovering: Bool, isSelected: Bool) -> Bool {
         isHovering || isSelected
     }
 
-    /// Cards run along the Dock's own edge. A Dock at the bottom gets a row; a
-    /// Dock at the side gets a column, because a row there grows away from the
-    /// Dock across the screen, which is the one direction the pointer is not
-    /// coming from. A pinned panel is detached from the Dock, so it keeps the
-    /// row at any Dock position.
+    /// Cards run along the Dock's own edge.
     static func stacksVertically(orientation: DockPreviewOrientation, isPinned: Bool) -> Bool {
         !isPinned && (orientation == .left || orientation == .right)
     }
@@ -569,10 +515,6 @@ enum DockPreviewSupport {
     /// The keep-alive corridor for a session: the icon and panel (each with a
     /// little forgiveness) plus a narrow bridge spanning the gap between them,
     /// laid along the cursor's natural path for the Dock's orientation.
-    ///
-    /// The icon rect is captured while the Dock is revealed and sits at the
-    /// screen edge, so with Dock auto-hide its padded rect still covers the strip
-    /// the cursor crosses to re-reveal the Dock — no extra handling needed.
     static func hoverCorridor(iconFrame: CGRect,
                               panelFrame: CGRect,
                               orientation: DockPreviewOrientation,

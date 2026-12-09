@@ -6,8 +6,7 @@ import CoreGraphics
 import Foundation
 
 /// The production observer, startup, update, finish and cancellation bodies are
-/// extracted on every test build. Only scheduling, system snapshots and AX/UI
-/// dependencies are replaced. Events are passed directly, never posted.
+/// extracted on every test build.
 enum WindowDirectionalModifierRuntimeTests {
     static var accessibilityGranted = true
 
@@ -249,7 +248,6 @@ enum WindowDirectionalModifierRuntimeTests {
         }
 
         // The physical click or scroll already finished before the chord callback.
-        // Test both queue schedules, with startup still pending or already running.
         for startBeforePointerCallback in [false, true] {
             for pointerType in [CGEventType.leftMouseDown, .scrollWheel] {
                 CGEventSource.clicks = 1

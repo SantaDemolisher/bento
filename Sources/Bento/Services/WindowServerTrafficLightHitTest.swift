@@ -6,8 +6,7 @@ import Darwin
 import Foundation
 
 /// Cheap front-to-back WindowServer lookup used before asking another app
-/// about its Accessibility tree. This keeps ordinary mouse clicks away from
-/// cross-process waits while still pinning a later drag to the same window.
+/// about its Accessibility tree.
 enum WindowServerWindowHitTest {
     static func candidate(at point: CGPoint,
                           pidIsEligible: (pid_t) -> Bool = { _ in true }) -> WindowServerWindowCandidate? {
@@ -19,8 +18,7 @@ enum WindowServerWindowHitTest {
 }
 
 enum WindowServerTrafficLightHitTest {
-    // Cheap WindowServer gate before AX hit-testing. Some apps can stall when
-    // queried through Accessibility in the middle of ordinary mouse clicks.
+    // Cheap WindowServer gate before AX hit-testing.
     static func candidate(at point: CGPoint,
                           button: TrafficLightButton,
                           pidIsEligible: (pid_t) -> Bool = { _ in true }) -> TrafficLightCandidate? {

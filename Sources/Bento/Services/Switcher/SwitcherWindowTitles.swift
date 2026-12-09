@@ -72,7 +72,6 @@ final class SwitcherWindowTitles {
                         observers[pid] = observer
                         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
                         // A newly covered window may have been renamed since the snapshot.
-                        // Compare window IDs so fresh AX handles from that reread cannot trigger another.
                         if !accepted.isSubset(of: previouslyObserved) { onChange?(pid) }
                     }
                 }
@@ -81,7 +80,6 @@ final class SwitcherWindowTitles {
     }
 
     /// WindowServer can list a window before AX supplies an element for it.
-    /// Reread its owner on demand, just as for a refused or pending subscription.
     func refreshUnobserved(in items: [SwitcherItem], accessibilityGranted: Bool) {
         guard generation != nil, accessibilityGranted else { return }
         let ownPID = ProcessInfo.processInfo.processIdentifier

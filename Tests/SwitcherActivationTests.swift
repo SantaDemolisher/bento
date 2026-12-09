@@ -21,8 +21,7 @@ enum SwitcherActivationTests {
         func reset() { pending.removeAll() }
     }
 
-    /// The production cancellation guard installs monitors here. Emitting an
-    /// event invokes their actual handlers without posting input to the system.
+    /// The production cancellation guard installs monitors here.
     final class InputEvent {
         typealias EventTypeMask = NSEvent.EventTypeMask
         let type: NSEvent.EventType
@@ -124,8 +123,7 @@ enum SwitcherActivationTests {
         }
         static func focusedWindowID(for pid: pid_t) -> CGWindowID? { focusedID }
         /// The per-window attribute read the compiled activation ends up
-        /// calling. The test build compiles the real caller, so this stand-in
-        /// performs the same read the production wrapper does.
+        /// calling.
         static func minimizedState(of axWindow: AXUIElement) -> Bool? {
             SwitcherActivationTargetWindow.minimizedState(of: axWindow)
         }
@@ -367,7 +365,6 @@ enum SwitcherActivationTests {
         // The press that makes the window key must name the window and aim far
         // past its bottom-right: a point near the frame's corner hits the resize
         // border, and some apps turn a NaN point into their top-left corner.
-        // Compatibility layers must skip this input path altogether.
         let windowIDBytes = withUnsafeBytes(of: CGWindowID(77).littleEndian, Array.init)
         let farPointBytes = withUnsafeBytes(of: CGPoint(x: 300_000, y: 300_000), Array.init)
         suite.expect(records.count == 1 && records.allSatisfy { record in
@@ -788,9 +785,7 @@ enum SwitcherActivationTests {
                                                     ownPID: 99),
                      "a late answer cannot bring the old target back after the retry stood down")
 
-        // The fresh state of an activation target. The window server answers
-        // without the other app's help, so an ordinary target never waits on
-        // the Accessibility of an app that is busy answering something else.
+        // The fresh state of an activation target.
         reset()
         Bridge.windowServerMinimizedState = { _ in true }
         let minimizedTarget = Activator.activationMinimizedState(target: Activator.makeTarget(windowID: 77),

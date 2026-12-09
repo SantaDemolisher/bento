@@ -432,8 +432,7 @@ enum SwitcherRememberedSelectionTests {
         Windows.items = [other]
         Queues.main.debounce.drain()
         finishScan()
-        // A shortcut can beat even the window-created notification. Its fresh scan may be
-        // superseded by another shortcut after the worker captured an empty desktop.
+        // A shortcut can beat even the window-created notification.
         press(3)
         Queues.main.debounce.drain()
         Queues.scans.drain()

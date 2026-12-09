@@ -6,7 +6,6 @@ import CoreGraphics
 import Foundation
 
 /// Exercises the production snapshot collector with simulated AX replies.
-/// WindowServer identifiers and remote window reads are the only test doubles.
 enum SwitcherAccessibilitySnapshotTests {
     final class Window: NSObject {
         let id: CGWindowID?

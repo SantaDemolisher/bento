@@ -15,9 +15,7 @@ enum WindowMaximizerSupport {
     /// Some apps keep a window edge out from under a Dock at the side of the
     /// screen and refuse a size that would put it there: a window dragged in
     /// from another display stays wider than the target, by a few points or by
-    /// the whole Dock. Within the frame tolerance that still reads as done while
-    /// the window sits under the Dock, so any excess counts, not only one past
-    /// the tolerance; half a point absorbs rounding.
+    /// the whole Dock.
     static func overshoots(_ actual: CGSize, target: CGSize) -> Bool {
         actual.width > target.width + 0.5 || actual.height > target.height + 0.5
     }

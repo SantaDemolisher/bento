@@ -6,7 +6,6 @@ import ApplicationServices
 import CoreGraphics
 
 /// Runs the production window walk against window-server and AX snapshots.
-/// No real windows, preferences or desktop changes are needed.
 enum SwitcherFullscreenScopeTests {
     enum Enumerator {
         typealias SpaceWindowBridge = SwitcherFullscreenScopeTests.Bridge
@@ -122,9 +121,7 @@ enum SwitcherFullscreenScopeTests {
         func dictionary(forKey key: String) -> [String: Any]? { values[key] as? [String: Any] }
     }
 
-    /// The production cycle-flag reader runs against this window query. The
-    /// hidden-with-app reader stays a stand-in, because its macOS 26 gate
-    /// would make the result depend on the Mac running the tests.
+    /// The production cycle-flag reader runs against this window query.
     enum Bridge {
         static var idListAvailable = true
         static func windowIDList() -> CFArray? {
@@ -257,7 +254,6 @@ enum SwitcherFullscreenScopeTests {
              kCGWindowName as String: "Window \(id)"]
         }
         // AX-only fullscreen and ordinary siblings exercise the second pass.
-        // App 6 has an AX fullscreen flag while topology still says desktop.
         for id: CGWindowID in [1, 2, 4, 5, 6] {
             let window = Enumerator.AccessibilityWindowSnapshot(
                 title: "Window \(id)", frame: id == 1 ? CGRect(x: 0, y: 0, width: 600, height: 400) : frame,
@@ -307,9 +303,7 @@ enum SwitcherFullscreenScopeTests {
                      "Command Bar keeps its existing current-desktop scope")
         // Without Screen Recording the window server titles no window, and
         // Accessibility leaves the browser's window on another desktop out of
-        // its list, so the window showed only its app's name. Its remote
-        // element supplies the title, looked up once for the app; a window
-        // the app's list describes keeps that title without a lookup.
+        // its list, so the window showed only its app's name.
         let screenRecordingTitles = Enumerator.raw
         Enumerator.raw = Enumerator.raw.map { $0.filter { $0.key != kCGWindowName as String } }
         Resolver.titles = [3: "Pull requests"]
@@ -363,8 +357,7 @@ enum SwitcherFullscreenScopeTests {
         suite.expect(!enumerate(currentSpaceOnly: true).items.contains { $0.windowID == 3 },
                      "an unmatched cycle-excluded fullscreen helper stays out")
 
-        // App 1 also plays a fullscreen video on another desktop. With one
-        // entry per app, its window here must stay the entry to pick.
+        // App 1 also plays a fullscreen video on another desktop.
         Bridge.windowServerTags = [:]
         Bridge.memberships = [7: [1], 8: [3]]
         func browser(_ order: [CGWindowID], minimized: Bool = false) {
@@ -406,8 +399,6 @@ enum SwitcherFullscreenScopeTests {
         // A hidden app's windows here (30) and on another desktop (33), beside
         // a window it closed before hiding (31), an untitled helper it keeps
         // off screen (32) and a window it closed on the other desktop (34).
-        // Each keeps its desktop and is ordered out. Accessibility lists only
-        // the window here; the window server tags the two it hid.
         let hiddenApp = Enumerator.AppSnapshot(pid: 9, bundleIdentifier: "test.app.9",
                                                localizedName: "App 9", isRegular: true, isHidden: true,
                                                bundlePath: nil, executablePath: nil)
@@ -445,9 +436,7 @@ enum SwitcherFullscreenScopeTests {
         // MARK: Another app's surface kept out of window cycling
 
         // A browser window here (40) and its untitled auxiliary surface (41),
-        // parked on another desktop and still ordered in. Accessibility does
-        // not describe the surface, and the window server tags it like
-        // Safari's 517×132 surface on macOS 27.2.
+        // parked on another desktop and still ordered in.
         func windowTags(_ bits: [UInt64]) -> UInt64 { bits.reduce(0) { $0 | 1 << $1 } }
         let browserWindow = Enumerator.AccessibilityWindowSnapshot(
             title: "Window 40", frame: windowFrame, isMinimized: false, isFullscreen: false, isNativeFullscreen: false)

@@ -3,8 +3,7 @@
 
 import Foundation
 
-/// Production observation methods, with an isolated notification center. No
-/// windows, system notifications, desktop changes or synthetic input are used.
+/// Production observation methods, with an isolated notification center.
 enum DockPreviewScopeTests {
     struct SwitcherItem { let windowID: UInt32? }
     enum WindowEnumerator {

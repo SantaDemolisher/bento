@@ -23,13 +23,7 @@ struct WindowServerWindowCandidate: Equatable {
     let frame: CGRect
 }
 
-/// The window server's on-screen list and the scans run over it. Asking for
-/// the list and reading a rectangle out of an entry were written out again at
-/// every caller, so a mistake in one copy was invisible from the others.
-///
-/// The two scans stay separate because they are not the same scan: they
-/// disagree on the far edge of a window and on what a window that matches
-/// geometrically but fails a later check means. Each says why below.
+/// The window server's on-screen list and the scans run over it.
 enum WindowServerSupport {
     /// The on-screen windows, front to back, without the desktop and its
     /// icons: scrolling the empty desktop must fall through to the app in
@@ -46,9 +40,8 @@ enum WindowServerSupport {
 
     /// The window a click at `point` would reach, found the way AppKit routes
     /// clicks: the window server's own hit test, which skips input-transparent
-    /// overlays and the parts of a window that let events through, such as
-    /// the Dock's screen-wide window away from the Dock. `point` is in
-    /// CoreGraphics coordinates, origin top-left. Main thread only.
+    /// overlays and the parts of a window that let events through, such as the
+    /// Dock's screen-wide window away from the Dock.
     static func receivingWindow(at point: CGPoint) -> CGWindowID? {
         guard let primary = NSScreen.screens.first else { return nil }
         let cocoaPoint = CGPoint(x: point.x, y: primary.frame.maxY - point.y)
@@ -67,21 +60,13 @@ enum WindowServerSupport {
     }
 
     /// One window's rectangle, straight from the window server.
-    ///
-    /// The window server composites this window every frame, so it already
-    /// holds the answer. Asking the owning application the same question over
-    /// Accessibility means waiting on that application's main thread, which is
-    /// exactly the thread that is busy while the user drags something inside
-    /// it. Nothing on an input path should wait on another process.
     static func frame(ofWindowID windowID: CGWindowID) -> CGRect? {
         guard let infos = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID)
                 as? [[String: Any]] else { return nil }
         return frame(ofWindowID: windowID, in: infos)
     }
 
-    /// The scan itself, over a list the caller supplies. The window server can
-    /// answer for a window that has gone, so the identifier is matched rather
-    /// than trusting the first entry back.
+    /// The scan itself, over a list the caller supplies.
     static func frame(ofWindowID windowID: CGWindowID, in windows: [[String: Any]]) -> CGRect? {
         for window in windows
         where (window[kCGWindowNumber as String] as? NSNumber)?.uint32Value == windowID {
@@ -107,10 +92,7 @@ enum WindowServerSupport {
     }
 
     /// The app that owns the normal window in front of all the others, the
-    /// one the person is looking at. Being the active app does not settle
-    /// it: a click on the desktop makes the file manager active while its
-    /// windows stay under another app's. A fully transparent window is in
-    /// front of nothing, so the scan looks past it.
+    /// one the person is looking at.
     static func frontWindowOwner(in windows: [[String: Any]]) -> pid_t? {
         for window in windows {
             guard (window[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
@@ -123,9 +105,7 @@ enum WindowServerSupport {
 
     /// The frontmost window that answers for a click, with the edges compared
     /// by hand so that a point sitting exactly on the right or bottom edge is
-    /// still inside, which `CGRect.contains` would drop. Every condition is
-    /// one guard: a window failing any of them is not the window being asked
-    /// about, so the scan keeps going to the one behind it.
+    /// still inside, which `CGRect.contains` would drop.
     static func windowCandidate(in windows: [[String: Any]],
                                 at point: CGPoint,
                                 ownProcessID: pid_t,
@@ -151,13 +131,7 @@ enum WindowServerSupport {
     }
 
 
-    /// The traffic light a click landed on, if any. `CGRect.contains` decides
-    /// what the point is over, so the far edge belongs to the window next to
-    /// this one rather than to both. Once a window does contain the point the
-    /// scan is over either way: a click that landed on the window in front
-    /// must not be handed to a window behind it just because this one turned
-    /// out to be an app the feature leaves alone, or because the point missed
-    /// the buttons.
+    /// The traffic light a click landed on, if any.
     static func trafficLightCandidate(in windows: [[String: Any]],
                                       at point: CGPoint,
                                       button: TrafficLightButton,
@@ -205,16 +179,7 @@ enum WindowServerSupport {
     }
 
     /// Whether a click is on the close button by its place alone, for when
-    /// Accessibility cannot point at the button. The close area above also
-    /// takes the minimize button, which only Accessibility tells apart, and a
-    /// minimize taken for a close quits the app (issue #3249). Every title
-    /// bar style insets the close button as far from the window's left edge
-    /// as from its top, its center 16 to 26 pt in, and puts the minimize
-    /// button 20 to 23 pt to its right on the same row (measured on macOS 27
-    /// with the current and the macOS 15 SDK, title bar and every toolbar
-    /// style). So a click counts only within 9 pt of that diagonal along its
-    /// row: 91 to 97 percent of the close button's dot, and never the 7 pt
-    /// dot of another button, the nearest of which starts 10.2 pt away.
+    /// Accessibility cannot point at the button.
     static func contains(_ point: CGPoint, inCloseButtonOf bounds: CGRect) -> Bool {
         let dx = point.x - bounds.minX
         let dy = point.y - bounds.minY

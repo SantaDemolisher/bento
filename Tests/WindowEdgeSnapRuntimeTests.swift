@@ -7,15 +7,8 @@ import Foundation
 
 private typealias EdgeSnapGeometry = WindowEdgeSnapSupport
 
-/// The production pointer callback, tracking, lookup, target and release bodies
-/// are extracted on every test build, and so is the move gesture's callback with
-/// its arming and promotion, which hands a modifier move over to the tracking. Scheduling, window server snapshots, AX,
-/// screens, preferences, the preview and the final snap placement are replaced.
-/// Drag restoration, its frame matching and its release completion run their
-/// production bodies against controlled AX reads and writes, and
-/// every AX call is counted by where it is asked: on the lookup queue, or on the
-/// main run loop that also serves the event taps. Events are passed directly,
-/// never posted, and timers run on the test's clock.
+/// The production pointer callback, tracking, lookup, target and release bodies are extracted on every test build, and
+/// so is the move gesture's callback with its arming and promotion, which hands a modifier move over to the tracking.
 enum WindowEdgeSnapRuntimeTests {
     static var accessibilityGranted = true
     static var canBePlaced = true
@@ -31,9 +24,7 @@ enum WindowEdgeSnapRuntimeTests {
     /// Seconds since the test began, on which events are stamped and timers
     /// come due. Only a test or a timer moves it.
     static var clock: TimeInterval = 0
-    /// The real uptime when the test began. An event timestamp is read in
-    /// nanoseconds or in machine ticks by whichever lands nearer the real
-    /// clock, so the test's events are stamped close to it.
+    /// The real uptime when the test began.
     static var clockStart: TimeInterval = 0
     /// Off for a test about events posted with no timestamp.
     static var stampsEvents = true
@@ -176,9 +167,7 @@ enum WindowEdgeSnapRuntimeTests {
                                     enabledZones: enabledZones, layout: layout)
         }
     }
-    /// The displays the real target lookup sees, in AppKit coordinates. The
-    /// right edge of the first is a wall unless a test puts the second past
-    /// it, which makes it a seam.
+    /// The displays the real target lookup sees, in AppKit coordinates.
     final class NSScreen {
         let frame: CGRect
         let visibleFrame: CGRect
@@ -267,8 +256,7 @@ enum WindowEdgeSnapRuntimeTests {
     }
     static func AXUIElementPerformAction(_ window: Window, _ action: CFString) {}
 
-    /// Every question to the window's app. Asked from the main run loop it
-    /// holds the taps until that app answers.
+    /// Every question to the window's app.
     static func countAX() {
         if onLookupQueue {
             lookupQueueAX += 1
@@ -486,8 +474,7 @@ enum WindowEdgeSnapRuntimeTests {
         DispatchQueue.main.jobs.removeFirst()()
     }
 
-    /// Deliver one event without advancing the clock. Queued work normally
-    /// runs before the next event, unless the main queue is being held up.
+    /// Deliver one event without advancing the clock.
     @discardableResult
     private static func hand(_ host: Host, _ type: CGEventType, _ point: CGPoint,
                              flags: CGEventFlags = [], runQueuedJobs: Bool = true) -> Bool {
@@ -545,8 +532,7 @@ enum WindowEdgeSnapRuntimeTests {
         carry(host, gesture, to: point, windowFollows: windowFollows)
     }
 
-    /// A gesture step. A move writes the window under the pointer itself,
-    /// unless the app is still behind with it.
+    /// A gesture step.
     private static func carry(_ host: Host, _ gesture: WindowPointerGesture, to point: CGPoint,
                               windowFollows: Bool = true) {
         if case .move = gesture.kind, windowFollows {

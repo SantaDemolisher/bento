@@ -166,9 +166,7 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Existing actions keep their established shortcuts. New actions start
-    /// unassigned so enabling Window Layout never claims extra system-wide
-    /// combinations without an explicit choice.
+    /// Existing actions keep their established shortcuts.
     var defaultShortcut: GlobalShortcut? {
         switch self {
         case .leftHalf: return .windowLayoutLeftDefault
@@ -221,9 +219,7 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
     }
 
     /// Which actions the user hid from the layout grid, parsed from the
-    /// stored comma-separated list. Unknown names are dropped, so a value
-    /// written by a newer version never corrupts the set. Hiding only
-    /// declutters the grid; an assigned shortcut keeps working.
+    /// stored comma-separated list.
     static func hiddenActions(from storedValue: String) -> Set<WindowLayoutAction> {
         Set(storedValue.split(separator: ",")
             .compactMap { WindowLayoutAction(rawValue: $0.trimmingCharacters(in: .whitespaces)) })
@@ -324,8 +320,7 @@ enum WindowLayoutAction: String, CaseIterable, Identifiable {
     }
 }
 
-/// The configurable spacing around snapped windows (issue #1068). Values are
-/// in pixels, offering standard spacing presets (0 to 128 px).
+/// The configurable spacing around snapped windows (issue #1068).
 enum WindowLayoutGaps {
     static let presets: [Int] = [0, 8, 16, 32, 64, 128]
 
@@ -367,9 +362,7 @@ enum WindowLayoutGeometry {
         case left, right, up, down
     }
 
-    /// Points the settle path allows a window to miss its target by. Display
-    /// transfer uses the same value to treat a window as filling the source
-    /// or flush with an edge, so tuning settle cannot split those checks.
+    /// Points the settle path allows a window to miss its target by.
     static let frameTolerance: CGFloat = 8
 
     static func effectiveAction(for action: WindowLayoutAction,
@@ -386,9 +379,8 @@ enum WindowLayoutGeometry {
         return action
     }
 
-    /// The window size cycle for a repeated side action: half, then
-    /// two thirds, then one third, then back to the half. Only sizes reached
-    /// from the same side count, so a left after a right third starts over.
+    /// The window size cycle for a repeated side action: half, then two
+    /// thirds, then one third, then back to the half.
     static func sideCycleAction(for action: WindowLayoutAction,
                                 previousAction: WindowLayoutAction?) -> WindowLayoutAction? {
         let cycle: [WindowLayoutAction]
@@ -402,9 +394,7 @@ enum WindowLayoutGeometry {
     }
 
     /// The key a placement records for the size cycle: only a left or right
-    /// half pressed while the cycle is on. Every other placement records none,
-    /// so a two thirds shortcut or a pointer snap is never read back for the
-    /// cycle and the next side press starts again at the half.
+    /// half pressed while the cycle is on.
     static func sideCyclePress(for action: WindowLayoutAction,
                                cyclesThirds: Bool) -> WindowLayoutAction? {
         guard cyclesThirds, action == .leftHalf || action == .rightHalf else { return nil }
@@ -435,8 +425,7 @@ enum WindowLayoutGeometry {
     /// Whether a frame read back after the placement was accepted is the app
     /// committing that placement late rather than a change by hand: every
     /// edge sits at least as close to the requested frame as the earlier read
-    /// did, within tolerance. A clamped resize that lands moves toward the
-    /// request; a window widened or dragged in the meantime moves away.
+    /// did, within tolerance.
     static func settledFrameRefreshAccepts(actual: WindowLayoutFrame,
                                            settled: WindowLayoutSettledFrame,
                                            tolerance: CGFloat) -> Bool {
@@ -454,9 +443,7 @@ enum WindowLayoutGeometry {
 
     /// Where a repeated half action goes: asking for the same half again keeps
     /// pushing that way, so the window leaves through that edge and lands
-    /// against the opposite one on the neighbouring display. With the size
-    /// cycle on, a repeated left or right half is spent on the same display
-    /// and never crosses; top and bottom still cross.
+    /// against the opposite one on the neighbouring display.
     static func displayCrossing(
         for action: WindowLayoutAction,
         previousAction: WindowLayoutAction?,
@@ -474,9 +461,7 @@ enum WindowLayoutGeometry {
     }
 
     /// The display in one physical direction must lie beyond the current
-    /// display edge. The nearest facing edge wins, then the closest center on
-    /// the other axis breaks ties. Next and previous display keep their own
-    /// order, which cycles through every screen.
+    /// display edge.
     static func neighbourIndex(currentIndex: Int,
                                frames: [CGRect],
                                direction: DisplayDirection) -> Int? {
@@ -515,9 +500,7 @@ enum WindowLayoutGeometry {
                     lhsCenterDistance = abs(lhsFrame.midX - current.midX)
                     rhsCenterDistance = abs(rhsFrame.midX - current.midX)
                 case .down:
-                    // minY is the far edge when moving down. Rank by the
-                    // candidate's facing (top) edge, so a taller display
-                    // directly below beats a shorter, offset one.
+                    // minY is the far edge when moving down.
                     lhsPosition = lhsFrame.maxY
                     rhsPosition = rhsFrame.maxY
                     lhsCenterDistance = abs(lhsFrame.midX - current.midX)
@@ -543,9 +526,7 @@ enum WindowLayoutGeometry {
                      screenGap: CGFloat = 0,
                      marginPercent: Double = WindowLayoutMargin.defaultPercent) -> CGRect {
         // Only placements that tile against the screen edge take the screen
-        // gap. The exempt actions keep their own geometry: margin maximize's
-        // percentage margin, center's size clamp, and the pass-through
-        // actions that return the current frame.
+        // gap.
         let frame: CGRect
         switch action {
         case .marginMaximize, .center, .restore, .previousDisplay, .nextDisplay, .fullScreen:
@@ -558,9 +539,7 @@ enum WindowLayoutGeometry {
         return windowGapped(rect, for: action, in: frame, windowGap: windowGap)
     }
 
-    /// The visible frame pulled in by the screen gap on every side. The inset
-    /// keeps at least 80pt of layout space per axis, so an oversized gap on a
-    /// small display degrades instead of inverting the frame.
+    /// The visible frame pulled in by the screen gap on every side.
     static func screenGapFrame(_ visibleFrame: CGRect, screenGap: CGFloat) -> CGRect {
         guard screenGap > 0 else { return visibleFrame }
         let dx = min(screenGap, max(0, (visibleFrame.width - 80) / 2))
@@ -570,10 +549,7 @@ enum WindowLayoutGeometry {
 
     /// Shaves half the window gap off every edge a placement shares with a
     /// neighbouring one, so two adjacent windows end up exactly `windowGap`
-    /// apart — the gap is the total distance, not applied by both sides. An
-    /// edge is shared exactly when it does not lie on the (screen-gapped)
-    /// visible frame. Actions that do not tile the screen have no neighbours
-    /// and keep their frames.
+    /// apart — the gap is the total distance, not applied by both sides.
     private static func windowGapped(_ rect: CGRect,
                                      for action: WindowLayoutAction,
                                      in frame: CGRect,
@@ -947,10 +923,7 @@ enum WindowLayoutGeometry {
         else { return current.integral }
 
         // Scaling by each screen's size stretches a laptop window across an
-        // ultrawide and squashes it onto a portrait panel. Keep the current
-        // size, only shrinking to fit, and keep the same edge insets rather
-        // than spreading leftover space. A window that already fills the
-        // source still fills the destination, so Maximize stays Maximize.
+        // ultrawide and squashes it onto a portrait panel.
         let covered = current.intersection(sourceVisibleFrame)
         if !covered.isEmpty,
            covered.width >= sourceVisibleFrame.width - frameTolerance,
@@ -984,11 +957,7 @@ enum WindowLayoutGeometry {
     }
 
     /// Keeps the inset from the leading edge of an axis, unless the window is
-    /// already flush with the trailing one. Horizontal placement prefers the
-    /// left so a window in the middle of a laptop does not fly to the middle
-    /// of an ultrawide; a right-half stays on the right. Vertical placement
-    /// prefers the top (AppKit maxY, under the menu bar) so a full-height
-    /// window is not dropped onto the dock of a taller display.
+    /// already flush with the trailing one.
     private static func unscaledOrigin(sourceMin: CGFloat,
                                        sourceMax: CGFloat,
                                        currentMin: CGFloat,
@@ -1002,8 +971,7 @@ enum WindowLayoutGeometry {
         let sourceSlack = (sourceMax - sourceMin) - (currentMax - currentMin)
         // Near-zero leftover space makes flush-edge detection a coin flip:
         // a 1pt jitter picks left vs right and becomes a thousand-point
-        // jump on an ultrawide. Keep the preferred-edge inset instead;
-        // the caller already clamps.
+        // jump on an ultrawide.
         if sourceSlack <= frameTolerance {
             if preferMax {
                 return destinationMax - maxInset - size
@@ -1040,8 +1008,7 @@ enum WindowLayoutGeometry {
         return ordered[destination]
     }
 
-    /// Prefer the display that contains the most window area. When a window
-    /// is wholly off-screen, recover it on the closest display.
+    /// Prefer the display that contains the most window area.
     static func bestDisplayIndex(for window: CGRect, frames: [CGRect]) -> Int? {
         func distanceSquared(to frame: CGRect) -> CGFloat {
             let dx = window.midX - min(max(window.midX, frame.minX), frame.maxX)
@@ -1091,8 +1058,7 @@ struct WindowLayoutWindowKey: Hashable {
     let windowID: CGWindowID
 }
 
-/// Recent placements for each window. It stays in memory for this app session
-/// and is bounded so repeated layout shortcuts cannot grow it indefinitely.
+/// Recent placements for each window.
 struct WindowLayoutHistory {
     static let perWindowLimit = 20
 

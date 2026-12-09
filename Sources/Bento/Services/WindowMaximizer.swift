@@ -7,8 +7,7 @@ import Combine
 import CoreGraphics
 
 /// Makes the green traffic-light button maximize in the current Space instead
-/// of entering macOS fullscreen. The event tap is installed only while the user
-/// has opted in and Accessibility is granted.
+/// of entering macOS fullscreen.
 final class WindowMaximizer: ObservableObject {
     static let shared = WindowMaximizer()
 
@@ -182,8 +181,7 @@ final class WindowMaximizer: ObservableObject {
         let savedMaximized = maximizedFrames[target.windowID]
         let pending = pendingFrames[target.windowID]
         // Revealing the strip may change its measured width before the second
-        // click. Restore from the frame actually applied, not only today's size.
-        // While animating, the destination determines which way to toggle.
+        // click.
         let previousMaximized = savedMaximized ?? maximized
         let shouldRestore = pending.map { $0 == previousMaximized }
             ?? (current.isClose(to: previousMaximized, tolerance: frameTolerance)
@@ -293,11 +291,7 @@ final class WindowMaximizer: ObservableObject {
 
     /// An application element answers a role query by switching a Chromium app's
     /// renderers into full accessibility mode for the rest of the process's life
-    /// (issue #953), so it must never be asked for one. Its own pid names it:
-    /// the element built from that pid is the same element, since Accessibility
-    /// compares by value rather than by identity. Asking each element for its
-    /// own pid also keeps this right where a parent chain crosses processes,
-    /// which a sentinel built once from the starting element would miss.
+    /// (issue #953), so it must never be asked for one.
     private func isApplicationElement(_ element: AXUIElement) -> Bool {
         var pid: pid_t = 0
         AXUIElementGetPid(element, &pid)
@@ -320,10 +314,7 @@ final class WindowMaximizer: ObservableObject {
 
         // The chain above a window is the application element itself, so an
         // element that never yields a window — a menu bar item, a detached
-        // palette — walks onto it. Asking that element for a role is what puts
-        // a Chromium app's renderers into full accessibility mode for the rest
-        // of the process's life (issue #953), so stop there instead: the walk
-        // already ends with no window in that case.
+        // palette — walks onto it.
         var current = element
         for _ in 0..<8 {
             guard let parent = elementAttribute(current, kAXParentAttribute as String) else { return nil }
@@ -352,11 +343,7 @@ final class WindowMaximizer: ObservableObject {
     }
 
     // Some apps commit Accessibility size changes with a short delay, so reading
-    // the frame right after setting it can still return the old value. Give the
-    // window a grace period before deciding the app refused the frame; restoring
-    // on a stale read is what used to leave a window moved to the screen edge
-    // without ever growing. The wait lives in frameAnimations so a new animation
-    // for the same window cancels a pending settle instead of fighting it.
+    // the frame right after setting it can still return the old value.
     private func settleFrame(_ target: AXFrame,
                              on window: AXUIElement,
                              windowID: CGWindowID,

@@ -4,8 +4,7 @@
 import CoreGraphics
 import Foundation
 
-/// Production hover and placement methods against a panel double. No native
-/// windows, Dock changes or synthetic input are used.
+/// Production hover and placement methods against a panel double.
 enum DockPreviewPositionTests {
     struct App { let processIdentifier: Int32 }
     struct DockHit {

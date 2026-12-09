@@ -29,12 +29,7 @@ private struct SwitcherSourceContext {
 
 /// The window switcher: a global event tap takes over the configured shortcut,
 /// and while its modifiers are held a non-activating panel cycles through real
-/// windows. Releasing commits, middle-clicking a card or pressing W closes the
-/// highlighted window, and Q quits its app. When the optional pin-search
-/// preference is enabled, S pins the search field open (so typing no longer
-/// needs the modifier held). Esc and a click outside cancel. The panel joins
-/// every Space and fullscreen app, so the switcher is available wherever the
-/// user is.
+/// windows.
 final class AppSwitcher: ObservableObject {
     static let shared = AppSwitcher()
 
@@ -53,29 +48,22 @@ final class AppSwitcher: ObservableObject {
     }
     @Published private(set) var grid = SwitcherGrid.empty
     @Published private(set) var iconRowLayout = SwitcherIconRowLayout.empty
-    /// First icon currently shown in an overflow row. The row steps this
-    /// index by one when the pointer parks on the last visible icon.
+    /// First icon currently shown in an overflow row.
     @Published private(set) var iconRowFirstVisibleIndex = 0
     @Published private(set) var searchQuery = ""
-    /// True once S pinned the search field open. While set, releasing the
-    /// session's modifier no longer commits — search text can then be typed
-    /// with no modifier held, so a letter never comes out as the modifier's
-    /// special character (⌥ on its own types symbols on layouts like US,
-    /// e.g. ⌥S types "ß").
+    /// True once S pinned the search field open.
     @Published private(set) var isSearchPinned = false
     @Published private(set) var totalWindowCount = 0
 
     /// Single source of truth for "a session is open": the stored value lives
     /// under `routeLock` because the tap thread routes every keystroke by it.
-    /// Written only on the main thread.
     private var sessionActive: Bool {
         get { routeLock.withLock { routeSessionActive } }
         set { routeLock.withLock { routeSessionActive = newValue } }
     }
 
     /// Other keyboard filters must yield during enumeration as well as an
-    /// open session. Read the generation with the ownership flag so a pending
-    /// confirmation cannot survive a switcher session that has already ended.
+    /// open session.
     var keyboardInputOwnership: (isOwned: Bool, generation: UInt64) {
         routeLock.withLock {
             (!routeCapturing && !routeTapRecoveryPending && (routeHasInteractiveSession
@@ -115,9 +103,7 @@ final class AppSwitcher: ObservableObject {
     // The tap lives on a dedicated thread: an active keyDown tap makes the
     // window server hold every keystroke in the login session until this
     // process answers, so the callback must never queue behind main-thread
-    // work. On the main run loop, any stall here delayed keys system-wide
-    // and then released them in a burst (issue #275). Same lifecycle shape
-    // as the keyboard debounce tap.
+    // work.
     private let lifecycleLock = NSLock()
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -181,12 +167,10 @@ final class AppSwitcher: ObservableObject {
     /// The placement screen's visible frame from the last layout pass, so
     /// browsing never asks the window server for the pointer's screen again.
     private var sessionPlacementVisibleFrame: CGRect?
-    /// The card currently under the pointer. Kept separate from selection so
-    /// a middle click on panel chrome can never close an unrelated window.
+    /// The card currently under the pointer.
     private var hoveredWindowIndex: Int?
     private var scrollNavigation = SwitcherScrollNavigation()
-    /// A protected Q or W waiting for its second press. Tied to the item that
-    /// was selected when it started, so moving on never confirms by surprise.
+    /// A protected Q or W waiting for its second press.
     private struct PendingLetterConfirmation {
         let action: SwitcherLetterAction
         let itemID: String
@@ -203,8 +187,6 @@ final class AppSwitcher: ObservableObject {
 
     /// The on-screen window when the current session opened — becomes the
     /// second-most-recent window on commit, so a flick toggles straight back.
-    /// Cleared if that window is closed during the session: a window the user
-    /// just got rid of is not somewhere to send them back to.
     private var sessionStartWindowID: CGWindowID?
     private var sessionSourceContext: SwitcherSourceContext?
     private(set) var sessionShortcut: GlobalShortcut?
@@ -212,14 +194,11 @@ final class AppSwitcher: ObservableObject {
     private var shiftBackNavigationHeld = false
     /// Pressing Shift mid-session already steps back once, so the Tab landing
     /// in that same physical chord must not step again — but later Tabs during
-    /// the same Shift hold must keep walking the list (issue #784). The chord
-    /// is recognized by time: anything after this deadline is a deliberate
-    /// separate press.
+    /// the same Shift hold must keep walking the list (issue #784).
     private var shiftBackChordDeadline: TimeInterval = 0
 
     /// Windows already asked to close, still listed until they are really
-    /// gone. Releasing the shortcut skips them, so they are never raised on
-    /// the way out.
+    /// gone.
     private var closingItemIDs: Set<String> = []
     private var commitPendingForClose = false
     /// Live only while a session is open; see `startObservingTermination`.
@@ -321,9 +300,7 @@ final class AppSwitcher: ObservableObject {
         }
     }
 
-    /// Force-stops the tap regardless of the preference. Used before the app
-    /// resets its own permissions, so a revoked Accessibility grant can never
-    /// leave a live tap behind.
+    /// Force-stops the tap regardless of the preference.
     func suspend() {
         routeLock.withLock { routeCanStartSession = false }
         windowInventory.stop()
@@ -335,10 +312,7 @@ final class AppSwitcher: ObservableObject {
     }
 
     /// While a shortcut field is listening, every key has to reach it, even
-    /// the switcher's own combination. This is a flag the routing reads, not a
-    /// teardown: tearing the tap down and rebuilding it per recording would
-    /// churn the window server's keyboard path for no reason (issue #275).
-    /// Main thread only, like every other write to the routing state.
+    /// the switcher's own combination.
     func setCapturingShortcut(_ capturing: Bool) {
         if capturing, sessionActive {
             cancelSession()
@@ -561,10 +535,7 @@ final class AppSwitcher: ObservableObject {
     }
 
     /// Dock's ⌘Tab handler is a symbolic hotkey, not an event the session tap
-    /// can swallow. Switch those hotkeys off only while this tap is actually
-    /// installed, so a missing Accessibility grant never kills both switchers,
-    /// and only while it can hear the keyboard, so Secure Event Input never
-    /// does either.
+    /// can swallow.
     private func applyNativeHotkeySuppression() {
         let (apps, windows, allWindows, capturing) = routeLock.withLock {
             (routeShortcut, routeWindowShortcut, routeAllWindowsShortcut, routeCapturing)
@@ -587,8 +558,7 @@ final class AppSwitcher: ObservableObject {
 
     /// What the switcher will ask to keep switched off once it is running,
     /// read from preferences alone so launch recovery can hold those ids
-    /// instead of flipping them on and back off while the tap comes up. If
-    /// the tap then never starts, `syncWithPreferences` gives them back.
+    /// instead of flipping them on and back off while the tap comes up.
     static func launchTakeoverIDs() -> Set<Int32> {
         // The same gate as the tap's: without Accessibility or an active
         // session the switcher hands its keys back moments later, so launch
@@ -634,9 +604,7 @@ final class AppSwitcher: ObservableObject {
     }
 
     /// Secure Event Input stops every key press from reaching the tap, though
-    /// modifier changes still arrive. Carbon hotkeys stand in for the shortcut
-    /// keys while it lasts; if they cannot register, macOS gets its keys back
-    /// instead. A session already open is dropped either way.
+    /// modifier changes still arrive.
     private func secureInputChanged(_ enabled: Bool) {
         secureInputRegistrationFailed = false
         guard enabled else {
@@ -836,12 +804,7 @@ final class AppSwitcher: ObservableObject {
         }
     }
 
-    /// Runs on the tap thread. The window server holds every keystroke in
-    /// the login session until this returns, so the common case — no session
-    /// open, key is not the shortcut — must stay pure math and never wait on
-    /// the main thread. Only events the switcher may actually consume hop to
-    /// the main thread, and those are rare by definition: one shortcut press,
-    /// then the handful of keys typed while the panel is up.
+    /// Runs on the tap thread.
     private func route(type: CGEventType, event: CGEvent, secureInputReplay: Bool = false) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             guard let currentTap = lifecycleLock.withLock({ shouldStopTapThread ? nil : tap }) else {
@@ -855,8 +818,7 @@ final class AppSwitcher: ObservableObject {
                 return true
             }
             guard needsRecovery else { return Unmanaged.passUnretained(event) }
-            // Quartz has stopped filtering. Keep it that way until main can
-            // discard the session that may have missed a click or key release.
+            // Quartz has stopped filtering.
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.lifecycleLock.withLock({ !self.shouldStopTapThread && self.tap === currentTap })
                 else { return }
@@ -915,14 +877,7 @@ final class AppSwitcher: ObservableObject {
             if type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown || type == .otherMouseUp {
                 // A click discards a session that is still enumerating, so that
                 // pointing at something else while it prepares does not open a
-                // panel over it. On the Accessibility Keyboard the next Tab *is*
-                // a click, and it arrives before the enumeration finishes: it
-                // would cancel the opening it was meant to advance, and the step
-                // it carried would be lost with it.
-                //
-                // Only asked when a start is actually pending, so the window
-                // scan stays off the mouse-down path of everyone who is not
-                // mid-open. Without the keyboard, only the process lookup runs.
+                // panel over it.
                 let startPending = routeLock.withLock {
                     !routeHasInteractiveSession && (routePendingSessionStart != nil || secureInputReplays.hasPending)
                 }
@@ -998,8 +953,7 @@ final class AppSwitcher: ObservableObject {
                 isEscape: isEscape)
             if decision == .cancelAndSwallow {
                 if let target = routePendingSessionStart?.activatingWindow {
-                    // The activation has already started. Return the original key only once the
-                    // final destination has observed focus. Keep guarding later keys until then.
+                    // The activation has already started.
                     if !isEscape, routePendingStarts.count == 1, let id = target.windowID,
                        let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier,
                        frontPID == target.pid || frontPID == target.windowOwnerPID,
@@ -1124,8 +1078,7 @@ final class AppSwitcher: ObservableObject {
         let flags = event.flags
 
         // Initial presses are claimed directly on the tap thread and queued
-        // asynchronously. Reaching main after that session ended is only a
-        // race with teardown; the already-claimed key must stay swallowed.
+        // asynchronously.
         guard sessionActive else { return nil }
 
         let (appsShortcut, windowShortcut) = routeLock.withLock {
@@ -1160,16 +1113,7 @@ final class AppSwitcher: ObservableObject {
                                        tolerating: shortcut.modifiers)
                 || windowShortcut.matchesByCharacter(event: event,
                                                      tolerating: shortcut.modifiers)):
-            // Jumps between the selected app's windows. In the icon row mode
-            // that is the grouped app; in the plain grid it hops across the
-            // same app's thumbnails, so the key works in both looks. The
-            // session shortcut's modifiers are necessarily held while the
-            // panel is up, so they never disqualify the window key (a window
-            // shortcut like ⌥Tab works during a ⌘Tab session). Matching by
-            // character too keeps the default ⌘` on the key that actually
-            // types ` on ABNT2, German and other non-US layouts (#187). Shift
-            // only means "backward" on a positional match: on a character
-            // match it may be part of typing the character itself.
+            // Jumps between the selected app's windows.
             let positional = windowShortcut.matches(event: event, allowingExtraShift: true,
                                                     tolerating: shortcut.modifiers)
             let delta = SwitcherSupport.windowNavigationDelta(
@@ -1201,9 +1145,7 @@ final class AppSwitcher: ObservableObject {
             let text = printableSearchText(from: event)
             // The first letter typed is a command: W closes the highlighted
             // window, Q quits its app, S pins the search field open so typing
-            // no longer needs the session's modifier held. Once a search is
-            // under way (or already pinned) every key belongs to the query,
-            // so all three letters can still be typed.
+            // no longer needs the session's modifier held.
             if searchQuery.isEmpty, !isSearchPinned,
                let action = SwitcherSupport.letterAction(typedCharacter: text, keyCode: keyCode, pinSearchEnabled: searchPinEnabled) {
                 // One window per press: holding the key down must never walk
@@ -1224,8 +1166,7 @@ final class AppSwitcher: ObservableObject {
 
     // MARK: - Session lifecycle
 
-    /// The tap returns before main adopts the remembered list. A modifier
-    /// released during that handoff commits the selection without showing UI.
+    /// The tap returns before main adopts the remembered list.
     private func beginPendingSession(generation: UInt64) {
         guard routeLock.withLock({
             routeQuickWindowCommit != generation && SwitcherSupport.isCurrentSessionStart(
@@ -1370,7 +1311,6 @@ final class AppSwitcher: ObservableObject {
     }
 
     /// The app can focus a new window before either inventory observer catches up.
-    /// Keep this answer private to the key press that requested it.
     private func readFrontAppWindows(origin: SessionOrigin) {
         let generation = origin.generation
         let deadline = ProcessInfo.processInfo.systemUptime + 1
@@ -1462,10 +1402,7 @@ final class AppSwitcher: ObservableObject {
         }
         // The foreground window is what a session is measured against, and it
         // does not always exist: an app left with no windows, or with all of
-        // them minimized or on another Space, still owns the keyboard. The
-        // switcher opens either way. Bailing out here handed ⌘Tab back to the
-        // system, so the shortcut looked dead until it was pressed a second
-        // time (issue #324).
+        // them minimized or on another Space, still owns the keyboard.
         let source = SwitcherSupport.sessionSourceItem(frontmostPID: reportedFrontPID,
                                                        focusedWindowID: focusedSourceWindowID,
                                                        items: sourceItems)
@@ -1537,8 +1474,7 @@ final class AppSwitcher: ObservableObject {
         userNavigated = false
         // Index 0 is the on-screen window; index 1 is the most-recently-used
         // other window — the toggle target, which may be another window of the
-        // same app. Shift starts from the far end. With no on-screen window
-        // the session opens on the first entry from another app.
+        // same app.
         selectedIndex = initialSelectionIndex(in: list,
                                               reversed: pending.reversed,
                                               hasForegroundItem: listedSource != nil,
@@ -1653,9 +1589,7 @@ final class AppSwitcher: ObservableObject {
         selectedIndex = index
     }
 
-    /// Hover-selection from the panel. Ignored until the mouse really moves:
-    /// the panel may open centered on the cursor's screen, and the card that
-    /// happens to sit under a stationary pointer must not steal the selection.
+    /// Hover-selection from the panel.
     func hoverSelect(index: Int) {
         guard sessionActive, windows.indices.contains(index) else { return }
         hoveredWindowIndex = index
@@ -1675,8 +1609,7 @@ final class AppSwitcher: ObservableObject {
         if hoveredWindowIndex == index { hoveredWindowIndex = nil }
     }
 
-    /// Icon-row hover. Selects the tile unless hover selection is ignored,
-    /// then only the last visible overflow icon may start the one-by-one slide.
+    /// Icon-row hover.
     func hoverSelectIconRow(index: Int) {
         hoverSelect(index: index)
         guard hoverAnchor == nil else { return }
@@ -1832,9 +1765,7 @@ final class AppSwitcher: ObservableObject {
     }
 
     /// W and Q act on the selected item, which quit protection's own tap cannot
-    /// see: it yields the keyboard for the whole session. Ask for the second
-    /// press here instead, so turning the protection on still means something
-    /// where a single letter closes a window the user is not looking at.
+    /// see: it yields the keyboard for the whole session.
     private func runProtectedLetterAction(_ action: SwitcherLetterAction) {
         guard windows.indices.contains(selectedIndex) else { return }
         let item = windows[selectedIndex]
@@ -1881,19 +1812,14 @@ final class AppSwitcher: ObservableObject {
     }
 
     /// Closes the highlighted window (⌘Tab → W) and keeps the session open, so
-    /// the app stays running and the panel moves on to the next window. Same
-    /// path as the card's close button.
+    /// the app stays running and the panel moves on to the next window.
     private func closeSelectedWindow() {
         guard windows.indices.contains(selectedIndex) else { return }
         closeWindow(windows[selectedIndex])
     }
 
     /// Asks the app owning the selected window to quit (⌘Tab → Q) and keeps the
-    /// session open — mirroring the system switcher. The request is not the
-    /// answer: an app with unsaved work stays up on its own save sheet. Its
-    /// windows are treated like closing ones: still listed, never raised on
-    /// release, gone when macOS reports the app gone, and given back if it is
-    /// still running after about as long as a closing window gets.
+    /// session open — mirroring the system switcher.
     private func quitSelectedApp() {
         guard windows.indices.contains(selectedIndex) else { return }
         let pid = windows[selectedIndex].pid
@@ -1922,8 +1848,7 @@ final class AppSwitcher: ObservableObject {
     }
 
     /// Watches for terminations while a session is open, so a quit the app
-    /// finishes later still updates the grid. The generation ties the observer
-    /// to the session that started it.
+    /// finishes later still updates the grid.
     private func startObservingTermination(generation: UInt64) {
         stopObservingTermination()
         terminationObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -1974,8 +1899,7 @@ final class AppSwitcher: ObservableObject {
 
     private func finishClosingWindow(itemID: String, windowID: CGWindowID, pid: pid_t,
                                      attempt: Int, generation: UInt64) {
-        // Closing can finish after Escape and another shortcut press. Only
-        // the session that requested it may change its list or pending commit.
+        // Closing can finish after Escape and another shortcut press.
         guard sessionActive,
               routeLock.withLock({ sessionStartGeneration == generation }) else { return }
         guard sessionItems.contains(where: { $0.id == itemID }) else {
@@ -2161,8 +2085,7 @@ final class AppSwitcher: ObservableObject {
                 guard routePendingSessionStart?.generation == quickCommit else { return false }
                 routePendingStarts[0].activatingWindow = selection
             }
-            // Publish the target and record the switch together. A prior observation of the
-            // same window must not release a key before this activation takes focus.
+            // Publish the target and record the switch together.
             recordUse(selection, previous: previousWindowID, focusPID: frontAppSession ? handoffSourcePID : nil,
                       sourceRequest: sourceRequest)
             return true
@@ -2327,15 +2250,11 @@ final class AppSwitcher: ObservableObject {
     }
 
     /// A click outside cancels before the event continues through the session
-    /// tap. This preserves the click and prevents a nearly simultaneous Command
-    /// release from committing the highlighted window first (issues #384 and
-    /// #539).
+    /// tap.
     private func dismissForClickOutsidePanel(_ event: CGEvent) {
         guard sessionActive, let panel else { return }
         // On the Accessibility Keyboard a modifier is latched by double-clicking
-        // it and every other key is then pressed with the mouse. Those clicks
-        // land outside the panel, but they are the user driving the switcher,
-        // not dismissing it: without this the session dies on the second Tab.
+        // it and every other key is then pressed with the mouse.
         if AssistiveKeyboard.ownsPoint(event.location) { return }
         guard SwitcherSupport.shouldDismissForClick(panelIsVisible: panel.isVisible,
                                                     panelFrame: panel.frame,
@@ -2345,8 +2264,7 @@ final class AppSwitcher: ObservableObject {
     }
 
     /// Re-fits the panel after the grid changed mid-session (e.g. an app quit
-    /// with Q). Normally animates only when on screen; instant selection skips
-    /// that animation when browsing changes the panel width.
+    /// with Q).
     private func resizePanel(animated: Bool = true) {
         guard let panel else { return }
         let frame = centeredFrame(for: currentPanelSize)
@@ -2418,11 +2336,7 @@ final class AppSwitcher: ObservableObject {
             storedValue: UserDefaults.standard.string(forKey: DefaultsKey.switcherScreenPlacement))
     }
 
-    /// The screen the panel is laid out on. Every choice falls back to the
-    /// pointer's screen, which exists whenever any display does: the menu bar
-    /// screen goes missing only mid-reconfiguration, and the active window's
-    /// screen is unknown for an app-only source or a window parked entirely
-    /// off screen.
+    /// The screen the panel is laid out on.
     private var placementScreen: NSScreen? {
         switch screenPlacement {
         case .pointer:
@@ -2434,9 +2348,8 @@ final class AppSwitcher: ObservableObject {
         }
     }
 
-    /// The screen showing most of the window that was in front when the
-    /// session began. The source frame comes from the window server, so it is
-    /// matched against `CGDisplayBounds` rather than the flipped AppKit frames.
+    /// The screen showing most of the window that was in front when the session
+    /// began.
     private var activeWindowScreen: NSScreen? {
         guard let frame = sessionSourceContext?.frame else { return nil }
         let screens = NSScreen.screens
@@ -2596,8 +2509,7 @@ final class AppSwitcher: ObservableObject {
             itemCount: iconRowItemCount,
             delta: delta
         )
-        // Publish the new hover target first. Sliding the row fires a hover-end
-        // on the previous last icon, and that must not cancel this step.
+        // Publish the new hover target first.
         iconRowEdgeHoverIndex = nextIcon
         iconRowFirstVisibleIndex = nextFirst
         if let nextSelection = selectionIndex(forIconRowIndex: nextIcon) {
