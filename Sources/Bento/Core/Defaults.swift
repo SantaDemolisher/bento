@@ -702,8 +702,7 @@ enum DefaultsKey {
     static let commandBarPositionOffset = "commandBarPositionOffset" // "dx,dy" from the default spot
     static let commandBarEmojiSkinTone = "commandBarEmojiSkinTone" // "" is the yellow default
     // The folders a file search looks in, one per line, written with a tilde
-    // so an exported list still points somewhere on another Mac. Empty means
-    // the bar looks for no files at all, which is the setting out of the box.
+    // so the default list works for every home. An explicitly empty list disables file search.
     static let commandBarFileScopes = "commandBarFileScopes"
     static let commandBarFileIgnores = "commandBarFileIgnores" // names a file search never shows
     static let panelUtilityCommandBar = "panelUtilityCommandBar"
@@ -1984,7 +1983,7 @@ enum Defaults {
         DefaultsKey.commandBarAliases: "",
         DefaultsKey.commandBarPins: "",
         DefaultsKey.commandBarHidden: "",
-        DefaultsKey.commandBarFileScopes: "",
+        DefaultsKey.commandBarFileScopes: CommandBarFileSearchSupport.defaultScopes,
         DefaultsKey.commandBarFileIgnores: "",
         DefaultsKey.commandBarShortcut: GlobalShortcut.commandBarDefault.storageValue,
         DefaultsKey.commandBarPositionOffset: "",

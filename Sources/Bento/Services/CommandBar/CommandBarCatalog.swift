@@ -1183,18 +1183,16 @@ enum CommandBarCatalog {
     /// pinned, named or learned from, because the row exists for exactly as
     /// long as the words that found it. What it does keep is where it lives,
     /// so ⌘Return shows it in Finder.
-    static func fileEntries(_ paths: [String],
-                            bar: CommandBarFeatureStrings) -> [CommandBarEntry] {
+    static func fileEntries(_ hits: [CommandBarFileSearchSupport.Hit]) -> [CommandBarEntry] {
         let home = NSHomeDirectory()
-        return paths.map { path in
+        return hits.map { hit in
+            let path = hit.path
             let url = URL(fileURLWithPath: path)
-            let folder = CommandBarFileSearchSupport.abbreviating(
-                url.deletingLastPathComponent().path, homeDirectory: home)
+            let location = hit.documentTitle == nil ? url.deletingLastPathComponent().path : path
             return CommandBarEntry(
                 id: "file.\(path)",
-                title: url.lastPathComponent,
-                subtitle: folder,
-                keywords: bar.sourceFiles,
+                title: hit.title,
+                subtitle: CommandBarFileSearchSupport.abbreviating(location, homeDirectory: home),
                 icon: .filePath(path),
                 countsUsage: false,
                 revealPath: path,

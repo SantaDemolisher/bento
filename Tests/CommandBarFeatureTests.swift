@@ -1028,8 +1028,9 @@ enum CommandBarFeatureTests {
 
         // MARK: Finding a file from the bar
         suite.expect(CommandBarFileSearchSupport.expression(for: "annual report")
-                == "kMDItemFSName == \"*annual*\"cd && kMDItemFSName == \"*report*\"cd",
-               "every word has to be in the name, in any order")
+                == "(kMDItemFSName == \"*annual*\"cd && kMDItemFSName == \"*report*\"cd) || "
+                    + "(kMDItemContentType == \"com.adobe.pdf\" && kMDItemTitle == \"*annual*\"cd && kMDItemTitle == \"*report*\"cd)",
+               "every word must be in the filename or in the indexed PDF title")
         suite.expect(CommandBarFileSearchSupport.expression(for: "a") == nil
                 && CommandBarFileSearchSupport.expression(for: "   ") == nil,
                "one letter is not a search, so Spotlight is never asked")
@@ -1085,11 +1086,21 @@ enum CommandBarFeatureTests {
                 && CommandBarFileSearchSupport.isIgnored(path: "/x/run.log", patterns: [".log"])
                 && !CommandBarFileSearchSupport.isIgnored(path: "/x/log", patterns: [".log"]),
                "an extension written either way takes out the kind of file, not a folder called log")
-        suite.expect(CommandBarFileSearchSupport.offerable(
-            paths: ["/x/a.md", "/x/a.md", "/x/.hidden", "/x/node_modules/b.js", "/x/c.md"],
-            patterns: ["node_modules"],
-            isPackage: { _ in false }) == ["/x/a.md", "/x/c.md"],
+        typealias FileHit = CommandBarFileSearchSupport.Hit
+        let paths = ["/x/a.md", "/x/a.md", "/x/.hidden.md", "/x/node_modules/b.md", "/x/c.md"]
+        suite.expect(CommandBarFileSearchSupport.offerable(paths.map { FileHit(path: $0) },
+            query: ".md", patterns: ["node_modules"], isPackage: { _ in false }).map(\.path) == ["/x/a.md", "/x/c.md"],
                "one path is one row, and what is filtered stays filtered")
+        let almanac = FileHit(path: "/x/9780000004112.pdf", documentTitle: "Violet Almanac")
+        let manyFiles = (0...CommandBarFileSearchSupport.resultLimit).map { FileHit(path: "/x/A Violet Almanac \($0).pdf") }
+        let books = CommandBarFileSearchSupport.offerable(manyFiles + [almanac], query: "violet almanac",
+                                                          patterns: [], isPackage: { _ in false })
+        suite.expect(books.first?.path == almanac.path && books.count == CommandBarFileSearchSupport.resultLimit,
+                     "an indexed book title wins before the candidate list is capped, even with an ISBN filename")
+        let rankedIDs = ["file.one", "action.one", "app.strong", "file.two", "app.weak"]
+        suite.expect(CommandBarFileSearchSupport.appsBeforeFiles(Array(rankedIDs.indices),
+            id: { rankedIDs[$0] }, tier: { $0 == 4 ? 1 : 4 }) == [2, 1, 0, 3, 4],
+                     "a matching app precedes files while unrelated commands and weak app matches keep their places")
         var fileRequests = CommandBarFileSearchSupport.Requests()
         if let first = fileRequests.begin("report"),
            let superseding = fileRequests.begin("reports"),
@@ -1118,9 +1129,9 @@ enum CommandBarFeatureTests {
                "a path is written the short way only where it really is inside home")
         suite.expect(CommandBarFileSearchSupport.candidateLimit >= CommandBarFileSearchSupport.resultLimit,
                "more names are asked for than are shown, since most are filtered away")
-        suite.expect(Defaults.registeredDefaults[DefaultsKey.commandBarFileScopes] as? String == ""
+        suite.expect(Defaults.registeredDefaults[DefaultsKey.commandBarFileScopes] as? String == "~/Downloads\n~/Documents\n~/Desktop"
                 && Defaults.registeredDefaults[DefaultsKey.commandBarFileIgnores] as? String == "",
-               "out of the box the bar has been given no folder, so it looks for no files")
+               "ordinary searches find files in Downloads, Documents and Desktop by default")
         suite.expect(!SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarFileScopes)
                 && SettingsBackupSupport.exportKeys().contains(DefaultsKey.commandBarFileIgnores),
                "folder authority stays on one Mac while ignored names remain portable")

@@ -12,6 +12,16 @@ import Foundation
 /// what lets the whole feature work without asking for a single new permission,
 /// because what is left is what the person can already see in Finder.
 enum CommandBarFileSearchSupport {
+    static let defaultScopes = "~/Downloads\n~/Documents\n~/Desktop"
+
+    struct Hit: Equatable {
+        let path: String
+        /// Populated when Spotlight matched the PDF title instead of its filename.
+        var documentTitle: String? = nil
+
+        var title: String { documentTitle ?? (path as NSString).lastPathComponent }
+    }
+
     /// Names that are almost never what somebody meant, and that a search
     /// through a home folder otherwise fills up with. Shipped rather than
     /// stored, so a later version can change the list and reach the Macs that
@@ -31,7 +41,7 @@ enum CommandBarFileSearchSupport {
 
     /// How many rows survive to be ranked. Past this the ranking is deciding
     /// between files nobody will scroll to.
-    static let resultLimit = 200
+    static let resultLimit = 12
 
     // MARK: - What is asked of Spotlight
 
@@ -43,8 +53,12 @@ enum CommandBarFileSearchSupport {
         guard !words.isEmpty,
               query.trimmingCharacters(in: .whitespaces).count >= shortestQuery
         else { return nil }
-        let clauses = words.map { "kMDItemFSName == \"*\(escaped($0))*\"cd" }
-        return clauses.joined(separator: " && ")
+        func matching(_ attribute: String) -> String {
+            words.map { "\(attribute) == \"*\(escaped($0))*\"cd" }.joined(separator: " && ")
+        }
+        let name = matching("kMDItemFSName")
+        let title = matching("kMDItemTitle")
+        return "(\(name)) || (kMDItemContentType == \"com.adobe.pdf\" && \(title))"
     }
 
     /// What a word has to look like inside that expression. The wildcards are
@@ -155,12 +169,21 @@ enum CommandBarFileSearchSupport {
         return false
     }
 
-    /// The paths worth showing, in the order they should be ranked in: the
-    /// ones Spotlight found, minus what is structurally out and what the
-    /// person asked never to see, capped so the list stays a list.
-    static func offerable(paths: [String],
-                          patterns: [String],
-                          isPackage: (String) -> Bool) -> [String] {
+    /// Rank on the worker before applying the cap so an exact book title survives
+    /// a broad search. Only a short list joins the main-thread launcher pool.
+    static func offerable(_ hits: [Hit], query: String, patterns: [String],
+                          isPackage: (String) -> Bool) -> [Hit] {
+        let search = CommandBarSearchQuery(query)
+        var ranked: [(hit: Hit, match: CommandBarSearchQuery.Match)] = []
+        for hit in hits where !isIgnored(path: hit.path, patterns: patterns) {
+            let text = CommandBarPreparedText(title: CommandBarSearch.normalized(hit.title), keywords: "")
+            if let match = search.match(text, literalOnly: true) { ranked.append((hit, match)) }
+        }
+        ranked.sort {
+            if $0.match.tier != $1.match.tier { return $0.match.tier > $1.match.tier }
+            if $0.match.score != $1.match.score { return $0.match.score > $1.match.score }
+            return $0.hit.path < $1.hit.path
+        }
         var packageCache: [String: Bool] = [:]
         func cachedIsPackage(_ path: String) -> Bool {
             if let cached = packageCache[path] { return cached }
@@ -170,14 +193,36 @@ enum CommandBarFileSearchSupport {
         }
 
         var seen = Set<String>()
-        var result: [String] = []
-        for path in paths {
-            guard isOfferable(path: path, isPackage: cachedIsPackage),
-                  !isIgnored(path: path, patterns: patterns) else { continue }
-            guard seen.insert(path).inserted else { continue }
-            result.append(path)
+        var result: [Hit] = []
+        for (hit, _) in ranked {
+            guard seen.insert(hit.path).inserted,
+                  isOfferable(path: hit.path, isPackage: cachedIsPackage) else { continue }
+            result.append(hit)
             if result.count >= resultLimit { break }
         }
+        return result
+    }
+
+    /// Keep the ranked slots for other sources and the order within each source.
+    /// Apps whose titles match get the first of the slots shared with files.
+    static func appsBeforeFiles(_ ranked: [Int], id: (Int) -> String, tier: (Int) -> Int) -> [Int] {
+        var slots: [Int] = []
+        var apps: [Int] = []
+        var files: [Int] = []
+        for (slot, index) in ranked.enumerated() {
+            let rowID = id(index)
+            if rowID.hasPrefix("file.") {
+                files.append(index)
+            } else if !files.isEmpty, rowID.hasPrefix("app."), tier(index) >= CommandBarSearch.strongMatchTier {
+                apps.append(index)
+            } else {
+                continue
+            }
+            slots.append(slot)
+        }
+        guard !apps.isEmpty else { return ranked }
+        var result = ranked
+        for (slot, index) in zip(slots, apps + files) { result[slot] = index }
         return result
     }
 

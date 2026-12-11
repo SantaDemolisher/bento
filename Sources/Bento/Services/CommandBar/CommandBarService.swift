@@ -273,6 +273,7 @@ final class CommandBarService: ObservableObject {
     /// The selected row's id, so a rebuilt list keeps the selection on the
     /// same command instead of on the same position.
     private var selectedID: String?
+    private var selectedByUser = false
     /// What the ranking last ran on, to tell a keystroke apart from a list
     /// rebuilt underneath by a background load.
     private var lastRankedQuery: String?
@@ -309,7 +310,15 @@ final class CommandBarService: ObservableObject {
             return true
         }
         scriptRunner.onResult = { [weak self] in self?.refreshResults() }
-        fileSearch.onResult = { [weak self] in self?.refreshResults() }
+        fileSearch.onResult = { [weak self] rowsChanged in
+            guard let self else { return }
+            if rowsChanged {
+                self.refreshResults()
+            } else {
+                let awaiting = self.fileSearch.isAwaiting || self.scriptRunner.isAwaiting
+                if self.awaitsAnswers != awaiting { self.awaitsAnswers = awaiting }
+            }
+        }
         // Bento: launcher
         LauncherBuiltins.registerAll()
         LauncherRegistry.shared.onChange = { [weak self] in self?.providersDidChange() }
@@ -1532,7 +1541,8 @@ final class CommandBarService: ObservableObject {
     private func reloadFileSearchCaches() {
         // A cached answer belongs to the scopes and ignores that produced it.
         // Changing either invalidates pending and completed searches together.
-        let scopesRaw = UserDefaults.standard.string(forKey: DefaultsKey.commandBarFileScopes) ?? ""
+        let scopesRaw = UserDefaults.standard.string(forKey: DefaultsKey.commandBarFileScopes)
+            ?? CommandBarFileSearchSupport.defaultScopes
         let ignoresRaw = UserDefaults.standard.string(forKey: DefaultsKey.commandBarFileIgnores) ?? ""
         let enabled = isEnabled(.files)
         let signature = "\(enabled)\0\(scopesRaw)\0\(ignoresRaw)"
@@ -1550,7 +1560,8 @@ final class CommandBarService: ObservableObject {
         guard enabled, !saved.isEmpty else { return }
         let home = NSHomeDirectory()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let children = (try? FileManager.default.contentsOfDirectory(atPath: home)) ?? []
+            let children = saved.contains { ($0 as NSString).standardizingPath == home }
+                ? (try? FileManager.default.contentsOfDirectory(atPath: home)) ?? [] : []
             let scopes = CommandBarFileSearchSupport.resolvedScopes(
                 saved,
                 homeDirectory: home,
@@ -2099,6 +2110,7 @@ final class CommandBarService: ObservableObject {
         switch mode {
         case .search:
             let trimmed = query.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty || siteScope != nil { fileSearch.cancelPending() }
             if let site = siteScope {
                 // Bento: site-search — one row: search the site, or open it.
                 rows = [LauncherFallbacks.siteScopeEntry(site, term: trimmed)].compactMap { $0 }
@@ -2165,8 +2177,8 @@ final class CommandBarService: ObservableObject {
                     ?? fallbackHeading
                 isShowingSuggestions = false
             }
-            // Typing always lands on the best match; a background load never
-            // moves the selection at all.
+            // Typing selects the best match. A file arriving above a provisional
+            // result becomes the default until the person chooses a row.
             //
             // Those are two different refreshes and they were treated as one:
             // keeping the selection by id across a KEYSTROKE meant the row
@@ -2178,7 +2190,9 @@ final class CommandBarService: ObservableObject {
             if queryChanged, !trimmed.isEmpty {
                 LauncherMetrics.shared.recordRanking(since: rankingStarted, poolSize: lastPoolSize)
             }
-            if queryChanged {
+            if queryChanged { selectedByUser = false }
+            let fileSelectionChanged = rows.first?.id.hasPrefix("file.") == true || selectedID?.hasPrefix("file.") == true
+            if queryChanged || (!selectedByUser && fileSelectionChanged) {
                 selectedIndex = 0
             } else if let keepID = selectedID,
                       let index = rows.firstIndex(where: { $0.id == keepID }) {
@@ -2558,18 +2572,12 @@ final class CommandBarService: ObservableObject {
             scriptRunner.cancelPending()
         }
 
-        // Files, once the person has named a folder to look in. Asked for
-        // rather than waited on: the answer lands a moment later and refreshes
-        // the list, the way a saved script's answer does.
+        // Show cached hits immediately. A fresh Spotlight result refreshes the list after typing pauses.
         var fileRows: [CommandBarEntry] = []
         if isEnabled(.files), !fileScopeCache.isEmpty {
-            if let paths = fileSearch.cachedPaths(for: trimmed) {
-                fileSearch.cancelPending()
-                fileRows = CommandBarCatalog.fileEntries(paths, bar: bar)
-            } else {
-                fileSearch.schedule(query: trimmed,
-                                    scopes: fileScopeCache,
-                                    patterns: fileIgnoreCache)
+            fileSearch.schedule(query: trimmed, scopes: fileScopeCache, patterns: fileIgnoreCache)
+            if let hits = fileSearch.cachedHits(for: trimmed) {
+                fileRows = CommandBarCatalog.fileEntries(hits)
             }
         } else {
             fileSearch.cancelPending()
@@ -2691,7 +2699,7 @@ final class CommandBarService: ObservableObject {
             }
             position += entries.count
         }
-        let ranked = CommandBarSearch.featureOrdered(
+        var ranked = CommandBarSearch.featureOrdered(
             CommandBarSearch.ranked(candidates),
             role: { index in
                 let (block, row) = places[index]
@@ -2699,6 +2707,13 @@ final class CommandBarService: ObservableObject {
                 return CommandBarSearch.featureRole(ofRowID: pool[block].entries[row].id)
             },
             priority: { candidates[$0].priority })
+
+        if !fileRows.isEmpty {
+            ranked = CommandBarFileSearchSupport.appsBeforeFiles(ranked, id: { index in
+                let (block, row) = places[index]
+                return pool[block].entries[row].id
+            }, tier: { candidates[$0].tier })
+        }
 
         // A fact about the Mac only shows when it was asked for by name:
         // "st" must not answer "Storage" over what the person meant.
@@ -2858,6 +2873,7 @@ final class CommandBarService: ObservableObject {
 
     func select(_ index: Int) {
         guard rows.indices.contains(index) else { return }
+        selectedByUser = true
         selectedIndex = index
         selectedID = rows[index].id
     }

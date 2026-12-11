@@ -19,7 +19,7 @@ struct CommandBarSettings: View {
     @AppStorage(DefaultsKey.commandBarHidden) private var hiddenRaw = ""
     @AppStorage(DefaultsKey.commandBarLinks) private var linksData = Data()
     @AppStorage(DefaultsKey.commandBarRowShortcuts) private var rowShortcutsRaw = ""
-    @AppStorage(DefaultsKey.commandBarFileScopes) private var fileScopesRaw = ""
+    @AppStorage(DefaultsKey.commandBarFileScopes) private var fileScopesRaw = CommandBarFileSearchSupport.defaultScopes
     @AppStorage(DefaultsKey.commandBarFileIgnores) private var fileIgnoresRaw = ""
     @State private var editing: CommandBarLink?
     @State private var ignoreDraft = ""
