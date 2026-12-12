@@ -288,13 +288,75 @@ enum AgentPricing {
         let id = normalized(model)
         let table = id.hasPrefix("claude-") ? list.claude : list.codex
         guard let match = table.filter({ matches(id, family: $0.id) })
-            .max(by: { $0.id.count < $1.id.count }) else { return nil }
+            .max(by: { $0.id.count < $1.id.count }) else { return predecessor(of: id, in: table) }
         // A smaller, larger or specialized sibling the list does not name is
         // priced very differently from its family; better no figure than a
-        // wrong one.
+        // wrong one, unless an earlier release of that sibling is listed.
         let rest = id.dropFirst(match.id.count)
-        if siblings.contains(where: { rest.contains($0) }) { return nil }
+        if siblings.contains(where: { rest.contains($0) }) { return predecessor(of: id, in: table) }
         return match.price
+    }
+
+    /// A point release launched after the list was last published, like
+    /// "gpt-6.4-astra" or "claude-opus-5-6", borrows the newest earlier point
+    /// release of the same model and major version until the list names it;
+    /// the next list prices the history again. A new major version, or a
+    /// variant the list has no earlier release of, stays unpriced. Ultrafast
+    /// rates are dated per model, so they are never borrowed.
+    static func predecessor(of id: String, in table: [AgentPriceList.Model]) -> AgentPrice? {
+        guard let release = PointRelease(id), release.minor > 0 else { return nil }
+        guard let earlier = table.compactMap({ model in PointRelease(model.id).map { ($0, model) } })
+            .filter({ $0.0.line == release.line && $0.0.minor < release.minor })
+            .max(by: { $0.0.minor < $1.0.minor })?.1 else { return nil }
+        var price = earlier.price
+        price.ultrafast = nil
+        return price
+    }
+
+    /// A model id split into its line (family, major version and variant
+    /// words) and point release: "gpt-6.3-astra" is line "gpt|6|astra",
+    /// release 3; "claude-opus-5-5" is line "claude|opus|5|", release 5.
+    /// Snapshot dates, "latest" and router tags are dropped first.
+    struct PointRelease: Equatable {
+        let line: String
+        let minor: Int
+
+        init?(_ model: String) {
+            var id = model.split(separator: ":", maxSplits: 1).first.map(String.init) ?? model
+            var parts = id.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
+            parts.removeAll { $0 == "latest" || ($0.count >= 6 && $0.allSatisfy(\.isNumber)) }
+            if parts.count >= 4, let year = Int(parts[parts.count - 3]), (2000...2100).contains(year),
+               parts.suffix(2).allSatisfy({ $0.count == 2 && $0.allSatisfy(\.isNumber) }) {
+                parts.removeLast(3)
+            }
+            id = parts.joined(separator: "-")
+            guard let first = parts.first else { return nil }
+            if first == "gpt" {
+                // gpt-<major>[.<minor>][-variant...]
+                guard parts.count >= 2 else { return nil }
+                let version = parts[1].split(separator: ".", omittingEmptySubsequences: false)
+                guard (1...2).contains(version.count), version.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }),
+                      let major = Int(version[0]), let minor = version.count == 2 ? Int(version[1]) : 0,
+                      version.count == 1 || version[1].count <= 2 else { return nil }
+                line = (["gpt", String(major)] + parts.dropFirst(2)).joined(separator: "|")
+                self.minor = minor
+            } else if first == "claude" {
+                // claude-<name>-<major>[-<minor>][-variant...]
+                guard parts.count >= 3, parts[1].allSatisfy(\.isLetter), !parts[1].isEmpty,
+                      parts[2].allSatisfy(\.isNumber), let major = Int(parts[2]), parts[2].count <= 2 else { return nil }
+                var rest = Array(parts.dropFirst(3))
+                var minor = 0
+                if let next = rest.first, next.count <= 2, next.allSatisfy(\.isNumber), let value = Int(next) {
+                    minor = value
+                    rest.removeFirst()
+                }
+                guard rest.allSatisfy({ !$0.isEmpty && !$0.allSatisfy(\.isNumber) }) else { return nil }
+                line = (["claude", parts[1], String(major)] + rest).joined(separator: "|")
+                self.minor = minor
+            } else {
+                return nil
+            }
+        }
     }
 
     /// A family matches at a word boundary: "gpt-5" is not "gpt-5.1", and a

@@ -151,10 +151,43 @@ enum NotchAgentTests {
                         && AgentPricing.cost(AgentBillable(tokens: AgentTokens(input: 10)), model: "gpt-reserve").cost == nil,
                      "an unlisted model or sibling has no price rather than a borrowed one")
         // Sonnet 5.5 now has published prices: https://platform.claude.com/docs/en/models/sonnet-5-5/overview
-        suite.expect(AgentPricing.price(for: "claude-opus-5-6") == nil && AgentPricing.price(for: "claude-sonnet-5-6") == nil
-                        && AgentPricing.price(for: "claude-opus-6") == nil && AgentPricing.price(for: "gpt-7") == nil
-                        && AgentPricing.price(for: "gpt-6-sol-2") == nil,
-                     "a version the list does not name yet has no price rather than its predecessor's")
+        suite.expect(AgentPricing.price(for: "claude-opus-6") == nil && AgentPricing.price(for: "gpt-7") == nil
+                        && AgentPricing.price(for: "gpt-7-astra") == nil && AgentPricing.price(for: "gpt-6-sol-2") == nil
+                        && AgentPricing.price(for: "gpt-6.9-astra-mini") == nil && AgentPricing.price(for: "gpt-6.9-astra-cyber") == nil
+                        && AgentPricing.price(for: "claude-opus-5-6-mini") == nil,
+                     "a new major version or a variant with no earlier release stays unpriced")
+        // GPT-6.3 Astra: https://developers.openai.com/api/docs/pricing.md
+        let astra63 = AgentPricing.price(for: "gpt-6.3-astra")
+        suite.expect(astra63?.input == 8 && astra63?.output == 40 && astra63?.cacheRead == 0.4 && astra63?.cacheWrite == 10
+                        && astra63?.cacheWriteLong == 20 && astra63?.fastMultiplier == 2 && astra63?.ultrafast == nil
+                        && astra63?.longContext == AgentLongContext(above: 272_000, input: 2, output: 1.5)
+                        && AgentPricing.price(for: "gpt-6.3-astra-healthcare")?.output == 40
+                        && AgentPricing.displayName("gpt-6.3-astra") == "GPT-6.3 Astra",
+                     "GPT-6.3 Astra has its published rates, Fast included and Ultrafast not")
+        let borrowed = AgentPricing.price(for: "gpt-6.4-astra")
+        suite.expect(borrowed?.input == 8 && borrowed?.ultrafast == nil
+                        && AgentPricing.price(for: "gpt-6.3-sol")?.input == 2 && AgentPricing.price(for: "gpt-6.3-sol")?.ultrafast == nil
+                        && AgentPricing.price(for: "gpt-6.3-astra-law")?.input == 8
+                        && AgentPricing.price(for: "gpt-6.9-astra-2027-04-01")?.input == 8
+                        && AgentPricing.price(for: "openai/gpt-6.4-astra")?.input == 8
+                        && AgentPricing.price(for: "gpt-6.2-terra")?.input == 1
+                        && AgentPricing.price(for: "claude-opus-5-6") == AgentPricing.price(for: "claude-opus-5-5")
+                        && AgentPricing.price(for: "claude-sonnet-5-7-20270101") == AgentPricing.price(for: "claude-sonnet-5-5")
+                        && AgentPricing.price(for: "claude-fable-5-3-fast") == AgentPricing.price(for: "claude-fable-5-2-fast"),
+                     "a point release the list does not name yet borrows its newest earlier release, without Ultrafast")
+        var newRelease = AgentBillable(tokens: AgentTokens(input: 100_000))
+        suite.expectClose(AgentPricing.cost(newRelease, model: "gpt-6.3-sol").cost ?? -1, 0.2,
+                          "a borrowed price bills its predecessor's Standard rate")
+        newRelease.serviceTier = .ultrafast
+        suite.expect(AgentPricing.cost(newRelease, model: "gpt-6.3-sol", at: Date()).cost == nil,
+                     "a borrowed price leaves the dated Ultrafast tier unpriced")
+        suite.expect(AgentPricing.PointRelease("gpt-6.3-astra") == AgentPricing.PointRelease("gpt-6.3-astra-2026-12-01")
+                        && AgentPricing.PointRelease("gpt-6.3-astra")?.minor == 3
+                        && AgentPricing.PointRelease("gpt-6-astra")?.minor == 0
+                        && AgentPricing.PointRelease("claude-opus-5-5")?.line == AgentPricing.PointRelease("claude-opus-5")?.line
+                        && AgentPricing.PointRelease("claude-3-5-sonnet") == nil && AgentPricing.PointRelease("o3") == nil
+                        && AgentPricing.PointRelease("gpt-6.20260101-astra") == nil,
+                     "point releases are read from the id, ignoring snapshot dates")
         suite.expect(AgentPricing.price(for: "claude-opus-5-20260101")?.input == 5
                         && AgentPricing.price(for: "claude-3-5-sonnet-latest")?.input == 3
                         && AgentPricing.price(for: "gpt-6-astra-2026-10-01")?.input == 10
@@ -353,9 +386,10 @@ enum NotchAgentTests {
             suite.expect(AgentPriceList.newer(shipped, fullCache) == fullCache,
                          "a full legacy cache keeps every existing rate when the additional models cannot fit")
         }
-        let tieredIDs = ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.2-astra-law"]
-        suite.expect(tieredIDs.allSatisfy { AgentPricing.price(for: $0, in: shipped) != nil && AgentPricing.price(for: $0, in: legacy) == nil },
-                     "all three GPT-6.2 entries are isolated from readers that cannot distinguish Ultrafast")
+        let tieredIDs = ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.2-astra-law", "gpt-6.3-astra", "gpt-6.3-astra-healthcare"]
+        let legacyIDs = Set(legacy.codex.map(\.id))
+        suite.expect(tieredIDs.allSatisfy { AgentPricing.price(for: $0, in: shipped) != nil && !legacyIDs.contains($0) },
+                     "the tiered GPT-6.2 and 6.3 entries are isolated from readers that cannot distinguish Ultrafast")
         suite.expect(!AgentPricing.install(shipped), "installing the list in use changes nothing")
 
         // A newer list prices the history again.
