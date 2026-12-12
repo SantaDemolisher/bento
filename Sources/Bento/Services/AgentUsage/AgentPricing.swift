@@ -322,14 +322,13 @@ enum AgentPricing {
         let minor: Int
 
         init?(_ model: String) {
-            var id = model.split(separator: ":", maxSplits: 1).first.map(String.init) ?? model
+            let id = model.split(separator: ":", maxSplits: 1).first.map(String.init) ?? model
             var parts = id.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
             parts.removeAll { $0 == "latest" || ($0.count >= 6 && $0.allSatisfy(\.isNumber)) }
             if parts.count >= 4, let year = Int(parts[parts.count - 3]), (2000...2100).contains(year),
                parts.suffix(2).allSatisfy({ $0.count == 2 && $0.allSatisfy(\.isNumber) }) {
                 parts.removeLast(3)
             }
-            id = parts.joined(separator: "-")
             guard let first = parts.first else { return nil }
             if first == "gpt" {
                 // gpt-<major>[.<minor>][-variant...]
