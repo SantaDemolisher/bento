@@ -8,9 +8,7 @@ import Foundation
 /// here is pinned by tests instead of being discovered against one Mac's disk.
 ///
 /// Two of them are structural rather than preferences, and no setting can undo
-/// them: a hidden path and the inside of a package are never offered. They are
-/// what lets the whole feature work without asking for a single new permission,
-/// because what is left is what the person can already see in Finder.
+/// them: neither source offers hidden paths or the inside of a package.
 enum CommandBarFileSearchSupport {
     static let defaultScopes = "~/Downloads\n~/Documents\n~/Desktop"
 
@@ -42,6 +40,42 @@ enum CommandBarFileSearchSupport {
     /// How many rows survive to be ranked. Past this the ranking is deciding
     /// between files nobody will scroll to.
     static let resultLimit = 12
+
+    /// Only the Downloads folder itself qualifies. Never walk a parent folder,
+    /// subfolders, or a path the user removed from the list.
+    static func downloadsScope(in scopes: [String], home: String) -> String? {
+        scopes.first { $0 == home + "/Downloads" }
+    }
+
+    /// A zero-byte PDF is often a failed download beside the actual book.
+    /// Missing size metadata alone does not mean the file is empty.
+    static func isEmptyPDF(_ name: String, size: @autoclosure () -> Int?) -> Bool {
+        name.lowercased().hasSuffix(".pdf") && size() == 0
+    }
+
+    struct DownloadNames {
+        private let entries: [(name: String, folded: String)]
+
+        init(_ names: [String]) {
+            entries = names.compactMap { name in
+                guard !name.hasPrefix(".") else { return nil }
+                return (name, CommandBarSearch.normalized(name))
+            }
+        }
+
+        func matches(_ query: String, in folder: String, size: (String) -> Int?) -> [Hit] {
+            let words = CommandBarSearch.normalized(query).split(separator: " ").map(String.init)
+            guard !words.isEmpty else { return [] }
+            var hits: [Hit] = []
+            for entry in entries where words.allSatisfy({ entry.folded.contains($0) }) {
+                let path = folder + "/" + entry.name
+                guard !isEmptyPDF(entry.name, size: size(path)) else { continue }
+                hits.append(Hit(path: path))
+                if hits.count == candidateLimit { break }
+            }
+            return hits
+        }
+    }
 
     // MARK: - What is asked of Spotlight
 
@@ -173,17 +207,6 @@ enum CommandBarFileSearchSupport {
     /// a broad search. Only a short list joins the main-thread launcher pool.
     static func offerable(_ hits: [Hit], query: String, patterns: [String],
                           isPackage: (String) -> Bool) -> [Hit] {
-        let search = CommandBarSearchQuery(query)
-        var ranked: [(hit: Hit, match: CommandBarSearchQuery.Match)] = []
-        for hit in hits where !isIgnored(path: hit.path, patterns: patterns) {
-            let text = CommandBarPreparedText(title: CommandBarSearch.normalized(hit.title), keywords: "")
-            if let match = search.match(text, literalOnly: true) { ranked.append((hit, match)) }
-        }
-        ranked.sort {
-            if $0.match.tier != $1.match.tier { return $0.match.tier > $1.match.tier }
-            if $0.match.score != $1.match.score { return $0.match.score > $1.match.score }
-            return $0.hit.path < $1.hit.path
-        }
         var packageCache: [String: Bool] = [:]
         func cachedIsPackage(_ path: String) -> Bool {
             if let cached = packageCache[path] { return cached }
@@ -192,11 +215,40 @@ enum CommandBarFileSearchSupport {
             return value
         }
 
+        return ranked(hits, query: query, patterns: patterns) {
+            isOfferable(path: $0, isPackage: cachedIsPackage)
+        }
+    }
+
+    /// Both lists have already passed the worker's filesystem checks.
+    static func merge(_ previous: [Hit], _ incoming: [Hit], query: String) -> [Hit] {
+        if previous.isEmpty { return incoming }
+        if incoming.isEmpty { return previous }
+        return ranked(previous + incoming, query: query, patterns: []) { _ in true }
+    }
+
+    private static func ranked(_ hits: [Hit], query: String, patterns: [String],
+                               accepts: (String) -> Bool) -> [Hit] {
+        let search = CommandBarSearchQuery(query)
+        var ranked: [(hit: Hit, match: CommandBarSearchQuery.Match, depth: Int)] = []
+        for hit in hits where !isIgnored(path: hit.path, patterns: patterns) {
+            let text = CommandBarPreparedText(title: CommandBarSearch.normalized(hit.title), keywords: "")
+            if let match = search.match(text, literalOnly: true) {
+                let depth = hit.path.utf8.count(where: { $0 == UInt8(ascii: "/") })
+                ranked.append((hit, match, depth))
+            }
+        }
+        ranked.sort {
+            if $0.match.tier != $1.match.tier { return $0.match.tier > $1.match.tier }
+            if $0.match.score != $1.match.score { return $0.match.score > $1.match.score }
+            // A book directly in Downloads wins a tie with nested project notes.
+            if $0.depth != $1.depth { return $0.depth < $1.depth }
+            return $0.hit.path < $1.hit.path
+        }
         var seen = Set<String>()
         var result: [Hit] = []
-        for (hit, _) in ranked {
-            guard seen.insert(hit.path).inserted,
-                  isOfferable(path: hit.path, isPackage: cachedIsPackage) else { continue }
+        for (hit, _, _) in ranked {
+            guard seen.insert(hit.path).inserted, accepts(hit.path) else { continue }
             result.append(hit)
             if result.count >= resultLimit { break }
         }

@@ -4,12 +4,9 @@
 import CoreServices
 import Foundation
 
-/// Finds filenames and PDF titles in the configured folders using the macOS index.
-///
-/// Nothing is indexed, watched or remembered here: an empty field does no
-/// work, a query is asked of Spotlight once and its answer is thrown away when
-/// the bar closes. No permission is asked for either, because what comes back
-/// is filtered down to what the person can already see in Finder.
+/// Spotlight handles nested folders and PDF titles. Downloads also has a
+/// shallow filename lookup so a missing Spotlight result cannot hide a book.
+/// Neither search runs on an empty field or persists names between openings.
 ///
 /// `MDQuery` rather than `NSMetadataQuery` for one reason: it can be told to
 /// stop at a thousand names. A broad word has hundreds of thousands of answers
@@ -17,7 +14,7 @@ import Foundation
 ///
 /// Not part of the pure-function test harness (`./build.sh --test`): the rules
 /// live in `CommandBarFileSearchSupport` and are tested there; what is left is
-/// a timer and a call into Spotlight.
+/// the asynchronous search and filesystem access.
 final class CommandBarFileSearch {
     /// How long the field has to sit still before Spotlight is asked. Typing
     /// is faster than this, which is the point: a query per keystroke would
@@ -34,6 +31,12 @@ final class CommandBarFileSearch {
     private var requests = CommandBarFileSearchSupport.Requests()
     private let searchQueue = DispatchQueue(label: "com.sachinmitra.bento.commandbar.files",
                                             qos: .userInitiated)
+    // Keep a folder permission prompt or a slow Spotlight query from holding
+    // up the other source. Only the download queue touches the name list.
+    private let downloadQueue = DispatchQueue(label: "com.sachinmitra.bento.commandbar.downloads",
+                                              qos: .userInitiated)
+    private var downloads: CommandBarFileSearchSupport.DownloadNames?
+    private var remainingBatches = 0
     private let activeQueryLock = NSLock()
     private var cancellationGeneration = 0
     private var activeQuery: (generation: Int, query: MDQuery)?
@@ -43,6 +46,7 @@ final class CommandBarFileSearch {
     func reset() {
         cancelPending()
         cache.removeAll()
+        downloadQueue.async { [weak self] in self?.downloads = nil }
     }
 
     func cancelPending() {
@@ -97,37 +101,60 @@ final class CommandBarFileSearch {
             onResult?(false)
             return
         }
+        let folder = CommandBarFileSearchSupport.downloadsScope(in: scopes, home: NSHomeDirectory())
+        let batches = [Array(scopes.prefix(1)), Array(scopes.dropFirst())].filter { !$0.isEmpty }
+        remainingBatches = batches.count + (folder == nil ? 0 : 1)
+
+        if let folder {
+            downloadQueue.async { [weak self] in
+                guard let self, self.isCurrent(runCancellationGeneration) else { return }
+                if self.downloads == nil {
+                    let names = try? FileManager.default.contentsOfDirectory(atPath: folder)
+                    self.downloads = CommandBarFileSearchSupport.DownloadNames(names ?? [])
+                }
+                guard self.isCurrent(runCancellationGeneration) else { return }
+                let hits = self.downloads?.matches(request.query, in: folder) { path in
+                    (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.intValue
+                } ?? []
+                self.publish(hits, request: request, patterns: patterns)
+            }
+        }
         searchQueue.async { [weak self] in
             guard let self else { return }
             let words = request.query.split(whereSeparator: \.isWhitespace).map(String.init)
-            // A large Documents folder can take much longer than Downloads.
-            // Publish the first folder promptly, then gather the rest in one query.
-            let batches = [Array(scopes.prefix(1)), Array(scopes.dropFirst())].filter { !$0.isEmpty }
-            var hits: [Hit] = []
-            for (index, batch) in batches.enumerated() {
+            for batch in batches {
                 let found = self.search(expression: expression, words: words, scopes: batch,
                                         cancellationGeneration: runCancellationGeneration)
-                let isCurrent = self.activeQueryLock.withLock { self.cancellationGeneration == runCancellationGeneration }
-                guard isCurrent else { return }
-                if !found.isEmpty {
-                    hits = CommandBarFileSearchSupport.offerable(hits + found, query: request.query,
-                                                                 patterns: patterns, isPackage: Self.isPackage)
-                }
-                let finished = index + 1 == batches.count
-                guard finished || !hits.isEmpty else { continue }
-                DispatchQueue.main.async { [weak self, hits] in
-                    guard let self, self.requests.current == request else { return }
-                    let changed = hits != (self.partialHits ?? [])
-                    if finished {
-                        _ = self.requests.finish(request)
-                        self.cache[request.query] = hits
-                        self.partialHits = nil
-                    } else {
-                        self.partialHits = hits
-                    }
-                    self.onResult?(changed)
-                }
+                guard self.isCurrent(runCancellationGeneration) else { return }
+                self.publish(found, request: request, patterns: patterns)
             }
+        }
+    }
+
+    private func isCurrent(_ generation: Int) -> Bool {
+        activeQueryLock.withLock { cancellationGeneration == generation }
+    }
+
+    private func publish(_ found: [Hit], request: CommandBarFileSearchSupport.Requests.Request,
+                         patterns: [String]) {
+        let hits = CommandBarFileSearchSupport.offerable(found, query: request.query,
+                                                          patterns: patterns, isPackage: Self.isPackage)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.requests.current == request else { return }
+            self.remainingBatches -= 1
+            let previous = self.partialHits ?? []
+            // Each worker already filtered packages and ignored paths. Merge
+            // at most two short lists, with no filesystem work on this queue.
+            let merged = CommandBarFileSearchSupport.merge(previous, hits, query: request.query)
+            if self.remainingBatches == 0 {
+                _ = self.requests.finish(request)
+                self.cache[request.query] = merged
+                self.partialHits = nil
+            } else {
+                guard merged != previous else { return }
+                self.partialHits = merged
+            }
+            self.onResult?(merged != previous)
         }
     }
 
@@ -162,6 +189,8 @@ final class CommandBarFileSearch {
             let item = unsafeBitCast(raw, to: MDItem.self)
             guard let path = MDItemCopyAttribute(item, kMDItemPath) as? String else { continue }
             let name = (path as NSString).lastPathComponent
+            guard !CommandBarFileSearchSupport.isEmptyPDF(name, size:
+                (MDItemCopyAttribute(item, kMDItemFSSize) as? NSNumber)?.intValue) else { continue }
             let matchedName = words.allSatisfy {
                 name.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil
             }

@@ -1097,6 +1097,28 @@ enum CommandBarFeatureTests {
                                                           patterns: [], isPackage: { _ in false })
         suite.expect(books.first?.path == almanac.path && books.count == CommandBarFileSearchSupport.resultLimit,
                      "an indexed book title wins before the candidate list is capped, even with an ISBN filename")
+        typealias Files = CommandBarFileSearchSupport
+        let downloads = "/Users/x/Downloads"
+        suite.expect(Files.downloadsScope(in: ["/Users/x/Desktop", downloads], home: "/Users/x") == downloads
+                     && Files.downloadsScope(in: [downloads + "/Books"], home: "/Users/x") == nil
+                     && Files.downloadsScope(in: [], home: "/Users/x") == nil,
+                     "direct lookup requires Downloads itself in the resolved folder list")
+        let names = Files.DownloadNames([".Violet.pdf", "Violet -- García-1.PDF", "Violet -- García.pdf", "other.pdf"])
+        let direct = names.matches("garcia violet", in: downloads) { $0.hasSuffix("-1.PDF") ? 0 : 900 }
+        suite.expect(direct == [FileHit(path: downloads + "/Violet -- García.pdf")],
+                     "an unindexed download matches words in any order and an empty duplicate is skipped")
+        suite.expect(!Files.isEmptyPDF("notes.txt", size: 0) && !Files.isEmptyPDF("book.pdf", size: nil)
+                     && Files.isEmptyPDF("book.Pdf", size: 0),
+                     "only PDFs known to be empty are dropped")
+        let note = FileHit(path: downloads + "/Assignments/Violet notes.md")
+        let indexed = Files.offerable([note] + direct, query: "violet", patterns: [], isPackage: { _ in false })
+        suite.expect(indexed == direct + [note] && Files.merge(direct, indexed, query: "violet") == indexed
+                     && Files.merge(indexed, direct, query: "violet") == indexed
+                     && Files.merge(direct, [], query: "violet") == direct,
+                     "top-level book wins a tie and survives empty, duplicate or late Spotlight results")
+        suite.expect(Files.offerable(direct, query: "violet", patterns: ["*.pdf"], isPackage: { _ in false }).isEmpty
+                     && Files.offerable(direct, query: "violet", patterns: [], isPackage: { $0 == downloads }).isEmpty,
+                     "direct downloads honor ignore and package rules")
         let rankedIDs = ["file.one", "action.one", "app.strong", "file.two", "app.weak"]
         suite.expect(CommandBarFileSearchSupport.appsBeforeFiles(Array(rankedIDs.indices),
             id: { rankedIDs[$0] }, tier: { $0 == 4 ? 1 : 4 }) == [2, 1, 0, 3, 4],

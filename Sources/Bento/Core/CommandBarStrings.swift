@@ -162,6 +162,9 @@ struct CommandBarFeatureStrings {
     let sourceFiles: String
     let filesTitle: String
     let filesCaption: String
+    var downloadsAccess: String {
+        "Bento also checks filenames directly in Downloads. If downloads are missing, allow Bento to access Downloads in Files & Folders."
+    }
     let filesEmpty: String
     let filesAddFolder: String
     let filesIgnoreCaption: String
