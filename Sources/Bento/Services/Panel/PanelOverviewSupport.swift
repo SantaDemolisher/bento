@@ -220,4 +220,25 @@ enum PanelNavigationSupport {
     static func rowCount(_ groups: [[String]], columns: Int) -> Int {
         groups.reduce(0) { $0 + ($1.count + max(1, columns) - 1) / max(1, columns) }
     }
+
+    struct Layout: Equatable {
+        let groups: [[String]]
+        let columns: Int
+    }
+
+    /// The navigation as drawn. Groups keep their own rows only when that
+    /// costs no extra rows; otherwise the tabs pack, still in group order,
+    /// into as few rows as `maxColumns` allows, spread evenly across them,
+    /// so a short tab list never leaves lone tabs on rows of their own.
+    static func layout(_ ordered: [String], maxColumns: Int) -> Layout {
+        let maxColumns = max(1, maxColumns)
+        let grouped = groups(ordered)
+        let tabs = grouped.flatMap { $0 }
+        guard !tabs.isEmpty else { return Layout(groups: [], columns: maxColumns) }
+        let rows = (tabs.count + maxColumns - 1) / maxColumns
+        if grouped.count > 1, rowCount(grouped, columns: maxColumns) <= rows {
+            return Layout(groups: grouped, columns: maxColumns)
+        }
+        return Layout(groups: [tabs], columns: (tabs.count + rows - 1) / rows)
+    }
 }

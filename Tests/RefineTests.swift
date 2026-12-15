@@ -113,6 +113,23 @@ enum RefineTests {
                      "a group sits where its first tab sits in the saved order")
         suite.expect(PanelNavigationSupport.columns(width: 360) == 4, "four labeled tabs across the panel")
         suite.expect(PanelNavigationSupport.rowCount(groups, columns: 4) == 5, "17 tabs take five rows")
+
+        // A full list keeps its groups: they cost no extra rows.
+        suite.expect(PanelNavigationSupport.layout(order, maxColumns: 4)
+                        == .init(groups: groups, columns: 4),
+                     "a full tab list keeps its groups")
+        // Seven tabs in four groups would take four ragged rows; they pack
+        // into two instead, in group order.
+        let starter = ["overview", "power", "wifi", "bluetooth", "mixer", "system", "utilities"]
+        let packed = PanelNavigationSupport.layout(starter, maxColumns: 4)
+        suite.expect(packed == .init(groups: [starter], columns: 4)
+                        && PanelNavigationSupport.rowCount(packed.groups, columns: packed.columns) == 2,
+                     "a short tab list packs into as few rows as fit")
+        // Rows stay even: five tabs sit three and two, six sit three and three.
+        suite.expect(PanelNavigationSupport.layout(["overview", "power", "wifi", "system", "utilities"], maxColumns: 4).columns == 3
+                        && PanelNavigationSupport.layout(["overview", "power", "wifi", "system", "disk", "utilities"], maxColumns: 4).columns == 3,
+                     "packed rows are spread evenly")
+        suite.expect(PanelNavigationSupport.layout([], maxColumns: 4).groups.isEmpty, "no tabs, no rows")
     }
 
     final class DropdownPresenter {
