@@ -37,6 +37,8 @@ enum SnapshotCatalog {
             + islandDrag
             + fable
             + quickControls
+            // Bento: compact
+            + compact
     }
 
     /// Proves the renderer itself works.
