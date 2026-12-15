@@ -212,8 +212,10 @@ struct PanelOverviewRows: View {
         if let row = wifiRow() { rows.append(row) }
         if let row = bluetoothRow() { rows.append(row) }
         rows += soundRows()
-        if let row = focusRow() { rows.append(row) }
-        if let row = keepAwakeRow(now: now) { rows.append(row) }
+        // Focus and Keep Awake are switches more than readings: with their
+        // tab hidden, their lines leave the Overview too.
+        if PanelLayout.isVisibleInPanel(.focus), let row = focusRow() { rows.append(row) }
+        if PanelLayout.isVisibleInPanel(.keepAwake), let row = keepAwakeRow(now: now) { rows.append(row) }
         return rows
     }
 
