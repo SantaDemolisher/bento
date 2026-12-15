@@ -60,6 +60,8 @@ struct MenuPanelView: View {
     /// Bento: refine — fixed Overview rows for offscreen snapshots, which
     /// must never start live services (or their permission prompts).
     var overviewFixture: [PanelOverviewRow]? = nil
+    /// Bento: compact — fixed tabs for offscreen snapshots of the navigation.
+    var navigationFixture: [PanelSectionID]? = nil
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var updates = UpdateService.shared
     @ObservedObject private var panelFocus = MenuPanelFocus.shared
@@ -269,7 +271,8 @@ struct MenuPanelView: View {
     }
 
     private var visibleSections: [PanelSectionID] {
-        orderedSections.filter(isSectionVisible)
+        if let navigationFixture { return navigationFixture }
+        return orderedSections.filter(isSectionVisible)
     }
 
     private var activeSection: PanelSectionID {
@@ -307,19 +310,15 @@ struct MenuPanelView: View {
         max(0, navigationHeight(width: width) - 38)
     }
 
-    private func navigationGroups() -> [[PanelSectionID]] {
-        PanelNavigationSupport.groups(visibleSections.map(\.rawValue))
-            .map { $0.compactMap(PanelSectionID.init(rawValue:)) }
-    }
-
-    private func navigationColumns(width: CGFloat) -> Int {
-        PanelNavigationSupport.columns(width: Double(width - 8))
+    private func navigationLayout(width: CGFloat) -> (groups: [[PanelSectionID]], columns: Int) {
+        let layout = PanelNavigationSupport.layout(visibleSections.map(\.rawValue),
+                                                   maxColumns: PanelNavigationSupport.columns(width: Double(width - 8)))
+        return (layout.groups.map { $0.compactMap(PanelSectionID.init(rawValue:)) }, layout.columns)
     }
 
     private func navigationHeight(width: CGFloat) -> CGFloat {
-        let groups = navigationGroups()
-        let rows = PanelNavigationSupport.rowCount(groups.map { $0.map(\.rawValue) },
-                                                   columns: navigationColumns(width: width))
+        let (groups, columns) = navigationLayout(width: width)
+        let rows = PanelNavigationSupport.rowCount(groups.map { $0.map(\.rawValue) }, columns: columns)
         let separators = max(0, groups.count - 1)
         return CGFloat(rows) * PanelMetrics.tabHeight + CGFloat(max(0, rows - 1)) * 2
             + CGFloat(separators) * 5 + 8
@@ -437,10 +436,10 @@ struct MenuPanelView: View {
 
     // Bento: refine — labeled navigation: every tab shows its name, in
     // groups (glance · connections · tools · monitor) that keep the saved
-    // order, four to a row, so nobody has to guess what an icon is.
+    // order, up to four to a row, so nobody has to guess what an icon is.
+    // A short list packs into even rows instead (`PanelNavigationSupport.layout`).
     private func sectionNavigation(width: CGFloat) -> some View {
-        let groups = navigationGroups()
-        let columns = navigationColumns(width: width)
+        let (groups, columns) = navigationLayout(width: width)
         return VStack(spacing: 0) {
             ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
                 if index > 0 {
