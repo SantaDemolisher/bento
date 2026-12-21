@@ -79,7 +79,8 @@ final class KillProcessService: ObservableObject {
     }
 
     var sortedEntries: [KillProcessEntry] {
-        let ascending = sortAscending
+        // Read once: a published value is slow to ask for in every comparison.
+        let ascending = sortAscending, sortBy = sortBy
         return entries.sorted { lhs, rhs in
             switch sortBy {
             case .cpu:

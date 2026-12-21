@@ -126,6 +126,17 @@ While a page is on top it owns the field and the keys.
   chunks ("gchr", "sysset") > in-word subsequence > one typo; then learned
   choices per typed prefix (`CommandBarQueryHabits`), usage frecency, running
   apps, source bias and pins. See `CommandBarSearch` and `LauncherFuzzy`.
+- Wording (`LauncherWording`, `LauncherIntentMatcher`): a request of two to
+  twelve words also finds the command it means when no row says it that way.
+  Filler goes ("can you", "my", "please"), lengths and numbers are read as
+  words or digits ("a one hour timer", "forty percent", "1h30m"), and each
+  word may match the other names for the same thing ("reboot", "caffeinate",
+  "bin"). It is plain word lists, with no model and no network. A row that
+  matches as typed always comes first, a row that would do the opposite is
+  never offered ("turn off bluetooth" while it is off), and quitting,
+  deleting or powering off always asks. To teach it a word, add to `families`;
+  for a saying whose words mislead, add to `phrases`. Each has a line in
+  `LauncherTests.wording`.
 - Answers: maths, units, dates, colors (original), plus currency
   (`100 usd to eur`, `€20`; ECB rates from frankfurter.app cached ≤ 12 h,
   fetched only after a conversion is typed), time zones (`time in tokyo`,
@@ -145,7 +156,7 @@ While a page is on top it owns the field and the keys.
   (inline output refreshes while the bar is open), `needsConfirmation`,
   `currentDirectoryPath`, `description`.
 - Built-in commands: Restart Finder, Restart Dock, My Schedule, timers
-  (5/10/25 min through the notch timer), plus everything the original catalog
+  (5/10/25 min in the list, any length up to 12 hours when typed), plus everything the original catalog
   had (lock, sleep, restart, shut down, log out, empty Trash, eject, dark
   mode, hidden files, window layouts, kill process, uninstall…).
 
@@ -177,6 +188,21 @@ first-run setup is done; for a quick test, make the Command Bar available in
 that build's own domain while it runs:
 `defaults write com.sachinmitra.bento.dev.<suffix> featureAvailable.commandBar -bool true`.
 
+To compare two builds, measure the work instead of the clock. The bench opens
+an invisible launcher that never takes the keyboard, types into it and prints
+main-thread CPU time, wall time and instructions for opening, the home screen,
+the first key and later keys. Instructions barely move with the Mac's load:
+
+```sh
+"build/stage.noindex/Bento (Dev launcher).app/Contents/MacOS/BentoDeveloper" \
+  --launcher-bench -featureAvailable.commandBar YES   # and the features to list
+```
+
+`parts` after the flag splits a key into search, layout and what follows it;
+`ask <file>` prints what each line of a file would list, to compare wordings;
+`typing` types for a profiler. Run it from the bundle, as above: the bare
+executable has no Info.plist, so macOS runs AutoFill on its field.
+
 Offscreen renders of every launcher state (also while the screen is locked):
 `./build/BentoDeveloper --render-snapshots /tmp/bento-launcher-snaps launcher`.
 
@@ -192,6 +218,16 @@ Offscreen renders of every launcher state (also while the screen is locked):
   match literally: no typo rescue across thousands of URLs, which is both
   faster and less noisy. History joins only from three letters.
 - Providers read on background queues and never block the keystroke path.
+- Home's chips and examples stay built while they are folded away
+  (`CommandBarFoldingRow`), and every fixed row is `Equatable`, so a key that
+  only changes the results leaves them alone.
+- The window takes its height from the pass that lays the bar out
+  (`CommandBarPanelContent`). Constraints laid it out twice.
+- `CommandBarRowPainter` keeps each line of text once it is typeset, for the
+  appearance it was drawn in, and draws only the rows in view.
+- `NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac` in Info.plist turns
+  off one-time code AutoFill, which messaged another process and moved a
+  hidden window on every key.
 
 ### Measured (2026-11-26, Developer build at -O, M-series Mac under heavy load)
 

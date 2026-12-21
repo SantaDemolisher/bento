@@ -32,7 +32,6 @@ struct CommandBarView: View {
     static let width: CGFloat = 560
     /// The field alone, as the compact bar shows it.
     static let fieldHeight: CGFloat = 50
-    private static let homeChipID = "category.all"
 
     /// Where this copy is drawn: the island's own, or the bar's window, which
     /// follows how the bar was presented.
@@ -150,9 +149,10 @@ struct CommandBarView: View {
             }
             switch service.mode {
             case .search:
-                if showsCategoryChips {
-                    Divider()
-                    categoryChipsRow
+                if !service.builtChips.isEmpty {
+                    CommandBarFoldingRow(content: CommandBarCategoryChips(
+                        sources: service.builtChips, active: service.activeCategory, language: l10n.language),
+                                         isFolded: !showsCategoryChips, alwaysDark: shownAs != .window)
                 }
                 if service.rows.isEmpty {
                     // A category with nothing in it needs the same way out a
@@ -482,72 +482,11 @@ struct CommandBarView: View {
             && (service.isShowingSuggestions || service.activeCategory != nil)
     }
 
-    /// The categories, one tap deep: the same drill-in the launchers people
-    /// know. "All" is home; Esc always walks back to it.
-    private var categoryChipsRow: some View {
-        ScrollViewReader { chips in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
-                    categoryChip(nil, label: text.categoryAll)
-                        .id(Self.homeChipID)
-                    ForEach(service.categoryChips, id: \.self) { source in
-                        categoryChip(source, label: service.categoryTitle(source))
-                            .id(source.rawValue)
-                    }
-                }
-                .padding(.leading, 16)
-                .padding(.trailing, 36)
-                .padding(.vertical, 9)
-            }
-            // Bento: polish — a row that runs past the edge fades out there
-            // instead of cutting a chip in half, which reads as "scrolls".
-            .mask {
-                HStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: 14)
-                    Rectangle()
-                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: 36)
-                }
-            }
-            .onChange(of: service.activeCategory) { _, category in
-                // The arrow keys can walk past the edge of the row.
-                withAnimation(.easeOut(duration: 0.12)) {
-                    chips.scrollTo(category?.rawValue ?? Self.homeChipID)
-                }
-            }
-        }
-    }
-
     private var resultsList: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if service.isShowingSuggestions, service.activeCategory == nil {
-                // A list of commands never says the bar can add up, convert or
-                // reach into another app's menus. Examples do, and clicking
-                // one fills the field so it can be tried on the spot.
-                HStack(spacing: 5) {
-                    Text(text.tryTheseLabel)
-                        .font(.system(size: 9, weight: .bold))
-                        .tracking(0.5)
-                        .foregroundStyle(.tertiary)
-                    ForEach(CommandBarView.examples(text), id: \.self) { example in
-                        Button {
-                            service.query = example
-                        } label: {
-                            Text(example)
-                                .font(.system(size: 10, design: .rounded))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Capsule().fill(Color.primary.opacity(0.06)))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-            }
+            CommandBarFoldingRow(content: CommandBarExamplesRow(language: l10n.language),
+                                 isFolded: !service.isShowingSuggestions || service.activeCategory != nil,
+                                 alwaysDark: shownAs != .window)
             CommandBarResultsList(
                 rows: service.rows, headings: service.sectionTitles, selectedIndex: service.selectedIndex,
                 layout: CommandBarResultsList.layout(rows: service.rows, headings: service.sectionTitles,
@@ -557,35 +496,6 @@ struct CommandBarView: View {
                 activate: { service.run($0, fromClick: true) },
                 hover: { service.selectFromHover($0) })
         }
-    }
-
-    private func categoryChip(_ source: CommandBarSource?, label: String) -> some View {
-        let isActive = service.activeCategory == source
-        return Button {
-            service.setCategory(source)
-        } label: {
-            HStack(spacing: 3) {
-                if let source {
-                    Image(systemName: source.symbolName)
-                        .font(.system(size: 8.5, weight: .semibold))
-                }
-                Text(label)
-                    .font(.system(size: 10, weight: isActive ? .semibold : .regular))
-            }
-            // Tinted, never filled: white on a pale accent (yellow, orange in
-            // light appearance) leaves the label invisible, and every other
-            // selected surface in the panel is already accent at low opacity.
-            .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(isActive
-                                       ? Color.accentColor.opacity(0.18)
-                                       : Color.primary.opacity(0.06)))
-            .overlay(Capsule().strokeBorder(Color.accentColor.opacity(isActive ? 0.45 : 0),
-                                            lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
     }
 
     private func subtitle(_ entry: CommandBarEntry) -> CommandBarRowContent.Subtitle {
@@ -1084,51 +994,13 @@ struct CommandBarView: View {
     }
 
     private var searchFooter: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "keyboard")
-                .font(.system(size: 8.5))
-                .foregroundStyle(.tertiary)
-            Text(GlobalShortcut.saved(for: DefaultsKey.commandBarShortcut,
-                                      fallback: .commandBarDefault).displayString)
-                .font(.system(size: 9, weight: .semibold, design: .rounded))
-                .foregroundStyle(.tertiary)
-            Spacer()
-            if service.canOpenActions {
-                Text("⌘K")
-                    .font(.system(size: 9, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.tertiary)
-                Text(text.actionsHint)
-                    .font(.system(size: 9))
-                    .foregroundStyle(.tertiary)
-                    .padding(.trailing, 4)
-            }
-            Text(service.isShowingSuggestions && !service.categoryChips.isEmpty ? "⌃P ⌃N ↑↓ ←→" : "⌃P ⌃N ↑↓")
-                .font(.system(size: 9, weight: .semibold, design: .rounded))
-                .foregroundStyle(.tertiary)
-            if service.selectedEntry?.reusableExpression != nil {
-                Text("⇥")
-                    .font(.system(size: 9, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.tertiary)
-                Text(text.reuseHint)
-                    .font(.system(size: 9))
-                    .foregroundStyle(.tertiary)
-            }
-            if let primary = primaryActionTitle {
-                Text(primary)
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .padding(.leading, 4)
-            }
-            Image(systemName: "return")
-                .font(.system(size: 8))
-                .foregroundStyle(.tertiary)
-            Text("Esc")
-                .font(.system(size: 9, weight: .semibold, design: .rounded))
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        CommandBarSearchFooter(
+            language: l10n.language,
+            opensActions: service.canOpenActions,
+            showsArrows: service.isShowingSuggestions && !service.categoryChips.isEmpty,
+            reuses: service.selectedEntry?.reusableExpression != nil,
+            primary: primaryActionTitle)
+            .equatable()
     }
 }
 

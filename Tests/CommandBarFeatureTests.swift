@@ -3780,8 +3780,7 @@ enum CommandBarKillProcessOrderContract {
         var presentationLifecycle = Lifecycle()
         var presentationID = UUID()
         var isVisible = true
-        func indexEntries() {}
-        func refreshResults() {}
+        func land(_ apply: @escaping () -> Bool) { _ = apply() }
     }
     static func run(_ suite: TestSuite) {
         let processes = Processes.shared

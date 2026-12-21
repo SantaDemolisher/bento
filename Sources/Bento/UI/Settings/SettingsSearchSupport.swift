@@ -423,14 +423,20 @@ enum SettingsSearchSupport {
     ]
 
     /// The command bar ranks its own catalog, including English aliases.
+    /// The same labels give the same words, and working them out was a third
+    /// of building the catalog on every opening.
     static func commandKeywords(_ labels: [String]) -> String {
+        if let known = commandKeywordCache[labels] { return known }
         let folded = labels.map(fold)
         let aliases = synonyms.keys.sorted().filter { alias in
             guard let word = synonyms[alias] else { return false }
             return folded.contains { $0.contains(word) }
         }
-        return (labels + aliases).joined(separator: " ")
+        let words = (labels + aliases).joined(separator: " ")
+        commandKeywordCache[labels] = words
+        return words
     }
+    private static var commandKeywordCache: [[String]: String] = [:]
 
     /// The query itself, then the query with each synonym word replaced.
     private static func queryVariants(_ foldedQuery: String) -> [String] {

@@ -1132,6 +1132,11 @@ enum CommandBarSearch {
     /// the original, one position per character.
     private static func foldedCharacters(_ value: String) -> [Character] {
         value.map { character in
+            // Bento: launcher — most titles are plain letters, and folding each
+            // through Foundation was most of marking a row.
+            if let ascii = character.asciiValue, ascii != 0x0D, ascii != 0x0A {
+                return ascii >= 0x41 && ascii <= 0x5A ? Character(UnicodeScalar(ascii | 0x20)) : character
+            }
             let folded = String(character).folding(
                 options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
                 locale: nil)
