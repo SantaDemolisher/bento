@@ -82,6 +82,11 @@ enum HomeRoutineLifecycleTests {
             let end = Date().addingTimeInterval(5)
             while routineTask != nil || hardwareTask != nil, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
         }
+        /// Long enough for a task that should not start to have started.
+        func settle() {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            drain()
+        }
         func turn(until done: () -> Bool) {
             let end = Date().addingTimeInterval(5)
             while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
@@ -227,6 +232,38 @@ enum HomeRoutineLifecycleTests {
         suite.expect(HomeDockLight.restored == [.init(number: 3)] && dock.dockPorts == [.init(number: 8)]
                      && dock.mouseColor == original && dock.nightAssertion == 4,
                      "ending the test powers only the sockets it cut and leaves every other hold")
+
+        // Waking the displays ends the test too. What a routine cuts after
+        // that is the routine's, whenever the question is answered.
+        let woken = Service()
+        cut = nil
+        Task { cut = await woken.testDockLight() }
+        HomeDockLight.answers.signal()
+        woken.turn { cut != nil }
+        woken.restoreLighting()
+        woken.drain()
+        suite.expect(woken.dockPorts.isEmpty && woken.testedPorts.isEmpty, "waking the displays ends a light test")
+        HomeDockLight.restored = []
+        woken.dockPorts = [.init(number: 3)]
+        woken.endDockLightTest()
+        woken.settle()
+        suite.expect(HomeDockLight.restored.isEmpty && woken.dockPorts == [.init(number: 3)],
+                     "answering an ended test leaves the same sockets off for the routine that cut them since")
+        // The answer waits for a routine that is running, and that may end the test as well.
+        let taken = Service()
+        cut = nil
+        Task { cut = await taken.testDockLight() }
+        HomeDockLight.answers.signal()
+        taken.turn { cut != nil }
+        taken.onStep = { _ in
+            taken.endDockLightTest()
+            taken.testedPorts = []
+        }
+        taken.run(first)
+        taken.drain()
+        taken.settle()
+        suite.expect(HomeDockLight.restored.isEmpty && taken.dockPorts == [.init(number: 3)],
+                     "a routine that takes the test's sockets over keeps them off")
 
         let removed = Service()
         HomeDockLight.restored = []

@@ -358,15 +358,14 @@ final class HomeRoutineService: ObservableObject {
 
     /// Powers the sockets the test cut, and leaves what a routine holds alone.
     func endDockLightTest() {
-        let ports = testedPorts
-        testedPorts = []
-        guard !ports.isEmpty else { return }
+        guard !testedPorts.isEmpty else { return }
         Task { [weak self] in
             while let busy = self?.routineTask ?? self?.hardwareTask { await busy.value }
-            guard let self, !self.shuttingDown else { return }
+            // Waking the displays or a routine may have ended the test since.
+            guard let self, !self.shuttingDown, !self.testedPorts.isEmpty else { return }
             self.hardwareTask = Task {
                 var held = self.heldDevices
-                held.ports.removeAll { ports.contains($0) }
+                held.ports.removeAll { self.testedPorts.contains($0) }
                 await self.restoreDevices(keeping: held)
                 self.hardwareTask = nil
                 self.runPendingSchedules()
@@ -627,8 +626,9 @@ final class HomeRoutineService: ObservableObject {
         case .dockLightOff:
             let switched = await Task.detached(priority: .utility) { HomeDockLight.powerOffEmpty() }.value
             dockPorts.append(contentsOf: switched.filter { !dockPorts.contains($0) })
+            testedPorts = [] // Bento: cues — what a light test cut is this routine's now
             watchForWake()
-            guard !switched.isEmpty else { throw HomeStepError("The supported dock light ports were unavailable.") }
+            guard !dockPorts.isEmpty else { throw HomeStepError("The supported dock light ports were unavailable.") }
         case .restoreLighting:
             await restoreDevices()
             if lightingHeld { throw HomeStepError("Some lighting is still pending. Wake or reconnect the device and try Restore Device Lighting.") }
@@ -835,6 +835,7 @@ final class HomeRoutineService: ObservableObject {
         if !ports.isEmpty {
             let failed = await Task.detached(priority: .utility) { HomeDockLight.powerOn(ports) }.value
             dockPorts.removeAll { ports.contains($0) && !failed.contains($0) }
+            testedPorts.removeAll { !dockPorts.contains($0) } // Bento: cues
         }
         watchForWake()
         guard let galaxyLevel, !held.galaxy else { return }
