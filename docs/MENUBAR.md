@@ -99,6 +99,30 @@ needs no Location access; it is read once per monitor tick while pinned.
   (CoreLocation, asks once), or until either is chosen the time zone's city.
   Also shown in the Dynamic Island's calendar page.
 
+## Scratchpad icon
+
+- Optional icon (`BentoMenuBarScratchpad`, off by default). Turn it on in
+  Settings › Quick Tools › Scratchpad, by dragging or right-clicking the
+  Scratchpad tile in the panel, or with the launcher's Add Scratchpad to Menu
+  Bar. Click: the pad drops down with the caret ready. Click again, click
+  elsewhere or press Esc: it closes and saves. Right-click: New Note, Open as
+  Floating Pad, Settings, Remove.
+- It is the same document the floating pad and the island edit, stored as the
+  same plain Markdown. Opening one of the pads puts the other away.
+- The editor (`MarkdownTextView`, in all three places) draws that Markdown as it
+  is typed. Marks in front of a line become its bullet, number, checkbox, bar or
+  size. Marks around words are hidden until the caret is on them.
+  `ScratchpadLine` reads one line, `ScratchpadEditing` and
+  `ScratchpadInlineText` decide what each key does to the text, and
+  `MarkdownTheme` how it looks. None of them ever changes the text by itself.
+- An edit restyles only the lines it touches, after AppKit has finished with the
+  edit (`didChangeText`). Styling any earlier makes AppKit lay out the rest of
+  the note again on every key, and moves the caret.
+- Keys: ⌘B, ⌘I, ⌘U, ⇧⌘X strikethrough, ⌘E code, ⌘K link, ⇧⌘H heading, ⇧⌘7
+  bullets, ⇧⌘9 numbers, ⇧⌘L checklist, ⌘' quote. Return continues a list and ends
+  an empty item, Shift-Return is only a new line, and Tab and Shift-Tab nest.
+- Underline is stored as `<u>…</u>`, since Markdown has none.
+
 ## Morning checklist (owner / orchestrator)
 
 1. **Accessibility** for Bento (System Settings › Privacy & Security ›
