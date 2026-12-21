@@ -119,7 +119,7 @@ enum WeatherPlacementTests {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let calendar: Calendar = {
             var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = TimeZone(identifier: "America/New_York")!
+            calendar.timeZone = TimeZone(identifier: "America/Chicago")!
             return calendar
         }()
         let start = calendar.startOfDay(for: now)
@@ -130,7 +130,7 @@ enum WeatherPlacementTests {
         }
         let days = [day(0, low: 40, high: 50), day(1, low: 30, high: 45), day(2, low: 50, high: 50)]
         let snapshot = WeatherSnapshot(
-            location: WeatherLocation(name: "Newark", latitude: 40, longitude: -74, timeZone: "America/New_York"),
+            location: WeatherLocation(name: "Chicago", latitude: 41.9, longitude: -87.6, timeZone: "America/Chicago"),
             fetchedAt: now,
             current: .init(temperature: 47.6, apparentTemperature: 40, weatherCode: 2, isDay: true, windSpeed: 5, humidity: 50),
             hours: [], days: days, usesFahrenheit: true)
