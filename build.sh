@@ -650,6 +650,7 @@ if (( TEST )); then
         Sources/Bento/Services/Home/HomeDockLight.swift
         Sources/Bento/Services/Home/HomeMouseLight.swift
         Sources/Bento/Services/Home/HomeAutomation.swift
+        Sources/Bento/Services/Home/HomeCues.swift
         Sources/Bento/Services/AutoClicker/AutoClickerConfiguration.swift
         Sources/Bento/Services/Display/MonitorVolumeKeySettings.swift
         Sources/Bento/Services/Display/LidDimmingSupport.swift

@@ -161,6 +161,11 @@ struct HueSnapshot {
 }
 
 enum HueOperation {
+    /// What Lights Out dims the room to, unless its step says otherwise.
+    static let windDownBrightness = 5
+    /// How long Lights Out takes to dim the room, and later to fade it off.
+    static let fadeSeconds = 5
+
     /// The CLIP v2 resource types Bento reads, one typed GET each, the way
     /// Lights Out reads scenes. The bare `/clip/v2/resource` (everything the
     /// bridge knows: sensors, entertainment, behaviours…) is not requested:
@@ -171,7 +176,7 @@ enum HueOperation {
     case room(id: String, on: Bool)
     case brightness(id: String, percent: Double)
     case color(id: String, xy: HueResource.XY)
-    case scene(id: String, dynamic: Bool, brightness: Double?)
+    case scene(id: String, dynamic: Bool, brightness: Double?, fadeSeconds: Int? = nil)
 
     static func roomColor(id: String, red: Double, green: Double, blue: Double) -> Self? {
         if red == 0, green == 0, blue == 0 { return .room(id: id, on: false) }
@@ -198,10 +203,11 @@ enum HueOperation {
             resource = try Self.resource("grouped_light", id)
             body = ["on": ["on": true], "color": ["xy": ["x": try Self.bounded(xy.x, 0...1),
                                                          "y": try Self.bounded(xy.y, 0...1)]]]
-        case let .scene(id, dynamic, brightness):
+        case let .scene(id, dynamic, brightness, fadeSeconds):
             resource = try Self.resource("scene", id)
             var recall: [String: Any] = ["action": dynamic ? "dynamic_palette" : "active"]
             if let brightness { recall["dimming"] = ["brightness": try Self.bounded(brightness, 1...100)] }
+            if let fadeSeconds { recall["duration"] = fadeSeconds * 1000 }
             body = ["recall": recall]
         }
         return try Self.request(pairing: pairing, path: "/clip/v2/resource" + resource,
@@ -213,7 +219,8 @@ enum HueOperation {
         return [
             "name": "Bento Room Off \(group.split(separator: "/").last ?? "")",
             "command": ["address": "/api/\(pairing.key)\(group)/action", "method": "PUT",
-                        "body": ["on": false, "transitiontime": 600]],
+                        // The v1 API counts a transition in tenths of a second.
+                        "body": ["on": false, "transitiontime": fadeSeconds * 10]],
             "localtime": String(format: "PT%02d:%02d:00", minutes / 60, minutes % 60),
             "autodelete": true
         ]

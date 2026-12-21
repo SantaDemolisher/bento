@@ -45,6 +45,31 @@ extension SnapshotCatalog {
                                                  snapshot: nil, previewDevices: HomeDevicePresence(checked: true),
                                                  previewShortcuts: []) { _ in })
             },
+            // Bento: cues — playlist buttons, the Alexa step and the dock light test.
+            Entry("home-playlist-sheet", width: 440, height: 330) {
+                AnyView(HomePlaylistSheet(link: "https://open.spotify.com/playlist/37i9dQZF1DWZqd5JICZI0u",
+                                          name: "Wind Down") { _ in })
+            },
+            Entry("home-playlist-sheet-problem", width: 440, height: 350) {
+                AnyView(HomePlaylistSheet(link: "https://", name: "") { _ in })
+            },
+            Entry("home-routine-cues", width: 590, height: 460) {
+                var music = HomeRoutine.Step.new(.playMusic)
+                music.argument = "https://open.spotify.com/playlist/37i9dQZF1DWZqd5JICZI0u"
+                var alexa = HomeRoutine.Step.new(.askAlexa)
+                alexa.argument = "play rain sounds"
+                return AnyView(HomeRoutineEditor(routine: HomeRoutine(title: "Wind Down", steps: [music, alexa]),
+                                                 snapshot: nil, previewDevices: HomeDevicePresence(checked: true)) { _ in })
+            },
+            Entry("home-dock-light-test", width: 520, height: 330) {
+                AnyView(VStack(alignment: .leading, spacing: 18) {
+                    HomeDockLightTest()
+                    HomeDockLightTest(phase: .asking)
+                    HomeDockLightTest(phase: .works)
+                    HomeDockLightTest(phase: .stayedOn)
+                    HomeDockLightTest(phase: .unavailable)
+                }.padding(22).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+            },
             Entry("home-night-switch", width: 590, height: 460) {
                 AnyView(HomeRoutineEditor(routine: HomeRoutine.template(.nightSwitch), snapshot: nil) { _ in })
             },

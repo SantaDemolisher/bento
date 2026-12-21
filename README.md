@@ -169,11 +169,15 @@ Every feature can be switched off in **Settings → Features**, and a switched-o
 
 Home routines have steps that work with any setup:
 
+- **Play a playlist** opens Spotify on the playlist you paste and starts it. It also takes Apple Music links and the names of playlists in the Music app.
+- **Ask Alexa** says a request out loud through your Mac's speakers, so an Echo in the room hears it. No account needed.
 - **Run a Shortcut** runs any shortcut from the Shortcuts app. This is how you reach Apple Home (HomeKit) scenes and accessories.
 - **Call a webhook** sends a GET or POST, for Home Assistant, IFTTT, Node-RED or anything else with a URL.
 - **Run a script** runs a shell command, stopped after 30 seconds.
 - **Open a URL or app link**, such as `home://` or `shortcuts://`.
 - **Wait** pauses between steps.
+
+Any routine can have its own menu bar button. For music, choose **Playlist Button** under **Settings → Home & Routines → Add Routine**: it needs only the playlist's link.
 
 **Home Assistant:** make an automation with a Webhook trigger (ID `bento-lights-out`), then add a **Call a webhook** step:
 

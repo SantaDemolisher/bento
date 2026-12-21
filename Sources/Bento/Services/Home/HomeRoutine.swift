@@ -8,6 +8,8 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
         case restoreLighting, focus, keepAwake, endKeepAwake, wallpaper, quitApp, sleepDisplays, nightSwitch, mouseColor
         // Bento: automation — steps anyone can point at their own home setup.
         case shortcut, webhook, script, openURL, wait
+        // Bento: cues — music and Alexa, both empty until someone fills them in.
+        case playMusic, askAlexa
 
         var id: String { rawValue }
         var title: String {
@@ -32,6 +34,8 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
             case .script: return "Run a script"
             case .openURL: return "Open a URL or app link"
             case .wait: return "Wait"
+            case .playMusic: return "Play a playlist"
+            case .askAlexa: return "Ask Alexa"
             }
         }
 
@@ -78,6 +82,9 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
         var body: String?
         /// Webhook POST Content-Type header.
         var contentType: String?
+        // Bento: cues
+        /// The percentage the fireplace step dims to; nil means Lights Out's own.
+        var brightness: Int?
 
         /// A new step with the defaults the editor starts it from.
         static func new(_ action: Action) -> Step {
@@ -86,6 +93,7 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
             case .webhook: return Step(action: action, method: HomeWebhook.Method.post.rawValue,
                                        contentType: "application/json")
             case .wait: return Step(action: action, count: 5)
+            case .fireplace: return Step(action: action, count: lightsOutMinutes)
             default: return Step(action: action)
             }
         }
@@ -113,16 +121,22 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
     var date = Date()
     var hour = 23
     var minute = 0
+    // Bento: cues — optional so routines saved before it existed still decode.
+    /// The routine has its own button in the menu bar.
+    var menuBar: Bool?
+
+    /// Minutes until Lights Out switches the room off.
+    static let lightsOutMinutes = 15
 
     static let lightsOut = HomeRoutine(title: "Lights Out", steps: [
-        Step(action: .fireplace), Step(action: .keyboardLightsOff), Step(action: .dockLightOff),
+        Step.new(.fireplace), Step(action: .keyboardLightsOff), Step(action: .dockLightOff),
         Step(action: .mouseLightOff), Step(action: .sleepDisplays)
     ])
     /// Lights Out for this Mac: only the device steps whose devices are here.
     /// The fireplace scene needs a paired Hue bridge; nothing replaces it otherwise.
     static func lightsOut(for presence: HomeDevicePresence, huePaired: Bool) -> HomeRoutine {
         var steps: [Step] = []
-        if huePaired { steps.append(Step(action: .fireplace)) }
+        if huePaired { steps.append(.new(.fireplace)) }
         if presence.galaxyKeyboard || presence.macKeyboardBacklight { steps.append(Step(action: .keyboardLightsOff)) }
         if presence.dockLight { steps.append(Step(action: .dockLightOff)) }
         if presence.mouse { steps.append(Step(action: .mouseLightOff)) }
@@ -146,6 +160,27 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
         }
         copy.steps = copy.steps.map { var step = $0; step.id = UUID(); return step }
         return copy
+    }
+
+    // Bento: cues
+    /// Only starts music, so running it needs no second thought.
+    var isPlaylist: Bool {
+        steps.contains { $0.action == .playMusic } && steps.allSatisfy { [.playMusic, .wait].contains($0.action) }
+    }
+
+    var runTitle: String { "\(isPlaylist ? "Play" : "Run") \(title)" }
+
+    var symbolName: String {
+        if isPlaylist { return "music.note.list" }
+        let bedtime: Set<Action> = [.fireplace, .roomOff, .sleepDisplays, .nightSwitch]
+        return steps.contains { bedtime.contains($0.action) } ? "moon.stars" : "sparkles"
+    }
+
+    static func playlist(named name: String, link: String, menuBar: Bool) -> HomeRoutine {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var step = Step.new(.playMusic)
+        step.argument = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        return HomeRoutine(title: name.isEmpty ? "My playlist" : name, steps: [step], menuBar: menuBar ? true : nil)
     }
 
     private static let deliveryWindow: TimeInterval = 90

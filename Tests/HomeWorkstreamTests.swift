@@ -177,8 +177,12 @@ enum HomeWorkstreamTests {
         let recall = try? HueOperation.scene(id: roomID, dynamic: true, brightness: 20).request(pairing: pairing)
         let recallBody = body(of: recall)["recall"] as? [String: Any]
         suite.expect(recallBody?["action"] as? String == "dynamic_palette", "Fireplace preserves dynamic recall")
-        suite.expect((recallBody?["dimming"] as? [String: Double])?["brightness"] == 20,
-                     "Lights Out uses the saved wind-down brightness")
+        suite.expect((recallBody?["dimming"] as? [String: Double])?["brightness"] == 20 && recallBody?["duration"] == nil,
+                     "a scene is recalled at the brightness asked for, at the bridge's own pace")
+        let windDown = try? HueOperation.scene(id: roomID, dynamic: false, brightness: 5,
+                                               fadeSeconds: HueOperation.fadeSeconds).request(pairing: pairing)
+        suite.expect((body(of: windDown)["recall"] as? [String: Any])?["duration"] as? Int == 5_000,
+                     "Lights Out dims over five seconds, which the v2 API counts in milliseconds")
 
         let timer = try? HueOperation.scheduleBody(pairing: pairing, group: "/groups/4", minutes: 65)
         suite.expect(timer?["localtime"] as? String == "PT01:05:00" && timer?["autodelete"] as? Bool == true,
@@ -186,8 +190,9 @@ enum HomeWorkstreamTests {
         let command = timer?["command"] as? [String: Any]
         suite.expect(command?["address"] as? String == "/api/fake-app-key/groups/4/action",
                      "Hue schedule is scoped to the selected bridge group")
-        suite.expect((command?["body"] as? [String: Any])?["on"] as? Bool == false,
-                     "the bridge timer switches off the room")
+        suite.expect((command?["body"] as? [String: Any])?["on"] as? Bool == false
+                     && (command?["body"] as? [String: Any])?["transitiontime"] as? Int == 50,
+                     "the bridge timer fades the room off over five seconds, which the v1 API counts in tenths")
         suite.expect((try? HueOperation.scheduleBody(pairing: pairing, group: "/lights/4", minutes: 65)) == nil,
                      "the timer refuses targets outside a Hue group")
 
@@ -380,6 +385,7 @@ enum HomeWorkstreamTests {
                      && !HomeRoutine.Action.keyboardLightsOff.isMissingDevice(in: none),
                      "a step is flagged missing only after a check that didn't find its device")
 
+        cues(suite)
         let bare = HomeRoutine.lightsOut(for: none, huePaired: false)
         suite.expect(bare.steps.map(\.action) == [.sleepDisplays] && bare.title == "Lights Out",
                      "Lights Out on a Mac with no accessories or Hue only sleeps the displays")
@@ -481,6 +487,64 @@ enum HomeWorkstreamTests {
         suite.expect(HomeDockLight.toolPath(isExecutable: { $0 == "/usr/local/bin/uhubctl" }) == "/usr/local/bin/uhubctl"
                      && HomeDockLight.toolPath(isExecutable: { _ in false }) == nil,
                      "uhubctl is found under either Homebrew prefix")
+    }
+
+    // Bento: cues — Lights Out's defaults, playlist buttons and Alexa.
+    private static func cues(_ suite: TestSuite) {
+        let bedtime = HomeRoutine.lightsOut(for: HomeDevicePresence(checked: true), huePaired: true)
+        suite.expect(bedtime.steps.first?.count == 15 && HomeRoutine.lightsOut.steps.first?.count == 15
+                     && HueOperation.windDownBrightness == 5 && HomeRoutine.Step.new(.keepAwake).count == 30,
+                     "Lights Out dims to 5% and turns the room off after 15 minutes; other steps keep their defaults")
+
+        let id = "37i9dQZF1DX4WYpdgoIcn6"
+        for link in ["https://open.spotify.com/playlist/\(id)?si=abc", " open.spotify.com/intl-de/playlist/\(id) ",
+                     "spotify:playlist:\(id)", "spotify:user:someone:playlist:\(id)"] {
+            let target = try? HomeMusic.target(from: link)
+            suite.expect(target?.app == .spotify && target?.url?.absoluteString == "spotify:playlist:\(id)"
+                         && target?.playArguments?.last == "spotify:playlist:\(id)",
+                         "\(link) opens and plays the playlist")
+        }
+        for bad in ["", "  ", "https://open.spotify.com/", "https://open.spotify.com/playlist/short",
+                    "spotify:playlist:\(id)\" & quit", "https://spotify.link/abc", "https://"] {
+            suite.expect((try? HomeMusic.target(from: bad)) == nil, "“\(bad)” is not something to play")
+        }
+        let apple = try? HomeMusic.target(from: "https://music.apple.com/us/playlist/chill/pl.123")
+        suite.expect(apple?.url?.absoluteString == "music://music.apple.com/us/playlist/chill/pl.123"
+                     && apple?.playArguments == nil, "an Apple Music link opens in Music rather than the browser")
+        let named = try? HomeMusic.target(from: "Rain \"sounds\"")
+        suite.expect(named?.app == .music && named?.url == nil && named?.playArguments?.last == "Rain \"sounds\""
+                     && named?.playArguments?.dropLast().contains { $0.contains("sounds") } == false,
+                     "a playlist name reaches the script as an argument, never as script text")
+        suite.expect((try? HomeMusic.target(from: "https://youtu.be/abc"))?.app == .other,
+                     "any other link opens where links open")
+        suite.expect(HomeMusic.failure(status: 0, timedOut: false, output: Data(), app: .spotify) == nil
+                     && HomeMusic.failure(status: 1, timedOut: false, output: Data("Not authorized (-1743)".utf8),
+                                          app: .spotify)?.contains("Automation") == true
+                     && HomeMusic.failure(status: 1, timedOut: false, output: Data("(-1728)".utf8), app: .music)
+                         == "Music has no playlist with that name.",
+                     "a refusal says where to allow it, and a missing playlist says so")
+
+        suite.expect((try? HomeAlexa.phrase(for: " play  rain\nsounds ")) == "Alexa, play rain sounds"
+                     && (try? HomeAlexa.phrase(for: "Alexa play jazz")) == "Alexa play jazz"
+                     && (try? HomeAlexa.phrase(for: "Hey Alexa, stop")) == "Hey Alexa, stop"
+                     && (try? HomeAlexa.phrase(for: "Computer, good night")) == "Computer, good night"
+                     && (try? HomeAlexa.phrase(for: "echo sounds of the sea")) == "Alexa, echo sounds of the sea",
+                     "the request is addressed to Alexa once, by whichever name the Echo answers to")
+        suite.expect((try? HomeAlexa.phrase(for: " ")) == nil
+                     && (try? HomeAlexa.phrase(for: "play [[volm 0]] rain"))?.contains("[[") == false,
+                     "an empty request is refused and voice commands are taken out")
+        suite.expect(HomeAlexa.arguments(phrase: "Alexa, hi", device: 42) == ["-a", "42", "Alexa, hi"]
+                     && HomeAlexa.spokenVolume(current: 0.1) == 0.6 && HomeAlexa.spokenVolume(current: 0.9) == 0.9,
+                     "Alexa is asked through the chosen speakers, loud enough to hear")
+
+        let button = HomeRoutine.playlist(named: "  Focus ", link: " spotify:playlist:\(id) ", menuBar: true)
+        suite.expect(button.title == "Focus" && button.runTitle == "Play Focus" && button.isPlaylist
+                     && button.menuBar == true && button.scheduling == .manual && !button.scheduled,
+                     "a playlist button only plays when it is clicked")
+        suite.expect(!HomeRoutine.lightsOut.isPlaylist && HomeRoutine.lightsOut.menuBar == nil
+                     && HomeRoutine.lightsOut.runTitle == "Run Lights Out", "other routines keep Run and stay out of the menu bar")
+        let saved = HomeRoutine.decode(try? JSONEncoder().encode([button]))
+        suite.expect(saved == [button], "a playlist button survives saving")
     }
 
     private static func clicker(_ suite: TestSuite) {

@@ -13,7 +13,9 @@ final class HomeRoutineService: ObservableObject {
         return service
     }()
 
-    @Published private(set) var routines: [HomeRoutine] = []
+    @Published private(set) var routines: [HomeRoutine] = [] {
+        didSet { if oldValue != routines { HomeRoutineMenuBar.shared.sync(routines) } } // Bento: cues
+    }
     @Published private(set) var nextRun: Date?
     @Published private(set) var runningID: UUID?
     @Published private(set) var status: String?
@@ -79,6 +81,7 @@ final class HomeRoutineService: ObservableObject {
             timer?.invalidate()
             timer = nil
             nextRun = nil
+            HomeRoutineMenuBar.shared.sync([]) // Bento: cues
             removeClockObservers()
             pendingScheduled.removeAll()
             routineTask?.cancel()
@@ -89,6 +92,7 @@ final class HomeRoutineService: ObservableObject {
             return
         }
         routines = HomeRoutine.decode(defaults.data(forKey: DefaultsKey.homeRoutines))
+        HomeRoutineMenuBar.shared.sync(routines) // Bento: cues — back after the feature was off
         hueHost = defaults.string(forKey: DefaultsKey.homeHueHost)
         if hueHost == nil, !defaults.bool(forKey: DefaultsKey.homeLightsOutImported), canImportLightsOut {
             _ = storeLegacyPairing()
@@ -104,6 +108,13 @@ final class HomeRoutineService: ObservableObject {
             updated.append(routine)
         }
         save(updated)
+    }
+
+    // Bento: cues
+    func setMenuBar(_ shown: Bool, for id: UUID) {
+        guard var routine = routines.first(where: { $0.id == id }) else { return }
+        routine.menuBar = shown ? true : nil
+        save(routine)
     }
 
     func delete(_ id: UUID) {
@@ -240,7 +251,9 @@ final class HomeRoutineService: ObservableObject {
         }
     }
 
-    func runSaved(_ shown: HomeRoutine) {
+    /// `announcing` shows a failure on screen, for a run started where the
+    /// panel's status line can't be seen.
+    func runSaved(_ shown: HomeRoutine, announcing: Bool = false) {
         // A timer can consume a one-shot while its confirmation is open.
         // Compare what the user approved, including the exact action text.
         if let current = routines.first(where: { $0.id == shown.id }) {
@@ -248,14 +261,14 @@ final class HomeRoutineService: ObservableObject {
             confirmed.title = shown.title
             confirmed.steps = shown.steps
             if SettingsBackupSupport.sameRoutines([current], [confirmed]) {
-                run(current)
+                run(current, announcing: announcing)
                 return
             }
         }
         status = "This routine changed. Choose it again to run the current version."
     }
 
-    private func run(_ routine: HomeRoutine) {
+    private func run(_ routine: HomeRoutine, announcing: Bool = false) {
         guard AppFeature.homeRoutines.isAvailable, !shuttingDown, !routine.steps.isEmpty else { return }
         guard routineTask == nil, hardwareTask == nil, !connecting else {
             status = "Bento is already running a routine or a lighting operation."
@@ -307,11 +320,26 @@ final class HomeRoutineService: ObservableObject {
                 self.status = "Routine canceled."
             } else {
                 self.status = failures.isEmpty ? "\(routine.title) completed." : failures.joined(separator: "\n")
+                if announcing, let first = failures.first { self.announce(first) } // Bento: cues
             }
         }
     }
 
     func cancel() { routineTask?.cancel() }
+
+    // Bento: cues
+    private func announce(_ failure: String) {
+        QuickToolHUD.show(icon: "exclamationmark.triangle", message: failure, showsFullMessage: true)
+    }
+
+    /// Cuts the dock's empty sockets so someone can look at their light.
+    /// `restoreLighting` ends it, as do waking the displays and quitting.
+    func testDockLight() async -> Bool {
+        guard routineTask == nil, hardwareTask == nil, dockPorts.isEmpty, !shuttingDown else { return false }
+        dockPorts = await Task.detached(priority: .userInitiated) { HomeDockLight.powerOffEmpty() }.value
+        watchForWake()
+        return !dockPorts.isEmpty
+    }
 
     func importLightsOut() async {
         if storeLegacyPairing() { await refreshLights() }
@@ -526,7 +554,9 @@ final class HomeRoutineService: ObservableObject {
                   let group = snapshot.offTimerGroup(for: scene)
             else { throw HomeStepError("Choose a Hue scene with a room off timer for this action.") }
             try Task.checkCancellation()
-            try await bridge.send(.scene(id: scene.id, dynamic: scene.auto_dynamic == true, brightness: 20))
+            try await bridge.send(.scene(id: scene.id, dynamic: scene.auto_dynamic == true,
+                                         brightness: Double(step.brightness ?? HueOperation.windDownBrightness),
+                                         fadeSeconds: HueOperation.fadeSeconds))
             try Task.checkCancellation()
             try await bridge.scheduleOff(group: group, minutes: min(max(step.count, 1), 1439))
         case .hueScene:
@@ -647,6 +677,31 @@ final class HomeRoutineService: ObservableObject {
             guard NSWorkspace.shared.open(url) else { throw HomeStepError("No app could open this link.") }
         case .wait:
             try await Task.sleep(for: .seconds(HomeWait.seconds(step.count)))
+        // Bento: cues
+        case .playMusic:
+            try await playMusic(HomeMusic.target(from: step.argument))
+        case .askAlexa:
+            try await HomeAlexaSpeaker.say(HomeAlexa.phrase(for: step.argument)) { arguments in
+                let result = try await Self.runBounded(HomeAlexa.tool, arguments: arguments,
+                                                       timeout: HomeAlexa.timeout, maxOutputBytes: 1_024)
+                guard result.status == 0, !result.timedOut else { throw HomeStepError("Bento couldn't speak to Alexa.") }
+            }
+        }
+    }
+
+    // Bento: cues
+    /// Opens the music where it belongs, then starts it if the app takes
+    /// commands. A link still opens when macOS has not allowed the second part.
+    private func playMusic(_ target: HomeMusic.Target) async throws {
+        if let url = target.url, !NSWorkspace.shared.open(url) {
+            throw HomeStepError(target.app == .spotify ? "Install Spotify to play this." : "No app could open this link.")
+        }
+        guard let arguments = target.playArguments else { return }
+        let result = try await Self.runBounded("/usr/bin/osascript", arguments: arguments,
+                                               timeout: HomeMusic.timeout, maxOutputBytes: 2_048)
+        if let failure = HomeMusic.failure(status: result.status, timedOut: result.timedOut,
+                                           output: result.output, app: target.app) {
+            throw HomeStepError(failure)
         }
     }
 

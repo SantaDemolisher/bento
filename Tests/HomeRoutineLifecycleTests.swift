@@ -55,13 +55,20 @@ enum HomeRoutineLifecycleTests {
         var restoreGeneration = 0
         var actions: [HomeRoutine.Action] = []
         var onStep: ((HomeRoutine.Step) -> Void)?
+        var stepError: Error?
+        var announced: [String] = []
+        func announce(_ failure: String) { announced.append(failure) }
         func save(_ items: [HomeRoutine]) {
             routines = items
             reschedule()
         }
         func scheduleTimer(at fire: Date) { nextRun = fire }
         func removeClockObservers() {}
-        func perform(_ step: HomeRoutine.Step) async throws { actions.append(step.action); onStep?(step) }
+        func perform(_ step: HomeRoutine.Step) async throws {
+            actions.append(step.action)
+            onStep?(step)
+            if let stepError { throw stepError }
+        }
         func stopWatchingWake() {}
         func watchForWake() {
             lightingHeld = nightAssertion != 0 || mouse != nil || keyboardLevel != nil || galaxyLevel != nil || !dockPorts.isEmpty
@@ -121,6 +128,19 @@ enum HomeRoutineLifecycleTests {
         suite.expect(adjustedClock.routines.first?.scheduled == true && adjustedClock.nextRun == future.date
                      && adjustedClock.pendingScheduled.isEmpty && adjustedClock.routineTask == nil,
                      "a queued one-shot remains armed at its deadline if the wall clock moves back")
+
+        let button = Service()
+        let playlist = HomeRoutine.playlist(named: "Rain", link: "https://open.spotify.com/playlist/abc", menuBar: true)
+        button.routines = [playlist]
+        button.stepError = NSError(domain: "home", code: 1, userInfo: [NSLocalizedDescriptionKey: "Install Spotify to play this."])
+        button.runSaved(playlist)
+        button.drain()
+        suite.expect(button.actions == [.playMusic] && button.announced.isEmpty,
+                     "a routine run from the panel leaves its failure to the panel's status line")
+        button.runSaved(playlist, announcing: true)
+        button.drain()
+        suite.expect(button.announced.count == 1 && button.announced[0].contains("Install Spotify"),
+                     "a menu bar button says why it could not play")
 
         let confirmation = Service()
         confirmation.runSaved(first)
