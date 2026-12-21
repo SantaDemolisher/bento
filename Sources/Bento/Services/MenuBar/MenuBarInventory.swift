@@ -57,6 +57,8 @@ enum MenuBarInventory {
     static let hiddenDividerName = "BentoMenuBarHiddenDivider"
     static let alwaysHiddenDividerName = "BentoMenuBarAlwaysHiddenDivider"
     static let clockName = "BentoMenuBarClock"
+    static let weatherName = "BentoMenuBarWeather"
+    static let scratchpadName = "BentoMenuBarScratchpad"
     /// Accessibility labels of the dividers, so a measured inventory can
     /// find them among Bento's own items.
     static let hiddenDividerLabel = "Bento hidden items divider"

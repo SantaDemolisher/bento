@@ -241,7 +241,10 @@ final class FeatureRuntime: ObservableObject {
     private static let bindings: [AppFeature: () -> Void] = [
         // Bento: menubar
         .menuBarManager: { MenuBarManager.shared.syncWithPreferences() },
-        .menuBarClock: { ClockStatusController.shared.syncWithPreferences() },
+        .menuBarClock: {
+            ClockStatusController.shared.syncWithPreferences()
+            WeatherStatusController.shared.syncWithPreferences()
+        },
         .switcher: {
             WindowUseTracker.shared.syncWithFeatures()
             AppSwitcher.shared.syncWithPreferences()

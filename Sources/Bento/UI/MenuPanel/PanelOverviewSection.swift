@@ -62,7 +62,10 @@ struct PanelOverviewRows: View {
     @ObservedObject private var keepAwake = KeepAwakeManager.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var pins = MenuBarPins.shared // Bento: pin
-    @AppStorage(DefaultsKey.todayShowsWeather) private var showsWeather = true
+    // Bento: notes
+    @AppStorage(DefaultsKey.panelShowWeather) private var weatherTab = true
+    @AppStorage(DefaultsKey.panelTodayShowsWeather) private var weatherJoinsToday = false
+    @AppStorage(DefaultsKey.panelSectionOrder) private var sectionOrder = ""
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.notchPresentation) private var notchPresentation
     @State private var hovered: String?
@@ -80,9 +83,13 @@ struct PanelOverviewRows: View {
                 rowView(row)
             }
         }
-        .watchesTodayWeather(when: model.fixedRows == nil)
+        .watchesWeather(when: model.fixedRows == nil && weatherPlacement != .off)
         .onAppear(perform: startWatching)
         .onDisappear(perform: stopWatching)
+    }
+
+    private var weatherPlacement: WeatherPlacement.Panel {
+        WeatherPlacement.panel(ownTab: weatherTab, joined: weatherJoinsToday)
     }
 
     // MARK: Row view
@@ -129,7 +136,7 @@ struct PanelOverviewRows: View {
             let pin = primaryPin(row)
             return MenuBarPinPreview(symbol: row.symbol, tint: row.tint,
                                      title: pin.map(pins.title) ?? row.label,
-                                     value: pin == .clock ? pin.flatMap(pins.reading) : row.value)
+                                     value: pin == .clock || pin == .weather ? pin.flatMap(pins.reading) : row.value)
         }
     }
 
@@ -208,6 +215,11 @@ struct PanelOverviewRows: View {
         _ = features.revision
         var rows: [PanelOverviewRow] = []
         if let row = todayRow(now: now) { rows.append(row) }
+        if let row = weatherRow(now: now) {
+            _ = sectionOrder
+            let leads = WeatherPlacement.weatherLeadsToday(order: PanelLayout.order.map(\.rawValue))
+            rows.insert(row, at: leads ? 0 : rows.count)
+        }
         if let row = batteryRow() { rows.append(row) }
         if let row = wifiRow() { rows.append(row) }
         if let row = bluetoothRow() { rows.append(row) }
@@ -234,7 +246,7 @@ struct PanelOverviewRows: View {
             secondary = false
         }
         var accessory = PanelOverviewRow.Accessory.none
-        let forecast = showsWeather ? weather.usableSnapshot : nil
+        let forecast = weatherPlacement == .withToday ? weather.usableSnapshot : nil
         switch (meeting, forecast) {
         case let ((url, service)?, snapshot?):
             accessory = .meetingAndWeather(url, service: service, code: snapshot.current.weatherCode,
@@ -250,6 +262,16 @@ struct PanelOverviewRows: View {
         }
         return PanelOverviewRow(id: "today", section: .today, symbol: "calendar", tint: PanelSectionID.today.accent,
                                 label: date, value: value, secondary: secondary, accessory: accessory)
+    }
+
+    /// Bento: notes — the weather's own line, there and gone with its tab.
+    private func weatherRow(now: Date) -> PanelOverviewRow? {
+        guard weatherPlacement == .ownTab, PanelLayout.isVisibleInPanel(.weather),
+              let snapshot = weather.usableSnapshot else { return nil }
+        return PanelOverviewRow(id: "weather", section: .weather,
+                                symbol: WeatherSupport.symbolName(code: snapshot.current.weatherCode, isDay: snapshot.current.isDay),
+                                tint: PanelSectionID.weather.accent, label: "Weather",
+                                value: PanelOverviewSupport.weatherLine(snapshot, now: now))
     }
 
     private func batteryRow() -> PanelOverviewRow? {
@@ -411,6 +433,7 @@ extension PanelSectionID {
         case .controls: return PanelPalette.coral
         case .toggles: return PanelPalette.steel
         case .wallpaper: return PanelPalette.magenta
+        case .weather: return PanelPalette.sky // Bento: notes
         }
     }
 }

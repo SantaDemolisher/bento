@@ -80,20 +80,70 @@ enum MenuBarCommands {
                     keywords: "weather forecast temperature rain",
                     icon: .symbol(WeatherSupport.symbolName(code: weather.current.weatherCode, isDay: weather.current.isDay)),
                     answerValue: text,
-                    run: { _ in later { openToday() } }))
-            } else if UserDefaults.standard.bool(forKey: DefaultsKey.todayShowsWeather) {
+                    run: { _ in later { openWeather() } }))
+            } else {
                 // Weather is only requested while it's showing, so there may be
-                // nothing recent here. Opening Today gets it.
+                // nothing recent here. Opening it gets it.
                 entries.append(CommandBarEntry(
                     id: "menubar.weather",
                     title: "Weather",
                     subtitle: area,
                     keywords: "weather forecast temperature rain",
                     icon: .symbol("cloud.sun"),
-                    run: { _ in later { openToday() } }))
+                    run: { _ in later { openWeather() } }))
+            }
+            // Bento: notes — the weather by itself or joined to the clock.
+            let placement = WeatherPlacement.menuBar()
+            entries.append(pinEntry(.weather, isPinned: placement == .ownItem, area: area,
+                                    keywords: "weather forecast temperature separate split from clock"))
+            if ClockStatusController.shared.isEnabled, placement != .withClock {
+                entries.append(CommandBarEntry(
+                    id: "menubar.weather.join",
+                    title: "Join Weather to Clock",
+                    subtitle: area,
+                    keywords: "menu bar weather clock combine together one item",
+                    icon: .symbol("cloud.sun"),
+                    run: { _ in later { WeatherStatusController.shared.place(.withClock) } }))
             }
         }
+        // Bento: notes
+        if AppFeature.scratchpad.isAvailable {
+            entries.append(pinEntry(.scratchpad, isPinned: MenuBarPins.shared.isPinned(.scratchpad), area: area,
+                                    keywords: "notes note pad scratchpad quick thoughts icon"))
+        }
         return entries
+    }
+
+    /// Bento: notes — adds an item to the menu bar, or removes it.
+    private static func pinEntry(_ pin: MenuBarPin, isPinned: Bool, area: String, keywords: String) -> CommandBarEntry {
+        let title = MenuBarPins.shared.title(pin)
+        return CommandBarEntry(
+            id: "menubar.pin.\(pin.id)",
+            title: isPinned ? "Remove \(title) from Menu Bar" : "Add \(title) to Menu Bar",
+            subtitle: area,
+            keywords: "menu bar pin unpin show hide " + keywords,
+            icon: .symbol(isPinned ? "pin.slash" : "pin"),
+            isActive: isPinned,
+            run: { _ in later { MenuBarPins.shared.set(pin, pinned: !isPinned) } })
+    }
+
+    /// Bento: notes — the weather where it lives: its own item's dropdown,
+    /// the clock's when it is joined there, else its tab. Off everywhere, it
+    /// opens the settings that turn it on.
+    static func openWeather() {
+        switch WeatherPlacement.menuBar() {
+        case .ownItem: return WeatherStatusController.shared.toggleDropdown()
+        case .withClock where WeatherPlacement.clockDropdownShowsForecast():
+            return ClockStatusController.shared.togglePopover()
+        case .withClock, .off: break
+        }
+        switch WeatherPlacement.panel() {
+        case .ownTab where PanelLayout.isVisibleInPanel(.weather): appDelegate()?.openPanel(focusing: .weather)
+        case .withToday where PanelLayout.isVisibleInPanel(.today): appDelegate()?.openPanel(focusing: .today)
+        default:
+            SettingsRouter.shared.request(PanelSectionID.weather.settingsDestination)
+            appDelegate()?.openSettingsWindow()
+        }
     }
 
     /// The clock's dropdown when the clock is shown, else the panel's Today tab.

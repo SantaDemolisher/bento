@@ -11,6 +11,8 @@ enum PanelPalette {
     static let coral = Color(red: 0.98, green: 0.45, blue: 0.36)
     static let steel = Color(red: 0.29, green: 0.60, blue: 0.86)
     static let magenta = Color(red: 0.86, green: 0.36, blue: 0.78)
+    static let sky = Color(red: 0.31, green: 0.67, blue: 0.98)
+    static let deepSky = Color(red: 0.05, green: 0.47, blue: 0.84)
     static let deepAmber = Color(red: 0.86, green: 0.52, blue: 0.0)
     static let deepTeal = Color(red: 0.0, green: 0.55, blue: 0.56)
     static let deepCyan = Color(red: 0.0, green: 0.56, blue: 0.74)

@@ -696,6 +696,7 @@ if (( TEST )); then
         Sources/Bento/Services/AgentUsage/AgentUsageBreakdown.swift
         # Bento: pin
         Sources/Bento/Services/MenuBar/MenuBarPinSupport.swift
+        Sources/Bento/Services/MenuBar/WeatherPlacement.swift
         # Bento: shortcuts
         Sources/Bento/Core/GlobalShortcutClaims.swift
         # Bento: focus-fix

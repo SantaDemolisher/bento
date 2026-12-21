@@ -61,8 +61,9 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
 
     let id: String
     let title: String
-    /// The "Open as" preference this surface follows.
-    let styleKey: String
+    /// The "Open as" preference this surface follows, or nil for one that is
+    /// always a dropdown.
+    let styleKey: String?
     var dropdownSize: CGSize
     var windowSize: CGSize
     var minimumSize: CGSize
@@ -82,7 +83,7 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
     private var monitors: [Any] = []
     private var moving = false
 
-    init(id: String, title: String, styleKey: String, dropdownSize: CGSize, windowSize: CGSize,
+    init(id: String, title: String, styleKey: String? = nil, dropdownSize: CGSize, windowSize: CGSize,
          minimumSize: CGSize? = nil) {
         self.id = id
         self.title = title
@@ -114,7 +115,7 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
         let button = anchor ?? appDelegate()?.mainStatusButton
         self.anchor = button
         self.onClose = onClose
-        let wanted = style ?? BentoSurfaceStyle.preferred(key: styleKey)
+        let wanted = style ?? styleKey.map { BentoSurfaceStyle.preferred(key: $0) } ?? .dropdown
         switch BentoSurfaceStyle.resolved(wanted, anchorVisible: Self.isOnScreen(button)) {
         case .dropdown: presentDropdown(from: button!)
         case .window: presentWindow()

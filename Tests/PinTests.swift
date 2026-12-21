@@ -18,7 +18,8 @@ enum PinTests {
     private static func mapping(_ suite: TestSuite) {
         suite.expect(PinTestsSupport.overview("battery") == .metric("battery")
                      && PinTestsSupport.overview("wifi") == .metric("wifi")
-                     && PinTestsSupport.overview("today") == .clock,
+                     && PinTestsSupport.overview("today") == .clock
+                     && PinTestsSupport.overview("weather") == .weather,
                      "Overview rows with a readout map to their menu bar pin")
         suite.expect(["bluetooth", "sound", "nowPlaying", "focus", "keepAwake", "nope"].allSatisfy { PinTestsSupport.overview($0) == nil },
                      "rows without a readout, Bluetooth's possibly empty one included, have no readout pin")
@@ -27,7 +28,7 @@ enum PinTests {
                      && MenuBarPinSupport.pins(forOverviewRow: "wifi", section: "wifi") == [.metric("wifi"), .section("wifi")]
                      && MenuBarPinSupport.pins(forOverviewRow: "x", section: "overview").isEmpty,
                      "every Overview row offers its readout, then its tab's icon")
-        let sections = ["keepAwake", "focus", "mixer", "wifi", "bluetooth", "system", "power", "home", "today", "toggles"]
+        let sections = ["keepAwake", "focus", "mixer", "wifi", "bluetooth", "system", "power", "home", "today", "weather", "toggles"]
         suite.expect(sections.allSatisfy { MenuBarPinSupport.primaryPin(forSection: $0) == .section($0) },
                      "every tab chip pins the tab's own icon first")
         suite.expect(MenuBarPinSupport.pins(forSection: "overview").isEmpty,
@@ -89,6 +90,17 @@ enum PinTests {
         store.set(.clock, pinned: true)
         suite.expect(defaults.bool(forKey: DefaultsKey.menuBarClockEnabled) && store.isPinned(.clock),
                      "the clock pins through menuBarClockEnabled")
+        store.set(.weather, pinned: true)
+        suite.expect(defaults.bool(forKey: DefaultsKey.menuBarWeatherEnabled) && store.isPinned(.weather) && store.isPinned(.clock),
+                     "the weather pins an item of its own beside the clock")
+        store.set(.clock, pinned: false)
+        suite.expect(store.isPinned(.weather) && !store.isPinned(.clock), "removing the clock leaves the weather")
+        store.set(.weather, pinned: false)
+        suite.expect(!defaults.bool(forKey: DefaultsKey.menuBarWeatherEnabled) && !store.isPinned(.weather),
+                     "the weather unpins by itself")
+        store.set(.scratchpad, pinned: true)
+        suite.expect(defaults.bool(forKey: DefaultsKey.scratchpadMenuBarIcon) && store.isPinned(.scratchpad),
+                     "the Scratchpad pins through the switch on its settings page")
         store.set(.aiUsage(.codex), pinned: true)
         store.set(.aiUsage(.claude), pinned: true)
         suite.expect(defaults.string(forKey: DefaultsKey.agentUsagePin) == "both" && store.aiUsage == .both,

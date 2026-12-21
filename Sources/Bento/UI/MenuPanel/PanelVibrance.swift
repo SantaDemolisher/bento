@@ -38,6 +38,7 @@ enum PanelVibrance {
         case .brightness, .home: return PanelPalette.deepAmber
         case .fanControl, .system: return PanelPalette.deepTeal
         case .network: return PanelPalette.deepCyan
+        case .weather: return PanelPalette.deepSky
         default: return accent
         }
     }

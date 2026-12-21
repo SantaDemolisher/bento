@@ -166,6 +166,16 @@ enum PanelOverviewSupport {
         return artist.isEmpty ? title : "\(title) — \(artist)"
     }
 
+    /// Bento: notes — "54° · Partly cloudy · 58° / 41°".
+    static func weatherLine(_ snapshot: WeatherSnapshot, now: Date) -> String {
+        var parts = [WeatherSupport.temperatureText(snapshot.current.temperature),
+                     WeatherSupport.description(code: snapshot.current.weatherCode)]
+        if let today = snapshot.today(at: now) {
+            parts.append("\(WeatherSupport.temperatureText(today.high)) / \(WeatherSupport.temperatureText(today.low))")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     // MARK: Focus and Keep Awake
 
     static func focusLine(sessionText: String?, intention: String?) -> String {
@@ -191,7 +201,7 @@ enum PanelNavigationSupport {
 
     static func group(for rawValue: String) -> Group {
         switch rawValue {
-        case "overview", "today", "focus", "keepAwake": return .glance
+        case "overview", "today", "weather", "focus", "keepAwake": return .glance
         case "power", "wifi", "bluetooth", "mixer", "brightness": return .connections
         case "system", "network", "disk", "fanControl": return .monitor
         default: return .tools

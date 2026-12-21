@@ -183,7 +183,8 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     private var locationManager: CLLocationManager?
     private var geocoder: CLGeocoder?
     private var timer: Timer?
-    private var todayWeatherViewers: Set<UUID> = []
+    /// Open surfaces that show the weather right now.
+    private var viewers: Set<UUID> = []
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
@@ -199,11 +200,11 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         }
     }
 
+    /// Something shows the weather: an open surface, or the menu bar, alone
+    /// or joined to the clock.
     var isWanted: Bool {
         AppFeature.menuBarClock.isAvailable
-            && ((!todayWeatherViewers.isEmpty && UserDefaults.standard.bool(forKey: DefaultsKey.todayShowsWeather))
-                || (UserDefaults.standard.bool(forKey: DefaultsKey.menuBarClockEnabled)
-                    && UserDefaults.standard.bool(forKey: DefaultsKey.menuBarClockShowsWeather)))
+            && (!viewers.isEmpty || WeatherPlacement.menuBar(in: UserDefaults.standard) != .off)
     }
 
     var fahrenheit: Bool {
@@ -236,12 +237,12 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         return WeatherSupport.converted(snapshot, fahrenheit: fahrenheit)
     }
 
-    func setTodayWeatherVisible(_ visible: Bool, viewer: UUID) {
+    func setVisible(_ visible: Bool, viewer: UUID) {
         let wasWanted = isWanted
         if visible {
-            todayWeatherViewers.insert(viewer)
+            viewers.insert(viewer)
         } else {
-            todayWeatherViewers.remove(viewer)
+            viewers.remove(viewer)
         }
         if wasWanted != isWanted {
             syncWithPreferences()
