@@ -34,12 +34,86 @@ extension SnapshotCatalog {
                                                           .power, .home, .system, .utilities])
                     .padding(8))
             },
+            pad("notes-pad-dropdown", NotesSnapshotFixtures.plan),
+            pad("notes-pad-long", NotesSnapshotFixtures.recipe),
+            pad("notes-pad-empty", ""),
+            Entry("notes-pad-floating", width: 380, height: 420) {
+                ScratchpadService.shared.showForSnapshot(NotesSnapshotFixtures.pads(NotesSnapshotFixtures.plan))
+                return AnyView(ScratchpadView())
+            },
+            Entry("notes-pad-island", width: 420, height: 320) {
+                AnyView(VStack(spacing: 6) {
+                    ScratchpadFormatBar(style: .island).frame(height: 28)
+                    PlainTextEditor(text: .constant(NotesSnapshotFixtures.recipe), textColor: .white,
+                                    textContainerInset: NSSize(width: 6, height: 6), rendersMarkdown: true)
+                        .modifier(NotchControlSurface(cornerRadius: 12, interactive: false))
+                }
+                .padding(12).background(.black).environment(\.colorScheme, .dark))
+            },
         ]
+    }
+
+    @MainActor private static func pad(_ name: String, _ text: String) -> Entry {
+        let size = ScratchpadView.dropdownSize
+        return Entry(name, width: size.width, height: size.height) {
+            ScratchpadService.shared.showForSnapshot(NotesSnapshotFixtures.pads(text))
+            return AnyView(ScratchpadView(host: .dropdown, dropdownEditor: NotesSnapshotFixtures.editor))
+        }
     }
 }
 
 @MainActor
 enum NotesSnapshotFixtures {
+    /// Kept for the whole run, since the view only borrows it.
+    static let editor = ScratchpadStatusController.Editor()
+
+    static func pads(_ text: String) -> ScratchpadDocument {
+        var document = ScratchpadDocument.initial(defaultName: "Scratchpad", text: text)
+        for name in ["Groceries", "Ideas"] {
+            document.pads.append(ScratchpadPad(id: UUID(), name: name, text: "", modifiedAt: nil))
+        }
+        document.pads[0].name = "Launch week"
+        return document
+    }
+
+    static let plan = """
+    # Launch week
+    Ship on **Thursday**, keep it *quiet* until <u>noon</u>.
+
+    ## To do
+    - [x] Record the demo
+    - [ ] Send Mira the ~~old~~ new screenshots before the call so she can check the wording
+    - [ ] Update the [press page](https://example.com/press)
+
+    1. Freeze the branch
+    2. Run `make release`
+       - watch the build
+         - then the logs
+    3. Post the notes
+
+    > Slow is smooth, and smooth is fast.
+    """
+
+    static let recipe = """
+    ### Sourdough
+    - 500 g flour
+    - 350 g water, *lukewarm*
+      - or 330 g for an **open** crumb
+    - 10 g salt
+
+    ```swift
+    let hydration = 350.0 / 500
+    print(hydration)
+    ```
+
+    ---
+    > Fold every 30 minutes.
+    > - [ ] first fold
+    > - [x] second fold
+
+    See https://example.com/bread or ask **Jo**
+    """
+
     static func weather(context: WeatherView.Context, width: CGFloat) -> WeatherView {
         WeatherView(width: width, context: context, nowOverride: MenubarSnapshotFixtures.now, snapshotOverride: forecast)
     }
