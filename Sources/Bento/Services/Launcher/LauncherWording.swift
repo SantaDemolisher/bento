@@ -19,6 +19,10 @@ struct LauncherRequest: Equatable {
     var numberText = ""
     /// Turning something on or off, when the request says which.
     var direction: Direction?
+    /// "show" and "open" lean towards on, without asking for a switch.
+    var opens = false
+    /// The number says how far to go, not where to: "down by 20%".
+    var isChange = false
     /// "turn off" and "disable" are about a switch. "stop" is not.
     var namesSwitch = false
     /// "bluetooth settings" is after a page, not an action.
@@ -32,15 +36,20 @@ struct LauncherRequest: Equatable {
         guard length > 0 else { return }
         seconds = LauncherWording.takeDuration(from: &tokens)
         if seconds == nil, let taken = LauncherWording.takeNumber(from: &tokens) {
-            (number, numberText) = taken
+            (number, numberText) = (taken.value, taken.text)
+            isChange = LauncherWording.isChange(tokens, before: taken.before)
         }
         LauncherWording.rewritePhrases(&tokens)
         for token in tokens {
             if let sense = LauncherWording.directions[token] {
                 direction = sense
                 if LauncherWording.switchWords.contains(token) { namesSwitch = true }
+            } else if LauncherWording.openers.contains(token) {
+                opens = true
             } else if !LauncherWording.filler.contains(token) { words.append(token) }
         }
+        // "move the window up" names a side too.
+        if words.contains("window") { words += tokens.compactMap { ["up": "top", "down": "bottom"][$0] } }
         // "how much battery is left", but not "left half".
         if tokens.contains("much") || tokens.contains("long") { words.removeAll { $0 == "left" } }
         if words.count > 1, words.contains(where: LauncherWording.meansSettings) {
@@ -52,7 +61,11 @@ struct LauncherRequest: Equatable {
         // "full volume" is a number too.
         if number == nil, seconds == nil, words.count > 1, words.contains(where: LauncherWording.hasLevel),
            let index = words.firstIndex(where: { LauncherWording.levels[$0] != nil }) {
-            number = LauncherWording.levels[words.remove(at: index)]
+            let level = words.remove(at: index)
+            number = LauncherWording.levels[level]
+            if level == "half", let place = tokens.firstIndex(of: level) {
+                isChange = LauncherWording.isChange(tokens, before: place > 0 ? tokens[place - 1] : nil)
+            }
         }
     }
 
@@ -76,18 +89,31 @@ enum LauncherWording {
     static let filler: Set<String> = [
         "a", "an", "the", "my", "me", "this", "that", "it", "its", "your", "some", "of", "for", "to", "in", "at", "by",
         "with", "and", "is", "are", "be", "please", "pls", "can", "could", "would", "will", "you", "i", "id", "im", "have",
-        "want", "need", "like", "lets", "let", "hey", "bento", "just", "now", "right", "quickly", "go", "do", "make",
-        "get", "give", "take", "put", "set", "keep", "use", "open", "launch", "run", "show", "bring", "pull", "up",
-        "down", "back", "switch", "change", "adjust", "turn", "begin", "mac", "macbook", "computer", "laptop", "percent",
+        "want", "need", "like", "lets", "let", "hey", "bento", "just", "now", "quickly", "go", "do", "make",
+        "get", "give", "take", "put", "set", "keep", "use", "run", "bring", "pull", "up",
+        "down", "back", "switch", "change", "adjust", "turn", "mac", "macbook", "computer", "laptop", "percent",
         "level", "from", "after", "whats", "what", "how", "much", "long", "check", "see", "find", "view", "increase",
-        "decrease", "raise", "lower", "reduce", "more", "less", "move", "snap", "place",
+        "decrease", "raise", "lower", "reduce", "more", "less", "move", "snap", "place", "session",
     ]
 
     /// Words that say which way a switch should go.
     static let directions: [String: LauncherRequest.Direction] = [
-        "on": .on, "enable": .on, "activate": .on, "start": .on, "unhide": .on,
+        "on": .on, "enable": .on, "activate": .on, "start": .on, "begin": .on, "unhide": .on, "hide": .off,
         "off": .off, "disable": .off, "deactivate": .off, "stop": .off, "end": .off, "cancel": .off,
     ]
+
+    static let openers: Set<String> = ["show", "open", "launch"]
+
+    /// Words that ask for more or less of something.
+    private static let changes: Set<String> = [
+        "up", "down", "increase", "decrease", "raise", "lower", "reduce", "more", "less", "louder", "quieter", "brighter",
+        "dimmer", "darker",
+    ]
+
+    /// "down by 20%" and "up 20%" go that far. "down to 20%" goes there.
+    static func isChange(_ tokens: [String], before: String?) -> Bool {
+        before == "by" || (before != "to" && before != "at" && tokens.contains(where: changes.contains))
+    }
 
     static let switchWords: Set<String> = ["on", "off", "enable", "disable", "activate", "deactivate"]
 
@@ -140,6 +166,7 @@ enum LauncherWording {
         ["maximize", "fullscreen", "bigger"],
         ["hotspot", "tether"],
         ["resolution", "scaling"],
+        ["weather", "forecast", "temperature"],
     ]
 
     private static let family: [String: Int] = {
@@ -157,7 +184,8 @@ enum LauncherWording {
         (["logout"], ["log", "out"]), (["sign", "out"], ["log", "out"]), (["signout"], ["log", "out"]),
         (["wi", "fi"], ["wifi"]), (["new", "note"], ["scratchpad"]), (["take", "note"], ["scratchpad"]),
         (["write", "note"], ["scratchpad"]), (["full", "screen"], ["fullscreen"]), (["night", "mode"], ["dark", "mode"]),
-        (["day", "mode"], ["light", "mode"]), (["count", "down"], ["countdown"]),
+        (["day", "mode"], ["light", "mode"]), (["right", "now"], []), (["right", "away"], []), (["log", "in"], ["login"]),
+        (["sign", "in"], ["login"]), (["count", "down"], ["countdown"]),
     ]
 
     /// What the two words of a phrase may have between them.
@@ -335,7 +363,7 @@ enum LauncherWording {
 
     /// Takes the one number out of the words. Two numbers, or a word such as
     /// "mp4", are left alone.
-    static func takeNumber(from tokens: inout [String]) -> (Int, text: String)? {
+    static func takeNumber(from tokens: inout [String]) -> (value: Int, text: String, before: String?)? {
         var found: (value: Int, range: Range<Int>)?
         var index = tokens.startIndex
         while index < tokens.count {
@@ -347,8 +375,9 @@ enum LauncherWording {
         }
         guard let found else { return nil }
         let text = tokens[found.range].joined(separator: " ")
+        let before = found.range.lowerBound > 0 ? tokens[found.range.lowerBound - 1] : nil
         tokens.removeSubrange(found.range)
-        return (found.value, text)
+        return (found.value, text, before)
     }
 }
 
@@ -413,13 +442,15 @@ struct LauncherIntentMatcher {
             if let bestTitle { used.insert(bestTitle) }
             score += best
         }
-        // A page whose long list of contents has the words says little.
-        if kind == .navigation, used.isEmpty { return nil }
+        // A page whose long list of contents has the words says little, and
+        // what someone wants opened has them in its name.
+        if kind == .navigation || request.opens, used.isEmpty { return nil }
         let title = text.title.split(separator: " ")
         // A row that asks before it runs has a verb worth naming: "open the
         // trash" must not offer to empty it.
         if asksFirst, let verb = title.firstIndex(where: { !LauncherWording.filler.contains(String($0)) }),
            !used.contains(verb) { return nil }
+        if kind != .navigation, request.direction == nil, request.opens, Self.direction(of: title) == .off { return nil }
         if let wanted = request.direction, kind != .navigation {
             let offered = Self.direction(of: title) ?? Self.direction(of: text.keywords.split(separator: " "))
             if wanted == .off, offered != .off { return nil }
@@ -427,10 +458,13 @@ struct LauncherIntentMatcher {
             if wanted == offered { score += 30 }
         }
         // The row that says little else is the closest answer.
+        // "system settings" is the app of that name before any page about the system.
+        let settings = request.asksForSettings ? title.firstIndex { LauncherWording.meansSettings(String($0)) } : nil
+        if let settings { used.insert(settings) }
         let spare = title.indices.filter {
             !used.contains($0) && (title[$0] == "bento" || !LauncherWording.filler.contains(String(title[$0])))
         }
-        let fit = kind == .navigation ? (request.asksForSettings ? 15 : -15) : (request.asksForSettings ? -15 : 0)
+        let fit = settings != nil ? 30 : kind == .navigation ? (request.asksForSettings ? 15 : -15) : (request.asksForSettings ? -15 : 0)
         return score / needs.count - min(spare.count, 5) * 6 + fit
     }
 
@@ -476,7 +510,8 @@ enum LauncherIntentValue {
             return .value(minutes, label: LauncherTimerQuery.label(minutes * 60))
         }
         guard let range, range.contains(amount) else { return .none }
-        return minuteRows.contains(id) ? .value(amount, label: LauncherTimerQuery.label(amount * 60))
-            : .value(amount, label: "\(amount)%")
+        if minuteRows.contains(id) { return .value(amount, label: LauncherTimerQuery.label(amount * 60)) }
+        // The rows set a level. "Down by 80%" must not turn it up to 80%.
+        return request.isChange ? .none : .value(amount, label: "\(amount)%")
     }
 }

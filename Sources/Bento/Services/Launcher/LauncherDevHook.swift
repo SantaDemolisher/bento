@@ -67,6 +67,8 @@ enum LauncherDevHook {
             write(MenuBarClickProbe.report(), to: argument)
         case "closepanel":
             appDelegate()?.closePanelForProbe()
+        case "notes":
+            ScratchpadStatusController.shared.toggleDropdown()
         case "clickreset":
             MenuBarClickProbe.reset()
         #endif

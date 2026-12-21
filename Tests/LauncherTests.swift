@@ -124,6 +124,13 @@ enum LauncherTests {
         ("settings.displays", "Displays", "resolution night shift"),
         ("settings.touch", "Touch Display", ""),
         ("settings.everything", "Features", "uninstall spotify unzip file magnets walkthrough"),
+        ("app.System Settings", "System Settings", ""),
+        ("app.System Information", "System Information", ""),
+        ("focus.start", "Start Focus", "timer intention study"),
+        ("menubar.weather", "Weather", "weather forecast temperature rain"),
+        ("menubar.pin.weather", "Add Weather to Menu Bar", "menu bar pin unpin weather forecast temperature separate"),
+        ("action.uninstaller", "Uninstaller", "apps leftovers trash"),
+        ("action.layout.top", "Top", "window layout top half"),
         ("action.layout.left", "Left", "window layout left half"),
         ("action.layout.leftTwoThirds", "Left 2/3", "window layout left two thirds"),
     ]
@@ -175,7 +182,9 @@ enum LauncherTests {
             ("turn the lights out", "home.lights"), ("open notes", "app.Notes"), ("new note", "action.scratchpad"),
             ("show my clipboard", "action.clipboard"), ("turn on the clipboard", "toggle.clipboard"),
             ("bluetooth settings", "settings.bluetooth"), ("open bluetooth preferences", "settings.bluetooth"),
-            ("open display settings", "settings.displays"), ("move the window left", "action.layout.left"),
+            ("open display settings", "settings.displays"), ("open system settings", "app.System Settings"),
+            ("start a focus session", "focus.start"), ("show me the forecast", "menubar.weather"),
+            ("open the weather", "menubar.weather"), ("move the window up", "action.layout.top"), ("move the window left", "action.layout.left"),
             ("put the window on the left half", "action.layout.left"),
             ("put this on the left two thirds", "action.layout.leftTwoThirds"),
         ]
@@ -189,6 +198,33 @@ enum LauncherTests {
                       "how to empty a dishwasher", "battery replacement cost", "set the volume to 400",
                       "keep my mac awake with 3 apps", "stop timer", "uninstall spotify", "unzip a file", "open the trash"] {
             suite.expect(meant(query) == nil, "\(query) is left to search, not \(meant(query) ?? "")")
+        }
+        // The way a request points is kept, whatever state the Mac is in.
+        func fits(_ query: String, _ title: String, _ keywords: String = "") -> Bool {
+            LauncherIntentMatcher(query)?.score(
+                CommandBarPreparedText(title: CommandBarSearch.normalized(title),
+                                       keywords: CommandBarSearch.normalized(keywords))) != nil
+        }
+        for query in ["can you show me the hidden files", "show my hidden files", "open the hidden files"] {
+            suite.expect(fits(query, "Show hidden files") && !fits(query, "Hide hidden files"), "\(query) never hides them")
+        }
+        suite.expect(fits("please hide my hidden files", "Hide hidden files") && !fits("please hide my hidden files", "Show hidden files"),
+                     "asking to hide files never shows them")
+        let left = "window layout left half", right = "window layout right half"
+        for query in ["put the window on the right half", "move this window right now to the right half"] {
+            suite.expect(fits(query, "Right", right) && !fits(query, "Left", left), "\(query) goes right")
+        }
+        suite.expect(fits("put the window on the left half right now", "Left", left)
+                     && !fits("put the window on the left half right now", "Right", right), "right now is not a side")
+        suite.expect(!fits("move the window up", "Left", left), "a window is not sent to a side nobody named")
+        suite.expect(!fits("log in to my mac", "Log out"), "logging in is not logging out")
+        for query in ["turn down the volume by 80%", "turn up the volume 80%", "raise the volume by 20", "volume down by half"] {
+            suite.expect(LauncherIntentValue.answer(id: "action.volume", range: 0...100, to: LauncherRequest(query)) == .none,
+                         "\(query) is not a level to set")
+        }
+        for query in ["turn the volume down to 20%", "i want the volume at 20%", "volume 20"] {
+            suite.expect(LauncherIntentValue.answer(id: "action.volume", range: 0...100, to: LauncherRequest(query))
+                         == .value(20, label: "20%"), "\(query) sets 20%")
         }
         suite.expect(LauncherIntentValue.answer(id: "action.volume", range: 0...100,
                                                 to: LauncherRequest("set the volume to forty percent")) == .value(40, label: "40%"),

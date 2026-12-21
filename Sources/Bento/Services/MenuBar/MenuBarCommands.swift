@@ -121,7 +121,7 @@ enum MenuBarCommands {
             id: "menubar.pin.\(pin.id)",
             title: isPinned ? "Remove \(title) from Menu Bar" : "Add \(title) to Menu Bar",
             subtitle: area,
-            keywords: "menu bar pin unpin show hide " + keywords,
+            keywords: "menu bar pin unpin " + keywords,
             icon: .symbol(isPinned ? "pin.slash" : "pin"),
             isActive: isPinned,
             run: { _ in later { MenuBarPins.shared.set(pin, pinned: !isPinned) } })

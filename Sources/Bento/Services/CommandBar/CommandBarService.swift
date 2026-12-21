@@ -2759,13 +2759,14 @@ final class CommandBarService: ObservableObject {
         // Bento: launcher — the command a request means when no row uses the
         // same words. A Settings page that only has them somewhere in its long
         // list of contents is no reason to keep it back.
+        var intents: [CommandBarEntry] = []
         if result.isEmpty, siteSearch == nil, !candidates.indices.contains(where: { index in
             let (block, row) = places[index]
             guard block < scriptBlocks, !candidates[index].isWeak else { return false }
             let id = pool[block].entries[row].id
             return candidates[index].tier >= 3 || !(id.hasPrefix("settings.") || id.hasPrefix("macsettings."))
         }) {
-            result.append(contentsOf: intentRows(for: trimmed, bar: bar, habits: habits))
+            intents = intentRows(for: trimmed, bar: bar, habits: habits)
         }
         let siteSearchIndex = result.count
         for index in ranked {
@@ -2781,9 +2782,16 @@ final class CommandBarService: ObservableObject {
                 guard used < kind.limit else { continue }
                 counts[kind.prefix] = used + 1
             }
+            // Only a row named exactly this, or picked for these words before,
+            // is likelier to be what was meant.
+            if candidates[index].tier < 5, candidates[index].priority == 0 {
+                result.append(contentsOf: intents)
+                intents = []
+            }
             result.append(entries[row])
             if result.count >= 12 { break }
         }
+        result.append(contentsOf: intents)
         // Bento: site-search — leads, unless a row is named exactly what was
         // typed ("amazon music" the app stays first).
         if let siteSearch {

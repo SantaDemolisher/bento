@@ -56,7 +56,7 @@ enum LauncherBuiltins {
         }))
         rows.append(CommandBarEntry(id: "action.launcher.timer", title: "Start Timer",
                                     subtitle: text.timerCaption, keywords: "set timer countdown minutes",
-                                    icon: .symbol("timer"), numericRange: NotchTimerSupport.minuteRange,
+                                    icon: .symbol("timer"), numericRange: 1...Int(NotchTimerSupport.timerLimit / 60),
                                     run: { startTimer(.timer, seconds: ($0 ?? 5) * 60) }))
         rows.append(timerEntry(seconds: 25 * 60, id: "action.launcher.timer25"))
         rows.append(CommandBarEntry(id: "action.launcher.stopwatch", title: "Start Stopwatch",
