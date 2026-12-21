@@ -188,6 +188,9 @@ enum ScratchpadEditingTests {
                      && ScratchpadSupport.linkURL("mailto:a@b.c")?.scheme == "mailto" && ScratchpadSupport.linkURL("url") == nil,
                      "an address without a scheme means the web, and a placeholder means nothing")
         for (from, wanted) in [("⟨a⏎b⟩", "```⏎⟨a⏎b⟩⏎```"), ("x⏎```⏎a|⏎```⏎y", "x⏎a|⏎y"),
+                               // What was selected and stays is still selected, and nothing else.
+                               ("~~~⏎abc⟨de⏎~~~⏎⟩TEXT", "abc⟨de⏎⟩TEXT"), ("⟨```⏎a⏎b⏎```⟩⏎c", "⟨a⏎b⏎⟩c"), ("```⏎a⏎`⟨`⟩`⏎y", "a⏎|y"),
+                               ("⟨x⏎```⏎a⏎```⟩", "````⏎⟨x⏎```⏎a⏎```⟩⏎````"),
                                // Past the end of its block, nothing is taken out.
                                ("```⏎⟨x⏎```⏎F⟩ollowing", "```⏎⟨x⏎```⏎F⟩ollowing"), ("```⏎a⏎⟨```⏎b⟩⏎c", "```⏎a⏎⟨```⏎b⟩⏎c")] {
             check(suite, from, wanted, "code over several lines is a block, and comes off again") {

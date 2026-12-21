@@ -616,13 +616,14 @@ extension ScratchpadSupport {
     /// comes back out. Nil for a selection that stays within a line.
     private static func codeBlockEdit(in ns: NSString, selection: NSRange) -> ScratchpadMarkEdit? {
         let lines = ns.paragraphRange(for: selection)
-        if ScratchpadEditing.openFence(before: lines.location, in: ns) != nil {
-            // Both fences are looked for from the first line selected. The
-            // last one may be past the block, among words that stay.
-            let first = ns.paragraphRange(for: NSRange(location: selection.location, length: 0))
+        // Both fences are looked for from the first line selected, which may be
+        // the opening one. The last may be past the block, among words that stay.
+        let first = ns.paragraphRange(for: NSRange(location: selection.location, length: 0))
+        if [first.location, NSMaxRange(first)].contains(where: { ScratchpadEditing.openFence(before: $0, in: ns) != nil }) {
             var start = first, end = first
-            repeat { start = ns.paragraphRange(for: NSRange(location: start.location - 1, length: 0)) }
-            while start.location > 0 && ScratchpadEditing.openFence(before: start.location, in: ns) != nil
+            while start.location > 0, ScratchpadEditing.openFence(before: start.location, in: ns) != nil {
+                start = ns.paragraphRange(for: NSRange(location: start.location - 1, length: 0))
+            }
             while NSMaxRange(end) < ns.length, ScratchpadEditing.openFence(before: NSMaxRange(end), in: ns) != nil {
                 end = ns.paragraphRange(for: NSRange(location: NSMaxRange(end), length: 0))
             }
@@ -635,14 +636,18 @@ extension ScratchpadSupport {
                 || ScratchpadEditing.line(at: end.location, in: ns).line.kind == .fence
             let whole = NSUnionRange(start, end)
             let inside = NSRange(location: NSMaxRange(start), length: max(0, (closes ? end.location : NSMaxRange(end)) - NSMaxRange(start)))
+            // What stays selected is the part of it that stays in the text.
+            let kept = [selection.location, NSMaxRange(selection)].map { min(max($0, inside.location), NSMaxRange(inside)) }
             return ScratchpadMarkEdit(range: whole, replacement: ns.substring(with: inside),
-                                      selection: NSRange(location: max(whole.location, selection.location - start.length),
-                                                         length: min(selection.length, inside.length)))
+                                      selection: NSRange(location: kept[0] - start.length, length: kept[1] - kept[0]))
         }
         guard ns.substring(with: selection).trimmingCharacters(in: .newlines).contains(where: \.isNewline) else { return nil }
         let block = ns.substring(with: lines), ending = block.last?.isNewline == true
-        return ScratchpadMarkEdit(range: lines, replacement: "```\n" + block + (ending ? "```\n" : "\n```"),
-                                  selection: NSRange(location: selection.location + 4, length: selection.length))
+        // A block that is already in there takes a longer fence around it.
+        var fence = "```"
+        while block.contains(fence) { fence += "`" }
+        return ScratchpadMarkEdit(range: lines, replacement: fence + "\n" + block + (ending ? fence + "\n" : "\n" + fence),
+                                  selection: NSRange(location: selection.location + fence.utf16.count + 1, length: selection.length))
     }
 
     /// What a link needs next is the address, so it goes in as a placeholder
