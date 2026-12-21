@@ -409,7 +409,10 @@ final class FeatureRuntime: ObservableObject {
         .notchMascot: {
             if AppFeature.notch.isAvailable { NotchService.shared.syncWithPreferences() }
         },
-        .scratchpad: { ScratchpadService.shared.syncWithPreferences() },
+        .scratchpad: {
+            ScratchpadService.shared.syncWithPreferences()
+            ScratchpadStatusController.shared.syncWithPreferences() // Bento: notes
+        },
         .commandBar: { CommandBarService.shared.syncWithPreferences() },
         .cleaner: {
             CleanerScheduler.shared.syncWithPreferences()

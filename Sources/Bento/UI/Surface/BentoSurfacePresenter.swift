@@ -74,6 +74,9 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
     var providesOwnHeader = false
     /// Bento: settingslinks — the Settings page the surface's gear opens.
     var settingsDestination: FeatureSettingsDestination?
+    /// What a surface with keys of its own makes of one before the dropdown does.
+    enum KeyHandling { case handled, leftToView, unhandled }
+    var onKeyDown: ((NSEvent) -> KeyHandling)?
 
     private var content: (() -> AnyView)?
     private var onClose: (() -> Void)?
@@ -228,6 +231,13 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
             guard let self, let popover = self.popover, popover.isShown, NSApp.modalWindow == nil else { return event }
             let surface = popover.contentViewController?.view.window
             if event.type == .keyDown {
+                if event.window === surface, let onKeyDown = self.onKeyDown {
+                    switch onKeyDown(event) {
+                    case .handled: return nil
+                    case .leftToView: return event
+                    case .unhandled: break
+                    }
+                }
                 // Escape closes the dropdown, but not a sheet or menu it opened.
                 if event.keyCode == 53, event.window === surface { self.close(); return nil }
                 return event

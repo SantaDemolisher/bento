@@ -1141,6 +1141,7 @@ struct UtilitiesSection: View {
                                         ScratchpadService.shared.show()
                                     }
                                 })
+            .menuBarPinSource(editing ? nil : .scratchpad) // Bento: notes
         case .quickLauncher:
             UtilityActionButton(title: l10n.s.launcherName,
                                 caption: l10n.s.launcherCaption,

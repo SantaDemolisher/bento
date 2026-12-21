@@ -638,7 +638,7 @@ enum SettingsDirectory {
                                          [FeatureStrings.cameraPreview(language).pageTitle]),
                                         (.wallpaper,
                                          [FeatureStrings.wallpaper(language).pageTitle]),
-                                        (.scratchpad, [FeatureStrings.scratchpad(language).pageTitle]),
+                                        (.scratchpad, [FeatureStrings.scratchpad(language).pageTitle, "Notes", "Show in the menu bar"]),
                                         (.cleaningMode, [s.cleaningMenuItem, s.cleaningKeepScreenVisibleToggle]),
                                        ]),
                 SettingsDirectoryItem(page: .screenshot,

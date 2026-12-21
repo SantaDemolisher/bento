@@ -4,9 +4,19 @@
 import AppKit
 import SwiftUI
 
-/// The scratchpad card: a slim header, named tabs, the plain-text editor and a
-/// quiet footer with an on-demand formatted preview and file actions.
+/// The scratchpad card: a slim header, named tabs, the editor and a quiet
+/// footer with an on-demand formatted preview and file actions. Under its menu
+/// bar icon it is only the tabs, the note and the format bar.
 struct ScratchpadView: View {
+    enum Host { case pad, dropdown }
+
+    static let dropdownSize = CGSize(width: 400, height: 440)
+
+    var host = Host.pad
+    /// The dropdown's editor, which its controller's keys act on too.
+    var dropdownEditor: ScratchpadStatusController.Editor?
+
+    @Environment(\.bentoSurface) private var surface
     @ObservedObject private var service = ScratchpadService.shared
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.scratchpadBackgroundOpacity) private var backgroundOpacity = 0.0
@@ -21,17 +31,49 @@ struct ScratchpadView: View {
     private var isEmpty: Bool { service.text.isEmpty }
     private var textSize: CGFloat { CGFloat(ScratchpadSupport.sanitizedTextSize(storedTextSize)) }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        switch host {
+        case .pad: pad
+        case .dropdown: dropdown
+        }
+    }
+
+    private var dropdown: some View {
+        VStack(spacing: 0) {
+            tabBar
+            saveWarning
+            editor.padding(.top, 8)
+            Divider().opacity(0.6)
+            HStack(spacing: 8) {
+                ScratchpadFormatBar(style: .pad, editor: dropdownEditor?.view)
+                copyButton.disabled(isEmpty).opacity(isEmpty ? 0.5 : 1)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 38)
+        }
+        .onChange(of: service.selectedPadID) { _, _ in
+            DispatchQueue.main.async { dropdownEditor?.focus() }
+        }
+        .onChange(of: service.keyboardCloseSelectedPadSerial) { _, _ in
+            if let selectedPad { requestClose(selectedPad) }
+        }
+    }
+
+    @ViewBuilder private var saveWarning: some View {
+        if service.saveFailed {
+            Label(text.saveFailed, systemImage: "exclamationmark.triangle")
+                .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+        }
+    }
+
+    private var pad: some View {
         VStack(spacing: 0) {
             header
             tabBar
-            if service.saveFailed {
-                Label(text.saveFailed, systemImage: "exclamationmark.triangle")
-                    .font(.system(size: 10.5)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-            }
+            saveWarning
             editor
             if service.marksExpanded, !service.isPreviewing { formatBar }
             footer
@@ -74,7 +116,8 @@ struct ScratchpadView: View {
             }
         }
         .onChange(of: service.keyboardCloseSelectedPadSerial) { _, _ in
-            guard let selectedPad else { return }
+            // The pad's view outlives its panel, and the dropdown asks the same way.
+            guard service.isVisible, let selectedPad else { return }
             requestClose(selectedPad)
         }
     }
@@ -125,6 +168,15 @@ struct ScratchpadView: View {
                     Button(text.closePad, role: .destructive) { requestClose(selectedPad) }
                         .disabled(!service.canClosePad)
                 }
+                if host == .dropdown {
+                    Divider()
+                    Button(text.exportAction, action: export).disabled(isEmpty)
+                    Button(text.clearAction) { service.clear(through: dropdownEditor?.view) }.disabled(isEmpty)
+                    if let openSettings = surface.openSettings {
+                        Divider()
+                        Button("Scratchpad Settings…", action: openSettings)
+                    }
+                }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 12, weight: .semibold))
@@ -140,9 +192,21 @@ struct ScratchpadView: View {
             .fixedSize()
             .help(text.padActions)
             .accessibilityLabel(text.padActions)
+
+            if host == .dropdown {
+                Button { ScratchpadStatusController.shared.openFloating() } label: {
+                    Image(systemName: "arrow.up.forward.square")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Open as Floating Pad")
+                .accessibilityLabel("Open as Floating Pad")
+            }
         }
         .padding(.horizontal, 10)
-        .frame(height: 32)
+        .frame(height: host == .dropdown ? 40 : 32)
         .overlay(alignment: .bottom) {
             Divider().opacity(0.45)
         }
@@ -223,6 +287,12 @@ struct ScratchpadView: View {
     }
 
     private func presentRename(_ pad: ScratchpadPad) {
+        if host == .dropdown {
+            let field = NSTextField(string: pad.name)
+            field.frame = NSRect(x: 0, y: 0, width: 240, height: 24)
+            ask(text.renamePad, field: field, action: text.saveName) { service.renamePad(pad.id, to: field.stringValue) }
+            return
+        }
         renameDraft = pad.name
         dialog = .rename(pad)
         service.setModalInteractionActive(true)
@@ -232,10 +302,37 @@ struct ScratchpadView: View {
         guard service.canClosePad else { return }
         if !ScratchpadSupport.requiresCloseConfirmation(pad) {
             _ = service.closePad(pad.id)
+        } else if host == .dropdown {
+            ask(text.closePad, message: String(format: text.deletePadMessageFormat, pad.name), action: text.closePad,
+                isDestructive: true) { _ = service.closePad(pad.id) }
         } else {
             dialog = .close(pad)
             service.setModalInteractionActive(true)
         }
+    }
+
+    /// A dropdown closes under a sheet of its own, so it asks above itself, as
+    /// the island does.
+    private func ask(_ title: String, message: String = "", field: NSTextField? = nil, action: String,
+                     isDestructive: Bool = false, then perform: @escaping () -> Void) {
+        let window = dropdownEditor?.view?.window
+        // Once the menu it was chosen from has closed.
+        DispatchQueue.main.async {
+            let alert = NSAlert()
+            alert.messageText = title
+            alert.informativeText = message
+            alert.accessoryView = field
+            alert.addButton(withTitle: action).hasDestructiveAction = isDestructive
+            alert.addButton(withTitle: text.cancel)
+            if let field { alert.window.initialFirstResponder = field }
+            guard NotchIslandAlert.run(alert, above: window) == .alertFirstButtonReturn else { return }
+            perform()
+        }
+    }
+
+    private func export() {
+        service.exportText(suggestedName: ScratchpadSupport.exportFileName(title: service.selectedPadName, date: Date()),
+                           from: dropdownEditor?.view?.window)
     }
 
     private func dismissDialog() {
@@ -283,19 +380,19 @@ struct ScratchpadView: View {
 
     /// The editor's text inset, shared with the placeholder overlay below
     /// so the two cannot be moved independently.
-    private static let editorInset = NSSize(width: 7, height: 6)
+    private var editorInset: NSSize { NSSize(width: host == .dropdown ? 10 : 7, height: host == .dropdown ? 2 : 6) }
 
     private var editor: some View {
         ZStack {
             PlainTextEditor(text: $service.text,
                             fontSize: textSize,
                             textColor: .labelColor,
-                            textContainerInset: Self.editorInset,
+                            textContainerInset: editorInset,
                             usesFindBar: true,
                             rendersMarkdown: true,
-                            onCommandReturn: { service.togglePreview() },
+                            onCommandReturn: host == .dropdown ? nil : { service.togglePreview() },
                             isActive: !service.isPreviewing,
-                            onCreate: { ScratchpadService.shared.registerTextView($0) })
+                            onCreate: register)
                 .opacity(service.isPreviewing ? 0 : 1)
                 .allowsHitTesting(!service.isPreviewing)
                 .accessibilityHidden(service.isPreviewing)
@@ -307,8 +404,8 @@ struct ScratchpadView: View {
                             .font(.system(size: textSize))
                             .foregroundStyle(.tertiary)
                             .padding(.leading,
-                                     Self.editorInset.width + PlainTextEditor.lineFragmentPadding)
-                            .padding(.top, Self.editorInset.height)
+                                     editorInset.width + PlainTextEditor.lineFragmentPadding)
+                            .padding(.top, editorInset.height)
                             .allowsHitTesting(false)
                     }
                 }
@@ -321,6 +418,13 @@ struct ScratchpadView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+    }
+
+    private func register(_ view: NSTextView) {
+        guard host == .dropdown else { return service.registerTextView(view) }
+        dropdownEditor?.view = view as? MarkdownTextView
+        // Once the view is in the dropdown's window.
+        DispatchQueue.main.async { dropdownEditor?.focus() }
     }
 
     private var formatBar: some View {
@@ -345,19 +449,8 @@ struct ScratchpadView: View {
                              tint: service.isPreviewing ? .accentColor : nil) {
                     service.togglePreview()
                 }
-                footerButton(copied ? "checkmark" : "doc.on.doc",
-                         copied ? text.copied : text.copyAll,
-                         tint: copied ? .green : nil) {
-                service.copyAll()
-                withAnimation(.easeOut(duration: 0.15)) { copied = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                    withAnimation(.easeOut(duration: 0.2)) { copied = false }
-                }
-            }
-            footerButton("square.and.arrow.down", text.exportAction) {
-                service.exportText(suggestedName:
-                    ScratchpadSupport.exportFileName(title: service.selectedPadName, date: Date()))
-            }
+                copyButton
+                footerButton("square.and.arrow.down", text.exportAction, action: export)
                 Spacer()
                 footerButton("trash", text.clearAction) {
                     service.clear()
@@ -368,6 +461,18 @@ struct ScratchpadView: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 36)
+    }
+
+    private var copyButton: some View {
+        footerButton(copied ? "checkmark" : "doc.on.doc",
+                     copied ? text.copied : text.copyAll,
+                     tint: copied ? .green : nil) {
+            service.copyAll()
+            withAnimation(.easeOut(duration: 0.15)) { copied = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                withAnimation(.easeOut(duration: 0.2)) { copied = false }
+            }
+        }
     }
 
     private func footerButton(_ symbol: String,
