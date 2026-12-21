@@ -142,7 +142,7 @@ Build routines that run with one click or on a schedule: dim the Hue lights, run
 <td width="50%" valign="top">
 
 ### Today
-Your calendar with one-click meeting links, the weather in °F or °C, and world clocks. Join a call straight from the menu bar.
+Your calendar with one-click meeting links, and world clocks. Join a call straight from the menu bar. The weather, in °F or °C, has its own tab and can sit in the menu bar by itself or inside the clock.
 
 </td>
 </tr>
@@ -156,6 +156,7 @@ Your calendar with one-click meeting links, the weather in °F or °C, and world
 | **Focus** | Timed sessions that block distracting sites and apps, with breaks and a weekly report. |
 | **Keep Awake** | Keep the Mac awake for a set time, while plugged in, or with the lid closed. |
 | **Sound** | Per-app volume, quick output switching, and a music app blocker. |
+| **Notes** | A Scratchpad that drops down from the menu bar, with bold, lists, checkboxes and links as you type. |
 | **Clipboard & snippets** | Clipboard history and text snippets, both optional and off until you turn them on. |
 | **Screenshots & recording** | Capture, annotate, scroll-capture and record, plus copying text straight off the screen. |
 | **Files** | Convert images and video, open archives, and send links to the right browser. |

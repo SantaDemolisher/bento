@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [3.7.0] - 2026-12-21
+
+### Summary
+The launcher understands requests in your own words and does less work for every key. Weather gets its own place, and the Scratchpad can live in the menu bar.
+
+### Added
+- Ask the launcher in your own words: “start a one hour timer”, “set the volume to forty percent” or “keep my mac awake for 2 hours” find the command you mean, even when it's named differently. Timers take any length up to 12 hours, in words or digits. It's all worked out on your Mac.
+- Weather can be its own menu bar item, moved and removed separately from the clock, or joined to it. The panel has a Weather tab and an Overview row beside Today, each shown, hidden and ordered on its own. If your clock already shows the weather, it still does.
+- The Scratchpad has an optional menu bar icon. Click it to drop your notes down and start typing. Turn it on in Settings, from the Scratchpad's panel tile or in the launcher.
+- Notes show their formatting as you type: bold, italic, underline, strikethrough, headings, bullets, numbered lists, checkboxes, quotes, code and links. They're still saved as plain Markdown.
+- Playlist buttons: paste a Spotify link, name it, and one click in the menu bar, the Home tab or the launcher starts it. Find it under Settings › Home & Routines › Add Routine. Apple Music links and Music playlists work too.
+- Two more routine steps: Play a Playlist, and Ask Alexa, which says a request out loud so an Echo in the room hears it.
+- Any routine can have its own menu bar button.
+- Test My Light, in the dock light step, checks whether the socket your light is in really switches off.
+
+### Changed
+- The Lights Out template dims the lights to 5%, fades over 5 seconds and turns the room off after 15 minutes. Routines you already saved keep their own settings.
+- In a note, Return continues a list. Shift-Return starts a plain new line.
+- Opening the launcher takes less than half the work it did, and each key about a fifth less.
+
 ## [3.6.8] - 2026-12-08
 
 ### Fixed
