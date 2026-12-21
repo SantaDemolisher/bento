@@ -264,6 +264,15 @@ enum HomeRoutineLifecycleTests {
         taken.settle()
         suite.expect(HomeDockLight.restored.isEmpty && taken.dockPorts == [.init(number: 3)],
                      "a routine that takes the test's sockets over keeps them off")
+        taken.testedPorts = [.init(number: 3)]
+        taken.onStep = { _ in
+            taken.testedPorts = []
+            taken.routineTask?.cancel()
+        }
+        taken.run(first)
+        taken.drain()
+        suite.expect(HomeDockLight.restored == [.init(number: 3)] && taken.dockPorts.isEmpty,
+                     "and canceling it powers them again")
 
         let removed = Service()
         HomeDockLight.restored = []

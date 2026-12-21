@@ -288,6 +288,7 @@ final class HomeRoutineService: ObservableObject {
                 self.runPendingSchedules()
             }
             var previous = self.heldDevices
+            let tested = self.testedPorts // Bento: cues
             var failures: [String] = []
             self.runningID = routine.id
             for step in routine.steps {
@@ -318,6 +319,8 @@ final class HomeRoutineService: ObservableObject {
                 }
             }
             if Task.isCancelled || !AppFeature.homeRoutines.isAvailable {
+                // Bento: cues — a light test this routine took over ends with it.
+                if self.testedPorts.isEmpty { previous.ports.removeAll { tested.contains($0) } }
                 if self.lightingHeld { await self.restoreDevices(keeping: previous) }
                 self.status = "Routine canceled."
             } else {
