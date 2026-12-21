@@ -2527,12 +2527,17 @@ final class CommandBarService: ObservableObject {
         fallbackStart = nil
         intentRowIDs = []
         let bar = FeatureStrings.commandBar(L10n.shared.language)
+        var timer: CommandBarEntry?
         if (activeCategory == nil || activeCategory == .actions), isEnabled(.actions),
            !hiddenCache.contains("action.launcher.timer"),
            let seconds = LauncherTimerQuery.seconds(in: trimmed) {
-            scriptRunner.cancelPending()
-            fileSearch.cancelPending()
-            return [LauncherBuiltins.timerEntry(seconds: seconds, id: "action.launcher.timer.duration", countsUsage: false)]
+            let entry = LauncherBuiltins.timerEntry(seconds: seconds, id: "action.launcher.timer.duration", countsUsage: false)
+            guard activeCategory == nil, isNamed(trimmed) else {
+                scriptRunner.cancelPending()
+                fileSearch.cancelPending()
+                return [entry]
+            }
+            timer = entry
         }
         // Inside a category, typing filters that category and nothing else:
         // no answer row, no caps per kind, just the ranking over one list.
@@ -2758,13 +2763,19 @@ final class CommandBarService: ObservableObject {
         if let scriptAnswer { result.append(scriptAnswer) }
         // Bento: launcher — the command a request means when no row uses the
         // same words. A Settings page that only has them somewhere in its long
-        // list of contents is no reason to keep it back.
+        // list of contents is no reason to keep it back, and neither is a row
+        // that only comes close: "turn the lights off" is not "light mode".
         var intents: [CommandBarEntry] = []
-        if result.isEmpty, siteSearch == nil, !candidates.indices.contains(where: { index in
+        if let timer {
+            intents = [timer]
+        } else if result.isEmpty, siteSearch == nil, !candidates.indices.contains(where: { index in
             let (block, row) = places[index]
             guard block < scriptBlocks, !candidates[index].isWeak else { return false }
             let id = pool[block].entries[row].id
-            return candidates[index].tier >= 3 || !(id.hasPrefix("settings.") || id.hasPrefix("macsettings."))
+            if candidates[index].tier >= 3 { return true }
+            if id.hasPrefix("settings.") || id.hasPrefix("macsettings.") { return false }
+            guard let text = pool[block].rows.text(row) else { return true }
+            return foldedQuery.split(separator: " ").allSatisfy { text.title.contains($0) || text.keywords.contains($0) }
         }) {
             intents = intentRows(for: trimmed, bar: bar, habits: habits)
         }
@@ -2820,6 +2831,22 @@ final class CommandBarService: ObservableObject {
             fallbackStart = nil
         }
         return result
+    }
+
+    /// Bento: launcher — whether a command, an app or a script goes by exactly
+    /// these words. Someone's own "one hour timer" is not a request for one.
+    private func isNamed(_ typed: String) -> Bool {
+        let name = CommandBarSearch.normalized(typed)
+        var blocks = [searchBlock(.catalog), searchBlock(.apps)]
+        if let scripts = LauncherRegistry.shared.provider(for: .scriptCommands) {
+            blocks.append(searchBlock(.provider(ObjectIdentifier(scripts)), scripts.searchableEntries))
+        }
+        return aliasCache.values.contains { CommandBarSearch.normalized($0) == name }
+            || blocks.contains { block in
+                block.entries.indices.contains { row in
+                    (block.rows.text(row)?.title ?? CommandBarSearch.normalized(block.entries[row].title)) == name
+                }
+            }
     }
 
     /// Bento: launcher — rows that mean what was asked in other words, best

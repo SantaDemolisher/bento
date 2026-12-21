@@ -95,7 +95,7 @@ enum MenuBarCommands {
             // Bento: notes — the weather by itself or joined to the clock.
             let placement = WeatherPlacement.menuBar()
             entries.append(pinEntry(.weather, isPinned: placement == .ownItem, area: area,
-                                    keywords: "weather forecast temperature separate split from clock"))
+                                    keywords: "weather forecast temperature", toAdd: "separate split from clock"))
             if ClockStatusController.shared.isEnabled, placement != .withClock {
                 entries.append(CommandBarEntry(
                     id: "menubar.weather.join",
@@ -115,13 +115,15 @@ enum MenuBarCommands {
     }
 
     /// Bento: notes — adds an item to the menu bar, or removes it.
-    private static func pinEntry(_ pin: MenuBarPin, isPinned: Bool, area: String, keywords: String) -> CommandBarEntry {
+    /// The words that ask for the one thing it doesn't do now are left out.
+    private static func pinEntry(_ pin: MenuBarPin, isPinned: Bool, area: String, keywords: String,
+                                 toAdd: String = "") -> CommandBarEntry {
         let title = MenuBarPins.shared.title(pin)
         return CommandBarEntry(
             id: "menubar.pin.\(pin.id)",
             title: isPinned ? "Remove \(title) from Menu Bar" : "Add \(title) to Menu Bar",
             subtitle: area,
-            keywords: "menu bar pin unpin " + keywords,
+            keywords: "menu bar " + keywords + (isPinned ? "" : " pin " + toAdd),
             icon: .symbol(isPinned ? "pin.slash" : "pin"),
             isActive: isPinned,
             run: { _ in later { MenuBarPins.shared.set(pin, pinned: !isPinned) } })

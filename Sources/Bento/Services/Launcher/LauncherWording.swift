@@ -19,6 +19,8 @@ struct LauncherRequest: Equatable {
     var numberText = ""
     /// Turning something on or off, when the request says which.
     var direction: Direction?
+    /// It says both, so doing either could be the opposite of what was meant.
+    var contradicts = false
     /// "show" and "open" lean towards on, without asking for a switch.
     var opens = false
     /// The number says how far to go, not where to: "down by 20%".
@@ -39,15 +41,19 @@ struct LauncherRequest: Equatable {
             (number, numberText) = (taken.value, taken.text)
             isChange = LauncherWording.isChange(tokens, before: taken.before)
         }
+        LauncherWording.dropPlace(&tokens)
         LauncherWording.rewritePhrases(&tokens)
         for token in tokens {
             if let sense = LauncherWording.directions[token] {
+                if let direction, direction != sense { contradicts = true }
                 direction = sense
                 if LauncherWording.switchWords.contains(token) { namesSwitch = true }
             } else if LauncherWording.openers.contains(token) {
                 opens = true
             } else if !LauncherWording.filler.contains(token) { words.append(token) }
         }
+        // "keep slack from quitting" asks for it not to happen.
+        if let keep = tokens.firstIndex(of: "keep"), tokens[keep...].contains("from") { contradicts = true }
         // "move the window up" names a side too.
         if words.contains("window") { words += tokens.compactMap { ["up": "top", "down": "bottom"][$0] } }
         // "how much battery is left", but not "left half".
@@ -55,6 +61,10 @@ struct LauncherRequest: Equatable {
         if words.count > 1, words.contains(where: LauncherWording.meansSettings) {
             words.removeAll(where: LauncherWording.meansSettings)
             asksForSettings = true
+        }
+        // "turn off my mac" has no other word left.
+        if words.isEmpty, direction == .off, tokens.contains("off"), tokens.contains(where: LauncherWording.macs.contains) {
+            (words, direction) = (["shut"], nil)
         }
         // "keep my mac awake" is asking for on.
         if direction == nil, words.contains("awake") { direction = .on }
@@ -72,7 +82,7 @@ struct LauncherRequest: Equatable {
     /// The length of the timer this asks for, or nil when it is about
     /// something else. "12 minutes timer article" is a search.
     var timerSeconds: Int? {
-        guard direction != .off, !words.isEmpty, words.allSatisfy(LauncherWording.timerWords.contains) else { return nil }
+        guard direction != .off, !contradicts, !words.isEmpty, words.allSatisfy(LauncherWording.timerWords.contains) else { return nil }
         // "remind me at 5" and "timer 5" both carry a bare number, but only a
         // timer counts it in minutes.
         guard let value = seconds ?? (words.contains("timer") || words.contains("countdown") ? number.map { $0 * 60 } : nil),
@@ -99,8 +109,26 @@ enum LauncherWording {
     /// Words that say which way a switch should go.
     static let directions: [String: LauncherRequest.Direction] = [
         "on": .on, "enable": .on, "activate": .on, "start": .on, "begin": .on, "unhide": .on, "hide": .off,
-        "off": .off, "disable": .off, "deactivate": .off, "stop": .off, "end": .off, "cancel": .off,
+        "off": .off, "disable": .off, "deactivate": .off, "stop": .off, "end": .off, "cancel": .off, "unpin": .off,
     ]
+    /// Words in a row's name that say which way it goes.
+    static let turnsOn: Set<String> = ["on", "enable", "show", "start", "resume", "unmute"]
+    static let turnsOff: Set<String> = ["off", "out", "disable", "hide", "stop", "mute", "pause", "unlink", "dismiss", "remove"]
+
+    static let macs: Set<String> = ["mac", "macbook", "computer", "laptop"]
+
+    /// Takes "on my mac" out of "turn off wifi on my mac", where it says where
+    /// and not which way. It stays when nothing else says which way.
+    static func dropPlace(_ tokens: inout [String]) {
+        for start in tokens.indices where tokens[start] == "on" {
+            var end = start + 1
+            while end < tokens.count, ["my", "the", "this", "your"].contains(tokens[end]) { end += 1 }
+            guard end < tokens.count, macs.contains(tokens[end]) else { continue }
+            let rest = Array(tokens[..<start] + tokens[(end + 1)...])
+            guard rest.contains(where: { directions[$0] != nil || turnsOn.contains($0) || turnsOff.contains($0) }) else { return }
+            return tokens = rest
+        }
+    }
 
     static let openers: Set<String> = ["show", "open", "launch"]
 
@@ -179,6 +207,9 @@ enum LauncherWording {
     private static let phrases: [(from: [String], to: [String])] = [
         (["dont", "sleep"], ["on", "awake"]), (["stop", "sleep"], ["on", "awake"]), (["prevent", "sleep"], ["on", "awake"]),
         (["never", "sleep"], ["on", "awake"]), (["no", "sleep"], ["on", "awake"]), (["stay", "awake"], ["awake"]),
+        (["keep", "from", "sleep"], ["on", "awake"]), (["stop", "turn", "off"], ["on", "awake"]),
+        (["dont", "turn", "off"], ["on", "awake"]), (["never", "turn", "off"], ["on", "awake"]),
+        (["prevent", "turn", "off"], ["on", "awake"]), (["keep", "from", "turn", "off"], ["on", "awake"]),
         (["stay", "on"], ["on", "awake"]), (["keep", "on"], ["on", "awake"]),
         (["shutdown"], ["shut"]), (["power", "off"], ["shut"]), (["log", "off"], ["log", "out"]),
         (["logout"], ["log", "out"]), (["sign", "out"], ["log", "out"]), (["signout"], ["log", "out"]),
@@ -190,13 +221,18 @@ enum LauncherWording {
 
     /// What the two words of a phrase may have between them.
     private static let phraseGaps: Set<String> = ["a", "some", "my", "the", "it", "this", "mac", "macbook", "computer", "laptop", "to",
-                                                  "go", "going", "let", "from", "me", "your", "screen", "display"]
+                                                  "go", "going", "let", "from", "me", "your", "screen", "display", "back"]
 
     // MARK: Words
 
     static func tokens(_ text: String) -> [String] {
         var tokens: [String] = []
         for part in CommandBarSearch.normalized(text).split(whereSeparator: { " ,;!?\"“”()".contains($0) }) {
+            // "-5" is less than nothing, and nothing here takes that.
+            if part.first == "-", part.dropFirst().first?.isNumber == true {
+                tokens.append(String(part))
+                continue
+            }
             // "15-minute", "one-hour" and "half-hour" are two words. "wi-fi" is one.
             let pieces = part == "wi-fi" ? ["wifi"] : part.split(separator: "-").map(String.init)
             for piece in pieces {
@@ -401,7 +437,7 @@ struct LauncherIntentMatcher {
     /// is for, and a long sentence is a question for the web or AI.
     init?(_ text: String) {
         let request = LauncherRequest(text)
-        guard (2...12).contains(request.length), (1...4).contains(request.words.count) else { return nil }
+        guard (2...12).contains(request.length), (1...4).contains(request.words.count), !request.contradicts else { return nil }
         self.request = request
         needs = request.words.map { word in
             let words = LauncherWording.alternatives(for: word)
@@ -430,6 +466,7 @@ struct LauncherIntentMatcher {
         if kind == .toggle, !request.namesSwitch { return nil }
         var score = 0
         var used = Set<Int>()
+        var allInTitle = true
         for need in needs {
             var best = 0
             var bestTitle: Int?
@@ -439,20 +476,28 @@ struct LauncherIntentMatcher {
                 if value > best { (best, bestTitle) = (value, hit.titleWord) }
             }
             guard best > 0 else { return nil }
-            if let bestTitle { used.insert(bestTitle) }
+            if let bestTitle { used.insert(bestTitle) } else { allInTitle = false }
             score += best
         }
         // A page whose long list of contents has the words says little, and
         // what someone wants opened has them in its name.
         if kind == .navigation || request.opens, used.isEmpty { return nil }
         let title = text.title.split(separator: " ")
-        // A row that asks before it runs has a verb worth naming: "open the
-        // trash" must not offer to empty it.
-        if asksFirst, let verb = title.firstIndex(where: { !LauncherWording.filler.contains(String($0)) }),
+        // "the lights" are lamps. How the Mac looks is "light mode".
+        if let light = title.firstIndex(of: "light"), used.contains(light), title[(light + 1)...].first == "mode",
+           !request.words.contains(where: ["mode", "theme", "appearance"].contains) { return nil }
+        // A row that asks before it runs, or takes something away, has a verb
+        // worth naming: "open the trash" must not offer to empty it.
+        if asksFirst || (title.first == "remove" && request.direction != .off), let verb = title.firstIndex(where: { !LauncherWording.filler.contains(String($0)) }),
            !used.contains(verb) { return nil }
-        if kind != .navigation, request.direction == nil, request.opens, Self.direction(of: title) == .off { return nil }
+        // A word the request named is what it is about, not the way it goes:
+        // "start lights out", but not "turn on the lights". The keywords only
+        // speak for what they name themselves: "Switch to light mode" has
+        // "turn off dark mode" there, which is not about turning off the light.
+        let named = Self.direction(of: title.indices.filter { !used.contains($0) }.map { title[$0] })
+        if kind != .navigation, request.direction == nil, request.opens, named == .off { return nil }
         if let wanted = request.direction, kind != .navigation {
-            let offered = Self.direction(of: title) ?? Self.direction(of: text.keywords.split(separator: " "))
+            let offered = named ?? (allInTitle ? nil : Self.direction(of: text.keywords.split(separator: " ")))
             if wanted == .off, offered != .off { return nil }
             if wanted == .on, offered == .off { return nil }
             if wanted == offered { score += 30 }
@@ -468,14 +513,11 @@ struct LauncherIntentMatcher {
         return score / needs.count - min(spare.count, 5) * 6 + fit
     }
 
-    private static let on: Set<Substring> = ["on", "enable", "show", "start", "resume", "unmute"]
-    private static let off: Set<Substring> = ["off", "disable", "hide", "stop", "mute", "pause", "unlink", "dismiss"]
-
     /// Which way a row's own words say it goes.
     private static func direction(of words: [Substring]) -> LauncherRequest.Direction? {
         for word in words {
-            if off.contains(word) { return .off }
-            if on.contains(word) { return .on }
+            if LauncherWording.turnsOff.contains(String(word)) { return .off }
+            if LauncherWording.turnsOn.contains(String(word)) { return .on }
         }
         return nil
     }

@@ -301,7 +301,9 @@ enum CommandBarPreferences {
     static func aliasHit(_ alias: String, normalizedQuery: String) -> AliasHit? {
         guard !normalizedQuery.isEmpty else { return nil }
         var best: AliasHit?
-        for word in CommandBarSearch.normalized(alias).split(separator: " ").map(String.init)
+        let alias = CommandBarSearch.normalized(alias)
+        if alias == normalizedQuery { return .exact } // Bento: launcher — a name of several words
+        for word in alias.split(separator: " ").map(String.init)
         where !word.isEmpty {
             if word == normalizedQuery { return .exact }
             if word.hasPrefix(normalizedQuery) { best = .prefix }

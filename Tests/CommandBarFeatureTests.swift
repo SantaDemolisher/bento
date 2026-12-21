@@ -1394,7 +1394,9 @@ enum CommandBarFeatureTests {
                "a pin breaks a tie and never jumps over a better match")
         suite.expect(CommandBarPreferences.aliasHit("codex", query: "codex") == .exact
                 && CommandBarPreferences.aliasHit("codex", query: "cod") == .prefix
-                && CommandBarPreferences.aliasHit("codex", query: "zzz") == nil,
+                && CommandBarPreferences.aliasHit("codex", query: "zzz") == nil
+                && CommandBarPreferences.aliasHit("One Hour Timer", query: "one hour timer") == .exact
+                && CommandBarPreferences.aliasHit("one hour timer", query: "one hour") == nil,
                "a finished name outranks one still being typed")
         suite.expect(CommandBarPreferences.AliasHit.exact.rawValue > 1200
                 && CommandBarPreferences.AliasHit.prefix.rawValue > 900,

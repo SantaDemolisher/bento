@@ -66,7 +66,7 @@ enum LauncherTests {
             ("set a timer for twenty-five minutes please", 25 * minute), ("90 second timer", 90), ("30 sec timer", 30),
             ("can you set a timer for ten minutes", 10 * minute), ("countdown from 5 minutes", 5 * minute),
             ("count down 10 minutes", 10 * minute), ("remind me in 20 minutes", 20 * minute),
-            ("wake me up in two hours", 2 * hour), ("4 hour timer", 4 * hour), ("start timer for 45 mins", 45 * minute),
+            ("start a 5 minute timer on my mac", 5 * minute), ("wake me up in two hours", 2 * hour), ("4 hour timer", 4 * hour), ("start timer for 45 mins", 45 * minute),
         ]
         for (query, seconds) in asked {
             suite.expect(LauncherTimerQuery.seconds(in: query) == seconds,
@@ -74,7 +74,8 @@ enum LauncherTests {
         }
         for query in ["stopwatch", "timer", "timer 0", "timer 721", "13 hour timer", "12 minutes", "12 minutes timer article",
                       "cancel timer", "stop the 5 minute timer", "one hour", "remind me at 5", "egg timer 5 minutes recipe",
-                      "timer 5 10", "set an alarm for 7am", "remind me to call mom in 20 minutes", "timer app for mac"] {
+                      "timer 5 10", "timer -5", "-5 minute timer", "stop the 5 minute timer on my mac",
+                      "stop the 5 minute timer on my screen", "cancel a 5 minute timer on this computer", "set an alarm for 7am", "remind me to call mom in 20 minutes", "timer app for mac"] {
             suite.expect(LauncherTimerQuery.seconds(in: query) == nil, "\(query) is not a timer duration command")
         }
         suite.expect(LauncherTimerQuery.label(5400) == "1 hr 30 min" && LauncherTimerQuery.label(90) == "1 min 30 sec",
@@ -105,7 +106,7 @@ enum LauncherTests {
         ("quit.Slack", "Quit Slack", ""),
         ("action.power.sleep", "Sleep", ""),
         ("action.power.restart", "Restart", ""),
-        ("action.power.shutDown", "Shut down", ""),
+        ("action.power.shutDown", "Shut down", "power off"),
         ("action.power.logOut", "Log out", ""),
         ("action.wifi", "Turn Wi-Fi off", "wifi wi-fi"),
         ("action.hiddenFiles", "Show hidden files", ""),
@@ -116,6 +117,7 @@ enum LauncherTests {
         ("app.Code", "Visual Studio Code", "code"),
         ("answer.battery", "Battery", ""),
         ("home.lights", "Run Lights Out", "home routine hue"),
+        ("action.lightMode", "Switch to light mode", "turn off sepia mode appearance theme"),
         ("app.Notes", "Notes", "notes"),
         ("toggle.timer", "Turn off Timer", "timer"),
         ("toggle.clipboard", "Turn on Clipboard", "clipboard"),
@@ -128,7 +130,8 @@ enum LauncherTests {
         ("app.System Information", "System Information", ""),
         ("focus.start", "Start Focus", "timer intention study"),
         ("menubar.weather", "Weather", "weather forecast temperature rain"),
-        ("menubar.pin.weather", "Add Weather to Menu Bar", "menu bar pin unpin weather forecast temperature separate"),
+        ("menubar.pin.weather", "Add Weather to Menu Bar", "menu bar weather forecast temperature pin separate split from clock"),
+        ("menubar.pin.scratchpad", "Remove Scratchpad from Menu Bar", "menu bar notes note pad scratchpad"),
         ("action.uninstaller", "Uninstaller", "apps leftovers trash"),
         ("action.layout.top", "Top", "window layout top half"),
         ("action.layout.left", "Left", "window layout left half"),
@@ -174,7 +177,8 @@ enum LauncherTests {
             ("clear the trash", "action.emptyTrash"), ("close all my apps", "action.quitAllApps"),
             ("close slack", "quit.Slack"), ("put my mac to sleep", "action.power.sleep"),
             ("reboot my computer", "action.power.restart"), ("shutdown my mac", "action.power.shutDown"),
-            ("power off the mac", "action.power.shutDown"), ("sign out", "action.power.logOut"),
+            ("power off the mac", "action.power.shutDown"), ("turn off my mac", "action.power.shutDown"),
+            ("turn the computer off", "action.power.shutDown"), ("turn off my mac screen", "action.displayOff"), ("sign out", "action.power.logOut"),
             ("disable the wifi", "action.wifi"), ("turn off wi-fi please", "action.wifi"),
             ("can you show me the hidden files", "action.hiddenFiles"), ("take a note", "action.scratchpad"),
             ("open my downloads folder", "folder.downloads"), ("open spotify", "app.Spotify"),
@@ -187,12 +191,24 @@ enum LauncherTests {
             ("open the weather", "menubar.weather"), ("move the window up", "action.layout.top"), ("move the window left", "action.layout.left"),
             ("put the window on the left half", "action.layout.left"),
             ("put this on the left two thirds", "action.layout.leftTwoThirds"),
+            ("turn off wifi on my mac", "action.wifi"), ("disable the wifi on this computer", "action.wifi"),
+            ("mute the sound on my mac", "action.soundMute"), ("turn on dark mode on my mac", "action.darkMode"),
+            ("add the weather to my menu bar", "menubar.pin.weather"), ("pin the weather", "menubar.pin.weather"),
+            ("unpin my notes", "menubar.pin.scratchpad"), ("remove the scratchpad from my menu bar", "menubar.pin.scratchpad"),
+            ("take my notes off the menu bar", "menubar.pin.scratchpad"),
+            ("turn the lights off", "home.lights"), ("start lights out", "home.lights"), ("turn on light mode", "action.lightMode"),
+            ("turn off sepia mode", "action.lightMode"), ("keep my mac from sleeping", "action.keepAwake"),
+            ("stop my screen from turning off", "action.keepAwake"), ("don't let my screen turn off", "action.keepAwake"),
         ]
         for (query, id) in asked {
             suite.expect(meant(query) == id, "\(query) means \(id), not \(meant(query) ?? "nothing")")
         }
         // Never the opposite of what was asked, and never a guess at a search.
-        for query in ["turn on wifi", "turn off dark mode", "unmute my mic", "hide hidden files", "dark souls walkthrough",
+        for query in ["turn on wifi", "turn on my mac's wifi", "turn wifi on my mac", "turn off dark mode", "turn off dark mode on my mac",
+                      "unpin the weather", "remove the weather from my menu bar", "pin my notes", "put my notes in the menu bar",
+                      "turn off my mac in an hour", "turn on my mac", "log back in to my mac", "sign back in", "turn on the light", "turn on the lights", "turn the lights on", "stop lights out", "turn off light mode", "turn off mute",
+                      "keep my screen from locking", "keep slack from quitting", "stop slack from quitting", "never mute my mic",
+                      "volume -80%", "turn the volume to -20", "turn off wifi on my phone and turn on bluetooth", "unmute my mic", "hide hidden files", "dark souls walkthrough",
                       "how do magnets work", "best screenshot app for windows", "volume of a sphere", "sleep hygiene tips",
                       "spotify stock price", "the lock screen movie", "restart", "my", "restaurants near me",
                       "how to empty a dishwasher", "battery replacement cost", "set the volume to 400",
