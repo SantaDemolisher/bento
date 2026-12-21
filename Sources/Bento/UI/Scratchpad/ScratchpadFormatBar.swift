@@ -21,27 +21,43 @@ struct ScratchpadFormatBar: View {
     }
 
     let style: Style
-    /// The island edits through its own text view; the floating pad lets the
+    /// The island and the dropdown edit through their own text view, asked for
+    /// at the click since it is made after this row; the floating pad lets the
     /// service find the one belonging to its panel.
-    var editor: NSTextView?
+    private let editor: () -> NSTextView?
 
     @ObservedObject private var service = ScratchpadService.shared
+    @ObservedObject private var formatting = MarkdownFormatting.shared
     @ObservedObject private var l10n = L10n.shared
+
+    init(style: Style, editor: @escaping @autoclosure () -> NSTextView? = nil) {
+        self.style = style
+        self.editor = editor
+    }
 
     private var text: ScratchpadFeatureStrings { FeatureStrings.scratchpad(l10n.language) }
     private var tint: Color { style.isDark ? .white.opacity(0.55) : .secondary }
+    private var activeTint: Color { style.isDark ? .white : .accentColor }
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 4) {
-                ForEach(ScratchpadMark.allCases, id: \.self) { markButton($0) }
+            HStack(spacing: 2) {
+                ForEach(ScratchpadMark.allCases, id: \.self) { mark in
+                    // Words, lines, then code and links.
+                    if mark == .heading || mark == .code {
+                        Rectangle().fill(tint.opacity(0.35)).frame(width: 1, height: 14).padding(.horizontal, 3)
+                    }
+                    markButton(mark)
+                }
             }
         }
         .scrollIndicators(.hidden)
     }
 
     private func markButton(_ mark: ScratchpadMark) -> some View {
-        Button { service.apply(mark, through: editor) } label: {
+        let isActive = formatting.marks.contains(mark)
+        let label = text.label(for: mark)
+        return Button { service.apply(mark, through: editor()) } label: {
             Group {
                 // A letter where one says the thing better than any glyph: every
                 // symbol for a heading reads as font size instead.
@@ -51,12 +67,15 @@ struct ScratchpadFormatBar: View {
                     Image(systemName: mark.symbol).font(.system(size: 12, weight: .medium))
                 }
             }
-            .foregroundStyle(tint)
-            .frame(width: style.buttonSize, height: style.buttonSize)
+            .foregroundStyle(isActive ? activeTint : tint)
+            .frame(width: style.buttonSize, height: style.buttonSize - 2)
+            .background(activeTint.opacity(isActive ? 0.15 : 0),
+                        in: RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous))
         }
         .buttonStyle(.plain)
-        .help(text.label(for: mark))
-        .accessibilityLabel(text.label(for: mark))
+        .help("\(label) (\(mark.shortcutLabel))")
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }

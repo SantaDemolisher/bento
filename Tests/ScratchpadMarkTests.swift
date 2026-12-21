@@ -91,27 +91,27 @@ enum ScratchpadMarkTests {
         let nestedItalicSpans = "***one*** and ***two***"
         expect(applying(.italic, to: nestedItalicSpans,
                         NSRange(location: 0, length: (nestedItalicSpans as NSString).length)).text
-                    == nestedItalicSpans,
-               "grouped nested italic spans stay intact when their boundary is ambiguous")
-        let escapedBold = "**a \\** b**"
+                    == "***one** and **two***",
+               "italic spans join across the words between them, and each keeps its bold")
+        let escapedBold = "**a \\*b**"
         expect(applying(.bold, to: escapedBold,
-                        NSRange(location: 0, length: (escapedBold as NSString).length)).text == escapedBold,
-               "an escaped delimiter inside bold is left intact")
+                        NSRange(location: 0, length: (escapedBold as NSString).length)).text == "a \\*b",
+               "bold comes off around an escaped star, which stays escaped")
         let boldWithCode = "**one `**` and `**` two**"
         expect(applying(.bold, to: boldWithCode,
-                        NSRange(location: 0, length: (boldWithCode as NSString).length)).text == boldWithCode,
-               "literal markers inside code are not removed from bold text")
+                        NSRange(location: 0, length: (boldWithCode as NSString).length)).text == "one `**` and `**` two",
+               "bold comes off without touching the stars inside code")
         let longCode = "``a`b``"
         expect(applying(.code, to: longCode,
-                        NSRange(location: 0, length: (longCode as NSString).length)).text == longCode,
-               "a multi-backtick code span is not mistaken for separate spans")
+                        NSRange(location: 0, length: (longCode as NSString).length)).text == "a\\`b",
+               "a multi-backtick code span comes off whole")
 
         let spanned = applying(.strikethrough, to: "~~gone~~", NSRange(location: 0, length: 8))
         expect(spanned.text == "gone", "markers inside the selection come off, got \(spanned.text)")
 
-        let caret = applying(.bold, to: "", NSRange(location: 0, length: 0))
-        expect(caret.text == "****" && caret.selection.location == 2,
-               "with no selection the caret lands between the markers, got \(caret.text)")
+        let caret = applying(.bold, to: "a", NSRange(location: 1, length: 0))
+        expect(caret.text == "a" && caret.selection.location == 1,
+               "with no selection the text stays, since the editor formats what is typed next, got \(caret.text)")
 
         // Italic's marker is also half of bold's, and a single character cannot
         // tell the two apart: what does is whether the run of stars is odd.
@@ -262,7 +262,7 @@ enum ScratchpadMarkTests {
         // A range that outlived the text it was measured against is clamped
         // rather than trusted; NSString would raise on it.
         let stale = applying(.bold, to: "hi", NSRange(location: 40, length: 9))
-        expect(stale.text == "hi****", "an out-of-date selection cannot crash, got \(stale.text)")
+        expect(stale.text == "hi" && stale.selection == NSRange(location: 2, length: 0), "an out-of-date selection cannot crash, got \(stale.text)")
 
         // Select All over a heading, then take it off: the selection shrinks
         // with the text rather than running on into the line below.
@@ -380,31 +380,5 @@ enum ScratchpadMarkTests {
                && !ScratchpadSupport.completesEmptyTaskBox(before: "- text [") && !ScratchpadSupport.completesEmptyTaskBox(before: "- [ ")
                && !ScratchpadSupport.completesEmptyTaskBox(before: "- "),
                "a [ anywhere else is left alone")
-
-        // Shift-Return carries a list on, or ends it on an empty item.
-        func lineBreak(_ text: String, caretAt offset: Int? = nil) -> String {
-            let caret = offset ?? (text as NSString).length
-            let edit = ScratchpadSupport.lineBreakEdit(in: text, selection: NSRange(location: caret, length: 0))
-            return (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
-        }
-        expect(lineBreak("- [ ] buy milk") == "- [ ] buy milk\n- [ ] "
-               && lineBreak("- [x] done") == "- [x] done\n- [ ] "
-               && lineBreak("  * [] nested") == "  * [] nested\n  * [ ] ",
-               "Shift-Return after a task opens a fresh unchecked task, at the same depth")
-        expect(lineBreak("- item") == "- item\n- " && lineBreak("+ item") == "+ item\n+ "
-               && lineBreak("> - quoted") == "> - quoted\n> - ",
-               "Shift-Return after a bullet opens the same bullet")
-        expect(lineBreak("1. one") == "1. one\n2. " && lineBreak("9) nine") == "9) nine\n10) ",
-               "Shift-Return after a numbered item opens the next number")
-        expect(lineBreak("9223372036854775807. x") == "9223372036854775807. x\n9223372036854775807. ",
-               "Shift-Return after the largest number repeats it instead of overflowing")
-        expect(lineBreak("- [ ] ") == "" && lineBreak("a\n- \nb", caretAt: 4) == "a\n\nb"
-               && lineBreak("1. ") == "",
-               "Shift-Return on an empty item ends the list and takes the marker away")
-        expect(lineBreak("- [ ]") == "" && lineBreak("- [x]") == "" && lineBreak("a\n> - [ ]") == "a\n",
-               "Shift-Return right after a box with nothing past it ends the list too")
-        expect(lineBreak("plain text") == "plain text\n" && lineBreak("- [ ] split here", caretAt: 6) == "- [ ] \n- [ ] split here"
-               && lineBreak("- item", caretAt: 1) == "-\n item",
-               "Shift-Return outside a list is a plain line, and inside one splits the item at the caret")
     }
 }

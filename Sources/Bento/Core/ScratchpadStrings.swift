@@ -820,10 +820,14 @@ extension ScratchpadFeatureStrings {
         switch mark {
         case .bold: return markBold
         case .italic: return markItalic
+        // Bento: notes
+        case .underline: return "Underline"
         case .strikethrough: return markStrikethrough
         case .heading: return markHeading
         case .bullet: return markBullet
         case .numbered: return markNumbered
+        // Bento: notes
+        case .task: return "Checklist"
         case .quote: return markQuote
         case .code: return markCode
         case .link: return markLink

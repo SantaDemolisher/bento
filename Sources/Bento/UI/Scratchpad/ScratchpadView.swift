@@ -283,7 +283,7 @@ struct ScratchpadView: View {
 
     /// The editor's text inset, shared with the placeholder overlay below
     /// so the two cannot be moved independently.
-    private static let editorInset = NSSize(width: 7, height: 2)
+    private static let editorInset = NSSize(width: 7, height: 6)
 
     private var editor: some View {
         ZStack {
@@ -292,8 +292,7 @@ struct ScratchpadView: View {
                             textColor: .labelColor,
                             textContainerInset: Self.editorInset,
                             usesFindBar: true,
-                            completesTaskBoxes: true,
-                            continuesLists: true,
+                            rendersMarkdown: true,
                             onCommandReturn: { service.togglePreview() },
                             isActive: !service.isPreviewing,
                             onCreate: { ScratchpadService.shared.registerTextView($0) })
@@ -813,6 +812,21 @@ struct MarkdownPreview: NSViewRepresentable {
                                      range: range)
             }
         }
+
+        // Markdown has no underline, so a note writes it as <u>, which the
+        // parser hands over as it stands.
+        var opened: NSRange?
+        var tags: [NSRange] = []
+        for (intent, range) in intents where intent.contains(.inlineHTML) {
+            let tag = (content.string as NSString).substring(with: range).lowercased()
+            if tag == "<u>" { opened = range }
+            guard tag == "</u>", let start = opened else { continue }
+            content.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue,
+                                 range: NSRange(location: NSMaxRange(start), length: range.location - NSMaxRange(start)))
+            tags += [start, range]
+            opened = nil
+        }
+        for tag in tags.reversed() { content.deleteCharacters(in: tag) }
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {

@@ -329,22 +329,11 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     /// own editor for the same undo there.
     func apply(_ mark: ScratchpadMark, through editor: NSTextView? = nil) {
         guard !isPreviewing else { return }
-        guard let textView = editor ?? textView.flatMap({ $0.window === panel ? $0 : nil }) else { return }
-        // A live input-method composition holds a marked range into the
-        // storage; editing around it leaves that range pointing at nothing.
-        if textView.hasMarkedText() { textView.unmarkText() }
+        guard let textView = (editor ?? textView.flatMap({ $0.window === panel ? $0 : nil })) as? MarkdownTextView else { return }
         // Clicking a button takes first responder away from the editor, and a
         // selection set on a view that is not first responder does not show.
         textView.window?.makeFirstResponder(textView)
-        let edit = ScratchpadSupport.edit(applying: mark,
-                                          to: textView.string,
-                                          selection: textView.selectedRange())
-        guard (textView.string as NSString).substring(with: edit.range) != edit.replacement else { return }
-        guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
-        textView.replaceCharacters(in: edit.range, with: edit.replacement)
-        textView.didChangeText()
-        textView.setSelectedRange(edit.selection)
-        textView.scrollRangeToVisible(edit.selection)
+        textView.apply(mark)
         flushSave()
     }
 

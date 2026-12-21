@@ -475,6 +475,17 @@ enum NotchCompactTests {
             suite.expect(false, "the scratchpad editor's coordinator is its delegate")
         }
         readingTasks(suite, pad: pad, host: host, editor: editor, window: window)
+        pad.text = "an <u>**under**lined</u> word"
+        pad.isPreviewing = true
+        settle(host)
+        if let reading = descendants(host).compactMap({ $0 as? TaskPreviewTextView }).first?.textStorage {
+            var underlined = ""
+            reading.enumerateAttribute(.underlineStyle, in: NSRange(location: 0, length: reading.length)) { style, range, _ in
+                if style != nil { underlined += (reading.string as NSString).substring(with: range) }
+            }
+            suite.expect(reading.string == "an underlined word" && underlined == "underlined",
+                         "the reading underlines what the editor does, got \(reading.string)")
+        }
         pad.isPreviewing = false
         settle(host)
         window.contentView = nil

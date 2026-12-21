@@ -397,46 +397,6 @@ enum ScratchpadSupport {
         return (NSRange(location: box + 1, length: 1), current.checked ? " " : "x")
     }
 
-    private static let listMarker = try? NSRegularExpression(
-        pattern: #"^([ \t]*(?:>[ \t]*)*)([-*+]|\d+[.)])([ \t]+)(\[[ xX]?\](?:[ \t]+|$))?"#)
-
-    /// What Shift-Return does with the caret at `caret`: in a list item it
-    /// opens the next one, with the same marker, a fresh unchecked box for a
-    /// task and the next number for a numbered item; on an empty item it ends
-    /// the list instead; anywhere else it is a plain line break. `range` is
-    /// what is replaced and `caret` the offset after the edit.
-    static func lineBreakEdit(in text: String, selection: NSRange) -> (range: NSRange, replacement: String, caret: Int) {
-        let plain = (range: selection, replacement: "\n", caret: selection.location + 1)
-        let whole = text as NSString
-        guard selection.length == 0, selection.location <= whole.length, let listMarker else { return plain }
-        let line = whole.lineRange(for: NSRange(location: selection.location, length: 0))
-        var content = line
-        while content.length > 0, "\n\r".contains(whole.substring(with: NSRange(location: NSMaxRange(content) - 1, length: 1))) {
-            content.length -= 1
-        }
-        let lineText = whole.substring(with: content)
-        guard let match = listMarker.firstMatch(in: lineText, range: NSRange(location: 0, length: (lineText as NSString).length))
-        else { return plain }
-        let markerEnd = content.location + match.range.length
-        guard selection.location >= markerEnd else { return plain }
-        let lineNS = lineText as NSString
-        let prefix = lineNS.substring(with: match.range(at: 1))
-        let marker = lineNS.substring(with: match.range(at: 2))
-        let spacing = lineNS.substring(with: match.range(at: 3))
-        let hasBox = match.range(at: 4).location != NSNotFound
-        if selection.location == NSMaxRange(content), match.range.length == lineNS.length || lineNS.substring(from: match.range.length).trimmingCharacters(in: .whitespaces).isEmpty {
-            // An empty item: the list ends, and the marker goes.
-            return (content, "", content.location)
-        }
-        var next = marker
-        // The largest number has no next one; its item repeats it.
-        if let digits = Int(marker.dropLast()), digits < Int.max, let delimiter = marker.last {
-            next = "\(digits + 1)\(delimiter)"
-        }
-        let replacement = "\n" + prefix + next + spacing + (hasBox ? "[ ] " : "")
-        return (selection, replacement, selection.location + (replacement as NSString).length)
-    }
-
     /// Whether `before`, the text of a line up to the caret, ends with the
     /// `[` of a list item's checkbox, so that a `]` typed next closes an
     /// empty box: `- [`, `  * [`, `> - [`.
@@ -545,17 +505,19 @@ enum ScratchpadSupport {
 /// Markdown a user would have typed by hand, so the pad stays plain text and
 /// the preview parser needs nothing new to understand it.
 enum ScratchpadMark: String, CaseIterable {
-    case bold, italic, strikethrough, heading, bullet
-    case numbered, quote, code, link
+    case bold, italic, underline, strikethrough
+    case heading, bullet, numbered, task, quote
+    case code, link
 
-    /// Inline marks wrap the selection.
-    var wrap: String? {
+    /// Inline marks go around the selected words.
+    var style: ScratchpadInlineText.Style? {
         switch self {
-        case .bold: return "**"
-        case .italic: return "*"
-        case .strikethrough: return "~~"
-        case .code: return "`"
-        case .heading, .bullet, .numbered, .quote, .link: return nil
+        case .bold: return .bold
+        case .italic: return .italic
+        case .underline: return .underline
+        case .strikethrough: return .strikethrough
+        case .code: return .code
+        case .heading, .bullet, .numbered, .task, .quote, .link: return nil
         }
     }
 
@@ -568,9 +530,27 @@ enum ScratchpadMark: String, CaseIterable {
         case .heading: return ["# ", "## ", "### "]
         case .bullet: return ["- "]
         case .numbered: return ["1. "]
+        case .task: return ["- [ ] "]
         case .quote: return ["> "]
-        case .bold, .italic, .strikethrough, .code, .link: return []
+        case .bold, .italic, .underline, .strikethrough, .code, .link: return []
         }
+    }
+
+    /// The keys Notes and Mail use for the same thing, always with Command.
+    private static let shortcuts: [(mark: ScratchpadMark, key: String, shift: Bool)] = [
+        (.bold, "b", false), (.italic, "i", false), (.underline, "u", false), (.strikethrough, "x", true),
+        (.heading, "h", true), (.bullet, "7", true), (.numbered, "9", true), (.task, "l", true),
+        (.quote, "'", false), (.code, "e", false), (.link, "k", false)
+    ]
+
+    /// `keys` holds the key as it reads with and without Shift, since some
+    /// layouts need Shift for a digit.
+    static func shortcut(_ keys: [String], shift: Bool) -> ScratchpadMark? {
+        shortcuts.first { entry in entry.shift == shift && keys.contains { $0.lowercased() == entry.key } }?.mark
+    }
+
+    var shortcutLabel: String {
+        Self.shortcuts.first { $0.mark == self }.map { ($0.shift ? "⇧⌘" : "⌘") + $0.key.uppercased() } ?? ""
     }
 
     /// Ordered items are numbered as they are written, so the prefix a line
@@ -584,6 +564,7 @@ enum ScratchpadMark: String, CaseIterable {
         switch self {
         case .bold: return "bold"
         case .italic: return "italic"
+        case .underline: return "underline"
         case .strikethrough: return "strikethrough"
         // Never reached while `glyph` answers for headings, and kept honest in
         // case it stops: every symbol for this reads as font size, which is a
@@ -591,6 +572,7 @@ enum ScratchpadMark: String, CaseIterable {
         case .heading: return "textformat.size"
         case .bullet: return "list.bullet"
         case .numbered: return "list.number"
+        case .task: return "checklist"
         case .quote: return "text.quote"
         case .code: return "chevron.left.slash.chevron.right"
         case .link: return "link"
@@ -617,34 +599,43 @@ extension ScratchpadSupport {
         let ns = text as NSString
         let location = min(max(selection.location, 0), ns.length)
         let length = min(max(selection.length, 0), ns.length - location)
-        var safe = NSRange(location: location, length: length)
+        let safe = NSRange(location: location, length: length)
         if mark == .link {
             return linkEdit(in: ns, selection: safe)
         }
-        // A drag across words picks up the space after them, and Markdown will
-        // not close a mark against a space, so "**word **" would never render.
-        if mark.wrap != nil {
-            safe = trimmingSpace(from: safe, in: ns)
-        }
-        if mark == .italic {
-            return italicEdit(in: ns, selection: safe)
-        }
-        if let wrap = mark.wrap {
-            return inlineEdit(wrap: wrap, in: ns, selection: safe)
+        if mark == .code, let block = codeBlockEdit(in: ns, selection: safe) { return block }
+        if let style = mark.style {
+            // Nothing selected, or nothing Markdown can mark: the text stays.
+            return ScratchpadInlineText.toggle(style, in: text, selection: safe)
+                ?? ScratchpadMarkEdit(range: NSRange(location: safe.location, length: 0), replacement: "", selection: safe)
         }
         return linePrefixEdit(mark: mark, in: ns, selection: safe)
     }
 
-    private static func trimmingSpace(from selection: NSRange, in ns: NSString) -> NSRange {
-        func isSpace(_ unit: unichar) -> Bool {
-            UnicodeScalar(unit).map(CharacterSet.whitespacesAndNewlines.contains) ?? false
+    /// Code over several lines goes in a block of its own, and code inside one
+    /// comes back out. Nil for a selection that stays within a line.
+    private static func codeBlockEdit(in ns: NSString, selection: NSRange) -> ScratchpadMarkEdit? {
+        let lines = ns.paragraphRange(for: selection)
+        if ScratchpadEditing.openFence(before: lines.location, in: ns) != nil {
+            var start = lines, end = lines
+            repeat { start = ns.paragraphRange(for: NSRange(location: start.location - 1, length: 0)) }
+            while start.location > 0 && ScratchpadEditing.openFence(before: start.location, in: ns) != nil
+            while NSMaxRange(end) < ns.length, ScratchpadEditing.openFence(before: NSMaxRange(end), in: ns) != nil {
+                end = ns.paragraphRange(for: NSRange(location: NSMaxRange(end), length: 0))
+            }
+            // An unfinished block runs to the end, with no closing line to drop.
+            let closes = ScratchpadEditing.openFence(before: NSMaxRange(end), in: ns) == nil
+                || ScratchpadEditing.line(at: end.location, in: ns).line.kind == .fence
+            let whole = NSUnionRange(start, end)
+            let inside = NSRange(location: NSMaxRange(start), length: max(0, (closes ? end.location : NSMaxRange(end)) - NSMaxRange(start)))
+            return ScratchpadMarkEdit(range: whole, replacement: ns.substring(with: inside),
+                                      selection: NSRange(location: max(whole.location, selection.location - start.length),
+                                                         length: min(selection.length, inside.length)))
         }
-        var start = selection.location
-        var end = selection.location + selection.length
-        while start < end, isSpace(ns.character(at: start)) { start += 1 }
-        while end > start, isSpace(ns.character(at: end - 1)) { end -= 1 }
-        // Nothing but space selected: there are no words to keep the marks on.
-        return start == end ? selection : NSRange(location: start, length: end - start)
+        guard ns.substring(with: selection).trimmingCharacters(in: .newlines).contains(where: \.isNewline) else { return nil }
+        let block = ns.substring(with: lines), ending = block.last?.isNewline == true
+        return ScratchpadMarkEdit(range: lines, replacement: "```\n" + block + (ending ? "```\n" : "\n```"),
+                                  selection: NSRange(location: selection.location + 4, length: selection.length))
     }
 
     /// What a link needs next is the address, so it goes in as a placeholder
@@ -677,6 +668,31 @@ extension ScratchpadSupport {
             replacement: "[\(selected)](\(linkPlaceholder))",
             selection: NSRange(location: selection.location + opening,
                                length: (linkPlaceholder as NSString).length))
+    }
+
+    /// An address pasted over words links them. Nil for anything else, which
+    /// pastes as text: more than an address, or over an address or a link.
+    static func linkEdit(pasting pasted: String, over selection: NSRange, in text: String) -> ScratchpadMarkEdit? {
+        let ns = text as NSString
+        guard selection.length > 0, NSMaxRange(selection) <= ns.length else { return nil }
+        let address = pasted.trimmingCharacters(in: .whitespacesAndNewlines), words = ns.substring(with: selection)
+        func isAddress(_ text: String) -> Bool {
+            let line = ScratchpadLine(text)
+            guard line.spans.count == 1, case .link = line.spans[0].kind else { return false }
+            return line.spans[0].text == NSRange(location: 0, length: text.utf16.count)
+        }
+        guard isAddress(address), !isAddress(words), !words.contains(where: \.isNewline), !words.contains("]"),
+              enclosingLink(in: ns, selection: selection) == nil,
+              ScratchpadEditing.openFence(before: ns.paragraphRange(for: selection).location, in: ns) == nil else { return nil }
+        return ScratchpadEditing.replacing(selection, "[\(words)](\(address))")
+    }
+
+    /// The address behind a link's words, as it opens. Written without a
+    /// scheme it means the web.
+    static func linkURL(_ address: String) -> URL? {
+        let address = address.trimmingCharacters(in: CharacterSet(charactersIn: "<> "))
+        if let url = URL(string: address), url.scheme != nil { return url }
+        return address.contains(".") ? URL(string: "https://" + address) : nil
     }
 
     /// The link the selection sits in, with the range of its words. A caret has
@@ -729,148 +745,6 @@ extension ScratchpadSupport {
         return (index - cursor) % 2 == 1
     }
 
-    private static func inlineEdit(wrap: String,
-                                   in ns: NSString,
-                                   selection: NSRange) -> ScratchpadMarkEdit {
-        let markerLength = (wrap as NSString).length
-        let selected = ns.substring(with: selection)
-
-        // The markers sit inside the selection, which is what a selection
-        // dragged across the whole marked span looks like.
-        if selected.count >= wrap.count * 2,
-           selected.hasPrefix(wrap), selected.hasSuffix(wrap) {
-            let inner = String(selected.dropFirst(wrap.count).dropLast(wrap.count))
-            return existingInlineEdit(wrap: wrap, inner: inner,
-                                      whole: selection, selection: selection)
-        }
-
-        // Or just outside it, which is where the second click lands: applying
-        // a mark leaves the inner text selected, not the markers.
-        let before = NSRange(location: selection.location - markerLength, length: markerLength)
-        let after = NSRange(location: selection.location + selection.length, length: markerLength)
-        if before.location >= 0,
-           after.location + after.length <= ns.length,
-           ns.substring(with: before) == wrap,
-           ns.substring(with: after) == wrap {
-            return existingInlineEdit(
-                wrap: wrap, inner: selected,
-                whole: NSRange(location: before.location,
-                               length: markerLength * 2 + selection.length),
-                selection: selection)
-        }
-
-        // With no selection the pair still goes in, with the caret between the
-        // halves, so the button can be clicked before the words are typed.
-        return ScratchpadMarkEdit(
-            range: selection,
-            replacement: wrap + selected + wrap,
-            selection: NSRange(location: selection.location + markerLength,
-                               length: selection.length))
-    }
-
-    /// Adjacent marked spans are not one wrapper. Joining their content under
-    /// one pair gives the whole selection the mark; the next click removes it.
-    /// Leave ambiguous or escaped delimiters alone rather than break the text.
-    private static func existingInlineEdit(wrap: String, inner: String,
-                                           whole: NSRange, selection: NSRange) -> ScratchpadMarkEdit {
-        let pieces = inner.components(separatedBy: wrap)
-        if pieces.count == 1 {
-            return ScratchpadMarkEdit(
-                range: whole, replacement: inner,
-                selection: NSRange(location: whole.location, length: (inner as NSString).length))
-        }
-        let original = wrap + inner + wrap
-        let hasOtherMarkup = wrap == "`"
-            ? inner.hasPrefix("`") || inner.hasSuffix("`")
-            : inner.contains("`") || inner.contains("](")
-        guard (pieces.count - 1).isMultiple(of: 2),
-              !inner.contains("\\" + wrap), !hasOtherMarkup else {
-            return ScratchpadMarkEdit(range: whole, replacement: original, selection: selection)
-        }
-        let joined = pieces.joined()
-        return ScratchpadMarkEdit(
-            range: whole, replacement: wrap + joined + wrap,
-            selection: NSRange(location: whole.location + (wrap as NSString).length,
-                               length: (joined as NSString).length))
-    }
-
-    /// Italic's marker is a single star, which is also half of bold's pair, so
-    /// no one character says whether a star belongs to italic. What settles it
-    /// is how many stars run together: an odd run has an italic star on the
-    /// inside of however many bold pairs sit outside it. Reading one character
-    /// instead left a second click adding a pair rather than removing one, and
-    /// bold and italic together grew a star on every click.
-    private static func italicEdit(in ns: NSString, selection: NSRange) -> ScratchpadMarkEdit {
-        let selected = ns.substring(with: selection)
-        let leading = selected.prefix(while: { $0 == "*" }).count
-        let trailing = selected.reversed().prefix(while: { $0 == "*" }).count
-
-        // The stars are inside the selection, which is what selecting the whole
-        // marked span looks like. Only the innermost pair is italic's.
-        if leading % 2 == 1, trailing % 2 == 1, selected.count > leading + trailing - 1 {
-            let inner = String(selected.dropFirst().dropLast())
-            if leading == 1, trailing == 1, inner.contains("*"), !inner.contains("**") {
-                return existingInlineEdit(wrap: "*", inner: inner,
-                                          whole: selection, selection: selection)
-            }
-            if inner.contains("***") {
-                return ScratchpadMarkEdit(range: selection, replacement: selected, selection: selection)
-            }
-            return ScratchpadMarkEdit(
-                range: selection,
-                replacement: inner,
-                selection: NSRange(location: selection.location,
-                                   length: (inner as NSString).length))
-        }
-
-        // Or just outside it, which is where the second click lands, since the
-        // first leaves the words selected and the markers around them.
-        if starRun(in: ns, endingAt: selection.location) % 2 == 1,
-           starRun(in: ns, startingAt: selection.location + selection.length) % 2 == 1 {
-            let outer = NSRange(location: selection.location - 1, length: selection.length + 2)
-            if starRun(in: ns, endingAt: selection.location) == 1,
-               starRun(in: ns, startingAt: selection.location + selection.length) == 1,
-               selected.contains("*"), !selected.contains("**") {
-                return existingInlineEdit(wrap: "*", inner: selected,
-                                          whole: outer, selection: selection)
-            }
-            if selected.contains("***") {
-                return ScratchpadMarkEdit(range: outer,
-                                          replacement: ns.substring(with: outer),
-                                          selection: selection)
-            }
-            return ScratchpadMarkEdit(
-                range: outer,
-                replacement: selected,
-                selection: NSRange(location: outer.location, length: selection.length))
-        }
-
-        return ScratchpadMarkEdit(
-            range: selection,
-            replacement: "*" + selected + "*",
-            selection: NSRange(location: selection.location + 1, length: selection.length))
-    }
-
-    private static func starRun(in ns: NSString, endingAt index: Int) -> Int {
-        var count = 0
-        var cursor = index - 1
-        while cursor >= 0, ns.substring(with: NSRange(location: cursor, length: 1)) == "*" {
-            count += 1
-            cursor -= 1
-        }
-        return count
-    }
-
-    private static func starRun(in ns: NSString, startingAt index: Int) -> Int {
-        var count = 0
-        var cursor = index
-        while cursor < ns.length, ns.substring(with: NSRange(location: cursor, length: 1)) == "*" {
-            count += 1
-            cursor += 1
-        }
-        return count
-    }
-
     private static func linePrefixEdit(mark: ScratchpadMark,
                                        in ns: NSString,
                                        selection: NSRange) -> ScratchpadMarkEdit {
@@ -900,7 +774,11 @@ extension ScratchpadSupport {
             step = !written.isEmpty && written.allSatisfy { numberedPrefix(of: $0) != nil } ? 0 : nil
         } else {
             step = cycle.firstIndex { prefix in
-                !written.isEmpty && written.allSatisfy { $0.hasPrefix(prefix) }
+                !written.isEmpty && written.allSatisfy { line in
+                    // A task is written as a bullet, and is not one.
+                    let isTask = taskPrefix(of: line) != nil
+                    return mark == .task ? isTask : line.hasPrefix(prefix) && !isTask
+                }
             }
         }
         let next = step.map { $0 + 1 < cycle.count ? cycle[$0 + 1] : "" } ?? cycle[0]
@@ -939,6 +817,7 @@ extension ScratchpadSupport {
         if !hashes.isEmpty, hashes.count <= 6, line.dropFirst(hashes.count).hasPrefix(" ") {
             return String(line.dropFirst(hashes.count + 1))
         }
+        if let task = taskPrefix(of: line) { return String(line.dropFirst(task.count)) }
         if let first = line.first, "-*+>".contains(first), line.dropFirst().hasPrefix(" ") {
             return String(line.dropFirst(2))
         }
@@ -946,6 +825,13 @@ extension ScratchpadSupport {
             return String(line.dropFirst(numbered.count))
         }
         return line
+    }
+
+    /// "- [ ] ", checked or not.
+    private static func taskPrefix(of line: String) -> String? {
+        let read = ScratchpadLine(Array(line.utf16), inline: false)
+        guard case .task = read.kind else { return nil }
+        return String(line.utf16.prefix(read.textStart))
     }
 
     /// "12. " and the like, however many digits the list has run to.

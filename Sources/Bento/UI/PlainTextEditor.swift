@@ -50,12 +50,9 @@ struct PlainTextEditor: NSViewRepresentable {
     /// Turns on AppKit's own find bar: the real Command-F, with its counter,
     /// its highlighting and Command-G, none of which is worth rewriting.
     var usesFindBar = false
-    /// Typing the `]` of `- [` makes it `- [ ]`, the empty checkbox of a
-    /// Markdown task list, so the box never needs its space typed.
-    var completesTaskBoxes = false
-    /// Shift-Return carries a list on: the next line opens with the same bullet,
-    /// box or number. Off, it adds a line as Return does.
-    var continuesLists = false
+    /// Draws the text's Markdown as it is typed, and gives lists their keys.
+    /// The text itself stays plain. Set when the view is made.
+    var rendersMarkdown = false
     /// Command-Return, which the caller takes for its own: the pad turns it into
     /// the formatted reading.
     var onCommandReturn: (() -> Void)?
@@ -72,8 +69,7 @@ struct PlainTextEditor: NSViewRepresentable {
          textColor: NSColor? = nil,
          textContainerInset: NSSize? = nil,
          usesFindBar: Bool = false,
-         completesTaskBoxes: Bool = false,
-         continuesLists: Bool = false,
+         rendersMarkdown: Bool = false,
          onCommandReturn: (() -> Void)? = nil,
          isActive: Bool = true,
          onCreate: ((NSTextView) -> Void)? = nil) {
@@ -83,21 +79,22 @@ struct PlainTextEditor: NSViewRepresentable {
         self.textColor = textColor
         self.textContainerInset = textContainerInset
         self.usesFindBar = usesFindBar
-        self.completesTaskBoxes = completesTaskBoxes
-        self.continuesLists = continuesLists
+        self.rendersMarkdown = rendersMarkdown
         self.onCommandReturn = onCommandReturn
         self.isActive = isActive
         self.onCreate = onCreate
     }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = rendersMarkdown ? MarkdownTextView.scrollable() : NSTextView.scrollableTextView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         guard let textView = scroll.documentView as? NSTextView else { return scroll }
         textView.drawsBackground = false
-        textView.font = .systemFont(ofSize: fontSize)
+        let markdown = textView as? MarkdownTextView
+        if markdown == nil { textView.font = .systemFont(ofSize: fontSize) }
+        markdown?.theme = MarkdownTheme(size: fontSize, text: textColor ?? .labelColor)
         textView.textContainer?.lineFragmentPadding = Self.lineFragmentPadding
         textView.allowsUndo = true
         textView.isRichText = false
@@ -114,7 +111,7 @@ struct PlainTextEditor: NSViewRepresentable {
             textView.usesFindBar = true
             textView.isIncrementalSearchingEnabled = true
         }
-        if let textColor {
+        if let textColor, markdown == nil {
             textView.textColor = textColor
         }
         if let textContainerInset {
@@ -125,8 +122,6 @@ struct PlainTextEditor: NSViewRepresentable {
         // synchronously, and makeNSView runs inside SwiftUI's update pass,
         // where writing state is undefined behavior.
         textView.delegate = context.coordinator
-        context.coordinator.completesTaskBoxes = completesTaskBoxes
-        context.coordinator.continuesLists = continuesLists
         context.coordinator.onCommandReturn = onCommandReturn
         context.coordinator.installLineMoveMonitor(for: textView)
         onCreate?(textView)
@@ -139,14 +134,15 @@ struct PlainTextEditor: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         guard let textView = nsView.documentView as? NSTextView else { return }
-        context.coordinator.continuesLists = continuesLists
         context.coordinator.onCommandReturn = onCommandReturn
         // Hidden, not disabled: it keeps its text and undo history, and can
         // still be cleared through, but a hidden view has no cursor rects.
         if nsView.isHidden == isActive { nsView.isHidden = !isActive }
         // Size is a preference and can change under a view that is already up,
         // so it is applied before the text guard below rather than after it.
-        if textView.font?.pointSize != fontSize {
+        if let markdown = textView as? MarkdownTextView {
+            markdown.theme.size = fontSize
+        } else if textView.font?.pointSize != fontSize {
             textView.font = .systemFont(ofSize: fontSize)
         }
         guard textView.string != text, !textView.hasMarkedText() else { return }
@@ -169,8 +165,6 @@ struct PlainTextEditor: NSViewRepresentable {
         private let text: Binding<String>
         private let selectedRange: Binding<Range<Int>?>?
         var isApplyingExternalText = false
-        var completesTaskBoxes = false
-        var continuesLists = false
         var onCommandReturn: (() -> Void)?
         private weak var textView: NSTextView?
         private var lineMoveMonitor: Any?
@@ -193,8 +187,10 @@ struct PlainTextEditor: NSViewRepresentable {
                    !textView.hasMarkedText(),
                    [kVK_Return, kVK_ANSI_KeypadEnter].contains(Int(event.keyCode)) {
                     let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
-                    if flags == .shift, self.continuesLists {
-                        self.continueList(in: textView)
+                    // Return opens the next item of a list; Shift-Return
+                    // only a line.
+                    if flags == .shift, let markdown = textView as? MarkdownTextView {
+                        markdown.insertPlainNewline()
                         return nil
                     }
                     if flags == .command, let onCommandReturn = self.onCommandReturn {
@@ -216,15 +212,6 @@ struct PlainTextEditor: NSViewRepresentable {
                 }
                 return self.moveLine(direction, in: textView) ? nil : event
             }
-        }
-
-        /// Shift-Return: the next list item, or a plain line.
-        private func continueList(in textView: NSTextView) {
-            let edit = ScratchpadSupport.lineBreakEdit(in: textView.string, selection: textView.selectedRange())
-            textView.breakUndoCoalescing()
-            textView.insertText(edit.replacement, replacementRange: edit.range)
-            textView.setSelectedRange(NSRange(location: edit.caret, length: 0))
-            textView.scrollRangeToVisible(textView.selectedRange())
         }
 
         func removeLineMoveMonitor() {
@@ -254,40 +241,15 @@ struct PlainTextEditor: NSViewRepresentable {
                 // these put the selection back on both sides of the step.
                 // The first goes in before the text view's own undo, so it
                 // runs after it.
-                Self.keepSelection(before, whenUndoing: true, in: textView)
+                textView.keepSelection(before, whenUndoing: true)
                 guard textView.shouldChangeText(in: span, replacementString: replacement) else { return false }
                 textView.textStorage?.replaceCharacters(in: span, with: replacement)
                 textView.didChangeText()
-                Self.keepSelection(result.selection, whenUndoing: false, in: textView)
+                textView.keepSelection(result.selection, whenUndoing: false)
             }
             textView.setSelectedRange(result.selection)
             textView.scrollRangeToVisible(result.selection)
             return true
-        }
-
-        /// Selects `selection` when the step is undone (or redone), and
-        /// registers itself again each time so the pair survives any number
-        /// of round trips.
-        private static func keepSelection(_ selection: NSRange, whenUndoing: Bool, in textView: NSTextView) {
-            textView.undoManager?.registerUndo(withTarget: textView) { textView in
-                if textView.undoManager?.isUndoing == whenUndoing { textView.setSelectedRange(selection) }
-                keepSelection(selection, whenUndoing: whenUndoing, in: textView)
-            }
-        }
-
-        /// Typing `]` right after `- [` puts the box's space in with it. Only
-        /// typing does: deleting the space leaves `[]` as it was left.
-        func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange,
-                      replacementString: String?) -> Bool {
-            guard completesTaskBoxes, replacementString == "]", range.length == 0,
-                  !textView.hasMarkedText() else { return true }
-            let full = textView.string as NSString
-            guard range.location <= full.length else { return true }
-            let line = full.lineRange(for: NSRange(location: range.location, length: 0))
-            let before = full.substring(with: NSRange(location: line.location, length: range.location - line.location))
-            guard ScratchpadSupport.completesEmptyTaskBox(before: before) else { return true }
-            textView.insertText(" ]", replacementRange: range)
-            return false
         }
 
         func textDidChange(_ notification: Notification) {
