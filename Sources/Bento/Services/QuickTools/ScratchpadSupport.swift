@@ -617,11 +617,18 @@ extension ScratchpadSupport {
     private static func codeBlockEdit(in ns: NSString, selection: NSRange) -> ScratchpadMarkEdit? {
         let lines = ns.paragraphRange(for: selection)
         if ScratchpadEditing.openFence(before: lines.location, in: ns) != nil {
-            var start = lines, end = lines
+            // Both fences are looked for from the first line selected. The
+            // last one may be past the block, among words that stay.
+            let first = ns.paragraphRange(for: NSRange(location: selection.location, length: 0))
+            var start = first, end = first
             repeat { start = ns.paragraphRange(for: NSRange(location: start.location - 1, length: 0)) }
             while start.location > 0 && ScratchpadEditing.openFence(before: start.location, in: ns) != nil
             while NSMaxRange(end) < ns.length, ScratchpadEditing.openFence(before: NSMaxRange(end), in: ns) != nil {
                 end = ns.paragraphRange(for: NSRange(location: NSMaxRange(end), length: 0))
+            }
+            guard NSMaxRange(selection) <= NSMaxRange(end) else {
+                return ScratchpadMarkEdit(range: NSRange(location: selection.location, length: 0), replacement: "",
+                                          selection: selection)
             }
             // An unfinished block runs to the end, with no closing line to drop.
             let closes = ScratchpadEditing.openFence(before: NSMaxRange(end), in: ns) == nil

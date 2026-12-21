@@ -252,12 +252,22 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
             ?? FeatureStrings.scratchpad(L10n.shared.language).pageTitle
     }
 
+    /// Letters an input method is still composing go into the note they were
+    /// typed in before another one takes the editor.
+    private func finishComposing() {
+        guard let editor = NSApp.keyWindow?.firstResponder as? MarkdownTextView, editor.hasMarkedText() else { return }
+        editor.unmarkText()
+        editor.inputContext?.discardMarkedText()
+    }
+
     func createPad(defaultName: String) {
+        finishComposing()
         guard let document, let next = document.addingPad(defaultName: defaultName), save(next) else { return }
         apply(next, focus: true)
     }
 
     func selectPad(_ id: UUID) {
+        finishComposing()
         guard id != selectedPadID, let document, let next = document.selecting(id), save(next) else { return }
         apply(next, focus: true)
     }
@@ -269,6 +279,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
 
     @discardableResult
     func closePad(_ id: UUID) -> Bool {
+        finishComposing()
         guard let document, let next = document.removing(id), save(next) else { return false }
         apply(next, focus: true)
         return true

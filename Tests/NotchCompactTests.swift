@@ -441,6 +441,27 @@ enum NotchCompactTests {
         settle(host)
         suite.expect(editor.string == "another pad" && editor.undoManager?.canUndo != true,
                      "switching documents while previewing cannot undo into the previous document")
+        // Another pad that reads the same is still another pad.
+        pad.selectedPadID = UUID()
+        pad.text = ""
+        settle(host)
+        editor.insertText("secret", replacementRange: NSRange(location: NSNotFound, length: 0))
+        pad.clear(through: editor)
+        settle(host)
+        suite.expect(editor.undoManager?.canUndo == true, "clearing a pad can be undone in it")
+        pad.selectedPadID = UUID()
+        settle(host)
+        suite.expect(pad.text.isEmpty && editor.undoManager?.canUndo != true,
+                     "a new empty pad cannot undo into what another one held")
+        // A composition ends in the pad it began in.
+        editor.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0),
+                             replacementRange: NSRange(location: NSNotFound, length: 0))
+        settle(host)
+        pad.selectedPadID = UUID()
+        pad.text = "the next pad"
+        settle(host)
+        suite.expect(!editor.hasMarkedText() && editor.string == "the next pad" && pad.text == "the next pad",
+                     "switching pads while composing leaves the next pad as it was, got \(pad.text)")
         // Option-Up trades two lines; undo and redo put the text and the
         // selection back exactly, not the caret at the end of the note.
         if let coordinator = editor.delegate as? PlainTextEditor.Coordinator {

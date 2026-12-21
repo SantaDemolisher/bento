@@ -187,7 +187,9 @@ enum ScratchpadEditingTests {
         suite.expect(ScratchpadSupport.linkURL("example.com/a")?.absoluteString == "https://example.com/a"
                      && ScratchpadSupport.linkURL("mailto:a@b.c")?.scheme == "mailto" && ScratchpadSupport.linkURL("url") == nil,
                      "an address without a scheme means the web, and a placeholder means nothing")
-        for (from, wanted) in [("⟨a⏎b⟩", "```⏎⟨a⏎b⟩⏎```"), ("x⏎```⏎a|⏎```⏎y", "x⏎a|⏎y")] {
+        for (from, wanted) in [("⟨a⏎b⟩", "```⏎⟨a⏎b⟩⏎```"), ("x⏎```⏎a|⏎```⏎y", "x⏎a|⏎y"),
+                               // Past the end of its block, nothing is taken out.
+                               ("```⏎⟨x⏎```⏎F⟩ollowing", "```⏎⟨x⏎```⏎F⟩ollowing"), ("```⏎a⏎⟨```⏎b⟩⏎c", "```⏎a⏎⟨```⏎b⟩⏎c")] {
             check(suite, from, wanted, "code over several lines is a block, and comes off again") {
                 ScratchpadSupport.edit(applying: .code, to: $0.text, selection: $0.selection)
             }

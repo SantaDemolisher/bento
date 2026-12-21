@@ -37,6 +37,9 @@ struct PlainTextEditor: NSViewRepresentable {
     }
 
     @Binding var text: String
+    /// Which document the text is, for a caller that shows several. Another one
+    /// starts with no undo history, even when it reads the same.
+    var documentID: UUID?
     /// Character offsets rather than String.Index: an index computed
     /// against one version of the text is undefined behavior to read back
     /// against another, and this binding outlives the edit that produced
@@ -64,6 +67,7 @@ struct PlainTextEditor: NSViewRepresentable {
     var onCreate: ((NSTextView) -> Void)?
 
     init(text: Binding<String>,
+         documentID: UUID? = nil,
          fontSize: CGFloat = PlainTextEditor.defaultFontSize,
          selectedRange: Binding<Range<Int>?>? = nil,
          textColor: NSColor? = nil,
@@ -74,6 +78,7 @@ struct PlainTextEditor: NSViewRepresentable {
          isActive: Bool = true,
          onCreate: ((NSTextView) -> Void)? = nil) {
         self._text = text
+        self.documentID = documentID
         self.fontSize = fontSize
         self.selectedRange = selectedRange
         self.textColor = textColor
@@ -122,6 +127,7 @@ struct PlainTextEditor: NSViewRepresentable {
         // synchronously, and makeNSView runs inside SwiftUI's update pass,
         // where writing state is undefined behavior.
         textView.delegate = context.coordinator
+        context.coordinator.documentID = documentID
         context.coordinator.onCommandReturn = onCommandReturn
         context.coordinator.installLineMoveMonitor(for: textView)
         onCreate?(textView)
@@ -145,7 +151,18 @@ struct PlainTextEditor: NSViewRepresentable {
         } else if textView.font?.pointSize != fontSize {
             textView.font = .systemFont(ofSize: fontSize)
         }
-        guard textView.string != text, !textView.hasMarkedText() else { return }
+        let isAnotherDocument = context.coordinator.documentID != documentID
+        context.coordinator.documentID = documentID
+        guard textView.string != text || isAnotherDocument else { return }
+        if textView.hasMarkedText() {
+            // A composition belongs to the document it was typed in, which has
+            // its letters already. It must not end in this one.
+            guard isAnotherDocument else { return }
+            context.coordinator.isApplyingExternalText = true
+            textView.inputContext?.discardMarkedText()
+            textView.unmarkText()
+            context.coordinator.isApplyingExternalText = false
+        }
         // Setting .string posts a selection notification, and answering it
         // here would write state from inside a view update.
         context.coordinator.isApplyingExternalText = true
@@ -165,6 +182,7 @@ struct PlainTextEditor: NSViewRepresentable {
         private let text: Binding<String>
         private let selectedRange: Binding<Range<Int>?>?
         var isApplyingExternalText = false
+        var documentID: UUID?
         var onCommandReturn: (() -> Void)?
         private weak var textView: NSTextView?
         private var lineMoveMonitor: Any?

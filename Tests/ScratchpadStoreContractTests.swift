@@ -408,6 +408,7 @@ enum ScratchpadSaveContract {
         var saveFailed = false
         var document: ScratchpadDocument? = .initial(defaultName: "Notes", text: "Unsaved notes")
         var applied = 0
+        func finishComposing() {}
         func apply(_ document: ScratchpadDocument, focus: Bool = false) {
             self.document = document
             applied += 1

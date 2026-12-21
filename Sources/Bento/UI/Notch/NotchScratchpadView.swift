@@ -51,7 +51,7 @@ struct NotchScratchpadView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     ZStack(alignment: .topLeading) {
-                        PlainTextEditor(text: $pad.text, fontSize: textSize,
+                        PlainTextEditor(text: $pad.text, documentID: pad.selectedPadID, fontSize: textSize,
                                         textColor: .white,
                                         textContainerInset: Self.editorInset,
                                         usesFindBar: true,
