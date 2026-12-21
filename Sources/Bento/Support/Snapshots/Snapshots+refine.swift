@@ -38,8 +38,9 @@ enum RefineSnapshotFixtures {
         [
             PanelOverviewRow(id: "today", section: .today, symbol: "calendar", tint: .orange, label: "Thu 26",
                              value: "in 12 min · Design review",
-                             accessory: .meetingAndWeather(meeting, service: "Google Meet", code: 2, isDay: true,
-                                                           temperature: "54°")),
+                             accessory: .join(meeting, service: "Google Meet")),
+            PanelOverviewRow(id: "weather", section: .weather, symbol: "cloud.sun.fill", tint: PanelSectionID.weather.accent,
+                             label: "Weather", value: "54° · Partly cloudy · 58° / 41°"),
             PanelOverviewRow(id: "battery", section: .power, symbol: "battery.75percent", tint: .green,
                              label: "Battery", value: "82% · 3:05 left"),
             PanelOverviewRow(id: "wifi", section: .wifi, symbol: "wifi", tint: .blue, label: "Wi-Fi",

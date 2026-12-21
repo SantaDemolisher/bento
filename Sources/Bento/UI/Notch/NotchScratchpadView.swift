@@ -55,8 +55,7 @@ struct NotchScratchpadView: View {
                                         textColor: .white,
                                         textContainerInset: Self.editorInset,
                                         usesFindBar: true,
-                                        completesTaskBoxes: true,
-                                        continuesLists: true,
+                                        rendersMarkdown: true,
                                         onCommandReturn: { pad.togglePreview() },
                                         isActive: !pad.isPreviewing) { view in
                             view.insertionPointColor = .white

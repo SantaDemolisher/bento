@@ -51,6 +51,9 @@ final class MenuBarPins: ObservableObject {
         case .section(let raw):
             guard MenuBarPinSupport.sectionPin(raw) != nil, let section = PanelSectionID(rawValue: raw) else { return false }
             return PanelLayout.isVisibleInPanel(section)
+        // Bento: notes
+        case .weather: return AppFeature.menuBarClock.isAvailable
+        case .scratchpad: return AppFeature.scratchpad.isAvailable
         }
     }
 
@@ -65,12 +68,14 @@ final class MenuBarPins: ObservableObject {
     }
 
     /// Everything pinned and showing, in menu bar order: metrics as the
-    /// metric order has them, then the clock, AI Usage and pinned tabs.
+    /// metric order has them, then the clock, the weather, AI Usage, pinned
+    /// tabs and the Scratchpad.
     var pinned: [MenuBarPin] {
         var result = MenuBarMetric.order(in: .standard).map { MenuBarPin.metric($0.rawValue) }.filter(isPinned)
-        if isPinned(.clock) { result.append(.clock) }
+        result += [MenuBarPin.clock, .weather].filter(isPinned)
         if let ai = store.aiUsage, let pin = aiUsagePin(ai) { result.append(pin) }
         result += store.sections.map(MenuBarPin.section).filter(isPinned)
+        if isPinned(.scratchpad) { result.append(.scratchpad) }
         return result
     }
 
@@ -99,6 +104,9 @@ final class MenuBarPins: ObservableObject {
             case .codex: return "AI Usage · Codex"
             case .claude: return "AI Usage · Claude"
             }
+        // Bento: notes
+        case .weather: return "Weather"
+        case .scratchpad: return FeatureStrings.scratchpad(L10n.shared.language).pageTitle
         }
     }
 
@@ -110,11 +118,15 @@ final class MenuBarPins: ObservableObject {
         case .clock: return "clock"
         case .aiUsage: return AppFeature.agentUsage.symbolName
         case .section(let raw): return PanelSectionID(rawValue: raw)?.symbolName ?? "pin"
+        // Bento: notes
+        case .weather: return PanelSectionID.weather.symbolName
+        case .scratchpad: return AppFeature.scratchpad.symbolName
         }
     }
 
     func tint(_ pin: MenuBarPin) -> Color {
         if case .aiUsage = pin { return .purple }
+        if pin == .scratchpad { return .orange } // Bento: notes
         if case .section(let raw) = pin { return PanelSectionID(rawValue: raw)?.accent ?? .accentColor }
         let section = PanelSectionID.allCases.first { MenuBarPinSupport.pins(forSection: $0.rawValue).contains(pin) }
         return section?.accent ?? .accentColor
@@ -134,7 +146,9 @@ final class MenuBarPins: ObservableObject {
         switch pin {
         case .clock:
             return ClockStatusController.shared.text()
-        case .aiUsage, .section:
+        case .weather:
+            return WeatherService.shared.usableSnapshot.map { WeatherSupport.temperatureText($0.current.temperature) }
+        case .aiUsage, .section, .scratchpad:
             return nil
         case .metric(let raw):
             switch MenuBarMetric(rawValue: raw) {

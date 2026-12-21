@@ -87,6 +87,7 @@ struct MenuPanelView: View {
     @AppStorage(DefaultsKey.panelShowWallpaper) private var showWallpaper = true
     @AppStorage(DefaultsKey.panelShowToday) private var showToday = true // Bento: menubar
     @AppStorage(DefaultsKey.panelShowOverview) private var showOverview = true // Bento: refine
+    @AppStorage(DefaultsKey.panelShowWeather) private var showWeather = true // Bento: notes
     @AppStorage(DefaultsKey.panelSectionOrder) private var sectionOrderRaw = ""
     @State private var navigableContentHeight: CGFloat = 0
     @State private var metricContentHeight: CGFloat = 0
@@ -124,7 +125,7 @@ struct MenuPanelView: View {
             }
         }
         // Bento: fixb
-        .environment(\.todayWeatherSurfaceVisible, overviewFixture == nil && (notchSize != nil || panelFocus.popoverIsVisible))
+        .environment(\.weatherSurfaceVisible, overviewFixture == nil && (notchSize != nil || panelFocus.popoverIsVisible))
         .onAppear {
             applyFocus(panelFocus.request)
             KeepAwakeManager.shared.refreshPasswordlessStatus()
@@ -346,6 +347,7 @@ struct MenuPanelView: View {
         case .today: return 520
         // Bento: refine
         case .overview: return 290
+        case .weather: return 440 // Bento: notes
         }
     }
 
@@ -412,6 +414,8 @@ struct MenuPanelView: View {
             } else if showOverview, notchSize != nil || panelFocus.popoverIsVisible {
                 PanelOverviewSection(collapsible: collapsible)
             }
+        // Bento: notes
+        case .weather: if showWeather { WeatherSection(collapsible: collapsible) }
         }
     }
 
@@ -430,7 +434,7 @@ struct MenuPanelView: View {
     private func isSectionVisible(_ id: PanelSectionID) -> Bool {
         _ = (showKeepAwake, showBrightness, brightnessEnabled, showMixer, showSystem, showNetwork, showWiFi, showBluetooth,
              showDisk, showPower, showFanControl, showFocus, showUtilities, showControls, showToggles, showWallpaper, showHome,
-             showToday, showOverview) // Bento: menubar, refine
+             showToday, showOverview, showWeather) // Bento: menubar, refine, notes
         return PanelLayout.isVisibleInPanel(id)
     }
 
@@ -550,10 +554,10 @@ struct MenuPanelView: View {
         CleaningModeManager.shared.activate()
     }
 
-    /// Bento: final — Today and the Overview lead with the date and the
-    /// weather themselves, so the header keeps just the mark there.
+    /// Bento: final — Today, Weather and the Overview lead with the date or
+    /// the weather themselves, so the header keeps just the mark there.
     private var header: some View {
-        MenuPanelHeader(showsGlance: selectedMetric != nil || (activeSection != .today && activeSection != .overview))
+        MenuPanelHeader(showsGlance: selectedMetric != nil || ![.today, .weather, .overview].contains(activeSection))
     }
 
     private var footer: some View {
@@ -1137,6 +1141,7 @@ struct UtilitiesSection: View {
                                         ScratchpadService.shared.show()
                                     }
                                 })
+            .menuBarPinSource(editing ? nil : .scratchpad) // Bento: notes
         case .quickLauncher:
             UtilityActionButton(title: l10n.s.launcherName,
                                 caption: l10n.s.launcherCaption,

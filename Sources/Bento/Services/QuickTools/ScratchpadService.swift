@@ -77,6 +77,9 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     func suspend() {
         hotkey.unregister()
         hide()
+        // Bento: notes — the menu bar's dropdown and the island go with the
+        // app, so what was just typed there is written now.
+        if pendingSave != nil { flushSave() }
     }
 
     var isVisible: Bool {
@@ -111,15 +114,12 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
             focusText(requiresKeyWindow: false)
             return
         }
+        // Bento: notes — one note, one editor: it leaves the menu bar's dropdown.
+        ScratchpadStatusController.shared.close()
         isPreviewing = false
         marksExpanded = false
         isPinned = !closesOnClickOutside
-        guard loadApplyingRetention() else {
-            QuickToolHUD.show(
-                icon: "exclamationmark.triangle",
-                message: FeatureStrings.scratchpad(L10n.shared.language).loadFailed)
-            return
-        }
+        guard loadOrWarn() else { return }
         let panel = ensurePanel()
         installMonitors(for: panel)
         // The pad keeps the spot and size the user gave it while the app
@@ -142,6 +142,23 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
         guard AppFeature.scratchpad.isAvailable else { return false }
         marksExpanded = false
         return loadApplyingRetention()
+    }
+
+    /// The menu bar icon's dropdown edits the same document, always as text.
+    /// The floating pad steps aside for it.
+    func openForDropdown() -> Bool {
+        guard AppFeature.scratchpad.isAvailable, !modalInteractionActive else { return false }
+        if isVisible { hide() }
+        isPreviewing = false
+        return loadOrWarn()
+    }
+
+    private func loadOrWarn() -> Bool {
+        guard !loadApplyingRetention() else { return true }
+        QuickToolHUD.show(
+            icon: "exclamationmark.triangle",
+            message: FeatureStrings.scratchpad(L10n.shared.language).loadFailed)
+        return false
     }
 
     /// The inline warning leaves with the pad or the island, so a final
@@ -220,6 +237,14 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
         if focus { focusText() }
     }
 
+#if BENTO_DEVELOPMENT
+    /// Shows `document` for a snapshot, reading and writing no notes.
+    func showForSnapshot(_ document: ScratchpadDocument) {
+        hasLoaded = false
+        apply(document)
+    }
+#endif
+
     var canCreatePad: Bool { pads.count < ScratchpadDocument.maximumPadCount }
     var canClosePad: Bool { pads.count > 1 }
     var selectedPadName: String {
@@ -248,6 +273,9 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
         apply(next, focus: true)
         return true
     }
+
+    /// Command-W, asked of the view so that its confirmation comes first.
+    func requestCloseOfSelectedPad() { keyboardCloseSelectedPadSerial += 1 }
 
     func setModalInteractionActive(_ active: Bool) {
         modalInteractionActive = active
@@ -325,26 +353,15 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     /// The toolbar types the Markdown the user would have typed, through the
-    /// text view so one Cmd+Z takes the whole mark back. The island passes its
-    /// own editor for the same undo there.
+    /// text view so one Cmd+Z takes the whole mark back. The island and the
+    /// dropdown pass their own editor for the same undo there.
     func apply(_ mark: ScratchpadMark, through editor: NSTextView? = nil) {
         guard !isPreviewing else { return }
-        guard let textView = editor ?? textView.flatMap({ $0.window === panel ? $0 : nil }) else { return }
-        // A live input-method composition holds a marked range into the
-        // storage; editing around it leaves that range pointing at nothing.
-        if textView.hasMarkedText() { textView.unmarkText() }
+        guard let textView = (editor ?? textView.flatMap({ $0.window === panel ? $0 : nil })) as? MarkdownTextView else { return }
         // Clicking a button takes first responder away from the editor, and a
         // selection set on a view that is not first responder does not show.
         textView.window?.makeFirstResponder(textView)
-        let edit = ScratchpadSupport.edit(applying: mark,
-                                          to: textView.string,
-                                          selection: textView.selectedRange())
-        guard (textView.string as NSString).substring(with: edit.range) != edit.replacement else { return }
-        guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
-        textView.replaceCharacters(in: edit.range, with: edit.replacement)
-        textView.didChangeText()
-        textView.setSelectedRange(edit.selection)
-        textView.scrollRangeToVisible(edit.selection)
+        textView.apply(mark)
         flushSave()
     }
 
@@ -411,9 +428,10 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
                 if sourceWindow.isVisible { sourceWindow.makeKey() }
             }
         }
-        if sourceWindow === NotchService.shared.presentationWindow {
+        if sourceWindow !== panel {
             // modalInteractionActive keeps the island's working surface
-            // while its independent dialog is up.
+            // while its independent dialog is up. The menu bar's dropdown
+            // stays under it the same way.
             savePanel.level = NSWindow.Level(rawValue: sourceWindow.level.rawValue + 1)
             // Like the sheet it replaces, it stays up while another app is active.
             savePanel.hidesOnDeactivate = false
@@ -530,7 +548,7 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
         case .createPad:
             createPad(defaultName: FeatureStrings.scratchpad(L10n.shared.language).pageTitle)
         case .closeSelectedPad:
-            keyboardCloseSelectedPadSerial += 1
+            requestCloseOfSelectedPad()
         case .hidePad:
             hide()
         case .find:

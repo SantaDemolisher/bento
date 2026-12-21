@@ -16,6 +16,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
     case today
     // Bento: refine
     case overview
+    // Bento: notes
+    case weather
 
     var id: String { rawValue }
 
@@ -42,6 +44,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .today: return FeatureStrings.menuBar(L10n.shared.language).todayTitle
         // Bento: refine
         case .overview: return "Overview"
+        // Bento: notes
+        case .weather: return FeatureStrings.menuBar(L10n.shared.language).weatherTitle
         }
     }
 
@@ -67,6 +71,7 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .wallpaper: return "Wallpaper"
         case .today: return "Today"
         case .overview: return "Overview"
+        case .weather: return "Weather"
         }
     }
 
@@ -92,6 +97,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .today: return "calendar"
         // Bento: refine
         case .overview: return "square.grid.2x2"
+        // Bento: notes
+        case .weather: return "cloud.sun.fill"
         }
     }
 
@@ -120,6 +127,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .today: return DefaultsKey.panelShowToday
         // Bento: refine
         case .overview: return DefaultsKey.panelShowOverview
+        // Bento: notes
+        case .weather: return DefaultsKey.panelShowWeather
         }
     }
 
@@ -160,6 +169,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         // Bento: refine — the Overview summarizes the other tabs; it is not
         // a feature of its own and is always installed.
         case .overview: return []
+        // Bento: notes — the clock feature's third part, as in Settings.
+        case .weather: return [.menuBarClock]
         }
     }
 
@@ -188,6 +199,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .today: return FeatureSettingsDestination(.menuBar, sectionAnchor: .menuBarToday)
         // The Overview summarizes the panel itself, which is arranged here.
         case .overview: return FeatureSettingsDestination(.general, sectionAnchor: .panelConfiguration)
+        // Bento: notes
+        case .weather: return FeatureSettingsDestination(.menuBar, sectionAnchor: .menuBarWeather)
         }
     }
 
@@ -233,7 +246,7 @@ enum PanelLayout {
     // and any case not listed here follows in declaration order.
     static let canonicalOrder: [String] = [
         "overview", // Bento: refine
-        "today", "focus", "keepAwake", "mixer", "wifi", "bluetooth", "power", "brightness",
+        "today", "weather", "focus", "keepAwake", "mixer", "wifi", "bluetooth", "power", "brightness",
         "home", "system", "network", "disk", "fanControl", "utilities", "controls", "toggles",
         "wallpaper",
     ]

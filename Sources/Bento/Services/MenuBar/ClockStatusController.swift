@@ -6,9 +6,9 @@ import Combine
 import SwiftUI
 
 /// The optional Bento clock in the menu bar (Itsycal/Dato class): a custom
-/// format, an optional weather glyph, and a dropdown with the month, the
-/// agenda, world clocks and the forecast. Off, it owns no status item and no
-/// timer.
+/// format, and a dropdown with the month, the agenda and world clocks. The
+/// weather can join it; otherwise it has an item of its own
+/// (`WeatherStatusController`). Off, it owns no status item and no timer.
 final class ClockStatusController: NSObject, ObservableObject, NSPopoverDelegate {
     static let shared = ClockStatusController()
 
@@ -58,7 +58,6 @@ final class ClockStatusController: NSObject, ObservableObject, NSPopoverDelegate
                     self.syncWithPreferences()
                 } else {
                     self.render()
-                    WeatherService.shared.syncIfDemandChanged()
                     if self.item != nil, self.scheduledShowsSeconds != ClockCalendarSupport.showsSeconds(self.lastPattern) {
                         self.scheduleTick()
                     }
@@ -78,7 +77,6 @@ final class ClockStatusController: NSObject, ObservableObject, NSPopoverDelegate
                     self?.lastPattern = ""
                     self?.render()
                     self?.scheduleTick()
-                    WeatherService.shared.refresh()
                 }
                 .store(in: &cancellables)
         }
@@ -116,7 +114,7 @@ final class ClockStatusController: NSObject, ObservableObject, NSPopoverDelegate
         if button.title != title { button.title = title }
         var image: NSImage?
         var tooltip = DateFormatter.localizedString(from: Date(), dateStyle: .full, timeStyle: .short)
-        if defaults.bool(forKey: DefaultsKey.menuBarClockShowsWeather), let weather = WeatherService.shared.usableSnapshot {
+        if WeatherPlacement.menuBar(in: defaults) == .withClock, let weather = WeatherService.shared.usableSnapshot {
             let symbol = WeatherSupport.symbolName(code: weather.current.weatherCode, isDay: weather.current.isDay)
             image = NSImage(systemSymbolName: symbol, accessibilityDescription: WeatherSupport.description(code: weather.current.weatherCode))?
                 .withSymbolConfiguration(.init(pointSize: 12, weight: .regular))
@@ -148,6 +146,11 @@ final class ClockStatusController: NSObject, ObservableObject, NSPopoverDelegate
         if NSApp.currentEvent?.type == .rightMouseUp {
             let menu = NSMenu()
             menu.addItem(withTitle: "Open Calendar", action: #selector(openCalendar), keyEquivalent: "").target = self
+            // Bento: notes — joined, the two still come apart from here.
+            if WeatherPlacement.menuBar(in: defaults) == .withClock {
+                menu.addItem(withTitle: "Separate Weather from Clock", action: #selector(separateWeather), keyEquivalent: "").target = self
+                menu.addItem(.separator())
+            }
             menu.addItem(withTitle: "Date & Time Settings…", action: #selector(openDateTime), keyEquivalent: "").target = self
             menu.addItem(withTitle: "Clock Settings…", action: #selector(openSettings), keyEquivalent: "").target = self
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
@@ -199,6 +202,8 @@ final class ClockStatusController: NSObject, ObservableObject, NSPopoverDelegate
             .frame(width: 344, height: min(height ?? maximumHeight, maximumHeight))
         }
     }
+
+    @objc private func separateWeather() { WeatherStatusController.shared.place(.ownItem) }
 
     @objc private func openCalendar() { TodayCalendarService.shared.openInCalendar(nil) }
 

@@ -17,6 +17,11 @@ enum MenuBarPin: Hashable {
     /// A panel tab's own icon, which opens that tab under it
     /// (`menuBarPinnedSections`, a `PanelSectionID` raw value).
     case section(String)
+    // Bento: notes
+    /// The weather's own item (`menuBarWeatherEnabled`).
+    case weather
+    /// The Scratchpad's icon, which drops the pad down (`scratchpadMenuBarIcon`).
+    case scratchpad
 
     var id: String {
         switch self {
@@ -24,6 +29,8 @@ enum MenuBarPin: Hashable {
         case .aiUsage(let provider): return "aiUsage." + provider.rawValue
         case .clock: return "clock"
         case .section(let raw): return "section." + raw
+        case .weather: return "weather"
+        case .scratchpad: return "scratchpad"
         }
     }
 }
@@ -53,6 +60,7 @@ enum MenuBarPinSupport {
     static func pin(forOverviewRow id: String) -> MenuBarPin? {
         switch id {
         case "today": return .clock
+        case "weather": return .weather
         case "battery": return .metric("battery")
         case "wifi": return .metric("wifi")
         default: return nil
@@ -80,6 +88,7 @@ enum MenuBarPinSupport {
     static func readouts(forSection raw: String) -> [MenuBarPin] {
         switch raw {
         case "today": return [.clock]
+        case "weather": return [.weather]
         case "power": return ["battery", "batteryTime", "batteryTemperature", "power"].map(MenuBarPin.metric)
         case "wifi": return [.metric("wifi")]
         case "bluetooth": return [.metric("peripheralBattery")]
@@ -153,6 +162,11 @@ enum MenuBarPinSupport {
                 return defaults.bool(forKey: DefaultsKey.menuBarClockEnabled)
             case .section(let raw):
                 return sections.contains(raw)
+            // Bento: notes
+            case .weather:
+                return defaults.bool(forKey: DefaultsKey.menuBarWeatherEnabled)
+            case .scratchpad:
+                return defaults.bool(forKey: DefaultsKey.scratchpadMenuBarIcon)
             }
         }
 
@@ -173,6 +187,17 @@ enum MenuBarPinSupport {
                 guard sectionPin(raw) != nil else { return false }
                 let next = MenuBarPinSupport.sections(sections, setting: raw, pinned: pinned)
                 if next != sections { defaults.set(next, forKey: DefaultsKey.menuBarPinnedSections) }
+            // Bento: notes
+            case .weather:
+                // Its own item takes the weather out of the clock; unpinning
+                // leaves a joined clock alone.
+                if pinned {
+                    WeatherPlacement.setMenuBar(.ownItem, in: defaults)
+                } else {
+                    defaults.set(false, forKey: DefaultsKey.menuBarWeatherEnabled)
+                }
+            case .scratchpad:
+                defaults.set(pinned, forKey: DefaultsKey.scratchpadMenuBarIcon)
             }
             return true
         }

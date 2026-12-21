@@ -241,6 +241,23 @@ enum WeatherSupport {
     // MARK: Presentation
 
     /// WMO weather interpretation codes → SF Symbol (multicolour-friendly).
+    /// Where a day's low and high fall on the scale of all the days shown, 0 to 1.
+    static func range(of day: WeatherSnapshot.Day, among days: [WeatherSnapshot.Day]) -> ClosedRange<Double> {
+        let low = days.map(\.low).min() ?? day.low, high = days.map(\.high).max() ?? day.high
+        guard high > low, day.high >= day.low else { return 0...1 }
+        func place(_ value: Double) -> Double { min(max((value - low) / (high - low), 0), 1) }
+        return place(day.low)...place(day.high)
+    }
+
+    /// The next sunrise or sunset, today's or tomorrow's.
+    static func nextSun(_ snapshot: WeatherSnapshot, now: Date) -> (rises: Bool, time: Date)? {
+        snapshot.days.flatMap { day in
+            [day.sunrise.map { (rises: true, time: $0) }, day.sunset.map { (rises: false, time: $0) }].compactMap { $0 }
+        }
+        .filter { $0.time > now }
+        .min { $0.time < $1.time }
+    }
+
     static func symbolName(code: Int, isDay: Bool) -> String {
         switch code {
         case 0: return isDay ? "sun.max.fill" : "moon.stars.fill"

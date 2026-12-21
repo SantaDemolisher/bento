@@ -436,6 +436,11 @@ if (( TEST )); then
         Sources/Bento/Services/Snippets/TextSnippetSupport.swift
         Sources/Bento/Services/RadialMenu/RadialMenuSupport.swift
         Sources/Bento/Services/QuickTools/ScratchpadSupport.swift
+        Sources/Bento/Services/QuickTools/ScratchpadLine.swift
+        Sources/Bento/Services/QuickTools/ScratchpadEditing.swift
+        Sources/Bento/Services/QuickTools/ScratchpadInlineText.swift
+        Sources/Bento/UI/Scratchpad/MarkdownTheme.swift
+        Sources/Bento/UI/Scratchpad/MarkdownTextView.swift
         Sources/Bento/Services/QuickTools/ScratchpadStore.swift
         Sources/Bento/Services/KillProcess/KillProcessSupport.swift
         Sources/Bento/Services/Recorder/RecorderSupport.swift
@@ -698,6 +703,7 @@ if (( TEST )); then
         Sources/Bento/Services/AgentUsage/AgentUsageBreakdown.swift
         # Bento: pin
         Sources/Bento/Services/MenuBar/MenuBarPinSupport.swift
+        Sources/Bento/Services/MenuBar/WeatherPlacement.swift
         # Bento: shortcuts
         Sources/Bento/Core/GlobalShortcutClaims.swift
         # Bento: focus-fix

@@ -84,7 +84,11 @@ struct PanelLayoutEditor: View {
                                         hovered = nil
                                     }
                                 },
-                                onVisibilityChange: { visibilityChanges += 1 })
+                                onVisibilityChange: {
+                                    // Its own tab takes the weather out of Today for good.
+                                    if id == .weather, PanelLayout.isShown(id) { WeatherPlacement.setPanel(.ownTab) }
+                                    visibilityChanges += 1
+                                })
                     .onDrop(of: [UTType.text],
                             delegate: PanelOrderDropDelegate(target: id, order: $order, dragging: $dragging))
                 if id != ids.last {
@@ -139,7 +143,9 @@ private extension PanelSectionID {
         // Bento: menubar
         case .today: return FeatureStrings.menuBar(L10n.shared.language).todayPanelDescription
         // Bento: refine
-        case .overview: return "Everything at a glance: next event, battery, Wi-Fi, Bluetooth, sound, Focus and Keep Awake."
+        case .overview: return "Everything at a glance: next event, weather, battery, Wi-Fi, Bluetooth, sound, Focus and Keep Awake."
+        // Bento: notes
+        case .weather: return FeatureStrings.menuBar(L10n.shared.language).weatherPanelDescription
         }
     }
 }
