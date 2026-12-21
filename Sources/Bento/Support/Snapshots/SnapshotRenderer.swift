@@ -39,6 +39,8 @@ enum SnapshotCatalog {
             + quickControls
             // Bento: compact
             + compact
+            // Bento: notes
+            + notes
     }
 
     /// Proves the renderer itself works.
