@@ -6,7 +6,7 @@ Bento has one menu bar icon. Clicking it opens **the panel** (392 pt wide,
 `PanelMetrics`): a header, labeled tabs (icon + name, four to a row, in groups:
 glance · connections · monitor · tools, each group keeping the saved order),
 one section at a time below it, and a footer (Settings, Quit). The first tab,
-**Overview**, shows one line per essential state (next event + weather,
+**Overview**, shows one line per essential state (next event, weather,
 battery, Wi-Fi, Bluetooth devices, sound + now playing, Focus, Keep Awake);
 each line opens its tab. The
 same sections also render inside the Dynamic Island (`MenuPanelView(notchSize:)`).
@@ -23,7 +23,8 @@ its raw value (saved layouts depend on it); **new** means: add a case.
 | # | Raw value (`PanelSectionID`) | Tab title | SF Symbol | Owner | Status |
 |---|---|---|---|---|---|
 | 0 | `overview` | Overview | `square.grid.2x2` | refine | new: one-line summary of every other tab; always installed |
-| 1 | `today` | Today | `calendar` | menubar | new: date, month calendar, agenda, weather, time zones |
+| 1 | `today` | Today | `calendar` | menubar | new: date, month calendar, agenda, time zones; the weather only when it's joined to it |
+| 1½ | `weather` | Weather | `cloud.sun.fill` | menubar | own tab and Overview row; now, next hours, next days |
 | 2 | `focus` | Focus | `scope` | focus | new: session/Pomodoro, blocker state, one-thing, screen time today |
 | 3 | `keepAwake` | Keep Awake | `moon.zzz.fill` | (existing) | reuse |
 | 4 | `mixer` | Sound | `speaker.wave.2` | connect | **reuse**: output/input device switcher, per-device volume, per-app volume (existing mixer), routing, EQ, input meter |

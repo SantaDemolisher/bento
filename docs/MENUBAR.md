@@ -74,18 +74,28 @@ needs no Location access; it is read once per monitor tick while pinned.
 ## Clock, Today and weather
 
 - Optional Bento clock item: preset or custom `DateFormatter` pattern, ticks on
-  the minute (or second if the pattern shows seconds), optional weather glyph
-  and temperature. Click: Today dropdown; right-click: Calendar, Date & Time
-  settings, Clock settings.
+  the minute (or second if the pattern shows seconds). Click: Today dropdown;
+  right-click: Calendar, Date & Time settings, Clock settings.
+- Optional weather item of its own (`BentoMenuBarWeather`): glyph and
+  temperature, moved and removed separately from the clock. Click: the
+  forecast; right-click: Refresh, Weather Settings, Join Weather to Clock,
+  Remove. Joined, the clock draws the weather and its dropdown carries the
+  forecast instead.
+- `WeatherPlacement` holds every rule about where the weather goes. Its own item
+  wins: when a settings file has both on, the clock goes without, so the
+  weather is never in the menu bar twice. The panel works the same way with its
+  Weather tab and Today. People who had the weather in their clock before it
+  could stand alone keep it there.
 - Today (dropdown and the panel's first tab): date, weather glance, month
   grid with ISO or locale week numbers and event dots, agenda (selected day or
   "Up next") with one-click **Join** for Zoom (opens the app directly), Meet,
   Teams, Webex, FaceTime, Slack huddles, Around, Whereby; natural-language
   quick add ("Lunch with Sam fri 1pm for 90m @ Cafe Luna" with a live preview);
-  world clocks; hourly + 5-day forecast.
-- Weather: Open-Meteo, no key. Cached in preferences, refreshed at most every
-  30 min while shown, 10 min back-off after a failure, coordinates rounded to
-  ~1 km. Location: a typed city (Open-Meteo geocoding), Current Location
+  world clocks.
+- Weather (dropdown and the panel's own tab): now, the next hours and the next
+  days. Open-Meteo, no key. Cached in preferences, refreshed at most every
+  30 min while something shows it and never otherwise, 10 min back-off after a
+  failure, coordinates rounded to ~1 km. Location: a typed city (Open-Meteo geocoding), Current Location
   (CoreLocation, asks once), or until either is chosen the time zone's city.
   Also shown in the Dynamic Island's calendar page.
 
