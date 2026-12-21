@@ -38,7 +38,7 @@ enum HomeMusic {
         case "music.apple.com":
             var music = parts
             music.scheme = "music"
-            return Target(app: .other, url: music.url, playArguments: nil)
+            return Target(app: .music, url: music.url, playArguments: nil)
         default:
             guard let url = try? HomeLink.url(from: address) else {
                 throw HomeAutomationError("This link isn't complete. Copy it again and paste it here.")
@@ -127,25 +127,28 @@ enum HomeAlexa {
 /// or is muted, and puts the volume back afterwards.
 enum HomeAlexaSpeaker {
     static func say(_ phrase: String, run: ([String]) async throws -> Void) async throws {
-        let device = speakers()
-        let muted = device.flatMap { read($0, kAudioDevicePropertyMute, UInt32(0)) }
-        let volume = device.flatMap { read($0, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, Float(0)) }
-        if let device {
-            if muted == 1 { write(device, kAudioDevicePropertyMute, UInt32(0)) }
-            if let volume {
-                write(device, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, HomeAlexa.spokenVolume(current: volume))
-            }
+        // Only the Mac's own speakers are turned up. Anything else may be on
+        // someone's ears, so it speaks there as loud as it already is.
+        guard let device = speakers() else { return try await run(HomeAlexa.arguments(phrase: phrase, device: nil)) }
+        let muted = read(device, kAudioDevicePropertyMute, UInt32(0))
+        let volume = read(device, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, Float(0))
+        if muted == 1 { write(device, kAudioDevicePropertyMute, UInt32(0)) }
+        if let volume {
+            write(device, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, HomeAlexa.spokenVolume(current: volume))
         }
-        defer {
-            if let device {
-                if let volume { write(device, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, volume) }
-                if muted == 1 { write(device, kAudioDevicePropertyMute, UInt32(1)) }
-            }
+        var failure: Error?
+        do { try await run(HomeAlexa.arguments(phrase: phrase, device: device)) } catch { failure = error }
+        let restored = [
+            volume.map { write(device, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, $0) } ?? true,
+            muted == 1 ? write(device, kAudioDevicePropertyMute, UInt32(1)) : true,
+        ]
+        if restored.contains(false) {
+            throw HomeAutomationError("Bento couldn't put your speakers back to the volume they had.")
         }
-        try await run(HomeAlexa.arguments(phrase: phrase, device: device))
+        if let failure { throw failure }
     }
 
-    /// The built-in speakers, or whatever plays sound on a Mac without any.
+    /// The built-in speakers, on a Mac that has them.
     private static func speakers() -> AudioObjectID? {
         let system = AudioObjectID(kAudioObjectSystemObject)
         var uid = "BuiltInSpeakerDevice" as CFString
@@ -157,12 +160,7 @@ enum HomeAlexaSpeaker {
         let status = withUnsafeMutablePointer(to: &uid) {
             AudioObjectGetPropertyData(system, &address, UInt32(MemoryLayout<CFString>.size), $0, &size, &device)
         }
-        if status == noErr, device != kAudioObjectUnknown { return device }
-        address.mSelector = kAudioHardwarePropertyDefaultOutputDevice
-        size = UInt32(MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &device) == noErr,
-              device != kAudioObjectUnknown else { return nil }
-        return device
+        return status == noErr && device != kAudioObjectUnknown ? device : nil
     }
 
     private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
@@ -176,9 +174,10 @@ enum HomeAlexaSpeaker {
         return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr ? value : nil
     }
 
+    @discardableResult
     private static func write<Value: BitwiseCopyable>(_ device: AudioObjectID, _ selector: AudioObjectPropertySelector,
-                                                      _ value: Value) {
+                                                      _ value: Value) -> Bool {
         var address = address(selector), value = value
-        AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Value>.size), &value)
+        return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Value>.size), &value) == noErr
     }
 }

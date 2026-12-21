@@ -63,6 +63,8 @@ final class HomeRoutineService: ObservableObject {
     private var galaxyLevel: UInt8?
     private var keyboardLevel: Float?
     private var dockPorts: [HomeDockLight.Ports] = []
+    /// Bento: cues — the ones among them that only a light test cut.
+    private var testedPorts: [HomeDockLight.Ports] = []
     private var restoreGeneration = 0
     private var restoreAfterRoutine = false
     private var canRestoreDuringStep = false
@@ -333,12 +335,43 @@ final class HomeRoutineService: ObservableObject {
     }
 
     /// Cuts the dock's empty sockets so someone can look at their light.
-    /// `restoreLighting` ends it, as do waking the displays and quitting.
+    /// `endDockLightTest` ends it, as do waking the displays, turning the
+    /// feature off and quitting.
     func testDockLight() async -> Bool {
-        guard routineTask == nil, hardwareTask == nil, dockPorts.isEmpty, !shuttingDown else { return false }
-        dockPorts = await Task.detached(priority: .userInitiated) { HomeDockLight.powerOffEmpty() }.value
-        watchForWake()
-        return !dockPorts.isEmpty
+        guard AppFeature.homeRoutines.isAvailable, !shuttingDown,
+              routineTask == nil, hardwareTask == nil, dockPorts.isEmpty else { return false }
+        // Nothing else may use the dock until it has answered, and quitting waits for it.
+        let cut = Task { [weak self] in
+            let ports = await Task.detached(priority: .userInitiated) { HomeDockLight.powerOffEmpty() }.value
+            guard let self else { return }
+            self.dockPorts = ports
+            self.testedPorts = ports
+            self.watchForWake()
+            if !AppFeature.homeRoutines.isAvailable { await self.restoreDevices() }
+            self.hardwareTask = nil
+            self.runPendingSchedules()
+        }
+        hardwareTask = cut
+        await cut.value
+        return !testedPorts.isEmpty && !dockPorts.isEmpty
+    }
+
+    /// Powers the sockets the test cut, and leaves what a routine holds alone.
+    func endDockLightTest() {
+        let ports = testedPorts
+        testedPorts = []
+        guard !ports.isEmpty else { return }
+        Task { [weak self] in
+            while let busy = self?.routineTask ?? self?.hardwareTask { await busy.value }
+            guard let self, !self.shuttingDown else { return }
+            self.hardwareTask = Task {
+                var held = self.heldDevices
+                held.ports.removeAll { ports.contains($0) }
+                await self.restoreDevices(keeping: held)
+                self.hardwareTask = nil
+                self.runPendingSchedules()
+            }
+        }
     }
 
     func importLightsOut() async {

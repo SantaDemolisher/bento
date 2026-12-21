@@ -163,9 +163,13 @@ struct HomeRoutine: Codable, Identifiable, Equatable {
     }
 
     // Bento: cues
-    /// Only starts music, so running it needs no second thought.
+    /// Only starts music, so running it needs no second thought. Any other
+    /// link could make another app do anything.
     var isPlaylist: Bool {
-        steps.contains { $0.action == .playMusic } && steps.allSatisfy { [.playMusic, .wait].contains($0.action) }
+        steps.contains { $0.action == .playMusic } && steps.allSatisfy { step in
+            step.action == .wait
+                || step.action == .playMusic && [.spotify, .music].contains((try? HomeMusic.target(from: step.argument))?.app)
+        }
     }
 
     var runTitle: String { "\(isPlaylist ? "Play" : "Run") \(title)" }

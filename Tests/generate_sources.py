@@ -690,7 +690,8 @@ def main():
                                    "    private func reschedule(", "    private func fireScheduled(",
                                    "    private func deliverSchedules(", "    private func runPendingSchedules(",
                                    "    func runSaved(", "    private func run(_ routine:",
-                                   "    func restoreLighting()", "    private func restoreDevices("])
+                                   "    func restoreLighting()", "    private func restoreDevices(",
+                                   "    func testDockLight()", "    func endDockLightTest()"])
           + "}\n")
     wifi_panel = "Sources/Bento/Services/WiFi/WiFiPanelService.swift"
     write("WiFiNetworks.swift", "import Foundation\nimport CoreWLAN\n"

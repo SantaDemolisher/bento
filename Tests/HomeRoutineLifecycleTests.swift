@@ -5,11 +5,14 @@ import Foundation
 
 /// The production scheduler, executor and rollback run on the main actor.
 enum HomeRoutineLifecycleTests {
-    enum AppFeature { case homeRoutines; var isAvailable: Bool { true } }
+    enum AppFeature { case homeRoutines; static var available = true; var isAvailable: Bool { Self.available } }
     enum HomeDockLight {
         struct Ports: Equatable { let number: Int }
         static var restored: [Ports] = []
         static func powerOn(_ ports: [Ports]) -> [Ports] { restored += ports; return [] }
+        /// The dock takes as long to answer as a test holds this.
+        static let answers = DispatchSemaphore(value: 0)
+        static func powerOffEmpty() -> [Ports] { answers.wait(); return [.init(number: 3)] }
     }
     enum HomeGalaxyKeyboard {
         static var restored: [UInt8] = []
@@ -52,6 +55,7 @@ enum HomeRoutineLifecycleTests {
         var keyboardLevel: Float?
         var galaxyLevel: UInt8?
         var dockPorts: [HomeDockLight.Ports] = []
+        var testedPorts: [HomeDockLight.Ports] = []
         var restoreGeneration = 0
         var actions: [HomeRoutine.Action] = []
         var onStep: ((HomeRoutine.Step) -> Void)?
@@ -76,7 +80,11 @@ enum HomeRoutineLifecycleTests {
         func IOPMAssertionRelease(_ id: Int) { precondition(id != 0) }
         func drain() {
             let end = Date().addingTimeInterval(5)
-            while routineTask != nil, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+            while routineTask != nil || hardwareTask != nil, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+        }
+        func turn(until done: () -> Bool) {
+            let end = Date().addingTimeInterval(5)
+            while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
         }
     }
 
@@ -196,5 +204,40 @@ enum HomeRoutineLifecycleTests {
         service.drain()
         suite.expect(restoredDuringWait && !service.lightingHeld,
                      "display wake can restore lighting during a Wait step without waiting for the routine to end")
+
+        let dock = Service()
+        HomeDockLight.restored = []
+        dock.mouse = Mouse()
+        dock.mouseColor = original
+        dock.nightAssertion = 4
+        var cut: Bool?, again: Bool?
+        Task { cut = await dock.testDockLight() }
+        dock.turn { dock.hardwareTask != nil }
+        Task { again = await dock.testDockLight() }
+        dock.turn { again != nil }
+        dock.run(first)
+        suite.expect(again == false && cut == nil && dock.routineTask == nil && dock.status?.contains("already running") == true,
+                     "nothing else uses the dock while a light test waits for it")
+        HomeDockLight.answers.signal()
+        dock.turn { cut != nil }
+        suite.expect(cut == true && dock.dockPorts == [.init(number: 3)] && dock.lightingHeld, "the test holds the sockets it cut")
+        dock.dockPorts.append(.init(number: 8))
+        dock.endDockLightTest()
+        dock.turn { HomeDockLight.restored.count == 1 && dock.hardwareTask == nil }
+        suite.expect(HomeDockLight.restored == [.init(number: 3)] && dock.dockPorts == [.init(number: 8)]
+                     && dock.mouseColor == original && dock.nightAssertion == 4,
+                     "ending the test powers only the sockets it cut and leaves every other hold")
+
+        let removed = Service()
+        HomeDockLight.restored = []
+        cut = nil
+        Task { cut = await removed.testDockLight() }
+        removed.turn { removed.hardwareTask != nil }
+        AppFeature.available = false
+        HomeDockLight.answers.signal()
+        removed.turn { cut != nil }
+        AppFeature.available = true
+        suite.expect(cut == false && removed.dockPorts.isEmpty && HomeDockLight.restored == [.init(number: 3)],
+                     "turning the feature off while the dock answers powers the sockets again")
     }
 }

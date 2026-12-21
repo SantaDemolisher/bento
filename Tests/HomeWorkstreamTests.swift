@@ -541,6 +541,11 @@ enum HomeWorkstreamTests {
         suite.expect(button.title == "Focus" && button.runTitle == "Play Focus" && button.isPlaylist
                      && button.menuBar == true && button.scheduling == .manual && !button.scheduled,
                      "a playlist button only plays when it is clicked")
+        for (link, plays) in [("https://music.apple.com/us/playlist/chill/pl.123", true), ("Rain sounds", true),
+                              ("shortcuts://run-shortcut?name=Erase", false), ("https://example.com/list", false), ("", false)] {
+            suite.expect(HomeRoutine.playlist(named: "x", link: link, menuBar: false).isPlaylist == plays,
+                         "“\(link)” \(plays ? "plays at once" : "asks first")")
+        }
         suite.expect(!HomeRoutine.lightsOut.isPlaylist && HomeRoutine.lightsOut.menuBar == nil
                      && HomeRoutine.lightsOut.runTitle == "Run Lights Out", "other routines keep Run and stay out of the menu bar")
         let saved = HomeRoutine.decode(try? JSONEncoder().encode([button]))

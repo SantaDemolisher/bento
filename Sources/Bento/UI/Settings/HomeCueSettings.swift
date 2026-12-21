@@ -108,7 +108,7 @@ struct HomeDockLightTest: View {
         .font(.callout)
         .controlSize(.small)
         .onDisappear {
-            if phase == .asking { HomeRoutineService.shared.restoreLighting() }
+            if phase == .asking { HomeRoutineService.shared.endDockLightTest() }
             phase = .idle
         }
     }
@@ -118,13 +118,13 @@ struct HomeDockLightTest: View {
         Task {
             let cut = await HomeRoutineService.shared.testDockLight()
             // Closed before the dock answered: nobody is left to say Yes or No.
-            guard phase == .cutting else { return HomeRoutineService.shared.restoreLighting() }
+            guard phase == .cutting else { return HomeRoutineService.shared.endDockLightTest() }
             phase = cut ? .asking : .unavailable
         }
     }
 
     private func finish(_ result: Phase) {
         phase = result
-        HomeRoutineService.shared.restoreLighting()
+        HomeRoutineService.shared.endDockLightTest()
     }
 }
