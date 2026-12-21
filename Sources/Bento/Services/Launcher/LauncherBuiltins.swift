@@ -57,8 +57,8 @@ enum LauncherBuiltins {
         rows.append(CommandBarEntry(id: "action.launcher.timer", title: "Start Timer",
                                     subtitle: text.timerCaption, keywords: "set timer countdown minutes",
                                     icon: .symbol("timer"), numericRange: NotchTimerSupport.minuteRange,
-                                    run: { startTimer(.timer, minutes: $0 ?? 5) }))
-        rows.append(timerEntry(minutes: 25, id: "action.launcher.timer25"))
+                                    run: { startTimer(.timer, seconds: ($0 ?? 5) * 60) }))
+        rows.append(timerEntry(seconds: 25 * 60, id: "action.launcher.timer25"))
         rows.append(CommandBarEntry(id: "action.launcher.stopwatch", title: "Start Stopwatch",
                                     subtitle: text.timerCaption, keywords: "stopwatching count up elapsed time",
                                     icon: .symbol("stopwatch"), run: { _ in startTimer(.stopwatch) }))
@@ -66,22 +66,23 @@ enum LauncherBuiltins {
         return rows
     }
 
-    static func timerEntry(minutes: Int, id: String, countsUsage: Bool = true) -> CommandBarEntry {
+    static func timerEntry(seconds: Int, id: String, countsUsage: Bool = true) -> CommandBarEntry {
         let text = FeatureStrings.launcher(L10n.shared.language)
+        let minutes = seconds / 60
         return CommandBarEntry(id: id,
-                               title: String(format: text.startTimerFormat, "\(minutes) min"),
+                               title: String(format: text.startTimerFormat, LauncherTimerQuery.label(seconds)),
                                subtitle: text.timerCaption, keywords: "timer countdown \(minutes)m \(minutes) minutes",
                                icon: .symbol("timer"), countsUsage: countsUsage,
-                               run: { _ in startTimer(.timer, minutes: minutes) })
+                               run: { _ in startTimer(.timer, seconds: seconds) })
     }
 
-    private static func startTimer(_ mode: NotchTimerMode, minutes: Int = 5) {
+    private static func startTimer(_ mode: NotchTimerMode, seconds: Int = 300) {
         let timer = NotchTimerService.shared
-        guard timer.start(mode: mode, minutes: minutes, fromLauncher: true) else {
+        guard timer.start(mode: mode, minutes: seconds / 60, seconds: seconds, fromLauncher: true) else {
             QuickToolHUD.show(icon: "timer", message: "Finish or dismiss the current session first.")
             return
         }
-        let title = mode == .stopwatch ? "Stopwatch started" : "Timer started · \(minutes) min"
+        let title = mode == .stopwatch ? "Stopwatch started" : "Timer started · \(LauncherTimerQuery.label(seconds))"
         QuickToolHUD.show(icon: mode == .stopwatch ? "stopwatch" : "timer", message: title)
     }
 

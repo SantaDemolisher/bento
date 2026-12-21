@@ -685,6 +685,7 @@ if (( TEST )); then
         Sources/Bento/Services/Launcher/LauncherFuzzy.swift
         Sources/Bento/Services/Launcher/LauncherMetrics.swift
         Sources/Bento/Services/Launcher/LauncherSupport.swift
+        Sources/Bento/Services/Launcher/LauncherWording.swift
         Sources/Bento/Services/Launcher/LauncherProvider.swift
         Sources/Bento/Services/Launcher/LauncherAnswerParsing.swift
         Sources/Bento/Services/Launcher/LauncherScriptCommandParser.swift

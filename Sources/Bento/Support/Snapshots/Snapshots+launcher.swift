@@ -38,6 +38,8 @@ extension SnapshotCatalog {
             Entry("launcher-time", width: width, height: 420, bar("time in tokyo")),
             Entry("launcher-define", width: width, height: 420, bar("define serendipity")),
             Entry("launcher-fallbacks", width: width, height: 460, bar("how do magnets work")),
+            Entry("launcher-wording-timer", width: width, height: 300, bar("start a one hour timer")),
+            Entry("launcher-wording-volume", width: width, height: 420, bar("set the volume to forty percent")),
             Entry("launcher-actions", width: width, height: 520, bar("safari", then: {
                 CommandBarService.shared.openActions()
             })),

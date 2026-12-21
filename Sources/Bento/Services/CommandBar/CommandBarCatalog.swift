@@ -118,6 +118,14 @@ struct CommandBarEntry: Identifiable {
         return copy
     }
 
+    /// Bento: launcher — the same row with its number already given ("set the
+    /// volume to forty percent"), so Return applies it.
+    func withValue(_ value: Int, label: String) -> CommandBarEntry {
+        CommandBarEntry(id: id + ".value", title: "\(title) · \(label)", subtitle: subtitle, keywords: keywords,
+                        icon: icon, isActive: isActive, trouble: trouble, confirmationPrompt: confirmationPrompt,
+                        countsUsage: false, run: { _ in run(value) })
+    }
+
     /// System answers require a name, not a short prefix or a broad keyword.
     /// The English name follows the same gate as the displayed local name.
     func matchesAnswerName(_ firstToken: String) -> Bool {
@@ -368,7 +376,8 @@ enum CommandBarCatalog {
             entries.append(contentsOf: [
                 CommandBarEntry(id: "focus.start", title: "Start Focus", subtitle: "Focus",
                                 keywords: "timer intention study", icon: .symbol("scope"),
-                                run: { _ in FocusService.shared.start(pomodoro: false) }),
+                                numericRange: NotchTimerSupport.minuteRange, numericIsOptional: true,
+                                run: { FocusService.shared.start(pomodoro: false, minutes: $0) }),
                 CommandBarEntry(id: "focus.pomodoro", title: "Start Pomodoro", subtitle: "Focus",
                                 keywords: "timer study break", icon: .symbol("timer"),
                                 run: { _ in FocusService.shared.start(pomodoro: true) }),
@@ -376,7 +385,7 @@ enum CommandBarCatalog {
                                 keywords: "usage history website app report", icon: .symbol("chart.bar.xaxis"),
                                 run: { _ in FocusSettings.open(.screenTime) }),
                 CommandBarEntry(id: "focus.rules", title: "Manage Block Rules", subtitle: "Focus",
-                                keywords: "blocklist hard lock limit distractions", icon: .symbol("shield.lefthalf.filled"),
+                                keywords: "blocklist hard lock limit distractions websites sites", icon: .symbol("shield.lefthalf.filled"),
                                 run: { _ in FocusSettings.open(.rules) }),
             ])
         }
@@ -387,7 +396,7 @@ enum CommandBarCatalog {
                 afterBeat { FileToolsWindow.shared.show() }
             })
             entries.append(CommandBarEntry(id: "action.archives", title: "Open Archives",
-                                           subtitle: "File Tools", keywords: "zip unzip compress extract tar rar 7z",
+                                           subtitle: "File Tools", keywords: "zip unzip compress extract tar rar 7z file files",
                                            icon: .symbol("archivebox")) { _ in
                 afterBeat { FileToolsWindow.shared.show(tab: .archives) }
             })
@@ -585,6 +594,7 @@ enum CommandBarCatalog {
                 id: "action.cleaningMode",
                 title: s.cleaningMenuItem,
                 subtitle: area(.cleaningMode, under: s.cleaningMenuItem),
+                keywords: "clean wipe keyboard screen",
                 icon: .symbol("keyboard"),
                 trouble: accessibilityTrouble(),
                 run: { _ in afterBeat(0.1) { CleaningModeManager.shared.activate() } }))
@@ -648,10 +658,12 @@ enum CommandBarCatalog {
             let routines = HomeRoutine.decode(UserDefaults.standard.data(forKey: DefaultsKey.homeRoutines))
             for routine in routines where !routine.steps.isEmpty {
                 entries.append(CommandBarEntry(
-                    id: "action.home.routine.\(routine.id.uuidString)", title: "Run \(routine.title)",
-                    subtitle: "Home & Routines", keywords: "Hue routine schedule",
-                    icon: .symbol("sparkles"), confirmationPrompt: "Run \(routine.title)?",
-                    run: { _ in Task { @MainActor in HomeRoutineService.shared.runSaved(routine) } }))
+                    id: "action.home.routine.\(routine.id.uuidString)", title: routine.runTitle,
+                    subtitle: "Home & Routines",
+                    keywords: routine.isPlaylist ? "music spotify playlist song start run" : "Hue routine schedule start",
+                    icon: .symbol(routine.symbolName),
+                    confirmationPrompt: routine.isPlaylist ? nil : "Run \(routine.title)?",
+                    run: { _ in Task { @MainActor in HomeRoutineService.shared.runSaved(routine, announcing: true) } }))
             }
         }
 
@@ -794,6 +806,7 @@ enum CommandBarCatalog {
                 id: "action.darkMode",
                 title: isDark ? togglesText.darkModeToLight : togglesText.darkModeToDark,
                 subtitle: togglesArea,
+                keywords: isDark ? "turn off dark mode appearance theme" : "turn on dark mode appearance theme",
                 icon: .symbol(isDark ? "sun.max.fill" : "moon.fill"),
                 run: { _ in QuickTogglesService.shared.toggleDarkMode() }))
             entries.append(CommandBarEntry(
@@ -806,6 +819,7 @@ enum CommandBarCatalog {
                 id: "action.displayOff",
                 title: togglesText.displayOffTitle,
                 subtitle: togglesArea,
+                keywords: "screen monitor sleep",
                 icon: .symbol("display"),
                 run: { _ in afterBeat { QuickTogglesService.shared.turnDisplayOff() } }))
             entries.append(CommandBarEntry(
@@ -878,7 +892,11 @@ enum CommandBarCatalog {
             for action in WindowLayoutAction.allCases {
                 // The two ways of taking the whole screen answer to each
                 // other's names: someone typing "full screen" means either.
-                var keywords = layoutText.title
+                // "left half" and "top left" in words: the titles say "Left"
+                // and "Left 1/3".
+                var keywords = layoutText.title + " " + action.rawValue.reduce(into: "") { words, character in
+                    words += character.isUppercase ? " " + character.lowercased() : String(character)
+                }
                 if action == .maximize { keywords += " " + layoutText.fullScreen }
                 if action == .fullScreen { keywords += " " + layoutText.maximize }
                 entries.append(CommandBarEntry(

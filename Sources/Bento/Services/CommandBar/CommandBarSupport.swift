@@ -255,6 +255,36 @@ final class CommandBarPreparedText {
     }
 }
 
+extension CommandBarPreparedText {
+    struct WordHit {
+        /// The word's place in the title, or nil when only the keywords have it.
+        let titleWord: Int?
+        let isWhole: Bool
+    }
+
+    /// The best word of this row that starts with `word`: a whole title word,
+    /// then the start of one, then a keyword.
+    func hit(_ word: [UInt8]) -> WordHit? {
+        let bytes = isSimple ? self.bytes : Array(Self.joined(title, keywords).utf8)
+        let words = isSimple ? self.words : bytes.withUnsafeBufferPointer(LauncherFuzzy.packedWords)
+        let titleEnd = isSimple ? titleLength : title.utf8.count
+        var best: WordHit?
+        for (index, candidate) in words.enumerated() {
+            let start = Int(candidate.start), count = Int(candidate.count)
+            let isTitle = start < titleEnd
+            // Past the title, one hit there or any keyword settles it.
+            if !isTitle, best != nil { break }
+            guard count >= word.count, bytes[start] == word[0],
+                  bytes[start..<(start + word.count)].elementsEqual(word) else { continue }
+            // "display" is the whole of "Displays" too.
+            let isWhole = count == word.count || (count == word.count + 1 && bytes[start + word.count] == 0x73)
+            if isTitle, isWhole { return WordHit(titleWord: index, isWhole: true) }
+            if best == nil { best = WordHit(titleWord: isTitle ? index : nil, isWhole: isWhole) }
+        }
+        return best
+    }
+}
+
 /// Bento: launcher — a list of rows laid out for one scan per keystroke. The
 /// masks sit together, so most rows are ruled out without being touched.
 struct CommandBarSearchRows {

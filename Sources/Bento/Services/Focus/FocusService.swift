@@ -136,10 +136,10 @@ final class FocusService: ObservableObject {
         sync()
     }
 
-    func start(pomodoro: Bool) {
+    func start(pomodoro: Bool, minutes: Int? = nil) {
         message = nil
         guard running, FocusHardBlockClient.shared.endsAt == nil else { return }
-        if !timer.startFocus(pomodoro: pomodoro, minutes: configuration.focusMinutes) {
+        if !timer.startFocus(pomodoro: pomodoro, minutes: minutes ?? configuration.focusMinutes) {
             message = "Finish or dismiss the current timer before starting Focus."
         }
     }

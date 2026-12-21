@@ -275,7 +275,7 @@ enum NotchActivityTests {
         let clockCases: [(TimeInterval, String)] = [
             (59, "00:59"), (60, "01:00"), (3599, "59:59"), (3599.01, "1:00:00"),
             (3600, "1:00:00"), (3601, "1:00:01"), (8580, "2:23:00"),
-            (10800, "3:00:00"), (.greatestFiniteMagnitude, "3:00:00"), (.infinity, "00:00")
+            (10800, "3:00:00"), (.greatestFiniteMagnitude, "12:00:00"), (.infinity, "00:00")
         ]
         for (seconds, expected) in clockCases {
             suite.expect(NotchTimerSupport.clockText(seconds) == expected,
@@ -305,11 +305,11 @@ enum NotchActivityTests {
             suite.expect(NotchTimerSupport.compactText(invalid, locale: locale) == "0s",
                    "invalid or expired compact times remain safe to display")
         }
-        suite.expect(NotchTimerSupport.compactText(.greatestFiniteMagnitude, locale: locale) == "3h",
+        suite.expect(NotchTimerSupport.compactText(.greatestFiniteMagnitude, locale: locale) == "12h",
                "compact duration formatting preserves the timer's upper limit")
         let hourCases: [(TimeInterval, String)] = [
             (3600, "1h00"), (3659.9, "1h00"), (3660, "1h01"), (5700, "1h35"),
-            (8580, "2h23"), (10800, "3h00"), (.greatestFiniteMagnitude, "3h00"), (.nan, "0h00")
+            (8580, "2h23"), (10800, "3h00"), (.greatestFiniteMagnitude, "12h00"), (.nan, "0h00")
         ]
         for (seconds, expected) in hourCases {
             suite.expect(NotchTimerSupport.compactHoursText(seconds) == expected,

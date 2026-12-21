@@ -2504,10 +2504,10 @@ final class CommandBarService: ObservableObject {
         let bar = FeatureStrings.commandBar(L10n.shared.language)
         if (activeCategory == nil || activeCategory == .actions), isEnabled(.actions),
            !hiddenCache.contains("action.launcher.timer"),
-           let minutes = LauncherTimerQuery.minutes(in: trimmed) {
+           let seconds = LauncherTimerQuery.seconds(in: trimmed) {
             scriptRunner.cancelPending()
             fileSearch.cancelPending()
-            return [LauncherBuiltins.timerEntry(minutes: minutes, id: "action.launcher.timer.duration", countsUsage: false)]
+            return [LauncherBuiltins.timerEntry(seconds: seconds, id: "action.launcher.timer.duration", countsUsage: false)]
         }
         // Inside a category, typing filters that category and nothing else:
         // no answer row, no caps per kind, just the ranking over one list.
@@ -2525,6 +2525,7 @@ final class CommandBarService: ObservableObject {
         // the Emoji category takes the path above and remains colon-free.
         if let emojiQuery = CommandBarSearch.emojiQuery(from: trimmed) {
             scriptRunner.cancelPending()
+        intentRowIDs = []
             fileSearch.cancelPending()
             guard isEnabled(.emoji) else { return [] }
             guard !emojiQuery.isEmpty else {
@@ -2755,11 +2756,23 @@ final class CommandBarService: ObservableObject {
             result.insert(siteSearch, at: at)
             // Over the cap, the lowest ranked row goes, never the search row
             // or the exact match just above it.
+        // Bento: launcher — the command a request means when no row uses the
+        // same words. A Settings page that only has them somewhere in its long
+        // list of contents is no reason to keep it back.
+        if result.isEmpty, siteSearch == nil, !candidates.indices.contains(where: { index in
+            let (block, row) = places[index]
+            guard block < scriptBlocks, !candidates[index].isWeak else { return false }
+            let id = pool[block].entries[row].id
+            return candidates[index].tier >= 3 || !(id.hasPrefix("settings.") || id.hasPrefix("macsettings."))
+        }) {
+            result.append(contentsOf: intentRows(for: trimmed, bar: bar, habits: habits))
+        }
             if result.count > 12 {
                 let drop = at == result.count - 1 ? at - 2 : result.count - 1
                 result.remove(at: drop >= siteSearchIndex ? drop : result.count - 1)
             }
         }
+            if intentRowIDs.contains(id) { continue }
         if let colorPreview {
             result.insert(colorPreview, at: CommandBarSearch.colorPreviewIndex(
                 rowTitles: result.map(\.title), query: trimmed))
@@ -2801,6 +2814,44 @@ final class CommandBarService: ObservableObject {
     /// What background reads found, waiting to be added in one go. Each says
     /// whether it changed any rows.
     private var landings: [() -> Bool] = []
+    /// Bento: launcher — rows that mean what was asked in other words, best
+    /// first. "open", "please" and the like are left out of the comparison,
+    /// and "screen" also finds "display".
+    private func intentRows(for typed: String, bar: CommandBarFeatureStrings, habits: [String: Int]) -> [CommandBarEntry] {
+        guard let matcher = LauncherIntentMatcher(typed) else { return [] }
+        var sections: [PoolSection] = [.catalog, .apps, .macSettings]
+        if matcher.asksToQuit { sections.append(.quit) }
+        var found: [(score: Int, entry: CommandBarEntry)] = []
+        for section in sections {
+            let block = searchBlock(section)
+            for row in block.entries.indices {
+                guard let text = block.rows.text(row), matcher.mayMatch(text) else { continue }
+                let entry = block.entries[row]
+                let kind: LauncherIntentMatcher.Kind = section == .macSettings || entry.id.hasPrefix("settings.")
+                    ? .navigation : entry.id.hasPrefix("toggle.") ? .toggle : .action
+                guard var score = matcher.score(text, kind: kind, asksFirst: entry.confirmationPrompt != nil),
+                      !hiddenCache.contains(entry.stableKey),
+                      isEnabled(text.source ?? CommandBarPreferences.source(ofRowID: entry.id)) else { continue }
+                if entry.countsUsage { score += min(habits[entry.id] ?? 0, 60) }
+                switch LauncherIntentValue.answer(id: entry.id, range: entry.numericRange, to: matcher.request) {
+                case .plain: found.append((score, entry))
+                case .value(let value, let label): found.append((score, entry.withValue(value, label: label)))
+                case .none where matcher.namesNumber(text): found.append((score, entry))
+                case .none: continue
+                }
+            }
+        }
+        guard let best = found.map(\.score).max() else { return [] }
+        let rows = found.enumerated().filter { $0.element.score > best - 25 }
+            .sorted { ($0.element.score, $1.offset) > ($1.element.score, $0.offset) }
+            .prefix(4).map(\.element.entry)
+        intentRowIDs = Set(rows.map(\.id))
+        intentWords = matcher.request.words.joined(separator: " ")
+        return Array(rows)
+    }
+    private var intentRowIDs: Set<String> = []
+    private var intentWords = ""
+
     private var firstLandingAt: CFTimeInterval = 0
     private var lastKeyAt: CFTimeInterval = 0
 
@@ -2935,6 +2986,10 @@ final class CommandBarService: ObservableObject {
         // Bento: launcher — every indexed row offers at least "Hide", so the
         // list is never empty; building it on every render (it scans the
         // running apps) was a visible part of each keystroke.
+        // Bento: launcher — mark the words that found it, not every "a".
+        if intentRowIDs.contains(entry.id) {
+            return CommandBarSearch.highlightOffsets(title: entry.title, query: intentWords)
+        }
         return true
     }
 

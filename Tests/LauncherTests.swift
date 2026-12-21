@@ -24,6 +24,7 @@ enum LauncherTests {
         searchEngines(suite)
         siteSearches(suite)
         timerQueries(suite)
+        wording(suite)
         sources(suite)
         listLayout(suite)
         recentSearches(suite)
@@ -52,12 +53,152 @@ enum LauncherTests {
     }
 
     private static func timerQueries(_ suite: TestSuite) {
-        for query in ["timer 15", "set a timer for 15 minutes", "15 minute timer", "Start a 15-minute timer", "TIMER 15m"] {
-            suite.expect(LauncherTimerQuery.minutes(in: query) == 15, "\(query) starts a 15-minute timer")
+        let minute = 60, hour = 3600
+        let asked: [(String, Int)] = [
+            ("timer 15", 15 * minute), ("set a timer for 15 minutes", 15 * minute), ("15 minute timer", 15 * minute),
+            ("Start a 15-minute timer", 15 * minute), ("TIMER 15m", 15 * minute),
+            ("start a one hour timer", hour), ("start a one-hour timer", hour), ("timer for an hour", hour),
+            ("one hour timer", hour), ("set timer 1 hr", hour), ("1h timer", hour), ("60 minute timer", hour),
+            ("timer for half an hour", 30 * minute), ("half hour timer", 30 * minute), ("a half-hour timer", 30 * minute),
+            ("timer for an hour and a half", 90 * minute), ("1.5 hour timer", 90 * minute), ("1h30m timer", 90 * minute),
+            ("one and a half hour timer", 90 * minute), ("timer for 1 hour and 15 minutes", 75 * minute),
+            ("quarter of an hour timer", 15 * minute), ("twenty five minute timer", 25 * minute),
+            ("set a timer for twenty-five minutes please", 25 * minute), ("90 second timer", 90), ("30 sec timer", 30),
+            ("can you set a timer for ten minutes", 10 * minute), ("countdown from 5 minutes", 5 * minute),
+            ("count down 10 minutes", 10 * minute), ("remind me in 20 minutes", 20 * minute),
+            ("wake me up in two hours", 2 * hour), ("4 hour timer", 4 * hour), ("start timer for 45 mins", 45 * minute),
+        ]
+        for (query, seconds) in asked {
+            suite.expect(LauncherTimerQuery.seconds(in: query) == seconds,
+                         "\(query) starts a \(seconds)-second timer: \(String(describing: LauncherTimerQuery.seconds(in: query)))")
         }
-        for query in ["stopwatch", "timer 0", "timer 181", "12 minutes", "12 minutes timer article"] {
-            suite.expect(LauncherTimerQuery.minutes(in: query) == nil, "\(query) is not a timer duration command")
+        for query in ["stopwatch", "timer", "timer 0", "timer 721", "13 hour timer", "12 minutes", "12 minutes timer article",
+                      "cancel timer", "stop the 5 minute timer", "one hour", "remind me at 5", "egg timer 5 minutes recipe",
+                      "timer 5 10", "set an alarm for 7am", "remind me to call mom in 20 minutes", "timer app for mac"] {
+            suite.expect(LauncherTimerQuery.seconds(in: query) == nil, "\(query) is not a timer duration command")
         }
+        suite.expect(LauncherTimerQuery.label(5400) == "1 hr 30 min" && LauncherTimerQuery.label(90) == "1 min 30 sec",
+                     "a timer's length reads the way people say it")
+        var session = NotchTimerSession()
+        session.start(mode: .timer, minutes: 1, seconds: 90, now: 0)
+        suite.expect(session.duration == 90, "a countdown can be 90 seconds")
+    }
+
+    // MARK: - Wording
+
+    /// Rows the way Bento's catalog names them.
+    private static let commandRows: [(id: String, title: String, keywords: String)] = [
+        ("action.screenshot", "Screenshot", ""),
+        ("action.screenRecorder", "Screen recorder", ""),
+        ("action.volume", "Volume", ""),
+        ("action.soundMute", "Mute the sound", ""),
+        ("action.micMute", "Mute microphone", ""),
+        ("action.brightness", "Display brightness", "displays screen"),
+        ("action.keepAwake", "Keep the Mac awake", "keep awake"),
+        ("action.keepAwake.60", "Keep awake for 1 hour", "keep awake"),
+        ("action.keepAwake.120", "Keep awake for 2 hours", "keep awake"),
+        ("action.darkMode", "Switch to dark mode", "turn on dark mode appearance theme"),
+        ("action.lockScreen", "Lock the screen", ""),
+        ("action.displayOff", "Turn off the display", "screen monitor sleep"),
+        ("action.emptyTrash", "Empty the Trash", ""),
+        ("action.quitAllApps", "Quit all apps", ""),
+        ("quit.Slack", "Quit Slack", ""),
+        ("action.power.sleep", "Sleep", ""),
+        ("action.power.restart", "Restart", ""),
+        ("action.power.shutDown", "Shut down", ""),
+        ("action.power.logOut", "Log out", ""),
+        ("action.wifi", "Turn Wi-Fi off", "wifi wi-fi"),
+        ("action.hiddenFiles", "Show hidden files", ""),
+        ("action.scratchpad", "Scratchpad", ""),
+        ("folder.downloads", "Downloads", "folder downloads"),
+        ("app.Spotify", "Spotify", "spotify"),
+        ("app.Slack", "Slack", "slack"),
+        ("app.Code", "Visual Studio Code", "code"),
+        ("answer.battery", "Battery", ""),
+        ("home.lights", "Run Lights Out", "home routine hue"),
+        ("app.Notes", "Notes", "notes"),
+        ("toggle.timer", "Turn off Timer", "timer"),
+        ("toggle.clipboard", "Turn on Clipboard", "clipboard"),
+        ("action.clipboard", "Clipboard", ""),
+        ("settings.bluetooth", "Bluetooth", "wireless"),
+        ("settings.displays", "Displays", "resolution night shift"),
+        ("settings.touch", "Touch Display", ""),
+        ("settings.everything", "Features", "uninstall spotify unzip file magnets walkthrough"),
+        ("action.layout.left", "Left", "window layout left half"),
+        ("action.layout.leftTwoThirds", "Left 2/3", "window layout left two thirds"),
+    ]
+    private static let preparedCommands = commandRows.map {
+        CommandBarPreparedText(title: CommandBarSearch.normalized($0.title),
+                               keywords: CommandBarSearch.normalized($0.keywords))
+    }
+
+    /// The row a request leads with, by id.
+    private static func meant(_ query: String) -> String? {
+        guard let matcher = LauncherIntentMatcher(query) else { return nil }
+        let ranges = ["action.volume": 0...100, "action.brightness": 0...100]
+        var best: (score: Int, id: String)?
+        for (row, text) in zip(commandRows, preparedCommands) where matcher.mayMatch(text) {
+            guard let score = matcher.score(text, kind: row.id.hasPrefix("toggle.") ? .toggle
+                                            : row.id.hasPrefix("settings.") ? .navigation : .action,
+                                            asksFirst: ["action.emptyTrash", "quit.Slack", "action.power.restart"].contains(row.id)),
+                  LauncherIntentValue.answer(id: row.id, range: ranges[row.id], to: matcher.request) != .none
+                    || matcher.namesNumber(text),
+                  score > best?.score ?? .min else { continue }
+            best = (score, row.id)
+        }
+        return best?.id
+    }
+
+    static func wording(_ suite: TestSuite) {
+        let asked: [(String, String)] = [
+            ("take a screenshot", "action.screenshot"), ("take a picture of my screen", "action.screenshot"),
+            ("record my screen", "action.screenRecorder"), ("start recording the screen", "action.screenRecorder"),
+            ("set the volume to forty percent", "action.volume"), ("volume to 40", "action.volume"),
+            ("turn the sound up to 80%", "action.volume"), ("full volume", "action.volume"),
+            ("make the screen 50% bright", "action.brightness"), ("dim the screen", "action.brightness"),
+            ("mute my mic", "action.micMute"), ("turn off the sound", "action.soundMute"),
+            ("keep my mac awake", "action.keepAwake"), ("don't let my mac go to sleep", "action.keepAwake"),
+            ("stop my computer from sleeping", "action.keepAwake"),
+            ("keep my mac awake for 2 hours", "action.keepAwake.120"),
+            ("keep the computer awake for an hour and a half", "action.keepAwake.120"),
+            ("turn on dark mode", "action.darkMode"), ("enable night mode", "action.darkMode"),
+            ("lock my screen", "action.lockScreen"), ("lock my mac", "action.lockScreen"),
+            ("turn off my screen", "action.displayOff"), ("empty the bin", "action.emptyTrash"),
+            ("clear the trash", "action.emptyTrash"), ("close all my apps", "action.quitAllApps"),
+            ("close slack", "quit.Slack"), ("put my mac to sleep", "action.power.sleep"),
+            ("reboot my computer", "action.power.restart"), ("shutdown my mac", "action.power.shutDown"),
+            ("power off the mac", "action.power.shutDown"), ("sign out", "action.power.logOut"),
+            ("disable the wifi", "action.wifi"), ("turn off wi-fi please", "action.wifi"),
+            ("can you show me the hidden files", "action.hiddenFiles"), ("take a note", "action.scratchpad"),
+            ("open my downloads folder", "folder.downloads"), ("open spotify", "app.Spotify"),
+            ("launch visual studio code", "app.Code"), ("how much battery is left", "answer.battery"),
+            ("turn the lights out", "home.lights"), ("open notes", "app.Notes"), ("new note", "action.scratchpad"),
+            ("show my clipboard", "action.clipboard"), ("turn on the clipboard", "toggle.clipboard"),
+            ("bluetooth settings", "settings.bluetooth"), ("open bluetooth preferences", "settings.bluetooth"),
+            ("open display settings", "settings.displays"), ("move the window left", "action.layout.left"),
+            ("put the window on the left half", "action.layout.left"),
+            ("put this on the left two thirds", "action.layout.leftTwoThirds"),
+        ]
+        for (query, id) in asked {
+            suite.expect(meant(query) == id, "\(query) means \(id), not \(meant(query) ?? "nothing")")
+        }
+        // Never the opposite of what was asked, and never a guess at a search.
+        for query in ["turn on wifi", "turn off dark mode", "unmute my mic", "hide hidden files", "dark souls walkthrough",
+                      "how do magnets work", "best screenshot app for windows", "volume of a sphere", "sleep hygiene tips",
+                      "spotify stock price", "the lock screen movie", "restart", "my", "restaurants near me",
+                      "how to empty a dishwasher", "battery replacement cost", "set the volume to 400",
+                      "keep my mac awake with 3 apps", "stop timer", "uninstall spotify", "unzip a file", "open the trash"] {
+            suite.expect(meant(query) == nil, "\(query) is left to search, not \(meant(query) ?? "")")
+        }
+        suite.expect(LauncherIntentValue.answer(id: "action.volume", range: 0...100,
+                                                to: LauncherRequest("set the volume to forty percent")) == .value(40, label: "40%"),
+                     "a number in words reaches the command")
+        suite.expect(LauncherIntentValue.answer(id: "focus.start", range: 1...180, to: LauncherRequest("focus for an hour"))
+                     == .value(60, label: "1 hr"), "a length of time reaches Focus in minutes")
+        suite.expect(LauncherIntentValue.answer(id: "action.volume", range: 0...100, to: LauncherRequest("volume for an hour"))
+                     == .none, "a length of time is not a volume")
+        suite.expect(LauncherRequest("open mp4 converter").number == nil && LauncherRequest("1password").words == ["1password"],
+                     "a name with a digit in it is not a number")
     }
 
     // MARK: - Matching
