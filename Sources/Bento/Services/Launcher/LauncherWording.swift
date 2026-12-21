@@ -118,12 +118,14 @@ enum LauncherWording {
     static let macs: Set<String> = ["mac", "macbook", "computer", "laptop"]
 
     /// Takes "on my mac" out of "turn off wifi on my mac", where it says where
-    /// and not which way. It stays when nothing else says which way.
+    /// and not which way. It stays when nothing else says which way, and in
+    /// "off and back on my mac".
     static func dropPlace(_ tokens: inout [String]) {
         for start in tokens.indices where tokens[start] == "on" {
             var end = start + 1
             while end < tokens.count, ["my", "the", "this", "your"].contains(tokens[end]) { end += 1 }
-            guard end < tokens.count, macs.contains(tokens[end]) else { continue }
+            guard end < tokens.count, macs.contains(tokens[end]),
+                  start == 0 || !["and", "back"].contains(tokens[start - 1]) else { continue }
             let rest = Array(tokens[..<start] + tokens[(end + 1)...])
             guard rest.contains(where: { directions[$0] != nil || turnsOn.contains($0) || turnsOff.contains($0) }) else { return }
             return tokens = rest
@@ -290,6 +292,8 @@ enum LauncherWording {
             while index < tokens.count, matched < phrase.from.count {
                 if stem(tokens[index]) == phrase.from[matched] { matched += 1 }
                 else if !phraseGaps.contains(tokens[index]) { break }
+                // Keeping the screen on keeps the Mac awake. "Power my screen off" is about the screen.
+                else if phrase.to.last != "awake", ["screen", "display"].contains(tokens[index]) { break }
                 index += 1
             }
             guard matched == phrase.from.count else { continue }
@@ -494,7 +498,9 @@ struct LauncherIntentMatcher {
         // "start lights out", but not "turn on the lights". The keywords only
         // speak for what they name themselves: "Switch to light mode" has
         // "turn off dark mode" there, which is not about turning off the light.
-        let named = Self.direction(of: title.indices.filter { !used.contains($0) }.map { title[$0] })
+        // Turning on what a row switches to is the only way it goes.
+        let named = title.starts(with: ["switch", "to"]) && used.contains(2) ? .on
+            : Self.direction(of: title.indices.filter { !used.contains($0) }.map { title[$0] })
         if kind != .navigation, request.direction == nil, request.opens, named == .off { return nil }
         if let wanted = request.direction, kind != .navigation {
             let offered = named ?? (allInTitle ? nil : Self.direction(of: text.keywords.split(separator: " ")))

@@ -2617,7 +2617,8 @@ final class CommandBarService: ObservableObject {
         // something copied. The number is only taken off when a command that
         // actually takes one answers to what is left.
         let split = CommandBarSearch.splitTrailingNumber(trimmed)
-        let effectiveQuery = split.number != nil && numericCommandMatches(split.text)
+        // A command that goes by the whole of it ("Timer 5") keeps its number.
+        let effectiveQuery = timer == nil && split.number != nil && numericCommandMatches(split.text)
             ? split.text
             : trimmed
 

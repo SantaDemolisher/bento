@@ -197,7 +197,7 @@ enum LauncherTests {
             ("unpin my notes", "menubar.pin.scratchpad"), ("remove the scratchpad from my menu bar", "menubar.pin.scratchpad"),
             ("take my notes off the menu bar", "menubar.pin.scratchpad"),
             ("turn the lights off", "home.lights"), ("start lights out", "home.lights"), ("turn on light mode", "action.lightMode"),
-            ("turn off sepia mode", "action.lightMode"), ("keep my mac from sleeping", "action.keepAwake"),
+            ("turn off sepia mode", "action.lightMode"), ("turn off the sepia theme", "action.lightMode"), ("keep my mac from sleeping", "action.keepAwake"),
             ("stop my screen from turning off", "action.keepAwake"), ("don't let my screen turn off", "action.keepAwake"),
         ]
         for (query, id) in asked {
@@ -206,7 +206,8 @@ enum LauncherTests {
         // Never the opposite of what was asked, and never a guess at a search.
         for query in ["turn on wifi", "turn on my mac's wifi", "turn wifi on my mac", "turn off dark mode", "turn off dark mode on my mac",
                       "unpin the weather", "remove the weather from my menu bar", "pin my notes", "put my notes in the menu bar",
-                      "turn off my mac in an hour", "turn on my mac", "log back in to my mac", "sign back in", "turn on the light", "turn on the lights", "turn the lights on", "stop lights out", "turn off light mode", "turn off mute",
+                      "turn wifi off and back on my mac", "please turn off the light theme", "power my screen off",
+                      "power the display off", "turn off my mac in an hour", "turn on my mac", "log back in to my mac", "sign back in", "turn on the light", "turn on the lights", "turn the lights on", "stop lights out", "turn off light mode", "turn off mute",
                       "keep my screen from locking", "keep slack from quitting", "stop slack from quitting", "never mute my mic",
                       "volume -80%", "turn the volume to -20", "turn off wifi on my phone and turn on bluetooth", "unmute my mic", "hide hidden files", "dark souls walkthrough",
                       "how do magnets work", "best screenshot app for windows", "volume of a sphere", "sleep hygiene tips",
