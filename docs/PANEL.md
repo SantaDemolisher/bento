@@ -3,8 +3,9 @@
 Owner: `ws/menubar`. Every workstream that adds a panel tab reads this first.
 
 Bento has one menu bar icon. Clicking it opens **the panel** (392 pt wide,
-`PanelMetrics`): a header, labeled tabs (icon + name, four to a row, in groups:
-glance · connections · monitor · tools, each group keeping the saved order),
+`PanelMetrics`): a header, labeled tabs (icon + name, up to four to a row, in groups:
+glance · connections · monitor · tools, each group keeping the saved order; rows
+differ by at most one tab and each fills the width),
 one section at a time below it, and a footer (Settings, Quit). The first tab,
 **Overview**, shows one line per essential state (next event, weather,
 battery, Wi-Fi, Bluetooth devices, sound + now playing, Focus, Keep Awake);

@@ -226,29 +226,35 @@ enum PanelNavigationSupport {
         max(2, Int((width + spacing) / (minimumChip + spacing)))
     }
 
-    /// Rows a grouped grid takes, for the panel's height estimate.
-    static func rowCount(_ groups: [[String]], columns: Int) -> Int {
-        groups.reduce(0) { $0 + ($1.count + max(1, columns) - 1) / max(1, columns) }
-    }
-
-    struct Layout: Equatable {
-        let groups: [[String]]
-        let columns: Int
-    }
-
-    /// The navigation as drawn. Groups keep their own rows only when that
-    /// costs no extra rows; otherwise the tabs pack, still in group order,
-    /// into as few rows as `maxColumns` allows, spread evenly across them,
-    /// so a short tab list never leaves lone tabs on rows of their own.
-    static func layout(_ ordered: [String], maxColumns: Int) -> Layout {
+    /// The navigation as drawn: the tabs in group order, in as few rows as
+    /// `maxColumns` allows. Rows never differ by more than one tab, and each
+    /// fills the width, so no tab list leaves a ragged edge. Where the longer
+    /// rows go is chosen to end as many rows as possible between two groups.
+    static func rows(_ ordered: [String], maxColumns: Int) -> [[String]] {
+        let tabs = groups(ordered).flatMap { $0 }
+        guard !tabs.isEmpty else { return [] }
         let maxColumns = max(1, maxColumns)
-        let grouped = groups(ordered)
-        let tabs = grouped.flatMap { $0 }
-        guard !tabs.isEmpty else { return Layout(groups: [], columns: maxColumns) }
-        let rows = (tabs.count + maxColumns - 1) / maxColumns
-        if grouped.count > 1, rowCount(grouped, columns: maxColumns) <= rows {
-            return Layout(groups: grouped, columns: maxColumns)
+        let count = (tabs.count + maxColumns - 1) / maxColumns
+        let short = tabs.count / count
+
+        func arrange(from start: Int, rows: Int, longer: Int) -> (kept: Int, lengths: [Int]) {
+            guard rows > 0 else { return (0, []) }
+            var best: (kept: Int, lengths: [Int])?
+            // Longer rows first, so they lead when the groups don't decide.
+            for extra in [1, 0] where extra <= longer && longer - extra <= rows - 1 {
+                let end = start + short + extra
+                let rest = arrange(from: end, rows: rows - 1, longer: longer - extra)
+                let endsGroup = end < tabs.count && group(for: tabs[end - 1]) != group(for: tabs[end])
+                let kept = rest.kept + (endsGroup ? 1 : 0)
+                if kept > best?.kept ?? -1 { best = (kept, [short + extra] + rest.lengths) }
+            }
+            return best ?? (0, [])
         }
-        return Layout(groups: [tabs], columns: (tabs.count + rows - 1) / rows)
+
+        var start = 0
+        return arrange(from: 0, rows: count, longer: tabs.count % count).lengths.map { length in
+            defer { start += length }
+            return Array(tabs[start..<start + length])
+        }
     }
 }

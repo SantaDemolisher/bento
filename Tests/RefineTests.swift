@@ -112,24 +112,31 @@ enum RefineTests {
         suite.expect(custom == [["disk", "system"], ["overview"], ["wifi"]],
                      "a group sits where its first tab sits in the saved order")
         suite.expect(PanelNavigationSupport.columns(width: 360) == 4, "four labeled tabs across the panel")
-        suite.expect(PanelNavigationSupport.rowCount(groups, columns: 4) == 5, "17 tabs take five rows")
 
-        // A full list keeps its groups: they cost no extra rows.
-        suite.expect(PanelNavigationSupport.layout(order, maxColumns: 4)
-                        == .init(groups: groups, columns: 4),
-                     "a full tab list keeps its groups")
-        // Seven tabs in four groups would take four ragged rows; they pack
-        // into two instead, in group order.
-        let starter = ["overview", "power", "wifi", "bluetooth", "mixer", "system", "utilities"]
-        let packed = PanelNavigationSupport.layout(starter, maxColumns: 4)
-        suite.expect(packed == .init(groups: [starter], columns: 4)
-                        && PanelNavigationSupport.rowCount(packed.groups, columns: packed.columns) == 2,
-                     "a short tab list packs into as few rows as fit")
-        // Rows stay even: five tabs sit three and two, six sit three and three.
-        suite.expect(PanelNavigationSupport.layout(["overview", "power", "wifi", "system", "utilities"], maxColumns: 4).columns == 3
-                        && PanelNavigationSupport.layout(["overview", "power", "wifi", "system", "disk", "utilities"], maxColumns: 4).columns == 3,
-                     "packed rows are spread evenly")
-        suite.expect(PanelNavigationSupport.layout([], maxColumns: 4).groups.isEmpty, "no tabs, no rows")
+        // Thirteen tabs in groups of 3, 4, 2 and 4 used to keep those uneven rows.
+        let thirteen = ["overview", "today", "weather", "mixer", "wifi", "bluetooth", "power", "home", "utilities",
+                        "system", "network", "disk", "fanControl"]
+        suite.expect(PanelNavigationSupport.rows(thirteen, maxColumns: 4)
+                        == [["overview", "today", "weather"], ["mixer", "wifi", "bluetooth", "power"],
+                            ["home", "utilities", "system"], ["network", "disk", "fanControl"]],
+                     "rows stay even and end between groups where they can")
+        suite.expect(PanelNavigationSupport.rows(["overview", "power", "wifi", "system", "utilities"], maxColumns: 4).map(\.count) == [3, 2],
+                     "the longer row leads when groups don't decide")
+        // Any number of tabs: none lost, as few rows as fit, at most one apart.
+        let every = order + ["weather", "brightness"]
+        for count in 1...every.count {
+            for columns in 1...7 {
+                let tabs = Array(every.prefix(count))
+                let rows = PanelNavigationSupport.rows(tabs, maxColumns: columns)
+                let lengths = rows.map(\.count)
+                suite.expect(rows.flatMap { $0 } == PanelNavigationSupport.groups(tabs).flatMap { $0 }
+                                && rows.count == (count + columns - 1) / columns
+                                && (lengths.max() ?? 0) <= columns
+                                && (lengths.max() ?? 0) - (lengths.min() ?? 0) <= 1,
+                             "\(count) tabs fill even rows of up to \(columns)")
+            }
+        }
+        suite.expect(PanelNavigationSupport.rows([], maxColumns: 4).isEmpty, "no tabs, no rows")
     }
 
     final class DropdownPresenter {

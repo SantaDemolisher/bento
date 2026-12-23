@@ -311,18 +311,15 @@ struct MenuPanelView: View {
         max(0, navigationHeight(width: width) - 38)
     }
 
-    private func navigationLayout(width: CGFloat) -> (groups: [[PanelSectionID]], columns: Int) {
-        let layout = PanelNavigationSupport.layout(visibleSections.map(\.rawValue),
-                                                   maxColumns: PanelNavigationSupport.columns(width: Double(width - 8)))
-        return (layout.groups.map { $0.compactMap(PanelSectionID.init(rawValue:)) }, layout.columns)
+    private func navigationRows(width: CGFloat) -> [[PanelSectionID]] {
+        PanelNavigationSupport.rows(visibleSections.map(\.rawValue),
+                                    maxColumns: PanelNavigationSupport.columns(width: Double(width - 8)))
+            .map { $0.compactMap(PanelSectionID.init(rawValue:)) }
     }
 
     private func navigationHeight(width: CGFloat) -> CGFloat {
-        let (groups, columns) = navigationLayout(width: width)
-        let rows = PanelNavigationSupport.rowCount(groups.map { $0.map(\.rawValue) }, columns: columns)
-        let separators = max(0, groups.count - 1)
-        return CGFloat(rows) * PanelMetrics.tabHeight + CGFloat(max(0, rows - 1)) * 2
-            + CGFloat(separators) * 5 + 8
+        let rows = navigationRows(width: width).count
+        return CGFloat(rows) * PanelMetrics.tabHeight + CGFloat(max(0, rows - 1)) * 2 + 8
     }
 
     private var estimatedNavigableContentHeight: CGFloat {
@@ -438,24 +435,15 @@ struct MenuPanelView: View {
         return PanelLayout.isVisibleInPanel(id)
     }
 
-    // Bento: refine — labeled navigation: every tab shows its name, in
-    // groups (glance · connections · tools · monitor) that keep the saved
-    // order, up to four to a row, so nobody has to guess what an icon is.
-    // A short list packs into even rows instead (`PanelNavigationSupport.layout`).
+    // Bento: refine — labeled navigation: every tab shows its name, in group
+    // order (glance · connections · tools · monitor), up to four to a row, so
+    // nobody has to guess what an icon is. Each row fills the width
+    // (`PanelNavigationSupport.rows`).
     private func sectionNavigation(width: CGFloat) -> some View {
-        let (groups, columns) = navigationLayout(width: width)
-        return VStack(spacing: 0) {
-            ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
-                if index > 0 {
-                    Rectangle()
-                        .fill(PanelSurface.border(for: colorScheme))
-                        .frame(height: 0.7)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: columns),
-                          spacing: 2) {
-                    ForEach(group) { id in navigationTab(id) }
+        VStack(spacing: 2) {
+            ForEach(navigationRows(width: width), id: \.self) { row in
+                HStack(spacing: 2) {
+                    ForEach(row) { id in navigationTab(id) }
                 }
             }
         }

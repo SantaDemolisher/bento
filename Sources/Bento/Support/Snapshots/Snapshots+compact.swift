@@ -20,6 +20,10 @@ extension SnapshotCatalog {
             panel("compact-nav-full",
                   [.overview, .today, .focus, .keepAwake, .mixer, .wifi, .bluetooth, .power, .brightness,
                    .home, .utilities, .controls, .toggles, .wallpaper, .system, .network, .disk, .fanControl]),
+            // Groups of three, four, two and four.
+            panel("compact-nav-thirteen",
+                  [.overview, .today, .weather, .mixer, .wifi, .bluetooth, .power, .home, .utilities,
+                   .system, .network, .disk, .fanControl]),
             // Four whole groups of four: they keep their own rows.
             panel("compact-nav-grouped",
                   [.overview, .today, .focus, .keepAwake, .mixer, .wifi, .bluetooth, .power,
