@@ -96,6 +96,9 @@ enum LaunchAtLoginSettingsTests {
         settle()
         suite.expect(view.registration == .off && view.error == Failure.unavailable.localizedDescription,
                      "an unrelated registration failure still has an actionable error")
+        view.setEnabled(true)
+        suite.expect(view.isPending && view.error == nil, "trying again clears the last attempt's error at once")
+        settle()
 
         refresh(to: .off)
         suite.expect(view.error == nil, "the next read clears the failure of the attempt before it")
@@ -128,7 +131,7 @@ enum LaunchAtLoginSettingsTests {
         Queue.main.drain()
         suite.expect(view.registration == .enabled,
                      "an older approval snapshot cannot overwrite a newer refresh")
-        suite.expect(Service.writes == [true, true, true, false, true],
+        suite.expect(Service.writes == [true, true, true, true, false, true],
                      "only explicit toggle actions write to the system service")
     }
 }
