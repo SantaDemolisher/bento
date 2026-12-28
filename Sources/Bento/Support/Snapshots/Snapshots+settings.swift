@@ -160,7 +160,6 @@ extension SnapshotCatalog {
         list += page("codex", 700) { Form { CodexAccountsSettings() }.formStyle(.grouped) }
         list += page("claude", 700) { Form { ClaudeAccountSettings() }.formStyle(.grouped) }
         list += page("diskexclusions", 900) { DiskExclusionsList().padding() }
-        list += page("quitall", 900) { EmptyView() }
         list += page("updates", 400) { UpdatesView().padding() }
         return list
     }
