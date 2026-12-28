@@ -41,15 +41,7 @@ enum QuickTogglesSupport {
         }
     }
 
-    /// Which mounted volumes "Eject all disks" offers. The system flags
-    /// describe two different things: the bus tells whether the drive is
-    /// external, while removable and ejectable describe media that leaves the
-    /// drive, like a card or a disc. An external drive with fixed media, which
-    /// is what most desk drives are, answers no to both, so asking for
-    /// removable media hid them all. The bus decides, and media that comes out
-    /// of an internal reader still counts. Network shares, the volume the Mac
-    /// booted from, internal fixed drives and drives in the user's exclusion list
-    /// never qualify.
+    /// Which mounted volumes "Eject all disks" offers.
     static func shouldOfferEject(isInternal: Bool,
                                  isRemovable: Bool,
                                  isEjectable: Bool,
@@ -69,11 +61,8 @@ enum QuickTogglesSupport {
                            excludedVolumes: excludedVolumes)
     }
 
-    /// Whether a volume matches any entry in the user's exclusion list by
-    /// name (case-insensitive), volume UUID, full mount path or mount directory name.
-    /// None of the four forms is optional to pass: an entry the user typed is
-    /// honoured or ignored depending on which identifiers the caller happened
-    /// to hand over, so a caller that has none says so with an explicit nil.
+    /// Whether a volume matches any entry in the user's exclusion list by name (case-
+    /// insensitive), volume UUID, full mount path or mount directory name.
     static func isExcluded(volumeName: String?,
                            volumeUUID: String?,
                            mountPath: String?,
@@ -103,27 +92,22 @@ enum QuickTogglesSupport {
 
     // MARK: - Quit all apps
 
-    /// Bento's own identifiers, including the local signing variant. Quitting
-    /// ourselves mid-sweep would leave the remaining apps running with no way
-    /// to finish the pass from here.
+    /// Bento's own identifiers, including the local signing variant.
     static let bentoBundleIdentifiers = [
         "com.sachinmitra.bento",
         "com.sachinmitra.bento.dev",
     ]
 
-    /// `NSApplication.ActivationPolicy.regular.rawValue`. Kept as an Int so this
-    /// file stays free of AppKit for the unit harness.
+    /// `NSApplication.ActivationPolicy.regular.rawValue`.
     static let regularActivationPolicy = 0
 
     /// Kept apps always start with Auto Quit's locked pair, Finder and Phone.
-    /// Bento is never stored: the quit rules leave it alone by themselves.
     static func sanitizedQuitAllExceptions(_ bundleIDs: [String]) -> [String] {
         Defaults.sanitizedBundleIdentifierList(Defaults.mandatoryAutoQuitExceptionBundleIDs + bundleIDs)
             .filter { !bentoBundleIdentifiers.contains($0) }
     }
 
-    /// Whether a running app should receive a soft quit. Only regular GUI apps
-    /// with a bundle id, still alive, and outside the exception set qualify.
+    /// Whether a running app should receive a soft quit.
     static func shouldQuitApp(bundleIdentifier: String?,
                               activationPolicyRawValue: Int,
                               isTerminated: Bool,
@@ -135,9 +119,7 @@ enum QuickTogglesSupport {
         return !exceptions.contains(bundleIdentifier)
     }
 
-    /// Whether the Quit apps window lists a running app. Finder relaunches
-    /// itself and Bento owns the window, so neither gets a row; other
-    /// exceptions are listed (marked kept) so they can still be quit by hand.
+    /// Whether the Quit apps window lists a running app.
     static func listsApp(bundleIdentifier: String?,
                          activationPolicyRawValue: Int,
                          isTerminated: Bool) -> Bool {
@@ -147,8 +129,7 @@ enum QuickTogglesSupport {
         return !isTerminated && activationPolicyRawValue == regularActivationPolicy
     }
 
-    /// The process ids a batch quit sends `terminate()` to. Keeping the
-    /// frontmost app only removes that one process; every exception still holds.
+    /// The process ids a batch quit sends `terminate()` to.
     static func batchQuitTargets(_ apps: [QuitAppsCandidate],
                                  exceptions: Set<String>,
                                  keepingPID: Int32?) -> [Int32] {
@@ -185,7 +166,6 @@ enum QuitAppsButton: Equatable {
 }
 
 /// The one highlight the window has: an app row (by process id) or a button.
-/// Return confirms whatever it is on.
 enum QuitAppsFocus: Equatable {
     case row(Int32)
     case button(QuitAppsButton)
@@ -217,8 +197,7 @@ extension QuickTogglesSupport {
     }
 
     /// Rows sit above the buttons: Down from the last row lands on the resting
-    /// button and Up from any button lands on the last row. Arrows stop at the
-    /// ends of the button bar; Tab wraps around it.
+    /// button and Up from any button lands on the last row.
     static func movedQuitAppsFocus(_ focus: QuitAppsFocus,
                                    _ move: QuitAppsMove,
                                    rows: [Int32],

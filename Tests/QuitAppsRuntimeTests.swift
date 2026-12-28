@@ -7,7 +7,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Production controller, model and quit methods with hidden AppKit windows.
-/// Workspace and event delivery are doubles: no user's app receives a quit.
 enum QuitAppsRuntimeTests {
     final class NSRunningApplication {
         let processIdentifier: pid_t

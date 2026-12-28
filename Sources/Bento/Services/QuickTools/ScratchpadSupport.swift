@@ -3,9 +3,7 @@
 
 import Foundation
 
-/// How long each scratchpad keeps text that nobody edits. The check runs only
-/// when the panel opens, against the stored edit dates, so the feature needs
-/// no timer at all.
+/// How long each scratchpad keeps text that nobody edits.
 enum ScratchpadRetention: String, CaseIterable {
     case never
     case day
@@ -61,8 +59,7 @@ struct ScratchpadPad: Codable, Equatable, Identifiable {
     var modifiedAt: Date?
 }
 
-/// The whole scratchpad state travels as one small document. Stable ids keep
-/// selection independent from names, while array order is the tab order.
+/// The whole scratchpad state travels as one small document.
 struct ScratchpadDocument: Codable, Equatable {
     /// Keeps the tab strip and Settings backup deliberately small without
     /// imposing a limit on the text inside any pad.
@@ -165,13 +162,7 @@ struct ScratchpadDocument: Codable, Equatable {
     }
 }
 
-/// What the keyboard means while the pad has focus. Tabs mirror the browser:
-/// Command-T opens one and Command-W closes one, or hides the pad when only the
-/// last tab remains. Command-F is the system's own find, which the text view
-/// already knows how to run, and Command-G and Shift-Command-G step through
-/// its matches, since no menu in the app carries them. One table, so both
-/// pads answer the same keys. `commandOnly` is Command without Control or
-/// Option; Shift is its own flag because only G takes it.
+/// What the keyboard means while the pad has focus.
 enum ScratchpadFocusedShortcut {
     enum Action: Equatable {
         case createPad
@@ -210,12 +201,8 @@ enum ScratchpadSupport {
     /// frosted pad, while one fully covers what is behind the window.
     static let backgroundOpacityRange: ClosedRange<Double> = 0...1
 
-    /// The size the whole pad draws at, for anyone who finds the editor's own
-    /// 13 small to live in. It is a preference rather than a mark: plain text cannot carry a
-    /// point size, so one selection cannot differ from another, and the heading
-    /// levels are the format's own way of making words bigger. They step up
-    /// from whatever this is set to. Untouched, the pad keeps the 13 it drew
-    /// at before there was a choice.
+    /// The size the whole pad draws at, for anyone who finds the editor's own 13 small to
+    /// live in.
     static let defaultTextSize: Double = 13
     static let textSizeRange: ClosedRange<Double> = 10...22
 
@@ -233,13 +220,10 @@ enum ScratchpadSupport {
         !isPinned && !exportModalActive
     }
 
-    /// Rendering is on demand and never changes the stored plain text. Native
-    /// presentation intents keep headings, lists and quotes semantic without a
-    /// second Markdown parser or any work while the preview is closed.
+    /// Rendering is on demand and never changes the stored plain text.
     static func markdownPreview(_ text: String) -> [ScratchpadMarkdownBlock] {
         guard !text.isEmpty else { return [] }
-        // Source positions say where each task's box sits in the text. They
-        // leave the blocks once read, so the reading never carries them.
+        // Source positions say where each task's box sits in the text.
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .full,
             failurePolicy: .returnPartiallyParsedIfPossible,
@@ -327,9 +311,7 @@ enum ScratchpadSupport {
               let first, first.inlinePresentationIntent == nil, first.link == nil,
               let position = first.markdownSourcePosition,
               // The parser's line and UTF-8 column, read against lines
-              // counted here. Foundation's own conversion slips a line after
-              // a lazy continuation line or a NUL, and its NSRange variant
-              // after every CRLF.
+              // counted here.
               position.startLine >= 1, position.startLine <= lineStarts.count, position.startColumn >= 1,
               let start = source.utf8.index(lineStarts[position.startLine - 1],
                                             offsetBy: position.startColumn - 1,
@@ -481,8 +463,7 @@ enum ScratchpadSupport {
     }
 
     /// Whether the saved text expired: it only clears when a retention period
-    /// is chosen and the last edit is older than that period. No saved text
-    /// (or a clock that moved backwards) never clears.
+    /// is chosen and the last edit is older than that period.
     static func shouldClear(lastEdited: Date?, now: Date, retention: ScratchpadRetention) -> Bool {
         guard let limit = retention.maxIdleInterval, let lastEdited else { return false }
         let idle = now.timeIntervalSince(lastEdited)
@@ -501,9 +482,7 @@ enum ScratchpadSupport {
     }
 }
 
-/// A mark the formatting toolbar can apply. Each one is written as the
-/// Markdown a user would have typed by hand, so the pad stays plain text and
-/// the preview parser needs nothing new to understand it.
+/// A mark the formatting toolbar can apply.
 enum ScratchpadMark: String, CaseIterable {
     case bold, italic, underline, strikethrough
     case heading, bullet, numbered, task, quote
@@ -522,9 +501,7 @@ enum ScratchpadMark: String, CaseIterable {
     }
 
     /// Line marks prefix every line the selection touches, and clicking steps
-    /// along this list before coming back off. A bullet is only on or off, but
-    /// a heading has levels, and the preview draws each at its own size, so the
-    /// button walks down them rather than stranding everyone on the largest.
+    /// along this list before coming back off.
     var lineCycle: [String] {
         switch self {
         case .heading: return ["# ", "## ", "### "]
@@ -652,14 +629,11 @@ extension ScratchpadSupport {
 
     /// What a link needs next is the address, so it goes in as a placeholder
     /// that arrives selected: the first keystroke after the click replaces it.
-    /// Asking for the address up front would need a dialog the pad has no room
-    /// for, and would stop anyone pasting a link they have not copied yet.
     static let linkPlaceholder = "url"
 
     private static func linkEdit(in ns: NSString, selection: NSRange) -> ScratchpadMarkEdit {
         // A second click means here what it means for every other mark: take it
-        // back off. The first click leaves the address selected, not the whole
-        // link, so the link has to be recognised from anywhere inside it.
+        // back off.
         if let existing = enclosingLink(in: ns, selection: selection) {
             if existing.isImage {
                 return ScratchpadMarkEdit(range: selection,
@@ -766,8 +740,7 @@ extension ScratchpadSupport {
         }
         let lineRange = ns.lineRange(for: selection)
         let block = ns.substring(with: lineRange)
-        // lineRange keeps the line terminator. Splitting with it still attached
-        // invents a trailing empty line that would collect a prefix of its own.
+        // lineRange keeps the line terminator.
         let terminator = block.hasSuffix("\n") ? "\n" : ""
         let body = terminator.isEmpty ? block : String(block.dropLast())
         let lines = body.components(separatedBy: "\n")
@@ -779,8 +752,7 @@ extension ScratchpadSupport {
         // blank altogether, where the click is how the first line gets started.
         let written = lines.map { String($0.dropFirst(indent(of: $0).count)) }.filter { !$0.isEmpty }
         // Where the lines already sit in the cycle, and so what the click
-        // means. Past the last step the mark comes off, so a button clicked
-        // until something looks right always has an empty rung to land on.
+        // means.
         let step: Int?
         if mark.isNumbered {
             step = !written.isEmpty && written.allSatisfy { numberedPrefix(of: $0) != nil } ? 0 : nil
@@ -809,10 +781,7 @@ extension ScratchpadSupport {
         let replacement = updated.joined(separator: "\n") + terminator
         let firstDelta = (updated[0] as NSString).length - (lines[0] as NSString).length
         let totalDelta = (replacement as NSString).length - (block as NSString).length
-        // Both ends move with the prefixes before them. The start is held at
-        // the line's start when a removed prefix would pull it past that, and
-        // the end is worked out on its own so that hold is not added to the
-        // length, which ran the selection into the text after the lines.
+        // Both ends move with the prefixes before them.
         let start = max(lineRange.location, selection.location + firstDelta)
         let end = max(start, selection.location + selection.length + totalDelta)
         return ScratchpadMarkEdit(

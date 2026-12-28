@@ -4,21 +4,9 @@
 import CoreGraphics
 
 /// Decides which of this process's windows ScreenCaptureKit must exclude.
-/// Protected IDs are intersected with the actual own IDs from the same
-/// shareable-content snapshot, so stale window numbers cannot affect another app.
 enum ScreenshotCapturePolicy {
     /// The app's own windows one capture has to keep out before the "Hide
     /// Bento windows" preference narrows what is left.
-    ///
-    /// Workflow surfaces — the selection overlays, the countdown and scrolling
-    /// HUDs and the quick preview — are the tool taking the capture and can
-    /// never be its subject, so they stay out whatever the preference says.
-    /// Content windows — editors and pinned captures — are ordinary windows
-    /// somebody left on screen, so the preference owns them (issue #780).
-    ///
-    /// Recording is exempt from that preference in
-    /// `ScreenshotSupport.unifiedCapturePolicy`, so it passes
-    /// `honoursVisibilityPreference: false` and keeps both kinds out.
     static func protectedWindowIDs(workflowWindowIDs: Set<CGWindowID>,
                                    contentWindowIDs: Set<CGWindowID>,
                                    honoursVisibilityPreference: Bool) -> Set<CGWindowID> {
@@ -28,8 +16,6 @@ enum ScreenshotCapturePolicy {
     }
 
     /// `islandWindowIDs` are the Dynamic Island windows that show in captures.
-    /// The island has its own preference for that, so "Hide Bento windows"
-    /// leaves them in, but a caller that protects them keeps them out.
     static func excludedWindowIDs(hideBentoWindows: Bool,
                                   ownWindowIDs: Set<CGWindowID>,
                                   protectedWindowIDs: Set<CGWindowID>,
@@ -39,10 +25,6 @@ enum ScreenshotCapturePolicy {
     }
 
     /// The island windows that show in captures, as the island normally looks.
-    /// While the main island offers the capture controls or shows a capture
-    /// just taken, it is the tool taking the picture and stays out of it, even
-    /// with the preference on (issue #2501). Copies on other displays only
-    /// ever show activities.
     static func islandCaptureWindowIDs(islandWindowIDs: Set<CGWindowID>,
                                        mainWindowID: CGWindowID?,
                                        showsInCaptures: Bool,
@@ -65,8 +47,7 @@ enum ScreenshotCapturePolicy {
         let id: CGWindowID
         let ownerPID: pid_t
         let frame: CGRect
-        /// The window list gives it no title. Decorations have none; almost
-        /// every window a person works in does.
+        /// The window list gives it no title.
         var isUntitled = false
     }
 
@@ -74,12 +55,6 @@ enum ScreenshotCapturePolicy {
     static let decorationMargin: ClosedRange<CGFloat> = 1...32
 
     /// Windows another process draws around a window, such as a focus border.
-    /// Picking one captures only the painted frame, so a click there has to
-    /// reach the window it surrounds. A decoration has no title, sits directly
-    /// in front of or behind that window and reaches past it by the same small
-    /// margin on every side. Ordinary windows miss at least one of those: two
-    /// maximized apps share a frame, and a window over one maximized with a
-    /// gap has a title.
     static func decorationWindowIDs(frontToBack windows: [CaptureWindow]) -> Set<CGWindowID> {
         var decorations: Set<CGWindowID> = []
         for (index, window) in windows.enumerated() where window.isUntitled {
@@ -103,8 +78,7 @@ enum ScreenshotCapturePolicy {
             && largest - smallest <= 1
     }
 
-    /// The windows a capture of one clicked window has to draw. The area is
-    /// the clicked window's own, so the shot stays the one that was asked for.
+    /// The windows a capture of one clicked window has to draw.
     struct AttachedCapturePlan: Equatable {
         /// The clicked window first, then what sits on it, back to front.
         let windowIDs: [CGWindowID]
@@ -124,20 +98,6 @@ enum ScreenshotCapturePolicy {
 
     /// What a sheet, alert or modal dialog stacked on the clicked window adds
     /// to its capture (issue #1098).
-    ///
-    /// macOS gives a sheet a window of its own, so asking the window server or
-    /// ScreenCaptureKit for the one window that was clicked returns it without
-    /// whatever the app put on top — the capture comes back showing a dialog
-    /// that is plainly on screen as missing. The relationship is not in the
-    /// window list, so this first pass finds the shape it has there: same
-    /// application, in front of the window, and lying entirely within it.
-    ///
-    /// Containment bounds the first pass to the clicked window's area. Anything
-    /// reaching past its edge is left to the ordinary capture, while a sheet
-    /// the full width of its parent still qualifies.
-    ///
-    /// `nil` when nothing is attached, which leaves the ordinary single-window
-    /// capture to answer.
     static func attachedCapturePlan(target: CaptureWindow,
                                     frontToBack: [CaptureWindow]) -> AttachedCapturePlan? {
         guard target.frame.width > 0, target.frame.height > 0,
@@ -157,8 +117,7 @@ enum ScreenshotCapturePolicy {
 
     /// Where one window of an attached plan lands on a canvas drawn at
     /// `scale` pixels per point over the clicked window's `bounds`, in the
-    /// canvas's bottom-left coordinates. Frames are window-server points,
-    /// top-left origin.
+    /// canvas's bottom-left coordinates.
     static func compositeRect(for frame: CGRect, in bounds: CGRect, scale: CGFloat) -> CGRect {
         CGRect(x: (frame.minX - bounds.minX) * scale,
                y: (bounds.maxY - frame.maxY) * scale,
@@ -167,10 +126,7 @@ enum ScreenshotCapturePolicy {
     }
 
     /// Whether a window buffer covers `frame` whole at `scale` pixels per
-    /// point in both axes, within a pixel of rounding. A composite draws each
-    /// layer into its full frame, so a buffer the window server clipped at a
-    /// display edge or seam would be stretched and shift the dialog on it;
-    /// such a layer has to be recaptured or drop the composite.
+    /// point in both axes, within a pixel of rounding.
     static func layerCoversFrame(imageWidth: Int, imageHeight: Int, frame: CGRect, scale: CGFloat) -> Bool {
         guard scale > 0, frame.width > 0, frame.height > 0 else { return false }
         return abs(CGFloat(imageWidth) - frame.width * scale) <= 1
@@ -201,10 +157,7 @@ enum ScreenshotCapturePolicy {
     }
 
     /// The window-server buffer sets the scale when it covers the frame at
-    /// some display's scale. Otherwise the recapture takes the finest one,
-    /// which need not be the scale of the display that was clicked: with a
-    /// 1x and a 2x display connected it is 2x, and the caller has to record
-    /// this scale rather than its own for export and sizing to match pixels.
+    /// some display's scale.
     static func compositeTargetCapture(buffer: (width: Int, height: Int)?, frame: CGRect,
                                        candidates: [CGFloat]) -> CompositeTargetCapture? {
         if let buffer, let scale = layerScale(imageWidth: buffer.width, imageHeight: buffer.height,
@@ -215,8 +168,6 @@ enum ScreenshotCapturePolicy {
     }
 
     /// Narrows a geometric plan to the attached windows Accessibility named.
-    /// A missing answer leaves geometry alone; an answer with no matches leaves
-    /// the ordinary single-window capture to answer.
     static func confirmedAttachment(_ plan: AttachedCapturePlan,
                                     confirmedIDs: Set<CGWindowID>?) -> AttachedCapturePlan? {
         guard let confirmedIDs else { return plan }

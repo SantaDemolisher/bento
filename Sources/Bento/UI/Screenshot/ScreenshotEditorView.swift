@@ -119,10 +119,7 @@ struct ScreenshotEditorView: View {
     private var canvasArea: some View {
         GeometryReader { proxy in
             // A click can change the selection, and with it the footer's
-            // controls and row count. Until the drag ends the canvas and its
-            // scroll view keep the region they started in, so neither the
-            // fit nor a scroll offset clamped to a new height moves the
-            // canvas under a still cursor and turns the click into a drag.
+            // controls and row count.
             let available = dragCanvasArea ?? proxy.size
             let zoom = zoomFactor(available: available)
             let canvasSize = CGSize(width: contentPixelSize.width * zoom,
@@ -165,8 +162,7 @@ struct ScreenshotEditorView: View {
             let height = max(available.height - margin * 2, 80)
             let fit = min(width / max(contentPixelSize.width, 1),
                           height / max(contentPixelSize.height, 1))
-            // Small captures grow to a practical editing size. This affects
-            // only the canvas; exported pixels stay untouched.
+            // Small captures grow to a practical editing size.
             zoom = min(fit, 1)
         }
         // Pinch and scroll zoom start from what is actually on screen.
@@ -218,9 +214,7 @@ struct ScreenshotEditorView: View {
                 // Both layers place themselves from the canvas's top left;
                 // the overlay's own stack would center them on each other.
                 ZStack(alignment: .topLeading) {
-                    // The grips straddle the capture's edge. Without a backdrop the
-                    // canvas ends there, so this takes presses and hover for the
-                    // grips' outer half; the canvas gesture below handles them.
+                    // The grips straddle the capture's edge.
                     let reach = ScreenshotCanvasSupport.expansionGripReach
                     Color.clear
                         .frame(width: canvasSize.width + reach * 2, height: canvasSize.height + reach * 2)
@@ -324,22 +318,14 @@ struct ScreenshotEditorView: View {
             }
         }
 
-        // The checkerboard shows where the picture is transparent. With a
-        // backdrop on, the export shows the backdrop there, and so does this.
+        // The checkerboard shows where the picture is transparent.
         let showsChecker = !model.showsBackdrop
         if showsChecker {
             cg.setFillColor(ScreenshotCanvasExpansionPreview.checker)
             cg.fill(imageRect)
         }
 
-        // Blur areas replace the pixels under them. With any on the canvas,
-        // the capture and its annotations draw in a layer of their own, as
-        // the exporter flattens them, so that never reaches the card's
-        // shadow, the backdrop or the checkerboard. A spotlight dims only
-        // what is painted below it, so over the checkerboard it needs the
-        // layer too, or transparent parts the export keeps would darken here.
-        // Without either, the layer is skipped, since it costs a canvas-sized
-        // buffer on every redraw.
+        // Blur areas replace the pixels under them.
         let isolatesContent = model.annotations.contains {
             $0.tool == .pixelate || (showsChecker && $0.tool == .spotlight)
         }
@@ -613,8 +599,7 @@ struct ScreenshotEditorView: View {
         for handle in ScreenshotSupport.Handle.allCases {
             let position = handle.position(in: draft)
             let radius = 4 * scale
-            // A crop grip belongs to the edge itself. Do not push full-image
-            // grips inward just to keep the entire circle visible.
+            // A crop grip belongs to the edge itself.
             let dot = CGRect(x: position.x - radius, y: position.y - radius,
                              width: 8 * scale, height: 8 * scale)
             cg.setFillColor(CGColor(gray: 1, alpha: 1))
@@ -1003,10 +988,7 @@ struct ScreenshotEditorView: View {
         return selected.tool == .arrow
     }
 
-    /// Depth only means something when there is another shape to pass. The
-    /// buttons stay while there is, dimmed until a shape is picked, so picking
-    /// or dropping a shape never adds or removes them, and an empty editor
-    /// keeps no gap for them. A shape still being drawn counts once it lands.
+    /// Depth only means something when there is another shape to pass.
     private var showsLayerControls: Bool {
         model.annotations.lazy.filter { $0.id != model.draftID }.count > 1
     }
@@ -1052,8 +1034,7 @@ struct ScreenshotEditorView: View {
                 Spacer(minLength: 6)
                 zoomChip
             }
-            // Small captures open at the minimum window width. Keep the
-            // controls inside it rather than letting this row widen the root.
+            // Small captures open at the minimum window width.
             VStack(spacing: 6) {
                 contextualBar
                 HStack {
@@ -1374,8 +1355,7 @@ struct ScreenshotEditorView: View {
     }
 
     /// Covers only the text recognized inside the area and leaves the rest of
-    /// the picture as it was. The name shows beside the icon because tooltips
-    /// are off on macOS 27.
+    /// the picture as it was.
     private var blurTextOnlyButton: some View {
         Button {
             model.blurTextOnly.toggle()
@@ -1435,8 +1415,7 @@ struct ScreenshotEditorView: View {
     }
 
     /// From leaving the outside untouched to turning it black, shaped like
-    /// the blur strength control beside it. A stepped slider would draw 21
-    /// tick marks, so it stays continuous and its value settles on 5% steps.
+    /// the blur strength control beside it.
     private var spotlightDimControl: some View {
         let step: CGFloat = 0.05
         return HStack(spacing: 5) {
@@ -1671,11 +1650,7 @@ struct ScreenshotEditorView: View {
         return "\(width) × \(height) px\(retina)"
     }
 
-    /// A draggable control that exports the flattened image. Lives in infoChip
-    /// (bottom row), not the top toolbar — that region overlaps the
-    /// window's real system title bar, where no subview-level override
-    /// can reliably stop AppKit from treating a click as "move the
-    /// window."
+    /// A draggable control that exports the flattened image.
     private var dragOutHandle: some View {
         Label(strings.dragOutHandleLabel, systemImage: "arrow.up.doc")
             .labelStyle(.iconOnly)
@@ -1755,8 +1730,7 @@ extension ScreenshotSupport.BlurStyleID {
 }
 
 /// Small samples of each arrow style, drawn by the editor's own renderer so
-/// the menu and the toolbar show exactly what a stroke will look like. They
-/// are templates, so menus tint them like their text.
+/// the menu and the toolbar show exactly what a stroke will look like.
 private enum ScreenshotArrowStyleSamples {
     private static let images: [ScreenshotSupport.ArrowStyleID: NSImage] = Dictionary(
         uniqueKeysWithValues: ScreenshotSupport.ArrowStyleID.allCases.map { ($0, render($0)) })
@@ -1810,8 +1784,7 @@ private enum ScreenshotArrowStyleSamples {
 
 extension View {
     /// SwiftUI's system tooltip bridge crashes on the current macOS 27 beta
-    /// while routing hover events. Keep accessibility labels everywhere and
-    /// use native hover help on earlier systems.
+    /// while routing hover events.
     @ViewBuilder
     func screenshotSafeHelp(_ text: String) -> some View {
         if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 {

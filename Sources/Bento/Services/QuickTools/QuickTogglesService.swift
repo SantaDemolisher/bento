@@ -3,12 +3,10 @@
 
 import AppKit
 
-/// Everything the quick toggles tab can do. Raw values are storage ids for
-/// the user's order and the per-item visibility keys.
+/// Everything the quick toggles tab can do.
 enum QuickToggleAction: String, PanelOrderItem, Identifiable {
     // Case order is the default panel order: the appearance switch leads
-    // because it is the tab's headline action (issue request). Quit all sits
-    // next to Empty the Trash (issue #855).
+    // because it is the tab's headline action (issue request).
     case darkMode, keyboardLight, micMute, emptyTrash, quitAllApps, ejectDisks, hiddenFiles,
          desktopIcons, lockScreen, displayOff, screenSaver
 
@@ -24,8 +22,7 @@ enum QuickToggleAction: String, PanelOrderItem, Identifiable {
 }
 
 /// One-click system actions, all on demand: nothing runs, observes or polls
-/// while the panel is closed. Each action reports a short-lived state so the
-/// row can show progress and the outcome.
+/// while the panel is closed.
 final class QuickTogglesService: ObservableObject {
     static let shared = QuickTogglesService()
 
@@ -100,8 +97,7 @@ final class QuickTogglesService: ObservableObject {
 
     /// Flips the system between light and dark mode through the WindowServer,
     /// the same switch System Settings flips: instant, system wide and with
-    /// no Automation consent involved. The symbol is resolved lazily and
-    /// guarded; without it the row reports the failure instead of crashing.
+    /// no Automation consent involved.
     func toggleDarkMode() {
         guard available, beginRun(.darkMode) else { return }
         guard let theme = Self.appearanceTheme else {
@@ -115,8 +111,7 @@ final class QuickTogglesService: ObservableObject {
     // MARK: - Trash
 
     /// Asks first (emptying is permanent), then tells the Finder to empty
-    /// the Trash. Runs on the main thread up to the confirmation; the Apple
-    /// Event goes to the work queue.
+    /// the Trash.
     func emptyTrash() {
         guard available, states[.emptyTrash] != .running else { return }
         let strings = FeatureStrings.quickToggles(L10n.shared.language)
@@ -143,16 +138,14 @@ final class QuickTogglesService: ObservableObject {
 
     // MARK: - Quit apps (issue #855)
 
-    /// Opens the Quit apps window. `scope` only decides which batch button
-    /// Return presses; the list and both buttons are always there.
+    /// Opens the Quit apps window.
     func showQuitApps(scope: QuitAppsScope = .all) {
         guard quitAppsAvailable else { return }
         QuitAppsPanelController.shared.show(scope: scope, frontmostPID: frontmostAppPID())
     }
 
     /// Soft quit only: `terminate()`, never `forceTerminate()`, so unsaved
-    /// document sheets still appear. Finder, Phone, Bento, any app the user
-    /// listed as an exception and `keepingPID` are left alone.
+    /// document sheets still appear.
     func quitAllApps(keepingPID: pid_t?) {
         guard quitAppsAvailable, beginRun(.quitAllApps) else { return }
         let exceptions = Set(quitAllExceptions)
@@ -242,8 +235,7 @@ final class QuickTogglesService: ObservableObject {
     // MARK: - Disks
 
     /// Safely ejects every external volume, the on-demand cousin of the disk
-    /// monitor's "Eject all". Enumerated fresh on each click, so the action
-    /// never keeps a disk list alive.
+    /// monitor's "Eject all".
     func ejectAllDisks() {
         guard available, beginRun(.ejectDisks) else { return }
         workQueue.async {
@@ -260,7 +252,6 @@ final class QuickTogglesService: ObservableObject {
                     // A drive that carries more than one volume leaves whole on
                     // the first eject, so the ones still on the list are gone
                     // before their turn comes and refuse an eject of their own.
-                    // Only a volume that is still mounted really failed.
                     if Self.isMounted(url) { failures += 1 }
                 }
             }
@@ -270,9 +261,7 @@ final class QuickTogglesService: ObservableObject {
 
     // MARK: - Screen
 
-    /// The same immediate lock as the system's own shortcut. The symbol is
-    /// resolved lazily and guarded; when it is unavailable the screen saver
-    /// path stands in (with a password required, it locks too).
+    /// The same immediate lock as the system's own shortcut.
     func lockScreen() {
         guard available else { return }
         if let lock = Self.lockScreenFunction {
@@ -300,8 +289,7 @@ final class QuickTogglesService: ObservableObject {
     // MARK: - Permission refresh
 
     /// Clears a stale "needs permission" mark once the grant shows up in
-    /// System Settings, so the row goes back to being clickable. Called when
-    /// the list appears; checked off the main thread (the AE check blocks).
+    /// System Settings, so the row goes back to being clickable.
     func refreshPermissionStates() {
         let marked = states.filter { $0.value == .needsPermission }.map(\.key)
         guard !marked.isEmpty else { return }
@@ -342,8 +330,7 @@ final class QuickTogglesService: ObservableObject {
         guard available, beginRun(action) else { return }
         workQueue.async {
             // Denied consent never re-prompts by itself: surface the grant
-            // button instead of a silent failure. Undetermined runs straight
-            // into the script, which is what triggers the system prompt.
+            // button instead of a silent failure.
             if Permissions.automationStatus(for: target) == .denied {
                 self.finishRun(action, state: .needsPermission, resets: false)
                 return
@@ -371,13 +358,7 @@ final class QuickTogglesService: ObservableObject {
     }
 
     /// The Finder only reads these preferences at launch, so it has to
-    /// restart. When the Finder Automation grant is already in (the Trash
-    /// and cut and paste share it), the restart is polite: a regular quit
-    /// followed by our own relaunch, which keeps launchd out of it and
-    /// avoids its "running in background" churn. Without the grant, or when
-    /// the Finder will not quit (an operation in progress), the classic
-    /// killall does it; never prompts either way. Work-queue only: the exit
-    /// poll blocks.
+    /// restart.
     private func restartFinder() -> Bool {
         if Permissions.automationStatus(for: .finder) == .granted,
            AppleScriptRunner.runDetailed(QuickTogglesSupport.quitFinderSource).ok,
@@ -458,9 +439,7 @@ final class QuickTogglesService: ObservableObject {
             guard let values = try? url.resourceValues(forKeys: keys) else { return false }
             // A volume with no bus of its own, a mounted image for one, states
             // no internal flag at all, so only a stated internal bus counts as
-            // internal. The local flag stays strict: a volume that will not say
-            // it is local is left alone. The volume the Mac started from falls
-            // back to its mount point, so a missing flag cannot expose it.
+            // internal.
             let name = values.volumeLocalizedName ?? values.volumeName ?? url.lastPathComponent
             return QuickTogglesSupport.shouldOfferEject(isInternal: values.volumeIsInternal ?? false,
                                                         isRemovable: values.volumeIsRemovable ?? false,
@@ -476,8 +455,7 @@ final class QuickTogglesService: ObservableObject {
     }
 
     /// Whether a volume is still on the mount table, asked only after an eject
-    /// reported a problem. A list we cannot read answers yes, so a real failure
-    /// is never swallowed.
+    /// reported a problem.
     private static func isMounted(_ url: URL) -> Bool {
         guard let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil,
                                                                options: []) else { return true }
@@ -497,8 +475,7 @@ final class QuickTogglesService: ObservableObject {
     private typealias AppearanceSet = @convention(c) (Bool) -> Void
 
     /// The WindowServer's appearance switch (SkyLight), resolved once and
-    /// guarded like the lock above. Stable across many macOS releases; if it
-    /// ever leaves, toggleDarkMode degrades to a visible failure.
+    /// guarded like the lock above.
     private static let appearanceTheme: (get: AppearanceGet, set: AppearanceSet)? = {
         let path = "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight"
         guard let handle = dlopen(path, RTLD_LAZY),

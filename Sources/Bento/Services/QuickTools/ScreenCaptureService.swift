@@ -4,8 +4,7 @@
 import AppKit
 import Combine
 
-/// Shared state for the chooser. Every overlay panel observes the same value,
-/// so changing a mode on one display updates the controls on all displays.
+/// Shared state for the chooser.
 final class ScreenCaptureSelectionOptions: ObservableObject {
     let availableTools: [ScreenCaptureTool]
     let showsCaptureMenu: Bool
@@ -35,8 +34,7 @@ final class ScreenCaptureSelectionOptions: ObservableObject {
     }
 }
 
-/// One selection surface for every capture tool. Each tool has its own
-/// shortcut; the feature services own what happens after selection.
+/// One selection surface for every capture tool.
 final class ScreenCaptureService: ObservableObject {
     static let shared = ScreenCaptureService()
 
@@ -45,8 +43,7 @@ final class ScreenCaptureService: ObservableObject {
     @Published private(set) var toolShortcutRegistrationFailures: Set<ScreenCaptureTool> = []
 
     /// One hotkey per tool, built from the tool list so a new mode cannot be
-    /// added without one. Ids continue past the hand-assigned quick tool
-    /// range, which ends at 24.
+    /// added without one.
     private let toolHotkeys: [ScreenCaptureTool: QuickToolHotkey] = {
         var next: UInt32 = 25
         var hotkeys: [ScreenCaptureTool: QuickToolHotkey] = [:]
@@ -88,9 +85,7 @@ final class ScreenCaptureService: ObservableObject {
         syncToolShortcuts(availableTools: availableTools, defaults: UserDefaults.standard)
     }
 
-    /// A tool's own shortcut opens the same chooser already on that mode. A
-    /// tool whose feature is not installed leaves its combination free for
-    /// whatever else wants it.
+    /// A tool's own shortcut opens the same chooser already on that mode.
     private func syncToolShortcuts(availableTools: [ScreenCaptureTool],
                                    defaults: UserDefaults) {
         var failures: Set<ScreenCaptureTool> = []
@@ -110,9 +105,7 @@ final class ScreenCaptureService: ObservableObject {
         cancelSelection()
     }
 
-    /// Opens the same chooser from every feature surface. A feature-specific
-    /// button merely picks the initial mode; the person can switch before
-    /// selecting anything.
+    /// Opens the same chooser from every feature surface.
     func capture(initial preferred: ScreenCaptureTool? = nil, fromShortcut: Bool = false) {
         if preferred == .scrolling, ScreenshotService.shared.finishScrollingCaptureIfActive() { return }
         let recorder = ScreenRecorderService.shared
@@ -162,7 +155,6 @@ final class ScreenCaptureService: ObservableObject {
     }
 
     /// The direct full-screen shortcut and the chooser share one countdown.
-    /// Pressing either while the other is waiting cancels the pending action.
     func performAfterDelay(_ delay: Int, tools: [ScreenCaptureTool]? = nil, action: @escaping () -> Void) {
         guard delay > 0 else {
             action()
@@ -220,8 +212,7 @@ final class ScreenCaptureService: ObservableObject {
                 var windows: Set<CGWindowID> = []
                 if AppFeature.screenshot.isAvailable {
                     // The tool can still change while the selection is up, so it
-                    // is read here rather than captured. A session on its way out
-                    // leaves no tool, and keeps both kinds out.
+                    // is read here rather than captured.
                     let tool = options?.selectedTool
                     windows = ScreenshotService.shared.protectedWindowIDsForCapture(
                         honoursVisibilityPreference: tool != nil && tool != .recording)

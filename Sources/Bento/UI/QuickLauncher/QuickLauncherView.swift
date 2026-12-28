@@ -403,8 +403,7 @@ struct QuickLauncherView: View {
     // MARK: - Inline options (edit mode)
 
     /// Tools whose closest settings are worth flipping right here, without a
-    /// trip to the Settings window. Curated on purpose: only options that
-    /// change what the tile itself does.
+    /// trip to the Settings window.
     private func hasQuickOptions(_ item: QuickLauncherItem) -> Bool {
         switch item {
         case .keepAwake, .micMute, .colorPicker, .clipboard: return true
@@ -412,9 +411,7 @@ struct QuickLauncherView: View {
         }
     }
 
-    /// Inline card under the grid while a gear is open. A card instead of a
-    /// popover on purpose: popovers never present from this borderless
-    /// non-activating panel, and the card keeps the whole flow inside the HUD.
+    /// Inline card under the grid while a gear is open.
     private func optionsCard(_ item: QuickLauncherItem) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {

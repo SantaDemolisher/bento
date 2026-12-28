@@ -113,8 +113,7 @@ enum QuickToolsSupport {
         }
     }
 
-    // CJK punctuation, kana, Han. Hangul syllables and halfwidth Hangul jamo
-    // stay out on purpose because Korean keeps its word spaces.
+    // CJK punctuation, kana, Han.
     private static func isTightScriptScalar(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.value {
         case 0x3000...0x312F,
@@ -152,8 +151,7 @@ enum QuickToolsSupport {
         var result: [Item] = []
         var start = topToBottom.startIndex
         while start < topToBottom.endIndex {
-            // Anchor the 1% row tolerance to the top of each row. Testing it
-            // between each pair inside sort can produce a comparison cycle.
+            // Anchor the 1% row tolerance to the top of each row.
             let top = topToBottom[start][keyPath: y]
             let end = topToBottom[(start + 1)...].firstIndex {
                 top - $0[keyPath: y] >= 0.01
@@ -167,12 +165,7 @@ enum QuickToolsSupport {
     // MARK: - Paste as plain text
 
     /// Whether a menu item is an app's own matching-style paste, judged by its
-    /// key equivalent instead of its localized title. The universal
-    /// convention is ⌥⇧⌘V; in the AX menu attributes that is command
-    /// character "V" with the shift (1) and option (2) bits set and nothing
-    /// else (0 alone means a plain ⌘ equivalent). ⇧⌘V and ⌃ variants are
-    /// deliberately out: in several apps those are different edit commands,
-    /// and pressing one would touch the document (issue #349).
+    /// key equivalent instead of its localized title.
     static func isMatchStyleEquivalent(commandCharacter: String?,
                                        modifierMask: UInt32?,
                                        isEnabled: Bool) -> Bool {
@@ -184,8 +177,6 @@ enum QuickToolsSupport {
 
     /// The text a picture or clip copied on its own carries beside it: nothing,
     /// or one link or media file name, as a browser or a chat copies an image.
-    /// Anything else, a cell's "example.com" or "2.4GHz" included, is text
-    /// that came with a picture of itself and still pastes plain.
     static func isMediaTextFallback(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return true }
@@ -199,9 +190,7 @@ enum QuickToolsSupport {
         return type.conforms(to: .image) || type.conforms(to: .audiovisualContent) || type.conforms(to: .pdf)
     }
 
-    /// The payload as a web link for the optional open action. Limited to
-    /// http and https on purpose: a scanned code must never be able to launch
-    /// an arbitrary URL scheme (mailto, tel, custom app schemes and so on).
+    /// The payload as a web link for the optional open action.
     static func openableURL(from payload: String) -> URL? {
         let trimmed = payload.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,

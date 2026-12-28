@@ -4,12 +4,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The backdrop picker: gradient presets, the user's saved customs, the
-/// Mac's current wallpapers and any image from disk, plus a custom solid or
-/// gradient builder and the margin and corner sliders. Everything applies
-/// live; the save button keeps a custom look in the presets row.
-/// Values the picker shares across every editor that shows it. A generic view
-/// cannot hold stored statics, so they live here.
+/// The backdrop picker: gradient presets, the user's saved customs, the Mac's
+/// current wallpapers and any image from disk, plus a custom solid or
+/// gradient builder and the margin and corner sliders.
 enum BackdropPickerAssets {
     static func previewColors(for style: ScreenshotSupport.BackdropStyle) -> [Color] {
         let sanitized = style.sanitized()
@@ -73,8 +70,7 @@ enum BackdropPickerAssets {
 }
 
 /// What the shared background picker needs from whichever editor is showing
-/// it. Both editors keep the same BackdropStyle and the same saved list, so a
-/// look built in one is a look the other already understands.
+/// it.
 protocol BackdropEditing: ObservableObject {
     var backdropStyle: ScreenshotSupport.BackdropStyle { get set }
     var backdropPresets: [ScreenshotSupport.BackdropStyle] { get }
@@ -356,71 +352,23 @@ struct ScreenshotBackdropPopover<Model: BackdropEditing>: View {
 
     private var slidersSection: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Text(strings.backdropPaddingLabel)
-                    .font(.system(size: 12))
-                    // The column keeps the sliders aligned; the longest of
-                    // these words runs past 64 points in Turkish and Spanish,
-                    // so it gives a little rather than being cut.
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-                    .frame(width: 64, alignment: .leading)
-                    .foregroundStyle(model.showsBackdrop ? .secondary : .tertiary)
-                Slider(value: paddingBinding, in: 0...1)
-                    .controlSize(.small)
-                    .disabled(!model.showsBackdrop)
-            }
-            HStack(spacing: 8) {
-                Text(strings.backdropCornersLabel)
-                    .font(.system(size: 12))
-                    // The column keeps the sliders aligned; the longest of
-                    // these words runs past 64 points in Turkish and Spanish,
-                    // so it gives a little rather than being cut.
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-                    .frame(width: 64, alignment: .leading)
-                    .foregroundStyle(.secondary)
-                Slider(value: cornerBinding, in: 0...1)
-                    .controlSize(.small)
-            }
-            HStack(spacing: 8) {
-                Text(strings.backdropBlurLabel)
-                    .font(.system(size: 12))
-                    // The column keeps the sliders aligned; the longest of
-                    // these words runs past 64 points in Turkish and Spanish,
-                    // so it gives a little rather than being cut.
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-                    .frame(width: 64, alignment: .leading)
-                    .foregroundStyle(model.showsBackdrop ? .secondary : .tertiary)
-                Slider(value: blurBinding, in: 0...1)
-                    .controlSize(.small)
-                    .disabled(!model.showsBackdrop)
-            }
+            sliderRow(strings.backdropPaddingLabel, value: $model.backdropStyle.padding, enabled: model.showsBackdrop)
+            sliderRow(strings.backdropCornersLabel, value: $model.backdropStyle.cornerRadius, enabled: true)
+            sliderRow(strings.backdropBlurLabel, value: $model.backdropStyle.blur, enabled: model.showsBackdrop)
         }
     }
 
-    private var paddingBinding: Binding<Double> {
-        Binding {
-            model.backdropStyle.padding
-        } set: { value in
-            model.backdropStyle.padding = value
-        }
-    }
-
-    private var cornerBinding: Binding<Double> {
-        Binding {
-            model.backdropStyle.cornerRadius
-        } set: { value in
-            model.backdropStyle.cornerRadius = value
-        }
-    }
-
-    private var blurBinding: Binding<Double> {
-        Binding {
-            model.backdropStyle.blur
-        } set: { value in
-            model.backdropStyle.blur = value
+    private func sliderRow(_ label: String, value: Binding<Double>, enabled: Bool) -> some View {
+        HStack(spacing: 8) {
+            Text(label)
+                .font(.system(size: 12))
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+                .frame(width: 64, alignment: .leading)
+                .foregroundStyle(enabled ? .secondary : .tertiary)
+            Slider(value: value, in: 0...1)
+                .controlSize(.small)
+                .disabled(!enabled)
         }
     }
 

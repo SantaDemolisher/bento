@@ -99,8 +99,7 @@ enum ScreenshotImageImportTests {
 
     private static func primaryHEIC(_ suite: TestSuite) -> Data? {
         // Image I/O encoded a red 128x96 secondary image and a blue 6001x32
-        // primary image at index 1 with EXIF orientation 6. Keeping the fixture
-        // avoids requiring a HEIC encoder on the machine running these tests.
+        // primary image at index 1 with EXIF orientation 6.
         let url = URL(fileURLWithPath: "Tests/Fixtures/ScreenshotPrimaryImage.heic")
         guard let data = try? Data(contentsOf: url),
               let source = CGImageSourceCreateWithData(data as CFData, nil) else {

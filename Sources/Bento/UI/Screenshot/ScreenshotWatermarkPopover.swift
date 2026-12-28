@@ -6,9 +6,7 @@ import UniformTypeIdentifiers
 
 /// The watermark picker: a line of text in one of the editor's colors or a
 /// picture from disk, set on one of nine places with size, opacity and tilt
-/// sliders. Everything applies live and is remembered for the next capture,
-/// like the backdrop, and a mark worth keeping goes into the presets row so
-/// switching between a logo and a caption is one click.
+/// sliders.
 struct ScreenshotWatermarkPopover: View {
     @ObservedObject var model: ScreenshotEditorModel
     @ObservedObject private var l10n = L10n.shared
@@ -227,19 +225,19 @@ struct ScreenshotWatermarkPopover: View {
             }
             HStack(spacing: 8) {
                 sliderLabel(strings.watermarkSizeLabel)
-                Slider(value: sizeBinding, in: 0...1)
+                Slider(value: $model.watermarkStyle.size, in: 0...1)
                     .controlSize(.small)
                     .accessibilityLabel(strings.watermarkSizeLabel)
             }
             HStack(spacing: 8) {
                 sliderLabel(strings.watermarkOpacityLabel)
-                Slider(value: opacityBinding, in: ScreenshotSupport.WatermarkStyle.opacityRange)
+                Slider(value: $model.watermarkStyle.opacity, in: ScreenshotSupport.WatermarkStyle.opacityRange)
                     .controlSize(.small)
                     .accessibilityLabel(strings.watermarkOpacityLabel)
             }
             HStack(spacing: 8) {
                 sliderLabel(strings.watermarkRotationLabel)
-                Slider(value: rotationBinding,
+                Slider(value: $model.watermarkStyle.rotation,
                        in: ScreenshotSupport.WatermarkStyle.rotationRange,
                        step: 1)
                     .controlSize(.small)
@@ -316,30 +314,6 @@ struct ScreenshotWatermarkPopover: View {
         } set: { text in
             model.watermarkStyle.text = String(
                 text.prefix(ScreenshotSupport.WatermarkStyle.textLimit))
-        }
-    }
-
-    private var sizeBinding: Binding<Double> {
-        Binding {
-            model.watermarkStyle.size
-        } set: { value in
-            model.watermarkStyle.size = value
-        }
-    }
-
-    private var opacityBinding: Binding<Double> {
-        Binding {
-            model.watermarkStyle.opacity
-        } set: { value in
-            model.watermarkStyle.opacity = value
-        }
-    }
-
-    private var rotationBinding: Binding<Double> {
-        Binding {
-            model.watermarkStyle.rotation
-        } set: { value in
-            model.watermarkStyle.rotation = value
         }
     }
 

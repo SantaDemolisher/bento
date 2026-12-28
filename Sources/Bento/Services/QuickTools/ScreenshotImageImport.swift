@@ -69,7 +69,6 @@ struct ScreenshotImageImport {
             return
         }
         // AppKit may synthesize TIFF by decoding the full JPEG or HEIC.
-        // Read encoded formats first so the size choice precedes that work.
         let types: [NSPasteboard.PasteboardType] = [
             .png, .init(UTType.jpeg.identifier), .init(UTType.heic.identifier), .tiff
         ]

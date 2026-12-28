@@ -209,8 +209,7 @@ enum ScreenshotClipboardTests {
         let dpiWidth = (properties?[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue
         let dpiHeight = (properties?[kCGImagePropertyDPIHeight] as? NSNumber)?.doubleValue
         let expectedDPI = Double(72 * scale)
-        // AppKit omits TIFF's default 72 DPI. The decoded point size above
-        // must still be exact; other scales and PNG require explicit density.
+        // AppKit omits TIFF's default 72 DPI.
         let permitsImplicitDPI = type == .tiff && scale == 1
         suite.expect((dpiWidth == expectedDPI || (dpiWidth == nil && permitsImplicitDPI))
             && (dpiHeight == expectedDPI || (dpiHeight == nil && permitsImplicitDPI)),

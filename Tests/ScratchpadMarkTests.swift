@@ -32,8 +32,7 @@ enum ScratchpadMarkTests {
     }
 
     static func run(_ expect: (Bool, String) -> Void) {
-        // Two clicks put the text back where it started. Heading is the one
-        // exception by design, since it walks its levels on the way out.
+        // Two clicks put the text back where it started.
         for mark in [ScratchpadMark.bold, .italic, .strikethrough, .code, .link,
                      .bullet, .quote, .numbered] {
             let round = clicking(mark, 2, from: "note", NSRange(location: 0, length: 4))
@@ -158,8 +157,7 @@ enum ScratchpadMarkTests {
         let blankKept = applying(.bullet, to: "one\n\ntwo", NSRange(location: 0, length: 8))
         expect(blankKept.text == "- one\n\n- two", "blank lines stay blank, got \(blankKept.text)")
 
-        // Selections arrive in UTF-16 units from the text view. Reading them as
-        // Characters would put the markers inside the emoji.
+        // Selections arrive in UTF-16 units from the text view.
         let afterEmoji = applying(.bold, to: "🙂ab", NSRange(location: 2, length: 2))
         expect(afterEmoji.text == "🙂**ab**", "marks land past an emoji, got \(afterEmoji.text)")
 

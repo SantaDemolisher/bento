@@ -146,8 +146,7 @@ enum ScreenshotScrollingCaptureTests {
                     pixels[row * width + column] = UInt8(truncatingIfNeeded: value ^ (value >> 16))
                 }
                 if sparse {
-                    // Text-like rows separated by white space. Random pixels
-                    // alone do not expose false matches against blank bands.
+                    // Text-like rows separated by white space.
                     pixels[row * width + column] = r % 24 < 8
                         ? 215 + pixels[row * width + column] % 40 : 255
                 }
@@ -219,8 +218,7 @@ enum ScreenshotScrollingCaptureTests {
         return bytes
     }
 
-    /// Sparse, repeated lines at the reported 120-column Terminal width. Draw
-    /// once and crop viewports so the expected output includes every source row.
+    /// Sparse, repeated lines at the reported 120-column Terminal width.
     @MainActor static func terminalDocument() -> CGImage {
         let width = 1_800, height = 150 * 28
         let context = CGContext(data: nil, width: width, height: height,
@@ -242,8 +240,7 @@ enum ScreenshotScrollingCaptureTests {
     }
 
     @MainActor static func checks(_ suite: TestSuite) async {
-        // Match the reported output dimensions. Small synthetic images miss
-        // rounding at the edges of strips drawn far down a tall bitmap.
+        // Match the reported output dimensions.
         let sliceHeights = [1522, 160, 240, 320, 720, 400, 80, 1120, 400, 400, 78]
         let slices = sliceHeights.map { height -> CGImage in
             let context = CGContext(data: nil, width: 2876, height: height,

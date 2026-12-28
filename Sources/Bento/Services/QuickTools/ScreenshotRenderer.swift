@@ -6,11 +6,7 @@ import CoreImage
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Draws annotations into a CGContext. The editor canvas and the exporter
-/// share this code, so what is on screen is exactly what leaves the app.
-/// All geometry is in image pixels with a top-left origin; `scale` is the
-/// capture's pixels per point, keeping stroke weights and text sizes visually
-/// constant across 1x and Retina captures.
+/// Draws annotations into a CGContext.
 enum ScreenshotRenderer {
     private static let blurContext = CIContext(options: [.cacheIntermediates: false])
 
@@ -41,11 +37,7 @@ enum ScreenshotRenderer {
 
     // MARK: - Annotation pass
 
-    /// Draws every annotation over the base content. `blurSources` holds what
-    /// blur areas paint from. Text being edited inline is skipped so the live
-    /// field is the only visible copy. The spotlight dim lands where the
-    /// topmost region that lights part of the image sits in the layer order,
-    /// so marks above it stay bright.
+    /// Draws every annotation over the base content.
     static func drawAnnotations(_ annotations: [ScreenshotSupport.Annotation],
                                 in context: CGContext,
                                 blurSources: BlurSources,
@@ -141,10 +133,7 @@ enum ScreenshotRenderer {
         return region.isEmpty ? nil : region
     }
 
-    /// Darkens the image outside the union of the spotlight regions. Only
-    /// the parts of regions on the image count, so one cropped away or still
-    /// a bare press dims nothing. Source atop keeps the capture's alpha:
-    /// transparent window corners stay transparent.
+    /// Darkens the image outside the union of the spotlight regions.
     private static func drawSpotlight(_ annotations: [ScreenshotSupport.Annotation],
                                       dimStrength: CGFloat,
                                       imageSize: CGSize,
@@ -189,19 +178,11 @@ enum ScreenshotRenderer {
                                  scale: CGFloat,
                                  shadowsEnabled: Bool) {
         guard annotation.points.count >= 2 else { return }
-        let start = annotation.points[0]
-        let end = annotation.points[1]
-        let width = annotation.stroke.width * scale
-        context.saveGState()
-        applyShadow(context, scale: scale, enabled: shadowsEnabled)
-        context.setStrokeColor(color(annotation.color))
-        context.setLineWidth(width)
-        context.setLineCap(.round)
-        context.beginPath()
-        context.move(to: start)
-        context.addLine(to: end)
-        context.strokePath()
-        context.restoreGState()
+        strokeShape(in: context, annotation: annotation, scale: scale, shadowsEnabled: shadowsEnabled) {
+            context.move(to: annotation.points[0])
+            context.addLine(to: annotation.points[1])
+            context.strokePath()
+        }
     }
 
     private static func drawArrow(_ annotation: ScreenshotSupport.Annotation,
@@ -212,31 +193,23 @@ enum ScreenshotRenderer {
         let start = annotation.points[0]
         let end = annotation.points[1]
         let width = annotation.stroke.width * scale
-
-        context.saveGState()
-        applyShadow(context, scale: scale, enabled: shadowsEnabled)
-        context.setStrokeColor(color(annotation.color))
-        context.setFillColor(color(annotation.color))
-        context.setLineWidth(width)
-        context.setLineJoin(.round)
-        context.setLineCap(.round)
-
-        if let outline = ScreenshotSupport.arrowStrokePath(from: start,
-                                                           to: end,
-                                                           strokeWidth: width,
-                                                           style: annotation.arrowStyle,
-                                                           seed: annotation.scribbleSeed) {
-            // Shaft and head in one stroke: the shadow falls on the whole arrow
-            // once, instead of the head shading the shaft where they meet.
-            context.addPath(outline)
-            context.strokePath()
-        } else {
-            context.addPath(ScreenshotSupport.arrowSilhouette(from: start,
-                                                              to: end,
-                                                              strokeWidth: width))
-            context.fillPath()
+        strokeShape(in: context, annotation: annotation, scale: scale, shadowsEnabled: shadowsEnabled) {
+            context.setFillColor(color(annotation.color))
+            if let outline = ScreenshotSupport.arrowStrokePath(from: start,
+                                                               to: end,
+                                                               strokeWidth: width,
+                                                               style: annotation.arrowStyle,
+                                                               seed: annotation.scribbleSeed) {
+                // Shaft and head in one stroke, so the shadow falls on the arrow once.
+                context.addPath(outline)
+                context.strokePath()
+            } else {
+                context.addPath(ScreenshotSupport.arrowSilhouette(from: start,
+                                                                  to: end,
+                                                                  strokeWidth: width))
+                context.fillPath()
+            }
         }
-        context.restoreGState()
     }
 
     private static func drawFreehand(_ annotation: ScreenshotSupport.Annotation,
@@ -244,27 +217,21 @@ enum ScreenshotRenderer {
                                      scale: CGFloat,
                                      shadowsEnabled: Bool) {
         guard annotation.points.count > 1 else { return }
-        context.saveGState()
-        applyShadow(context, scale: scale, enabled: shadowsEnabled)
-        context.setStrokeColor(color(annotation.color))
-        context.setLineWidth(annotation.stroke.width * scale)
-        context.setLineJoin(.round)
-        context.setLineCap(.round)
-        context.beginPath()
-        context.move(to: annotation.points[0])
-        // Quadratic curves through midpoints smooth hand jitter without
-        // drifting from the stroke.
-        for index in 1..<annotation.points.count {
-            let current = annotation.points[index]
-            let previous = annotation.points[index - 1]
-            let mid = CGPoint(x: (current.x + previous.x) / 2, y: (current.y + previous.y) / 2)
-            context.addQuadCurve(to: mid, control: previous)
+        strokeShape(in: context, annotation: annotation, scale: scale, shadowsEnabled: shadowsEnabled) {
+            context.move(to: annotation.points[0])
+            // Quadratic curves through midpoints smooth hand jitter without
+            // drifting from the stroke.
+            for index in 1..<annotation.points.count {
+                let current = annotation.points[index]
+                let previous = annotation.points[index - 1]
+                let mid = CGPoint(x: (current.x + previous.x) / 2, y: (current.y + previous.y) / 2)
+                context.addQuadCurve(to: mid, control: previous)
+            }
+            if let last = annotation.points.last {
+                context.addLine(to: last)
+            }
+            context.strokePath()
         }
-        if let last = annotation.points.last {
-            context.addLine(to: last)
-        }
-        context.strokePath()
-        context.restoreGState()
     }
 
     private static func drawText(_ annotation: ScreenshotSupport.Annotation,
@@ -355,12 +322,7 @@ enum ScreenshotRenderer {
 
     // MARK: - Blur areas
 
-    /// What blur areas paint from. The editor keeps one sampled mosaic or soft
-    /// blur per level in use, the capture and its finished fills for erasing,
-    /// and the text runs recognition found. `textRuns` stays nil until
-    /// recognition has read the capture, and text only areas cover all of
-    /// themselves until then. `imageOrigin` is where `image` starts on the
-    /// canvas: an erase sample over pasted images holds only what its area reads.
+    /// What blur areas paint from.
     struct BlurSources {
         var mosaics: [Int: CGImage] = [:]
         var softBlurs: [Int: CGImage] = [:]
@@ -379,8 +341,7 @@ enum ScreenshotRenderer {
                                      imageSize: CGSize) {
         let rect = annotation.rect.standardized
         guard rect.width > 0, rect.height > 0 else { return }
-        // A whole area is a single run. A text only area covers each run of
-        // recognized text inside it.
+        // A whole area is a single run.
         let runs = annotation.blurTextOnly
             ? ScreenshotSupport.blurTextRuns(in: rect, from: sources.textRuns)
             : [rect]
@@ -401,9 +362,7 @@ enum ScreenshotRenderer {
             let origin = sources.imageOrigin
             let local = { (canvas: CGRect) in canvas.offsetBy(dx: -origin.x, dy: -origin.y) }
             // The fill is read around the whole run, so an area that cuts
-            // through a word never samples the word itself. Text runs are
-            // skipped while reading, and a run's own never lies in what is
-            // read around it, so one list serves every run.
+            // through a word never samples the word itself.
             let text = (annotation.blurTextOnly ? (sources.textRuns ?? []) : []).map(local)
             let bounds = CGRect(origin: .zero, size: imageSize)
             for run in runs {
@@ -412,8 +371,7 @@ enum ScreenshotRenderer {
                 let target = patch.rect.offsetBy(dx: origin.x, dy: origin.y)
                 context.saveGState()
                 context.clip(to: run.intersection(rect).intersection(bounds))
-                // Replace what is under the run. Blending would let text in a
-                // translucent capture show through a fill with alpha.
+                // Replace what is under the run.
                 context.setBlendMode(.copy)
                 // CGContext.draw expects an unflipped space, so flip around the patch.
                 context.translateBy(x: 0, y: target.minY + target.maxY)
@@ -425,8 +383,7 @@ enum ScreenshotRenderer {
         }
     }
 
-    /// Expands a capture-wide sample under the clip. Keeping samples small
-    /// avoids one capture-sized bitmap per blur level.
+    /// Expands a capture-wide sample under the clip.
     private static func drawSample(_ sample: CGImage,
                                    in context: CGContext,
                                    imageSize: CGSize,
@@ -435,8 +392,7 @@ enum ScreenshotRenderer {
         context.saveGState()
         context.clip(to: CGRect(origin: .zero, size: imageSize))
         context.clip(to: regions)
-        // Replace what is under the regions. Blending would let text in a
-        // translucent capture show through a sample with alpha.
+        // Replace what is under the regions.
         context.setBlendMode(.copy)
         // Flip locally because CGContext.draw expects an unflipped space.
         context.translateBy(x: 0, y: imageSize.height)
@@ -459,8 +415,7 @@ enum ScreenshotRenderer {
 
     /// Draws the mark over the finished annotations, so a redaction or an
     /// arrow can never erase it, and inside the capture, so a backdrop's
-    /// margin stays clean. The picture of an image mark is loaded by the
-    /// editor; nil draws nothing, the way a vanished backdrop file does.
+    /// margin stays clean.
     static func drawWatermark(_ style: ScreenshotSupport.WatermarkStyle,
                               image: CGImage?,
                               in context: CGContext,
@@ -530,6 +485,27 @@ enum ScreenshotRenderer {
         context.restoreGState()
     }
 
+    static func rgbaContext(width: Int, height: Int) -> CGContext? {
+        CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+
+    /// Scales `image` down to sRGB so its longer side is at most `maximum`.
+    static func downscaled(_ image: CGImage, maximum: CGFloat) -> CGImage? {
+        let factor = min(1, maximum / CGFloat(max(1, image.width, image.height)))
+        let width = max(1, Int((CGFloat(image.width) * factor).rounded()))
+        let height = max(1, Int((CGFloat(image.height) * factor).rounded()))
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: colorSpace,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()
+    }
+
     // MARK: - Blur samples
 
     /// A low-resolution mosaic with per-block color variation.
@@ -540,14 +516,7 @@ enum ScreenshotRenderer {
             for: referenceSize ?? CGSize(width: image.width, height: image.height), level: level)
         let smallWidth = max(1, image.width / block)
         let smallHeight = max(1, image.height / block)
-        guard let small = CGContext(data: nil,
-                                    width: smallWidth,
-                                    height: smallHeight,
-                                    bitsPerComponent: 8,
-                                    bytesPerRow: 0,
-                                    space: CGColorSpaceCreateDeviceRGB(),
-                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard let small = rgbaContext(width: smallWidth, height: smallHeight) else { return nil }
         small.interpolationQuality = .medium
         small.draw(image, in: CGRect(x: 0, y: 0, width: smallWidth, height: smallHeight))
         scrambleSamples(in: small)
@@ -556,9 +525,7 @@ enum ScreenshotRenderer {
 
     /// A soft blur kept small: the capture is averaged into four samples per
     /// mosaic block, shaken by the same noise and blurred across about a
-    /// block. That wipes out everything finer than the mosaic of the same
-    /// level keeps, and neighboring samples end up close enough that the
-    /// stretch back to full size stays smooth.
+    /// block.
     static func softBlurredImage(from image: CGImage,
                                  level: Int = ScreenshotSupport.BlurStrength.defaultLevel,
                                  referenceSize: CGSize? = nil) -> CGImage? {
@@ -567,14 +534,7 @@ enum ScreenshotRenderer {
         let step = max(1, block / 4)
         let smallWidth = max(1, image.width / step)
         let smallHeight = max(1, image.height / step)
-        guard let small = CGContext(data: nil,
-                                    width: smallWidth,
-                                    height: smallHeight,
-                                    bitsPerComponent: 8,
-                                    bytesPerRow: 0,
-                                    space: CGColorSpaceCreateDeviceRGB(),
-                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard let small = rgbaContext(width: smallWidth, height: smallHeight) else { return nil }
         small.interpolationQuality = .medium
         small.draw(image, in: CGRect(x: 0, y: 0, width: smallWidth, height: smallHeight))
         scrambleSamples(in: small)
@@ -593,9 +553,7 @@ enum ScreenshotRenderer {
         guard let data = context.data else { return }
         let bytes = data.bindMemory(to: UInt8.self,
                                     capacity: context.bytesPerRow * context.height)
-        // Random bytes come a row at a time. Asking a generator for every
-        // sample is slow in unoptimized builds, and a soft blur sample can
-        // hold over a million of them.
+        // Random bytes come a row at a time.
         var randomRow = [UInt8](repeating: 0, count: context.width)
         for row in 0..<context.height {
             arc4random_buf(&randomRow, randomRow.count)
@@ -613,8 +571,7 @@ enum ScreenshotRenderer {
     // MARK: - Erasing
 
     /// Erase fills already made, so a redraw does not read the pixels around
-    /// every erased area again. Fills belong to one capture and its text
-    /// runs, and are dropped when either changes.
+    /// every erased area again.
     final class EraseCache {
         private struct Key: Hashable {
             let x, y, width, height: Int
@@ -632,10 +589,7 @@ enum ScreenshotRenderer {
         private var patches: [Key: Entry] = [:]
         private var pass = 0
 
-        /// Starts a redraw. Dragging an area makes a new fill on every move,
-        /// so once there are many, the fills the last redraw did not use are
-        /// dropped. That happens only here, so a redraw with many erased runs
-        /// keeps every fill it needs for the next one.
+        /// Starts a redraw.
         func beginPass(image: CGImage?, textRuns: [CGRect]?) {
             if self.image !== image || self.textRuns != textRuns {
                 // A fill skipped the text runs of its time, and new runs
@@ -672,14 +626,7 @@ enum ScreenshotRenderer {
     }
 
     /// A smooth fill for `region` made of the pixels just around it, with the
-    /// rect to draw it in. Each side is read as medians along a thin strip
-    /// past that edge, which ignores the odd glyph touching it, and every
-    /// point blends the sides by how close it is to each. A flat background
-    /// comes back exactly, and so does a straight gradient. Sides past the
-    /// edge of the capture are left out, and an area as large as the capture
-    /// reads its own border instead. Pixels inside `text`, the other runs of
-    /// recognized text, are not background and are skipped while anything
-    /// else is left to read.
+    /// rect to draw it in.
     static func erasePatch(for region: CGRect, in image: CGImage,
                            skipping text: [CGRect] = []) -> (image: CGImage, rect: CGRect)? {
         let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
@@ -707,8 +654,7 @@ enum ScreenshotRenderer {
         let height = Float(area.height)
         let xs = (0..<columns).map { Float($0) / Float(columns - 1) * width }
         let ys = (0..<rows).map { Float($0) / Float(rows - 1) * height }
-        // 1 / distance blends each pair of opposite sides linearly. A missing
-        // side weighs nothing.
+        // 1 / distance blends each pair of opposite sides linearly.
         func weights(_ edge: EraseSide.Edge, _ distances: [Float]) -> [Float] {
             guard let side = sides[edge] else { return [Float](repeating: 0, count: distances.count) }
             return distances.map { 1 / max(0.5, $0 + side.offset) }
@@ -996,14 +942,7 @@ enum ScreenshotRenderer {
     }
 
     private static func roundedAlpha(_ image: CGImage, corner: CGFloat) -> CGImage? {
-        guard let context = CGContext(data: nil,
-                                      width: image.width,
-                                      height: image.height,
-                                      bitsPerComponent: 8,
-                                      bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard let context = rgbaContext(width: image.width, height: image.height) else { return nil }
         let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         context.addPath(CGPath(roundedRect: rect,
                                cornerWidth: corner, cornerHeight: corner, transform: nil))
@@ -1023,14 +962,7 @@ enum ScreenshotRenderer {
                                         spotlightDimStrength: CGFloat) -> CGImage? {
         let width = baseImage.width
         let height = baseImage.height
-        guard let context = CGContext(data: nil,
-                                      width: width,
-                                      height: height,
-                                      bitsPerComponent: 8,
-                                      bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard let context = rgbaContext(width: width, height: height) else { return nil }
         context.draw(baseImage, in: CGRect(x: 0, y: 0, width: width, height: height))
         // Flip to the annotations' top-left space.
         context.translateBy(x: 0, y: CGFloat(height))
@@ -1063,14 +995,7 @@ enum ScreenshotRenderer {
         let padding = ScreenshotSupport.backdropPadding(for: imageSize, factor: paddingFactor)
         let width = Int(imageSize.width + padding * 2)
         let height = Int(imageSize.height + padding * 2)
-        guard let context = CGContext(data: nil,
-                                      width: width,
-                                      height: height,
-                                      bitsPerComponent: 8,
-                                      bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard let context = rgbaContext(width: width, height: height) else { return nil }
 
         drawFill(fill, in: context, size: CGSize(width: width, height: height))
         if blurFactor > 0, let background = context.makeImage() {
@@ -1086,8 +1011,7 @@ enum ScreenshotRenderer {
                           blur: 22 * scale,
                           color: CGColor(gray: 0, alpha: 0.4))
         // A window brings its own rounded corners, which the shadow follows
-        // so no square of it shows past them. The picture is clipped only to
-        // the user's corners, so its own edge is never shaved.
+        // so no square of it shows past them.
         let outline = CGPath(roundedRect: imageRect,
                              cornerWidth: outlineCorner, cornerHeight: outlineCorner, transform: nil)
         let path = CGPath(roundedRect: imageRect,
@@ -1163,14 +1087,7 @@ enum ScreenshotRenderer {
     }
 
     private static func resized(_ image: CGImage, to size: CGSize) -> CGImage? {
-        guard let context = CGContext(data: nil,
-                                      width: Int(size.width),
-                                      height: Int(size.height),
-                                      bitsPerComponent: 8,
-                                      bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard let context = rgbaContext(width: Int(size.width), height: Int(size.height)) else { return nil }
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(origin: .zero, size: size))
         return context.makeImage()

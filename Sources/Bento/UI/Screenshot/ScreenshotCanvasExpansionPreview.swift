@@ -60,12 +60,7 @@ struct ScreenshotCanvasExpansionPreview: View {
         .allowsHitTesting(false)
     }
 
-    /// Where the preview draws, in its own space. Each grip is centered on
-    /// the draft's edge, where a press picks it up, so the preview reaches
-    /// past the draft on every side; without that room its own frame cut the
-    /// rings. The room is whole 8 pt checker tiles, so the draft keeps the
-    /// pixels it had and a transparent fill's checkerboard still continues
-    /// the one the card shows.
+    /// Where the preview draws, in its own space.
     struct Layout {
         let size: CGSize
         let draft: CGRect
@@ -90,13 +85,7 @@ struct ScreenshotCanvasExpansionPreview: View {
         }
     }
 
-    /// The part left open for the capture card. The card keeps its rounded
-    /// corners while the canvas grows, so where the new margin meets one a
-    /// plain rectangle left a dark wedge between it and the fill. Only those
-    /// corners are rounded, a point more than the card so the fill also
-    /// covers its soft edge. A corner the draft still shares stays square,
-    /// so the card's own rounding shows there, and before a drag nothing is
-    /// filled.
+    /// The part left open for the capture card.
     static func cardHole(_ card: CGRect, in draft: CGRect, cornerRadius: CGFloat) -> CGPath {
         // The draft grows by whole pixels, so edges this close are the same
         // edge, apart only by rounding in the scaling.

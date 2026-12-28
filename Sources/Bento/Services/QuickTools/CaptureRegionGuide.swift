@@ -3,8 +3,7 @@
 
 import AppKit
 
-/// Shared capture outline. It stays visible over the selected display while
-/// allowing input through to the app, and callers exclude it from capture.
+/// Shared capture outline.
 final class CaptureRegionGuide {
     private var panel: NSPanel?
 

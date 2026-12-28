@@ -4,9 +4,7 @@
 import Foundation
 
 /// The capture service's own `autoShelve` and `unshelve`, run against a shelf
-/// that records what it is handed. A capture goes as a copy prepared off the
-/// main thread, from the saved file when there is one, and discarding the
-/// capture takes it back, including a copy still on its way.
+/// that records what it is handed.
 enum ScreenshotAutoShelfTests {
     enum ScreenshotSelectionController {
         typealias Capture = Int

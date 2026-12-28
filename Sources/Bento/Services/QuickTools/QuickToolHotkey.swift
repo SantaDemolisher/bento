@@ -5,8 +5,7 @@ import Carbon.HIToolbox
 import Foundation
 
 /// One Carbon global hotkey with the register/unregister lifecycle the quick
-/// tools share. A single process-wide event handler routes presses to the
-/// owning instance by id, so each tool stays a few lines.
+/// tools share.
 final class QuickToolHotkey {
     private static var instances: [UInt32: QuickToolHotkey] = [:]
     private static var sharedHandler: EventHandlerRef?

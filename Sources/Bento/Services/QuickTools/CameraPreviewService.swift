@@ -8,8 +8,7 @@ import SwiftUI
 
 /// A quick mirror before video calls: a small floating panel with the live
 /// camera image, summoned from the panel, the quick panel or a global
-/// shortcut. The capture session exists only while the panel is on screen,
-/// so the camera light and every resource die the moment it closes.
+/// shortcut.
 final class CameraPreviewService: ObservableObject {
     static let shared = CameraPreviewService()
 
@@ -26,8 +25,7 @@ final class CameraPreviewService: ObservableObject {
     private var sessionRequest: CameraPreviewRequest?
     private var sessionObservers: [NSObjectProtocol] = []
 
-    /// The session is created on show and destroyed on hide. The view builds
-    /// its preview layer from it while the panel is up.
+    /// The session is created on show and destroyed on hide.
     private(set) var session: AVCaptureSession?
 
     private let hotkey = QuickToolHotkey(id: 16)
@@ -80,8 +78,7 @@ final class CameraPreviewService: ObservableObject {
             || permissionResolvedAt.map { Date().timeIntervalSince($0) < 1 } == true)
     }
 
-    /// The notch calls this only from its explicit camera button. Ownership
-    /// transfers from the floating mirror; the two never capture together.
+    /// The notch calls this only from its explicit camera button.
     func showEmbedded() {
         let notch = NotchService.shared
         guard SessionActivity.shared.isActive,
@@ -207,17 +204,26 @@ final class CameraPreviewService: ObservableObject {
                     self.state = .unavailable
                 })
         }
+        configure(session, request: request, device: device, starting: true)
+    }
+
+    /// Swaps the session's input for `device`, starting a new session when asked.
+    private func configure(_ session: AVCaptureSession, request: CameraPreviewRequest,
+                           device: AVCaptureDevice, starting: Bool) {
         sessionQueue.async { [weak self] in
             guard !request.isCancelled else { return }
             session.beginConfiguration()
-            if session.canSetSessionPreset(.medium) { session.sessionPreset = .medium }
+            if starting, session.canSetSessionPreset(.medium) { session.sessionPreset = .medium }
+            for input in session.inputs {
+                session.removeInput(input)
+            }
             if let input = try? AVCaptureDeviceInput(device: device),
                session.canAddInput(input) {
                 session.addInput(input)
             }
             session.commitConfiguration()
             let hasInput = !session.inputs.isEmpty
-            if hasInput, !request.isCancelled {
+            if starting, hasInput, !request.isCancelled {
                 session.startRunning()
             }
             let isRunning = hasInput && session.isRunning
@@ -259,31 +265,11 @@ final class CameraPreviewService: ObservableObject {
         selectedDeviceID = device.uniqueID
         if rememberChoice {
             // The system remembers this choice per app, so the next preview
-            // opens on the same camera without a key of our own. Only an
-            // explicit pick may land here: a fallback after a disconnect
-            // would overwrite the remembered camera with a stand-in.
+            // opens on the same camera without a key of our own.
             AVCaptureDevice.userPreferredCamera = device
         }
         guard let session, let request = sessionRequest else { return }
-        sessionQueue.async { [weak self] in
-            guard !request.isCancelled else { return }
-            session.beginConfiguration()
-            for input in session.inputs {
-                session.removeInput(input)
-            }
-            if let input = try? AVCaptureDeviceInput(device: device),
-               session.canAddInput(input) {
-                session.addInput(input)
-            }
-            session.commitConfiguration()
-            let hasInput = !session.inputs.isEmpty
-            let isRunning = hasInput && session.isRunning
-            DispatchQueue.main.async {
-                guard let self, self.isPresented, self.session === session else { return }
-                self.state = isRunning ? .running : .unavailable
-                if !isRunning { self.stopSession() }
-            }
-        }
+        configure(session, request: request, device: device, starting: false)
     }
 
     private func refreshDevices() {
@@ -450,18 +436,12 @@ final class CameraPreviewService: ObservableObject {
     }
 
     private func removeMonitors() {
-        if let keyMonitor {
-            NSEvent.removeMonitor(keyMonitor)
-            self.keyMonitor = nil
+        for monitor in [keyMonitor, localClickMonitor, outsideClickMonitor].compactMap({ $0 }) {
+            NSEvent.removeMonitor(monitor)
         }
-        if let localClickMonitor {
-            NSEvent.removeMonitor(localClickMonitor)
-            self.localClickMonitor = nil
-        }
-        if let outsideClickMonitor {
-            NSEvent.removeMonitor(outsideClickMonitor)
-            self.outsideClickMonitor = nil
-        }
+        keyMonitor = nil
+        localClickMonitor = nil
+        outsideClickMonitor = nil
         if let activationObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
             self.activationObserver = nil
