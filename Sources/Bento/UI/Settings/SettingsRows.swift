@@ -408,6 +408,19 @@ struct HowToRow: View {
     }
 }
 
+/// The round x that empties a field or a recorded shortcut.
+struct ClearButton: View {
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+            .buttonStyle(.plain)
+            .help(label)
+            .accessibilityLabel(label)
+    }
+}
+
 /// The heading over a few controls inside a card.
 struct MinorHeading: View {
     let text: String

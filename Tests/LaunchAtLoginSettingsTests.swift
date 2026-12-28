@@ -3,22 +3,9 @@
 
 import Foundation
 
-/// Production view methods run with controlled queues and an inert system
-/// service. No login item or user preference is changed by these tests.
+/// The page's own state runs over a held-back system service. No login item or
+/// user preference is changed by these tests.
 enum LaunchAtLoginSettingsTests {
-    @propertyWrapper struct State<Value> {
-        final class Storage {
-            var value: Value
-            init(_ value: Value) { self.value = value }
-        }
-        private let storage: Storage
-        init(wrappedValue: Value) { storage = Storage(wrappedValue) }
-        var wrappedValue: Value {
-            get { storage.value }
-            nonmutating set { storage.value = newValue }
-        }
-    }
-
     final class Queue {
         static let main = Queue()
         static let worker = Queue()
@@ -56,97 +43,90 @@ enum LaunchAtLoginSettingsTests {
         }
     }
 
-    struct View {
-        typealias LaunchAtLogin = Service
-        @State var loginRegistration: LaunchAtLoginSupport.Registration = .off
-        @State var loginError: String?
-        @State var loginPending = false
-        @State var loginRefreshID = UUID()
-    }
-
     static func run(_ suite: TestSuite) {
         defer {
             Queue.main.jobs = []; Queue.worker.jobs = []
             Service.registration = .off; Service.result = .off
             Service.failure = nil; Service.writes = []
         }
-        let view = View()
+        let view = LoginItemState(read: Service.refresh, write: Service.setEnabled)
         func settle() {
             Queue.worker.drain()
             Queue.main.drain()
         }
         func refresh(to registration: LaunchAtLoginSupport.Registration) {
             Service.registration = registration
-            view.refreshLaunchAtLogin()
+            view.refresh()
             settle()
         }
 
-        view.refreshLaunchAtLogin()
-        suite.expect(!view.loginPending,
+        view.refresh()
+        suite.expect(!view.isPending,
                      "a status read keeps the switch usable, so opening the page does not flash a spinner")
         refresh(to: .needsApproval)
-        suite.expect(view.loginRegistration == .needsApproval,
+        suite.expect(view.registration == .needsApproval,
                      "opening settings preserves pending approval instead of flattening it to off")
-        view.loginError = "previous approval warning"
         refresh(to: .enabled)
-        suite.expect(view.loginRegistration == .enabled && view.loginError == nil,
+        suite.expect(view.registration == .enabled && view.error == nil,
                      "refresh after system approval enables the toggle and clears the old warning")
         refresh(to: .needsApproval)
         refresh(to: .off)
-        suite.expect(view.loginRegistration == .off && view.loginError == nil,
+        suite.expect(view.registration == .off && view.error == nil,
                      "removing the login item clears approval guidance without claiming it is enabled")
         suite.expect(Service.writes.isEmpty, "refresh never registers or unregisters a login item")
 
         Service.result = .needsApproval
         Service.failure = .approval
-        view.loginError = "previous failure"
-        view.setLaunchAtLogin(true)
-        suite.expect(view.loginPending && view.loginError == nil,
+        view.setEnabled(true)
+        suite.expect(view.isPending && view.error == nil,
                      "the switch waits for the system to answer a change, without the last attempt's error")
-        suite.expect(view.loginRegistration == .enabled,
+        suite.expect(view.registration == .enabled,
                      "the switch stays where the user put it instead of springing back while it waits")
         settle()
-        suite.expect(view.loginRegistration == .needsApproval && view.loginError == nil && !view.loginPending,
+        suite.expect(view.registration == .needsApproval && view.error == nil && !view.isPending,
                      "pending approval is shown from current status without a duplicate operation error")
         Service.failure = nil
-        view.setLaunchAtLogin(true)
+        view.setEnabled(true)
         settle()
-        suite.expect(view.loginRegistration == .needsApproval,
+        suite.expect(view.registration == .needsApproval,
                      "a successful register call does not imply that macOS allowed the item")
         Service.result = .off
         Service.failure = .unavailable
-        view.setLaunchAtLogin(true)
+        view.setEnabled(true)
         settle()
-        suite.expect(view.loginRegistration == .off && view.loginError == Failure.unavailable.localizedDescription,
+        suite.expect(view.registration == .off && view.error == Failure.unavailable.localizedDescription,
                      "an unrelated registration failure still has an actionable error")
 
+        refresh(to: .off)
+        suite.expect(view.error == nil, "the next read clears the failure of the attempt before it")
+
         Service.registration = .enabled
-        view.refreshLaunchAtLogin()
+        view.refresh()
         Queue.worker.drain() // The old enabled snapshot is waiting for publication.
         Service.result = .off
         Service.failure = nil
-        view.setLaunchAtLogin(false)
+        view.setEnabled(false)
         settle()
-        suite.expect(view.loginRegistration == .off && view.loginError == nil && !view.loginPending,
+        suite.expect(view.registration == .off && view.error == nil && !view.isPending,
                      "a stale refresh cannot undo a later user disable")
 
         Service.result = .enabled
-        view.setLaunchAtLogin(true)
-        view.refreshLaunchAtLogin() // An activation reads while the change is still queued.
+        view.setEnabled(true)
+        view.refresh() // An activation reads while the change is still queued.
         settle()
-        suite.expect(view.loginRegistration == .enabled && !view.loginPending,
+        suite.expect(view.registration == .enabled && !view.isPending,
                      "a read that replaces a change's answer reports the change and frees the switch")
 
         Service.registration = .needsApproval
-        view.refreshLaunchAtLogin()
+        view.refresh()
         Queue.worker.drain()
         Service.registration = .enabled
-        view.refreshLaunchAtLogin()
+        view.refresh()
         Queue.worker.drain()
         let newest = Queue.main.jobs.removeLast()
         newest()
         Queue.main.drain()
-        suite.expect(view.loginRegistration == .enabled,
+        suite.expect(view.registration == .enabled,
                      "an older approval snapshot cannot overwrite a newer refresh")
         suite.expect(Service.writes == [true, true, true, false, true],
                      "only explicit toggle actions write to the system service")

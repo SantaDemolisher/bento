@@ -312,13 +312,6 @@ def main():
           + declaration("Sources/Bento/Services/Snippets/TextSnippetService.swift",
                         "    static func postExpansion(")
           + "}\n")
-    general = "Sources/Bento/UI/Settings/GeneralSettings.swift"
-    write("LaunchAtLoginSettings.swift", "import Foundation\n"
-          + "extension LaunchAtLoginSettingsTests.View {\n"
-          + "".join(declaration(general, prefix).replace("private func", "func", 1)
-                    for prefix in ["    private func refreshLaunchAtLogin()",
-                                   "    private func setLaunchAtLogin("])
-          + "}\n")
     cleaner_view = "Sources/Bento/UI/Cleaner/CleanerView.swift"
     feature_hub = "Sources/Bento/UI/Settings/FeatureHubSettings.swift"
     write("FeatureHubLayout.swift", "import AppKit\nimport SwiftUI\nextension FeatureHubLayoutTests.Page {\n"
