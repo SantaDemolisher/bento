@@ -7,207 +7,116 @@ import Foundation
 /// is translated.
 struct LauncherFeatureStrings {
     // Sources
-    let sourceBrowserTabs: String
-    let sourceBookmarks: String
-    let sourceHistory: String
-    let sourceContacts: String
-    let sourceCalendar: String
-    let sourceRecentDocuments: String
-    let sourceScriptCommands: String
-    let sourceAI: String
-    let sourceScreenHistory: String
-    let sourceRecentSearches: String
-    let clearRecentSearches: String
+    let sourceBrowserTabs = "Browser Tabs"
+    let sourceBookmarks = "Bookmarks"
+    let sourceHistory = "Browser History"
+    let sourceContacts = "Contacts"
+    let sourceCalendar = "Calendar"
+    let sourceRecentDocuments = "Recent Documents"
+    let sourceScriptCommands = "Script Commands"
+    let sourceAI = "AI"
+    let sourceScreenHistory = "Screen History"
+    let sourceRecentSearches = "Recent Searches"
+    let clearRecentSearches = "Clear Recent Searches"
 
     // Row captions
-    let tabCaptionFormat: String
-    let bookmarkCaptionFormat: String
-    let historyCaptionFormat: String
-    let contactCaption: String
-    let recentCaption: String
+    let tabCaptionFormat = "Open tab · %@"
+    let bookmarkCaptionFormat = "Bookmark · %@"
+    let historyCaptionFormat = "History · %@"
+    let contactCaption = "Contact"
+    let recentCaption = "Recent document"
     let scriptChanged = "Script command changed. Reopen the launcher."
-    let scriptCaption: String
-    let allowTabsFormat: String
-    let allowTabsCaption: String
+    let scriptCaption = "Script command"
+    let allowTabsFormat = "Allow Bento to Search %@ Tabs"
+    let allowTabsCaption = "Asks macOS once for Automation access"
 
     // Fallbacks
-    let fallbackHeadingFormat: String
-    let askAIFormat: String
-    let searchWebFormat: String
-    let searchScreenHistoryFormat: String
+    let fallbackHeadingFormat = "Use “%@” with…"
+    let askAIFormat = "Ask AI “%@”"
+    let searchWebFormat = "Search %@ for “%@”"
+    let searchScreenHistoryFormat = "Search Screen History for “%@”"
 
     // AI
-    let askAITitle: String
-    let aiChatPlaceholder: String
-    let aiThinking: String
-    let aiStopped: String
-    let aiNoModel: String
-    let aiOllamaUnreachable: String
-    let aiNeedsKey: String
-    let aiFixGrammar: String
-    let aiSummarize: String
-    let aiExplain: String
-    let aiImprove: String
-    let aiShorter: String
-    let aiTranslate: String
-    let aiContextSelection: String
-    let aiContextClipboard: String
-    let aiNoText: String
-    let aiYou: String
+    let askAITitle = "Ask AI"
+    let aiChatPlaceholder = "Ask a follow-up…"
+    let aiThinking = "Thinking…"
+    let aiStopped = "Stopped"
+    let aiNoModel = "No local model is installed in Ollama. Run `ollama pull llama3.2` in Terminal, or add an Anthropic key in Settings › Launcher."
+    let aiOllamaUnreachable = "Ollama is not answering on 127.0.0.1:11434. Start it, or switch to Anthropic in Settings › Launcher."
+    let aiNeedsKey = "Add your Anthropic API key in Settings › Launcher, or switch to Ollama."
+    let aiFixGrammar = "Fix Spelling and Grammar"
+    let aiSummarize = "Summarize"
+    let aiExplain = "Explain This"
+    let aiImprove = "Improve Writing"
+    let aiShorter = "Make Shorter"
+    let aiTranslate = "Translate to English"
+    let aiContextSelection = "on the selected text"
+    let aiContextClipboard = "on the clipboard"
+    let aiNoText = "Select some text or copy it first."
+    let aiYou = "You"
 
     // Pages
-    let pageBack: String
-    let pageLoading: String
-    let pageEmpty: String
-    let actionCopy: String
-    let actionPaste: String
-    let actionOpen: String
-    let actionContinueChat: String
-    let actionCopyURL: String
-    let actionQuickLook: String
-    let primaryRun: String
-    let primaryOpen: String
-    let primarySwitch: String
-    let primaryPaste: String
-    let primaryCopy: String
-    let primarySend: String
-    let primarySubmit: String
-    let formStepFormat: String
+    let pageBack = "Back"
+    let pageLoading = "Loading…"
+    let pageEmpty = "Nothing here"
+    let actionCopy = "Copy"
+    let actionPaste = "Paste"
+    let actionOpen = "Open"
+    let actionContinueChat = "Continue in Chat"
+    let actionCopyURL = "Copy URL"
+    let actionQuickLook = "Quick Look"
+    let primaryRun = "Run"
+    let primaryOpen = "Open"
+    let primarySwitch = "Switch to Tab"
+    let primaryPaste = "Paste"
+    let primaryCopy = "Copy"
+    let primarySend = "Send"
+    let primarySubmit = "Run"
+    let formStepFormat = "%d of %d"
 
     // Answers
-    let currencyCaption: String
-    let currencyStale: String
-    let timeZoneCaptionFormat: String
-    let defineFormat: String
-    let defineCaption: String
+    let currencyCaption = "Currency · rates from the European Central Bank"
+    let currencyStale = "Currency · offline rates"
+    let timeZoneCaptionFormat = "%@ · %@"
+    let defineFormat = "Define “%@”"
+    let defineCaption = "Dictionary"
 
     // Built-ins
-    let restartFinder: String
-    let restartDock: String
-    let mySchedule: String
-    let myScheduleEmpty: String
-    let calendarNeedsAccess: String
-    let contactsNeedsAccess: String
-    let searchScreenHistory: String
-    let screenHistoryUnavailable: String
-    let startTimerFormat: String
-    let timerCaption: String
-    let systemCaption: String
+    let restartFinder = "Restart Finder"
+    let restartDock = "Restart Dock"
+    let mySchedule = "My Schedule"
+    let myScheduleEmpty = "Nothing on your calendar today or tomorrow"
+    let calendarNeedsAccess = "Calendar access is off. Allow it in System Settings › Privacy & Security › Calendars."
+    let contactsNeedsAccess = "Contacts access is off. Allow it in System Settings › Privacy & Security › Contacts."
+    let searchScreenHistory = "Search Screen History"
+    let screenHistoryUnavailable = "Screen history (screenpipe) is not running on localhost:3030."
+    let startTimerFormat = "Start a %@ Timer"
+    let timerCaption = "Timer"
+    let systemCaption = "System"
 
     // Settings
-    let settingsSection: String
-    let settingsAIProvider: String
-    let settingsOllama: String
-    let settingsAnthropic: String
-    let settingsModel: String
-    let settingsRefreshModels: String
-    let settingsAPIKey: String
-    let settingsAPIKeySaved: String
-    let settingsAPIKeyRemove: String
-    let settingsAINetworkNote: String
-    let settingsScriptFolders: String
-    let settingsScriptFoldersNote: String
-    let settingsAddFolder: String
-    let settingsSearchEngine: String
-    let settingsRememberQuery: String
-    let settingsBrowsers: String
-    let settingsBrowsersNote: String
-    let settingsCurrencyNote: String
+    let settingsSection = "Launcher"
+    let settingsAIProvider = "AI provider"
+    let settingsOllama = "Ollama (on this Mac)"
+    let settingsAnthropic = "Anthropic API"
+    let settingsModel = "Model"
+    let settingsRefreshModels = "Refresh"
+    let settingsAPIKey = "Anthropic API key"
+    let settingsAPIKeySaved = "Saved in your Keychain"
+    let settingsAPIKeyRemove = "Remove Key"
+    let settingsAINetworkNote = "Settings asks Ollama on this Mac for its model list. Ollama commands use local models. Anthropic sends the prompt and the text you chose to api.anthropic.com when you run a command."
+    let settingsScriptFolders = "Script command folders"
+    let settingsScriptFoldersNote = "Raycast-compatible script commands (@raycast.title, mode, arguments) in these folders show up in the launcher."
+    let settingsAddFolder = "Add Folder…"
+    let settingsSearchEngine = "Web search"
+    let settingsRememberQuery = "Reopen with the last search"
+    let settingsBrowsers = "Browsers"
+    let settingsBrowsersNote = "Bookmarks and history are read from the browsers’ own files on this Mac. Open tabs need Automation access per browser; Safari also needs Full Disk Access."
+    let settingsCurrencyNote = "Currency rates are fetched from frankfurter.app at most twice a day, only after you type a conversion."
 }
 
 extension LauncherFeatureStrings {
-    static let enUS = LauncherFeatureStrings(
-        sourceBrowserTabs: "Browser Tabs",
-        sourceBookmarks: "Bookmarks",
-        sourceHistory: "Browser History",
-        sourceContacts: "Contacts",
-        sourceCalendar: "Calendar",
-        sourceRecentDocuments: "Recent Documents",
-        sourceScriptCommands: "Script Commands",
-        sourceAI: "AI",
-        sourceScreenHistory: "Screen History",
-        sourceRecentSearches: "Recent Searches",
-        clearRecentSearches: "Clear Recent Searches",
-        tabCaptionFormat: "Open tab · %@",
-        bookmarkCaptionFormat: "Bookmark · %@",
-        historyCaptionFormat: "History · %@",
-        contactCaption: "Contact",
-        recentCaption: "Recent document",
-        scriptCaption: "Script command",
-        allowTabsFormat: "Allow Bento to Search %@ Tabs",
-        allowTabsCaption: "Asks macOS once for Automation access",
-        fallbackHeadingFormat: "Use “%@” with…",
-        askAIFormat: "Ask AI “%@”",
-        searchWebFormat: "Search %@ for “%@”",
-        searchScreenHistoryFormat: "Search Screen History for “%@”",
-        askAITitle: "Ask AI",
-        aiChatPlaceholder: "Ask a follow-up…",
-        aiThinking: "Thinking…",
-        aiStopped: "Stopped",
-        aiNoModel: "No local model is installed in Ollama. Run `ollama pull llama3.2` in Terminal, or add an Anthropic key in Settings › Launcher.",
-        aiOllamaUnreachable: "Ollama is not answering on 127.0.0.1:11434. Start it, or switch to Anthropic in Settings › Launcher.",
-        aiNeedsKey: "Add your Anthropic API key in Settings › Launcher, or switch to Ollama.",
-        aiFixGrammar: "Fix Spelling and Grammar",
-        aiSummarize: "Summarize",
-        aiExplain: "Explain This",
-        aiImprove: "Improve Writing",
-        aiShorter: "Make Shorter",
-        aiTranslate: "Translate to English",
-        aiContextSelection: "on the selected text",
-        aiContextClipboard: "on the clipboard",
-        aiNoText: "Select some text or copy it first.",
-        aiYou: "You",
-        pageBack: "Back",
-        pageLoading: "Loading…",
-        pageEmpty: "Nothing here",
-        actionCopy: "Copy",
-        actionPaste: "Paste",
-        actionOpen: "Open",
-        actionContinueChat: "Continue in Chat",
-        actionCopyURL: "Copy URL",
-        actionQuickLook: "Quick Look",
-        primaryRun: "Run",
-        primaryOpen: "Open",
-        primarySwitch: "Switch to Tab",
-        primaryPaste: "Paste",
-        primaryCopy: "Copy",
-        primarySend: "Send",
-        primarySubmit: "Run",
-        formStepFormat: "%d of %d",
-        currencyCaption: "Currency · rates from the European Central Bank",
-        currencyStale: "Currency · offline rates",
-        timeZoneCaptionFormat: "%@ · %@",
-        defineFormat: "Define “%@”",
-        defineCaption: "Dictionary",
-        restartFinder: "Restart Finder",
-        restartDock: "Restart Dock",
-        mySchedule: "My Schedule",
-        myScheduleEmpty: "Nothing on your calendar today or tomorrow",
-        calendarNeedsAccess: "Calendar access is off. Allow it in System Settings › Privacy & Security › Calendars.",
-        contactsNeedsAccess: "Contacts access is off. Allow it in System Settings › Privacy & Security › Contacts.",
-        searchScreenHistory: "Search Screen History",
-        screenHistoryUnavailable: "Screen history (screenpipe) is not running on localhost:3030.",
-        startTimerFormat: "Start a %@ Timer",
-        timerCaption: "Timer",
-        systemCaption: "System",
-        settingsSection: "Launcher",
-        settingsAIProvider: "AI provider",
-        settingsOllama: "Ollama (on this Mac)",
-        settingsAnthropic: "Anthropic API",
-        settingsModel: "Model",
-        settingsRefreshModels: "Refresh",
-        settingsAPIKey: "Anthropic API key",
-        settingsAPIKeySaved: "Saved in your Keychain",
-        settingsAPIKeyRemove: "Remove Key",
-        settingsAINetworkNote: "Settings asks Ollama on this Mac for its model list. Ollama commands use local models. Anthropic sends the prompt and the text you chose to api.anthropic.com when you run a command.",
-        settingsScriptFolders: "Script command folders",
-        settingsScriptFoldersNote: "Raycast-compatible script commands (@raycast.title, mode, arguments) in these folders show up in the launcher.",
-        settingsAddFolder: "Add Folder…",
-        settingsSearchEngine: "Web search",
-        settingsRememberQuery: "Reopen with the last search",
-        settingsBrowsers: "Browsers",
-        settingsBrowsersNote: "Bookmarks and history are read from the browsers’ own files on this Mac. Open tabs need Automation access per browser; Safari also needs Full Disk Access.",
-        settingsCurrencyNote: "Currency rates are fetched from frankfurter.app at most twice a day, only after you type a conversion.")
+    static let enUS = LauncherFeatureStrings()
 }
 
 extension FeatureStrings {

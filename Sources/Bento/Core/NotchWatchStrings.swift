@@ -4,35 +4,35 @@
 import Foundation
 
 struct NotchWatchStrings {
-    let title: String
-    let description: String
-    let setupHint: String
-    let choose: String
-    let chooseAgain: String
-    let purpose: String
-    let stop: String
-    let watchAgain: String
-    let permissionHint: String
-    let allowAccess: String
-    let tellMe: String
-    let changes: String
-    let settles: String
-    let contains: String
-    let reaches: String
-    let settlesHint: String
-    let textPlaceholder: String
-    let numberPlaceholder: String
-    let noText: String
-    let inIsland: String
-    let automatic: String
-    let hidden: String
-    let changedNotice: String
-    let settledNotice: String
-    let showsFormat: String
-    let reachedFormat: String
-    let closedNotice: String
-    let sinceFormat: String
-    let sound: String
+    let title = "Watch"
+    let description = "Turn any part of any window into a live activity in the Dynamic Island, with an alert when it changes, finishes or shows what you are waiting for."
+    let setupHint = "Choose any part of a window, like a progress bar, a build status or a score. The island reads it for you and tells you when it changes."
+    let choose = "Choose Area"
+    let chooseAgain = "Choose Another Area"
+    let purpose = "Choose what to watch"
+    let stop = "Stop Watching"
+    let watchAgain = "Watch Again"
+    let permissionHint = "Watch reads the area you choose on your Mac, so it needs Screen Recording. Nothing leaves your Mac."
+    let allowAccess = "Allow Screen Recording"
+    let tellMe = "Tell me"
+    let changes = "When it changes"
+    let settles = "When it stops changing"
+    let contains = "When it shows"
+    let reaches = "When the number reaches"
+    let settlesHint = "After it changes, it must stay still for 30 seconds."
+    let textPlaceholder = "Text, like Done"
+    let numberPlaceholder = "Number, like 100"
+    let noText = "No text"
+    let inIsland = "Show in the island"
+    let automatic = "Automatic"
+    let hidden = "The window is hidden. Watching continues when it returns."
+    let changedNotice = "It changed"
+    let settledNotice = "It stopped changing"
+    let showsFormat = "It shows %@"
+    let reachedFormat = "It reached %@"
+    let closedNotice = "The window closed"
+    let sinceFormat = "Watching since %@"
+    let sound = "Play a sound"
 
     func condition(_ condition: NotchWatchCondition) -> String {
         switch condition {
@@ -57,38 +57,5 @@ struct NotchWatchStrings {
 }
 
 extension FeatureStrings {
-    static func notchWatch(_ language: AppLanguage) -> NotchWatchStrings {
-        switch language {
-        case .enUS: return NotchWatchStrings(
-            title: "Watch",
-            description: "Turn any part of any window into a live activity in the Dynamic Island, with an alert when it changes, finishes or shows what you are waiting for.",
-            setupHint: "Choose any part of a window, like a progress bar, a build status or a score. The island reads it for you and tells you when it changes.",
-            choose: "Choose Area",
-            chooseAgain: "Choose Another Area",
-            purpose: "Choose what to watch",
-            stop: "Stop Watching",
-            watchAgain: "Watch Again",
-            permissionHint: "Watch reads the area you choose on your Mac, so it needs Screen Recording. Nothing leaves your Mac.",
-            allowAccess: "Allow Screen Recording",
-            tellMe: "Tell me",
-            changes: "When it changes",
-            settles: "When it stops changing",
-            contains: "When it shows",
-            reaches: "When the number reaches",
-            settlesHint: "After it changes, it must stay still for 30 seconds.",
-            textPlaceholder: "Text, like Done",
-            numberPlaceholder: "Number, like 100",
-            noText: "No text",
-            inIsland: "Show in the island",
-            automatic: "Automatic",
-            hidden: "The window is hidden. Watching continues when it returns.",
-            changedNotice: "It changed",
-            settledNotice: "It stopped changing",
-            showsFormat: "It shows %@",
-            reachedFormat: "It reached %@",
-            closedNotice: "The window closed",
-            sinceFormat: "Watching since %@",
-            sound: "Play a sound")
-        }
-    }
+    static func notchWatch(_ language: AppLanguage) -> NotchWatchStrings { NotchWatchStrings() }
 }

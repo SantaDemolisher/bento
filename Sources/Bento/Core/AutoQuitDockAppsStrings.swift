@@ -4,28 +4,17 @@
 import Foundation
 
 struct AutoQuitDockAppsStrings {
-    let listTitle: String
-    let caption: String
-    let addButton: String
-    let removeButton: String
-    let emptyNote: String
+    let listTitle = "Menu bar apps to quit"
+    let caption = "Menu bar apps stay open by default. Apps you select here can quit after their last window closes while they are in the Dock. Exceptions still keep them open."
+    let addButton = "Add an app…"
+    let removeButton = "Remove"
+    let emptyNote = "No menu bar apps available to add."
 }
 
 extension FeatureStrings {
-    static func autoQuitDockApps(_ language: AppLanguage) -> AutoQuitDockAppsStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func autoQuitDockApps(_ language: AppLanguage) -> AutoQuitDockAppsStrings { .enUS }
 }
 
 extension AutoQuitDockAppsStrings {
-    static let enUS = AutoQuitDockAppsStrings(
-        listTitle: "Menu bar apps to quit",
-        caption: "Menu bar apps stay open by default. Apps you select here can quit after their last window closes while they are in the Dock. Exceptions still keep them open.",
-        addButton: "Add an app…",
-        removeButton: "Remove",
-        emptyNote: "No menu bar apps available to add."
-    )
-
+    static let enUS = AutoQuitDockAppsStrings()
 }

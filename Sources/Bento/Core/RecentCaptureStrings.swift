@@ -4,34 +4,20 @@
 import Foundation
 
 struct RecentCaptureStrings {
-    let title: String
-    let empty: String
-    let screenshot: String
-    let recording: String
-    let restore: String
-    let open: String
-    let remove: String
-    let clear: String
+    let title = "Recent captures"
+    let empty = "Take a screenshot or save a recording to find it here."
+    let screenshot = "Screenshot"
+    let recording = "Recording"
+    let restore = "Restore"
+    let open = "Open"
+    let remove = "Remove from history"
+    let clear = "Clear history"
 }
 
 extension FeatureStrings {
-    static func recentCaptures(_ language: AppLanguage) -> RecentCaptureStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func recentCaptures(_ language: AppLanguage) -> RecentCaptureStrings { .enUS }
 }
 
 extension RecentCaptureStrings {
-    static let enUS = RecentCaptureStrings(
-        title: "Recent captures",
-        empty: "Take a screenshot or save a recording to find it here.",
-        screenshot: "Screenshot",
-        recording: "Recording",
-        restore: "Restore",
-        open: "Open",
-        remove: "Remove from history",
-        clear: "Clear history"
-    )
-
+    static let enUS = RecentCaptureStrings()
 }

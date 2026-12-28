@@ -4,28 +4,17 @@
 import Foundation
 
 struct WindowPreviewExclusionStrings {
-    let sectionTitle: String
-    let listTitle: String
-    let addButton: String
-    let removeButton: String
-    let caption: String
+    let sectionTitle = "Window thumbnails"
+    let listTitle = "Pause in these apps"
+    let addButton = "Add an app…"
+    let removeButton = "Remove"
+    let caption = "Window thumbnails stop while one of these apps is in front."
 }
 
 extension FeatureStrings {
-    static func windowPreviewExclusions(_ language: AppLanguage) -> WindowPreviewExclusionStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func windowPreviewExclusions(_ language: AppLanguage) -> WindowPreviewExclusionStrings { .enUS }
 }
 
 extension WindowPreviewExclusionStrings {
-    static let enUS = WindowPreviewExclusionStrings(
-        sectionTitle: "Window thumbnails",
-        listTitle: "Pause in these apps",
-        addButton: "Add an app…",
-        removeButton: "Remove",
-        caption: "Window thumbnails stop while one of these apps is in front."
-    )
-
+    static let enUS = WindowPreviewExclusionStrings()
 }

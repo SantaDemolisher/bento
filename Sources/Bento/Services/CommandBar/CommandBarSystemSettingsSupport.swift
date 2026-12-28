@@ -94,9 +94,5 @@ enum CommandBarSystemSettingsSupport {
     /// The folder Apple files a language's resources under. Their names are
     /// not the language tags the app uses, and the two Chinese variants are
     /// the pair that would silently fall back to English if this guessed.
-    static func resourceFolder(for language: AppLanguage) -> String {
-        switch language {
-        case .enUS: return "en"
-        }
-    }
+    static func resourceFolder(for language: AppLanguage) -> String { "en" }
 }

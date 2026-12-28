@@ -4,76 +4,40 @@
 import Foundation
 
 struct WhatsAppOrganizerStrings {
-    let title: String
-    let experimental: String
-    let description: String
-    let enabled: String
-    let enabledCaption: String
-    let destination: String
-    let chooseFolder: String
-    let useDefault: String
-    let invalidDestination: String
-    let organization: String
-    let flat: String
-    let byType: String
-    let byMonth: String
-    let delay: String
-    let minutesFormat: String
-    let duplicateAction: String
-    let trashDuplicate: String
-    let keepBoth: String
-    let replaceExisting: String
-    let duplicateCaption: String
-    let organizeNow: String
-    let undo: String
-    let waiting: String
-    let working: String
-    let resultFormat: String
-    let lastRunFormat: String
-    let neverRun: String
-    let notificationTitle: String
-    let notificationFormat: String
-    let privacyNote: String
+    let title = "Automatic organization"
+    let experimental = "Experimental"
+    let description = "Moves stable WhatsApp downloads to a dedicated folder and detects exact repeat downloads."
+    let enabled = "Organize automatically"
+    let enabledCaption = "WhatsApp may download a moved file again. Bento cannot prevent the network download, but it can detect and discard an identical extra copy."
+    let destination = "Destination folder"
+    let chooseFolder = "Choose…"
+    let useDefault = "Use Downloads/WhatsApp"
+    let invalidDestination = "Choose a folder other than Downloads itself."
+    let organization = "Folder structure"
+    let flat = "No subfolders"
+    let byType = "By file type"
+    let byMonth = "By year and month"
+    let delay = "Wait before moving"
+    let minutesFormat = "%d minutes"
+    let duplicateAction = "When the same file is downloaded again"
+    let trashDuplicate = "Move the new copy to Trash"
+    let keepBoth = "Keep both copies"
+    let replaceExisting = "Replace the organized copy"
+    let duplicateCaption = "Duplicates are confirmed with a private SHA-256 digest. The organized copy is rechecked before another copy is discarded."
+    let organizeNow = "Organize eligible files now"
+    let undo = "Undo last organization"
+    let waiting = "Watching Downloads"
+    let working = "Organizing WhatsApp files…"
+    let resultFormat = "%1$d moved · %2$d duplicates · %3$d failed"
+    let lastRunFormat = "Last organization %@: %d moved · %d duplicates · %d failed"
+    let neverRun = "No organization has run yet."
+    let notificationTitle = "WhatsApp organization"
+    let notificationFormat = "%1$d files organized. %2$d duplicate downloads handled. %3$d failed."
+    let privacyNote = "To identify exact duplicates, file bytes are read locally only while calculating a cryptographic digest. Contents and chats are never stored or uploaded."
 
-    static func localized(_ language: AppLanguage) -> WhatsAppOrganizerStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func localized(_ language: AppLanguage) -> WhatsAppOrganizerStrings { .enUS }
 }
 
 extension WhatsAppOrganizerStrings {
-    static let enUS = WhatsAppOrganizerStrings(
-        title: "Automatic organization",
-        experimental: "Experimental",
-        description: "Moves stable WhatsApp downloads to a dedicated folder and detects exact repeat downloads.",
-        enabled: "Organize automatically",
-        enabledCaption: "WhatsApp may download a moved file again. Bento cannot prevent the network download, but it can detect and discard an identical extra copy.",
-        destination: "Destination folder",
-        chooseFolder: "Choose…",
-        useDefault: "Use Downloads/WhatsApp",
-        invalidDestination: "Choose a folder other than Downloads itself.",
-        organization: "Folder structure",
-        flat: "No subfolders",
-        byType: "By file type",
-        byMonth: "By year and month",
-        delay: "Wait before moving",
-        minutesFormat: "%d minutes",
-        duplicateAction: "When the same file is downloaded again",
-        trashDuplicate: "Move the new copy to Trash",
-        keepBoth: "Keep both copies",
-        replaceExisting: "Replace the organized copy",
-        duplicateCaption: "Duplicates are confirmed with a private SHA-256 digest. The organized copy is rechecked before another copy is discarded.",
-        organizeNow: "Organize eligible files now",
-        undo: "Undo last organization",
-        waiting: "Watching Downloads",
-        working: "Organizing WhatsApp files…",
-        resultFormat: "%1$d moved · %2$d duplicates · %3$d failed",
-        lastRunFormat: "Last organization %@: %d moved · %d duplicates · %d failed",
-        neverRun: "No organization has run yet.",
-        notificationTitle: "WhatsApp organization",
-        notificationFormat: "%1$d files organized. %2$d duplicate downloads handled. %3$d failed.",
-        privacyNote: "To identify exact duplicates, file bytes are read locally only while calculating a cryptographic digest. Contents and chats are never stored or uploaded."
-    )
-
+    static let enUS = WhatsAppOrganizerStrings()
 }

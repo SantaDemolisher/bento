@@ -4,10 +4,10 @@
 import AppKit
 
 struct NotchClipboardSizeStrings {
-    let entrySize: String
-    let compact: String
-    let comfortable: String
-    let hint: String
+    let entrySize = "Entry size"
+    let compact = "Compact"
+    let comfortable = "Comfortable"
+    let hint = "Compact entries show one or two lines and open up when the pointer rests on them."
 }
 
 /// How tall a clipboard entry is on the island's page. Compact shows one or
@@ -88,13 +88,5 @@ enum NotchClipboardCardSize: String, CaseIterable, Identifiable {
 }
 
 extension FeatureStrings {
-    static func notchClipboardSize(_ language: AppLanguage) -> NotchClipboardSizeStrings {
-        switch language {
-        case .enUS: return NotchClipboardSizeStrings(
-            entrySize: "Entry size",
-            compact: "Compact",
-            comfortable: "Comfortable",
-            hint: "Compact entries show one or two lines and open up when the pointer rests on them.")
-        }
-    }
+    static func notchClipboardSize(_ language: AppLanguage) -> NotchClipboardSizeStrings { NotchClipboardSizeStrings() }
 }

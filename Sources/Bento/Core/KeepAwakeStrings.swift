@@ -4,27 +4,27 @@
 import Foundation
 
 struct KeepAwakeAutomationStrings {
-    let automationSection: String
-    let automationCaption: String
-    let automationOff: String
-    let externalDisplayToggle: String
-    let externalDisplayActive: String
-    let powerToggle: String
-    let powerActive: String
-    let powerDisconnectDelay: String
-    let waitingForPower: String
-    let runningAppsToggle: String
-    let runningAppsActive: String
-    let runningAppsListTitle: String
-    let runningAppsAddButton: String
-    let runningAppsRemoveButton: String
-    let runningAppsListCaption: String
-    let automationActive: String
-    let pauseWhenLockedToggle: String
-    let pauseWhenLockedCaption: String
-    let matchAny: String
-    let matchAll: String
-    let automationCaptionAll: String
+    let automationSection = "Automation"
+    let automationCaption = "Starts when any selected condition is active."
+    let automationOff = "Off"
+    let externalDisplayToggle = "External display"
+    let externalDisplayActive = "Active while an external display is connected"
+    let powerToggle = "Power"
+    let powerActive = "Active while connected to power"
+    let powerDisconnectDelay = "Delay after unplugging power"
+    let waitingForPower = "Waiting for power to return…"
+    let runningAppsToggle = "Applications"
+    let runningAppsActive = "Active while a selected app is running"
+    let runningAppsListTitle = "Selected apps"
+    let runningAppsAddButton = "Add an app…"
+    let runningAppsRemoveButton = "Remove"
+    let runningAppsListCaption = "Keep Awake starts while any of these apps is open, even in the background."
+    let automationActive = "Active because an automatic condition is met"
+    let pauseWhenLockedToggle = "Pause while the Mac is locked"
+    let pauseWhenLockedCaption = "Follows normal sleep rules while locked and resumes the remaining session after you unlock."
+    let matchAny = "Any"
+    let matchAll = "All"
+    let automationCaptionAll = "Starts only when every selected condition is active."
 
     /// The caption under the condition tiles. The Any wording predates the
     /// match mode and would lie about an All setup, so it is chosen here
@@ -48,17 +48,9 @@ struct KeepAwakeDisplaySleepStrings {
 }
 
 extension FeatureStrings {
-    static func keepAwakeAutomation(_ language: AppLanguage) -> KeepAwakeAutomationStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func keepAwakeAutomation(_ language: AppLanguage) -> KeepAwakeAutomationStrings { .enUS }
 
-    static func keepAwakeDisplaySleep(_ language: AppLanguage) -> KeepAwakeDisplaySleepStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func keepAwakeDisplaySleep(_ language: AppLanguage) -> KeepAwakeDisplaySleepStrings { .enUS }
 }
 
 extension KeepAwakeDisplaySleepStrings {
@@ -70,28 +62,5 @@ extension KeepAwakeDisplaySleepStrings {
 }
 
 extension KeepAwakeAutomationStrings {
-    static let enUS = KeepAwakeAutomationStrings(
-        automationSection: "Automation",
-        automationCaption: "Starts when any selected condition is active.",
-        automationOff: "Off",
-        externalDisplayToggle: "External display",
-        externalDisplayActive: "Active while an external display is connected",
-        powerToggle: "Power",
-        powerActive: "Active while connected to power",
-        powerDisconnectDelay: "Delay after unplugging power",
-        waitingForPower: "Waiting for power to return…",
-        runningAppsToggle: "Applications",
-        runningAppsActive: "Active while a selected app is running",
-        runningAppsListTitle: "Selected apps",
-        runningAppsAddButton: "Add an app…",
-        runningAppsRemoveButton: "Remove",
-        runningAppsListCaption: "Keep Awake starts while any of these apps is open, even in the background.",
-        automationActive: "Active because an automatic condition is met",
-        pauseWhenLockedToggle: "Pause while the Mac is locked",
-        pauseWhenLockedCaption: "Follows normal sleep rules while locked and resumes the remaining session after you unlock.",
-        matchAny: "Any",
-        matchAll: "All",
-        automationCaptionAll: "Starts only when every selected condition is active."
-    )
-
+    static let enUS = KeepAwakeAutomationStrings()
 }

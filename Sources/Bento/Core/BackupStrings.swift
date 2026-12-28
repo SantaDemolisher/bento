@@ -7,22 +7,22 @@ import Foundation
 /// Same contract as the other FeatureStrings structs: memberwise init in
 /// declaration order, one static per language, all in this file.
 struct BackupFeatureStrings {
-    let title: String
-    let description: String
-    let exportButton: String
-    let importButton: String
-    let exported: String
-    let exportFailed: String
-    let importConfirmTitle: String
-    let importConfirmBody: String
-    let importConfigFileNotice: String
-    let importMissingIslandBody: String
-    let importAction: String
-    let invalidFile: String
-    let configFileButton: String
-    let configFileConfirmTitle: String
-    let configFileConfirmFormat: String
-    let configFileAction: String
+    let title = "Backup"
+    let description = "Take your setup to another Mac: export every preference to a file and import it there. Your Scratchpad notes, clipboard history, Shelf items and system permissions never leave this Mac."
+    let exportButton = "Export settings…"
+    let importButton = "Import settings…"
+    let exported = "Backup saved"
+    let exportFailed = "Could not save the backup."
+    let importConfirmTitle = "Import these settings?"
+    let importConfirmBody = "Your current settings are replaced by the file’s and the app restarts. Nothing else on this Mac is touched."
+    let importConfigFileNotice = "On relaunch, settings in your XDG file take precedence over the imported values."
+    let importMissingIslandBody = "This backup has no Dynamic Island settings. This Mac’s island settings will be kept. Re-export with Bento 3.4 or newer on the other Mac to copy them. Other settings will be imported and the app will restart."
+    let importAction = "Import and restart"
+    let invalidFile = "This file is not a valid Bento backup."
+    let configFileButton = "Save to settings file…"
+    let configFileConfirmTitle = "Save to the settings file?"
+    let configFileConfirmFormat = "Your current settings are written to %@ as a complete snapshot, replacing that file if it exists. Bento applies it at each launch, so save again after changing settings here."
+    let configFileAction = "Save"
 
     var importRoutineNotice: String {
         "Imported routine schedules start off. Review each routine in Home & Routines before turning its schedule on."
@@ -30,32 +30,10 @@ struct BackupFeatureStrings {
 }
 
 extension FeatureStrings {
-    static func backup(_ language: AppLanguage) -> BackupFeatureStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func backup(_ language: AppLanguage) -> BackupFeatureStrings { .enUS }
 }
 
 
 extension BackupFeatureStrings {
-    static let enUS = BackupFeatureStrings(
-        title: "Backup",
-        description: "Take your setup to another Mac: export every preference to a file and import it there. Your Scratchpad notes, clipboard history, Shelf items and system permissions never leave this Mac.",
-        exportButton: "Export settings…",
-        importButton: "Import settings…",
-        exported: "Backup saved",
-        exportFailed: "Could not save the backup.",
-        importConfirmTitle: "Import these settings?",
-        importConfirmBody: "Your current settings are replaced by the file’s and the app restarts. Nothing else on this Mac is touched.",
-        importConfigFileNotice: "On relaunch, settings in your XDG file take precedence over the imported values.",
-        importMissingIslandBody: "This backup has no Dynamic Island settings. This Mac’s island settings will be kept. Re-export with Bento 3.4 or newer on the other Mac to copy them. Other settings will be imported and the app will restart.",
-        importAction: "Import and restart",
-        invalidFile: "This file is not a valid Bento backup.",
-        configFileButton: "Save to settings file…",
-        configFileConfirmTitle: "Save to the settings file?",
-        configFileConfirmFormat: "Your current settings are written to %@ as a complete snapshot, replacing that file if it exists. Bento applies it at each launch, so save again after changing settings here.",
-        configFileAction: "Save"
-    )
-
+    static let enUS = BackupFeatureStrings()
 }

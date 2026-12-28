@@ -7,90 +7,48 @@ import Foundation
 /// FeatureStrings structs: memberwise init in declaration order, one static
 /// per language, all in this file.
 struct QuickToggleFeatureStrings {
-    let pageTitle: String
-    let hubDescription: String
-    let panelCaption: String
-    let darkModeToDark: String
-    let darkModeToLight: String
-    let darkModeCaption: String
-    let emptyTrashTitle: String
-    let emptyTrashCaption: String
-    let emptyTrashConfirmTitle: String
-    let emptyTrashConfirmMessage: String
-    let emptyTrashConfirmButton: String
-    let quitAllTitle: String
-    let quitOthersTitle: String
-    let quitAppsHeader: String
-    let quitAppsQuitAll: String
-    let quitAppsQuitAllExcept: String
-    let quitAppsQuitOne: String
-    let quitAppsFrontBadge: String
-    let quitAppsKeptBadge: String
-    let quitAppsEmpty: String
-    let exceptionsTitle: String
-    let exceptionsCaption: String
-    let ejectTitle: String
-    let ejectCaption: String
-    let hiddenFilesShow: String
-    let hiddenFilesHide: String
-    let desktopIconsHide: String
-    let desktopIconsShow: String
-    let finderRestartCaption: String
-    let lockScreenTitle: String
-    let lockScreenCaption: String
-    let displayOffTitle: String
-    let displayOffCaption: String
-    let screenSaverTitle: String
-    let screenSaverCaption: String
-    let actionFailed: String
+    let pageTitle = "Quick toggles"
+    let hubDescription = "One-click actions like dark mode and Trash"
+    let panelCaption = "One-click system actions in the menu bar panel and in the quick panel."
+    let darkModeToDark = "Switch to dark mode"
+    let darkModeToLight = "Switch to light mode"
+    let darkModeCaption = "Changes the appearance of the whole system."
+    let emptyTrashTitle = "Empty the Trash"
+    let emptyTrashCaption = "Removes everything from the Trash."
+    let emptyTrashConfirmTitle = "Empty the Trash?"
+    let emptyTrashConfirmMessage = "All items in the Trash will be removed. This cannot be undone."
+    let emptyTrashConfirmButton = "Empty the Trash"
+    let quitAllTitle = "Quit all apps"
+    let quitOthersTitle = "Quit all apps except the front one"
+    let quitAppsHeader = "Open apps"
+    let quitAppsQuitAll = "Quit all"
+    let quitAppsQuitAllExcept = "Quit all except %@"
+    let quitAppsQuitOne = "Quit %@"
+    let quitAppsFrontBadge = "Front"
+    let quitAppsKeptBadge = "Kept"
+    let quitAppsEmpty = "No other apps are open."
+    let exceptionsTitle = "Kept apps"
+    let exceptionsCaption = "Quit all leaves these apps running. Finder, Bento and Phone are always kept. You can still quit a kept app from its own row."
+    let ejectTitle = "Eject all disks"
+    let ejectCaption = "Safely ejects every external disk."
+    let hiddenFilesShow = "Show hidden files"
+    let hiddenFilesHide = "Hide hidden files"
+    let desktopIconsHide = "Hide desktop icons"
+    let desktopIconsShow = "Show desktop icons"
+    let finderRestartCaption = "The Finder restarts to apply it."
+    let lockScreenTitle = "Lock the screen"
+    let lockScreenCaption = "Asks for the password to come back."
+    let displayOffTitle = "Turn off the display"
+    let displayOffCaption = "The Mac keeps running with the display off."
+    let screenSaverTitle = "Start the screen saver"
+    let screenSaverCaption = "Starts right away, on every display."
+    let actionFailed = "Could not complete."
 }
 
 extension FeatureStrings {
-    static func quickToggles(_ language: AppLanguage) -> QuickToggleFeatureStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func quickToggles(_ language: AppLanguage) -> QuickToggleFeatureStrings { .enUS }
 }
 
 extension QuickToggleFeatureStrings {
-    static let enUS = QuickToggleFeatureStrings(
-        pageTitle: "Quick toggles",
-        hubDescription: "One-click actions like dark mode and Trash",
-        panelCaption: "One-click system actions in the menu bar panel and in the quick panel.",
-        darkModeToDark: "Switch to dark mode",
-        darkModeToLight: "Switch to light mode",
-        darkModeCaption: "Changes the appearance of the whole system.",
-        emptyTrashTitle: "Empty the Trash",
-        emptyTrashCaption: "Removes everything from the Trash.",
-        emptyTrashConfirmTitle: "Empty the Trash?",
-        emptyTrashConfirmMessage: "All items in the Trash will be removed. This cannot be undone.",
-        emptyTrashConfirmButton: "Empty the Trash",
-        quitAllTitle: "Quit all apps",
-        quitOthersTitle: "Quit all apps except the front one",
-        quitAppsHeader: "Open apps",
-        quitAppsQuitAll: "Quit all",
-        quitAppsQuitAllExcept: "Quit all except %@",
-        quitAppsQuitOne: "Quit %@",
-        quitAppsFrontBadge: "Front",
-        quitAppsKeptBadge: "Kept",
-        quitAppsEmpty: "No other apps are open.",
-        exceptionsTitle: "Kept apps",
-        exceptionsCaption: "Quit all leaves these apps running. Finder, Bento and Phone are always kept. You can still quit a kept app from its own row.",
-        ejectTitle: "Eject all disks",
-        ejectCaption: "Safely ejects every external disk.",
-        hiddenFilesShow: "Show hidden files",
-        hiddenFilesHide: "Hide hidden files",
-        desktopIconsHide: "Hide desktop icons",
-        desktopIconsShow: "Show desktop icons",
-        finderRestartCaption: "The Finder restarts to apply it.",
-        lockScreenTitle: "Lock the screen",
-        lockScreenCaption: "Asks for the password to come back.",
-        displayOffTitle: "Turn off the display",
-        displayOffCaption: "The Mac keeps running with the display off.",
-        screenSaverTitle: "Start the screen saver",
-        screenSaverCaption: "Starts right away, on every display.",
-        actionFailed: "Could not complete."
-    )
-
+    static let enUS = QuickToggleFeatureStrings()
 }

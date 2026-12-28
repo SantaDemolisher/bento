@@ -4,28 +4,17 @@
 import Foundation
 
 struct AppearanceStrings {
-    let label: String
-    let system: String
-    let light: String
-    let dark: String
-    let liquidGlass: String
+    let label = "Appearance"
+    let system = "System"
+    let light = "Light"
+    let dark = "Dark"
+    let liquidGlass = "Liquid Glass"
 }
 
 extension FeatureStrings {
-    static func appearance(_ language: AppLanguage) -> AppearanceStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func appearance(_ language: AppLanguage) -> AppearanceStrings { .enUS }
 }
 
 extension AppearanceStrings {
-    static let enUS = AppearanceStrings(
-        label: "Appearance",
-        system: "System",
-        light: "Light",
-        dark: "Dark",
-        liquidGlass: "Liquid Glass"
-    )
-
+    static let enUS = AppearanceStrings()
 }

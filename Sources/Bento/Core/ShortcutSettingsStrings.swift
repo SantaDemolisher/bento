@@ -4,24 +4,15 @@
 import Foundation
 
 struct ShortcutSettingsStrings {
-    let active: String
-    let inactive: String
-    let superKeyAlternativeFormat: String
+    let active = "Active"
+    let inactive = "Inactive"
+    let superKeyAlternativeFormat = "or %@"
 }
 
 extension FeatureStrings {
-    static func shortcuts(_ language: AppLanguage) -> ShortcutSettingsStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func shortcuts(_ language: AppLanguage) -> ShortcutSettingsStrings { .enUS }
 }
 
 extension ShortcutSettingsStrings {
-    static let enUS = ShortcutSettingsStrings(
-        active: "Active",
-        inactive: "Inactive",
-        superKeyAlternativeFormat: "or %@"
-    )
-
+    static let enUS = ShortcutSettingsStrings()
 }

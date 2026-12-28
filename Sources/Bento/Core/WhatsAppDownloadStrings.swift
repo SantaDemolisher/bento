@@ -45,11 +45,7 @@ struct WhatsAppDownloadStrings {
     let scanFailed: String
     let manageButton: String
 
-    static func localized(_ language: AppLanguage) -> WhatsAppDownloadStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func localized(_ language: AppLanguage) -> WhatsAppDownloadStrings { .enUS }
 }
 
 extension WhatsAppDownloadStrings {

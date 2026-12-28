@@ -7,32 +7,19 @@ import Foundation
 /// FeatureStrings structs: memberwise init with labeled arguments in
 /// declaration order, one static per language, all in this file.
 struct BluetoothSleepStrings {
-    let pageTitle: String
-    let hubDescription: String
-    let enable: String
-    let enableCaption: String
-    let restoreToggle: String
-    let restoreCaption: String
-    let unsupported: String
+    let pageTitle = "Bluetooth on sleep"
+    let hubDescription = "Switches Bluetooth off while the Mac sleeps, so headphones in a bag stop connecting to it."
+    let enable = "Turn Bluetooth off when the Mac sleeps"
+    let enableCaption = "Bluetooth already off before sleep is left alone and stays off on wake."
+    let restoreToggle = "Turn Bluetooth back on when the Mac wakes"
+    let restoreCaption = "Only when Bento was the one that switched it off."
+    let unsupported = "This Mac has no Bluetooth controller."
 }
 
 extension FeatureStrings {
-    static func bluetoothSleep(_ language: AppLanguage) -> BluetoothSleepStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func bluetoothSleep(_ language: AppLanguage) -> BluetoothSleepStrings { .enUS }
 }
 
 extension BluetoothSleepStrings {
-    static let enUS = BluetoothSleepStrings(
-        pageTitle: "Bluetooth on sleep",
-        hubDescription: "Switches Bluetooth off while the Mac sleeps, so headphones in a bag stop connecting to it.",
-        enable: "Turn Bluetooth off when the Mac sleeps",
-        enableCaption: "Bluetooth already off before sleep is left alone and stays off on wake.",
-        restoreToggle: "Turn Bluetooth back on when the Mac wakes",
-        restoreCaption: "Only when Bento was the one that switched it off.",
-        unsupported: "This Mac has no Bluetooth controller."
-    )
-
+    static let enUS = BluetoothSleepStrings()
 }
