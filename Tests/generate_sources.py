@@ -1980,8 +1980,9 @@ def main():
           + declaration(clipboard, "    func toggleHistoryWindow()")
           + declaration(clipboard, "    func showHistoryWindow(")
           + "}\nfinal class Timer: TimerState {\n"
-          + declaration("Sources/Bento/Services/Notch/NotchTimerService.swift", "    private func finishIfDue(")
-              .replace("    private ", "    ", 1)
+          + "".join(declaration("Sources/Bento/Services/Notch/NotchTimerService.swift", prefix).replace("    private ", "    ", 1)
+                    for prefix in ["    private func finishIfDue(", "    func start(", "    func startFocus(",
+                                   "    private func askToNotify("])
           + "}\n}\n")
     write("NotchClickElsewhere.swift", "import AppKit\nextension NotchClickElsewhereTests {\nfinal class Service: State {\n"
           + declaration(notch, "    private func clickedElsewhere(").replace("    private ", "    ", 1)

@@ -39,9 +39,10 @@ enum NotchHandoverTests {
         static func routesClipboardWindow() -> Bool { true }
         static func routes(_ event: NotchEvent) -> Bool { event == .timer && timerNotices }
         static var timerNotices = true
+        static func isEnabled() -> Bool { true }
     }
     enum AppFeature {
-        case shelf, clipboardHistory
+        case shelf, clipboardHistory, commandBar
         var isAvailable: Bool { true }
     }
     enum UserDefaults {
@@ -82,12 +83,22 @@ enum NotchHandoverTests {
     enum Notifier {
         static var posts = 0
         static func post(title: String, body: String) { posts += 1 }
+        static var requests = 0
+        static func requestPermission() { requests += 1 }
+    }
+    enum NotchTimerSupport {
+        static func isEnabled() -> Bool { true }
+        static func isSoundEnabled() -> Bool { false }
     }
     struct Alert { func start(enabled: Bool, endedAgo: TimeInterval) {}; func stop() {} }
     class TimerState {
         var session = NotchTimerSession()
         let alert = Alert()
-        var runsWithoutIsland = true
+        let now: TimeInterval = 0
+        var suspended = false, launchedFromCommandBar = false
+        lazy var runsWithoutIsland = launchedFromCommandBar
+        func scheduleCompletion() {}
+        func cancel() { session.cancel() }
     }
 
     static func run(_ suite: TestSuite) {
@@ -112,6 +123,25 @@ enum NotchHandoverTests {
         quickPanel.show()
         quickPanel.hide()
         suite.expect(NotchService.shared.collapses == 1, "dismissing the quick panel still closes it in the island")
+
+        // Starting what may end unseen asks to notify; a stopwatch has no end,
+        // and a block picked up at launch started before.
+        let starts: [(String, Bool, Int, (Timer) -> Bool)] = [
+            ("a countdown", true, 1, { $0.start(mode: .timer, minutes: 5) }),
+            ("a Pomodoro", true, 1, { $0.start(mode: .pomodoro, minutes: 25) }),
+            ("a stopwatch", true, 0, { $0.start(mode: .stopwatch, minutes: 0) }),
+            ("Focus", true, 1, { $0.startFocus(pomodoro: false, minutes: 25) }),
+            ("a resumed block", true, 0, { $0.startFocus(pomodoro: false, minutes: 1, lockedSeconds: 60, resuming: true) }),
+            ("a countdown without timer notices", false, 0, { $0.start(mode: .timer, minutes: 5) }),
+        ]
+        NotchService.shared = Island()
+        for (name, notices, requests, start) in starts {
+            NotchSupport.timerNotices = notices
+            Notifier.requests = 0
+            let timer = Timer()
+            suite.expect(start(timer) && !start(timer) && Notifier.requests == requests,
+                         "\(name) asks to notify \(requests) times")
+        }
 
         // The Timer page shows the end itself; anything over it, or no island, leaves the message to say it.
         for (page, draws, unseen) in [(NotchModule.timer, false, 0), (nil, false, 1), (nil, true, 0)] {

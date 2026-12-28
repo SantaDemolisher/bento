@@ -54,12 +54,19 @@ final class NotchTimerService: ObservableObject {
         alert.stop()
         session.start(mode: mode, minutes: minutes, seconds: seconds, now: now, configuration: .load())
         scheduleCompletion()
+        askToNotify()
         NotchService.shared.reactMascot(.ready)
         return true
     }
 
+    /// The end falls back to a notification where the island cannot show it.
+    private func askToNotify() {
+        if session.mode != .stopwatch, NotchSupport.routes(.timer) { Notifier.requestPermission() }
+    }
+
+    /// `resuming` picks up a block already under way, as at launch, which asks for nothing.
     @discardableResult
-    func startFocus(pomodoro: Bool, minutes: Int, lockedSeconds: TimeInterval? = nil) -> Bool {
+    func startFocus(pomodoro: Bool, minutes: Int, lockedSeconds: TimeInterval? = nil, resuming: Bool = false) -> Bool {
         finishIfDue(at: now)
         guard !session.hasSession || (session.isFocusOwned && session.completed && !session.canStartNext),
               lockedSeconds.map({ $0.isFinite && $0 > 0 }) ?? true else { return false }
@@ -75,6 +82,7 @@ final class NotchTimerService: ObservableObject {
         session.start(mode: pomodoro ? .pomodoro : .timer, minutes: minutes, now: now,
                       configuration: configuration, focusOwned: true, lockedSeconds: lockedSeconds)
         scheduleCompletion()
+        if !resuming { askToNotify() }
         if NotchSupport.isEnabled() { NotchService.shared.reactMascot(.ready) }
         return true
     }
