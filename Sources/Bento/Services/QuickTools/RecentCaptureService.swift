@@ -63,6 +63,8 @@ final class RecentCaptureService: ObservableObject {
         let anchor = NSApp.keyWindow?.isVisible == true ? NSApp.keyWindow : nil
         let panel = ensurePanel()
         reload()
+        // A new identity, so the last search is not still in the field.
+        (panel.contentViewController as? NSHostingController<AnyView>)?.rootView = historyView()
         position(panel, over: anchor)
         installPanelMonitors(for: panel)
         panel.alphaValue = 0
@@ -107,12 +109,15 @@ final class RecentCaptureService: ObservableObject {
         panel.isOpaque = false
         panel.hasShadow = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        let host = NSHostingController(rootView: RecentCapturesWindowView(
-            onClose: { [weak self] in self?.hideHistoryWindow() }))
+        let host = NSHostingController(rootView: historyView())
         host.sizingOptions = .preferredContentSize
         panel.contentViewController = host
         self.panel = panel
         return panel
+    }
+
+    private func historyView() -> AnyView {
+        AnyView(RecentCapturesWindowView(onClose: { [weak self] in self?.hideHistoryWindow() }).id(UUID()))
     }
 
     private func position(_ panel: NSPanel, over anchor: NSWindow?) {
@@ -342,6 +347,16 @@ final class RecentCaptureService: ObservableObject {
         }
     }
 
+    func forgetNames() {
+        queue.async { [weak self] in
+            guard let self, self.store.loadIfNeeded(),
+                  self.store.entries.contains(where: { $0.title != nil || $0.text != nil || $0.savedPath != nil }) else { return }
+            for index in self.store.entries.indices { self.store.entries[index].forgetName() }
+            self.store.persist()
+            self.publish()
+        }
+    }
+
     func remove(_ entry: RecentCaptureEntry) {
         remove(id: entry.id)
     }
@@ -409,6 +424,8 @@ final class RecentCaptureService: ObservableObject {
             DispatchQueue.main.async {
                 appDelegate()?.closePopover()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    var capture = capture
+                    capture.naming = ScreenshotNamer.shared.remembered(entry)
                     ScreenshotService.shared.restorePreview(capture, captureID: entry.id)
                 }
             }

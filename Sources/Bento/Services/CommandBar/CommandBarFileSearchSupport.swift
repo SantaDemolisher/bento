@@ -223,6 +223,15 @@ enum CommandBarFileSearchSupport {
         return result
     }
 
+    /// A screenshot that has the words only somewhere in its text follows every
+    /// command, app and setting.
+    static func screenshotsLast(_ ranked: [Int], id: (Int) -> String, tier: (Int) -> Int) -> [Int] {
+        func isLoose(_ index: Int) -> Bool {
+            tier(index) < CommandBarSearch.strongMatchTier && id(index).hasPrefix("recall.capture.")
+        }
+        return ranked.filter { !isLoose($0) } + ranked.filter(isLoose)
+    }
+
     /// Keep the ranked slots for other sources and the order within each source.
     /// Apps whose titles match get the first of the slots shared with files.
     static func appsBeforeFiles(_ ranked: [Int], id: (Int) -> String, tier: (Int) -> Int) -> [Int] {

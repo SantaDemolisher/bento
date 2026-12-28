@@ -54,7 +54,20 @@ enum ScreenshotNamingTests {
 
         suite.expect(ScreenshotTitle.cleaned("Notes/2026: a\u{202E}b\\c plan") == "Notes-2026 - ab-c plan",
                      "a name holds nothing a file name or a reader trips over")
-        suite.expect(ScreenshotTitle.cleaned("..hidden plan..") == "hidden plan", "a name never hides its file")
+        for (line, name) in [("..hidden plan..", "hidden plan"), ("(.env values for the staging server", "env values for the staging server"),
+                             ("(.env and .env.local are never read by the build, so set them in the dashboard)",
+                              "env and .env.local are never read by the build, so set"), ("Setup guide (", "Setup guide")] {
+            suite.expect(ScreenshotTitle.cleaned(line) == name, "\(line) neither hides its file nor ends oddly")
+        }
+        suite.expect(ScreenshotTitle.fileName(title: "What is \"DNS\"? How <it> works*", app: nil, date: nil, fileExtension: "png")
+                == "What is DNS How it works.png"
+                && ScreenshotTitle.fileName(title: "\".env\" notes", app: nil, date: nil, fileExtension: "png") == "env notes.png",
+                     "a file name also suits Windows, and never starts with a dot")
+        let menu = page([("Slack File Edit View Go History Window Help", 0.02), ("Weekly plan for the harbour", 0.02), ("Bring maps", 0.02)])
+        suite.expect(ScreenshotTitle.prominent(in: menu)?.title == "Weekly plan for the harbour", "a menu bar with the app's name is no title")
+        let close = page([("Tide notes", 0.029), ("Low water at noon", 0.02), ("High water at six", 0.02)])
+        suite.expect(ScreenshotTitle.prominent(in: close) == .init(title: "Tide notes", isHeading: false),
+                     "a slightly larger line is a candidate, not certain enough to skip the model")
         let long = ScreenshotTitle.cleaned(String(repeating: "word ", count: 40)) ?? ""
         suite.expect(long.count <= ScreenshotTitle.maximumLength && long.hasSuffix("word"), "a long line ends at a word")
         suite.expect((ScreenshotTitle.cleaned(String(repeating: "旅", count: 200)) ?? "").utf8.count <= 180,
@@ -74,17 +87,41 @@ enum ScreenshotNamingTests {
     }
 
     private static func privacy(_ suite: TestSuite) {
-        for (secret, line) in [
-            ("jordan", "From jordan.p@examplemail.com about rent"), ("example.com", "See https://example.com/a?token=1 today"),
-            ("340", "Call +1 (555) 340-2291 later"), ("4821", "Card 4929 1182 3344 4821 expires"),
-            ("9aK2", "Production key sk-live-9aK2mPq77XbT41LwZ0 here"), ("hunter", "Password: hunter2 for wifi"),
-            ("a81H", "Webhook a81Hd02kLpQx9930zzT rotate"), ("482913", "Your code is 482913 now"),
-            ("48213", "Order 48213 has shipped"),
+        func secret(_ lines: String...) -> Bool { ScreenshotTitle.showsSecret(page(lines.map { ($0, 0.03) })) }
+        for lines in [
+            ["Wi-Fi", "Password", "blueotterlamp"], ["Your temporary password is", "sunflowerBoat"], ["Password BlueOtterLamp77"],
+            ["DB_PASSWORD=BlueOtterLamp"], ["SECRET_KEY=harbourlamp"], ["\"password\": \"summerlamp\""], ["My password is: hunter2"],
+            ["Passwort", "Otterlampe"], ["パスワード", "kawauso"], ["pwd: harbour"], ["API keys", "Rotate every 90 days"], ["Access token", "abc"],
+            ["Use code 482 913 to sign in"], ["Your sign in code: 482 913"], ["482-913"], ["4821 is your Acme code, do not share it"],
+            ["Your Acme verification code is: 4821"], ["Enter this code", "4 8 2 9 1 3"], ["PIN", "4821"], ["CVV 123"], ["Door code: 48213#"],
+            ["Recovery phrase", "otter lamp boat"], ["Production sk-live-9aK2mPq77XbT41LwZ0"], ["Hook a81Hd02kLpQx9930zzT"],
+            ["-----BEGIN PRIVATE KEY-----"], ["ABCD1-EFGH2-JKLM3-NPQR4"],
         ] {
-            suite.expect(!ScreenshotTitle.redacted(line).contains(secret)
-                    && ScreenshotTitle.cleaned(line)?.contains(secret) != true, "\(secret) stays out of names and search")
+            suite.expect(ScreenshotTitle.showsSecret(page(lines.map { ($0, 0.03) })), "\(lines) counts as a secret")
         }
-        suite.expect(ScreenshotTitle.redacted("Household budget 2027") == "Household budget 2027", "a year stays")
+        suite.expect(ScreenshotTitle.showsSecret(page([("482913", 0.08), ("Refreshes in 20 seconds", 0.02)])),
+                     "a large lone number counts as a code")
+        let far = [Block(text: "Enter this code on your TV", box: CGRect(x: 0, y: 0.8, width: 0.5, height: 0.05)),
+                   Block(text: "7391", box: CGRect(x: 0, y: 0.4, width: 0.3, height: 0.12))]
+        suite.expect(ScreenshotTitle.showsSecret(far), "a large code counts however far it is from the word")
+        // Names written down before the code was run.
+        for (line, name) in [
+            ("Token is invalid or expired", "Token is invalid or expired"),
+            ("QR code is broken on the checkout page", "QR code is broken on the checkout page"),
+            ("Dress code: Black tie", "Dress code - Black tie"), ("macOS 26.3.1 (25D2128)", "macOS 26.3.1 (25D2128)"),
+            ("Xcode 26.1 (17B55) Release Notes", "Xcode 26.1 (17B55) Release Notes"),
+            ("School Calendar 2026-2027", "School Calendar 2026-2027"), ("Q3 2025 - 2026 results", "Q3 2025 - 2026 results"),
+            ("Error code: 404", "Error code - 404"), ("Passenger list: Maya", "Passenger list - Maya"),
+            ("Pinned: Harbour notes", "Pinned - Harbour notes"), ("Secretary: Lena", "Secretary - Lena"),
+            ("Household budget 2027", "Household budget 2027"), ("Zip code 07102 stores", "Zip code stores"),
+        ] {
+            suite.expect(!secret(line) && ScreenshotTitle.cleaned(line) == name, "\(line) is an ordinary title")
+        }
+        for (part, line) in [("jordan", "From jordan.p@examplemail.com about rent"), ("example.com", "See https://example.com/a?b=1 today"),
+                             ("340", "Call +1 (555) 340-2291 later"), ("4242", "Card 4242\u{2013}4242\u{2013}4242\u{2013}4242 expires"),
+                             ("4242", "Card 4242\u{A0}4242\u{A0}4242\u{A0}4242 expires"), ("48213", "Order 48213 has shipped")] {
+            suite.expect(!ScreenshotTitle.redacted(line).contains(part), "\(part) stays out of names and search")
+        }
     }
 
     private static func surroundings(_ suite: TestSuite) {
@@ -112,6 +149,30 @@ enum ScreenshotNamingTests {
         let browser = ScreenshotSurroundings(windows: [safari])
         suite.expect(browser.showsPrivateBadge(["Tides", " Private "], in: whole)
                 && !browser.showsPrivateBadge(["Private lessons"], in: whole), "a private badge in the toolbar counts")
+        suite.expect(forbids([window("Brave", "com.brave.Browser", ["Tides - Brave (Private)"], whole)])
+                && forbids([window("Brave", "com.brave.Browser", ["Gezeiten (Privat)"], whole)])
+                && !forbids([window("Brave", "com.brave.Browser", ["Rooms (private) near you"], whole)]),
+                     "a private mark at the end of a browser title counts")
+        suite.expect(browser.showsPrivateBadge(["Incognito (2)"], in: whole) && browser.showsPrivateBadge(["InPrivate (3)"], in: whole),
+                     "a badge that counts its windows counts")
+        let bar = [CGRect(x: 0, y: 0, width: 1000, height: 37)]
+        let icon = window("1Password", "com.1password.1password", [], CGRect(x: 800, y: 0, width: 34, height: 37), layer: 25)
+        suite.expect(!ScreenshotSurroundings(windows: [icon, safari], menuBars: bar).forbidsNaming(of: whole, excluding: [])
+                && ScreenshotSurroundings(windows: [panel, safari], menuBars: bar).forbidsNaming(of: whole, excluding: []),
+                     "a password manager's menu bar icon shows nothing, its open panel does")
+        let top = [Block(text: "Mail Ablage Bearbeiten", box: CGRect(x: 0, y: 0.96, width: 0.5, height: 0.03)),
+                   Block(text: "Mail", box: CGRect(x: 0, y: 0.8, width: 0.5, height: 0.03))]
+        suite.expect(ScreenshotSurroundings(windows: [safari], menuBars: bar).withoutMenuBar(top, in: whole) == [top[1]]
+                && ScreenshotSurroundings(windows: [safari], menuBars: bar)
+                    .withoutMenuBar(top, in: CGRect(x: 0, y: 100, width: 500, height: 500)) == top,
+                     "lines in the menu bar are left out in every language, and only there")
+        let front = window("Notes", "com.apple.Notes", [], CGRect(x: 20, y: 30, width: 960, height: 750))
+        let own = Window(app: "Bento", bundleID: "x", titles: [], frame: front.frame, layer: 0, isOwn: true)
+        suite.expect(ScreenshotSurroundings(windows: [front, safari]).subject(of: whole)?.app == "Notes"
+                && ScreenshotSurroundings(windows: [front, safari]).subject(of: front.frame.insetBy(dx: -6, dy: -6))?.app == "Notes",
+                     "a window behind the one that is seen does not give its name")
+        suite.expect(ScreenshotSurroundings(windows: [own, safari]).subject(of: whole) == nil && forbids([own]) && forbids([own, vault]),
+                     "Bento's own window names no app and hides nothing private")
         let small = window("Notes", "com.apple.Notes", [], CGRect(x: 0, y: 0, width: 100, height: 100))
         suite.expect(ScreenshotSurroundings(windows: [small, safari]).subject(of: whole)?.app == "Safari"
                 && ScreenshotSurroundings(windows: [small, safari]).subject(of: small.frame)?.app == "Notes",
@@ -122,7 +183,7 @@ enum ScreenshotNamingTests {
 
     @MainActor private static func suggestions(_ suite: TestSuite) async {
         func title(_ blocks: [Block], model: String?) async -> String? {
-            await ScreenshotNamer.suggestion(blocks: blocks, app: nil, askModel: { _ in model }).title
+            await ScreenshotNamer.suggestion(blocks: blocks, app: nil, askModel: { _ in model })?.title
         }
         let chat = page([("Messages - Maya", 0.02), ("Dinner on Friday?", 0.02), ("Table for four please", 0.02)])
         let named = await title(chat, model: "Dinner plans for four")
@@ -135,6 +196,10 @@ enum ScreenshotNamingTests {
         suite.expect(heading == "Q3 Regional Sales", "a heading needs no second opinion")
         let photo = await title([], model: "A made-up name")
         suite.expect(photo == nil, "a photo without words keeps its dated name")
+
+        let blocks = page([("Wi-Fi for guests", 0.06), ("Password", 0.02), ("blueotterlamp", 0.05)])
+        let kept = await ScreenshotNamer.suggestion(blocks: blocks, app: nil, askModel: { _ in "Wi-Fi for guests" })
+        suite.expect(kept == nil, "a picture with a password gets no name and none of its words are stored")
 
         let slow = Task { () -> Int in try? await Task.sleep(nanoseconds: 5_000_000_000); return 1 }
         let start = Date()
@@ -163,6 +228,27 @@ enum ScreenshotNamingTests {
                 && text("Rubric.png") == "someone else's", "a taken name gets a number and replaces nothing")
         let undone = await saved.restoreName()
         suite.expect(undone && text("Screenshot 1.png") == "mine" && saved.url == saved.original, "Undo puts the first name back")
+
+        let twice = await saved.restoreName() && saved.url == saved.original
+        let cased = await saved.rename(to: "screenshot 1.png", isInUse: { _ in false })
+        suite.expect(twice && cased && saved.url.lastPathComponent == "screenshot 1.png", "a file is never in its own way")
+        _ = await saved.restoreName()
+
+        let auto = write("Screenshot 3.png")
+        let named = SavedScreenshot(url: auto)
+        _ = await named.rename(to: "Rubric 3.png", isInUse: { _ in false })
+        let created = Date()
+        suite.expect(SavedScreenshot.givenName(of: named.url) == "Rubric 3.png"
+                && CleanerSupport.screenshotKeepsGivenName("Rubric 3.png", given: "Rubric 3.png", created: created)
+                && !CleanerSupport.screenshotKeepsGivenName("My rubric.png", given: "Rubric 3.png", created: created),
+                     "the Cleaner knows a name Bento gave from one the person gave")
+        try? Data("annotated".utf8).write(to: named.url)
+        let later = SavedScreenshot(url: named.url, original: "Screenshot 3.png")
+        let back = await later.restoreName()
+        suite.expect(back && text("Screenshot 3.png") == "annotated", "the dated name can come back later, even after an edit")
+        let theirs = SavedScreenshot(url: write("Chosen.png"), original: "Screenshot 4.png")
+        let refused = await theirs.restoreName()
+        suite.expect(!refused && text("Chosen.png") == "png", "a name the person chose is never taken back")
 
         let busy = await saved.rename(to: "Busy.png", isInUse: { _ in true })
         suite.expect(!busy && text("Screenshot 1.png") == "mine", "a file another app has open keeps its name")
@@ -207,6 +293,19 @@ enum ScreenshotNamingTests {
                 && !entry.matches("rubric invoice") && !entry.matches("private folder"),
                      "every word typed must be in the name or the picture, and folders are not searched")
         let rows = ScreenshotLauncherProvider.rows(for: [entry, entries![0]])
+        let command = "action.wifi", shot = rows[0].id
+        suite.expect(CommandBarFileSearchSupport.screenshotsLast([0, 1, 2], id: { [shot, command, shot][$0] }, tier: { [2, 1, 3][$0] }) == [1, 2, 0],
+                     "a screenshot that only contains the words follows every other result")
+        let words = CommandBarPreparedText(title: "team offsite plan", keywords: "bring the team")
+        words.source = .screenHistory
+        let search = CommandBarSearchRows([words], literalSources: CommandBarService.literalSources)
+        suite.expect(search.matches(CommandBarSearchQuery("steam")).isEmpty
+                && !search.matches(CommandBarSearchQuery("team")).isEmpty,
+                     "a screenshot answers only to words it really has")
+        var forgotten = entry
+        forgotten.forgetName()
+        suite.expect(forgotten.title == nil && forgotten.text == nil && forgotten.savedPath == nil && forgotten.originalName == nil
+                && forgotten.id == entry.id, "switching naming off leaves nothing read from the picture")
         suite.expect(rows.map(\.title) == ["Café rubric"] && rows[0].keywords.contains("every column")
                 && CommandBarPreferences.source(ofRowID: rows[0].id) == .screenHistory && !rows[0].countsUsage,
                      "the launcher offers named captures and keeps no habit of them")

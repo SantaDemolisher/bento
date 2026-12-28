@@ -3402,7 +3402,7 @@ def main():
                         "    private func searchBlock(_ slot:", "    private func searchBlock(_ section:",
                         "    private func rankingTitle(", "    private func matches(in block:",
                         "    private func rankedRows(in block:"])
-          + declaration(bar, "    private static let literalSources:", closing="]").replace("private ", "", 1)
+          + declaration(bar, "    static let literalSources:", closing="]")
           + "var entriesByID = EntryLookup()\nvar stableKeyLookup: EntryLookup?\n"
           + "var indexedTexts: [[CommandBarPreparedText]] = []\n"
           + "var foldedSections: [PoolSection: [CommandBarPreparedText]] = [:]\n"

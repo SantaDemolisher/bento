@@ -91,6 +91,7 @@ final class ScreenshotService: ObservableObject {
     }
 
     func syncWithPreferences() {
+        ScreenshotNamer.shared.syncWithPreferences() // Bento: screenshot-names
         guard AppFeature.screenshot.isAvailable else {
             fullScreenShortcutRegistrationFailed = false
             lastCaptureShortcutRegistrationFailed = false
@@ -131,7 +132,6 @@ final class ScreenshotService: ObservableObject {
             shortcut: clipboardShortcut,
             storageKey: DefaultsKey.screenshotClipboardShortcut)
         syncLatestCapture(with: defaults)
-        ScreenshotNamer.shared.prepare() // Bento: screenshot-names
     }
 
     /// The latest capture is kept only for the shortcut that edits it.
@@ -355,8 +355,13 @@ final class ScreenshotService: ObservableObject {
         }
         let result = runDefaultAction(defaultAction, capture: capture)
         autoShelve(capture, saved: result.saved?.url, naming: result.saved.map { saved in
-            { await saved.naming?.value; return saved.url.lastPathComponent }
-        })
+            {
+                // Long enough for a heading; a picture without one is wanted
+                // on the Shelf sooner than its name is ready.
+                if let naming = saved.naming { _ = await ScreenshotNamer.value(of: naming, within: 1) }
+                return saved.url.lastPathComponent
+            }
+        }, shelved: { result.saved?.shelfItem = $0 })
         guard case .shown(let dismissInterval) = ScreenshotSupport.quickPreviewPresentation(
             defaultAction: defaultAction,
             saved: result.saved != nil,
@@ -693,7 +698,7 @@ final class ScreenshotService: ObservableObject {
     /// The shelf gets a copy of its own, not the file a Save wrote, which can
     /// later be deleted or moved to the Trash outside Bento.
     private func autoShelve(_ capture: ScreenshotSelectionController.Capture, saved: URL?,
-                            naming: (() async -> String)? = nil) {
+                            naming: (() async -> String)? = nil, shelved: ((UUID) -> Void)? = nil) {
         autoShelvedItem = nil
         guard ScreenshotSupport.addsCapturesToShelf() else { return }
         let token = latestCaptureToken
@@ -722,6 +727,7 @@ final class ScreenshotService: ObservableObject {
                 NSSound.beep()
                 return
             }
+            shelved?(item)
             if self.latestCaptureToken == token {
                 self.autoShelvedItem = (token, item)
             }

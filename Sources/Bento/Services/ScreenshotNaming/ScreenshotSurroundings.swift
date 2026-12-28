@@ -13,24 +13,37 @@ struct ScreenshotSurroundings: Sendable {
         /// Global, from the top left, as the window server reports it.
         let frame: CGRect
         let layer: Int
+        var isOwn = false
     }
 
     /// Front to back.
     var windows: [Window]
+    /// The menu bar of every display, like the windows from the top left.
+    var menuBars: [CGRect] = []
+
+    static func currentMenuBars() -> [CGRect] {
+        let primaryHeight = CGDisplayBounds(CGMainDisplayID()).height
+        return NSScreen.screens.map { screen in
+            let height = max(screen.frame.maxY - screen.visibleFrame.maxY, screen.safeAreaInsets.top, NSStatusBar.system.thickness)
+            return CGRect(x: screen.frame.minX, y: primaryHeight - screen.frame.maxY, width: screen.frame.width, height: height)
+        }
+    }
 
     // MARK: - Reading
 
-    /// Reads the window list, so it belongs off the main thread. Bento's own
-    /// windows are left out, which makes the capture overlay invisible to it.
+    /// Reads the window list, so it belongs off the main thread. Bento's
+    /// ordinary windows are in it only when captures show them, and its
+    /// capture overlay never is.
     /// Titles come with the screen recording permission a capture has anyway.
-    static func read() -> ScreenshotSurroundings {
+    static func read(menuBars: [CGRect] = [], showsOwnWindows: Bool = false) -> ScreenshotSurroundings {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                               kCGNullWindowID) as? [[CFString: Any]] ?? []
         let ownPID = ProcessInfo.processInfo.processIdentifier
         var bundleIDs: [pid_t: String] = [:]
         var browserTitles: [pid_t: [(frame: CGRect, title: String)]] = [:]
         return ScreenshotSurroundings(windows: list.compactMap { info in
-            guard let pid = (info[kCGWindowOwnerPID] as? NSNumber)?.int32Value, pid != ownPID,
+            guard let pid = (info[kCGWindowOwnerPID] as? NSNumber)?.int32Value,
+                  pid != ownPID || (showsOwnWindows && (info[kCGWindowLayer] as? NSNumber)?.intValue == 0),
                   let bounds = info[kCGWindowBounds] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bounds),
                   (info[kCGWindowAlpha] as? NSNumber)?.doubleValue ?? 1 > 0 else { return nil }
@@ -45,8 +58,8 @@ struct ScreenshotSurroundings: Sendable {
                     && abs($0.frame.width - frame.width) < 3
             }.map(\.title)
             return Window(app: info[kCGWindowOwnerName] as? String ?? "", bundleID: bundleIDs[pid] ?? "",
-                          titles: titles, frame: frame, layer: (info[kCGWindowLayer] as? NSNumber)?.intValue ?? 0)
-        })
+                          titles: titles, frame: frame, layer: (info[kCGWindowLayer] as? NSNumber)?.intValue ?? 0, isOwn: pid == ownPID)
+        }, menuBars: menuBars)
     }
 
     /// Some browsers say that a window is private only in the title they give
@@ -106,10 +119,15 @@ struct ScreenshotSurroundings: Sendable {
     }
 
     /// The windows that can be seen in the area: one wholly behind another
-    /// single window is not.
+    /// single window is not. Bento's own neither count nor cover, and an icon
+    /// in the menu bar shows nothing of its app.
     private func visible(in area: CGRect) -> [Window] {
         var covers: [CGRect] = []
         return windows.filter { window in
+            let isIcon = window.layer >= Int(CGWindowLevelForKey(.statusWindow)) && menuBars.contains {
+                $0.intersects(window.frame) && window.frame.minY <= $0.minY + 1 && window.frame.height <= $0.height + 2
+            }
+            guard !window.isOwn, !isIcon else { return false }
             let part = window.frame.intersection(area)
             guard part.width >= 4, part.height >= 4 else { return false }
             defer { if window.layer == 0 { covers.append(part) } }
@@ -120,11 +138,12 @@ struct ScreenshotSurroundings: Sendable {
     /// Whether any part of the area belongs to something Bento never names.
     /// A window list that could not be read counts as one that does.
     func forbidsNaming(of area: CGRect, excluding apps: Set<String>) -> Bool {
-        windows.isEmpty || visible(in: area).contains { window in
+        windows.allSatisfy(\.isOwn) || visible(in: area).contains { window in
             let id = window.bundleID.lowercased()
             if apps.contains(window.bundleID) || Self.neverNamed.contains(where: id.hasPrefix) { return true }
             return Self.isBrowser(id) && window.titles.contains { title in
-                Self.privateWords.contains { title.range(of: $0, options: .caseInsensitive) != nil }
+                title.range(of: #"\(priv[^)]*\)\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil
+                    || Self.privateWords.contains { title.range(of: $0, options: .caseInsensitive) != nil }
             }
         }
     }
@@ -132,15 +151,33 @@ struct ScreenshotSurroundings: Sendable {
     /// A private window's own badge, when the picture includes the toolbar.
     func showsPrivateBadge(_ lines: [String], in area: CGRect) -> Bool {
         visible(in: area).contains { Self.isBrowser($0.bundleID) } && lines.contains {
-            let line = $0.trimmingCharacters(in: .whitespaces).lowercased()
+            // With several private windows open the badge counts them.
+            let line = $0.replacingOccurrences(of: #"\s*\(\d+\)\s*$"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces).lowercased()
             return line == "private" || line == "tor" || Self.privateWords.contains(line)
         }
     }
 
-    /// The window that fills most of the area.
+    /// The window most of the area shows, by who is in front at a grid of
+    /// points. None when that is Bento itself.
     func subject(of area: CGRect) -> Window? {
-        visible(in: area).filter { $0.layer == 0 && !$0.app.isEmpty }
-            .map { ($0, $0.frame.intersection(area)) }
-            .max { $0.1.width * $0.1.height < $1.1.width * $1.1.height }?.0
+        let normal = windows.filter { $0.layer == 0 }
+        var points = [Int](repeating: 0, count: normal.count)
+        for index in 0..<(24 * 24) {
+            let point = CGPoint(x: area.minX + area.width * (CGFloat(index % 24) + 0.5) / 24,
+                                y: area.minY + area.height * (CGFloat(index / 24) + 0.5) / 24)
+            if let front = normal.firstIndex(where: { $0.frame.contains(point) }) { points[front] += 1 }
+        }
+        guard let most = points.indices.max(by: { points[$0] < points[$1] }), points[most] > 0,
+              !normal[most].isOwn, !normal[most].app.isEmpty else { return nil }
+        return normal[most]
+    }
+
+    /// The lines of a picture of the area that are not in a menu bar.
+    func withoutMenuBar(_ blocks: [ScreenshotTitle.Block], in area: CGRect) -> [ScreenshotTitle.Block] {
+        blocks.filter { block in
+            let point = CGPoint(x: area.minX + block.box.midX * area.width, y: area.minY + (1 - block.box.midY) * area.height)
+            return !menuBars.contains { $0.contains(point) }
+        }
     }
 }
