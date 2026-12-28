@@ -137,6 +137,7 @@ enum NotchDestinationContract {
         var presentationTearDowns = 0
         var captureControlsCancel: (() -> Void)?
         var captureClose: (() -> Void)?
+        var captureFallback: (() -> Void)?
         func mutatePresentation(transitionContent: NotchContentTransition, _ change: () -> Void) { change() }
         func installEventMonitors() {}
         func syncVisibleConsumers() { requestedDetail = selectedMetric }
@@ -934,6 +935,16 @@ enum NotchDestinationContract {
     }
 
     private static func sessionContracts(_ suite: TestSuite) {
+        // The lid closes over the chosen display while the Mac stays in use.
+        for onConsole in [true, false] {
+            let away = Service()
+            away.session.onConsole = onConsole
+            NotchTimerService.shared = Timer()
+            away.withdrawFromMissingScreen()
+            suite.expect(away.presentationTearDowns == 1 && NotchTimerService.shared.running == onConsole
+                            && NotchTimerService.shared.suspensions == (onConsole ? 0 : 1),
+                         "a timer outlives its display while this user is at the Mac, and stays quiet in another's session")
+        }
         let service = Service()
         NotchTimerService.shared = Timer()
         let timer = NotchTimerService.shared

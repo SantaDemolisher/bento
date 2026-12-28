@@ -3724,7 +3724,8 @@ final class NotchService: ObservableObject {
     }
 
     /// With the chosen display away, as the built-in one with the lid closed,
-    /// nothing keeps working for an island that cannot show.
+    /// nothing keeps working for an island that cannot show but a timer, which
+    /// still rings and notifies while this user is at the Mac.
     private func withdrawFromMissingScreen() {
         let cancelCapture = captureControlsCancel
         endCaptureControls()
@@ -3732,7 +3733,8 @@ final class NotchService: ObservableObject {
         let fallback = captureFallback
         clearCapture()
         tearDownPresentation()
-        NotchTimerService.shared.suspend()
+        if session.canRunTimer { NotchTimerService.shared.syncWithPreferences() }
+        else { NotchTimerService.shared.suspend() }
         // The keys go back to the system while nothing can show them.
         if AppFeature.mixer.isAvailable { PreciseVolumeRollerService.shared.syncWithPreferences() }
         if AppFeature.brightness.isAvailable { BrightnessService.shared.syncWithPreferences() }
