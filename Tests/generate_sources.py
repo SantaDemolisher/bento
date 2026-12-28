@@ -2762,6 +2762,8 @@ def main():
           + "extension KeepAwakeLidSleepContract.Sudoers {\n"
           + declaration("Sources/Bento/Services/ShellSupport.swift", "    static func isConfigured()")
           + declaration("Sources/Bento/Services/ShellSupport.swift", "    static func restoreSleepWithAuthorization(")
+          + declaration("Sources/Bento/Services/ShellSupport.swift", "    private static func pmsetDisableSleepOnQueue(")
+                .replace("private static func pmsetDisableSleepOnQueue(", "static func shippedSleepWrite(", 1)
           + "}\n")
     write("KeepAwakeTimerHandoff.swift", "import Foundation\n\nextension KeepAwakeTimerHandoffContract {\n"
           + "final class Service {\nvar sessionTrigger = SessionTrigger.manual\n"

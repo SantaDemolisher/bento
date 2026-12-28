@@ -29,6 +29,8 @@ if CommandLine.arguments.contains("--uninstall") {
 #if BENTO_DEVELOPMENT
 // Bento: aiusage — prints AI Usage's token breakdown read from local logs.
 AgentUsageBreakdownReport.runIfRequestedAndExit()
+Sudoers.isOffLimits = CommandLine.arguments.contains(LauncherBench.flag)
+    || SnapshotRenderer.isRequested(by: CommandLine.arguments)
 if CommandLine.arguments.contains(LauncherBench.flag) {
     MainActor.assumeIsolated { LauncherBench.runAndExit() }
 }
