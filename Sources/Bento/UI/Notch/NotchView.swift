@@ -506,13 +506,13 @@ struct NotchView: View {
     }
 
     private var headerFeedback: NotchNotice? {
-        guard let notice = service.notice, notice.level != nil,
-              [.volume, .brightness, .keyboardLight].contains(notice.event) else { return nil }
+        let page = showsDetail || service.showingSections || service.modules.isEmpty ? nil : service.selected
+        guard let notice = service.notice, notice.level != nil || !notice.event.isLevel,
+              NotchSupport.openIslandDraws(notice.event, on: page) else { return nil }
         // The home page shows its levels in the top row, or just below it,
         // where they already move with the key; a reading over one would only
         // repeat it.
-        if service.selected == .controls, !showsDetail, !service.showingSections, !service.modules.isEmpty,
-           let level = NotchControlItem(rawValue: notice.event.rawValue),
+        if page == .controls, let level = NotchControlItem(rawValue: notice.event.rawValue),
            NotchSupport.controls().contains(level),
            level != .brightness || BrightnessService.shared.islandSliderShowsFocusedDisplay {
             return nil

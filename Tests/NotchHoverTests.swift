@@ -135,6 +135,7 @@ enum NotchHoverTests {
         var selectedMetric: Bool?, highlightedSection: NotchModule?
         var showingCommandBar = false, showingAppPanel = false, showingSections = false, clipboardPinnedOnly = false
         var sectionQuery = "", sectionRow = 0
+        var selected = NotchModule.files, modules = NotchModule.allCases
         func detachCaptureIfClosingOnCollapse() -> (() -> Void)? { nil }
         func commandBarDidClose() {}
         func resignPanelKey() {}
@@ -1855,6 +1856,27 @@ enum NotchHoverTests {
                "a hidden island set to show activity holds a banner under the pointer and opens it in place")
         shown.notice = nil
         expect(shown.hiddenUntilHover, "with the banner gone, the island waits out of sight again")
+
+        // The open island says news in its top row, or refuses it so the sender
+        // can say it another way.
+        let timer = NotchNotice(event: .timer, title: "Done", detail: "", symbol: "timer")
+        let opened = fixture(false)
+        opened.open(nil, takeFocus: true)
+        expect(opened.show(timer) && opened.notice == timer, "a timer that ends is news on another page")
+        opened.notice = nil
+        opened.selected = .timer
+        expect(!opened.show(timer) && opened.notice == nil && opened.show(volume),
+               "the timer's own page needs no news of it, and levels are always taken")
+        opened.notice = nil
+        opened.selected = .files
+        opened.showingCommandBar = true
+        expect(!opened.show(timer) && opened.notice == nil, "news nothing would draw is refused, never kept for later")
+        for event in [NotchEvent.agents, .timer, .watch, .battery] {
+            expect(NotchSupport.openIslandDraws(event, on: .scratchpad) && NotchSupport.openIslandDraws(event, on: nil),
+                   "the open island draws agent, timer, watch and battery news over any other page")
+        }
+        expect(!NotchSupport.openIslandDraws(.agents, on: .agents) && !NotchSupport.openIslandDraws(.clipboard, on: .files),
+               "a page never repeats its own news, and passing notices stay with the closed island")
 
         // Notification replacement and preference changes run the production handlers.
         let exitRace = fixture(false)

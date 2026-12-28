@@ -2404,7 +2404,7 @@ final class NotchService: ObservableObject {
 
     @discardableResult
     func show(_ incoming: NotchNotice) -> Bool {
-        guard showsSystemFeedback, NotchSupport.routes(incoming.event),
+        guard showsSystemFeedback, NotchSupport.routes(incoming.event), drawsNotice(incoming.event),
               NotchSupport.shouldReplace(notice?.event, with: incoming.event, held: noticeExpanded) else { return false }
         noticeWork?.cancel(); noticeWork = nil
         var incoming = incoming
@@ -2442,7 +2442,7 @@ final class NotchService: ObservableObject {
     }
 
     func activateNotice(_ selectedNotice: NotchNotice, fromEdgePress: Bool = false) {
-        guard acceptsSystemFeedback, noticeCanPresent, NotchSupport.routes(selectedNotice.event) else { return }
+        guard acceptsSystemFeedback, noticeCanPresent || expanded, NotchSupport.routes(selectedNotice.event) else { return }
         let shown = stripNotice
         guard shown?.clickTarget == selectedNotice.clickTarget
             || (fromEdgePress && shown == nil) else { return }
@@ -2595,6 +2595,14 @@ final class NotchService: ObservableObject {
         departingNotice = nil
         windowHost?.finishDeparture()
         if restoringClicks { refreshPresentation() }
+    }
+
+    /// A notice nothing would draw is refused, so its sender can say it another
+    /// way. A level is always taken: its answer decides who handles the keys.
+    private func drawsNotice(_ event: NotchEvent) -> Bool {
+        if event.isLevel || noticeCanPresent || dragPlaceholder { return true }
+        let page = showingAppPanel || selectedMetric != nil || showingSections || modules.isEmpty ? nil : selected
+        return expanded && !showingCommandBar && NotchSupport.openIslandDraws(event, on: page)
     }
 
     private var noticeCanPresent: Bool {
@@ -2814,7 +2822,7 @@ final class NotchService: ObservableObject {
         let activationRect: CGRect
         if captureControls != nil {
             activationRect = captureControlsCollapsed ? CGRect(origin: .zero, size: size) : .zero
-        } else if stripNotice != nil || dragPlaceholder {
+        } else if stripNotice != nil && !expanded || dragPlaceholder {
             activationRect = .zero
         } else if showsCompactActivityPicker {
             let strip = compactActivityGeometry.compactActivitySize

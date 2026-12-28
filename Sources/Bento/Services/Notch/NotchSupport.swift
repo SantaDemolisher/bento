@@ -1538,6 +1538,8 @@ enum NotchEvent: String, CaseIterable {
         }
     }
 
+    var isLevel: Bool { self == .volume || self == .brightness || self == .keyboardLight }
+
     var priority: Int {
         switch self {
         case .volume, .brightness, .keyboardLight, .microphone, .inputSource: return 3
@@ -2000,6 +2002,17 @@ enum NotchSupport {
     static func routesScratchpad(in defaults: UserDefaults = .standard) -> Bool {
         isEnabled(in: defaults) && (defaults.object(forKey: DefaultsKey.notchScratchpad) as? Bool ?? true)
             && modules(in: defaults).contains(.scratchpad)
+    }
+
+    /// What the open island's top row says over its page: levels, and news
+    /// the page itself does not show. `page` is nil for a detail or the gallery.
+    static func openIslandDraws(_ event: NotchEvent, on page: NotchModule?) -> Bool {
+        switch event {
+        case .agents: return page != .agents
+        case .timer: return page != .timer
+        case .watch: return page != .watch
+        default: return event == .battery || event.isLevel
+        }
     }
 
     /// A notice the pointer holds open is being read.

@@ -1930,7 +1930,7 @@ def main():
               "    private var hoverOpeningEnabled:", "    private var watchesHiddenHover:", "    func hover(",
               "    func shelfDragMoved(",
               "    private func syncHoverExitMonitoring(", "    private func removeHoverExitMonitors(",
-              "    private var offersActivityPicker:", "    var showsCompactActivityPicker:",
+              "    private var offersActivityPicker:", "    private func drawsNotice(", "    var showsCompactActivityPicker:",
               "    private func scheduleActivityPicker(", "    private func settleHover(", "    func collapse(",
               "    private func missionControlDidRestore()",
               "    private var holdsNotification:", "    private func holdNotification(",

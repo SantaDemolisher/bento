@@ -13,15 +13,6 @@ struct NotchNoticeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var wings: NotchNoticeWings { notice.wings(in: geometry) }
-    private var tint: Color {
-        switch notice.event {
-        // A warning reads as one in any agent's color; other AI notices wear it.
-        case .agents: return notice.symbol.hasPrefix("exclamationmark") ? .orange : notice.agent?.tint ?? .white
-        // The timer's notice keeps the orange its strip and page wear.
-        case .timer: return .orange
-        default: return .white
-        }
-    }
     /// The words of a timer's notice share its orange too.
     private var textTint: Color { notice.event == .timer ? .orange : .white }
     /// With the companion on, it stands in for the symbol, and reacts unless
@@ -85,14 +76,10 @@ struct NotchNoticeView: View {
                             .transition(.identity)
                             .opacity(hidesMascot ? 0 : 1)
                             .animation(nil, value: hidesMascot)
-                    } else if notice.event == .agents, let agent = notice.agent, notice.symbol == agent.symbol {
-                        NotchAgentMark(provider: agent, size: 13, app: notice.agentApp)
                     } else if notice.event == .track {
                         NotchTrackArtwork(size: min(18, geometry.stripHeight - 6))
                     } else {
-                        Image(systemName: notice.symbol)
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(tint)
+                        NotchNoticeMark(notice: notice)
                     }
                 }
                 .frame(width: 18)
@@ -122,7 +109,7 @@ struct NotchNoticeView: View {
                 .lineLimit(NotchNotificationBannerLayout.messageLines(stripHeight: geometry.stripHeight))
                 .frame(maxWidth: .infinity, alignment: .trailing)
         } else if let level = notice.level {
-            NotchMeter(value: level, height: 5, tint: tint)
+            NotchMeter(value: level, height: 5, tint: .white)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: level)
                 .transaction { $0.disablesAnimations = false }
         } else {
@@ -136,6 +123,30 @@ struct NotchNoticeView: View {
     }
 }
 
+private struct NotchNoticeMark: View {
+    let notice: NotchNotice
+
+    var body: some View {
+        if notice.event == .agents, let agent = notice.agent, notice.symbol == agent.symbol {
+            NotchAgentMark(provider: agent, size: 13, app: notice.agentApp)
+        } else {
+            Image(systemName: notice.symbol)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(tint)
+        }
+    }
+
+    private var tint: Color {
+        switch notice.event {
+        // A warning reads as one in any agent's color; other AI notices wear it.
+        case .agents: return notice.symbol.hasPrefix("exclamationmark") ? .orange : notice.agent?.tint ?? .white
+        // The timer's notice keeps the orange its strip and page wear.
+        case .timer: return .orange
+        default: return .white
+        }
+    }
+}
+
 /// The new song's cover, read as it arrives: it often lands after the title.
 private struct NotchTrackArtwork: View {
     @ObservedObject private var music = NotchMusicService.shared
@@ -144,13 +155,34 @@ private struct NotchTrackArtwork: View {
     var body: some View { NotchArtwork(image: music.artwork, size: size, source: music.playback?.track) }
 }
 
-/// Level feedback occupies the header while the current page stays usable.
+/// A level or a line of news occupies the header while the current page stays
+/// usable. News leads where its notice does.
 struct NotchExpandedLevelView: View {
     let notice: NotchNotice
     /// The percentage after the meter.
     var showsDetail = true
 
     var body: some View {
+        if notice.event.isLevel { level } else {
+            Button { NotchService.shared.activateNotice(notice) } label: {
+                HStack(spacing: 8) {
+                    NotchNoticeMark(notice: notice)
+                        .frame(width: 18)
+                    Text(notice.title)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .font(.system(size: 11, weight: .medium))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(notice.accessibilityText)
+            .accessibilityLabel(notice.accessibilityText)
+        }
+    }
+
+    private var level: some View {
         HStack(spacing: 8) {
             Image(systemName: notice.symbol)
                 .frame(width: 18)
