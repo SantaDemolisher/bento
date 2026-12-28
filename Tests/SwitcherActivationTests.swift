@@ -195,8 +195,8 @@ enum SwitcherActivationTests {
             }
         }
         for (name, event, ends) in [("typing", key(), true), ("the event that chose the window", key(after: -1), false),
-                                    ("Bento's own travel keys", key(from: getpid()), false)] as [(String, NSEvent,
-                                                                                                  Bool)] {
+                                    ("Bento's own travel keys", key(from: getpid()), false)]
+            as [(String, NSEvent, Bool)] {
             desktop { desktop in
                 WindowActivator.activate(item(desktop, 3))
                 desktop.clearLog()
@@ -210,6 +210,38 @@ enum SwitcherActivationTests {
     }
 
     // MARK: - Repeats
+
+    /// A window that leaves the Dock takes a while, and another app may show in between.
+    private static func minimizedRetryChecks(_ suite: TestSuite) {
+        func retry(from source: pid_t?, minimized: Bool = true, known: Set<CGWindowID> = []) -> WindowFocusRetry {
+            WindowFocusRetry(.init(windowID: 3, appPID: 20, ownerPID: 20), sourcePID: source,
+                             startedMinimized: minimized, wasRestored: false, knownWindowIDs: known)
+        }
+        for (name, source, front, states, continues) in [
+            ("still in the Dock", 10, 20, [true, true], true),
+            ("still in the Dock behind an unknown app", nil, 30, [true], true),
+            ("still in the Dock when the user went elsewhere", 10, 30, [true], false),
+            ("back, behind an unknown app", nil, 30, [false], false),
+            ("back", 10, 20, [true, false, false], true),
+            ("back and minimized again", 10, 20, [true, false, true], false),
+            ("without an answer and still in the Dock", 10, 20, [nil, true], true),
+        ] as [(String, pid_t?, pid_t, [Bool?], Bool)] {
+            let retry = retry(from: source)
+            let answers = states.map { retry.shouldContinue(.init(isMinimized: $0), frontmost: front) }
+            suite.expect(answers.dropLast().allSatisfy { $0 } && answers.last == continues,
+                         "a restored window that is \(name) is \(continues ? "still" : "no longer") asked for: "
+                             + "\(answers)")
+        }
+        suite.expect(!retry(from: 10, minimized: false).shouldContinue(.init(isMinimized: true), frontmost: 20),
+                     "a window that was never in the Dock and is there now is left there")
+        for (known, seen, front, asks) in [([], [3, 9], 20, false), ([5], [3, 5], 20, false), ([5], [3, 9], 20, true),
+                                           ([5], [3, 9], 10, false)]
+            as [(Set<CGWindowID>, Set<CGWindowID>, pid_t, Bool)] {
+            let retry = retry(from: 10, known: known)
+            suite.expect(retry.needsFocusedWindow(.init(windowIDs: seen), frontmost: front) == asks,
+                         "only a window new to the app in front makes its focus worth asking for: \(known), \(seen)")
+        }
+    }
 
     private static func retryChecks(_ suite: TestSuite) {
         /// Raising is what a second pass does; the app may need it when it missed the first.
@@ -234,7 +266,7 @@ enum SwitcherActivationTests {
                     desktop.addApp(30, "Notes")
                     desktop.windows.append(.init(id: 5, owner: 20, layer: 3, subrole: kAXFloatingWindowSubrole))
                     let snapshot = remembers
-                    ? SwitcherWindowServerSnapshot(DesktopPort.current.windows(.optionAll)) : nil
+                        ? SwitcherWindowServerSnapshot(DesktopPort.current.windows(.optionAll)) : nil
                     WindowActivator.activate(item(desktop, 3), source: editor, windowServerSnapshot: snapshot)
                     desktop.settle()
                     test.change(desktop)
@@ -247,6 +279,7 @@ enum SwitcherActivationTests {
                 }
             }
         }
+        minimizedRetryChecks(suite)
         // The user leaves while the app is slow to name its focused window.
         desktop { desktop in
             desktop.addApp(30, "Notes")

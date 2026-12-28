@@ -1117,13 +1117,27 @@ enum SwitcherSessionTests {
             suite.expect(!ids(rig).isEmpty && !ids(rig).contains(5), "a scan of one app keeps the rules of the others")
         }
         // A press can beat even the announcement of the only window.
-        for (name, opens) in [("no window", false), ("a window nobody announced", true)] {
-            rig([:], { $0.windows = [] }) { rig in
-                if opens { rig.openWindow(6) }
+        for (name, opens, announces) in [("no window", false, false), ("a window nobody announced", true, false),
+                                         ("a window announced during that scan", true, true)] {
+            SwitcherRig.use({ desktop in
+                desktop.addApp(10, "Editor")
+                desktop.frontmost = 10
+            }) { rig in
+                if opens, !announces { rig.openWindow(6) }
+                rig.desktop.heldLanes = [.inventory]
                 rig.press(.switcherDefault)
+                rig.desktop.settle()
+                suite.expect(rig.ownsKeyboard && rig.listed.isEmpty, "\(name): an empty list is not believed at once")
+                if announces {
+                    rig.desktop.heldLanes = [.main]
+                    rig.desktop.settle()
+                    rig.openWindow(6)
+                    rig.inventory.receive(.changed(6))
+                }
+                rig.desktop.heldLanes = []
                 rig.desktop.advance(by: 1)
                 suite.expect(ids(rig) == (opens ? [6] : []) && rig.ownsKeyboard == opens && !rig.desktop.hasPendingWork,
-                             "an empty list is looked up once more: \(name), got \(ids(rig))")
+                             "\(name): it is looked up once more: \(ids(rig))")
             }
         }
         rig { rig in
