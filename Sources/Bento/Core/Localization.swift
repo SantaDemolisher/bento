@@ -1083,7 +1083,7 @@ struct Strings {
     let cleanerCatDeviceBackups = "iPhone backups"
     let cleanerDeviceBackupsCaption = "Old iPhone and iPad backups take a big slice of the storage macOS calls Other. Remove only the ones you no longer need; a new backup is made when you plug the device in again."
     let cleanerCatScreenshots = "Forgotten screenshots"
-    let cleanerScreenshotsCaptionFormat = "Screenshots you have not opened in %d days that still have the name and folder macOS gave them. Ones you renamed or moved never show up here."
+    let cleanerScreenshotsCaptionFormat = "Screenshots you have not opened in %d days that still have the name and folder macOS or Bento gave them. Ones you renamed or moved never show up here."
     let cleanerScreenshotsSettingCaption = "The scan lists the screenshots you have not opened for this long, unchecked, with their total size."
     let cleanerScreenshotsAfterFormat = "After %d days"
     let cleanerNothingFound = "Nothing to clean. Your Mac is tidy."

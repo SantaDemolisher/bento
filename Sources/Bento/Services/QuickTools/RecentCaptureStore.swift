@@ -24,6 +24,11 @@ struct RecentCaptureEntry: Codable, Equatable, Identifiable {
     var title: String?
     var text: String?
     var savedPath: String?
+    var originalName: String?
+
+    mutating func forgetName() {
+        (title, text, savedPath, originalName) = (nil, nil, nil, nil)
+    }
 
     /// Whether every word typed is in the capture's name or in its text.
     func matches(_ query: String) -> Bool {

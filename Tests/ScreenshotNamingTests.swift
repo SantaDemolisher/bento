@@ -56,7 +56,7 @@ enum ScreenshotNamingTests {
                      "a name holds nothing a file name or a reader trips over")
         for (line, name) in [("..hidden plan..", "hidden plan"), ("(.env values for the staging server", "env values for the staging server"),
                              ("(.env and .env.local are never read by the build, so set them in the dashboard)",
-                              "env and .env.local are never read by the build, so set them"), ("Setup guide (", "Setup guide")] {
+                              "env and .env.local are never read by the build, so set"), ("Setup guide (", "Setup guide")] {
             suite.expect(ScreenshotTitle.cleaned(line) == name, "\(line) neither hides its file nor ends oddly")
         }
         suite.expect(ScreenshotTitle.fileName(title: "What is \"DNS\"? How <it> works*", app: nil, date: nil, fileExtension: "png")
@@ -101,6 +101,9 @@ enum ScreenshotNamingTests {
         }
         suite.expect(ScreenshotTitle.showsSecret(page([("482913", 0.08), ("Refreshes in 20 seconds", 0.02)])),
                      "a large lone number counts as a code")
+        let far = [Block(text: "Enter this code on your TV", box: CGRect(x: 0, y: 0.8, width: 0.5, height: 0.05)),
+                   Block(text: "7391", box: CGRect(x: 0, y: 0.4, width: 0.3, height: 0.12))]
+        suite.expect(ScreenshotTitle.showsSecret(far), "a large code counts however far it is from the word")
         // Names written down before the code was run.
         for (line, name) in [
             ("Token is invalid or expired", "Token is invalid or expired"),
@@ -293,6 +296,12 @@ enum ScreenshotNamingTests {
         let command = "action.wifi", shot = rows[0].id
         suite.expect(CommandBarFileSearchSupport.screenshotsLast([0, 1, 2], id: { [shot, command, shot][$0] }, tier: { [2, 1, 3][$0] }) == [1, 2, 0],
                      "a screenshot that only contains the words follows every other result")
+        var words = CommandBarPreparedText(title: "team offsite plan", keywords: "bring the team")
+        words.source = .screenHistory
+        let search = CommandBarSearchRows([words], literalSources: CommandBarService.literalSources)
+        suite.expect(search.matches(CommandBarSearchQuery("steam"), allowingTypos: true).isEmpty
+                && !search.matches(CommandBarSearchQuery("team"), allowingTypos: true).isEmpty,
+                     "a screenshot answers only to words it really has")
         var forgotten = entry
         forgotten.forgetName()
         suite.expect(forgotten.title == nil && forgotten.text == nil && forgotten.savedPath == nil && forgotten.originalName == nil

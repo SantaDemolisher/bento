@@ -188,7 +188,7 @@ struct RecentCapturesView: View {
                     .controlSize(.mini)
                     if notchSize == nil, let path = entry.savedPath {
                         Button {
-                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                            ScreenshotNamer.shared.showInFinder(entry.id, path: path)
                         } label: {
                             Image(systemName: "folder")
                                 .font(.system(size: 10, weight: .semibold))
@@ -198,6 +198,19 @@ struct RecentCapturesView: View {
                         .controlSize(.mini)
                         .help(text.showInFinder)
                         .accessibilityLabel(text.showInFinder)
+                    }
+                    if notchSize == nil, entry.originalName != nil {
+                        Button {
+                            ScreenshotNamer.shared.useDatedName(entry.id)
+                        } label: {
+                            Image(systemName: "arrow.uturn.backward")
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(height: 12)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .help(FeatureStrings.screenshotNaming(l10n.language).useDatedName)
+                        .accessibilityLabel(FeatureStrings.screenshotNaming(l10n.language).useDatedName)
                     }
                     Button {
                         history.remove(entry)

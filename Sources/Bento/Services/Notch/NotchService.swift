@@ -5096,6 +5096,9 @@ extension NotchService {
 
     // MARK: Command Bar
 
+    /// The open island's shape on screen, for a notice that must not be under it.
+    var openFrame: CGRect? { expanded && panel?.isVisible == true ? windowHost?.visibleFrame : nil }
+
     /// Where a drop for the Command Bar leaves the closed island: its visible
     /// shape on screen, a capsule without the margins it floats in, or nil
     /// when the island cannot show one.

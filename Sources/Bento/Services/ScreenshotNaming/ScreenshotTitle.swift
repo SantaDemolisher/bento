@@ -15,21 +15,58 @@ enum ScreenshotTitle {
 
     // MARK: - Private details
 
-    private static let privatePatterns: [NSRegularExpression] = [
-        // Web and mail addresses.
+    /// Signs that a picture shows a password, a key or a one-time code. Any of
+    /// them means no name and no stored words at all: cutting out only the
+    /// secret would mean knowing where it is.
+    private static let secretSigns = patterns([
+        #"(?i)pass[ _-]?(?:word|code|phrase)|passwort|kennwort|contraseña|mot de passe|palavra[- ]passe|\bsenha\b|wachtwoord|lösenord|пароль|パスワード|密码|密碼|비밀번호|كلمة المرور"#,
+        #"(?i)\b(?:pass|passwd|pwd|pw)["']?\s*[:=]|[_-](?:pass|passwd|pwd|key)\w*\s*=|(?:token|secret|credential)s?(?:[_-]\w*)?["']?\s*[:=]\s*\S"#,
+        #"(?im)(?:api|private|access|secret|licen[sc]e|product|recovery|encryption|security|ssh|signing|client|activation)[ _-]?keys?\b|^\W*(?:\w+ )?(?:token|secret)s?\W*$"#,
+        #"(?i)\b(?:token|secret|key|code) is\s*:?\s*(?=\S*\d)\S{4,}|\b(?:recovery|seed|secret) phrase"#,
+        #"(?i)\b(?:verification|security|log[- ]?in|sign[- ]?in|confirmation|access|authenti\w+|door|gate|entry|backup|unlock|pairing|activation|reset|sms) codes?\b"#,
+        #"(?i)\b(?:otp|2fa|cv[vc]2?|authenticator)\b|\bone[- ]time\b|two[- ](?:factor|step)|bestätigungscode|código de verificación|code de vérification|codice di verifica|認証コード|确认码|验证码|驗證碼|인증번호"#,
+        #"\bPINs?\b|(?m)^\W*\d{3}[ \-\u2010-\u2015]\d{3}\W*$"#,
+        // Things shaped like a key, wherever they are.
+        #"\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp])[-_][-_A-Za-z0-9]{8,}|\b(?:AKIA|AIza|eyJ)[-_A-Za-z0-9]{8,}|\b[0-9a-fA-F]{32,}\b"#,
+        #"\b[A-Z0-9]{4,8}(?:-[A-Z0-9]{4,8}){3,}\b|\b(?=[-_+=A-Za-z0-9]{16})(?:[-_+=A-Za-z0-9]*?(?:[A-Za-z][0-9]|[0-9][A-Za-z])){3}"#,
+    ])
+    /// "Code" and "pin" mean many things, so these count only next to a number.
+    private static let codeWord = patterns([#"(?i)(?<!\b(?:qr|zip|postal|bar|area|country|dress|source|error|exit|status|color|colour|promo)[ -]?)\bcodes?\b|\bpin\b"#])
+    private static let codeNumber = patterns([#"(?<!\d)\d{4,8}(?!\d)|(?<!\d)\d{3}[ \-\u2010-\u2015]\d{3}(?!\d)"#])
+
+    /// Addresses, and card, phone and account numbers by how many digits they
+    /// have. Two years joined by a dash are neither.
+    private static let privatePatterns = patterns([
         #"(?i)\b(?:[a-z][a-z0-9+.-]*://|www\.)\S+"#,
         #"[^\s<>()@,;:]+@[^\s<>()@,;:]+"#,
-        // What follows a word that announces a secret.
-        #"(?i)\b(?:pass(?:word|code|phrase)?|pin|secret|token|api[ _-]?key|(?:security |verification |login )?code)\s*(?:is\b|[:=])\s*\S+"#,
-        // Keys with a known beginning, then any long run mixing letters and digits.
-        #"\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp]|AKIA|AIza|eyJ)[-_A-Za-z0-9]{8,}\S*"#,
-        #"(?=[-_+/=A-Za-z0-9]*[0-9])(?=[-_+/=A-Za-z0-9]*[A-Za-z])[-_+/=A-Za-z0-9]{16,}"#,
-        // Card, phone and account numbers, spaced or not.
-        #"\+?\(?\d[\d ().\-]{6,}\d"#,
+        #"\+?\(?(?<![A-Za-z\d])(?!(?:19|20)\d\d ?[-\u2010-\u2015] ?(?:19|20)\d\d\b)\d(?:[\s().\u2022\u00B7\-\u2010-\u2015]*\d){6,}"#,
         #"\d{5,}"#,
-    ].map { try! NSRegularExpression(pattern: $0) }
+    ])
 
-    /// The text without addresses, long numbers and anything shaped like a key.
+    private static func patterns(_ sources: [String]) -> [NSRegularExpression] {
+        sources.map { try! NSRegularExpression(pattern: $0) }
+    }
+
+    private static func matches(_ patterns: [NSRegularExpression], _ text: String) -> Bool {
+        patterns.contains { $0.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil }
+    }
+
+    static func showsSecret(_ blocks: [Block]) -> Bool {
+        let lines = blocks.map { Block(text: $0.text.replacingOccurrences(of: "\u{A0}", with: " "), box: $0.box) }
+        guard !matches(secretSigns, lines.map(\.text).joined(separator: "\n")) else { return true }
+        // An authenticator shows its code larger than anything else.
+        let digits = lines.filter { $0.text.allSatisfy { $0.isNumber || " -–".contains($0) } && $0.text.filter(\.isNumber).count >= 4 }
+        let largest = lines.map(\.box.height).max() ?? 0
+        if digits.contains(where: { $0.box.height == largest && (5...8).contains($0.text.filter(\.isNumber).count) }) { return true }
+        return lines.contains { line in
+            matches(codeWord, line.text)
+                && (matches(codeNumber, line.text) || digits.contains {
+                    abs($0.box.midY - line.box.midY) < 0.2 || $0.box.height > line.box.height * 1.3
+                })
+        }
+    }
+
+    /// The text without addresses and long numbers.
     static func redacted(_ text: String) -> String {
         var result = text
         for pattern in privatePatterns {
@@ -64,18 +101,24 @@ enum ScreenshotTitle {
             text = String(text[..<(space ?? text.index(text.startIndex, offsetBy: maximumLength))])
         }
         while text.utf8.count > 180 { text.removeLast() }
+        // After the cut, which can take the closing one, and before the ends
+        // are trimmed, which must not leave a dot in front.
+        if text.filter({ $0 == "(" }).count != text.filter({ $0 == ")" }).count {
+            text = text.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
+            text = text.split(separator: " ").joined(separator: " ")
+        }
         text = text.trimmingCharacters(in: CharacterSet(charactersIn: " .,;-–—_•·*#$>=<\"“”'‘’«»`~…+&@{}[]"))
-        let opens = text.filter { $0 == "(" }.count, closes = text.filter { $0 == ")" }.count
-        if opens != closes { text = text.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "") }
         let letters = text.filter(\.isLetter).count
         let wide = text.contains { ("\u{2E80}"..."\u{9FFF}").contains($0) || ("\u{AC00}"..."\u{D7AF}").contains($0) }
-        guard letters >= (wide ? 2 : 3), letters * 2 >= text.filter({ $0 != " " }).count else { return nil }
+        guard letters >= (wide ? 2 : 3), letters * 4 >= text.filter({ $0 != " " }).count else { return nil }
         return text
     }
 
     /// "Chem lab grading rubric - Safari 2026-12-28.png"
     static func fileName(title: String, app: String?, date: Date?, fileExtension: String) -> String {
-        var name = title
+        // Windows and OneDrive refuse these; the title shown in Bento keeps them.
+        var name = title.filter { !"?*<>\"".contains($0) }.split(separator: " ").joined(separator: " ")
+        name = String(name.drop { $0 == "." || $0 == " " })
         if let app = app.flatMap(cleaned), title.range(of: app, options: .caseInsensitive) == nil {
             name += " - \(app)"
         }
@@ -98,14 +141,20 @@ enum ScreenshotTitle {
         delivered read message imessage untitled inbox untitled-1 loading total subtotal and or the of to
         """.split(whereSeparator: \.isWhitespace).map(String.init))
 
+    /// A menu bar read as one line, with the app's name in front.
+    private static func isMenu(_ words: [String]) -> Bool {
+        let menus = words.filter { ["file", "edit", "view", "window", "help", "format", "go", "history", "insert", "tools"].contains($0) }
+        return menus.count >= 3 && words.count - menus.count <= 2
+    }
+
     private static func isChrome(_ text: String) -> Bool {
         let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
-        return words.allSatisfy { chrome.contains($0) || $0.allSatisfy(\.isNumber) }
+        return isMenu(words) || words.allSatisfy { chrome.contains($0) || $0.allSatisfy(\.isNumber) }
     }
 
     struct Pick: Equatable, Sendable {
         let title: String
-        /// Clearly larger than the text around it, or a name found in code:
+        /// Much larger than the text around it, or a name found in code:
         /// already what the picture is about, so nobody else is asked.
         let isHeading: Bool
     }
@@ -118,24 +167,24 @@ enum ScreenshotTitle {
         // The lower quarter, so a slide that is mostly heading still has one.
         let usual = heights[(heights.count - 1) / 4]
         if let name = codeName(in: lines) { return Pick(title: name, isHeading: true) }
-        let ranked = lines.compactMap { block -> (block: Block, pick: Pick, score: Double)? in
+        let ranked = lines.compactMap { block -> (block: Block, pick: Pick, score: Double, isLarge: Bool)? in
             guard let title = cleaned(block.text), !isChrome(title) else { return nil }
             let words = title.split(separator: " ").count
             let ratio = Double(block.box.height / usual)
-            let isHeading = lines.count > 1 && ratio >= 1.35
+            let isLarge = lines.count > 1 && ratio >= 1.35
             // The recognizer's boxes vary a little with the letters in them.
             var score = ratio < 1.2 ? 1 : pow(min(ratio, 4), 1.4)
             // One small word is a label, and a long line is body text.
-            if words == 1, !isHeading, title.count < 12 { score *= 0.6 }
+            if words == 1, !isLarge, title.count < 12 { score *= 0.6 }
             if words > 9 { score *= 0.75 }
             if title.count < block.text.count * 2 / 3 { score *= 0.5 }
             if block.text.range(of: #"\d[:.]\d\d\b"#, options: .regularExpression) != nil { score *= 0.6 }
             score *= 0.7 + 0.3 * Double(block.box.midY)
-            return (block, Pick(title: title, isHeading: isHeading), score)
+            return (block, Pick(title: title, isHeading: isLarge && ratio >= 1.6), score, isLarge)
         }
         guard let best = ranked.max(by: { $0.score < $1.score }) else { return nil }
-        if best.pick.isHeading, let whole = joinedHeading(from: best.block, in: lines) {
-            return Pick(title: whole, isHeading: true)
+        if best.isLarge, let whole = joinedHeading(from: best.block, in: lines) {
+            return Pick(title: whole, isHeading: best.pick.isHeading)
         }
         return best.pick
     }

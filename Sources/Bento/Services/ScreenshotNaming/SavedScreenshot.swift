@@ -12,6 +12,8 @@ final class SavedScreenshot: @unchecked Sendable {
     let consumedNumber: Int?
     /// Runs while the file may still get its name.
     var naming: Task<Void, Never>?
+    /// Its copy on the Shelf, which gets the first name back with the file.
+    var shelfItem: UUID?
 
     private let lock = NSLock()
     private var current: URL
@@ -35,11 +37,11 @@ final class SavedScreenshot: @unchecked Sendable {
         }
     }
 
-    init(url: URL, consumedNumber: Int? = nil) {
-        original = url
+    init(url: URL, original name: String? = nil, consumedNumber: Int? = nil) {
+        original = name.map { url.deletingLastPathComponent().appendingPathComponent($0) } ?? url
         current = url
         self.consumedNumber = consumedNumber
-        Self.files.async { self.identity = Identity(url) }
+        if name == nil { Self.files.async { self.identity = Identity(url) } }
     }
 
     var url: URL { lock.withLock { current } }
@@ -52,9 +54,17 @@ final class SavedScreenshot: @unchecked Sendable {
         }
     }
 
-    /// Puts the first name back.
+    /// Puts the first name back, unless the person has named the file since.
     func restoreName() async -> Bool {
         await rename(to: original.lastPathComponent, isInUse: { _ in false })
+    }
+
+    /// The name Bento gave the file, written on the file itself. It tells a
+    /// name the person chose from one they never saw.
+    static func givenName(of url: URL) -> String? {
+        var bytes = [UInt8](repeating: 0, count: 1024)
+        let length = getxattr(url.path, CleanerSupport.givenNameAttribute, &bytes, bytes.count, 0, XATTR_NOFOLLOW)
+        return length > 0 ? String(decoding: bytes.prefix(length), as: UTF8.self) : nil
     }
 
     func discard() {
@@ -66,19 +76,30 @@ final class SavedScreenshot: @unchecked Sendable {
 
     private func move(to name: String, isInUse: (URL) -> Bool) -> Bool {
         let (source, isGone) = lock.withLock { (current, discarded) }
-        guard !isGone, identity != nil, Identity(source) == identity, !isInUse(source) else { return false }
+        let isSame = identity != nil && Identity(source) == identity
+        let isRestoring = name == original.lastPathComponent && Self.givenName(of: source) == source.lastPathComponent
+        guard !isGone, isSame || isRestoring, !isInUse(source) else { return false }
         let folder = source.deletingLastPathComponent()
         // A name taken between the check and the move is refused by the move,
         // which never replaces a file.
         var taken: Set<String> = []
         for _ in 0..<5 {
             let free = ScreenshotSupport.uniqueFileName(name) {
-                taken.contains($0) || FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path)
+                let candidate = folder.appendingPathComponent($0)
+                // The file itself is not in its own way.
+                if let other = Identity(candidate), other == Identity(source) { return false }
+                return taken.contains($0) || FileManager.default.fileExists(atPath: candidate.path)
             }
             let target = folder.appendingPathComponent(free)
             if renamex_np(source.path, target.path, UInt32(RENAME_EXCL)) == 0
                 || (errno == ENOTSUP && (try? FileManager.default.moveItem(at: source, to: target)) != nil) {
                 lock.withLock { current = target }
+                let given = Array(free.utf8)
+                if name == original.lastPathComponent {
+                    removexattr(target.path, CleanerSupport.givenNameAttribute, XATTR_NOFOLLOW)
+                } else {
+                    setxattr(target.path, CleanerSupport.givenNameAttribute, given, given.count, 0, XATTR_NOFOLLOW)
+                }
                 return true
             }
             guard errno == EEXIST else { return false }

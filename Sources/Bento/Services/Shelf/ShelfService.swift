@@ -1633,6 +1633,19 @@ final class ShelfService: ObservableObject {
         return item.id
     }
 
+    /// Gives an item Bento shelved itself another file name. It gets a new
+    /// file; the old one stays a while for a drag already holding it.
+    func renameGeneratedItem(_ id: UUID, to name: String) {
+        guard let index = items.firstIndex(where: { $0.id == id }), items[index].title != name,
+              case let .file(url) = items[index].payload, let data = try? Data(contentsOf: url),
+              let copy = ShelfPersistenceSupport.writeGeneratedFile(data, named: name, in: Self.storeDirectory ?? tempDir)
+        else { return }
+        let old = items[index]
+        items[index] = fileItem(for: copy, id: id, deferImageThumbnail: true)
+        startContentThumbnails(for: [items[index]])
+        retireOwnedPayloads(in: [old])
+    }
+
     /// The pasteboard representation used when dragging an item out of the shelf.
     func pasteboardWriter(for item: Item) -> NSPasteboardWriting {
         switch item.payload {
