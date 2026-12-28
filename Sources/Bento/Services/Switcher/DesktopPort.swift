@@ -162,7 +162,7 @@ struct DesktopPort {
 
     /// The switch itself runs on main. Reads of and writes to other processes
     /// can wait on them, so each kind has a lane that keeps its order.
-    enum Lane { case main, reads, writes, inventory, discovery, frontApp, titles }
+    enum Lane { case main, reads, writes, inventory, discovery, frontApp, titles, warming }
     var run: (Lane, @escaping () -> Void) -> Void = { lane, work in
         switch lane {
         case .main: DispatchQueue.main.async(execute: work)
@@ -172,6 +172,7 @@ struct DesktopPort {
         case .discovery: discoveryLane.async(execute: work)
         case .frontApp: frontAppLane.async(execute: work)
         case .titles: titleLane.async(execute: work)
+        case .warming: warmLane.async(execute: work)
         }
     }
     var after: (TimeInterval, @escaping () -> Void) -> Void = {
@@ -188,6 +189,7 @@ struct DesktopPort {
     private static let frontAppLane = DispatchQueue(label: "com.sachinmitra.bento.switcher.front-app",
                                                     qos: .userInitiated)
     private static let titleLane = DispatchQueue(label: "com.sachinmitra.bento.switcher.titles", qos: .utility)
+    private static let warmLane = DispatchQueue(label: "com.sachinmitra.bento.preview.warm-enumeration", qos: .utility)
 
     // MARK: Symbols
 

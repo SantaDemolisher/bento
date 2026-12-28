@@ -368,16 +368,6 @@ def main():
                     for prefix in ["    static func runningApplication(",
                                    "    static func playerApplication(", "    static func open("])
           + "}\n")
-    preview_provider = "Sources/Bento/Services/Switcher/WindowPreviewProvider.swift"
-    write("WindowServerCapture.swift", "import CoreGraphics\nimport CoreImage\nimport Foundation\nimport ScreenCaptureKit\n"
-          + "extension WindowServerCaptureContract.Provider {\n"
-          + "".join(declaration(preview_provider, prefix) for prefix in [
-              "    func refreshPreviews(", "    static func captureViaWindowServer(", "    func cachedPreview(",
-              "    private func store(", "    private static func rectifiedStripCapture(",
-              "    private static func bitmapCopy(", "    private struct PreviewTarget {",
-              "    private static func bestWindowMatch(", "    private static func titlesMatch(",
-              "    private static func frameDistance("])
-          + "}\n")
     write("ScreenshotAttachedCapture.swift", "import AppKit\nimport ScreenCaptureKit\n"
           + "extension ScreenshotAttachedCaptureTests {\nenum Engine {\n"
           + "".join(declaration("Sources/Bento/Services/QuickTools/ScreenshotCaptureEngine.swift", prefix)
@@ -1001,11 +991,6 @@ def main():
           + "}\nextension DockPreviewScopeTests.WindowEnumerator {\n"
           + declaration("Sources/Bento/Services/Switcher/WindowEnumerator.swift",
                         "    static func dockPreviewMayActivate(")
-          + "}\n")
-    write("PreviewCapturePause.swift", "import Foundation\n"
-          + "extension PreviewPauseHost {\n"
-          + declaration("Sources/Bento/Services/Switcher/WindowPreviewProvider.swift",
-                        "    private static func captureIsPaused(").replace("private static", "static", 1)
           + "}\n")
     write("DockAutohideInput.swift", "import CoreGraphics\nimport Foundation\nextension DockAutohideHoldTests.Service {\n"
           + "".join(declaration(dock, prefix, scope="final class DockPreviewService:")

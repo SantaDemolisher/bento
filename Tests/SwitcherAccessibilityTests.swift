@@ -8,11 +8,30 @@ import AppKit
 /// an app's answers.
 enum SwitcherAccessibilityTests {
     static func run(_ suite: TestSuite) {
+        windowEventChecks(suite)
         resolverChecks(suite)
         remoteLookupChecks(suite)
         answerChecks(suite)
         partialAnswerChecks(suite)
         windowKindChecks(suite)
+    }
+
+    /// The window server names a window in the first four bytes of what it sends.
+    private static func windowEventChecks(_ suite: TestSuite) {
+        typealias Event = SwitcherWindowEvents.Event
+        var payload: [CGWindowID] = [77, 5]
+        let cases: [(id: UInt32, event: Event?)] = [
+            (804, .destroyed(77)), (806, .changed(77)), (807, .changed(77)), (808, .focused(77)), (811, .changed(77)),
+            (815, .changed(77)), (816, .changed(77)), (1325, .membershipChanged), (1326, .membershipChanged),
+            (1329, .spacesChanged), (1401, .spacesChanged), (805, nil),
+        ]
+        for (id, event) in cases {
+            suite.expect(SwitcherWindowEvents.decode(id, &payload, 8) == event, "window server event \(id)")
+        }
+        suite.expect(SwitcherWindowEvents.decode(804, &payload, 4) == .destroyed(77)
+                        && SwitcherWindowEvents.decode(804, &payload, 3) == .destroyed(0)
+                        && SwitcherWindowEvents.decode(804, nil, 8) == .destroyed(0),
+                     "a payload too short for a window names none")
     }
 
     // MARK: - Finding one window's element

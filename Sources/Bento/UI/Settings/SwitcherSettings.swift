@@ -48,8 +48,7 @@ struct SwitcherSettings: View {
                                    excludedAppsKey: DefaultsKey.switcherPreviewExcludedApps)
             }
             NeededPermission(.accessibility, when: engaged, in: .titledCard)
-            NeededPermission(.screenRecording,
-                             when: engaged && SwitcherSupport.capturesPreviews(simpleMode: simpleMode), in: .card)
+            NeededPermission(.screenRecording, when: engaged && !simpleMode, in: .card)
         }
         .toggleStyle(.switch)
         .observesSecureInput(isActive: replacesSystemShortcuts)

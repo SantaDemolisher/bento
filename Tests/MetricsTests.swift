@@ -273,6 +273,7 @@ struct MetricsTests {
                 SwitcherActivationTests.run(suite)
                 SwitcherWindowCloseTests.run(suite)
                 WindowServerCaptureContract.run(suite)
+                WindowPreviewTests.run(suite)
             }),
             ("keep-awake", {
                 KeepAwakeCatalogContract.run(suite)

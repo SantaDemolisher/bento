@@ -14,6 +14,7 @@ enum SwitcherActivationTests {
         retryChecks(suite)
         sourceChecks(suite)
         minimizeRestoreChecks(suite)
+        minimizePromotionChecks(suite)
         minimizedStateChecks(suite)
         hopChecks(suite)
         focusWithoutRaiseChecks(suite)
@@ -358,6 +359,57 @@ enum SwitcherActivationTests {
             WindowActivator.activate(item(desktop, 3), retry: false, source: editor)
             suite.expect(!desktop.isObservingActivations && desktop.observed.isEmpty,
                          "an app that refuses the observer is left alone")
+        }
+    }
+
+    /// The Dock animation lasts a while, and the system promotes a window of its own choice during it.
+    private static func minimizePromotionChecks(_ suite: TestSuite) {
+        let returned = prepared(1, 10) + ["front 1", "press 1"]
+        let minimize = "AXPressed", focus = kAXFocusedWindowChangedNotification
+        func minimized(_ desktop: SwitcherDesktop) { desktop[3].isMinimized = true }
+        /// The system shows window 2, the target's sibling, instead.
+        func promoted(_ desktop: SwitcherDesktop) { desktop.apps[20]?.focused = 2 }
+        let cases: [(name: String, steps: [(notification: String, change: Change)], asks: Int, isWatching: Bool)] = [
+            ("the button is pressed", [(minimize, minimized)], 1, true),
+            ("the button is pressed and the window stays", [(minimize, { _ in })], 0, true),
+            ("another window takes the focus first", [(minimize, promoted)], 1, true),
+            ("the focus moves without a minimize", [(focus, promoted)], 0, true),
+            ("the focus moves after the press", [(minimize, { _ in }), (focus, promoted)], 1, false),
+            ("the user is elsewhere when the focus moves",
+             [(minimize, { _ in }), (focus, { minimized($0); $0.frontmost = 30 })], 0, true),
+            ("the system shows another app meanwhile",
+             [(minimize, { _ in }), ("", { minimized($0); $0.activate(30) })], 1, true),
+            ("another app comes forward", [("", { $0.activate(30) })], 0, false),
+            ("another process of the target's app comes forward", [("", { $0.activate(21) })], 0, true),
+            ("Bento comes forward", [("", { $0.activate(WindowActivator.ownPID) })], 0, true),
+        ]
+        for test in cases {
+            desktop({
+                $0.addApp(30, "Notes")
+                $0.addApp(21, "Browser")
+            }) { desktop in
+                WindowActivator.activate(item(desktop, 3), retry: false, source: editor)
+                desktop.settle()
+                desktop.apps[20]?.focused = 3
+                desktop.clearLog()
+                // The source never comes forward by itself here, so each request shows.
+                desktop.refuses = { $0.hasPrefix("front") }
+                for (notification, change) in test.steps {
+                    change(desktop)
+                    guard !notification.isEmpty else { continue }
+                    let source = notification == minimize ? desktop.button(3) : AXUIElementCreateApplication(20)
+                    desktop.notify(notification, from: source)
+                    desktop.settle()
+                }
+                let asked = requests(desktop).filter { $0 == "front 1" }.count
+                suite.expect(asked == test.asks && desktop.isObservingActivations == test.isWatching,
+                             "minimizing after a switch, \(test.name): asked \(asked) times, "
+                                 + "\(desktop.isObservingActivations ? "still" : "no longer") watching")
+                desktop.advance(by: 2)
+                if test.steps.first?.notification == minimize {
+                    suite.expect(!desktop.isObservingActivations, "\(test.name): the watch ends with the animation")
+                }
+            }
         }
     }
 

@@ -32,32 +32,31 @@ extension SwitcherSupport {
     static let captureAlphaGridSize = 8
 
     /// Downsamples a capture into a small alpha grid for classification.
-    static func alphaGrid(of image: CGImage, gridSize: Int = captureAlphaGridSize) -> [Double]? {
-        guard gridSize > 0 else { return nil }
-        let bytesPerPixel = 4
-        var data = [UInt8](repeating: 0, count: gridSize * gridSize * bytesPerPixel)
-        let drawn = data.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(data: buffer.baseAddress,
-                                          width: gridSize,
-                                          height: gridSize,
-                                          bitsPerComponent: 8,
-                                          bytesPerRow: gridSize * bytesPerPixel,
-                                          space: CGColorSpaceCreateDeviceRGB(),
+    static func alphaGrid(of image: CGImage) -> [Double]? {
+        alpha(of: image, width: captureAlphaGridSize, height: captureAlphaGridSize)?.map { Double($0) / 255 }
+    }
+
+    /// The alpha of a capture drawn at a size, one byte per pixel, rows from
+    /// the top.
+    static func alpha(of image: CGImage, width: Int, height: Int) -> [UInt8]? {
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
                                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
             else { return false }
             context.interpolationQuality = .low
-            context.draw(image, in: CGRect(x: 0, y: 0, width: CGFloat(gridSize), height: CGFloat(gridSize)))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
-        guard drawn else { return nil }
-        return (0..<(gridSize * gridSize)).map { Double(data[$0 * bytesPerPixel + 3]) / 255.0 }
+        return drawn ? stride(from: 3, to: pixels.count, by: 4).map { pixels[$0] } : nil
     }
 
     /// Whether a window capture looks like Stage Manager's strip rendering
     /// instead of real window content.
-    static func captureLooksTransformed(alphaGrid: [Double],
-                                        gridSize: Int = captureAlphaGridSize) -> Bool {
-        guard gridSize >= 4, alphaGrid.count == gridSize * gridSize else { return false }
+    static func captureLooksTransformed(alphaGrid: [Double]) -> Bool {
+        let gridSize = captureAlphaGridSize
+        guard alphaGrid.count == gridSize * gridSize else { return false }
         let last = gridSize - 1
         let mid = gridSize / 2
         let probes = [
@@ -76,15 +75,14 @@ extension SwitcherSupport {
     /// was inside a display.
     static func captureCoversWindow(imageWidth: Int,
                                     imageHeight: Int,
-                                    windowSize: CGSize,
-                                    tolerance: Double = captureCoverageTolerance) -> Bool {
+                                    windowSize: CGSize) -> Bool {
         guard windowSize.width.isFinite, windowSize.height.isFinite,
               windowSize.width > 1, windowSize.height > 1
         else { return true }
         let horizontal = Double(imageWidth) / Double(windowSize.width)
         let vertical = Double(imageHeight) / Double(windowSize.height)
         guard horizontal > 0, vertical > 0 else { return true }
-        return max(horizontal, vertical) / min(horizontal, vertical) <= 1 + tolerance
+        return max(horizontal, vertical) / min(horizontal, vertical) <= 1 + captureCoverageTolerance
     }
 
     /// Corners of the opaque quadrilateral in a capture, in top-left-origin
@@ -130,36 +128,18 @@ extension SwitcherSupport {
                                   bottomLeft: CGPoint(x: bottomLeft.x, y: bottomLeft.y))
     }
 
-    /// Least-recently-used cache entries beyond `limit`, never counting ids the
-    /// caller is actively refreshing as victims.
-    static func staleCacheVictims(ids: Set<CGWindowID>,
-                                  active: Set<CGWindowID>,
-                                  lastTouched: [CGWindowID: TimeInterval],
-                                  limit: Int) -> [CGWindowID] {
-        let overflow = ids.count - limit
-        guard overflow > 0 else { return [] }
-        return ids.filter { !active.contains($0) }
-            .sorted { (lastTouched[$0] ?? 0) < (lastTouched[$1] ?? 0) }
-            .prefix(overflow)
-            .map { $0 }
-    }
-
-    /// Least-recently-used entries to evict until the cache's total bytes fit
-    /// the budget, never counting ids the caller is actively refreshing.
-    static func cacheByteBudgetVictims(sizes: [CGWindowID: Int],
-                                       active: Set<CGWindowID>,
-                                       lastTouched: [CGWindowID: TimeInterval],
-                                       budget: Int) -> [CGWindowID] {
-        var total = sizes.values.reduce(0, +)
-        guard total > budget else { return [] }
-        var victims: [CGWindowID] = []
-        let evictable = sizes.keys.filter { !active.contains($0) }
-            .sorted { (lastTouched[$0] ?? 0) < (lastTouched[$1] ?? 0) }
-        for id in evictable {
-            guard total > budget else { break }
-            total -= sizes[id] ?? 0
-            victims.append(id)
-        }
-        return victims
+    /// The thumbnails used longest ago, until the rest fit both the count and
+    /// the bytes, never one the caller is refreshing.
+    static func previewsToDrop(_ entries: [CGWindowID: (bytes: Int, lastUsed: TimeInterval)],
+                               keeping active: Set<CGWindowID>, limit: Int, byteBudget: Int) -> [CGWindowID] {
+        var count = entries.count
+        var bytes = entries.values.reduce(0) { $0 + $1.bytes }
+        let oldestFirst = entries.filter { !active.contains($0.key) }.sorted { $0.value.lastUsed < $1.value.lastUsed }
+        return oldestFirst.prefix { entry in
+            guard count > limit || bytes > byteBudget else { return false }
+            count -= 1
+            bytes -= entry.value.bytes
+            return true
+        }.map(\.key)
     }
 }

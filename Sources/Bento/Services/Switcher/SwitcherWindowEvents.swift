@@ -7,7 +7,7 @@ import AppKit
 final class SwitcherWindowEvents {
     static let shared = SwitcherWindowEvents()
 
-    enum Event {
+    enum Event: Equatable {
         case changed(CGWindowID)
         case destroyed(CGWindowID)
         case focused(CGWindowID)
@@ -48,25 +48,28 @@ final class SwitcherWindowEvents {
     private var handler: ((Event) -> Void)?
     private var session: UUID?
 
-    // WindowServer calls off-main; copy the window ID before its payload expires.
     private static let notificationCallback: NotificationCallback = { event, data, length, _, _ in
         let owner = SwitcherWindowEvents.shared
-        guard let session = owner.lock.withLock({ owner.session }), let notification = Notification(rawValue: event) else { return }
+        guard let session = owner.lock.withLock({ owner.session }),
+              let decoded = decode(event, data, length) else { return }
+        DispatchQueue.main.async {
+            if owner.session == session { owner.handler?(decoded) }
+        }
+    }
+
+    /// WindowServer calls off-main; copies the window ID before its payload expires.
+    static func decode(_ event: UInt32, _ data: UnsafeMutableRawPointer?, _ length: Int) -> Event? {
         var windowID: CGWindowID = 0
         if let data, length >= MemoryLayout<CGWindowID>.size {
             memcpy(&windowID, data, MemoryLayout<CGWindowID>.size)
         }
-        let decoded: Event
-        switch notification {
-        case .windowDestroyed: decoded = .destroyed(windowID)
-        case .windowFocused: decoded = .focused(windowID)
-        case .windowAddedToSpace, .windowRemovedFromSpace: decoded = .membershipChanged
-        case .spaceCurrentChanged, .activeSpaceChanged: decoded = .spacesChanged
-        case .windowCreated, .windowMoved, .windowResized, .windowOrderedIn, .windowOrderedOut:
-            decoded = .changed(windowID)
-        }
-        DispatchQueue.main.async {
-            if owner.session == session { owner.handler?(decoded) }
+        return switch Notification(rawValue: event) {
+        case nil: nil
+        case .windowDestroyed: .destroyed(windowID)
+        case .windowFocused: .focused(windowID)
+        case .windowAddedToSpace, .windowRemovedFromSpace: .membershipChanged
+        case .spaceCurrentChanged, .activeSpaceChanged: .spacesChanged
+        case .windowCreated, .windowMoved, .windowResized, .windowOrderedIn, .windowOrderedOut: .changed(windowID)
         }
     }
 

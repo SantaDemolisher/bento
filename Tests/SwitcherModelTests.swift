@@ -577,20 +577,6 @@ enum SwitcherModelTests {
                                               frontmostExecutablePath: { pathWasRead = true; return "/x" }(),
                                               excludedBundleIdentifiers: ["com.example.focused"])
         suite.expect(!pathWasRead, "an app's path is not read while no program is listed by its path")
-        // Each list pauses only its own captures.
-        let provider = PreviewPauseHost.self
-        provider.UserDefaults.standard.lists = [DefaultsKey.windowPreviewExcludedApps: ["com.example.vault"],
-                                                DefaultsKey.switcherPreviewExcludedApps: ["com.example.game", java]]
-        for (id, path, dock, switcher) in [("com.example.vault", nil, true, false),
-                                           ("com.example.game", nil, false, true),
-                                           (nil, java, false, true), ("net.java.openjdk.cmd", java, false, true)]
-            as [(String?, String?, Bool, Bool)] {
-            provider.NSWorkspace.shared.frontmostApplication = .init(bundleIdentifier: id,
-                                                                     executableURL: path.map(URL.init(fileURLWithPath:)))
-            suite.expect(provider.captureIsPaused(excludedAppsKey: DefaultsKey.windowPreviewExcludedApps) == dock
-                            && provider.captureIsPaused(excludedAppsKey: DefaultsKey.switcherPreviewExcludedApps) == switcher,
-                         "\(id ?? path ?? "") pauses the captures of the list it is on")
-        }
 
         func grid(_ draw: (CGContext, CGRect) -> Void) -> [Double] {
             let context = CGContext(data: nil, width: 320, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
@@ -634,20 +620,18 @@ enum SwitcherModelTests {
                              + "display scale")
         }
 
-        for (ids, active, touched, limit, victims) in [([1, 2, 3], [], [:], 3, []),
-                                                       ([1, 2, 3, 4], [1], [2: 10, 3: 5, 4: 20], 3, [3]),
-                                                       ([1, 2, 3, 4], [3], [1: 1, 2: 2, 4: 4], 2, [1, 2])]
-            as [(Set<CGWindowID>, Set<CGWindowID>, [CGWindowID: TimeInterval], Int, [CGWindowID])] {
-            suite.expect(Support.staleCacheVictims(ids: ids, active: active, lastTouched: touched,
-                                                   limit: limit) == victims,
-                         "over \(limit) previews the oldest go, never one being refreshed: \(victims)")
-        }
-        for (sizes, active, victims) in [([1: 30, 2: 30], [], []), ([1: 60, 2: 60, 3: 60], [], [1, 2]),
-                                         ([1: 60, 2: 60, 3: 60], [1], [2, 3])]
-            as [([CGWindowID: Int], Set<CGWindowID>, [CGWindowID])] {
-            suite.expect(Support.cacheByteBudgetVictims(sizes: sizes, active: active, lastTouched: [1: 1, 2: 2, 3: 3],
-                                                        budget: 100) == victims,
-                         "over 100 bytes the oldest go until the rest fit: \(victims)")
+        // Window n was used at time n.
+        for (sizes, active, limit, victims) in [
+            ([1: 30, 2: 30, 3: 30], [], 3, []), ([1: 1, 2: 1, 3: 1, 4: 1], [1], 3, [2]),
+            ([1: 1, 2: 1, 3: 1, 4: 1], [3], 2, [1, 2]), ([1: 30, 2: 30, 3: 40], [], 9, []),
+            ([1: 60, 2: 60, 3: 60], [], 9, [1, 2]), ([1: 60, 2: 60, 3: 60], [1], 9, [2, 3]),
+            ([1: 60, 2: 60, 3: 60], [1, 2, 3], 1, []), ([1: 5, 2: 60, 3: 60], [], 2, [1, 2]),
+        ] as [([CGWindowID: Int], Set<CGWindowID>, Int, [CGWindowID])] {
+            var entries: [CGWindowID: (bytes: Int, lastUsed: TimeInterval)] = [:]
+            for (id, bytes) in sizes { entries[id] = (bytes, TimeInterval(id)) }
+            suite.expect(Support.previewsToDrop(entries, keeping: active, limit: limit, byteBudget: 100) == victims,
+                         "over \(limit) previews or 100 bytes the oldest go until the rest fit, never one being "
+                             + "refreshed: \(victims)")
         }
 
         // Rows shift right going down: the corners must be the parallelogram's
@@ -679,21 +663,5 @@ enum SwitcherModelTests {
                          "'\(title.prefix(12))' in \(width) pt, hovered \(hovered), reduced motion \(reduced), moves: "
                              + "\(moves)")
         }
-    }
-}
-
-/// Hosts the production pause check with in-memory preferences and a scripted
-/// frontmost app.
-enum PreviewPauseHost {
-    final class UserDefaults {
-        static let standard = UserDefaults()
-        var lists: [String: [String]] = [:]
-        func stringArray(forKey key: String) -> [String]? { lists[key] }
-    }
-
-    final class NSWorkspace {
-        struct App { let bundleIdentifier: String?; var executableURL: URL? }
-        static let shared = NSWorkspace()
-        var frontmostApplication: App?
     }
 }

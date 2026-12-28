@@ -116,6 +116,13 @@ enum SwitcherShortcutTests {
     }
 
     private static func secureInputActionChecks(_ suite: TestSuite) {
+        for (replacing, holder, covered, shown) in [(true, SecureInputSupport.Holder.unknown, false, true),
+                                                    (true, .unknown, true, false), (false, .unknown, false, false),
+                                                    (true, .off, false, false)] {
+            suite.expect(SwitcherSettings.explainsSecureInput(replacing: replacing, holder: holder, covered: covered)
+                         == shown,
+                         "Settings explains the macOS switcher under secure input only when no Carbon stand-in covers it")
+        }
         typealias Label = (Int64, Bool, Bool) -> String?
         func guards(_ shortcut: GlobalShortcut, excluding: Set<GlobalShortcut> = [],
                     label: Label = { _, _, _ in nil }) -> [GlobalShortcut] {
