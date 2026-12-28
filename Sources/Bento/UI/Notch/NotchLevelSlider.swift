@@ -138,7 +138,7 @@ struct NotchLevelSlider: NSViewRepresentable {
     }
 }
 
-private final class NotchLevelControl: NSSlider, SliderScrollTarget {
+final class NotchLevelControl: NSSlider, SliderScrollTarget {
     var scrollable = true
     var acceptsSliderScroll: Bool { scrollable && isEnabled }
     var trackingChanged: ((Bool) -> Void)?
@@ -211,7 +211,7 @@ private final class NotchLevelControl: NSSlider, SliderScrollTarget {
     }
 }
 
-private final class NotchLevelCell: NSSliderCell {
+final class NotchLevelCell: NSSliderCell {
     var fill: NSColor = .white
     var marker: Double?
     var trackThickness: CGFloat?

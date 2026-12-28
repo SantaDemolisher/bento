@@ -901,20 +901,9 @@ enum NotchCompactTests {
 }
 
 /// The island's top row as the scratchpad page uses it.
-private struct NotchCompactBandKey: EnvironmentKey {
-    static let defaultValue = NotchBand()
-}
-
-extension EnvironmentValues {
-    var notchBand: NotchBand {
-        get { self[NotchCompactBandKey.self] }
-        set { self[NotchCompactBandKey.self] = newValue }
-    }
-}
-
 extension View {
-    func notchBand<Leading: View, Trailing: View>(@ViewBuilder leading: () -> Leading,
-                                                  @ViewBuilder trailing: () -> Trailing) -> some View {
+    func compactBand<Leading: View, Trailing: View>(@ViewBuilder leading: () -> Leading,
+                                                    @ViewBuilder trailing: () -> Trailing) -> some View {
         VStack(spacing: 0) {
             HStack { leading(); trailing() }
             self

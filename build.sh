@@ -42,7 +42,8 @@ for arg in "$@"; do
     esac
 done
 
-if (( DEV )); then
+APP_MODULE_FLAGS=(-module-name Bento)
+if (( DEV || TEST )); then
     APP_NAME="Bento (Developer)"
     EXECUTABLE="BentoDeveloper"
     APP_BUNDLE_ID="com.sachinmitra.bento.dev"
@@ -63,6 +64,7 @@ if (( DEV )); then
         APP_OPTIMIZATION_FLAGS=(-O)
         BUILD_CONFIGURATION="debug, optimized"
     fi
+    APP_MODULE_FLAGS+=(-enable-testing -emit-executable -emit-module-path "build/objects/$EXECUTABLE/Bento.swiftmodule")
 else
     APP_NAME="Bento"
     EXECUTABLE="Bento"
@@ -244,9 +246,6 @@ CORE_AUDIO_TAP_FLAGS=(-I Sources/CoreAudioTapCompat)
 GIF_CODEC_FLAGS=(-I Sources/RecorderGIFCodec)
 ARCHIVE_COMPAT_FLAGS=(-I Sources/ArchiveCompat)
 GIF_CODEC_OBJECT_DIR=build/objects/recorder-gif-codec
-if (( TEST )); then
-    GIF_CODEC_OBJECT_DIR=build/objects/tests/recorder-gif-codec
-fi
 GIF_CODEC_OBJECTS=("$GIF_CODEC_OBJECT_DIR/RecorderGIFCodec.o" "$GIF_CODEC_OBJECT_DIR/cgif_raw.o")
 if [[ "$SDK" == "$PINNED_SDK" ]]; then
     # Swift 6.4 can read the SDK 26 interfaces when given their compiler version.
@@ -292,472 +291,9 @@ xcrun clang -O3 -std=c99 -target "$TARGET" -isysroot "$SDK" \
 xcrun clang -O3 -std=c99 -target "$TARGET" -isysroot "$SDK" \
     -c Sources/RecorderGIFCodec/vendor/cgif/cgif_raw.c -o "$GIF_CODEC_OBJECTS[2]"
 
-if (( TEST )); then
-    python3 Tests/generate_sources.py
-    TEST_OBJECT_DIR="build/objects/tests"
-    mkdir -p "$TEST_OBJECT_DIR"
-    TEST_SOURCES=(
-        Sources/Bento/Services/FileTools/BrowserRules.swift
-        Sources/Bento/Services/FileTools/FileArchive.swift
-        Sources/Bento/Services/FileTools/FileToolProcess.swift
-        Sources/Bento/Services/FileTools/OCRTableLayout.swift
-        Sources/Bento/Services/FileTools/RecallClient.swift
-        Sources/Bento/Services/Media/MediaSupport.swift
-        Sources/Bento/Core/QuitProtectionSupport.swift
-        Sources/Bento/Core/QuitProtectionStrings.swift
-        Sources/Bento/Core/Defaults.swift
-        Sources/Bento/Core/NotchStrings.swift
-        Sources/Bento/Core/NotchEditorStrings.swift
-        Sources/Bento/UI/Settings/NotchSettingsTabRow.swift
-        Sources/Bento/Core/NotchActivityStrings.swift
-        Sources/Bento/Core/FocusSettingsStrings.swift
-        Sources/Bento/Services/Focus/FocusRules.swift
-        Sources/Bento/Services/Focus/FocusHistory.swift
-        Sources/Bento/Services/Focus/FocusHardBlockSupport.swift
-        Sources/Bento/Services/Notch/NotchTimerSupport.swift
-        Sources/Bento/Services/Notch/NotchAppFullscreen.swift
-        Sources/Bento/Services/Notch/NotchTimerAlert.swift
-        Sources/Bento/UI/Notch/NotchIslandAlert.swift
-        Sources/Bento/Services/Notch/NotchAccessorySupport.swift
-        Sources/Bento/Services/Notch/NotchAccessoryConnectionMonitor.swift
-        Sources/Bento/Services/QuickTools/CameraPreviewSupport.swift
-        Sources/Bento/Core/NotchMusicExtrasStrings.swift
-        Sources/Bento/Core/NotchClipboardSizeStrings.swift
-        Sources/Bento/Services/Notch/NotchLyricsSupport.swift
-        Sources/Bento/Services/Notch/NotchQueueSupport.swift
-        Sources/Bento/Services/Notch/NotchPreferredPlayer.swift
-        Sources/Bento/Core/NotchFilesStrings.swift
-        Sources/Bento/Core/NotchWatchStrings.swift
-        Sources/Bento/Services/Notch/NotchWatchSupport.swift
-        Sources/Bento/Core/NotchMascotStrings.swift
-        Sources/Bento/Services/Notch/NotchMascotSupport.swift
-        Sources/Bento/Services/CommandBar/CommandBarDropletMotion.swift
-        Sources/Bento/Services/Notch/NotchFileToolsSupport.swift
-        Sources/Bento/Services/Notch/NotchDownloadSupport.swift
-        Sources/Bento/Services/Notch/NotchDownloadProgressObserver.swift
-        Sources/Bento/Core/NotchCalendarStrings.swift
-        Sources/Bento/Core/NotchNotificationStrings.swift
-        Sources/Bento/Core/NotchGestureStrings.swift
-        Sources/Bento/Core/NotchAgentStrings.swift
-        Sources/Bento/Core/CodexAccountStrings.swift
-        Sources/Bento/Core/ClaudeAccountStrings.swift
-        Sources/Bento/Services/Notch/NotchAgentSupport.swift
-        Sources/Bento/Core/NotchLockScreenStrings.swift
-        Sources/Bento/Services/Notch/NotchLockScreenSupport.swift
-        Sources/Bento/Services/AgentUsage/AgentUsageModels.swift
-        Sources/Bento/Services/AgentUsage/AgentPricing.swift
-        Sources/Bento/Services/AgentUsage/AgentLogObject.swift
-        Sources/Bento/Services/AgentUsage/AgentLogParser.swift
-        Sources/Bento/Services/AgentUsage/Harness/AgentHarnessReader.swift
-        Sources/Bento/Services/AgentUsage/Harness/ClaudeReader.swift
-        Sources/Bento/Services/AgentUsage/Harness/CodexReader.swift
-        Sources/Bento/Services/AgentUsage/Harness/OpenCodeReader.swift
-        Sources/Bento/Services/AgentUsage/Harness/CopilotReader.swift
-        Sources/Bento/Services/AgentUsage/Harness/CursorReader.swift
-        Sources/Bento/Services/AgentUsage/Harness/GeminiReader.swift
-        Sources/Bento/Services/AgentUsage/Harness/CursorTranscriptAccess.swift
-        Sources/Bento/Services/AgentUsage/AgentUsageSummary.swift
-        Sources/Bento/Services/AgentUsage/AgentUsageStore.swift
-        Sources/Bento/Services/AgentUsage/AgentUsageArchive.swift
-        Sources/Bento/Services/AgentUsage/AgentClaudeAppUsage.swift
-        Sources/Bento/Services/AgentUsage/AgentCLIConversation.swift
-        Sources/Bento/Services/AgentUsage/AgentClaudeServer.swift
-        Sources/Bento/Services/AgentUsage/ClaudeAccountProfile.swift
-        Sources/Bento/Services/AgentUsage/AgentCodexServer.swift
-        Sources/Bento/Services/AgentUsage/CodexAccountLimits.swift
-        Sources/Bento/Services/AgentUsage/CodexProfileLimitsService.swift
-        Sources/Bento/Services/AgentUsage/AgentOpenCodeReader.swift
-        Sources/Bento/Services/Notch/NotchGestureSupport.swift
-        Sources/Bento/Services/Notch/NotchSectionPaging.swift
-        Sources/Bento/Services/Notch/NotchSliderEditing.swift
-        Sources/Bento/Services/Notch/NotchNotificationSupport.swift
-        Sources/Bento/Services/Notch/NotchNotificationReaderCore.swift
-        Sources/Bento/Services/Notch/NotchCalendarSupport.swift
-        Sources/Bento/Services/Notch/NotchKeepAwakeSupport.swift
-        Sources/Bento/Services/Notch/NotchSupport.swift
-        Sources/Bento/Services/Notch/NotchMenuBarSpace.swift
-        Sources/Bento/Services/Notch/NotchAudioLevelSupport.swift
-        Sources/Bento/Services/Notch/NotchVolumeKeyGate.swift
-        Sources/Bento/Services/Notch/NotchMusicSupport.swift
-        Sources/Bento/UI/Notch/NotchDecorativeClock.swift
-        Sources/Bento/Services/Notch/NotchBrowserArtworkSupport.swift
-        Sources/Bento/UI/Notch/NotchEqualizerBars.swift
-        Sources/Bento/UI/Notch/NotchScrollEdgeFade.swift
-        Sources/Bento/UI/Notch/NotchAgentComponents.swift
-        Sources/Bento/UI/Notch/NotchAgentAnimationView.swift
-        Sources/Bento/UI/WindowVisibilityReader.swift
-        Sources/Bento/Services/Notch/NotchMusicAutomationSupport.swift
-        Sources/Bento/Services/Notch/NotchMusicAutomation.swift
-        Sources/Bento/Services/Notch/NotchPlaybackSource.swift
-        Sources/Bento/Services/Notch/NotchPlaybackCommand.swift
-        Sources/Bento/Services/Notch/NotchMusicCommandWriter.swift
-        Sources/Bento/Core/FeatureCatalog.swift
-        Sources/Bento/Core/FeaturePresets.swift
-        Sources/Bento/Core/FeatureHubStrings.swift
-        Sources/Bento/Core/ConnectionPanelStrings.swift
-        Sources/Bento/Core/MixerScreenSharingStrings.swift
-        Sources/Bento/Core/ShortcutSettingsStrings.swift
-        Sources/Bento/Core/SwitcherShortcutStrings.swift
-        Sources/Bento/Core/SettingsBackupSupport.swift
-        Sources/Bento/Core/BackupStrings.swift
-        Sources/Bento/Core/SnippetStrings.swift
-        Sources/Bento/Core/AlertSoundStrings.swift
-        Sources/Bento/Core/BrightnessStrings.swift
-        Sources/Bento/Core/MediaImageStrings.swift
-        Sources/Bento/Core/QuickToggleStrings.swift
-        Sources/Bento/Core/ScreenshotStrings.swift
-        Sources/Bento/Core/RecentCaptureStrings.swift
-        Sources/Bento/Core/RecorderStrings.swift
-        Sources/Bento/Core/CameraPreviewStrings.swift
-        Sources/Bento/Core/WallpaperStrings.swift
-        Sources/Bento/Services/Wallpaper/WallpaperSupport.swift
-        Sources/Bento/UI/MenuPanel/WallpaperThumbnailView.swift
-        Sources/Bento/Core/ScratchpadStrings.swift
-        Sources/Bento/Core/FinderRenameStrings.swift
-        Sources/Bento/Core/CommandBarStrings.swift
-        Sources/Bento/Core/FeedbackStrings.swift
-        Sources/Bento/Core/RadialMenuStrings.swift
-        Sources/Bento/Core/MenuBarAppearanceStrings.swift
-        Sources/Bento/Core/AppAppearance.swift
-        Sources/Bento/Core/AppearanceStrings.swift
-        Sources/Bento/Core/GeneralSettingsStrings.swift
-        Sources/Bento/Core/SettingsPageStrings.swift
-        Sources/Bento/Core/BatteryTimeStrings.swift
-        Sources/Bento/Core/ChargingSettingsStrings.swift
-        Sources/Bento/Core/CPUCoreStrings.swift
-        Sources/Bento/Core/MonitorLayoutStrings.swift
-        Sources/Bento/Core/KeepAwakeStrings.swift
-        Sources/Bento/Core/BluetoothSleepStrings.swift
-        Sources/Bento/Core/PermissionGuideStrings.swift
-        Sources/Bento/Core/FanControlStrings.swift
-        Sources/Bento/Core/ConnectedDevicesStrings.swift
-        Sources/Bento/Services/FanControl/FanControlSupport.swift
-        Sources/Bento/Services/FanControl/FanControlResumeSupport.swift
-        Sources/Bento/Services/Snippets/TextSnippetSupport.swift
-        Sources/Bento/Services/RadialMenu/RadialMenuSupport.swift
-        Sources/Bento/Services/QuickTools/ScratchpadSupport.swift
-        Sources/Bento/Services/QuickTools/ScratchpadLine.swift
-        Sources/Bento/Services/QuickTools/ScratchpadEditing.swift
-        Sources/Bento/Services/QuickTools/ScratchpadInlineText.swift
-        Sources/Bento/UI/Scratchpad/MarkdownTheme.swift
-        Sources/Bento/UI/Scratchpad/MarkdownTextView.swift
-        Sources/Bento/Services/QuickTools/ScratchpadStore.swift
-        Sources/Bento/Services/KillProcess/KillProcessSupport.swift
-        Sources/Bento/Services/Recorder/RecorderSupport.swift
-        Sources/Bento/Services/Recorder/RecorderSampleTiming.swift
-        Sources/Bento/Services/Recorder/RecorderWriter.swift
-        Sources/Bento/Services/Recorder/RecorderCaptureEngine.swift
-        Sources/Bento/Core/RecorderExportStrings.swift
-        Sources/Bento/Core/RecorderExportFormatStrings.swift
-        Sources/Bento/Services/Recorder/RecorderComposer.swift
-        Sources/Bento/Services/Recorder/RecorderComposerPlan.swift
-        Sources/Bento/Services/Recorder/RecorderCursorSprite.swift
-        Sources/Bento/Services/Recorder/RecorderTextRenderer.swift
-        Sources/Bento/Services/Recorder/RecorderImageRenderer.swift
-        Sources/Bento/Services/Recorder/RecorderExporter.swift
-        Sources/Bento/Services/Recorder/RecorderGIFClipboard.swift
-        Sources/Bento/Services/Recorder/RecorderGIFWriter.swift
-        Sources/Bento/Services/Recorder/RecorderFastGIFWriter.swift
-        Sources/Bento/Services/Recorder/RecorderGIFWorkspace.swift
-        Sources/Bento/Services/Recorder/RecorderComposition.swift
-        Sources/Bento/Services/PrivateFileStore.swift
-        Sources/Bento/Services/Recorder/RecorderTakeStore.swift
-        Sources/Bento/Services/Recorder/RecorderPresetImageStore.swift
-        Sources/Bento/Services/Recorder/RecorderMotion.swift
-        Sources/Bento/Services/Recorder/RecorderPointerTrack.swift
-        Sources/Bento/Services/Recorder/RecorderTypingTrack.swift
-        Sources/Bento/Services/Recorder/RecorderTimeline.swift
-        Sources/Bento/Services/Recorder/RecorderTextOverlay.swift
-        Sources/Bento/Services/Recorder/RecorderImageOverlay.swift
-        Sources/Bento/Services/Recorder/RecorderBlurRegion.swift
-        Sources/Bento/Services/Recorder/RecorderEditDocument.swift
-        Sources/Bento/Core/AppInfo.swift
-        Sources/Bento/Core/GlobalShortcut.swift
-        Sources/Bento/Core/SymbolicHotKeys.swift
-        Sources/Bento/Services/SystemShortcutTakeoverSupport.swift
-        Sources/Bento/Core/Localization.swift
-        Sources/Bento/Core/FeatureStrings.swift
-        Sources/Bento/Core/KillProcessStrings.swift
-        Sources/Bento/Core/PortManagerStrings.swift
-        Sources/Bento/Core/WhatsAppDownloadStrings.swift
-        Sources/Bento/Core/WhatsAppOrganizerStrings.swift
-        Sources/Bento/Core/ReleaseNotes.swift
-        Sources/Bento/Core/WhatsNewStrings.swift
-        Sources/Bento/Core/URLCleaning.swift
-        Sources/Bento/Services/URLCleanerLinkMetadata.swift
-        Sources/Bento/Services/GeneralPasteboardAccess.swift
-        Sources/Bento/Services/Clipboard/ClipboardHistoryWrite.swift
-        Sources/Bento/Services/Audio/AirPlayRouteManager.swift
-        Sources/Bento/Services/Audio/MixerRoutingSupport.swift
-        Sources/Bento/Services/Audio/MusicLaunchSupport.swift
-        Sources/Bento/Services/Bluetooth/BluetoothSleepSupport.swift
-        Sources/Bento/Services/Bluetooth/BluetoothPanelDevice.swift
-        Sources/Bento/UI/MenuPanel/MixerPercentNativeTextField.swift
-        Sources/Bento/UI/MenuPanel/MixerAppDragSource.swift
-        Sources/Bento/Services/Audio/BoostLimiter.swift
-        Sources/Bento/Services/Audio/MixerRender.swift
-        Sources/Bento/Services/Audio/MixerEqualizer.swift
-        Sources/Bento/Services/Audio/PreciseVolumeRollerSupport.swift
-        Sources/Bento/Services/DockPreview/DockPreviewSupport.swift
-        Sources/Bento/Services/DockPreview/DockAutohideHold.swift
-        Sources/Bento/Services/SpacesOrder/SpacesOrderHold.swift
-        Sources/Bento/Services/Homebrew/HomebrewSupport.swift
-        Sources/Bento/Services/Homebrew/HomebrewEnvironment.swift
-        Sources/Bento/Services/Homebrew/HomebrewManager.swift
-        Sources/Bento/UI/MenuPanel/PanelHomebrewFilterPicker.swift
-        Sources/Bento/UI/HomebrewOperationStatusView.swift
-        Sources/Bento/Services/AppUpdates/AppUpdatesSupport.swift
-        Sources/Bento/Services/AppUpdates/AppUpdateFeedSupport.swift
-        Sources/Bento/Core/AppUpdateStrings.swift
-        Sources/Bento/Core/DiskImageInstallerStrings.swift
-        Sources/Bento/Services/DiskImageInstaller/DiskImageInstallerSupport.swift
-        Sources/Bento/UI/NonModalAlert.swift
-        Sources/Bento/Services/Clipboard/ClipboardHistorySupport.swift
-        Sources/Bento/Core/ColorValue.swift
-        Sources/Bento/Services/Clipboard/ClipboardAutoClearSupport.swift
-        Sources/Bento/Services/AutoQuit/AutoQuitSupport.swift
-        Sources/Bento/Core/AutoQuitDockAppsStrings.swift
-        Sources/Bento/Services/Shelf/ShelfSupport.swift
-        Sources/Bento/Services/Shelf/ShelfFilePromiseTransfer.swift
-        Sources/Bento/Core/ShelfPromiseDeliveryStrings.swift
-        Sources/Bento/Services/Finder/FinderRenameSupport.swift
-        Sources/Bento/Services/Update/UpdateInstallerSupport.swift
-        Sources/Bento/Services/Update/UpdateServiceSupport.swift
-        Sources/Bento/Services/InstalledApps.swift
-        Sources/Bento/Services/LaunchAtLoginSupport.swift
-        Sources/Bento/UI/Settings/SettingsSearchSupport.swift
-        Sources/Bento/UI/Settings/SettingsSidebarSupport.swift
-        Sources/Bento/UI/Settings/FeatureVisibilitySupport.swift
-        Sources/Bento/UI/Settings/SettingsWindow.swift
-        Sources/Bento/Core/SettingsNavigationStrings.swift
-        Sources/Bento/App/MenuBarSpacingSupport.swift
-        Sources/Bento/App/MenuBarAllowanceSupport.swift
-        Sources/Bento/App/ReopenRequestSupport.swift
-        Sources/Bento/App/StatusItemAnchorSupport.swift
-        Sources/Bento/Services/DockClick/DockClickSupport.swift
-        Sources/Bento/Services/Finder/CutPasteProgressSupport.swift
-        Sources/Bento/Services/Finder/CutPastePrivilegeSupport.swift
-        Sources/Bento/Services/Finder/FinderPasteImageSupport.swift
-        Sources/Bento/Services/MiddleClick/MiddleClickSupport.swift
-        Sources/Bento/Services/MouseNavigation/MouseNavigationSupport.swift
-        Sources/Bento/Services/MouseNavigation/MouseNavigationKeys.swift
-        Sources/Bento/Services/MouseButtons/MouseButtonShortcutSupport.swift
-        Sources/Bento/Services/MouseButtons/MouseSpacesGestureSupport.swift
-        Sources/Bento/Services/MouseClickDebounce/MouseClickDebounceSupport.swift
-        Sources/Bento/Services/MouseExceptions/MouseAppExceptionSupport.swift
-        Sources/Bento/Services/MouseExceptions/MouseAppExceptions.swift
-        Sources/Bento/Services/WindowServerSupport.swift
-        Sources/Bento/Services/WindowMaximizerSupport.swift
-        Sources/Bento/Core/MouseButtonStrings.swift
-        Sources/Bento/Core/MouseClickDebounceStrings.swift
-        Sources/Bento/Core/MouseExceptionStrings.swift
-        Sources/Bento/Core/ClipboardIgnoredAppsStrings.swift
-        Sources/Bento/Core/ClipboardRetentionStrings.swift
-        Sources/Bento/Core/WindowLayoutIgnoredAppsStrings.swift
-        Sources/Bento/Services/WindowLayout/WindowLayoutIgnoredApps.swift
-        Sources/Bento/Core/WindowPreviewExclusionStrings.swift
-        Sources/Bento/Core/WindowMaximizerExclusionStrings.swift
-        Sources/Bento/Core/DiskExclusionStrings.swift
-        Sources/Bento/Core/SwitcherAppRulesStrings.swift
-        Sources/Bento/Services/QuickTools/QuickToolsSupport.swift
-        Sources/Bento/Services/CommandBar/CommandBarSupport.swift
-        Sources/Bento/Services/CommandBar/CommandBarListLayout.swift
-        Sources/Bento/Services/CommandBar/CommandBarRecentSearches.swift
-        Sources/Bento/Services/CommandBar/CommandBarPreferences.swift
-        Sources/Bento/Services/CommandBar/CommandBarUnitCatalog.swift
-        Sources/Bento/Services/CommandBar/CommandBarExpressions.swift
-        Sources/Bento/Services/CommandBar/CommandBarCalculator.swift
-        Sources/Bento/Services/CommandBar/CommandBarColors.swift
-        Sources/Bento/Services/CommandBar/CommandBarEmoji.swift
-        Sources/Bento/Services/CommandBar/CommandBarLinks.swift
-        Sources/Bento/Services/CommandBar/CommandBarDates.swift
-        Sources/Bento/Services/CommandBar/CommandBarRowShortcuts.swift
-        Sources/Bento/Services/CommandBar/CommandBarSystemSettingsSupport.swift
-        Sources/Bento/Services/CommandBar/CommandBarFileSearchSupport.swift
-        Sources/Bento/Services/CommandBar/CommandBarQueryMemory.swift
-        Sources/Bento/Services/SpotlightNamesSupport.swift
-        Sources/Bento/Services/QuickTools/MicMuteSupport.swift
-        Sources/Bento/Services/QuickTools/QuickTogglesSupport.swift
-        Sources/Bento/Services/QuickTools/ScreenshotCapturePolicy.swift
-        Sources/Bento/Services/QuickTools/ScreenshotSupport.swift
-        Sources/Bento/Services/QuickTools/ScreenshotCanvasSupport.swift
-        Sources/Bento/Services/QuickTools/ScreenshotImageImport.swift
-        Sources/Bento/Services/Media/MediaImageProcessing.swift
-        Sources/Bento/Services/QuickTools/ScreenshotImageFile.swift
-        Sources/Bento/UI/Settings/ScreenCaptureToolPicker.swift
-        Sources/Bento/UI/Settings/MonitorToken.swift
-        Sources/Bento/Services/QuickTools/ScreenshotRenderer.swift
-        Sources/Bento/Services/QuickTools/ScreenshotImageLayerRendering.swift
-        Sources/Bento/Services/QuickTools/RecentCaptureStore.swift
-        Sources/Bento/Services/QuickTools/WindowActivationPolicy.swift
-        Sources/Bento/Services/KeyboardDebounce/KeyboardDebounceSupport.swift
-        Sources/Bento/Services/SuperKey/SuperKeySupport.swift
-        Sources/Bento/Services/SuperKey/SuperKeyMappingGuard.swift
-        Sources/Bento/Core/SuperKeyStrings.swift
-        Sources/Bento/Core/InputSourceSelection.swift
-        Sources/Bento/Services/SessionActivity.swift
-        Sources/Bento/Services/SessionActivitySupport.swift
-        Sources/Bento/Services/EventTimestamp.swift
-        Sources/Bento/Services/OwnKeyEvent.swift
-        Sources/Bento/Services/ScrollWheelSupport.swift
-        Sources/Bento/Services/HorizontalWheelScrolling.swift
-        Sources/Bento/Services/SmoothScrollSupport.swift
-        Sources/Bento/Services/MouseAcceleration/MouseAccelerationSupport.swift
-        Sources/Bento/Services/FocusFollowsMouse/FocusFollowsMouseSupport.swift
-        Sources/Bento/Services/AssistiveKeyboard.swift
-        Sources/Bento/Services/Switcher/SwitcherModels.swift
-        Sources/Bento/Services/Switcher/WindowServerCaptureQueue.swift
-        Sources/Bento/Services/Switcher/SwitcherSupport.swift
-        Sources/Bento/Services/Switcher/SwitcherExclusiveFullscreenWatch.swift
-        Sources/Bento/Services/Switcher/SpaceHopSupport.swift
-        Sources/Bento/Services/Switcher/WindowUseOrder.swift
-        Sources/Bento/Services/Switcher/WindowEnumeratorAccessibilityPrefetch.swift
-        Sources/Bento/Services/Metrics/MetricFormat.swift
-        Sources/Bento/Services/Metrics/VMStatisticsDecoder.swift
-        Sources/Bento/Services/KeepAwakeAutomationSupport.swift
-        Sources/Bento/Services/SudoersSupport.swift
-        Sources/Bento/Services/Metrics/BatteryTimeSupport.swift
-        Sources/Bento/Services/Metrics/BatteryPowerSupport.swift
-        Sources/Bento/Services/BoundedProcessRunner.swift
-        Sources/Bento/Services/DetachedProcess.swift
-        Sources/Bento/Services/ShellSupport.swift
-        Sources/Bento/Services/PortManager/PortManagerSupport.swift
-        Sources/Bento/Services/Metrics/NetworkProcessSupport.swift
-        Sources/Bento/Services/Metrics/NetworkSampler.swift
-        Sources/Bento/Services/Metrics/NetworkAddressService.swift
-        Sources/Bento/Services/Metrics/SpeedTest.swift
-        Sources/Bento/Services/Metrics/PeripheralBatterySampler.swift
-        Sources/Bento/Services/Metrics/PeripheralBatterySupport.swift
-        Sources/Bento/Services/Metrics/DiskSupport.swift
-        Sources/Bento/Services/Metrics/MonitorSamplingPolicy.swift
-        Sources/Bento/Services/Metrics/USBDeviceSampler.swift
-        Sources/Bento/Services/Metrics/CPUCoreSampler.swift
-        Sources/Bento/Services/Metrics/MaxCapacityProbe.swift
-        Sources/Bento/Services/Metrics/TemperatureSensorSelector.swift
-        Sources/Bento/Services/Metrics/SustainedAlertGate.swift
-        Sources/Bento/Services/WindowLayout/WindowLayoutSupport.swift
-        Sources/Bento/Services/WindowLayout/WindowStageManagerSupport.swift
-        Sources/Bento/Core/WindowStageManagerStrings.swift
-        Sources/Bento/Core/WindowEdgeSnapRestoreStrings.swift
-        Sources/Bento/Services/WindowLayout/WindowGestureSupport.swift
-        Sources/Bento/Core/WindowDirectionalStrings.swift
-        Sources/Bento/Core/PointerDisplayStrings.swift
-        Sources/Bento/Core/GraphScaleStrings.swift
-        Sources/Bento/Core/NotchLowBatteryStrings.swift
-        Sources/Bento/Services/CleaningMode/CleaningUnlockCounter.swift
-        Sources/Bento/Services/CleaningMode/CleaningMouseReleaseGate.swift
-        Sources/Bento/Services/Display/ExtraBrightnessSupport.swift
-        Sources/Bento/Services/Display/BrightnessSupport.swift
-        Sources/Bento/Services/Display/DisplayModeSupport.swift
-        Sources/Bento/Services/Home/HomeRoutine.swift
-        Sources/Bento/Services/Home/HueBridge.swift
-        Sources/Bento/Services/Home/HomeDockLight.swift
-        Sources/Bento/Services/Home/HomeMouseLight.swift
-        Sources/Bento/Services/Home/HomeAutomation.swift
-        Sources/Bento/Services/Home/HomeCues.swift
-        Sources/Bento/Services/AutoClicker/AutoClickerConfiguration.swift
-        Sources/Bento/Services/Display/MonitorVolumeKeySettings.swift
-        Sources/Bento/Services/Cleaner/CleanerSupport.swift
-        Sources/Bento/Services/Cleaner/CleanerPolicy.swift
-        Sources/Bento/Services/Cleaner/CleanerSchedule.swift
-        Sources/Bento/Services/Uninstall/UninstallerSupport.swift
-        Sources/Bento/Services/ManagedDownloads/WhatsAppDownloadSupport.swift
-        Sources/Bento/Core/SecureInputSupport.swift
-        Sources/FanControlHelper/PowerControlTransaction.swift
-        Sources/FanControlHelper/PowerHardware.swift
-        Sources/FanControlHelper/MacOSChargeLimit.swift
-        Sources/Bento/Services/Power/PowerSchedule.swift
-        Sources/Bento/Services/Power/ChargingPreferences.swift
-        Sources/Bento/Services/SystemMonitor/SMCClient.swift
-        Sources/Bento/Services/Power/BatteryTelemetry.swift
-        Sources/Bento/Services/Power/ExternalSMCController.swift
-        Sources/Bento/Services/Power/PowerControlIPC.swift
-        Sources/Bento/Services/Power/ChargePolicy.swift
-        Sources/Bento/Services/Power/CalibrationMachine.swift
-        Sources/Bento/Services/Power/HelperRegistration.swift
-        # Bento: menubar
-        Sources/Bento/Core/MenuBarStrings.swift
-        Sources/Bento/Services/MenuBar/MenuBarLayoutSupport.swift
-        Sources/Bento/Services/MenuBar/MenuBarRevealPolicy.swift
-        Sources/Bento/Services/MenuBar/ClockCalendarSupport.swift
-        Sources/Bento/Services/Setup/SetupChecklistSupport.swift
-        Sources/Bento/Services/MenuBar/QuickEventParser.swift
-        Sources/Bento/Services/MenuBar/WeatherSupport.swift
-        # Bento: launcher
-        Sources/Bento/Core/LauncherStrings.swift
-        Sources/Bento/Services/Launcher/LauncherFuzzy.swift
-        Sources/Bento/Services/Launcher/LauncherMetrics.swift
-        Sources/Bento/Services/Launcher/LauncherSupport.swift
-        Sources/Bento/Services/Launcher/LauncherWording.swift
-        Sources/Bento/Services/Launcher/LauncherProvider.swift
-        Sources/Bento/Services/Launcher/LauncherAnswerParsing.swift
-        Sources/Bento/Services/Launcher/LauncherScriptCommandParser.swift
-        Sources/Bento/Services/Launcher/LauncherAIWire.swift
-        Sources/Bento/Services/Launcher/LauncherBrowserData.swift
-        Sources/Bento/Services/Launcher/LauncherMarkdown.swift
-        # Bento: refine
-        Sources/Bento/Services/Panel/PanelOverviewSupport.swift
-        # Bento: aiusage
-        Sources/Bento/Services/AgentUsage/AgentUsageBreakdown.swift
-        # Bento: pin
-        Sources/Bento/Services/MenuBar/MenuBarPinSupport.swift
-        Sources/Bento/Services/MenuBar/WeatherPlacement.swift
-        # Bento: shortcuts
-        Sources/Bento/Core/GlobalShortcutClaims.swift
-        # Bento: focus-fix
-        Sources/Bento/Services/Focus/FocusDNDOwnership.swift
-        Sources/Bento/Services/KeepAwakeCoordination.swift
-        # Bento: bugs/home
-        Sources/Bento/Services/Home/HomeGalaxyKeyboard.swift
-        # Bento: onboarding
-        Sources/Bento/Core/OnboardingStartingPoints.swift
-        Sources/Bento/Core/OnboardingStrings.swift
-        # Bento: menubar
-        Sources/Bento/Core/DuplicateMenuBarReview.swift
-        # Bento: reporting
-        Sources/Bento/Services/SystemInfo.swift
-        Sources/Bento/Services/WiFi/WiFiDiagnostics.swift
-        # Bento: menuclick
-        Sources/Bento/App/MenuBarTitleHitTest.swift
-        # Bento: site-search
-        Sources/Bento/Services/Launcher/LauncherSiteSearch.swift
-        # Bento: agent-sessions
-        Sources/Bento/Core/AgentSessionStrings.swift
-        Sources/Bento/Services/AgentSessions/AgentHookEvent.swift
-        Sources/Bento/Services/AgentSessions/AgentSessionAction.swift
-        Sources/Bento/Services/AgentSessions/AgentSessionTracker.swift
-        Sources/Bento/Services/AgentSessions/AgentSessionList.swift
-        Sources/Bento/Services/AgentSessions/AgentSessionLayout.swift
-        Sources/Bento/Services/AgentSessions/AgentJumpPlan.swift
-        Sources/Bento/Services/AgentSessions/OrderedJSON.swift
-        Sources/Bento/Services/AgentSessions/AgentHookInstaller.swift
-        Sources/Bento/Services/AgentSessions/AgentHookServer.swift
-        # Bento: agent-source-app
-        Sources/Bento/Services/AgentSessions/AgentSourceApp.swift
-        Tests/*.swift
-        build/generated-tests/*.swift
-    )
-    TEST_OUTPUT_FILE_MAP="$TEST_OBJECT_DIR/output-file-map.json"
-    write_swift_output_file_map "$TEST_OUTPUT_FILE_MAP" "$TEST_OBJECT_DIR" "${TEST_SOURCES[@]}"
-    echo "▸ Building & running tests against $(basename "$SDK")…"
-    swiftc -Onone -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
-        -module-name BentoTests -output-file-map "$TEST_OUTPUT_FILE_MAP" \
-        -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
-        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${CORE_AUDIO_TAP_FLAGS[@]}" "${GIF_CODEC_FLAGS[@]}" "${ARCHIVE_COMPAT_FLAGS[@]}" \
-        "${TEST_SOURCES[@]}" "${GIF_CODEC_OBJECTS[@]}" -o build/metrics-tests
-    test_status=0
-    ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
-    if (( ${#TEST_ARGS} == 0 )); then
-        ./Tests/PreferenceCleanupTests.sh || test_status=1
-        ./Tests/DeveloperInstallIsolationTests.sh || test_status=1
-    fi
-    discard_test_preferences || test_status=1
-    exit $test_status
-fi
-
 echo "▸ Compiling ($BUILD_CONFIGURATION) against $(basename "$SDK")…"
 APP_SOURCES=(Sources/Bento/**/*.swift)
-if (( ! DEV )); then
+if (( ! DEV && ! TEST )); then
     # A release starts from an empty build directory, so nothing an earlier
     # build left behind (an old icon catalog, a staged bundle) can reach it.
     # Only the compiler's incremental records stay: they rebuild whatever
@@ -772,13 +308,42 @@ write_swift_output_file_map "$APP_OUTPUT_FILE_MAP" "$APP_OBJECT_DIR" "${APP_SOUR
 # each file's compiler parses the whole module again: a clean release took a
 # quarter of an hour. Batches share that work and run on every core, and the
 # optimization stays per file, as before.
-swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
+swiftc "${APP_OPTIMIZATION_FLAGS[@]}" "${APP_MODULE_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
     -output-file-map "$APP_OUTPUT_FILE_MAP" \
     -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
     "${CORE_AUDIO_TAP_FLAGS[@]}" "${GIF_CODEC_FLAGS[@]}" "${ARCHIVE_COMPAT_FLAGS[@]}" \
     "${BUILD_VARIANT_FLAGS[@]}" \
     "${APP_SOURCES[@]}" "${GIF_CODEC_OBJECTS[@]}" -o "build/$EXECUTABLE"
 xcrun dyld_info -imports "build/$EXECUTABLE" | awk -f Tests/AudioTapImports.awk
+
+if (( TEST )); then
+    # The tests see the whole app through @testable: they link the objects just
+    # built, all but the entry point, so no source is listed or compiled twice.
+    python3 Tests/generate_sources.py
+    TEST_OBJECT_DIR="build/objects/tests"
+    mkdir -p "$TEST_OBJECT_DIR"
+    TEST_SOURCES=(Sources/FanControlHelper/{PowerControlTransaction,PowerHardware,MacOSChargeLimit}.swift
+                  Tests/*.swift build/generated-tests/*.swift)
+    TEST_APP_OBJECTS=("${(@)APP_SOURCES:#Sources/Bento/main.swift}")
+    TEST_APP_OBJECTS=("$APP_OBJECT_DIR"/"${(@)^${(@)${(@)TEST_APP_OBJECTS//\//__}%.swift}}.o")
+    TEST_OUTPUT_FILE_MAP="$TEST_OBJECT_DIR/output-file-map.json"
+    write_swift_output_file_map "$TEST_OUTPUT_FILE_MAP" "$TEST_OBJECT_DIR" "${TEST_SOURCES[@]}"
+    echo "▸ Building & running tests against $(basename "$SDK")…"
+    swiftc -Onone -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
+        -module-name BentoTests -output-file-map "$TEST_OUTPUT_FILE_MAP" \
+        -I "$APP_OBJECT_DIR" -Xfrontend -testable-import-module -Xfrontend Bento \
+        -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
+        "${CORE_AUDIO_TAP_FLAGS[@]}" "${GIF_CODEC_FLAGS[@]}" "${ARCHIVE_COMPAT_FLAGS[@]}" \
+        "${TEST_SOURCES[@]}" "${TEST_APP_OBJECTS[@]}" "${GIF_CODEC_OBJECTS[@]}" -o build/metrics-tests
+    test_status=0
+    ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
+    if (( ${#TEST_ARGS} == 0 )); then
+        ./Tests/PreferenceCleanupTests.sh || test_status=1
+        ./Tests/DeveloperInstallIsolationTests.sh || test_status=1
+    fi
+    discard_test_preferences || test_status=1
+    exit $test_status
+fi
 
 echo "▸ Compiling protected SMC helper…"
 swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \

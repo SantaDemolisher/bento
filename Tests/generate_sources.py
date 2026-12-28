@@ -116,21 +116,9 @@ def main():
               "    static func apply(settings:", "    static var configFileURL:", "    static func writeConfigFile(",
               "    static func applyConfigFileAtLaunch(", "    static func anotherInstanceIsRunning("])
           + "}\n}\n")
-    slider_area = "Sources/Bento/UI/SliderScrollArea.swift"
-    slider_control = "Sources/Bento/UI/Notch/NotchLevelSlider.swift"
     wheel_route = "Sources/Bento/Services/HorizontalWheelScrolling.swift"
     brightness = "Sources/Bento/Services/Display/BrightnessService.swift"
-    # Keep the representable, coordinator and cell together so native input
-    # tests exercise the same construction and tracking as the island.
-    (OUTPUT / "NotchLevelSlider.swift").unlink(missing_ok=True)
-    write("NotchLevelTrackingContract.swift", "import AppKit\nimport SwiftUI\n"
-          + declaration(slider_control, "struct NotchLevelSlider:")
-          + declaration(slider_control, "private final class NotchLevelControl:")
-              .replace("private final class NotchLevelControl", "final class NotchLevelControl", 1)
-          + declaration(slider_control, "private final class NotchLevelCell:"))
     write("SliderScrollRouting.swift", "import AppKit\n"
-          + declaration(slider_area, "protocol SliderScrollTarget:")
-          + declaration(slider_area, "extension SliderScroll {")
           + "extension SliderScrollRoutingTests {\nenum Route {\n"
           + declaration(wheel_route, "    static func sidewaysStrip(")
           + declaration(wheel_route, "    private static func scrolls(")
@@ -216,7 +204,6 @@ def main():
           + declaration("Sources/Bento/Services/Switcher/WindowUseTracker.swift", "    private func readFocusedWindow(")
               .replace("private func", "func", 1).replace("WindowActivator.focusedWindowID(for: ", "readAXFocus(")
           + "}\n")
-    (OUTPUT / "SwitcherWindowTitles.swift").unlink(missing_ok=True)
     write("SwitcherWindowTitlesContract.swift", "import AppKit\nimport ApplicationServices\n"
           + "extension SwitcherWindowTitleTests {\n"
           + declaration("Sources/Bento/Services/Switcher/SwitcherWindowTitles.swift",
@@ -345,13 +332,6 @@ def main():
           + "".join(declaration(cleaner_view, prefix).replace("    private ", "    @ViewBuilder\n    ", 1)
                     for prefix in ["    private var resultsState:", "    private var resultsGroups:",
                                    "    private func section("])
-          + "}\n")
-    write("NotchActivityPicker.swift", "import SwiftUI\n"
-          + declaration("Sources/Bento/UI/Notch/NotchView.swift", "struct NotchShape: Shape {")
-          + declaration("Sources/Bento/UI/Notch/NotchView.swift", "struct NotchActivityPicker: View {"))
-    write("NotchModuleTitle.swift", "import Foundation\nextension NotchModule {\n"
-          + declaration("Sources/Bento/UI/Notch/NotchView.swift", "    func title(_ language: AppLanguage)",
-                        scope="extension NotchModule: PanelOrderItem {")
           + "}\n")
     write("ScrollingCaptureLoop.swift", "import AppKit\nimport CoreGraphics\n"
           + "extension ScreenshotScrollingCaptureTests {\n"
@@ -542,7 +522,6 @@ def main():
           + "}\n}\n")
     activator = "Sources/Bento/Services/Switcher/WindowActivator.swift"
     resolver = "Sources/Bento/Services/Switcher/AXWindowResolver.swift"
-    (OUTPUT / "AXWindowResolver.swift").unlink(missing_ok=True)
     write("AXWindowResolverContract.swift", "import ApplicationServices\nimport CoreGraphics\nimport Foundation\n"
           + "extension AXWindowResolverTests.Resolver {\n"
           + resolver_constants
@@ -693,11 +672,6 @@ def main():
                                    "    func restoreLighting()", "    private func restoreDevices(",
                                    "    func testDockLight()", "    func endDockLightTest()"])
           + "}\n")
-    wifi_panel = "Sources/Bento/Services/WiFi/WiFiPanelService.swift"
-    write("WiFiNetworks.swift", "import Foundation\nimport CoreWLAN\n"
-          + declaration(wifi_panel, "struct WiFiLink:") + declaration(wifi_panel, "struct WiFiNearbyNetwork:"))
-    write("WiFiRadioActivity.swift",
-          declaration("Sources/Bento/Services/WiFi/WiFiPanelService.swift", "enum WiFiRadioActivity {"))
     manager = "Sources/Bento/Services/MenuBar/MenuBarManager.swift"
     write("MenuBarRevealTimers.swift", "import AppKit\nextension MenuBarWorkstreamTests.Manager {\n"
           + "".join(declaration(manager, prefix).replace("private func", "func", 1) for prefix in [
@@ -1100,10 +1074,6 @@ def main():
           + declaration("Sources/Bento/UI/CommandBar/CommandBarView.swift", "    private func accessibilityLabel(")
               .replace("private ", "", 1)
           + "}\n")
-    write("CommandBarCatalogSearch.swift", "import AppKit\n"
-          + declaration("Sources/Bento/Services/CommandBar/CommandBarCatalog.swift",
-                        "struct CommandBarEntry:")
-)
     write("CommandBarCopyAnswer.swift", "import AppKit\n"
           + "extension CommandBarFeatureTests.CopyAnswerHost {\n"
           + declaration("Sources/Bento/Services/CommandBar/CommandBarCatalog.swift",
@@ -1144,8 +1114,6 @@ def main():
                     for prefix in ["    struct RowAction:", "    private func skinToneActions(",
                                    "    private func recordUsage(", "    private func finish("])
           + "}\n")
-    write("MixedStateCheckbox.swift", "import AppKit\nimport SwiftUI\n"
-          + declaration("Sources/Bento/UI/SharedUI.swift", "struct MixedStateCheckbox:"))
     write("UninstallerFlow.swift", "import AppKit\nimport Carbon.HIToolbox\nimport Combine\n"
           + "extension UninstallerFlowTests {\n"
           + declaration(uninstall, "    enum Phase:")
@@ -1713,10 +1681,6 @@ def main():
           + declaration(usage, "    private func groupedByApp(").replace("private func", "func", 1)
           + declaration(usage, "    private func groupedNetworkByApp(").replace("private func", "func", 1)
           + "}\n}\n")
-    write("NotchActivationButton.swift", "import AppKit\n"
-          + declaration("Sources/Bento/Services/Notch/NotchWindowHost.swift", "final class NotchActivationButton:"))
-    write("NotchPanel.swift", "import AppKit\n"
-          + declaration("Sources/Bento/Services/Notch/NotchWindowHost.swift", "final class NotchPanel:"))
     write("QuickTogglesAlert.swift", "import AppKit\nextension QuickTogglesAlertTests {\nfinal class Host: Fixture {\n"
           + declaration("Sources/Bento/Services/QuickTools/QuickTogglesService.swift", "    func emptyTrash()")
           + "}\n}\n")
@@ -1739,8 +1703,6 @@ def main():
           + availability_declaration("Sources/Bento/UI/Settings/RadialMenuSettings.swift",
                                      "    private var availableQuickToggles:").replace("private var", "var", 1)
           + "}\n}\n")
-    write("OverlayPanelDeclaration.swift", "import AppKit\n"
-          + declaration("Sources/Bento/UI/OverlayPanel.swift", "class OverlayPanel:"))
     shelf = "Sources/Bento/Services/Shelf/ShelfService.swift"
     shelf_tiles = "Sources/Bento/UI/Shelf/ShelfTilesView.swift"
     write("ShelfDragCompletion.swift", "import AppKit\n\nextension ShelfDragCompletionContract {\n"
@@ -1808,7 +1770,6 @@ def main():
           + declaration("Sources/Bento/Services/Audio/PreciseVolumeRollerService.swift", "    private func renewNativeKeyDrain(")
               .replace("private func", "func", 1)
           + "}\n}\n")
-    write("NotchNotice.swift", "import AppKit\n" + declaration(notch, "struct NotchNotice:"))
     agent_view = "Sources/Bento/UI/Notch/NotchAgentsView.swift"
     write("NotchAgentLimitReading.swift", "import SwiftUI\nextension NotchAgentLimitReadingTests {\n"
           # Seed chart selection in the offscreen host without sending pointer events.
@@ -1857,7 +1818,7 @@ def main():
           + declaration("Sources/Bento/UI/Notch/NotchComponents.swift", "struct NotchRail<")
           + declaration("Sources/Bento/UI/PlainTextEditor.swift", "struct PlainTextEditor:")
               .replace("        private func moveLine(", "        func moveLine(", 1)
-          + declaration(scratchpad_view, "struct NotchScratchpadView:")
+          + declaration(scratchpad_view, "struct NotchScratchpadView:").replace(".notchBand(", ".compactBand(")
           + "".join(declaration(scratchpad_reading, prefix) for prefix in [
               "struct MarkdownPreview:", "final class TaskBoxAttachment:", "final class TaskPreviewTextView:"])
           + "}\n"
@@ -2590,8 +2551,6 @@ def main():
           + declaration("Sources/Bento/Services/QuickTools/QuickTogglesService.swift", "enum QuickToggleAction:")
           + "}\n")
 
-    # The Developer presentation probe is gone; drop its argument contract.
-    (OUTPUT / "NotchPresentationProbeArguments.swift").unlink(missing_ok=True)
 
     preview = "Sources/Bento/Services/QuickTools/ScreenshotQuickPreviewController.swift"
     screen_text = "Sources/Bento/Services/QuickTools/ScreenTextService.swift"
@@ -2604,10 +2563,7 @@ def main():
           + "enum ScreenshotQuickPreviewController {\n"
           + declaration(preview, "    enum Action {")
           + declaration(preview, "    fileprivate static var size:").replace("fileprivate", "", 1)
-          + "}\n}\nextension View {\n"
-          + declaration("Sources/Bento/UI/Screenshot/ScreenshotEditorView.swift", "    func screenshotSafeHelp(")
-              .replace("    func", "    @ViewBuilder\n    func", 1)
-          + "}\n")
+          + "}\n}\n")
     write("ScreenTextCompletion.swift", "import Foundation\n"
           + "extension ScreenTextCompletionTests {\nfinal class ScreenTextService: State {\n"
           + "".join(declaration(screen_text, prefix).replace("private func", "func", 1)

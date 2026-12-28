@@ -21,8 +21,7 @@ enum PreferenceNamespaceTests {
                      "the preference cleanup namespaces read back out of build.sh")
         suite.expect(sweepBody.contains(#"rm -f "$preferences"/$name*.plist(N)"#),
                      "the preference cleanup removes every plist in each swept namespace")
-        suite.expect(buildScript.range(of: #"(?m)^\s*Tests/\*\.swift\s*\\?\s*$"#,
-                                       options: .regularExpression) != nil,
+        suite.expect(buildScript.contains(" Tests/*.swift "),
                      "build.sh compiles every Swift test file inspected by the namespace guard")
 
         let paths = ((try? FileManager.default.contentsOfDirectory(atPath: "Tests")) ?? [])
