@@ -205,7 +205,10 @@ final class AgentSessionCenter: ObservableObject {
             guard let path = session.transcriptPath else { continue }
             tracker.noteQuietCheck(session.id, at: now, interrupted: false)
             io.async { [weak self] in
-                let interrupted = AgentTranscriptTail.read(path).map(AgentTranscriptTail.endsInterrupted) ?? false
+                // An older note is from a turn a subagent's request outlived.
+                let since = session.phase.needsYou ? session.phaseSince : nil
+                let interrupted = AgentTranscriptTail.read(path)
+                    .map { AgentTranscriptTail.endsInterrupted($0, after: since) } ?? false
                 guard interrupted else { return }
                 DispatchQueue.main.async {
                     // Anything heard since is newer than what was read.

@@ -136,7 +136,10 @@ final class QuickLauncherService: ObservableObject {
     // MARK: - Presentation
 
     func toggle() {
-        if NotchService.shared.openQuickPanel(toggle: true) { return }
+        if NotchService.shared.openQuickPanel(toggle: true) {
+            if isVisible { closePanel() }
+            return
+        }
         if isVisible {
             hide()
         } else {
@@ -145,7 +148,10 @@ final class QuickLauncherService: ObservableObject {
     }
 
     func show() {
-        if NotchService.shared.openQuickPanel() { return }
+        if NotchService.shared.openQuickPanel() {
+            if isVisible { closePanel() }
+            return
+        }
         let panel = ensurePanel()
         prepareForPresentation()
         position(panel)
@@ -177,6 +183,11 @@ final class QuickLauncherService: ObservableObject {
 
     func hide() {
         if NotchService.shared.expanded, NotchService.shared.selected == .tools { NotchService.shared.collapse() }
+        closePanel()
+    }
+
+    /// The floating panel alone; the island may have just opened in its place.
+    private func closePanel() {
         removeMonitors()
         isEditing = false
         editingOptionsItem = nil

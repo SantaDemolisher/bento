@@ -5,6 +5,7 @@ import AppKit
 import Combine
 import Foundation
 import CoreGraphics
+import SwiftUI
 
 enum NotchModule: String, CaseIterable, Identifiable {
     case controls, mixer, music, clipboard, captures, files, system, tools, calendar, notifications, timer, camera, downloads, scratchpad, agents, watch
@@ -2021,6 +2022,12 @@ enum NotchSupport {
     static func routesScratchpad(in defaults: UserDefaults = .standard) -> Bool {
         isEnabled(in: defaults) && (defaults.object(forKey: DefaultsKey.notchScratchpad) as? Bool ?? true)
             && modules(in: defaults).contains(.scratchpad)
+    }
+
+    /// The side of the open island's top row a reading covers. News stays for
+    /// seconds, so it never takes the way back or the section search.
+    static func feedbackSide(_ event: NotchEvent?, wraps: Bool, homeRow: Bool, navigates: Bool) -> HorizontalEdge {
+        wraps || homeRow || navigates && event?.isLevel == false ? .trailing : .leading
     }
 
     /// What the open island's top row says over its page: levels, and news

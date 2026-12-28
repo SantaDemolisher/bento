@@ -207,7 +207,8 @@ final class NotchService: ObservableObject {
     private var noticeFitsInPlace = false
     private var noticeWork: DispatchWorkItem?
     /// Agent and battery news a level or a timer kept out, said right after it.
-    private var waitingNotices: [(notice: NotchNotice, until: TimeInterval)] = []
+    private var waitingNotices: [(notice: NotchNotice, phase: AgentSessionPhase?, until: TimeInterval)] = []
+    private var noticeShownAt: TimeInterval = 0
     private var departureWork: DispatchWorkItem?
     private var musicDepartureWork: DispatchWorkItem?
     private var presentedMusic: NotchCompactMusicSnapshot?
@@ -1825,7 +1826,10 @@ final class NotchService: ObservableObject {
 
     private func showWaitingNotice() {
         let now = ProcessInfo.processInfo.systemUptime
-        waitingNotices.removeAll { $0.until < now }
+        // A session that has moved on, answered elsewhere, has nothing left to say.
+        waitingNotices.removeAll {
+            $0.until < now || AgentSessionCenter.shared.session($0.notice.agentSessionID)?.phase != $0.phase
+        }
         guard notice == nil, !waitingNotices.isEmpty else { return }
         show(waitingNotices.removeFirst().notice)
     }
@@ -2066,6 +2070,11 @@ final class NotchService: ObservableObject {
         guard metricIsAvailable(metric) else { return }
         lastMenuBarClick = nil
         open(.system, metric: metric)
+    }
+
+    /// Whether the open island shows this section's own page, with nothing over it.
+    func isShowing(_ module: NotchModule) -> Bool {
+        expanded && selected == module && !showingAppPanel && !showingSections && !showingCommandBar && selectedMetric == nil
     }
 
     /// Fan Control is a single card, so its detail fits the card instead of
@@ -2455,8 +2464,10 @@ final class NotchService: ObservableObject {
     func show(_ incoming: NotchNotice) -> Bool {
         guard showsSystemFeedback, NotchSupport.routes(incoming.event), drawsNotice(incoming.event) else { return false }
         guard NotchSupport.shouldReplace(notice?.event, with: incoming.event, held: noticeExpanded) else {
+            if let id = incoming.agentSessionID { waitingNotices.removeAll { $0.notice.agentSessionID == id } }
             if incoming.event == .agents || incoming.event == .battery, waitingNotices.count < 4 {
-                waitingNotices.append((incoming, ProcessInfo.processInfo.systemUptime + 10))
+                waitingNotices.append((incoming, AgentSessionCenter.shared.session(incoming.agentSessionID)?.phase,
+                                       ProcessInfo.processInfo.systemUptime + 10))
             }
             return false
         }
@@ -2477,6 +2488,7 @@ final class NotchService: ObservableObject {
             notice = incoming
             noticeExpanded = keepsPreview
         }
+        noticeShownAt = ProcessInfo.processInfo.systemUptime
         if let mascotFrom { bridgeMascotIntoNotice(incoming, from: mascotFrom) }
         // A banner arriving under the pointer is held at once, whether the
         // pointer was already inside or an opening was pending.
@@ -2498,6 +2510,8 @@ final class NotchService: ObservableObject {
 
     func activateNotice(_ selectedNotice: NotchNotice, fromEdgePress: Bool = false) {
         guard acceptsSystemFeedback, noticeCanPresent || expanded, NotchSupport.routes(selectedNotice.event) else { return }
+        // In the open island, a click this soon was meant for what the news covered.
+        if expanded, ProcessInfo.processInfo.systemUptime - noticeShownAt < 0.5 { return }
         let shown = stripNotice
         guard shown?.clickTarget == selectedNotice.clickTarget
             || (fromEdgePress && shown == nil) else { return }
@@ -2636,6 +2650,12 @@ final class NotchService: ObservableObject {
             noticeExpanded = false
         }
         if let mascotBack { bridgeMascotHome(from: mascotBack) }
+        // The chooser gave way to the notice; a pointer still resting here gets it back.
+        if inside, offersActivityPicker {
+            hoverWork?.cancel(); hoverWork = nil
+            scheduleActivityPicker()
+            syncHoverExitMonitoring(entered: true, point: NSEvent.mouseLocation)
+        }
         guard departingNotice != nil else { return }
         // Without motion the host hides the content at once; so does the view.
         guard windowHost?.departsContent == true else { endDeparture(restoringClicks: true); return }

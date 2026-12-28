@@ -277,6 +277,16 @@ enum NotchDestinationContract {
         lockScreenContracts(defaults: defaults, suite: suite)
         shortcutContracts(defaults: defaults, suite: suite)
         captureControlsContracts(suite)
+        let page = Service()
+        page.open(.timer)
+        var shown = [page.isShowing(.timer), !page.isShowing(.files)]
+        page.showingSections = true; shown.append(!page.isShowing(.timer)); page.showingSections = false
+        page.showingCommandBar = true; shown.append(!page.isShowing(.timer)); page.showingCommandBar = false
+        page.showingAppPanel = true; shown.append(!page.isShowing(.timer)); page.showingAppPanel = false
+        page.selectedMetric = .cpu; shown.append(!page.isShowing(.timer)); page.selectedMetric = nil
+        page.expanded = false; shown.append(!page.isShowing(.timer))
+        suite.expect(!shown.contains(false), "a section's page is showing only with nothing over it: \(shown)")
+        NotchHandoverTests.run(suite)
     }
 
     /// The capture controls cover the open page and hold collapsing off.

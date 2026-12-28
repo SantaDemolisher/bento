@@ -1967,6 +1967,20 @@ def main():
           .replace("NotchSupport.routes(selectedNotice.event)", "self.routesNotices")
           .replace("AgentSessionCenter.shared.jump(sessionID: session)", "_ = session")
           + "}\n}\n")
+    launcher = "Sources/Bento/Services/QuickTools/QuickLauncherService.swift"
+    write("NotchHandover.swift", "import AppKit\nextension NotchHandoverTests {\nfinal class Shelf: Window {\n"
+          + declaration(shelf, "    func toggle()") + declaration(shelf, "    func summon()")
+          + "}\nfinal class QuickPanel: Window {\n"
+          + "".join(declaration(launcher, prefix) for prefix in [
+              "    func toggle()", "    func show()", "    func hide()", "    private func closePanel()"])
+              .replace("    func hide()", "    override func hide()")
+          + "}\nfinal class Clipboard: Window {\n"
+          + declaration(clipboard, "    func toggleHistoryWindow()")
+          + declaration(clipboard, "    func showHistoryWindow(")
+          + "}\nfinal class Timer: TimerState {\n"
+          + declaration("Sources/Bento/Services/Notch/NotchTimerService.swift", "    private func finishIfDue(")
+              .replace("    private ", "    ", 1)
+          + "}\n}\n")
     write("NotchClickElsewhere.swift", "import AppKit\nextension NotchClickElsewhereTests {\nfinal class Service: State {\n"
           + declaration(notch, "    private func clickedElsewhere(").replace("    private ", "    ", 1)
           + "}\n}\n")
@@ -2191,6 +2205,7 @@ def main():
           + declaration(notch, "    func openFromMenuBar(")
               .replace("NotchSupport.modules()", "NotchSupport.modules(in: ReviewDefaults.current)")
           + declaration(notch, "    func showMetric(")
+          + declaration(notch, "    func isShowing(")
           + declaration(notch, "    var reopeningDestination:")
               .replace("UserDefaults.standard", "ReviewDefaults.current!")
           + declaration(notch, "    func openActivity(")

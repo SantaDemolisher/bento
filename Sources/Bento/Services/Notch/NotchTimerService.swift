@@ -138,11 +138,11 @@ final class NotchTimerService: ObservableObject {
         let title = session.cycleFinished ? text.pomodoroFinished : text.finished
         let detail = text.phase(session.phase)
         let notch = NotchService.shared
-        let onPage = notch.expanded && notch.selected == .timer
-        if !notch.show(NotchNotice(event: .timer, title: title, detail: detail, symbol: "timer", mascot: reaction)) {
+        if !notch.show(NotchNotice(event: .timer, title: title, detail: detail, symbol: "timer", mascot: reaction)),
+           !notch.isShowing(.timer) {
             if runsWithoutIsland { QuickToolHUD.show(icon: "timer", message: title) }
             // Behind a lock screen, say, the island cannot tell.
-            else if !onPage, NotchSupport.routes(.timer) { Notifier.post(title: title, body: detail) }
+            else if NotchSupport.routes(.timer) { Notifier.post(title: title, body: detail) }
         }
         // It takes the news in the notice, or where it is when the notice cannot show.
         NotchService.shared.reactMascot(reaction)
