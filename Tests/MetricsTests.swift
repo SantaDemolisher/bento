@@ -8,6 +8,7 @@ import Foundation
 @main
 struct MetricsTests {
     static func main() {
+        TestIsolation.start()
         let suite = TestSuite()
         let groups: [(String, () -> Void)] = [
             ("harness", {
@@ -178,6 +179,7 @@ struct MetricsTests {
                 SettingsWindowTests.run { suite.expect($0, $1) }
                 NotchSettingsChoiceTests.run(suite)
                 MonitorTokenTests.run(suite)
+                SettingsRowTests.run(suite)
             }),
             ("feature-hub-layout", { FeatureHubLayoutTests.run(suite) }),
             ("display-restoration", {
@@ -277,6 +279,7 @@ struct MetricsTests {
                 MenuPanelToggleLabelContract.run(suite)
                 KeepAwakeLidSleepTests.run { suite.expect($0, $1) }
                 KeepAwakeTimerHandoffTests.run { suite.expect($0, $1) }
+                KeepAwakeAgentsTests.run(suite) // Bento: agents-awake
             }),
             ("wallpaper", {
                 WallpaperContract.run(suite)
@@ -314,6 +317,8 @@ struct MetricsTests {
             // Bento: agent-source-app
             ("agent-source-app", { AgentSourceAppTests.run(suite) }),
             ("review-queue", { ReviewQueueTests.run(suite) }),
+            ("limit-forecast", { LimitForecastTests.run(suite) }),
+            ("reminders", { ReminderTests.run(suite) }),
         ]
         var selected = Set<String>()
         var listOnly = false

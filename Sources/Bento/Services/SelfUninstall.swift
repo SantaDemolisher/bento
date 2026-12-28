@@ -103,6 +103,12 @@ enum SelfUninstall {
                         stop(L10n.shared.s.advancedClearFailed, sleepRestored: true)
                         return
                     }
+                    // A rule may have started a closed-lid session during the
+                    // password prompt; nothing else could end it later.
+                    guard restoreSleepBeforeRemoval() else {
+                        stop(L10n.shared.s.advancedUninstallFailedBody, sleepRestored: true)
+                        return
+                    }
                     // The helper must be safely removed before permissions go;
                     // a failure here keeps the app's existing grants intact.
                     let fanHelperWasRegistered = FanControlService.hasRegisteredHelperForRemoval

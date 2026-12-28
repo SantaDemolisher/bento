@@ -19,9 +19,10 @@ enum DetachedProcess {
     /// before it execs, so there is no window where it belongs to us.
     /// CLOEXEC_DEFAULT keeps this app's other descriptors out of a child that
     /// outlives it, as `Process` already did for the children it spawned.
+    /// `input` becomes the child's standard input, else it reads /dev/null.
     /// Returns the child pid, or throws the spawn errno.
     @discardableResult
-    static func spawn(_ executablePath: String, _ arguments: [String]) throws -> pid_t {
+    static func spawn(_ executablePath: String, _ arguments: [String], input: Int32? = nil) throws -> pid_t {
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
@@ -35,7 +36,8 @@ enum DetachedProcess {
         var fileActions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&fileActions)
         defer { posix_spawn_file_actions_destroy(&fileActions) }
-        posix_spawn_file_actions_addopen(&fileActions, 0, "/dev/null", O_RDONLY, 0)
+        if let input { posix_spawn_file_actions_adddup2(&fileActions, input, 0) }
+        else { posix_spawn_file_actions_addopen(&fileActions, 0, "/dev/null", O_RDONLY, 0) }
         posix_spawn_file_actions_addopen(&fileActions, 1, "/dev/null", O_WRONLY, 0)
         posix_spawn_file_actions_addopen(&fileActions, 2, "/dev/null", O_WRONLY, 0)
 

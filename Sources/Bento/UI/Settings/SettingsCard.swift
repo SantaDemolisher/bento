@@ -66,10 +66,7 @@ struct SettingsRow<Accessory: View>: View {
                     }
                 }
                 if let caption {
-                    Text(caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Caption(caption)
                 }
             }
             Spacer(minLength: 12)
@@ -80,12 +77,7 @@ struct SettingsRow<Accessory: View>: View {
     @ViewBuilder
     private var iconTile: some View {
         if let symbol {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 26, height: 26)
-                .background(Color.accentColor.opacity(0.12),
-                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            RowIcon(symbol)
         } else {
             // The menu bar draws the glyph white on a dark bar; the badge keeps
             // that pairing so it reads as the same icon in both appearances.
@@ -125,19 +117,13 @@ struct SettingsFeatureSwitchRow: View {
             .opacity(usable ? 1 : 0.45)
             if !installed {
                 HStack(spacing: 10) {
-                    Text(feature.enableReason(l10n))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Caption(feature.enableReason(l10n))
                     Button(FeatureStrings.notchEditor(l10n.language).openFeatures) { feature.showInFeatures() }
                         .controlSize(.small)
                 }
                 .padding(.leading, settingsRowTextInset)
             } else if !usable, let caption {
-                Text(caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Caption(caption)
                     .padding(.leading, settingsRowTextInset)
             }
         }
@@ -179,6 +165,14 @@ struct SettingsChoiceRow<Value: Hashable, Options: View>: View {
 
     private var picker: some View {
         Picker(title, selection: $selection) { options }.labelsHidden()
+    }
+}
+
+extension SettingsChoiceRow where Options == ForEach<[(label: String, value: Value)], Value, AnyView> {
+    init(symbol: String?, title: String, selection: Binding<Value>, choices: [(label: String, value: Value)]) {
+        self.init(symbol: symbol, title: title, selection: selection) {
+            ForEach(choices, id: \.value) { AnyView(Text($0.label).tag($0.value)) }
+        }
     }
 }
 

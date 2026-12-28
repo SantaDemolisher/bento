@@ -256,15 +256,26 @@ static void scan(Scanner *s, const char *bytes, size_t count) {
 
 // MARK: Stdin
 
+static void set_timer(int seconds, int milliseconds) {
+    struct itimerval limit = {{0, 0}, {seconds, milliseconds * 1000}};
+    setitimer(ITIMER_REAL, &limit, NULL);
+}
+
 static void read_stdin(Buffer *payload, Scanner *scanner) {
     char chunk[65536];
     size_t total = 0;
+    int asks = 0;
     for (;;) {
         ssize_t count = read(STDIN_FILENO, chunk, sizeof chunk);
         if (count < 0 && errno == EINTR) continue;
         if (count <= 0) break;
         total += (size_t)count;
         scan(scanner, chunk, (size_t)count);
+        // Claude Code's own prompt is up already, so a question may take longer.
+        if (!asks && scanner->permission && scanner->question) {
+            asks = 1;
+            set_timer(HOLD_LIMIT_S, 0);
+        }
         if (payload->length < PAYLOAD_LIMIT + PREFIX_LIMIT) buffer_append(payload, chunk, (size_t)count);
         if (total > DRAIN_LIMIT) break;
     }
@@ -402,6 +413,10 @@ static int send_line(int folder, const Buffer *line, const struct timeval *start
     if (fd < 0) return 0;
     int on = 1;
     setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+    // Room for the whole line, so it leaves in one write even while a busy Mac
+    // keeps Bento from reading. By default only 8 KB would fit.
+    int room = (int)line->length;
+    setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &room, sizeof room);
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
     struct sockaddr_un address;
     memset(&address, 0, sizeof address);
@@ -417,8 +432,9 @@ static int send_line(int folder, const Buffer *line, const struct timeval *start
     }
     size_t sent = 0;
     while (sent < line->length) {
+        // A late start still gets its one try: it waits for nobody.
         long left = SEND_BUDGET_MS - elapsed_ms(start);
-        if (left <= 0) { close(fd); return -1; }
+        if (left < 0) left = 0;
         struct pollfd ready = {fd, POLLOUT, 0};
         int polled = poll(&ready, 1, (int)left);
         if (polled < 0 && errno == EINTR) continue;
@@ -434,11 +450,6 @@ static int send_line(int folder, const Buffer *line, const struct timeval *start
     }
     if (kept) *kept = fd; else close(fd);
     return 1;
-}
-
-static void set_timer(int seconds, int milliseconds) {
-    struct itimerval limit = {{0, 0}, {seconds, milliseconds * 1000}};
-    setitimer(ITIMER_REAL, &limit, NULL);
 }
 
 /// Waits on Bento for the person's answer and prints it. Bento first sends

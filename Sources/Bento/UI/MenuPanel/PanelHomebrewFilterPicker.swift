@@ -4,19 +4,15 @@
 import AppKit
 import SwiftUI
 
-enum PanelHomebrewFilter: Int, CaseIterable {
-    case all, cask, formula
-}
-
 struct PanelHomebrewFilterPicker: View {
-    @Binding var selection: PanelHomebrewFilter
+    @Binding var selection: HomebrewInstalledFilter
     let strings: Strings
     let totalCount: Int
     let caskCount: Int
     let formulaCount: Int
 
     var body: some View {
-        let labels = PanelHomebrewFilter.allCases.map { filter in
+        let labels = HomebrewInstalledFilter.allCases.map { filter in
             switch filter {
             case .all: return "\(strings.homebrewAll) \(totalCount)"
             case .cask: return "\(strings.homebrewCasks) \(caskCount)"
@@ -31,7 +27,7 @@ struct PanelHomebrewFilterPicker: View {
 private struct FilterControl: NSViewRepresentable {
     let labels: [String]
     let title: String
-    @Binding var selection: PanelHomebrewFilter
+    @Binding var selection: HomebrewInstalledFilter
 
     func makeNSView(context: Context) -> Control {
         Control(labels: labels, selection: $selection)
@@ -52,7 +48,7 @@ private struct FilterControl: NSViewRepresentable {
         private let buttons: [NSButton]
         private var labels: [String]
         private var segmentSize: CGSize
-        private var selection: Binding<PanelHomebrewFilter>
+        private var selection: Binding<HomebrewInstalledFilter>
 
         private static func makeSegments(_ labels: [String]) -> NSSegmentedControl {
             let control = NSSegmentedControl(labels: labels, trackingMode: .selectOne, target: nil, action: nil)
@@ -61,7 +57,7 @@ private struct FilterControl: NSViewRepresentable {
             return control
         }
 
-        init(labels: [String], selection: Binding<PanelHomebrewFilter>) {
+        init(labels: [String], selection: Binding<HomebrewInstalledFilter>) {
             self.labels = labels
             self.selection = selection
             segments = Self.makeSegments(labels)
@@ -89,7 +85,7 @@ private struct FilterControl: NSViewRepresentable {
 
         required init?(coder: NSCoder) { nil }
 
-        func update(labels: [String], title: String, selection: Binding<PanelHomebrewFilter>, enabled: Bool) {
+        func update(labels: [String], title: String, selection: Binding<HomebrewInstalledFilter>, enabled: Bool) {
             self.selection = selection
             if self.labels != labels {
                 self.labels = labels
@@ -138,11 +134,11 @@ private struct FilterControl: NSViewRepresentable {
         }
 
         @objc private func chooseSegment() {
-            if let filter = PanelHomebrewFilter(rawValue: segments.selectedSegment) { selection.wrappedValue = filter }
+            if let filter = HomebrewInstalledFilter(rawValue: segments.selectedSegment) { selection.wrappedValue = filter }
         }
 
         @objc private func chooseRadio(_ button: NSButton) {
-            if let filter = PanelHomebrewFilter(rawValue: button.tag) { selection.wrappedValue = filter }
+            if let filter = HomebrewInstalledFilter(rawValue: button.tag) { selection.wrappedValue = filter }
         }
     }
 }

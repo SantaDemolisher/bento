@@ -31,7 +31,7 @@ final class TodayCalendarService: ObservableObject {
     @Published private(set) var events: [TodayEvent] = []
     @Published private(set) var loadedRange: DateInterval?
 
-    private let store = EKEventStore()
+    private let store = EKEventStore.bento
     private var changeObserver: NSObjectProtocol?
     private var lastRequest: DateInterval?
     private var loadGeneration = 0

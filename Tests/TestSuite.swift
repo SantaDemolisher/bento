@@ -60,6 +60,17 @@ enum TestHarnessTests {
         rejected.expectClose(2, 1, "wrong finite result")
         suite.expect(rejected.failures.count == 11, "every invalid numeric comparison fails")
 
+        let shared = "com.sachinmitra.bento.tests.isolation", own = TestIsolation.own(shared)
+        let defaults = UserDefaults(suiteName: shared)
+        defaults?.set(true, forKey: "mine")
+        UserDefaults.standard.set(true, forKey: "mine")
+        func saved(_ domain: String) -> Bool { CFPreferencesCopyAppValue("mine" as CFString, domain as CFString) != nil }
+        suite.expect(own != shared && saved(own) && !saved(shared) && saved("metrics-tests.\(getpid())") && !saved("metrics-tests"),
+                     "two test runs at once never share saved settings")
+        defaults?.removePersistentDomain(forName: shared)
+        UserDefaults.standard.removeObject(forKey: "mine")
+        suite.expect(defaults?.object(forKey: "mine") == nil, "and each still clears its own")
+
         let accepted = TestSuite()
         accepted.expectClose(1, 1, "exact", tol: 0)
         accepted.expectClose(1.25, 1, "inclusive tolerance", tol: 0.25)

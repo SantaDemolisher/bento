@@ -77,7 +77,7 @@ enum KeepAwakeTimerHandoffTests {
 
             let suppressed = dockedOnBattery(requireAll: requireAll)
             suppressed.matching = suppressed.enabled
-            suppressed.automationSuppressedUntilConditionsClear = true
+            suppressed.automationStop = KeepAwakeStop(agents: false)
             expect(!suppressed.continueAutomaticallyAfterTimerIfNeeded() && suppressed.activations.isEmpty,
                    "\(mode): a session switched off by hand is not restarted by the timer")
 

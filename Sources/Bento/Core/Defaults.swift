@@ -64,6 +64,9 @@ enum DefaultsKey {
     // to match, and losing one ends the session). Issue #1587.
     static let keepAwakeAutomationRequireAll = "keepAwakeAutomationRequireAll"
     static let keepAwakePauseWhenLocked = "keepAwakePauseWhenLocked"
+    // Bento: agents-awake
+    static let keepAwakeAgents = "keepAwakeAgents"
+    static let keepAwakeAgentsGrace = "keepAwakeAgentsGraceMinutes"
     static let keepAwakeSwitchUsesUntil = "keepAwakeSwitchUsesUntil" // panel switch restarts the Until chip
     static let keepAwakeUntilTime = "keepAwakeUntilTime"  // last picked end time; 0 = none yet
     // The running manual session's end (0 = indefinite) and selected preset, if any.
@@ -974,6 +977,7 @@ enum DefaultsKey {
     static let notchAgentsLimitThreshold = "notchAgentsLimitThreshold"
     static let notchAgentsDailyBudget = "notchAgentsDailyBudget"
     static let notchAgentsPriceUpdates = "notchAgentsPriceUpdates"
+    static let notchAgentsForecastAlert = "notchAgentsForecastAlert" // Bento: limit-forecast
     static let notchEnabled = "notchEnabled"
     static let notchDisplay = "notchDisplay"
     // How the island looks on a display without a camera housing.
@@ -1072,6 +1076,7 @@ enum DefaultsKey {
     static let todayISOWeekNumbers = "todayISOWeekNumbers"
     static let todayWorldClocks = "todayWorldClocks"                   // "Label=Area/City" lines
     static let todayShowsWeather = "todayShowsWeather"
+    static let todayShowsReminders = "todayShowsReminders"             // Bento: reminders
     static let weatherUsesCurrentLocation = "weatherUsesCurrentLocation"
     static let weatherLocation = "weatherLocation"                     // Data: WeatherLocation JSON
     static let weatherLocationGuessedZone = "weatherLocationGuessedZone" // time zone whose city stands in; "" = chosen
@@ -1335,6 +1340,8 @@ enum Defaults {
         DefaultsKey.keepAwakeRunningAppBundleIDs: [String](),
         DefaultsKey.keepAwakeAutomationRequireAll: false,
         DefaultsKey.keepAwakePauseWhenLocked: false,
+        DefaultsKey.keepAwakeAgents: false,
+        DefaultsKey.keepAwakeAgentsGrace: 5,
         DefaultsKey.keepAwakeSwitchUsesUntil: false,
         DefaultsKey.keepAwakeUntilTime: 0.0,
         DefaultsKey.keepAwakeMouseJiggleEnabled: false,
@@ -1623,6 +1630,7 @@ enum Defaults {
         DefaultsKey.notchAgentsLimitThreshold: NotchAgentSupport.defaultLimitThreshold,
         DefaultsKey.notchAgentsDailyBudget: 0.0,
         DefaultsKey.notchAgentsPriceUpdates: true,
+        DefaultsKey.notchAgentsForecastAlert: true, // Bento: limit-forecast
         DefaultsKey.notchLyricsEnabled: true,
         DefaultsKey.notchLyricsOnline: false,
         DefaultsKey.notchBrowserCovers: false,
@@ -2156,6 +2164,7 @@ enum Defaults {
         DefaultsKey.todayISOWeekNumbers: true,
         DefaultsKey.todayWorldClocks: "",
         DefaultsKey.todayShowsWeather: true,
+        DefaultsKey.todayShowsReminders: true, // Bento: reminders
         DefaultsKey.weatherUsesCurrentLocation: false,
         DefaultsKey.weatherUnit: "auto",
         DefaultsKey.panelShowToday: true,

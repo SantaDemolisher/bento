@@ -205,4 +205,6 @@ enum AgentUsageEvent: Equatable {
     case limitWarning(provider: AgentProvider, window: AgentLimitWindow)
     case limitReset(provider: AgentProvider, window: AgentLimitWindow)
     case budgetReached(spent: Double, budget: Double, partial: Bool)
+    // Bento: limit-forecast
+    case limitForecast(provider: AgentProvider, window: AgentLimitWindow, forecast: AgentLimitForecast)
 }

@@ -24,10 +24,7 @@ struct HomePlaylistSheet: View {
             TextField("Name, such as Focus or Wind Down", text: $name)
                 .textFieldStyle(.roundedBorder)
             Toggle("Show it in the menu bar", isOn: $menuBar)
-            Text("It's also in the panel's Home tab and the launcher, where “play” and its name find it.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Caption("It's also in the panel's Home tab and the launcher, where “play” and its name find it.")
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -56,13 +53,9 @@ struct PlaylistField: View {
                 .accessibilityLabel("Playlist link")
             if let problem {
                 Label(problem, systemImage: "exclamationmark.circle")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                    .captionStyle(.orange)
             }
-            Text("In Spotify, choose Share › Copy link to playlist. The first time, macOS asks to let Bento start Spotify. You can also type the name of a playlist in the Music app; other links just open.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Caption("In Spotify, choose Share › Copy link to playlist. The first time, macOS asks to let Bento start Spotify. You can also type the name of a playlist in the Music app; other links just open.")
         }
     }
 

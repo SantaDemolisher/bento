@@ -43,9 +43,9 @@ struct ClaudeAccountSettings: View {
             }
             if let entry = entries.first(where: { $0.id == selected }) {
                 if !entry.available {
-                    Text(text.invalidFolder).font(.caption).foregroundStyle(.orange)
+                    Text(text.invalidFolder).captionStyle(.orange)
                 } else if entry.identity == nil {
-                    Text(text.unknownAccount).font(.caption).foregroundStyle(.secondary)
+                    Caption(text.unknownAccount)
                 }
                 if !selected.isEmpty {
                     Text(selected).font(.caption2).foregroundStyle(.secondary)
@@ -53,8 +53,7 @@ struct ClaudeAccountSettings: View {
                 }
             }
             Button(text.chooseFolder) { chooseFolder() }
-            Text(text.explanation).font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Caption(text.explanation)
             Link(text.signInHelp, destination: URL(string: "https://code.claude.com/docs/en/authentication#log-in-with-multiple-accounts")!)
                 .font(.caption)
         }

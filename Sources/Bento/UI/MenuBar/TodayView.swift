@@ -16,6 +16,7 @@ struct TodayView: View {
     var eventsOverride: [TodayEvent]? = nil
     var weatherOverride: WeatherSnapshot? = nil
     var accessOverride: TodayCalendarService.Access? = nil
+    var remindersOverride: (access: ReminderAccess, items: [ReminderItem])? = nil // Bento: reminders
 
     @ObservedObject private var calendarService = TodayCalendarService.shared
     @ObservedObject private var weather = WeatherService.shared
@@ -27,11 +28,16 @@ struct TodayView: View {
     @AppStorage(DefaultsKey.menuBarWeatherEnabled) private var weatherItem = false
     @AppStorage(DefaultsKey.panelShowWeather) private var weatherTab = true
     @AppStorage(DefaultsKey.panelTodayShowsWeather) private var weatherJoinsToday = false
+    // Bento: reminders
+    @AppStorage(DefaultsKey.todayShowsReminders) private var showsReminders = true
+    @ObservedObject private var reminders = ReminderService.shared
+    @State var quickReminder = false
+    @State private var quickSaving = false
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var month = Date()
     @State private var selectedDay: Date?
-    @State private var quickText = ""
+    @State var quickText = ""
     @State private var quickError: String?
     @State private var quickSaved = false
     @FocusState private var quickFocused: Bool
@@ -52,12 +58,17 @@ struct TodayView: View {
     var body: some View {
         TimelineView(.everyMinute) { _ in content }
             .watchesWeather(when: nowOverride == nil && showsWeather)
+            .watchesReminders(when: nowOverride == nil && showsReminders) // Bento: reminders
     }
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
             monthCard
+            if showsReminders { // Bento: reminders
+                TodayDueCard(access: reminderAccess, loaded: remindersOverride != nil || reminders.loaded,
+                             items: remindersOverride?.items ?? reminders.items, day: selectedDay, now: now)
+            }
             agendaCard
             if !worldClocks.isEmpty { worldClockCard }
             if showsWeather, let snapshot { forecastCard(snapshot) }
@@ -304,8 +315,8 @@ struct TodayView: View {
                             eventRow(event)
                         }
                     }
-                    quickAdd
                 }
+                if access == .granted || takesReminders { quickAdd }
             }
             .panelCard(interactive: false, padded: false)
         }
@@ -377,6 +388,43 @@ struct TodayView: View {
         }
     }
 
+    // Bento: reminders
+    private var reminderAccess: ReminderAccess { remindersOverride?.access ?? reminders.access }
+    private var takesReminders: Bool { showsReminders && reminderAccess == .granted }
+    /// The only choice while Bento may add to just one of them.
+    private var makesReminder: Bool { takesReminders && (quickReminder || access != .granted) }
+
+    private var reminderDraft: ReminderDraft? {
+        ReminderSupport.draft(quickText, now: now, monthFirst: Self.monthFirst, lists: reminders.lists)
+    }
+
+    private var quickPreview: String? {
+        guard makesReminder else { return quickDraft.map(previewText) }
+        return reminderDraft.map { draft in
+            let list = (draft.list ?? reminders.usualList)?.title
+            let when = ReminderSupport.when(draft.due, hasTime: draft.hasTime, now: now)
+            return "“\(draft.title)” · \(when)" + (list.map { " · \($0)" } ?? "") + "  ⏎"
+        }
+    }
+
+    private func saveQuickReminder() {
+        guard let draft = reminderDraft, !quickSaving else { return }
+        let typed = quickText
+        quickSaving = true
+        reminders.add(draft) { problem in
+            quickSaving = false
+            quickError = problem
+            // The field may hold the next one already.
+            guard problem == nil, quickText == typed else { return }
+            quickText = ""
+            quickSaved = true
+            if let due = draft.due {
+                selectedDay = calendar.isDate(due, inSameDayAs: now) ? nil : calendar.startOfDay(for: due)
+                month = due
+            }
+        }
+    }
+
     private var quickDraft: QuickEventDraft? {
         QuickEventParser.parse(quickText, now: now, monthFirst: Self.monthFirst)
     }
@@ -393,11 +441,11 @@ struct TodayView: View {
                 Image(systemName: quickSaved ? "checkmark.circle.fill" : "plus.circle.fill")
                     .foregroundStyle(quickSaved ? Color.green : Color.accentColor)
                     .font(.system(size: 13))
-                TextField("Add: Lunch with Sam fri 1pm @ Luna", text: $quickText)
+                TextField(makesReminder ? ReminderStrings.current.placeholder : "Add: Lunch with Sam fri 1pm @ Luna", text: $quickText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 11.5))
                     .focused($quickFocused)
-                    .onSubmit(saveQuickEvent)
+                    .onSubmit { makesReminder ? saveQuickReminder() : saveQuickEvent() }
                     .onChange(of: quickText) { _, text in
                         quickError = nil
                         // Saving empties the field too.
@@ -408,9 +456,10 @@ struct TodayView: View {
                         try? await Task.sleep(for: .seconds(2))
                         quickSaved = false
                     }
+                if takesReminders, access == .granted { QuickKindSwitch(reminder: $quickReminder) } // Bento: reminders
             }
-            if let draft = quickDraft, !quickText.isEmpty {
-                Text(previewText(draft))
+            if !quickText.isEmpty, let preview = quickPreview {
+                Text(preview)
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                     .padding(.leading, 19)

@@ -12,16 +12,6 @@ import SwiftUI
 /// Every permission Bento can use, what it unlocks, its live state and one
 /// button. Reading the states never shows a prompt; only the buttons do.
 final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDelegate {
-    struct Item: Identifiable, Equatable {
-        let id: String
-        let title: String
-        let detail: String
-        let symbol: String
-        let tint: Color
-        var status: SetupChecklistSupport.Status
-        var canAsk: Bool
-    }
-
     struct Browser: Identifiable, Equatable {
         let id: String
         let name: String
@@ -29,10 +19,10 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
         var isRunning: Bool
     }
 
-    @Published private(set) var essentials: [Item] = []
-    @Published private(set) var connections: [Item] = []
-    @Published private(set) var personal: [Item] = []
-    @Published private(set) var audio: [Item] = []
+    @Published private(set) var essentials: [SetupStep] = []
+    @Published private(set) var connections: [SetupStep] = []
+    @Published private(set) var personal: [SetupStep] = []
+    @Published private(set) var audio: [SetupStep] = []
     @Published private(set) var browsers: [Browser] = []
 
     private let location = CLLocationManager()
@@ -66,89 +56,94 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
 
     func refresh() {
         let permissions = Permissions.shared
+        let contacts = CNContactStore.authorizationStatus(for: .contacts)
         essentials = [
-            Item(id: "accessibility", title: "Accessibility",
-                 detail: "Window snapping, the launcher's menu search, mouse buttons, text selection actions.",
-                 symbol: "accessibility", tint: .blue,
-                 status: AXIsProcessTrusted() ? .granted : .notAsked, canAsk: true),
-            Item(id: "inputMonitoring", title: "Input Monitoring",
-                 detail: "Global shortcuts that watch keys, the auto clicker and mouse hold routines.",
-                 symbol: "keyboard", tint: .purple,
-                 status: CGPreflightListenEventAccess() ? .granted : .notAsked, canAsk: true),
-            Item(id: "screenRecording", title: "Screen Recording",
-                 detail: "Screenshots, screen text capture (OCR), window previews and the recorder.",
-                 symbol: "rectangle.dashed.badge.record", tint: .red,
-                 status: CGPreflightScreenCaptureAccess() ? .granted : .notAsked, canAsk: true),
+            step("accessibility", "Accessibility", symbol: "accessibility", tint: .blue,
+                 "Window snapping, the launcher's menu search, mouse buttons, text selection actions.",
+                 AXIsProcessTrusted() ? .granted : .notAsked,
+                 ask: permissions.requestAccessibility, open: permissions.openAccessibilitySettings),
+            step("inputMonitoring", "Input Monitoring", symbol: "keyboard", tint: .purple,
+                 "Global shortcuts that watch keys, the auto clicker and mouse hold routines.",
+                 CGPreflightListenEventAccess() ? .granted : .notAsked,
+                 ask: { if !CGRequestListenEventAccess() { Self.openPrivacy("Privacy_ListenEvent") } },
+                 open: { Self.openPrivacy("Privacy_ListenEvent") }),
+            step("screenRecording", "Screen Recording", symbol: "rectangle.dashed.badge.record", tint: .red,
+                 "Screenshots, screen text capture (OCR), window previews and the recorder.",
+                 CGPreflightScreenCaptureAccess() ? .granted : .notAsked,
+                 ask: permissions.requestScreenRecording, open: permissions.openScreenRecordingSettings),
         ]
-        let locationStatus: SetupChecklistSupport.Status
-        switch location.authorizationStatus {
-        case .authorizedAlways, .authorized: locationStatus = .granted
-        case let status where status.rawValue == 4: locationStatus = .granted // Bento: final
-        case .denied, .restricted: locationStatus = .denied
-        default: locationStatus = .notAsked
-        }
-        let bluetoothStatus: SetupChecklistSupport.Status
-        switch CBManager.authorization {
-        case .allowedAlways: bluetoothStatus = .granted
-        case .denied, .restricted: bluetoothStatus = .denied
-        default: bluetoothStatus = .notAsked
-        }
         connections = [
-            Item(id: "location", title: "Location",
-                 detail: "Wi-Fi network names in the Wi-Fi tab and local weather in Today.",
-                 symbol: "location.fill", tint: .blue, status: locationStatus,
-                 canAsk: location.authorizationStatus == .notDetermined),
-            Item(id: "bluetooth", title: "Bluetooth",
-                 detail: "Paired devices, their batteries and one-click connect in the Bluetooth tab.",
-                 symbol: "dot.radiowaves.left.and.right", tint: .indigo, status: bluetoothStatus,
-                 canAsk: CBManager.authorization == .notDetermined),
-            Item(id: "localNetwork", title: "Local Network",
-                 detail: "Finding and controlling your Hue bridge. macOS asks the first time Bento looks.",
-                 symbol: "network", tint: .cyan, status: .unknowable("Asked on first use"), canAsk: false),
+            step("location", "Location", symbol: "location.fill", tint: .blue,
+                 "Wi-Fi network names in the Wi-Fi tab and local weather in Today.",
+                 // 4 is `authorizedWhenInUse`, which macOS returns without naming it.
+                 location.authorizationStatus.rawValue == 4 ? .granted
+                     : Self.status(location.authorizationStatus, granted: [.authorizedAlways],
+                                   denied: [.denied, .restricted]),
+                 ask: { [weak self] in self?.location.requestWhenInUseAuthorization() },
+                 open: { Self.openPrivacy("Privacy_LocationServices") }),
+            step("bluetooth", "Bluetooth", symbol: "dot.radiowaves.left.and.right", tint: .indigo,
+                 "Paired devices, their batteries and one-click connect in the Bluetooth tab.",
+                 Self.status(CBManager.authorization, granted: [.allowedAlways], denied: [.denied, .restricted]),
+                 ask: { [weak self] in
+                     self?.bluetoothAsker = CBCentralManager(delegate: nil, queue: nil,
+                                                             options: [CBCentralManagerOptionShowPowerAlertKey: false])
+                 }, open: { Self.openPrivacy("Privacy_Bluetooth") }),
+            step("localNetwork", "Local Network", symbol: "network", tint: .cyan,
+                 "Finding and controlling your Hue bridge. macOS asks the first time Bento looks.",
+                 .unknowable("Asked on first use"), open: { Self.openPrivacy("Privacy_LocalNetwork") }),
         ]
-        let calendarStatus: SetupChecklistSupport.Status
-        switch EKEventStore.authorizationStatus(for: .event) {
-        case .fullAccess, .authorized: calendarStatus = .granted
-        case .denied, .restricted, .writeOnly: calendarStatus = .denied
-        default: calendarStatus = .notAsked
-        }
-        let contactsStatus: SetupChecklistSupport.Status
-        switch CNContactStore.authorizationStatus(for: .contacts) {
-        case .authorized, .limited: contactsStatus = .granted
-        case .denied, .restricted: contactsStatus = .denied
-        default: contactsStatus = .notAsked
-        }
         personal = [
-            Item(id: "calendar", title: "Calendar",
-                 detail: "Your agenda in Today and Focus, join-meeting buttons and quick event creation.",
-                 symbol: "calendar", tint: .red, status: calendarStatus,
-                 canAsk: EKEventStore.authorizationStatus(for: .event) == .notDetermined),
-            Item(id: "contacts", title: "Contacts",
-                 detail: "Searching people from the launcher.",
-                 symbol: "person.crop.circle", tint: .brown, status: contactsStatus,
-                 canAsk: CNContactStore.authorizationStatus(for: .contacts) == .notDetermined),
-            Item(id: "fullDiskAccess", title: "Full Disk Access",
-                 detail: "Browser history and bookmarks in the launcher, the cleaner and the uninstaller.",
-                 symbol: "externaldrive.fill", tint: PanelPalette.slate,
-                 status: permissions.fullDiskAccess ? .granted : (permissions.checkedFullDiskAccess ? .notAsked : .unknowable("Checking…")),
-                 canAsk: false),
+            step("calendar", "Calendar", symbol: "calendar", tint: .red,
+                 "Your agenda in Today and Focus, join-meeting buttons and quick event creation.",
+                 Self.status(EKEventStore.authorizationStatus(for: .event), granted: [.fullAccess],
+                             denied: [.denied, .restricted, .writeOnly]),
+                 ask: permissions.requestCalendar, open: permissions.openCalendarSettings),
+            step("contacts", "Contacts", symbol: "person.crop.circle", tint: .brown,
+                 "Searching people from the launcher.",
+                 // 4 is `limited`, which macOS returns without naming it.
+                 contacts.rawValue == 4 ? .granted
+                     : Self.status(contacts, granted: [.authorized], denied: [.denied, .restricted]),
+                 ask: { [weak self] in
+                     CNContactStore().requestAccess(for: .contacts) { _, _ in DispatchQueue.main.async { self?.refresh() } }
+                 }, open: { Self.openPrivacy("Privacy_Contacts") }),
+            step("fullDiskAccess", "Full Disk Access", symbol: "externaldrive.fill", tint: PanelPalette.slate,
+                 "Browser history and bookmarks in the launcher, the cleaner and the uninstaller.",
+                 permissions.fullDiskAccess ? .granted
+                     : permissions.checkedFullDiskAccess ? .notAsked : .unknowable("Checking…"),
+                 open: { permissions.requestFullDiskAccess() }),
         ]
-        let micStatus: SetupChecklistSupport.Status
-        switch AVCaptureDevice.authorizationStatus(for: .audio) {
-        case .authorized: micStatus = .granted
-        case .denied, .restricted: micStatus = .denied
-        default: micStatus = .notAsked
-        }
         audio = [
-            Item(id: "microphone", title: "Microphone",
-                 detail: "The input level meter, mic mute and recording your voice with the screen.",
-                 symbol: "mic.fill", tint: .orange, status: micStatus,
-                 canAsk: AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined),
-            Item(id: "systemAudio", title: "System Audio Recording",
-                 detail: "Per-app volume, the equalizer and the island's live music bars.",
-                 symbol: "waveform", tint: .pink, status: .unknowable("Asked on first use"), canAsk: false),
+            step("microphone", "Microphone", symbol: "mic.fill", tint: .orange,
+                 "The input level meter, mic mute and recording your voice with the screen.",
+                 Self.status(AVCaptureDevice.authorizationStatus(for: .audio), granted: [.authorized],
+                             denied: [.denied, .restricted]),
+                 ask: { [weak self] in permissions.requestMicrophone { _ in self?.refresh() } },
+                 open: permissions.openMicrophoneSettings),
+            step("systemAudio", "System Audio Recording", symbol: "waveform", tint: .pink,
+                 "Per-app volume, the equalizer and the island's live music bars.",
+                 .unknowable("Asked on first use"), open: permissions.openAudioCaptureSettings),
         ]
         refreshBrowsers()
+    }
+
+    var steps: [SetupStep] { essentials + connections + personal + audio }
+
+    private static func status<Raw: Equatable>(_ value: Raw, granted: [Raw],
+                                               denied: [Raw]) -> SetupChecklistSupport.Status {
+        granted.contains(value) ? .granted : denied.contains(value) ? .denied : .notAsked
+    }
+
+    /// `ask` brings up macOS's own prompt while it still can; after that, and
+    /// for what never prompts, the button opens the list in System Settings.
+    private func step(_ id: String, _ title: String, symbol: String, tint: Color, _ detail: String,
+                      _ status: SetupChecklistSupport.Status, ask: (() -> Void)? = nil,
+                      open: @escaping () -> Void) -> SetupStep {
+        let action = SetupChecklistSupport.action(for: status, canAsk: ask != nil)
+        return SetupStep(id: id, title: title, detail: detail, symbol: symbol, tint: tint, status: status,
+                         button: SetupChecklistSupport.buttonTitle(for: action)) { [weak self] in
+            if action == .ask { ask?() } else { open() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.refresh() }
+        }
     }
 
     private func refreshBrowsers() {
@@ -200,42 +195,6 @@ final class SetupChecklistModel: NSObject, ObservableObject, CLLocationManagerDe
 
     // MARK: Buttons
 
-    func perform(_ item: Item) {
-        let action = SetupChecklistSupport.action(for: item.status, canAsk: item.canAsk)
-        let permissions = Permissions.shared
-        switch (item.id, action) {
-        case (_, .none): return
-        case ("accessibility", .ask): permissions.requestAccessibility()
-        case ("accessibility", _): permissions.openAccessibilitySettings()
-        case ("screenRecording", .ask): permissions.requestScreenRecording()
-        case ("screenRecording", _): permissions.openScreenRecordingSettings()
-        case ("inputMonitoring", .ask):
-            if !CGRequestListenEventAccess() { Self.openPrivacy("Privacy_ListenEvent") }
-        case ("inputMonitoring", _): Self.openPrivacy("Privacy_ListenEvent")
-        case ("location", .ask): location.requestWhenInUseAuthorization()
-        case ("location", _): Self.openPrivacy("Privacy_LocationServices")
-        case ("bluetooth", .ask):
-            bluetoothAsker = CBCentralManager(delegate: nil, queue: nil,
-                                              options: [CBCentralManagerOptionShowPowerAlertKey: false])
-        case ("bluetooth", _): Self.openPrivacy("Privacy_Bluetooth")
-        case ("localNetwork", _): Self.openPrivacy("Privacy_LocalNetwork")
-        case ("calendar", .ask): permissions.requestCalendar()
-        case ("calendar", _): permissions.openCalendarSettings()
-        case ("contacts", .ask):
-            CNContactStore().requestAccess(for: .contacts) { [weak self] _, _ in
-                DispatchQueue.main.async { self?.refresh() }
-            }
-        case ("contacts", _): Self.openPrivacy("Privacy_Contacts")
-        case ("fullDiskAccess", _): permissions.requestFullDiskAccess()
-        case ("microphone", .ask):
-            permissions.requestMicrophone { [weak self] _ in self?.refresh() }
-        case ("microphone", _): permissions.openMicrophoneSettings()
-        case ("systemAudio", _): permissions.openAudioCaptureSettings()
-        default: break
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.refresh() }
-    }
-
     func perform(_ browser: Browser) {
         if !browser.isRunning {
             if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.id) {
@@ -273,8 +232,9 @@ struct SetupStep: Identifiable, Equatable {
     let detail: String
     let symbol: String
     let tint: Color
-    var status: SetupChecklistSupport.Status
-    var button: String?
+    let status: SetupChecklistSupport.Status
+    let button: String?
+    let perform: () -> Void
 
     var isDone: Bool { status == .granted }
 
@@ -305,7 +265,7 @@ struct SetupChecklistSettings: View {
                 Text(allStepsDone ? "All set" : "What's left")
             } footer: {
                 if !allStepsDone {
-                    footnote("Each button opens the right place in System Settings or asks macOS directly. Turn Bento on there and come back: the step ticks itself.")
+                    Caption("Each button opens the right place in System Settings or asks macOS directly. Turn Bento on there and come back: the step ticks itself.")
                 }
             }
             Section {
@@ -313,34 +273,34 @@ struct SetupChecklistSettings: View {
             } header: {
                 Text("Essentials")
             } footer: {
-                footnote("Most of Bento works with these three. Each opens its list in System Settings; turn Bento on there.")
+                Caption("Most of Bento works with these three. Each opens its list in System Settings; turn Bento on there.")
             }
             Section("Connections") { rows(model.connections) }
             Section("Calendar, contacts and files") { rows(model.personal) }
             Section("Sound") { rows(model.audio) }
             if !model.browsers.isEmpty {
                 Section {
-                    ForEach(model.browsers) { browser in
-                        browserRow(browser)
-                    }
+                    ForEach(model.browsers) { row(browserStep($0), "Reading tabs and the current page.") }
                 } header: {
                     Text("Browsers")
                 } footer: {
-                    footnote("Open tabs and the current page for the launcher, Focus blocking and the browser picker. macOS can only ask while the browser is open.")
+                    Caption("Open tabs and the current page for the launcher, Focus blocking and the browser picker. macOS can only ask while the browser is open.")
                 }
             }
             Section {
-                helperRow
+                row(helperStep, "Charging, fans and hard locks.", attention: helperStep.button != nil)
             } header: {
                 Text("Privileged helper")
             } footer: {
-                footnote("One helper runs charge limits, fan curves and hard Focus locks. Installing it asks for your administrator password once.")
+                Caption("One helper runs charge limits, fan curves and hard Focus locks. Installing it asks for your administrator password once.")
             }
             Section("Links") {
-                defaultBrowserRow
+                row(defaultBrowserStep, defaultBrowserFailed
+                    ? "macOS didn't change the default browser. Try again or pick Bento in System Settings › Desktop & Dock."
+                    : "Routes each link to the right browser by your rules, with a picker on ⌥-click.")
             }
             Section {
-                Self.menuBarTips(visible: settingsWindow.isVisible)
+                menuBarTips
             } header: {
                 Text("Menu bar")
             }
@@ -418,31 +378,10 @@ struct SetupChecklistSettings: View {
     /// the most: essentials, the helper, connections, personal data, sound,
     /// browsers that are open, then links.
     private var allSteps: [SetupStep] {
-        var steps: [SetupStep] = []
-        for item in model.essentials + model.connections + model.personal + model.audio {
-            let action = SetupChecklistSupport.action(for: item.status, canAsk: item.canAsk)
-            steps.append(SetupStep(id: item.id, title: item.title, detail: item.detail, symbol: item.symbol,
-                                   tint: item.tint, status: item.status,
-                                   button: SetupChecklistSupport.buttonTitle(for: action)))
-        }
-        let helper = helperState
-        steps.insert(SetupStep(id: "helper", title: "Bento helper",
-                               detail: power.access == .approval
-                                   ? "Turn Bento on in System Settings › General › Login Items & Extensions, under Allow in the Background."
-                                   : "Charge limits, fan curves and hard Focus locks. Asks for your password once.",
-                               symbol: "lock.shield.fill", tint: .green, status: helper.0, button: helper.1),
-                     at: min(3, steps.count))
-        for browser in model.browsers where browser.isRunning {
-            steps.append(SetupStep(id: "browser." + browser.id, title: browser.name,
-                                   detail: "Reading its tabs and the current page for the launcher and Focus.",
-                                   symbol: "safari.fill", tint: .blue, status: browser.status,
-                                   button: SetupChecklistSupport.browserButtonTitle(isRunning: true, status: browser.status)))
-        }
-        steps.append(SetupStep(id: "defaultBrowser", title: "Open links with Bento",
-                               detail: "Each link goes to the right browser by your rules.",
-                               symbol: "link", tint: .teal,
-                               status: defaultBrowserButton == nil ? .granted : .notAsked,
-                               button: defaultBrowserButton))
+        var steps = model.steps
+        steps.insert(helperStep, at: min(3, steps.count))
+        steps += model.browsers.filter(\.isRunning).map { browserStep($0) }
+        steps.append(defaultBrowserStep)
         return steps
     }
 
@@ -481,9 +420,7 @@ struct SetupChecklistSettings: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(steps.isEmpty ? "Nothing left to set up" : "Done — every step is ticked")
                         .font(.headline)
-                    Text("New permissions show up here when a feature needs one.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption("New permissions show up here when a feature needs one.")
                 }
                 Spacer(minLength: 0)
             }
@@ -509,10 +446,7 @@ struct SetupChecklistSettings: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Just installed or updated Bento?")
                     .font(.system(size: 13, weight: .semibold))
-                Text("macOS ties these permissions to how the app is signed. If Bento already looks switched on in System Settings, turn it off and on again (or remove it with − and add it back). The helper also needs Bento turned on in Login Items & Extensions.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Caption("macOS ties these permissions to how the app is signed. If Bento already looks switched on in System Settings, turn it off and on again (or remove it with − and add it back). The helper also needs Bento turned on in Login Items & Extensions.")
             }
         }
         .padding(10)
@@ -551,16 +485,13 @@ struct SetupChecklistSettings: View {
                 Text(step.title)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(step.isDone ? .secondary : .primary)
-                Text(step.isDone ? "Done" : step.detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Caption(step.isDone ? "Done" : step.detail)
             }
             Spacer(minLength: 10)
             if step.isDone {
                 StatusPill(status: .granted)
             } else if let title = step.button {
-                Button { perform(step) } label: { Text(title).frame(minWidth: 104) }
+                Button(action: step.perform) { Text(title).frame(minWidth: 104) }
                     .buttonStyle(.borderedProminent)
                     .tint(isNext ? step.tint : .accentColor)
                     .controlSize(.regular)
@@ -573,68 +504,25 @@ struct SetupChecklistSettings: View {
         .accessibilityLabel("Step \(number): \(step.title), \(step.isDone ? "done" : step.status.title)")
     }
 
-    private func perform(_ step: SetupStep) {
-        switch step.id {
-        case "helper": power.authorize()
-        case "defaultBrowser": makeDefaultBrowser()
-        default:
-            if step.id.hasPrefix("browser."),
-               let browser = model.browsers.first(where: { "browser." + $0.id == step.id }) {
-                model.perform(browser)
-            } else if let item = (model.essentials + model.connections + model.personal + model.audio)
-                .first(where: { $0.id == step.id }) {
-                model.perform(item)
-            }
-        }
-    }
-
     // MARK: Rows
 
-    private func rows(_ items: [SetupChecklistModel.Item]) -> some View {
-        ForEach(items) { item in
-            checklistRow(symbol: item.symbol, tint: item.tint, title: item.title, caption: item.detail) {
-                HStack(spacing: 10) {
-                    StatusPill(status: item.status)
-                    if let title = SetupChecklistSupport.buttonTitle(
-                        for: SetupChecklistSupport.action(for: item.status, canAsk: item.canAsk)) {
-                        Button { model.perform(item) } label: { Text(title).frame(minWidth: 92) }
-                            .controlSize(.small)
-                    } else {
-                        Color.clear.frame(width: 112, height: 1)
-                    }
-                }
-            }
-        }
+    private func rows(_ steps: [SetupStep]) -> some View {
+        ForEach(steps) { row($0, $0.detail) }
     }
 
     /// A list row with the area's tinted chip instead of a plain glyph.
-    private func checklistRow<Accessory: View>(symbol: String, tint: Color, title: String, caption: String,
-                                               @ViewBuilder accessory: () -> Accessory) -> some View {
+    private func row(_ step: SetupStep, _ caption: String, attention: Bool = false) -> some View {
         HStack(spacing: 12) {
-            PanelIconChip(symbol: symbol, tint: tint, size: 26)
+            PanelIconChip(symbol: step.symbol, tint: step.tint, size: 26)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(step.title)
+                Caption(caption)
             }
             Spacer(minLength: 12)
-            accessory()
-        }
-    }
-
-    private func browserRow(_ browser: SetupChecklistModel.Browser) -> some View {
-        let actionTitle = SetupChecklistSupport.browserButtonTitle(isRunning: browser.isRunning, status: browser.status)
-        return checklistRow(symbol: "safari.fill", tint: .blue, title: browser.name,
-                            caption: "Reading tabs and the current page.") {
             HStack(spacing: 10) {
-                StatusPill(status: browser.status)
-                if let actionTitle {
-                    Button { model.perform(browser) } label: {
-                        Text(actionTitle).frame(minWidth: 92)
-                    }
-                    .controlSize(.small)
+                StatusPill(status: step.status, attention: attention)
+                if let title = step.button {
+                    Button(action: step.perform) { Text(title).frame(minWidth: 92) }.controlSize(.small)
                 } else {
                     Color.clear.frame(width: 112, height: 1)
                 }
@@ -642,33 +530,36 @@ struct SetupChecklistSettings: View {
         }
     }
 
-    private var helperState: (SetupChecklistSupport.Status, String?) {
-        switch power.access {
-        case .ready: return (.granted, nil)
-        case .setup: return (.notAsked, "Install…")
-        case .approval: return (.unknowable("Waiting for approval"), "Approve…")
-        case .update: return (.unknowable("Update available"), "Update…")
+    private func browserStep(_ browser: SetupChecklistModel.Browser) -> SetupStep {
+        SetupStep(id: "browser." + browser.id, title: browser.name,
+                  detail: "Reading its tabs and the current page for the launcher and Focus.",
+                  symbol: "safari.fill", tint: .blue, status: browser.status,
+                  button: SetupChecklistSupport.browserButtonTitle(isRunning: browser.isRunning,
+                                                                   status: browser.status)) {
+            model.perform(browser)
         }
     }
 
-    private var helperRow: some View {
-        let state = helperState
-        return checklistRow(symbol: "lock.shield.fill", tint: .green, title: "Bento helper",
-                            caption: "Charging, fans and hard locks.") {
-            HStack(spacing: 10) {
-                StatusPill(status: state.0, attention: state.1 != nil)
-                if let title = state.1 {
-                    Button { power.authorize() } label: { Text(title).frame(minWidth: 92) }
-                        .controlSize(.small)
-                } else {
-                    Color.clear.frame(width: 112, height: 1)
-                }
-            }
+    private var helperStep: SetupStep {
+        let (status, button): (SetupChecklistSupport.Status, String?) = switch power.access {
+        case .ready: (.granted, nil)
+        case .setup: (.notAsked, "Install…")
+        case .approval: (.unknowable("Waiting for approval"), "Approve…")
+        case .update: (.unknowable("Update available"), "Update…")
         }
+        return SetupStep(id: "helper", title: "Bento helper",
+                         detail: power.access == .approval
+                             ? "Turn Bento on in System Settings › General › Login Items & Extensions, under Allow in the Background."
+                             : "Charge limits, fan curves and hard Focus locks. Asks for your password once.",
+                         symbol: "lock.shield.fill", tint: .green, status: status, button: button) { power.authorize() }
     }
 
-    private var defaultBrowserButton: String? {
-        SetupChecklistSupport.defaultBrowserButton(isDefault: isDefaultBrowser, routingAvailable: AppFeature.browserRouting.isAvailable)
+    private var defaultBrowserStep: SetupStep {
+        let button = SetupChecklistSupport.defaultBrowserButton(isDefault: isDefaultBrowser,
+                                                                routingAvailable: AppFeature.browserRouting.isAvailable)
+        return SetupStep(id: "defaultBrowser", title: "Open links with Bento",
+                         detail: "Each link goes to the right browser by your rules.", symbol: "link", tint: .teal,
+                         status: button == nil ? .granted : .notAsked, button: button, perform: makeDefaultBrowser)
     }
 
     private func makeDefaultBrowser() {
@@ -687,29 +578,9 @@ struct SetupChecklistSettings: View {
         }
     }
 
-    private var defaultBrowserRow: some View {
-        checklistRow(symbol: "link", tint: .teal, title: "Open links with Bento",
-                     caption: defaultBrowserFailed
-                        ? "macOS didn't change the default browser. Try again or pick Bento in System Settings › Desktop & Dock."
-                        : "Routes each link to the right browser by your rules, with a picker on ⌥-click.") {
-            HStack(spacing: 10) {
-                StatusPill(status: defaultBrowserButton == nil ? .granted : .notAsked)
-                if let defaultBrowserButton {
-                    Button(action: makeDefaultBrowser) {
-                        Text(defaultBrowserButton).frame(minWidth: 92)
-                    }
-                    .controlSize(.small)
-                } else {
-                    Color.clear.frame(width: 112, height: 1)
-                }
-            }
-        }
-    }
-
-    static func menuBarTips(visible: Bool = true, fixture: DuplicateMenuBarReview? = nil,
-                            fallback: String? = nil) -> some View {
+    private var menuBarTips: some View {
         VStack(alignment: .leading, spacing: 10) {
-            DuplicateMenuBarReviewCard(visible: visible, fixture: fixture, fallbackFixture: fallback)
+            DuplicateMenuBarReviewCard(visible: settingsWindow.isVisible)
             tip("hand.point.up.left", .purple, "Hold ⌘ and drag icons to rearrange them.")
             tip("clock", .orange, "Using the Bento clock? Set Apple's clock to analog so there is only one.")
             HStack {
@@ -725,20 +596,13 @@ struct SetupChecklistSettings: View {
         .padding(.vertical, 2)
     }
 
-    private static func tip(_ symbol: String, _ tint: Color, _ text: String) -> some View {
+    private func tip(_ symbol: String, _ tint: Color, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             PanelIconChip(symbol: symbol, tint: tint, size: 22)
             Text(text)
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private func footnote(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

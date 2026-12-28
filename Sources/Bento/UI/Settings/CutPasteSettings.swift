@@ -4,145 +4,43 @@
 import SwiftUI
 
 struct CutPasteSettings: View {
-    @ObservedObject private var l10n = L10n.shared
-    @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var service = FinderCutPaste.shared
     @AppStorage(DefaultsKey.finderCutPasteEnabled) private var enabled = false
-    @AppStorage(DefaultsKey.finderCutPasteShowHUD) private var showHUD = true
     @AppStorage(DefaultsKey.finderRenameEnabled) private var renameEnabled = false
-    @AppStorage(DefaultsKey.finderRenameShortcut) private var renameShortcutRaw =
-        GlobalShortcut.finderRenameDefault.storageValue
-    @State private var renameError: String?
-    @State private var recordingRename = false
-    @State private var pendingRenameTakeOver: GlobalShortcut?
-
-    private var renameText: FinderRenameFeatureStrings {
-        FeatureStrings.finderRename(l10n.language)
-    }
-
-    private var renameShortcut: GlobalShortcut {
-        GlobalShortcut(storageValue: renameShortcutRaw) ?? .finderRenameDefault
-    }
-
-    private var needsAccessibility: Bool {
-        (AppFeature.finderCutPaste.isAvailable && enabled)
-            || (AppFeature.finderRename.isAvailable && renameEnabled)
-    }
+    private let s = L10n.shared.s
+    private let renameText = FeatureStrings.finderRename(L10n.shared.language)
 
     var body: some View {
+        let cutting = AppFeature.finderCutPaste.isAvailable && enabled
+        let renaming = AppFeature.finderRename.isAvailable && renameEnabled
         Form {
             if AppFeature.finderCutPaste.isAvailable {
                 Section {
-                    Toggle(l10n.s.cutPasteEnable, isOn: $enabled)
-                        .onChange(of: enabled) { _, _ in
-                            FinderCutPaste.shared.syncWithPreferences()
-                        }
-                    Text(l10n.s.cutPasteEnableCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    SettingsToggle(s.cutPasteEnable, DefaultsKey.finderCutPasteEnabled,
+                                   caption: s.cutPasteEnableCaption, changed: service.syncWithPreferences)
                     if enabled {
-                        Toggle(l10n.s.cutPasteShowHUD, isOn: $showHUD)
-                            .onChange(of: showHUD) { _, _ in
-                                FinderCutPaste.shared.syncWithPreferences()
-                            }
-                        Text(l10n.s.cutPasteShowHUDCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        SettingsToggle(s.cutPasteShowHUD, DefaultsKey.finderCutPasteShowHUD,
+                                       caption: s.cutPasteShowHUDCaption, changed: service.syncWithPreferences)
                     }
-                    if enabled, service.isRunning {
-                        Label(l10n.s.cutPasteActiveNow, systemImage: "checkmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(.green)
-                    }
+                    if enabled, service.isRunning { ActiveNowLabel(s.cutPasteActiveNow) }
                 }
                 .settingsFormSectionAnchor(.finderCutPaste)
-
-                Section(l10n.s.cutPasteHowTitle) {
-                    howRow(keys: ["⌘", "X"], text: l10n.s.cutPasteStep1)
-                    howRow(keys: ["⌘", "V"], text: l10n.s.cutPasteStep2)
-                    Text(l10n.s.cutPasteTextNote)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                Section(s.cutPasteHowTitle) {
+                    howRow(keys: ["⌘", "X"], text: s.cutPasteStep1)
+                    howRow(keys: ["⌘", "V"], text: s.cutPasteStep2)
+                    Caption(s.cutPasteTextNote)
                 }
             }
-
             if AppFeature.finderRename.isAvailable {
-                Section {
-                    Toggle(renameText.enableLabel, isOn: $renameEnabled)
-                        .onChange(of: renameEnabled) { _, _ in
-                            FinderRenameService.shared.syncWithPreferences()
-                        }
-                    Text(renameText.caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 8) {
-                        Text(renameText.shortcutLabel)
-                        Spacer()
-                        ShortcutRecorderButton(
-                            shortcut: pendingRenameTakeOver ?? renameShortcut,
-                            isEnabled: renameEnabled,
-                            waitingTitle: l10n.s.shortcutPressKeys,
-                            notCapturedAction: { renameError = l10n.s.shortcutNotCaptured },
-                            recordingChanged: { recording in
-                                recordingRename = recording
-                                if recording {
-                                    renameError = nil
-                                    pendingRenameTakeOver = nil
-                                }
-                            },
-                            invalidAction: { renameError = l10n.s.shortcutInvalid },
-                            captureAction: saveRenameShortcut
-                        )
-                        .frame(width: 108)
-                        .disabled(!renameEnabled)
-                        Button(l10n.s.shortcutReset) {
-                            renameShortcutRaw = GlobalShortcut.finderRenameDefault.storageValue
-                            renameError = nil
-                            pendingRenameTakeOver = nil
-                            SystemShortcutTakeover.setTakeOver(DefaultsKey.finderRenameShortcut, false)
-                            FinderRenameService.shared.syncWithPreferences()
-                        }
-                        .disabled(!renameEnabled || renameShortcut == .finderRenameDefault)
-                    }
-                    if let renameError {
-                        Text(renameError)
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                    } else if recordingRename {
-                        Text(ShortcutRecordingCaption.text(l10n.s, canClear: false))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    if let pendingRenameTakeOver {
-                        SystemShortcutTakeOverOffer(
-                            shortcut: pendingRenameTakeOver,
-                            onAccept: {
-                                renameShortcutRaw = pendingRenameTakeOver.storageValue
-                                SystemShortcutTakeover.setTakeOver(DefaultsKey.finderRenameShortcut, true)
-                                self.pendingRenameTakeOver = nil
-                                FinderRenameService.shared.syncWithPreferences()
-                            },
-                            onDismiss: {
-                                self.pendingRenameTakeOver = nil
-                                renameError = String(format: l10n.s.shortcutConflictFormat, "macOS")
-                            }
-                        )
-                    }
-                } header: {
-                    Text(renameText.hubTitle)
+                Section(renameText.hubTitle) {
+                    ShortcutToggle(renameText.enableLabel, DefaultsKey.finderRenameEnabled, role: .finderRename,
+                                   label: renameText.shortcutLabel, caption: renameText.caption, alignment: .center,
+                                   failed: false, sync: FinderRenameService.shared.syncWithPreferences)
                 }
                 .settingsFormSectionAnchor(.finderRename)
             }
-
-            if needsAccessibility, !permissions.accessibility {
-                Section(l10n.s.permissionRequired) {
-                    PermissionRow(kind: .accessibility)
-                    if AppFeature.finderCutPaste.isAvailable, enabled {
-                        Text(l10n.s.cutPasteAutomationNote)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+            NeededPermission(.accessibility, when: cutting || renaming) {
+                if cutting { Caption(s.cutPasteAutomationNote) }
             }
         }
         .formStyle(.grouped)
@@ -150,35 +48,8 @@ struct CutPasteSettings: View {
 
     private func howRow(keys: [String], text: String) -> some View {
         HStack(spacing: 10) {
-            ShortcutCaps(keys: keys)
-                .frame(width: 56, alignment: .leading)
-            Text(text)
-                .font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
+            ShortcutCaps(keys: keys).frame(width: 56, alignment: .leading)
+            Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private func saveRenameShortcut(_ shortcut: GlobalShortcut) {
-        if let conflict = GlobalShortcutRole.claimConflictMessage(for: shortcut, excluding: .role(.finderRename)) {
-            renameError = conflict
-            return
-        }
-        // The offer is the last word on a combination: every other check has
-        // already passed, so accepting it writes exactly what a save writes.
-        switch SystemShortcutTakeoverSupport.recorderDecision(
-            shortcut: shortcut,
-            conflictsWithMacOS: SystemShortcutTakeover.conflictsWithMacOS(shortcut, for: .finderRename),
-            takenOver: SystemShortcutTakeover.isTakenOver(DefaultsKey.finderRenameShortcut),
-            current: GlobalShortcut(storageValue: renameShortcutRaw)) {
-        case .offer:
-            pendingRenameTakeOver = shortcut
-            renameError = nil
-            return
-        case .save(let clearTakeOver):
-            renameShortcutRaw = shortcut.storageValue
-            renameError = nil
-            if clearTakeOver { SystemShortcutTakeover.setTakeOver(DefaultsKey.finderRenameShortcut, false) }
-        }
-        FinderRenameService.shared.syncWithPreferences()
     }
 }

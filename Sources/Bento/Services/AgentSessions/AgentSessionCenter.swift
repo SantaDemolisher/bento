@@ -85,6 +85,8 @@ final class AgentSessionCenter: ObservableObject {
 
     @Published private(set) var rows: [AgentSessionRow] = []
     @Published private(set) var strip = AgentSessionStrip()
+    /// Bento: agents-awake. The turns the Keep Awake rule stays up for.
+    @Published private(set) var working: [AgentWork] = []
     /// Whether Bento is taking hook events now.
     @Published private(set) var listening = false
     @Published private(set) var hookStatus: AgentHookInstaller.Status = .notInstalled
@@ -160,7 +162,7 @@ final class AgentSessionCenter: ObservableObject {
         AgentHookInstaller(paths: paths).refreshHelper()
         let server = AgentHookServer(paths: paths) { [weak self] line in
             guard let event = AgentHookEvent.parse(line) else { return }
-            DispatchQueue.main.async { self?.apply(event, alerting: true) }
+            DispatchQueue.main.async { self?.apply(event) }
         }
         server.onQuestion = { [weak self] line, id in
             guard let request = AgentQuestionRequest(line: line, id: id) else { return false }
@@ -179,8 +181,12 @@ final class AgentSessionCenter: ObservableObject {
                 .filter { $0.time > horizon }.sorted { $0.time < $1.time }
             guard !events.isEmpty else { return }
             DispatchQueue.main.async {
-                // Old news makes no alert; only where each session stands.
-                events.forEach { self?.apply($0, alerting: false) }
+                // Old news makes no alert; only where each session stands now.
+                guard let self, self.running else { return }
+                events.forEach { self.release(self.questions.apply($0)) }
+                self.tracker.replay(events, now: Date(), alive: Self.processIsAlive)
+                self.rebuild()
+                self.scheduleTimer()
             }
         }
     }
@@ -194,16 +200,16 @@ final class AgentSessionCenter: ObservableObject {
 
     // MARK: Events
 
-    private func apply(_ event: AgentHookEvent, alerting: Bool) {
+    private func apply(_ event: AgentHookEvent) {
         guard running else { return }
         release(questions.apply(event))
         let change = tracker.apply(event)
         rebuild()
         scheduleTimer()
-        guard alerting, let change else { return }
+        guard let change else { return }
         let preferences = AgentSessionAlertPreferences.current()
         guard preferences.alerts(change) else { return }
-        if preferences.playsSound(change) { NSSound(named: "Glass")?.play() }
+        if NotchAgentSupport.showsUsage(), preferences.playsSound(change) { NSSound(named: "Glass")?.play() }
         alerts.send(change)
     }
 
@@ -285,6 +291,8 @@ final class AgentSessionCenter: ObservableObject {
                                          apps: logApps)
             .filter { shown.contains($0.provider) }
         if rows != next { rows = next }
+        let nextWork = KeepAwakeAgents.working(rows: next, sessions: Array(tracker.sessions.values), live: live)
+        if working != nextWork { working = nextWork }
         let nextStrip = AgentSessionStrip(rows: next)
         if strip != nextStrip { strip = nextStrip }
         let children = Set(tracker.sessions.values.filter(\.isDelegate).map(\.id))

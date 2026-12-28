@@ -5,432 +5,196 @@ import SwiftUI
 
 /// Screenshot-specific sections inside the shared screen-capture page.
 struct ScreenshotCaptureSettings: View {
-    var tool: ScreenCaptureTool = .screenshot
-    @ObservedObject private var l10n = L10n.shared
-    @ObservedObject private var permissions = Permissions.shared
+    let tool: ScreenCaptureTool
     @ObservedObject private var service = ScreenshotService.shared
-    @AppStorage(DefaultsKey.screenshotFullScreenShortcutEnabled)
-    private var fullScreenShortcutEnabled = false
-    @AppStorage(DefaultsKey.screenshotLastCaptureShortcutEnabled)
-    private var lastCaptureShortcutEnabled = false
-    @AppStorage(DefaultsKey.screenshotClipboardShortcutEnabled)
-    private var clipboardShortcutEnabled = false
     @AppStorage(DefaultsKey.screenshotScrollingAutoScroll) private var autoScroll = false
-    @AppStorage(DefaultsKey.screenshotFreeze) private var freeze = true
-    @AppStorage(DefaultsKey.screenshotHideBentoWindows) private var hideBentoWindows = true
-    @AppStorage(DefaultsKey.screenshotSaveFolder) private var saveFolder = ""
-    @AppStorage(DefaultsKey.screenshotSaveSubfolder) private var saveSubfolder = ""
-    @AppStorage(DefaultsKey.screenshotFileNamePattern) private var fileNamePattern = ""
+    @AppStorage(DefaultsKey.screenshotSaveSubfolder) private var subfolder = ""
+    @AppStorage(DefaultsKey.screenshotFileNamePattern) private var namePattern = ""
     @AppStorage(DefaultsKey.screenshotFileNumberStart) private var numberStart = 1
     @AppStorage(DefaultsKey.screenshotFileNumberNext) private var nextNumber = 1
-    @AppStorage(DefaultsKey.screenshotIncludePointer) private var includePointer = false
-    @AppStorage(DefaultsKey.screenshotShowLastRegion) private var showLastRegion = true
-    @AppStorage(DefaultsKey.screenshotHighlightWindows) private var highlightWindows = true
-    @AppStorage(DefaultsKey.screenshotLoupeStartsOn) private var loupeStartsOn = false
-    @AppStorage(DefaultsKey.screenshotLoupeRememberZoom) private var rememberLoupeZoom = false
-    @AppStorage(DefaultsKey.screenshotLoupeDefaultZoom) private var loupeDefaultZoom = 1.0
-    @AppStorage(DefaultsKey.screenshotLoupeSteppedZoomByDefault)
-    private var steppedLoupeZoomByDefault = false
-    @AppStorage(DefaultsKey.screenshotDownscale) private var downscale = false
+    @AppStorage(DefaultsKey.screenshotLoupeRememberZoom) private var rememberZoom = false
+    @AppStorage(DefaultsKey.screenshotLoupeDefaultZoom) private var defaultZoom = 1.0
+    @AppStorage(DefaultsKey.screenshotLoupeSteppedZoomByDefault) private var steppedZoom = false
     @AppStorage(DefaultsKey.screenshotDelay) private var delay = 0
-    @AppStorage(DefaultsKey.screenshotDefaultAction) private var defaultActionRaw = ""
-    @AppStorage(DefaultsKey.screenshotToolOrder) private var toolOrderRaw =
-        ScreenshotSupport.Tool.defaultOrderStorage
+    @AppStorage(DefaultsKey.screenshotDefaultAction) private var actionRaw = ""
+    @AppStorage(DefaultsKey.screenshotToolOrder) private var toolOrder = ScreenshotSupport.Tool.defaultOrderStorage
     @AppStorage(DefaultsKey.screenshotToolShortcutsEnabled) private var toolShortcutsEnabled = true
-    @AppStorage(DefaultsKey.screenshotCopyToClipboard) private var copyToClipboard = false
-    @AppStorage(DefaultsKey.screenshotCopyImageOnly) private var copyImageOnly = false
-    @AppStorage(DefaultsKey.screenshotAddToShelf) private var addToShelf = false
+    @AppStorage(DefaultsKey.screenshotCopyToClipboard) private var copies = false
+    @AppStorage(DefaultsKey.screenshotAddToShelf) private var addsToShelf = false
     @AppStorage(DefaultsKey.shelfEnabled) private var shelfEnabled = false
     @AppStorage(AppFeature.shelf.availabilityKey) private var shelfAvailable = false
-    @AppStorage(DefaultsKey.screenshotPreviewPosition) private var previewPositionRaw = ""
-    @AppStorage(DefaultsKey.screenshotPreviewTakesFocus) private var previewTakesFocus = true
+    @AppStorage(DefaultsKey.screenshotPreviewPosition) private var previewPosition = ""
     @AppStorage(DefaultsKey.screenshotPreviewEnabled) private var previewEnabled = true
-    @AppStorage(DefaultsKey.screenshotPreviewDuration) private var previewDuration =
-        ScreenshotSupport.defaultConfirmationPreviewDuration
+    @AppStorage(DefaultsKey.screenshotPreviewDuration)
+    private var previewDuration = ScreenshotSupport.defaultConfirmationPreviewDuration
+    private let s = L10n.shared.s
+    private let text = FeatureStrings.screenshot(L10n.shared.language)
 
-    private var strings: ScreenshotFeatureStrings {
-        FeatureStrings.screenshot(l10n.language)
-    }
+    private var isScrolling: Bool { tool == .scrolling }
+    private var action: ScreenshotDefaultAction { ScreenshotDefaultAction(rawValue: actionRaw) ?? .none }
 
     var body: some View {
-        Group {
-            Section {
-                Button {
-                    ScreenCaptureService.shared.capture(initial: tool)
-                } label: {
-                    Label(tool == .scrolling ? strings.scrollingCaptureButton : strings.captureButton,
-                          systemImage: tool.systemImageName)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                Text(tool == .scrolling ? strings.scrollingCaptureCaption : strings.panelCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if tool == .scrolling {
-                    Toggle(strings.scrollingAutoScrollToggle, isOn: $autoScroll)
-                    Text(strings.scrollingAutoScrollCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if autoScroll, !permissions.accessibility {
-                        PermissionRow(kind: .accessibility)
-                    }
-                }
-                Toggle(strings.fullScreenShortcutTitle, isOn: $fullScreenShortcutEnabled)
-                    .onChange(of: fullScreenShortcutEnabled) { _, _ in
-                        ScreenshotService.shared.syncWithPreferences()
-                    }
-                ShortcutPreferenceRow(role: .screenshotFullScreen,
-                                      isEnabled: fullScreenShortcutEnabled) {
-                    ScreenshotService.shared.syncWithPreferences()
-                }
-                if fullScreenShortcutEnabled, service.fullScreenShortcutRegistrationFailed {
-                    Text(l10n.s.shortcutUnavailable)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-                Toggle(strings.editLastCapture, isOn: $lastCaptureShortcutEnabled)
-                    .onChange(of: lastCaptureShortcutEnabled) { _, _ in
-                        ScreenshotService.shared.syncWithPreferences()
-                    }
-                ShortcutPreferenceRow(role: .screenshotLastCapture,
-                                      isEnabled: lastCaptureShortcutEnabled) {
-                    ScreenshotService.shared.syncWithPreferences()
-                }
-                if lastCaptureShortcutEnabled,
-                   service.lastCaptureShortcutRegistrationFailed {
-                    Text(l10n.s.shortcutUnavailable)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-                Toggle(strings.editClipboardImage, isOn: $clipboardShortcutEnabled)
-                    .onChange(of: clipboardShortcutEnabled) { _, _ in
-                        ScreenshotService.shared.syncWithPreferences()
-                    }
-                ShortcutPreferenceRow(role: .screenshotClipboard,
-                                      isEnabled: clipboardShortcutEnabled) {
-                    ScreenshotService.shared.syncWithPreferences()
-                }
-                if clipboardShortcutEnabled, service.clipboardShortcutRegistrationFailed {
-                    Text(l10n.s.shortcutUnavailable)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-                if !permissions.screenRecording {
-                    PermissionRow(kind: .screenRecording)
-                }
-            } header: {
-                Text(tool.settingsTitle(l10n.s, language: l10n.language))
-            }
-            .settingsFormSectionAnchor(tool == .scrolling ? .screenshotScrolling : .screenshot)
+        captureSection
+        optionsSection
+        savingSection
+        Section(text.toolShortcutsTitle) {
+            ScreenshotToolOrderControls(orderRaw: $toolOrder, shortcutsEnabled: $toolShortcutsEnabled,
+                                        showsTitle: false)
+        }
+    }
 
-            Section {
-                if tool != .scrolling {
-                    Toggle(strings.freezeToggle, isOn: $freeze)
-                    Text(strings.freezeCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Toggle(strings.hideBentoWindowsToggle, isOn: $hideBentoWindows)
-                Picker(strings.delayLabel, selection: $delay) {
-                    ForEach(ScreenshotSupport.allowedDelays, id: \.self) { seconds in
-                        if seconds == 0 {
-                            Text(strings.delayOff).tag(0)
-                        } else {
-                            Text(String(format: strings.delaySecondsFormat, seconds)).tag(seconds)
-                        }
-                    }
-                }
+    private var captureSection: some View {
+        Section(tool.settingsTitle(s, language: L10n.shared.language)) {
+            Button { ScreenCaptureService.shared.capture(initial: tool) } label: {
+                Label(isScrolling ? text.scrollingCaptureButton : text.captureButton,
+                      systemImage: tool.systemImageName)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            Caption(isScrolling ? text.scrollingCaptureCaption : text.panelCaption)
+            if isScrolling {
+                SettingsToggle(text.scrollingAutoScrollToggle, DefaultsKey.screenshotScrollingAutoScroll,
+                               caption: text.scrollingAutoScrollCaption)
+                NeededPermission(.accessibility, when: autoScroll, in: .row)
+            }
+            ShortcutToggle(text.fullScreenShortcutTitle, DefaultsKey.screenshotFullScreenShortcutEnabled,
+                           role: .screenshotFullScreen, failed: service.fullScreenShortcutRegistrationFailed,
+                           sync: service.syncWithPreferences)
+            ShortcutToggle(text.editLastCapture, DefaultsKey.screenshotLastCaptureShortcutEnabled,
+                           role: .screenshotLastCapture, failed: service.lastCaptureShortcutRegistrationFailed,
+                           sync: service.syncWithPreferences)
+            ShortcutToggle(text.editClipboardImage, DefaultsKey.screenshotClipboardShortcutEnabled,
+                           role: .screenshotClipboard, failed: service.clipboardShortcutRegistrationFailed,
+                           sync: service.syncWithPreferences)
+            NeededPermission(.screenRecording, in: .row)
+        }
+        .settingsFormSectionAnchor(isScrolling ? .screenshotScrolling : .screenshot)
+    }
+
+    private var optionsSection: some View {
+        Section {
+            if !isScrolling {
+                SettingsToggle(text.freezeToggle, DefaultsKey.screenshotFreeze, caption: text.freezeCaption)
+            }
+            SettingsToggle(text.hideBentoWindowsToggle, DefaultsKey.screenshotHideBentoWindows)
+            ChoicePicker(text.delayLabel, $delay, seconds(ScreenshotSupport.allowedDelays, zero: text.delayOff))
                 .pickerStyle(.segmented)
-                if tool != .scrolling {
-                    Toggle(strings.pointerToggle, isOn: $includePointer)
+            if !isScrolling { SettingsToggle(text.pointerToggle, DefaultsKey.screenshotIncludePointer) }
+            SettingsToggle(text.lastRegionToggle, DefaultsKey.screenshotShowLastRegion)
+            SettingsToggle(text.highlightWindowsToggle, DefaultsKey.screenshotHighlightWindows,
+                           caption: text.highlightWindowsCaption)
+            DisclosureGroup {
+                SettingsToggle(text.loupeStartsOnToggle, DefaultsKey.screenshotLoupeStartsOn)
+                SettingsToggle(text.loupeRememberZoomToggle, DefaultsKey.screenshotLoupeRememberZoom)
+                if !rememberZoom {
+                    ChoicePicker(text.loupeDefaultZoomLabel, $defaultZoom,
+                                 ScreenshotSupport.captureLoupeDefaultZooms.map {
+                                     ($0.formatted(.number.precision(.fractionLength(0...1))) + "×", $0)
+                                 })
                 }
-                Toggle(strings.lastRegionToggle, isOn: $showLastRegion)
-                Toggle(strings.highlightWindowsToggle, isOn: $highlightWindows)
-                Text(strings.highlightWindowsCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                DisclosureGroup {
-                    Toggle(strings.loupeStartsOnToggle, isOn: $loupeStartsOn)
-                    Toggle(strings.loupeRememberZoomToggle, isOn: $rememberLoupeZoom)
-                    if !rememberLoupeZoom {
-                        Picker(strings.loupeDefaultZoomLabel, selection: $loupeDefaultZoom) {
-                            ForEach(ScreenshotSupport.captureLoupeDefaultZooms, id: \.self) { zoom in
-                                Text(zoom.formatted(
-                                    .number.precision(.fractionLength(0...1))) + "×")
-                                    .tag(zoom)
-                            }
-                        }
-                    }
-                    Picker(strings.loupeWheelZoomLabel,
-                           selection: $steppedLoupeZoomByDefault) {
-                        Text(strings.loupeZoomFast).tag(false)
-                        Text(strings.loupeZoomStepped).tag(true)
-                    }
+                ChoicePicker(text.loupeWheelZoomLabel, $steppedZoom,
+                             [(text.loupeZoomFast, false), (text.loupeZoomStepped, true)])
                     .pickerStyle(.segmented)
-                    Text(strings.loupeZoomOptionCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    previewPositionRow
-                    previewFocusRow
-                    defaultActionRow
-                } label: {
-                    Text(FeatureStrings.recorder(l10n.language).moreOptions)
-                }
+                Caption(text.loupeZoomOptionCaption)
+                ChoicePicker(text.previewPositionLabel, $previewPosition, [
+                    (text.previewPositionAutomatic, ScreenshotSupport.QuickPreviewPosition.automatic.rawValue),
+                    (text.previewPositionTopLeft, ScreenshotSupport.QuickPreviewPosition.topLeft.rawValue),
+                    (text.previewPositionTopRight, ScreenshotSupport.QuickPreviewPosition.topRight.rawValue),
+                    (text.previewPositionBottomLeft, ScreenshotSupport.QuickPreviewPosition.bottomLeft.rawValue),
+                    (text.previewPositionBottomRight, ScreenshotSupport.QuickPreviewPosition.bottomRight.rawValue),
+                ])
+                SettingsToggle(text.previewFocusToggle, DefaultsKey.screenshotPreviewTakesFocus,
+                               caption: text.previewFocusCaption, together: true)
+                defaultActionRow
+            } label: {
+                Text(FeatureStrings.recorder(L10n.shared.language).moreOptions)
             }
-
-            Section {
-                Toggle(strings.autoCopyToggle, isOn: autoCopyBinding)
-                Text(strings.autoCopyCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Toggle(strings.copyImageOnlyToggle, isOn: $copyImageOnly)
-                Text(strings.copyImageOnlyCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Toggle(strings.addToShelfToggle, isOn: addToShelfBinding)
-                    .disabled(!shelfIsOn)
-                Text(strings.addToShelfCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                folderRow
-                subfolderRow
-                fileNameRow
-                Toggle(strings.downscaleToggle, isOn: $downscale)
-                Text(strings.downscaleCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
-                ScreenshotToolOrderControls(orderRaw: $toolOrderRaw,
-                                            shortcutsEnabled: $toolShortcutsEnabled,
-                                            showsTitle: false)
-            } header: {
-                Text(strings.toolShortcutsTitle)
-            }
-        }
-    }
-
-    /// The after-capture action can copy too, so the toggle reads on while
-    /// either one copies. Turning it off clears both. Otherwise captures keep
-    /// reaching the clipboard while the switch shows off.
-    private var autoCopyBinding: Binding<Bool> {
-        Binding {
-            copyToClipboard || defaultAction.copiesToClipboard
-        } set: { isOn in
-            copyToClipboard = isOn
-            if !isOn { defaultActionRaw = defaultAction.withoutCopy.rawValue }
-        }
-    }
-
-    private var defaultAction: ScreenshotDefaultAction {
-        ScreenshotDefaultAction(rawValue: defaultActionRaw) ?? .none
-    }
-
-    private var shelfIsOn: Bool {
-        shelfEnabled && shelfAvailable
-    }
-
-    /// Reads off while the shelf is off, since no capture reaches it then.
-    /// The choice itself is kept for when the shelf comes back.
-    private var addToShelfBinding: Binding<Bool> {
-        Binding {
-            addToShelf && shelfIsOn
-        } set: { isOn in
-            addToShelf = isOn
         }
     }
 
     private var defaultActionRow: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ScreenshotDefaultActionPicker(strings: strings, selection: $defaultActionRaw)
-            if defaultActionRaw != ScreenshotDefaultAction.edit.rawValue {
-                Text(strings.defaultActionCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            if usesAutomaticConfirmationPreview {
-                Toggle(strings.confirmationPreviewToggle, isOn: $previewEnabled)
+            ScreenshotDefaultActionPicker(strings: text, selection: $actionRaw)
+            if action != .edit { Caption(text.defaultActionCaption) }
+            if [.save, .saveAndCopy, .copy].contains(action) {
+                SettingsToggle(text.confirmationPreviewToggle, DefaultsKey.screenshotPreviewEnabled)
                 if previewEnabled {
-                    Picker(strings.confirmationPreviewDurationLabel, selection: $previewDuration) {
-                        ForEach(ScreenshotSupport.confirmationPreviewDurations, id: \.self) { seconds in
-                            if seconds == 0 {
-                                Text(strings.confirmationPreviewUntilDismissed).tag(0)
-                            } else {
-                                Text(String(format: strings.delaySecondsFormat, seconds)).tag(seconds)
-                            }
-                        }
-                    }
+                    ChoicePicker(text.confirmationPreviewDurationLabel, $previewDuration,
+                                 seconds(ScreenshotSupport.confirmationPreviewDurations,
+                                         zero: text.confirmationPreviewUntilDismissed))
                 }
-                Text(strings.confirmationPreviewCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.confirmationPreviewCaption)
             }
         }
     }
 
-    private var usesAutomaticConfirmationPreview: Bool {
-        guard let action = ScreenshotDefaultAction(rawValue: defaultActionRaw) else { return false }
-        switch action {
-        case .save, .saveAndCopy, .copy: return true
-        case .none, .edit: return false
+    private var savingSection: some View {
+        let shelfIsOn = shelfEnabled && shelfAvailable
+        return Section {
+            // The after-capture action can copy too, so the toggle reads on
+            // while either one copies. Turning it off clears both. Otherwise
+            // captures keep reaching the clipboard while the switch shows off.
+            Toggle(text.autoCopyToggle, isOn: Binding {
+                copies || action.copiesToClipboard
+            } set: { isOn in
+                copies = isOn
+                if !isOn { actionRaw = action.withoutCopy.rawValue }
+            })
+            Caption(text.autoCopyCaption)
+            SettingsToggle(text.copyImageOnlyToggle, DefaultsKey.screenshotCopyImageOnly,
+                           caption: text.copyImageOnlyCaption)
+            // Reads off while the shelf is off, since no capture reaches it
+            // then. The choice itself is kept for when the shelf comes back.
+            Toggle(text.addToShelfToggle, isOn: Binding { addsToShelf && shelfIsOn } set: { addsToShelf = $0 })
+                .disabled(!shelfIsOn)
+            Caption(text.addToShelfCaption)
+            SaveFolderRow(text.folderLabel, choose: text.folderChoose, key: DefaultsKey.screenshotSaveFolder)
+            VStack(alignment: .leading, spacing: 4) {
+                nameField(text.subfolderLabel, $subfolder, example: subfolder.isEmpty ? nil
+                          : ScreenshotSupport.expandSaveSubfolder(subfolder, date: Date()))
+                Caption(text.subfolderCaption)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                nameField(text.fileNamePatternLabel, $namePattern, example: fileNameExample)
+                Caption(text.fileNamePatternCaption)
+                if ScreenshotSupport.fileNamePatternUsesNumber(namePattern) { fileNumberRow }
+            }
+            SettingsToggle(text.downscaleToggle, DefaultsKey.screenshotDownscale, caption: text.downscaleCaption)
         }
     }
 
-    private var previewFocusRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Toggle(strings.previewFocusToggle, isOn: $previewTakesFocus)
-            Text(strings.previewFocusCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var previewPositionRow: some View {
-        Picker(strings.previewPositionLabel, selection: $previewPositionRaw) {
-            Text(strings.previewPositionAutomatic)
-                .tag(ScreenshotSupport.QuickPreviewPosition.automatic.rawValue)
-            Text(strings.previewPositionTopLeft)
-                .tag(ScreenshotSupport.QuickPreviewPosition.topLeft.rawValue)
-            Text(strings.previewPositionTopRight)
-                .tag(ScreenshotSupport.QuickPreviewPosition.topRight.rawValue)
-            Text(strings.previewPositionBottomLeft)
-                .tag(ScreenshotSupport.QuickPreviewPosition.bottomLeft.rawValue)
-            Text(strings.previewPositionBottomRight)
-                .tag(ScreenshotSupport.QuickPreviewPosition.bottomRight.rawValue)
-        }
-    }
-
-    private var folderRow: some View {
+    private func nameField(_ label: String, _ value: Binding<String>, example: String?) -> some View {
         HStack {
-            Text(strings.folderLabel)
+            Text(label).lineLimit(1)
+            Spacer(minLength: 12)
+            if let example { Text(example).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+            TextField("", text: value).textFieldStyle(.roundedBorder).frame(width: 150)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var fileNumberRow: some View {
+        HStack {
+            Text(text.fileNumberStartLabel).lineLimit(1)
+            NumberField($numberStart, in: 0...999_999, width: 70)
+            Stepper("", value: $numberStart, in: 0...999_999).labelsHidden()
+            Button(text.fileNumberResetButton) { nextNumber = numberStart }
             Spacer()
-            Text(currentFolderName)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            if !saveFolder.isEmpty {
-                Button {
-                    saveFolder = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.borderless)
-                .screenshotSafeHelp(l10n.s.shortcutReset)
-            }
-            Button(strings.folderChoose) {
-                chooseFolder()
-            }
+            Text(String(format: text.fileNumberNextFormat, nextNumber)).foregroundStyle(.secondary).lineLimit(1)
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .onChange(of: numberStart) { _, start in nextNumber = start }
     }
 
-    private var subfolderRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(strings.subfolderLabel)
-                    .lineLimit(1)
-                Spacer(minLength: 12)
-                if !saveSubfolder.isEmpty {
-                    Text(ScreenshotSupport.expandSaveSubfolder(saveSubfolder, date: Date()))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                TextField("", text: $saveSubfolder)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 150)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            Text(strings.subfolderCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+    private var fileNameExample: String {
+        let pattern = namePattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        return pattern.isEmpty ? ScreenshotSupport.fileName(prefix: text.fileNamePrefix, date: Date())
+            : ScreenshotSupport.expandFileNamePattern(pattern, date: Date(), number: nextNumber) + ".png"
     }
 
-    private var fileNameRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(strings.fileNamePatternLabel)
-                    .lineLimit(1)
-                Spacer(minLength: 12)
-                Text(fileNamePreview)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                TextField("", text: $fileNamePattern)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 150)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            Text(strings.fileNamePatternCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            if ScreenshotSupport.fileNamePatternUsesNumber(fileNamePattern) {
-                HStack {
-                    Text(strings.fileNumberStartLabel)
-                        .lineLimit(1)
-                    TextField("", value: $numberStart, formatter: Self.numberFieldFormatter)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 70)
-                    Stepper("", value: $numberStart, in: 0...999_999)
-                        .labelsHidden()
-                    Button(strings.fileNumberResetButton) {
-                        nextNumber = numberStart
-                    }
-                    Spacer()
-                    Text(String(format: strings.fileNumberNextFormat, nextNumber))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .onChange(of: numberStart) { _, newValue in
-                    nextNumber = newValue
-                }
-            }
-        }
-    }
-
-    private static let numberFieldFormatter: NumberFormatter = {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .none
-        formatter.minimum = 0
-        formatter.maximum = 999_999
-        formatter.usesGroupingSeparator = false
-        return formatter
-    }()
-
-    private var fileNamePreview: String {
-        let trimmed = fileNamePattern.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            return ScreenshotSupport.fileName(prefix: strings.fileNamePrefix, date: Date())
-        }
-        return ScreenshotSupport.expandFileNamePattern(trimmed, date: Date(), number: nextNumber) + ".png"
-    }
-
-    private var currentFolderName: String {
-        let manager = FileManager.default
-        if !saveFolder.isEmpty {
-            let expanded = (saveFolder as NSString).expandingTildeInPath
-            var isDirectory: ObjCBool = false
-            if manager.fileExists(atPath: expanded, isDirectory: &isDirectory), isDirectory.boolValue {
-                return manager.displayName(atPath: expanded)
-            }
-        }
-        let desktop = manager.urls(for: .desktopDirectory, in: .userDomainMask).first
-        return desktop.map { manager.displayName(atPath: $0.path) } ?? "Desktop"
-    }
-
-    private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        if panel.runModal() == .OK, let url = panel.url {
-            saveFolder = url.path
-        }
+    private func seconds(_ values: [Int], zero: String) -> [(label: String, value: Int)] {
+        values.map { ($0 == 0 ? zero : String(format: text.delaySecondsFormat, $0), $0) }
     }
 }
 
@@ -439,12 +203,12 @@ struct ScreenshotDefaultActionPicker: View {
     @Binding var selection: String
 
     var body: some View {
-        Picker(strings.defaultActionLabel, selection: $selection) {
-            Text(strings.defaultActionNone).tag(ScreenshotDefaultAction.none.rawValue)
-            Text(strings.saveButton).tag(ScreenshotDefaultAction.save.rawValue)
-            Text(strings.defaultActionSaveAndCopy).tag(ScreenshotDefaultAction.saveAndCopy.rawValue)
-            Text(strings.copyButton).tag(ScreenshotDefaultAction.copy.rawValue)
-            Text(strings.editButton).tag(ScreenshotDefaultAction.edit.rawValue)
-        }
+        ChoicePicker(strings.defaultActionLabel, $selection, [
+            (strings.defaultActionNone, ScreenshotDefaultAction.none.rawValue),
+            (strings.saveButton, ScreenshotDefaultAction.save.rawValue),
+            (strings.defaultActionSaveAndCopy, ScreenshotDefaultAction.saveAndCopy.rawValue),
+            (strings.copyButton, ScreenshotDefaultAction.copy.rawValue),
+            (strings.editButton, ScreenshotDefaultAction.edit.rawValue),
+        ])
     }
 }

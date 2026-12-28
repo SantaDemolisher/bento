@@ -8,6 +8,8 @@ enum AgentClaudeServerTests {
         static let defaultLimitThreshold = 80.0
         static var threshold: Double? = defaultLimitThreshold
         static func limitThreshold() -> Double? { threshold }
+        static var early = false
+        static func warnsEarly() -> Bool { early }
         /// Whether anything but the page's Limits card uses the limits.
         static var used = true
         static var enabled = true
@@ -47,12 +49,15 @@ enum AgentClaudeServerTests {
         /// When the replay is, for each event it records.
         var clock = Date.distantPast
         var events: [String] = []
+        var limitHistory = AgentLimitHistory()
+        var limitHistorySaved = Date.distantFuture
 
         func report(_ event: AgentUsageEvent) {
             let time = ISO8601DateFormatter().string(from: clock)
             switch event {
             case .limitWarning(_, let window): events.append("warning \(window.id) \(time)")
             case .limitReset(_, let window): events.append("reset \(window.id) \(time)")
+            case .limitForecast(_, let window, _): events.append("early \(window.id)")
             default: events.append("other \(time)")
             }
         }
@@ -60,6 +65,7 @@ enum AgentClaudeServerTests {
 
     static func run(_ suite: TestSuite) {
         alerts(suite)
+        earlyWarning(suite)
         checks(suite)
         discovery(suite)
         let now = AgentTimestamp.parse("2026-10-15T07:00:00Z")!
@@ -229,6 +235,31 @@ enum AgentClaudeServerTests {
 
     /// The production reading and alert methods, replayed tick by tick over
     /// what the account and the Claude app report.
+    // Bento: limit-forecast
+    private static func earlyWarning(_ suite: TestSuite) {
+        let start = AgentTimestamp.parse("2026-10-15T07:00:00Z")!
+        /// Three hours of a session that fills in four, read every five minutes.
+        func replay(early: Bool, away: ClosedRange<Int> = 0...0, threshold: Double? = 80) -> [String] {
+            (NotchAgentSupport.early, NotchAgentSupport.threshold) = (early, threshold)
+            defer { (NotchAgentSupport.early, NotchAgentSupport.threshold) = (false, NotchAgentSupport.defaultLimitThreshold) }
+            let host = Host()
+            for step in 1...37 {
+                let now = start.addingTimeInterval(Double(step) * 300)
+                host.screenAway = away.contains(step)
+                host.store.setLimits(AgentLimits(provider: .claude, windows: [AgentLimitWindow(
+                    id: "claude.fh", kind: .session, minutes: 300, scope: nil, usedPercent: Double(step * 25 / 12),
+                    resetsAt: start.addingTimeInterval(5 * 3_600))], observedAt: now, source: .account))
+                host.checkForecasts(now: now)
+            }
+            return host.events
+        }
+        suite.expect(replay(early: true) == ["early claude.fh"] && replay(early: false).isEmpty
+                        && replay(early: true, threshold: nil).isEmpty && replay(early: true, threshold: 10).isEmpty,
+                     "a session that won't last warns once, before the ordinary warning, and only while early warnings are on")
+        suite.expect(replay(early: true, away: 1...35) == ["early claude.fh"] && replay(early: true, away: 1...37).isEmpty,
+                     "an early warning waits for the screen to be back")
+    }
+
     private static func alerts(_ suite: TestSuite) {
         let at = { (time: String) in AgentTimestamp.parse(time)! }
         let folder = FileManager.default.temporaryDirectory.appending(path: "bento-claude-alerts-\(UUID())")

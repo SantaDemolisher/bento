@@ -86,6 +86,8 @@
 	<string>Bento uses Bluetooth to show paired devices and battery levels, and to connect or disconnect devices when you ask.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Show your upcoming appointments in the notch and the Today panel, and add the events you type there. Calendar events stay on this Mac.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Show what is due in the Today panel and the launcher, add the reminders you type there, and tick them off. Bento sends them nowhere.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Bento shows your camera only in the preview window you open, so you can check how you look before a call. Nothing is recorded or leaves your Mac.</string>
 	<key>NSCameraUseContinuityCameraDeviceType</key>

@@ -259,25 +259,25 @@ fi
 # them. `PreferenceNamespaceTests` scans every compiled Swift test file against
 # these namespaces, which keeps this sweep complete without a second list.
 discard_test_preferences() {
-    local preferences="${1:-$HOME/Library/Preferences}" name attempt
+    local preferences="${1:-$HOME/Library/Preferences}" file attempt
     local survivors=0 quiet_passes=0
     # cfprefsd can recreate an emptied domain after the first removal. Require
     # two quiet checks, but keep a hard limit so persistent failures still fail CI.
     for attempt in {1..10}; do
-        for name in "vorss.tests." "com.sachinmitra.bento.tests."; do
-            rm -f "$preferences"/$name*.plist(N)
+        survivors=0
+        for file in "$preferences"/{vorss.tests.,com.sachinmitra.bento.tests.,metrics-tests}*.plist(N); do
+            # TestIsolation puts the process in each name: another run still going keeps its own.
+            [[ "${file:t}" =~ 'tests\.([0-9]+)\.' ]] && kill -0 "$match[1]" 2>/dev/null && continue
+            rm -f "$file"
+            survivors=$((survivors + 1))
         done
-        rm -f "$preferences/metrics-tests.plist"
-        sleep 0.2
-        survivors=$(find "$preferences" -maxdepth 1 \
-            \( -name "vorss.tests.*.plist" -o -name "com.sachinmitra.bento.tests.*.plist" \
-               -o -name "metrics-tests.plist" \) 2>/dev/null | wc -l | tr -d ' ')
-        if [[ "$survivors" == "0" ]]; then
+        if (( survivors == 0 )); then
             quiet_passes=$((quiet_passes + 1))
             if (( quiet_passes == 2 )); then return 0; fi
         else
             quiet_passes=0
         fi
+        sleep 0.2
     done
     echo "✗ test preferences did not settle in $preferences ($survivors remaining)" >&2
     return 1
@@ -511,7 +511,7 @@ USAGE_READER="$(
         | grep -vE '^ *(//|$)' | /usr/bin/shasum -a 256 | cut -c1-16
 )"
 # 3.7.1 counts exactly as this code does, so its history is kept under its own stamp.
-[[ "$USAGE_READER" == 5050e5240cf3903f ]] && USAGE_READER="3.7.1-131"
+[[ "$USAGE_READER" == ad9a9e4c5f86c48d ]] && USAGE_READER="3.7.1-131"
 /usr/libexec/PlistBuddy -c "Add :BentoUsageReader string '$USAGE_READER'" "$STAGE/Contents/Info.plist"
 FAN_HELPER_VERSION="$(
     export LC_ALL=C

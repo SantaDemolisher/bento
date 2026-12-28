@@ -10,6 +10,8 @@ struct QuickEventDraft: Equatable {
     var end: Date
     var allDay: Bool
     var location: String?
+    /// Nothing was said about when; an event then takes the next full hour.
+    var undated = false
 }
 
 enum QuickEventParser {
@@ -20,14 +22,15 @@ enum QuickEventParser {
     private static let clockTime = #"(\d{1,2}):(\d{2})\s*(am|pm|a|p)?"#
     private static let meridiemTime = #"(\d{1,2})\s*(am|pm|a|p)"#
 
+    /// A reminder has no place or length, so "@" and "for 2 hours" stay in its title.
     static func parse(_ input: String, now: Date, calendar: Calendar = .current,
-                      monthFirst: Bool = true) -> QuickEventDraft? {
+                      monthFirst: Bool = true, reminder: Bool = false) -> QuickEventDraft? {
         var text = " " + input.trimmingCharacters(in: .whitespacesAndNewlines) + " "
         guard text.trimmingCharacters(in: .whitespaces).count > 0 else { return nil }
 
         var location: String?
         let emails = emailRanges(in: text)
-        if let at = text.indices.first(where: { i in
+        if !reminder, let at = text.indices.first(where: { i in
             text[i] == "@" && !emails.contains(where: { $0.contains(i) })
         }) {
             let place = text[text.index(after: at)...].trimmingCharacters(in: .whitespaces)
@@ -40,15 +43,25 @@ enum QuickEventParser {
 
         // Duration.
         var duration: TimeInterval?
-        if let match = take(#"\bfor\s+(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)\b"#, from: &text) {
+        if !reminder, let match = take(#"\bfor\s+(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)\b"#, from: &text) {
             guard let value = Double(match[1]) else { return nil }
             let seconds = value * (match[2].hasPrefix("h") ? 3600 : 60)
             guard seconds > 0, seconds.isFinite else { return nil }
             duration = seconds
         }
 
+        // "in 20 minutes", "in an hour and 15 min"
+        var countdown: TimeInterval?
+        if reminder, let match = take(#"\bin\s+(half\s+an|an?|\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)\b(?:\s+(?:and\s+)?(\d+)\s*(?:minutes?|mins?|m)\b)?"#, from: &text) {
+            let count = match[1].hasPrefix("half") ? 0.5 : Double(match[1]) ?? 1
+            let seconds = count * (match[2].hasPrefix("h") ? 3600 : 60) + (Double(match[3]) ?? 0) * 60
+            guard seconds >= 60, seconds < 366 * 86_400 else { return nil }
+            countdown = seconds
+        }
+
         // Date.
         let today = calendar.startOfDay(for: now)
+        var namesToday = false
         let tonight = take(#"\btonight\b"#, from: &text) != nil
         var day: Date?
         let month = #"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"#
@@ -80,7 +93,7 @@ enum QuickEventParser {
             let target = weekdayIndex(match[2])
             let current = calendar.component(.weekday, from: today)
             var ahead = (target - current + 7) % 7
-            if ahead == 0 { ahead = 7 }
+            if reminder, ahead == 0, match[1].isEmpty { namesToday = true } else if ahead == 0 { ahead = 7 }
             if !match[1].isEmpty && ahead < 7 { ahead += 7 }
             day = calendar.date(byAdding: .day, value: ahead, to: today)
         }
@@ -123,12 +136,17 @@ enum QuickEventParser {
         let title = cleanTitle(text)
         guard !title.isEmpty else { return nil }
 
+        if let countdown {
+            let start = now.addingTimeInterval(countdown)
+            return QuickEventDraft(title: title, start: start, end: start, allDay: false)
+        }
+
         if startMinutes == nil && day == nil && !allDay {
             // Nothing said about when: the next full hour today.
             let next = calendar.nextDate(after: now, matching: DateComponents(minute: 0),
                                          matchingPolicy: .nextTime) ?? now
             return QuickEventDraft(title: title, start: next, end: next.addingTimeInterval(duration ?? defaultDuration),
-                                   allDay: false, location: location)
+                                   allDay: false, location: location, undated: true)
         }
 
         guard let startMinutes else {
@@ -143,7 +161,11 @@ enum QuickEventParser {
             calendar.date(bySettingHour: startMinutes / 60, minute: startMinutes % 60, second: 0, of: day)
         }
         guard var start = startTime(on: baseDay) else { return nil }
-        if day == nil && start < now.addingTimeInterval(-3600) {
+        if namesToday, start <= now, let nextWeek = calendar.date(byAdding: .day, value: 7, to: baseDay),
+           let later = startTime(on: nextWeek) {
+            start = later
+        }
+        if day == nil && start < now.addingTimeInterval(reminder ? 0 : -3600) {
             guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: baseDay),
                   let tomorrowStart = startTime(on: tomorrow) else { return nil }
             baseDay = tomorrow

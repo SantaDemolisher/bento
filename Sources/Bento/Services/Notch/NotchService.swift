@@ -1283,7 +1283,7 @@ final class NotchService: ObservableObject {
         if shortcutRegistrationFailed { shortcutRegistrationFailed = false }
         NotchLyricsService.shared.stop()
         NotchFileToolsService.shared.stop()
-        if NotchAgentSupport.monitorsFromMenu() { AgentUsageService.shared.pauseForNotch() }
+        if NotchAgentSupport.monitorsBehindIsland() { AgentUsageService.shared.pauseForNotch() }
         else { AgentUsageService.shared.stop() }
         guard running else { return }
         running = false
@@ -4517,6 +4517,13 @@ final class NotchService: ObservableObject {
             let amount = AgentFormat.cost(spent, partial: partial)
             show(NotchNotice(event: .agents, title: text.budgetTitle, detail: amount, symbol: "dollarsign.circle.fill",
                              accessibilityDetail: text.costDescription(amount, partial: partial)))
+        // Bento: limit-forecast
+        case .limitForecast(let provider, let limit, let forecast):
+            guard let runsOut = forecast.runsOut else { return }
+            show(NotchNotice(event: .agents, title: "\(provider.displayName) · \(window(limit))",
+                             detail: "Runs out " + forecast.moment(runsOut, now: Date(), locale: locale),
+                             symbol: "hourglass", accessibilityDetail: forecast.sentence(now: Date(), locale: locale),
+                             agent: provider))
         }
     }
 

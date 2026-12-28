@@ -8,239 +8,130 @@ import SwiftUI
 /// below it, and the top section also carries the selected tool's own
 /// shortcut where the old shared shortcut lived.
 struct ScreenCaptureSettings: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var router = SettingsRouter.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @State private var selectedTool = ScreenCaptureTool.screenshot
-
-    private var strings: ScreenshotFeatureStrings {
-        FeatureStrings.screenshot(l10n.language)
-    }
-
-    private var availableTools: [ScreenCaptureTool] {
-        ScreenCaptureTool.available()
-    }
-
-    private var currentTool: ScreenCaptureTool {
-        availableTools.contains(selectedTool) ? selectedTool : availableTools.first ?? .screenshot
-    }
+    private let text = FeatureStrings.screenshot(L10n.shared.language)
 
     var body: some View {
+        let tools = ScreenCaptureTool.available()
+        let current = tools.contains(selectedTool) ? selectedTool : tools.first
         Form {
-            if !availableTools.isEmpty {
-                Section {
-                    if availableTools.count > 1 {
-                        ScreenCaptureToolPicker(tools: availableTools,
-                                                strings: l10n.s,
-                                                language: l10n.language,
-                                                selection: toolSelection)
+            if let current {
+                Section(text.screenCaptureTitle) {
+                    if tools.count > 1 {
+                        ScreenCaptureToolPicker(
+                            tools: tools, strings: L10n.shared.s, language: L10n.shared.language,
+                            selection: Binding(get: { current }, set: { tool in
+                                guard tools.contains(tool), tool != current else { return }
+                                selectedTool = tool
+                                router.request(tool.settingsDestination, sidebarFeature: tool.feature)
+                            }))
                     }
-                    ToolShortcutRows(tool: currentTool, keys: currentTool.dedicatedShortcut)
-                        .id(currentTool)
+                    ToolShortcutRows(tool: current).id(current)
                     if AppFeature.screenshot.isAvailable || AppFeature.screenRecorder.isAvailable {
-                        RecentCapturesShortcutRows()
+                        RecentCapturesShortcut()
                     }
-                } header: {
-                    Text(strings.screenCaptureTitle)
+                }
+                switch current {
+                case .screenshot, .scrolling: ScreenshotCaptureSettings(tool: current)
+                case .recording: ScreenRecordingCaptureSettings()
+                case .text: ScreenTextCaptureSettings()
+                case .color: ColorCaptureSettings()
                 }
             }
-
-            selectedSettings
         }
         .formStyle(.grouped)
-        .onAppear { reconcileSelection(withDestination: true) }
+        .onAppear(perform: showRequestedTool)
+        .onChange(of: router.requestID) { _, _ in showRequestedTool() }
+        // A tool that was removed gives way for good, so it does not take the
+        // page back when it is installed again.
         .onChange(of: features.revision) { _, _ in
-            reconcileSelection(withDestination: false)
-        }
-        .onChange(of: router.requestID) { _, _ in
-            reconcileSelection(withDestination: true)
+            let tools = ScreenCaptureTool.available()
+            if let first = tools.first, !tools.contains(selectedTool) { selectedTool = first }
         }
     }
 
-    private var toolSelection: Binding<ScreenCaptureTool> {
-        Binding(get: { currentTool }, set: { tool in
-            guard availableTools.contains(tool), tool != currentTool else { return }
-            selectedTool = tool
-            router.request(tool.settingsDestination, sidebarFeature: tool.feature)
-        })
-    }
-
-    @ViewBuilder
-    private var selectedSettings: some View {
-        if availableTools.isEmpty {
-            EmptyView()
-        } else {
-            switch currentTool {
-            case .screenshot, .scrolling:
-                ScreenshotCaptureSettings(tool: currentTool)
-            case .recording:
-                ScreenRecordingCaptureSettings()
-            case .text:
-                ScreenTextCaptureSettings()
-            case .color:
-                ColorCaptureSettings()
-            }
-        }
-    }
-
-    private func reconcileSelection(withDestination: Bool) {
-        if withDestination {
-            if let anchor = router.destination.sectionAnchor,
-               let requestedTool = anchor.screenCaptureTool,
-               availableTools.contains(requestedTool) {
-                selectedTool = requestedTool
-            } else if router.destination.sectionAnchor == nil,
-                      let first = availableTools.first {
-                selectedTool = first
-            }
-            return
-        }
-        if !availableTools.contains(selectedTool), let first = availableTools.first {
-            selectedTool = first
-        }
+    private func showRequestedTool() {
+        let tools = ScreenCaptureTool.available()
+        let anchor = router.destination.sectionAnchor
+        let requested = anchor == nil ? tools.first
+            : ScreenCaptureTool.allCases.first { $0.settingsDestination.sectionAnchor == anchor }
+        if let requested, tools.contains(requested) { selectedTool = requested }
     }
 }
 
 /// Capture history belongs to screenshots and recordings together, so its
 /// shortcut stays visible whichever of those tools is selected.
-private struct RecentCapturesShortcutRows: View {
-    @ObservedObject private var l10n = L10n.shared
+private struct RecentCapturesShortcut: View {
     @ObservedObject private var service = RecentCaptureService.shared
-    @AppStorage(DefaultsKey.recentCapturesShortcutEnabled) private var enabled = false
 
     var body: some View {
-        let role = GlobalShortcutRole.recentCaptures
-        Toggle(role.title(l10n.s), isOn: $enabled)
-            .onChange(of: enabled) { _, _ in
-                service.syncWithPreferences()
-            }
-        ShortcutPreferenceRow(role: role, isEnabled: enabled) {
-            service.syncWithPreferences()
-        }
-        if enabled, service.shortcutRegistrationFailed {
-            Text(l10n.s.shortcutUnavailable)
-                .font(.caption)
-                .foregroundStyle(.orange)
-        }
-    }
-}
-
-private extension SettingsSectionAnchor {
-    var screenCaptureTool: ScreenCaptureTool? {
-        switch self {
-        case .screenshot: return .screenshot
-        case .screenshotScrolling: return .scrolling
-        case .screenRecorder: return .recording
-        case .screenOCR: return .text
-        case .colorPicker: return .color
-        default: return nil
-        }
+        ShortcutToggle(GlobalShortcutRole.recentCaptures.title(L10n.shared.s),
+                       DefaultsKey.recentCapturesShortcutEnabled, role: .recentCaptures,
+                       failed: service.shortcutRegistrationFailed, sync: service.syncWithPreferences)
     }
 }
 
 /// The shortcut that opens the chooser straight on one tool, shown in the
 /// page's top section under the tool's own name while that tool is selected.
 private struct ToolShortcutRows: View {
-    @ObservedObject private var l10n = L10n.shared
+    let tool: ScreenCaptureTool
     @ObservedObject private var service = ScreenCaptureService.shared
     @AppStorage private var enabled: Bool
-    @AppStorage private var showsCaptureMenu: Bool
 
-    private let tool: ScreenCaptureTool
-    private let keys: ScreenCaptureTool.DedicatedShortcut
-
-    init(tool: ScreenCaptureTool, keys: ScreenCaptureTool.DedicatedShortcut) {
+    init(tool: ScreenCaptureTool) {
         self.tool = tool
-        self.keys = keys
-        _enabled = AppStorage(wrappedValue: false, keys.enabledKey)
-        _showsCaptureMenu = AppStorage(wrappedValue: true, tool.showCaptureMenuOnShortcutKey)
+        _enabled = AppStorage(wrappedValue: false, tool.dedicatedShortcut.enabledKey)
     }
 
     var body: some View {
-        Toggle(keys.role.title(l10n.s), isOn: $enabled)
-            .onChange(of: enabled) { _, _ in
-                service.syncWithPreferences()
-            }
-        ShortcutPreferenceRow(role: keys.role, isEnabled: enabled) {
-            service.syncWithPreferences()
-        }
-        Toggle(FeatureStrings.screenshot(l10n.language).showCaptureMenuOnShortcut,
-               isOn: $showsCaptureMenu)
+        let shortcut = tool.dedicatedShortcut
+        SettingsToggle(shortcut.role.title(L10n.shared.s), shortcut.enabledKey, changed: service.syncWithPreferences)
+        ShortcutPreferenceRow(role: shortcut.role, isEnabled: enabled, onChange: service.syncWithPreferences)
+        SettingsToggle(FeatureStrings.screenshot(L10n.shared.language).showCaptureMenuOnShortcut,
+                       tool.showCaptureMenuOnShortcutKey)
             .disabled(!enabled)
-        if enabled, service.toolShortcutRegistrationFailures.contains(tool) {
-            Text(l10n.s.shortcutUnavailable)
-                .font(.caption)
-                .foregroundStyle(.orange)
-        }
+        if enabled, service.toolShortcutRegistrationFailures.contains(tool) { ShortcutUnavailable() }
     }
 }
 
 struct ScreenTextCaptureSettings: View {
-    @ObservedObject private var l10n = L10n.shared
-    @ObservedObject private var permissions = Permissions.shared
-    @AppStorage(DefaultsKey.screenOCRRemoveLineBreaks) private var removesLineBreaks = false
-    @AppStorage(DefaultsKey.screenOCRDetectQRCodes) private var detectsQRCodes = true
     @AppStorage(DefaultsKey.screenOCRTableMode) private var tableMode = false
+    private let s = L10n.shared.s
 
     var body: some View {
-        Section {
-            Button {
-                ScreenTextService.shared.capture()
-            } label: {
-                Label(l10n.s.ocrName, systemImage: "text.viewfinder")
+        Section(s.ocrName) {
+            Button { ScreenTextService.shared.capture() } label: {
+                Label(s.ocrName, systemImage: "text.viewfinder")
             }
-            Text(l10n.s.ocrCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Toggle(l10n.s.ocrRemoveLineBreaksToggle, isOn: $removesLineBreaks)
-                .disabled(tableMode)
-            Text(l10n.s.ocrRemoveLineBreaksCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Toggle(l10n.s.ocrQRToggle, isOn: $detectsQRCodes)
-            Text(l10n.s.ocrQRCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Toggle("Copy Tables as Tab-Separated Text", isOn: $tableMode)
-            Text("Select just the table. Paste the result into a spreadsheet or text editor.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            if !permissions.screenRecording {
-                PermissionRow(kind: .screenRecording)
-            }
-        } header: {
-            Text(l10n.s.ocrName)
+            Caption(s.ocrCaption)
+            SettingsToggle(s.ocrRemoveLineBreaksToggle, DefaultsKey.screenOCRRemoveLineBreaks).disabled(tableMode)
+            Caption(s.ocrRemoveLineBreaksCaption)
+            SettingsToggle(s.ocrQRToggle, DefaultsKey.screenOCRDetectQRCodes, caption: s.ocrQRCaption)
+            SettingsToggle("Copy Tables as Tab-Separated Text", DefaultsKey.screenOCRTableMode,
+                           caption: "Select just the table. Paste the result into a spreadsheet or text editor.")
+            NeededPermission(.screenRecording, in: .row)
         }
         .settingsFormSectionAnchor(.screenOCR)
     }
 }
 
 private struct ColorCaptureSettings: View {
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.colorPickerFormat) private var format = "hex"
-    @AppStorage(DefaultsKey.colorPickerBareHex) private var usesBareHex = false
+    private let s = L10n.shared.s
 
     var body: some View {
-        Section {
-            Button {
-                ColorSamplerService.shared.pick()
-            } label: {
-                Label(l10n.s.colorPickerPickNow, systemImage: "eyedropper")
+        Section(s.colorPickerName) {
+            Button { ColorSamplerService.shared.pick() } label: {
+                Label(s.colorPickerPickNow, systemImage: "eyedropper")
             }
-            Text(l10n.s.colorPickerCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Picker(l10n.s.colorPickerFormatLabel, selection: $format) {
-                ForEach(ColorCopyFormat.allCases) { format in
-                    Text(format.label).tag(format.rawValue)
-                }
-            }
-            .pickerStyle(.segmented)
+            Caption(s.colorPickerCaption)
+            ChoicePicker(s.colorPickerFormatLabel, $format, ColorCopyFormat.allCases.map { ($0.label, $0.rawValue) })
+                .pickerStyle(.segmented)
             if format == ColorCopyFormat.hex.rawValue {
-                Toggle(l10n.s.colorPickerBareHexToggle, isOn: $usesBareHex)
+                SettingsToggle(s.colorPickerBareHexToggle, DefaultsKey.colorPickerBareHex)
             }
-        } header: {
-            Text(l10n.s.colorPickerName)
         }
         .settingsFormSectionAnchor(.colorPicker)
     }

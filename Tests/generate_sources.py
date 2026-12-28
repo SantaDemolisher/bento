@@ -53,40 +53,10 @@ def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     shortcut_row = "Sources/Bento/UI/ShortcutRecorderButton.swift"
     # Keep the registrars, takeover ownership and recording lifecycle intact.
-    # Only the existing preference-reader arguments point at the isolated suite;
     # Carbon, WindowServer, windows and unrelated features are boundary doubles.
-    def shortcut_preferences(body):
-        if body.count(".assignedShortcut()") != 1:
-            raise ValueError("Expected one shortcut preference reader in the registrar")
-        return (body.replace(".assignedShortcut()",
-                             ".assignedShortcut(storedValue: { UserDefaults.standard.string(forKey: $0) })")
-                .replace("AppFeature.keepAwake.isAvailable",
-                         "AppFeature.keepAwake.isAvailable(in: UserDefaults.standard)")
-                .replace("AppFeature.textSnippets.isAvailable",
-                         "AppFeature.textSnippets.isAvailable(in: UserDefaults.standard)"))
-
-    row_actions = "".join(declaration(shortcut_row, prefix).replace("private func", "func", 1)
-                          for prefix in ["    private func clear()", "    private func reset()",
-                                         "    private func save(_ shortcut:"])
-    if (row_actions.count("excluding: .role(role),") != 1
-            or row_actions.count("includeInactive: includeInactiveConflicts)") != 1
-            or row_actions.count("conflict.title)") != 1):
-        raise ValueError("Expected one injectable role-conflict lookup in the shortcut row")
-    row_actions = row_actions.replace(
-        "excluding: .role(role),",
-        "excluding: .role(role), isOn: { UserDefaults.standard.bool(forKey: $0) }, "
-        "isAvailable: { $0.isAvailable(in: UserDefaults.standard) },")
-    # Device and row names come from app services the suite does not build.
-    row_actions = row_actions.replace("conflict.title)", "conflict.title(l10n.s))")
-    row_actions = row_actions.replace(
-        "includeInactive: includeInactiveConflicts)",
-        "includeInactive: includeInactiveConflicts, "
-        "radialMenuShortcuts: { [] }, "
-        "storedValue: { UserDefaults.standard.string(forKey: $0) })")
     write("ShortcutClearing.swift", "import AppKit\nimport Carbon.HIToolbox\nimport Combine\n"
           + "extension ShortcutClearingTests {\n"
-          + shortcut_preferences(declaration("Sources/Bento/Services/HotkeyManager.swift",
-                                              "final class HotkeyManager:"))
+          + declaration("Sources/Bento/Services/HotkeyManager.swift", "final class HotkeyManager:")
           + declaration("Sources/Bento/Services/Bluetooth/BluetoothDeviceShortcuts.swift",
                         "final class BluetoothDeviceShortcuts:")
           + declaration("Sources/Bento/Services/QuickTools/QuickToolHotkey.swift", "final class QuickToolHotkey {")
@@ -94,10 +64,9 @@ def main():
           + declaration("Sources/Bento/Services/ShortcutCapture.swift", "enum ShortcutCapture {")
           + declaration(shortcut_row, "final class RecorderButton:")
           + "final class Library: LibraryState {\nstatic let shared = Library()\n"
-          + shortcut_preferences(declaration("Sources/Bento/Services/Snippets/SnippetLibraryService.swift",
-                                              "    func syncWithPreferences()"))
-          + "}\nfinal class Row: RowState {\n" + row_actions
-          + "}\nenum Backup {\n"
+          + declaration("Sources/Bento/Services/Snippets/SnippetLibraryService.swift", "    func syncWithPreferences()")
+          + "}\n" + declaration(shortcut_row, "struct ShortcutRecording {")
+          + "enum Backup {\n"
           + declaration("Sources/Bento/Services/SettingsBackup.swift", "    static func apply(settings:")
           + "}\n}\n")
     write("SettingsCommandDispatch.swift", "import Foundation\n"
@@ -190,13 +159,6 @@ def main():
           + "extension TextSnippetExpansionTests {\n"
           + declaration("Sources/Bento/Services/Snippets/TextSnippetService.swift",
                         "    static func postExpansion(")
-          + "}\n")
-    general = "Sources/Bento/UI/Settings/GeneralSettings.swift"
-    write("LaunchAtLoginSettings.swift", "import Foundation\n"
-          + "extension LaunchAtLoginSettingsTests.View {\n"
-          + "".join(declaration(general, prefix).replace("private func", "func", 1)
-                    for prefix in ["    private func refreshLaunchAtLogin()",
-                                   "    private func setLaunchAtLogin("])
           + "}\n")
     cleaner_view = "Sources/Bento/UI/Cleaner/CleanerView.swift"
     feature_hub = "Sources/Bento/UI/Settings/FeatureHubSettings.swift"
@@ -852,12 +814,6 @@ def main():
                                    "    static func plainText("])
           + "}\n}\nextension PastePlainTests.OriginalPasteHost {\n"
           + declaration("Sources/Bento/Services/TransientPaste.swift", "    func pasteCurrentContents(")
-          + "}\n")
-    write("URLCleanerSiteSwitch.swift", "import Foundation\n"
-          + "extension RepositoryFeatureTests.URLCleanerSiteSwitchHost {\n"
-          + "".join(declaration("Sources/Bento/UI/Settings/URLCleanerSettings.swift",
-                                prefix).replace("private ", "", 1)
-                    for prefix in ["    private func addSite(", "    private func setSite(", "    private func remove("])
           + "}\n")
     write("ClipboardSource.swift", "import Foundation\n"
           + "extension ClipboardFeatureTests.SourceHost {\n"
@@ -2087,12 +2043,6 @@ def main():
           + declaration(canvas, "    override func draggingExited(").replace("override func", "func", 1)
           + declaration(canvas, "    override func performDragOperation(").replace("override func", "func", 1)
           + "}\n}\n")
-    write("ShortcutsExpansion.swift", "import SwiftUI\n\nextension FeatureCatalogTests {\n"
-          + "final class Expansion { var features: [FeatureGroup: Set<AppFeature>] = [:] }\n"
-          + "struct ShortcutsPage {\nlet state: Expansion\n"
-          + "var expandedFeatures: [FeatureGroup: Set<AppFeature>] { get { state.features } nonmutating set { state.features = newValue } }\n"
-          + declaration("Sources/Bento/UI/Settings/ShortcutsSettings.swift", "    private func expansionBinding(").replace("private func", "func", 1)
-          + "}\n}\n")
     settings_card = "Sources/Bento/UI/Settings/SettingsCard.swift"
     text_inset = next(line for line in (ROOT / settings_card).read_text().splitlines()
                       if line.startswith("let settingsRowTextInset:"))
@@ -2675,8 +2625,11 @@ def main():
         "    private func scheduleAutomationEvaluation(",
         "    private func evaluateAutomation(",
         "    private var powerDisconnectDelay:",
+        "    private var agentsGrace:",
+        "    private func holdAutomation(",
         "    private func activeAutomationMatches(",
-        "    private func clearPowerDisconnectGrace(",
+        "    private func clearGrace(",
+        "    private func noteSleepRestored(",
         "    private func automationConditionsHold(",
         "    private func continueAutomaticallyAfterTimerIfNeeded(",
         "    private var wantsClamshell:",
@@ -2685,6 +2638,7 @@ def main():
         "    private func finishClamshellSetup(",
         "    private func markClamshellSetupFailed(",
         "    private func enableClamshell(",
+        "    private func turnLidSleepOff(",
         "    private func disableClamshell(",
         "    private func restoreSleep(",
         "    private func restoreSleepBeforeQuit(",
@@ -2723,17 +2677,18 @@ def main():
           + "var lidSleepRetry: (attempts: Int, work: DispatchWorkItem)?\n"
           + "var clamshellSetupInProgress = false\nvar clamshellSetupFailed = false\nvar passwordlessClamshell = true\n"
           + "var recoveryCompleted = false\nvar launchActivationPending = true\nvar screenLocked = false\nvar assertionsHeld = false\n"
-          + "var assertionReleases = 0\nvar automationSuppressedUntilConditionsClear = false\n"
-          + "var powerDisconnectGrace = KeepAwakePowerDisconnectGrace()\n"
-          + "var powerDisconnectEvaluation: (deadline: ContinuousClock.Instant, task: Task<Void, Never>)?\n"
+          + "var assertionReleases = 0\nvar automationStop: KeepAwakeStop?\n"
+          + "var grace = KeepAwakeGrace()\nlet lidGuard = ClosedLidGuard()\n"
+          + "var graceEvaluation: (deadline: ContinuousClock.Instant, task: Task<Void, Never>)?\n"
           + "var endTimer: Timer?\nvar batteryTimer: Timer?\nvar endDate: Date?\nvar sessionTrigger: SessionTrigger?\nvar sessionMinutes: Int?\n"
           + "var activeAutomationConditions = Set<KeepAwakeAutomationCondition>()\n"
-          + "var waitingForPower = false\nvar powerSourceRunLoopSource: PowerNotificationSource?\n"
+          + "var waitingFor = Set<KeepAwakeAutomationCondition>()\nvar waitingForPower: Bool { waitingFor.contains(.power) }\nvar workingAgents: [AgentWork] = []\nvar powerSourceRunLoopSource: PowerNotificationSource?\n"
           + "var automationEvaluationWorkItem: DispatchWorkItem?\nvar lastExternalDisplayConnected: Bool?\n"
           + "let runningAppBundleIDs = [\"com.example.selected\"]\n"
           + "var powerSample: (isOnBattery: Bool, isOnExternalPower: Bool)?\n"
           + "var matchingConditions = Set<KeepAwakeAutomationCondition>() { didSet {\n"
-          + "let powered = matchingConditions.contains(.power)\npowerSample = (!powered, powered)\n} }\n"
+          + "let powered = matchingConditions.contains(.power)\npowerSample = (!powered, powered)\n"
+          + "workingAgents = matchingConditions.contains(.agents) ? [AgentWork(provider: .codex, project: \"bento\", since: Date())] : []\n} }\n"
           + "var enabledConditions: Set<KeepAwakeAutomationCondition> = [.power]\nvar requireAll = false\n"
           + keep_awake_matches
           + "func currentEnabledAutomationConditions() -> Set<KeepAwakeAutomationCondition> { enabledConditions }\n"
@@ -2742,6 +2697,7 @@ def main():
           + "static var bentoDischarge = false\n"
           + "static func bentoDischargeOnAdapter() -> Bool { bentoDischarge }\n"
           + "func observeChargeState(_ enabled: Bool) {}\n"
+          + "static func hasExternalDisplay() -> Bool? { externalDisplay }\n"
           + "var onSessionEnded: ((EndReason) -> Void)?\n"
           + "var lidDimmingNotificationPort: IONotificationPortRef?\nvar lidDimmingNotification: io_object_t = 0\n"
           + "var lidClosedForDimming: Bool?\nvar savedDisplayBrightness: Double?\n"
@@ -2761,13 +2717,14 @@ def main():
           + "}\n}\n"
           + "extension KeepAwakeLidSleepContract.Sudoers {\n"
           + declaration("Sources/Bento/Services/ShellSupport.swift", "    static func isConfigured()")
+          + declaration("Sources/Bento/Services/ShellSupport.swift", "    static func sleepIsOff(")
           + declaration("Sources/Bento/Services/ShellSupport.swift", "    static func restoreSleepWithAuthorization(")
           + declaration("Sources/Bento/Services/ShellSupport.swift", "    private static func pmsetDisableSleepOnQueue(")
                 .replace("private static func pmsetDisableSleepOnQueue(", "static func shippedSleepWrite(", 1)
           + "}\n")
     write("KeepAwakeTimerHandoff.swift", "import Foundation\n\nextension KeepAwakeTimerHandoffContract {\n"
           + "final class Service {\nvar sessionTrigger = SessionTrigger.manual\n"
-          + "var automationSuppressedUntilConditionsClear = false\n"
+          + "var automationStop: KeepAwakeStop?\n"
           + "var activeAutomationConditions: Set<KeepAwakeAutomationCondition> = []\n"
           + "var enabled: Set<KeepAwakeAutomationCondition> = []\n"
           + "var matching: Set<KeepAwakeAutomationCondition> = []\n"
@@ -3009,7 +2966,7 @@ def main():
           + "extension AgentClaudeServerTests {\nfinal class Host: Fixture {\n"
           + "".join(declaration("Sources/Bento/Services/AgentUsage/AgentUsageService.swift", prefix)
                     .replace("private func", "func", 1)
-                    for prefix in ["    private func readClaudePlan(", "    private func readClaudeApp(", "    private func checkLimits(",
+                    for prefix in ["    private func readClaudePlan(", "    private func readClaudeApp(", "    private func checkLimits(", "    private func checkForecasts(",
                                    "    private func reportRenewals(", "    private func claudeLimitsDue(",
                                    "    private func noteClaudeCheck(", "    private func noteClaudeReading(", "    private func networkChanged("])
           + "}\n}\n")

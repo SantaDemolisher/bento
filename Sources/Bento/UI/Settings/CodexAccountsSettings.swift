@@ -19,9 +19,8 @@ struct CodexAccountsSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(text.title).font(.subheadline.weight(.medium))
-            Text(text.explanation)
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            MinorHeading(text.title)
+            Caption(text.explanation)
             ForEach(profiles) { profile in
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -60,8 +59,7 @@ struct CodexAccountsSettings: View {
                         .disabled(!service.isEnabled || service.states.allSatisfy(\.checking))
                 }
             }
-            Text(profiles.isEmpty ? text.fallback : text.resetsNote)
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Caption(profiles.isEmpty ? text.fallback : text.resetsNote)
         }
         .onAppear {
             if standalone { service.dashboardSettingsVisibilityChanged(true) }

@@ -191,15 +191,6 @@ enum RepositoryFeatureTests {
         }
     }
 
-    /// Runs the production site creation, switch and name removal of the rules list
-    /// against stored names the test reads back.
-    final class URLCleanerSiteSwitchHost {
-        var globalNames = ""
-        var siteNames = ""
-        var disabledNames = ""
-        var siteDraft = ""
-        var siteParameterDraft = ""
-    }
 
     static func run(_ suite: TestSuite) {
         func expectEqual(_ actual: String, _ expected: String, _ label: String,
@@ -379,19 +370,16 @@ enum RepositoryFeatureTests {
             .flatMap(\.entries).map(\.name).filter { $0 != $0.lowercased() }
         suite.expect(upperCaseBuiltIns.isEmpty,
                "built-in names are lowercase, since matching and switched off names are: \(upperCaseBuiltIns)")
-        let siteSwitch = URLCleanerSiteSwitchHost()
-        siteSwitch.siteNames = "weibo.com|sudaref"
-        siteSwitch.disabledNames = "youtube.com|si"
+        var names = URLCleanerNames(site: "weibo.com|sudaref", disabled: "youtube.com|si")
         func switchedRules() -> URLCleaning.Rules {
-            URLCleaning.rules(globalNames: siteSwitch.globalNames, siteNames: siteSwitch.siteNames,
-                              disabledNames: siteSwitch.disabledNames)
+            URLCleaning.rules(globalNames: names.global, siteNames: names.site, disabledNames: names.disabled)
         }
         func switchedGroup(_ site: String) -> URLCleaning.RuleGroup? {
             URLCleaning.ruleGroups(rules: switchedRules()).first { $0.site == site }
         }
         let youtubeLink = "https://www.youtube.com/watch?v=a&si=x&feature=y"
         for site in ["weibo.com", "youtube.com"] {
-            switchedGroup(site).map { siteSwitch.setSite($0, enabled: false) }
+            switchedGroup(site).map { names.switchSite($0, on: false) }
         }
         suite.expect(switchedGroup("weibo.com")?.entries.map(\.name) == ["sudaref"]
                 && switchedGroup("weibo.com")?.enabledCount == 0
@@ -399,28 +387,28 @@ enum RepositoryFeatureTests {
                "switching a site off keeps the name the user added to it, switched off")
         suite.expect(switchedGroup("youtube.com")?.enabledCount == 0
                 && URLCleaning.clean(youtubeLink, rules: switchedRules())?.removed == [],
-               "switching a built-in site off switches off every built-in name: \(siteSwitch.disabledNames)")
+               "switching a built-in site off switches off every built-in name: \(names.disabled)")
         for site in ["weibo.com", "youtube.com"] {
-            switchedGroup(site).map { siteSwitch.setSite($0, enabled: true) }
+            switchedGroup(site).map { names.switchSite($0, on: true) }
         }
         let youtubeAllOn = switchedGroup("youtube.com")
             .map { !$0.entries.isEmpty && $0.enabledCount == $0.entries.count } ?? false
-        suite.expect(siteSwitch.disabledNames.isEmpty && youtubeAllOn
+        suite.expect(names.disabled.isEmpty && youtubeAllOn
                 && URLCleaning.clean("https://weibo.com/a?sudaref=x", rules: switchedRules())?.removed == ["sudaref"]
                 && URLCleaning.clean(youtubeLink, rules: switchedRules())?.removed == ["si", "feature"],
-               "switching a site back on turns on every name it lists, one off before included: \(siteSwitch.disabledNames)")
+               "switching a site back on turns on every name it lists, one off before included: \(names.disabled)")
         // A name deleted while its row is off goes from the switched off
         // names too, or adding it again later would bring it back off.
-        siteSwitch.globalNames = "keep"
+        names.global = "keep"
         for site in ["weibo.com", URLCleaning.allSites] {
-            switchedGroup(site).map { siteSwitch.setSite($0, enabled: false) }
+            switchedGroup(site).map { names.switchSite($0, on: false) }
         }
-        siteSwitch.remove("sudaref", from: "weibo.com")
-        siteSwitch.remove("keep", from: URLCleaning.allSites)
-        let leftOff = URLCleaning.tokens(from: siteSwitch.disabledNames)
-        suite.expect(siteSwitch.siteNames.isEmpty && siteSwitch.globalNames.isEmpty
+        names.remove("sudaref", from: "weibo.com")
+        names.remove("keep", from: URLCleaning.allSites)
+        let leftOff = URLCleaning.tokens(from: names.disabled)
+        suite.expect(names.site.isEmpty && names.global.isEmpty
                 && leftOff["weibo.com"] == nil && leftOff[URLCleaning.allSites]?.contains("keep") != true,
-               "deleting a name the user added drops it from the switched off names too: \(siteSwitch.disabledNames)")
+               "deleting a name the user added drops it from the switched off names too: \(names.disabled)")
         expectEqual(URLCleaning.siteKey(from: " https://WWW.Weibo.com/path?x=1 ") ?? "",
                     "weibo.com", "the site field takes a pasted link and keeps the host")
         expectEqual(URLCleaning.siteKey(from: "https://user@Shop.Example.com:8080/x") ?? "",
@@ -443,15 +431,14 @@ enum RepositoryFeatureTests {
              "https://user:pass@[2001:db8::192.0.2.1]:8080/x"),
         ]
         for entry in siteInputs {
-            let site = URLCleanerSiteSwitchHost()
-            site.siteDraft = entry.input
-            site.siteParameterDraft = " Ref "
-            site.addSite()
-            expectEqual(site.siteNames, "\(entry.host)|ref", "site creation stores only the host from \(entry.input)")
-            suite.expect(site.siteDraft.isEmpty && site.siteParameterDraft.isEmpty,
-                         "successful site creation clears both drafts")
-            let restored = URLCleaning.rules(globalNames: site.globalNames, siteNames: site.siteNames,
-                                             disabledNames: site.disabledNames)
+            var added = URLCleanerNames(disabled: "\(entry.host)|ref")
+            var draft = URLCleanerSiteDraft(site: entry.input, name: " Ref ")
+            draft.add(to: &added)
+            expectEqual(added.site, "\(entry.host)|ref", "site creation stores only the host from \(entry.input)")
+            suite.expect(draft == URLCleanerSiteDraft(), "successful site creation clears both drafts")
+            suite.expect(added.disabled.isEmpty, "a name typed back in after being switched off is on again")
+            let restored = URLCleaning.rules(globalNames: added.global, siteNames: added.site,
+                                             disabledNames: added.disabled)
             let link = entry.link + "?ref=campaign&id=42#section"
             expectEqual(URLCleaning.clean(link, rules: restored)?.url ?? "", entry.link + "?id=42#section",
                         "the stored rule cleans its host and preserves login, port, path and fragment")
@@ -459,22 +446,21 @@ enum RepositoryFeatureTests {
             expectEqual(URLCleaning.clean(otherSite, rules: restored)?.url ?? "", otherSite,
                         "a saved site rule does not reach an unrelated host")
             if let group = URLCleaning.ruleGroups(rules: restored).first(where: { $0.site == entry.host }) {
-                site.setSite(group, enabled: false)
-                let disabled = URLCleaning.rules(globalNames: site.globalNames, siteNames: site.siteNames,
-                                                 disabledNames: site.disabledNames)
+                added.switchSite(group, on: false)
+                let disabled = URLCleaning.rules(globalNames: added.global, siteNames: added.site,
+                                                 disabledNames: added.disabled)
                 expectEqual(URLCleaning.clean(link, rules: disabled)?.url ?? "", link,
                             "a disabled stored site rule preserves the original link")
             } else {
                 suite.expect(false, "the saved site rule has a group")
             }
         }
-        for invalidSite in ["not a host", ".example.com", "https://user@:8080/x", "example.com|ref"] {
-            let site = URLCleanerSiteSwitchHost()
-            site.siteDraft = invalidSite
-            site.siteParameterDraft = "ref"
-            site.addSite()
-            suite.expect(site.siteNames.isEmpty && site.siteDraft == invalidSite,
-                         "invalid site creation keeps its draft and stores no rule")
+        for (site, name) in [("not a host", "ref"), (".example.com", "ref"), ("https://user@:8080/x", "ref"),
+                             ("example.com|ref", "ref"), ("example.com", "a=b"), ("example.com", " ")] {
+            var draft = URLCleanerSiteDraft(site: site, name: name), stored = URLCleanerNames()
+            draft.add(to: &stored)
+            suite.expect(stored == URLCleanerNames() && draft == URLCleanerSiteDraft(site: site, name: name),
+                         "invalid site creation keeps its draft and stores no rule: \(site), \(name)")
         }
         suite.expect(URLCleaning.siteKey(from: "not a host") == nil,
                "text that is not a host is refused rather than stored")

@@ -398,7 +398,7 @@ struct NotchActionChooser: View {
         let matches = actions.filter(matchesQuery)
         if !matches.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text(title).font(.caption).foregroundStyle(.secondary)
+                Caption(title)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
                     ForEach(matches) { action in
                         Button { choose(action) } label: {

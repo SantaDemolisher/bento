@@ -6,159 +6,82 @@ import SwiftUI
 /// The Mouse & Trackpad page: a legend of every mouse feature and whether it
 /// is on, each one a click away from its card, then one card per feature.
 struct MouseSettings: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
-    @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var inverter = ScrollInverter.shared
-    @ObservedObject private var smoothScroll = SmoothScrollService.shared
     @ObservedObject private var mouseNavigation = MouseNavigationService.shared
     @ObservedObject private var middleClick = MiddleClickService.shared
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(DefaultsKey.scrollInverterEnabled) private var invertVertical = false
-    @AppStorage(DefaultsKey.scrollInverterHorizontalEnabled) private var invertHorizontal = false
-    @AppStorage(DefaultsKey.scrollHorizontalEnabled) private var horizontalScrollEnabled = false
-    @AppStorage(DefaultsKey.scrollHorizontalModifier) private var horizontalScrollModifier =
-        ScrollHorizontalModifier.shift
+    /// What the legend lights up. Any switch, here or in the panel, changes it.
+    @State private var switchedOn = Self.featuresSwitchedOn
+    @AppStorage(DefaultsKey.scrollHorizontalModifier) private var horizontalModifier = ScrollHorizontalModifier.shift
     @AppStorage(DefaultsKey.pinchZoomEnabled) private var pinchZoomEnabled = false
     @AppStorage(DefaultsKey.pinchZoomModifier) private var pinchZoomModifier = ScrollZoomModifier.control.rawValue
-    @AppStorage(DefaultsKey.focusFollowsMouseEnabled) private var focusFollowsMouseEnabled = false
-    @AppStorage(DefaultsKey.focusFollowsMouseRaise) private var focusFollowsMouseRaise = true
-    @AppStorage(DefaultsKey.focusFollowsMouseWaitForStop) private var focusFollowsMouseWaitForStop = true
-    @AppStorage(DefaultsKey.focusFollowsMouseDelay) private var focusFollowsMouseDelay =
-        FocusFollowsMouseSupport.defaultDelayMilliseconds
-    @AppStorage(DefaultsKey.smoothScrollEnabled) private var smoothScrollEnabled = false
-    @AppStorage(DefaultsKey.smoothScrollStep) private var smoothScrollStep = SmoothScrollSupport.defaultStep
-    @AppStorage(DefaultsKey.mouseAccelerationDisabled) private var mouseAccelerationDisabled = false
-    @AppStorage(DefaultsKey.linearScrollEnabled) private var linearScrollEnabled = false
-    @AppStorage(DefaultsKey.linearScrollLines) private var linearScrollLines =
-        ScrollWheelSupport.defaultLinesPerNotch
-    @AppStorage(DefaultsKey.scrollSpeedEnabled) private var scrollSpeedEnabled = false
-    @AppStorage(DefaultsKey.scrollSpeedModifier) private var scrollSpeedModifier =
-        ScrollHorizontalModifier.option
-    @AppStorage(DefaultsKey.scrollSpeedMultiplier) private var scrollSpeedMultiplier =
-        ScrollWheelSupport.defaultSpeedMultiplier
-    @AppStorage(DefaultsKey.smoothScrollResponse) private var smoothScrollResponse =
-        SmoothScrollSupport.defaultResponse
-    @AppStorage(DefaultsKey.smoothScrollCoast) private var smoothScrollCoast =
-        SmoothScrollSupport.defaultCoast
-    @AppStorage(DefaultsKey.mouseNavigationEnabled) private var mouseNavigationEnabled = false
-    @AppStorage(DefaultsKey.mouseButtonShortcutsEnabled) private var mouseButtonShortcutsEnabled = false
-    @AppStorage(DefaultsKey.mouseSpacesGestureEnabled) private var spacesEnabled = false
-    @AppStorage(DefaultsKey.middleClickEnabled) private var middleClickEnabled = false
-    @AppStorage(DefaultsKey.middleClickTapFingers) private var middleClickTapFingers = 0
-    @AppStorage(DefaultsKey.mouseClickDebounceEnabled) private var mouseClickDebounceEnabled = false
-    @AppStorage(DefaultsKey.mouseClickDebounceWindowMs) private var mouseClickDebounceWindow =
-        Defaults.defaultMouseClickDebounceWindowMs
-    @State private var smoothScrollMoreOptionsExpanded = false
-
-    private var mouseClickDebounceText: MouseClickDebounceStrings {
-        FeatureStrings.mouseClickDebounce(l10n.language)
-    }
-
-    private var hub: FeatureHubStrings { FeatureStrings.hub(l10n.language) }
+    @AppStorage(DefaultsKey.focusFollowsMouseRaise) private var focusRaises = true
+    @AppStorage(DefaultsKey.focusFollowsMouseDelay)
+    private var focusDelay = FocusFollowsMouseSupport.defaultDelayMilliseconds
+    @AppStorage(DefaultsKey.smoothScrollStep) private var smoothStep = SmoothScrollSupport.defaultStep
+    @AppStorage(DefaultsKey.smoothScrollResponse) private var smoothResponse = SmoothScrollSupport.defaultResponse
+    @AppStorage(DefaultsKey.smoothScrollCoast) private var smoothCoast = SmoothScrollSupport.defaultCoast
+    @AppStorage(DefaultsKey.linearScrollLines) private var linearLines = ScrollWheelSupport.defaultLinesPerNotch
+    @AppStorage(DefaultsKey.scrollSpeedModifier) private var speedModifier = ScrollHorizontalModifier.option
+    @AppStorage(DefaultsKey.scrollSpeedMultiplier) private var speedMultiplier = ScrollWheelSupport.defaultSpeedMultiplier
+    @AppStorage(DefaultsKey.middleClickTapFingers) private var tapFingers = 0
+    @AppStorage(DefaultsKey.mouseClickDebounceWindowMs)
+    private var debounceWindow = Defaults.defaultMouseClickDebounceWindowMs
+    @State private var showsSmoothScrollOptions = false
+    private let s = L10n.shared.s
+    private let debounceText = FeatureStrings.mouseClickDebounce(L10n.shared.language)
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(l10n.s.tabMouse).font(.title2.bold())
-                    Text(FeatureStrings.settingsPages(l10n.language).mouseDescription)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if !legendFeatures.isEmpty {
-                    legendCard
-                }
-                if AppFeature.scrollInverter.isAvailable || AppFeature.scrollHorizontal.isAvailable {
-                    scrollCard
-                        .settingsSectionAnchor(.scrollDirection, cornerRadius: 16)
-                }
-                if AppFeature.scrollZoom.isAvailable {
-                    zoomCard
-                        .settingsSectionAnchor(.scrollZoom, cornerRadius: 16)
-                }
-                if AppFeature.focusFollowsMouse.isAvailable {
-                    focusFollowsMouseCard
-                        .settingsSectionAnchor(.focusFollowsMouse, cornerRadius: 16)
-                }
-                if AppFeature.smoothScroll.isAvailable {
-                    smoothScrollCard
-                        .settingsSectionAnchor(.smoothScroll, cornerRadius: 16)
-                }
-                if AppFeature.linearScroll.isAvailable {
-                    linearScrollCard
-                        .settingsSectionAnchor(.linearScroll, cornerRadius: 16)
-                }
-                if AppFeature.scrollSpeed.isAvailable {
-                    scrollSpeedCard
-                        .settingsSectionAnchor(.scrollSpeed, cornerRadius: 16)
-                }
-                if AppFeature.mouseAcceleration.isAvailable {
-                    accelerationCard
-                        .settingsSectionAnchor(.mouseAcceleration, cornerRadius: 16)
-                }
-                if AppFeature.mouseNavigation.isAvailable {
-                    navigationCard
-                        .settingsSectionAnchor(.mouseNavigation, cornerRadius: 16)
-                }
-                if AppFeature.mouseButtonShortcuts.isAvailable {
-                    MouseButtonShortcutsSection()
-                }
-                if AppFeature.autoClicker.isAvailable {
-                    AutoClickerSettings().settingsSectionAnchor(.autoClicker, cornerRadius: 16)
-                }
-                if AppFeature.mouseClickDebounce.isAvailable {
-                    clickDebounceCard
-                        .settingsSectionAnchor(.mouseClickDebounce, cornerRadius: 16)
-                }
-                if AppFeature.middleClick.isAvailable {
-                    middleClickCard
-                        .settingsSectionAnchor(.middleClick, cornerRadius: 16)
-                }
-                if accessibilityNoteVisible {
-                    SettingsCard(title: l10n.s.permissionRequired) {
-                        PermissionRow(kind: .accessibility)
-                    }
+        SettingsPageScroll {
+            PageHeader(s.tabMouse, FeatureStrings.settingsPages(L10n.shared.language).mouseDescription)
+            if !Self.legendFeatures.isEmpty { legendCard }
+            if AppFeature.scrollInverter.isAvailable || AppFeature.scrollHorizontal.isAvailable {
+                scrollCard.settingsSectionAnchor(.scrollDirection, cornerRadius: 16)
+            }
+            FeatureSection(.scrollZoom) { zoomCard }
+            FeatureSection(.focusFollowsMouse) { focusFollowsMouseCard }
+            FeatureSection(.smoothScroll) { smoothScrollCard }
+            FeatureSection(.linearScroll) { linearScrollCard }
+            FeatureSection(.scrollSpeed) { scrollSpeedCard }
+            FeatureSection(.mouseAcceleration) {
+                SettingsCard {
+                    SettingsSwitch(symbol: "cursorarrow.motionlines", title: s.mouseAccelerationName,
+                                   caption: s.mouseAccelerationCaption, key: DefaultsKey.mouseAccelerationDisabled,
+                                   changed: MouseAccelerationService.shared.syncWithPreferences)
                 }
             }
-            .frame(maxWidth: 760)
-            .frame(maxWidth: .infinity)
-            .padding(22)
+            FeatureSection(.mouseNavigation) { navigationCard }
+            if AppFeature.mouseButtonShortcuts.isAvailable { MouseButtonShortcutsSection() }
+            FeatureSection(.autoClicker) { AutoClickerSettings() }
+            FeatureSection(.mouseClickDebounce) { clickDebounceCard }
+            FeatureSection(.middleClick) { middleClickCard }
+            NeededPermission(.accessibility, when: switchedOn.contains { $0 != .mouseAcceleration }, in: .titledCard)
         }
         .toggleStyle(.switch)
-        .onAppear {
-            MiddleClickService.shared.refreshDragGestureConflict()
+        .onAppear { middleClick.refreshDragGestureConflict() }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: RunLoop.main)) { _ in
+            switchedOn = Self.featuresSwitchedOn
         }
     }
 
     // MARK: - Overview
 
     /// The mouse features on this page, in page order, for the legend.
-    private var legendFeatures: [AppFeature] {
-        [.scrollInverter, .scrollHorizontal, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .scrollSpeed, .mouseAcceleration,
-         .mouseNavigation, .mouseButtonShortcuts, .mouseClickDebounce, .middleClick]
-            .filter(\.isAvailable)
+    private static var legendFeatures: [AppFeature] {
+        FeatureVisibilitySupport.features(for: .mouse).filter { $0 != .autoClicker && $0.isAvailable }
     }
 
-    /// Whether the feature is switched on here, so the legend agrees with
-    /// the switches below.
-    private func isOn(_ feature: AppFeature) -> Bool {
-        switch feature {
-        case .scrollInverter: return invertVertical || invertHorizontal
-        case .scrollHorizontal: return horizontalScrollEnabled
-        case .scrollZoom: return scrollZoomEnabled
-        case .focusFollowsMouse: return focusFollowsMouseEnabled
-        case .smoothScroll: return smoothScrollEnabled
-        case .linearScroll: return linearScrollEnabled
-        case .scrollSpeed: return scrollSpeedEnabled
-        case .mouseAcceleration: return mouseAccelerationDisabled
-        case .mouseNavigation: return mouseNavigationEnabled
-        case .mouseButtonShortcuts: return mouseButtonShortcutsEnabled || spacesEnabled
-        case .mouseClickDebounce: return mouseClickDebounceEnabled
-        case .middleClick: return middleClickEnabled
-        default: return false
-        }
+    /// Only features that are on AND still available count; a hub-disabled
+    /// one no longer needs anything.
+    private static var featuresSwitchedOn: Set<AppFeature> {
+        let defaults = UserDefaults.standard
+        return Set(legendFeatures.filter { feature in
+            guard feature.enabledKeys.contains(where: defaults.bool) else { return false }
+            return feature != .scrollZoom || ScrollZoomModifier(
+                storageValue: defaults.string(forKey: DefaultsKey.pinchZoomModifier) ?? "") != .none
+        })
     }
 
     /// Every feature with a light for on or off; clicking one lands on its
@@ -166,17 +89,16 @@ struct MouseSettings: View {
     private var legendCard: some View {
         SettingsCard {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 4)], alignment: .leading, spacing: 2) {
-                ForEach(legendFeatures, id: \.self) { feature in
-                    let on = isOn(feature)
+                ForEach(Self.legendFeatures, id: \.self) { feature in
+                    let on = switchedOn.contains(feature)
                     Button {
-                        SettingsRouter.shared.request(feature.settingsDestination,
-                                                      sidebarFeature: feature)
+                        SettingsRouter.shared.request(feature.settingsDestination, sidebarFeature: feature)
                     } label: {
                         HStack(spacing: 10) {
                             Circle()
-                                .fill(on ? Color.accentColor : Color.secondary.opacity(0.35))
+                                .fill(on ? Color.accentColor : .secondary.opacity(0.35))
                                 .frame(width: 8, height: 8)
-                            Text(feature.hubTitle(l10n.s, hub: hub))
+                            Text(feature.hubTitle(s, hub: FeatureStrings.hub(L10n.shared.language)))
                                 .font(.callout)
                                 .foregroundStyle(on ? .primary : .secondary)
                                 .lineLimit(1)
@@ -197,63 +119,55 @@ struct MouseSettings: View {
 
     // MARK: - Scrolling
 
+    private var scrollDirectionEnabled: Bool {
+        !switchedOn.isDisjoint(with: [.scrollInverter, .scrollHorizontal, .scrollZoom])
+    }
+
     private var scrollCard: some View {
-        SettingsCard(title: l10n.s.scrollSection) {
+        SettingsCard(title: s.scrollSection) {
             if AppFeature.scrollInverter.isAvailable {
-                SettingsRow(symbol: "arrow.up.arrow.down", title: l10n.s.invertVerticalScroll) {
-                    Toggle(l10n.s.invertVerticalScroll, isOn: $invertVertical)
-                        .labelsHidden()
-                        .onChange(of: invertVertical) { _, _ in
-                            ScrollInverter.shared.syncWithPreferences()
-                            if scrollDirectionEnabled { permissions.requestAccessibility() }
-                        }
-                }
-                SettingsRow(symbol: "arrow.left.arrow.right", title: l10n.s.invertHorizontalScroll) {
-                    Toggle(l10n.s.invertHorizontalScroll, isOn: $invertHorizontal)
-                        .labelsHidden()
-                        .onChange(of: invertHorizontal) { _, _ in
-                            ScrollInverter.shared.syncWithPreferences()
-                            if scrollDirectionEnabled { permissions.requestAccessibility() }
-                        }
-                }
+                SettingsSwitch(symbol: "arrow.up.arrow.down", title: s.invertVerticalScroll,
+                               key: DefaultsKey.scrollInverterEnabled, needsAccessibility: true,
+                               changed: inverter.syncWithPreferences)
+                SettingsSwitch(symbol: "arrow.left.arrow.right", title: s.invertHorizontalScroll,
+                               key: DefaultsKey.scrollInverterHorizontalEnabled, needsAccessibility: true,
+                               changed: inverter.syncWithPreferences)
             }
             if AppFeature.scrollHorizontal.isAvailable {
-                SettingsRow(symbol: "arrow.left.and.right", title: l10n.s.scrollHorizontalName,
-                            caption: l10n.s.scrollHorizontalCaption) {
-                    Toggle(l10n.s.scrollHorizontalName, isOn: $horizontalScrollEnabled)
-                        .labelsHidden()
-                        .onChange(of: horizontalScrollEnabled) { _, _ in
-                            ScrollInverter.shared.syncWithPreferences()
-                            if scrollDirectionEnabled { permissions.requestAccessibility() }
-                        }
-                }
-                if horizontalScrollEnabled {
-                    modifierKeys($horizontalScrollModifier)
-                        .padding(.leading, settingsRowTextInset)
+                SettingsSwitch(symbol: "arrow.left.and.right", title: s.scrollHorizontalName,
+                               caption: s.scrollHorizontalCaption, key: DefaultsKey.scrollHorizontalEnabled,
+                               needsAccessibility: true, changed: inverter.syncWithPreferences) {
+                    modifierKeys($horizontalModifier).underRowText()
                 }
             }
-            if scrollInversionEnabled, inverter.isRunning {
-                activeBadge(l10n.s.scrollActiveNow)
-            }
-            Text(l10n.s.scrollTrackpadNote)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if scrollDirectionEnabled {
-                MouseExceptionsList(scope: .scrollDirection)
-            }
+            if switchedOn.contains(.scrollInverter), inverter.isRunning { activeBadge(s.scrollActiveNow) }
+            Caption(s.scrollTrackpadNote)
+            if scrollDirectionEnabled { MouseExceptionsList(scope: .scrollDirection) }
         }
     }
 
     private var zoomCard: some View {
-        SettingsCard(title: l10n.s.zoomSection) {
-            scrollZoomControl(l10n.s.pinchZoom, enabled: $pinchZoomEnabled,
-                              modifier: $pinchZoomModifier)
-            Text(l10n.s.zoomControlNote)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if !AppFeature.scrollInverter.isAvailable && !AppFeature.scrollHorizontal.isAvailable,
+        let keys = FeatureStrings.quitProtection(L10n.shared.language)
+        return SettingsCard(title: s.zoomSection) {
+            HStack(spacing: 16) {
+                Text(s.pinchZoom).frame(width: 180, alignment: .leading)
+                ChoicePicker("", Binding(get: { ScrollZoomModifier(storageValue: pinchZoomModifier) },
+                                         set: { pinchZoomModifier = $0.rawValue }), [
+                    (s.shortcutNone, .none), ("⌥ \(keys.optionKey)", .option),
+                    ("⌃ \(keys.controlKey)", .control), ("⌘ \(s.scrollHorizontalCommandKey)", .command),
+                ])
+                .pickerStyle(.menu)
+                .frame(maxWidth: .infinity)
+                .disabled(!pinchZoomEnabled)
+                .accessibilityLabel(s.pinchZoom)
+                .onChange(of: pinchZoomModifier) { _, _ in inverter.syncWithPreferences() }
+                SettingsToggle(s.pinchZoom, DefaultsKey.pinchZoomEnabled, needsAccessibility: true,
+                               changed: inverter.syncWithPreferences)
+                    .labelsHidden()
+                    .frame(width: 52, alignment: .trailing)
+            }
+            Caption(s.zoomControlNote)
+            if !AppFeature.scrollInverter.isAvailable, !AppFeature.scrollHorizontal.isAvailable,
                scrollDirectionEnabled {
                 MouseExceptionsList(scope: .scrollDirection)
             }
@@ -262,39 +176,30 @@ struct MouseSettings: View {
 
     /// The key to hold, as keycaps: one glance says which key, no menu.
     private func modifierKeys(_ selection: Binding<ScrollHorizontalModifier>) -> some View {
-        let modifierStrings = FeatureStrings.quitProtection(l10n.language)
+        let keys = FeatureStrings.quitProtection(L10n.shared.language)
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         let choices: [(ScrollHorizontalModifier, String, String)] = [
-            (.shift, "⇧", modifierStrings.shiftKey),
-            (.option, "⌥", modifierStrings.optionKey),
-            (.control, "⌃", modifierStrings.controlKey),
-            (.command, "⌘", l10n.s.scrollHorizontalCommandKey),
+            (.shift, "⇧", keys.shiftKey), (.option, "⌥", keys.optionKey),
+            (.control, "⌃", keys.controlKey), (.command, "⌘", s.scrollHorizontalCommandKey),
         ]
         return VStack(alignment: .leading, spacing: 8) {
-            Text(l10n.s.scrollHorizontalModifierLabel)
-                .font(.subheadline.weight(.medium))
+            MinorHeading(s.scrollHorizontalModifierLabel)
             HStack(spacing: 8) {
                 ForEach(choices, id: \.0) { modifier, glyph, name in
                     let selected = selection.wrappedValue == modifier
-                    Button {
-                        selection.wrappedValue = modifier
-                    } label: {
+                    Button { selection.wrappedValue = modifier } label: {
                         HStack(spacing: 6) {
-                            Text(glyph)
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            Text(name)
-                                .font(.system(size: 11, weight: .medium))
+                            Text(glyph).font(.system(size: 13, weight: .semibold, design: .rounded))
+                            Text(name).font(.system(size: 11, weight: .medium))
                         }
                         .foregroundStyle(selected ? Color.accentColor : .primary)
                         .padding(.horizontal, 10)
                         .frame(height: 28)
-                        .background(selected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.06),
-                                    in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .background(selected ? Color.accentColor.opacity(0.12) : .primary.opacity(0.06), in: shape)
                         .overlay {
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(selected ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.14),
-                                              lineWidth: 1)
+                            shape.strokeBorder(selected ? Color.accentColor.opacity(0.7) : .primary.opacity(0.14))
                         }
-                        .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .contentShape(shape)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(name)
@@ -304,419 +209,169 @@ struct MouseSettings: View {
         }
     }
 
-    private func scrollZoomControl(_ title: String, enabled: Binding<Bool>,
-                                    modifier: Binding<String>) -> some View {
-        let modifierStrings = FeatureStrings.quitProtection(l10n.language)
-        let selection = Binding(get: { ScrollZoomModifier(storageValue: modifier.wrappedValue) },
-                                set: { modifier.wrappedValue = $0.rawValue })
-        return HStack(spacing: 16) {
-            Text(title)
-                .frame(width: 180, alignment: .leading)
-            Picker("", selection: selection) {
-                Text(l10n.s.shortcutNone).tag(ScrollZoomModifier.none)
-                Text("⌥ \(modifierStrings.optionKey)").tag(ScrollZoomModifier.option)
-                Text("⌃ \(modifierStrings.controlKey)").tag(ScrollZoomModifier.control)
-                Text("⌘ \(l10n.s.scrollHorizontalCommandKey)").tag(ScrollZoomModifier.command)
-            }
-            .pickerStyle(.menu)
-            .frame(maxWidth: .infinity)
-            .disabled(!enabled.wrappedValue)
-            .accessibilityLabel(title)
-            .onChange(of: modifier.wrappedValue) { _, _ in
-                ScrollInverter.shared.syncWithPreferences()
-            }
-            Toggle(title, isOn: enabled)
-                .labelsHidden()
-                .frame(width: 52, alignment: .trailing)
-                .onChange(of: enabled.wrappedValue) { _, active in
-                    ScrollInverter.shared.syncWithPreferences()
-                    if active { permissions.requestAccessibility() }
-                }
-        }
-    }
-
     // MARK: - Focus follows mouse
 
     private var focusFollowsMouseCard: some View {
-        SettingsCard {
-            SettingsRow(symbol: "macwindow.and.cursorarrow", title: l10n.s.focusFollowsMouseName,
-                        caption: l10n.s.focusFollowsMouseCaption) {
-                Toggle(l10n.s.focusFollowsMouseName, isOn: $focusFollowsMouseEnabled)
-                    .labelsHidden()
-                    .onChange(of: focusFollowsMouseEnabled) { _, enabled in
-                        FocusFollowsMouseService.shared.syncWithPreferences()
-                        if enabled { Permissions.shared.requestAccessibility() }
-                    }
-            }
-            if focusFollowsMouseEnabled {
-                VStack(alignment: .leading, spacing: 10) {
-                    sliderRow(l10n.s.focusFollowsMouseDelay,
-                              value: focusFollowsMouseDelayBinding,
-                              range: Double(FocusFollowsMouseSupport.delayRange.lowerBound)
-                                  ... Double(FocusFollowsMouseSupport.delayRange.upperBound),
-                              step: 50,
-                              readout: "\(focusFollowsMouseDelay) ms")
-                    Toggle(l10n.s.focusFollowsMouseRaise, isOn: $focusFollowsMouseRaise)
-                    if !focusFollowsMouseRaise {
-                        Toggle(l10n.s.focusFollowsMouseWaitForStop, isOn: $focusFollowsMouseWaitForStop)
+        let service = FocusFollowsMouseService.shared
+        return SettingsCard {
+            SettingsSwitch(symbol: "macwindow.and.cursorarrow", title: s.focusFollowsMouseName,
+                           caption: s.focusFollowsMouseCaption, key: DefaultsKey.focusFollowsMouseEnabled,
+                           needsAccessibility: true, changed: service.syncWithPreferences) {
+                options {
+                    SliderRow(s.focusFollowsMouseDelay,
+                              $focusDelay.sanitized(FocusFollowsMouseSupport.sanitizedDelay),
+                              in: FocusFollowsMouseSupport.delayRange, step: 50, unit: " ms")
+                        .onChange(of: focusDelay) { _, _ in service.preferencesDidChange() }
+                    SettingsToggle(s.focusFollowsMouseRaise, DefaultsKey.focusFollowsMouseRaise)
+                    if !focusRaises {
+                        SettingsToggle(s.focusFollowsMouseWaitForStop, DefaultsKey.focusFollowsMouseWaitForStop)
                     }
                     MouseExceptionsList(scope: .focusFollowsMouse)
                 }
-                .padding(.leading, settingsRowTextInset)
             }
         }
     }
 
-    // MARK: - Smooth scrolling
+    // MARK: - Smooth, linear and faster scrolling
 
     private var smoothScrollCard: some View {
         SettingsCard {
-            SettingsRow(symbol: "scroll", title: l10n.s.smoothScrollName, caption: l10n.s.smoothScrollCaption) {
-                Toggle(l10n.s.smoothScrollName, isOn: $smoothScrollEnabled)
-                    .labelsHidden()
-                    .onChange(of: smoothScrollEnabled) { _, enabled in
-                        SmoothScrollService.shared.syncWithPreferences()
-                        if enabled { permissions.requestAccessibility() }
-                    }
-            }
-            if smoothScrollEnabled {
-                VStack(alignment: .leading, spacing: 10) {
-                    sliderRow(l10n.s.smoothScrollStepLabel,
-                              value: smoothScrollStepBinding,
-                              range: Double(SmoothScrollSupport.stepRange.lowerBound)
-                                  ... Double(SmoothScrollSupport.stepRange.upperBound),
-                              step: 10,
-                              readout: "\(SmoothScrollSupport.sanitizedStep(smoothScrollStep))")
-                    DisclosureGroup(isExpanded: $smoothScrollMoreOptionsExpanded) {
-                        sliderRow(l10n.s.smoothScrollResponseLabel,
-                                  value: smoothScrollResponseBinding,
-                                  range: Double(SmoothScrollSupport.responseRange.lowerBound)
-                                      ... Double(SmoothScrollSupport.responseRange.upperBound),
-                                  step: 5,
-                                  readout: "\(SmoothScrollSupport.sanitizedResponse(smoothScrollResponse))%")
+            SettingsSwitch(symbol: "scroll", title: s.smoothScrollName, caption: s.smoothScrollCaption,
+                           key: DefaultsKey.smoothScrollEnabled, needsAccessibility: true,
+                           changed: SmoothScrollService.shared.syncWithPreferences) {
+                options {
+                    SliderRow(s.smoothScrollStepLabel, $smoothStep.sanitized(SmoothScrollSupport.sanitizedStep),
+                              in: SmoothScrollSupport.stepRange, step: 10)
+                    DisclosureGroup(isExpanded: $showsSmoothScrollOptions) {
+                        SliderRow(s.smoothScrollResponseLabel,
+                                  $smoothResponse.sanitized(SmoothScrollSupport.sanitizedResponse),
+                                  in: SmoothScrollSupport.responseRange, step: 5, unit: "%")
                             .padding(.top, 6)
-                        sliderRow(l10n.s.smoothScrollCoastLabel,
-                                  value: smoothScrollCoastBinding,
-                                  range: Double(SmoothScrollSupport.coastRange.lowerBound)
-                                      ... Double(SmoothScrollSupport.coastRange.upperBound),
-                                  step: 5,
-                                  readout: "\(SmoothScrollSupport.sanitizedCoast(smoothScrollCoast))%")
+                        SliderRow(s.smoothScrollCoastLabel, $smoothCoast.sanitized(SmoothScrollSupport.sanitizedCoast),
+                                  in: SmoothScrollSupport.coastRange, step: 5, unit: "%")
                             .padding(.top, 6)
                     } label: {
-                        Text(mouseClickDebounceText.moreOptions)
-                            .font(.subheadline.weight(.medium))
+                        MinorHeading(debounceText.moreOptions)
                     }
                     MouseExceptionsList(scope: .smoothScroll)
                 }
-                .padding(.leading, settingsRowTextInset)
             }
         }
     }
-
-    // MARK: - Linear scrolling
 
     private var linearScrollCard: some View {
         SettingsCard {
-            SettingsRow(symbol: AppFeature.linearScroll.symbolName, title: l10n.s.linearScrollName,
-                        caption: l10n.s.linearScrollCaption) {
-                Toggle(l10n.s.linearScrollName, isOn: $linearScrollEnabled)
-                    .labelsHidden()
-                    .onChange(of: linearScrollEnabled) { _, enabled in
-                        ScrollInverter.shared.syncWithPreferences()
-                        if enabled { permissions.requestAccessibility() }
-                    }
-            }
-            if linearScrollEnabled {
-                VStack(alignment: .leading, spacing: 10) {
-                    sliderRow(l10n.s.linearScrollLinesLabel,
-                              value: linearScrollLinesBinding,
-                              range: Double(ScrollWheelSupport.linesPerNotchRange.lowerBound)
-                                  ... Double(ScrollWheelSupport.linesPerNotchRange.upperBound),
-                              step: 1,
-                              readout: "\(ScrollWheelSupport.sanitizedLinesPerNotch(linearScrollLines))")
+            SettingsSwitch(symbol: AppFeature.linearScroll.symbolName, title: s.linearScrollName,
+                           caption: s.linearScrollCaption, key: DefaultsKey.linearScrollEnabled,
+                           needsAccessibility: true, changed: inverter.syncWithPreferences) {
+                options {
+                    SliderRow(s.linearScrollLinesLabel,
+                              $linearLines.sanitized(ScrollWheelSupport.sanitizedLinesPerNotch),
+                              in: ScrollWheelSupport.linesPerNotchRange)
                     MouseExceptionsList(scope: .linearScroll)
                 }
-                .padding(.leading, settingsRowTextInset)
             }
         }
     }
-
-    // MARK: - Modifier-held scroll speed
 
     private var scrollSpeedCard: some View {
         SettingsCard {
-            SettingsRow(symbol: AppFeature.scrollSpeed.symbolName, title: l10n.s.scrollSpeedName,
-                        caption: l10n.s.scrollSpeedCaption) {
-                Toggle(l10n.s.scrollSpeedName, isOn: $scrollSpeedEnabled)
-                    .labelsHidden()
-                    .onChange(of: scrollSpeedEnabled) { _, enabled in
-                        ScrollInverter.shared.syncWithPreferences()
-                        if enabled { permissions.requestAccessibility() }
-                    }
-            }
-            if scrollSpeedEnabled {
-                VStack(alignment: .leading, spacing: 10) {
-                    modifierKeys($scrollSpeedModifier)
-                        .onChange(of: scrollSpeedModifier) { _, _ in
-                            ScrollInverter.shared.syncWithPreferences()
-                        }
-                    sliderRow(l10n.s.scrollSpeedMultiplierLabel,
-                              value: scrollSpeedMultiplierBinding,
-                              range: Double(ScrollWheelSupport.speedMultiplierRange.lowerBound)
-                                  ... Double(ScrollWheelSupport.speedMultiplierRange.upperBound),
-                              step: 1,
-                              readout: "\(ScrollWheelSupport.sanitizedSpeedMultiplier(scrollSpeedMultiplier))×")
+            SettingsSwitch(symbol: AppFeature.scrollSpeed.symbolName, title: s.scrollSpeedName,
+                           caption: s.scrollSpeedCaption, key: DefaultsKey.scrollSpeedEnabled,
+                           needsAccessibility: true, changed: inverter.syncWithPreferences) {
+                options {
+                    modifierKeys($speedModifier)
+                        .onChange(of: speedModifier) { _, _ in inverter.syncWithPreferences() }
+                    SliderRow(s.scrollSpeedMultiplierLabel,
+                              $speedMultiplier.sanitized(ScrollWheelSupport.sanitizedSpeedMultiplier),
+                              in: ScrollWheelSupport.speedMultiplierRange, unit: "×")
                     MouseExceptionsList(scope: .scrollSpeed)
                 }
-                .padding(.leading, settingsRowTextInset)
             }
         }
     }
 
-    private func sliderRow(_ title: String, value: Binding<Double>, range: ClosedRange<Double>,
-                           step: Double, readout: String) -> some View {
-        HStack(spacing: 12) {
-            Text(title)
-                .frame(minWidth: 96, alignment: .leading)
-            Slider(value: value, in: range, step: step) {
-                Text(title)
-            }
-            .labelsHidden()
-            Text(readout)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 60, alignment: .trailing)
-        }
+    private func options(@ViewBuilder _ rows: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10, content: rows).underRowText()
     }
 
-    // MARK: - Acceleration, side buttons, click filter, middle click
-
-    private var accelerationCard: some View {
-        SettingsCard {
-            SettingsRow(symbol: "cursorarrow.motionlines", title: l10n.s.mouseAccelerationName,
-                        caption: l10n.s.mouseAccelerationCaption) {
-                Toggle(l10n.s.mouseAccelerationName, isOn: $mouseAccelerationDisabled)
-                    .labelsHidden()
-                    .onChange(of: mouseAccelerationDisabled) { _, _ in
-                        MouseAccelerationService.shared.syncWithPreferences()
-                    }
-            }
-        }
-    }
+    // MARK: - Side buttons, click filter, middle click
 
     private var navigationCard: some View {
-        SettingsCard(title: l10n.s.mouseNavigationSection) {
-            SettingsRow(symbol: "arrowshape.turn.up.left", title: l10n.s.mouseNavigationEnable,
-                        caption: l10n.s.mouseNavigationCaption) {
-                Toggle(l10n.s.mouseNavigationEnable, isOn: $mouseNavigationEnabled)
-                    .labelsHidden()
-                    .onChange(of: mouseNavigationEnabled) { _, enabled in
-                        MouseNavigationService.shared.syncWithPreferences()
-                        if enabled { permissions.requestAccessibility() }
-                    }
-            }
-            if mouseNavigationEnabled, mouseNavigation.isRunning {
-                activeBadge(l10n.s.mouseNavigationActiveNow)
-            }
-            if mouseNavigationEnabled {
+        SettingsCard(title: s.mouseNavigationSection) {
+            SettingsSwitch(symbol: "arrowshape.turn.up.left", title: s.mouseNavigationEnable,
+                           caption: s.mouseNavigationCaption, key: DefaultsKey.mouseNavigationEnabled,
+                           needsAccessibility: true, changed: mouseNavigation.syncWithPreferences) {
+                if mouseNavigation.isRunning { activeBadge(s.mouseNavigationActiveNow) }
                 MouseExceptionsList(scope: .navigation)
             }
         }
     }
 
     private var clickDebounceCard: some View {
-        SettingsCard {
-            SettingsRow(symbol: "cursorarrow.click.badge.clock", title: mouseClickDebounceText.title,
-                        caption: mouseClickDebounceText.caption) {
-                Toggle(mouseClickDebounceText.title, isOn: $mouseClickDebounceEnabled)
-                    .labelsHidden()
-                    .onChange(of: mouseClickDebounceEnabled) { _, enabled in
-                        MouseClickDebounceService.shared.syncWithPreferences()
-                        if enabled { permissions.requestAccessibility() }
-                    }
-            }
-            if mouseClickDebounceEnabled {
+        let service = MouseClickDebounceService.shared
+        return SettingsCard {
+            SettingsSwitch(symbol: "cursorarrow.click.badge.clock", title: debounceText.title,
+                           caption: debounceText.caption, key: DefaultsKey.mouseClickDebounceEnabled,
+                           needsAccessibility: true, changed: service.syncWithPreferences) {
+                let window = $debounceWindow.sanitized(Defaults.sanitizedMouseClickDebounceWindow)
                 VStack(alignment: .leading, spacing: 6) {
-                    Stepper(value: mouseClickDebounceWindowBinding,
-                            in: Defaults.allowedMouseClickDebounceWindowRange,
-                            step: 1) {
+                    Stepper(value: window, in: Defaults.allowedMouseClickDebounceWindowRange, step: 1) {
                         HStack {
-                            Text(mouseClickDebounceText.windowLabel)
+                            Text(debounceText.windowLabel)
                             Spacer()
-                            Text("\(Defaults.sanitizedMouseClickDebounceWindow(mouseClickDebounceWindow)) ms")
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
+                            Text("\(window.wrappedValue) ms").foregroundStyle(.secondary).monospacedDigit()
                         }
                     }
-                    Text(mouseClickDebounceText.windowCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    .onChange(of: debounceWindow) { _, _ in service.syncWithPreferences() }
+                    Caption(debounceText.windowCaption)
                 }
-                .padding(.leading, settingsRowTextInset)
+                .underRowText()
             }
         }
     }
 
     private var middleClickCard: some View {
-        SettingsCard(title: l10n.s.middleClickSection) {
-            SettingsRow(symbol: "hand.tap", title: l10n.s.middleClickEnable,
-                        caption: l10n.s.middleClickEnableCaption) {
-                Toggle(l10n.s.middleClickEnable, isOn: $middleClickEnabled)
-                    .labelsHidden()
-                    .onChange(of: middleClickEnabled) { _, enabled in
-                        MiddleClickService.shared.syncWithPreferences()
-                        if enabled { permissions.requestAccessibility() }
-                    }
-            }
-            if middleClickEnabled {
+        SettingsCard(title: s.middleClickSection) {
+            SettingsSwitch(symbol: "hand.tap", title: s.middleClickEnable, caption: s.middleClickEnableCaption,
+                           key: DefaultsKey.middleClickEnabled, needsAccessibility: true,
+                           changed: middleClick.syncWithPreferences) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(l10n.s.middleClickTapPicker)
-                        .font(.subheadline.weight(.medium))
+                    MinorHeading(s.middleClickTapPicker)
                     HStack(spacing: 8) {
-                        tapChip(0, title: l10n.s.middleClickTapOff, symbol: "hand.raised.slash")
-                        tapChip(3, title: l10n.s.middleClickTapThreeFingers, symbol: "hand.tap")
-                        tapChip(4, title: l10n.s.middleClickTapFourFingers, symbol: "hand.tap")
+                        tapChip(0, title: s.middleClickTapOff, symbol: "hand.raised.slash")
+                        tapChip(3, title: s.middleClickTapThreeFingers, symbol: "hand.tap")
+                        tapChip(4, title: s.middleClickTapFourFingers, symbol: "hand.tap")
                     }
-                    Text(l10n.s.middleClickTapCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if middleClick.systemDragGestureConflict {
-                        Text(l10n.s.middleClickDragConflict)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if middleClick.touchDeviceMissing {
-                        Text(l10n.s.middleClickNoTrackpad)
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    Caption(s.middleClickTapCaption)
+                    if middleClick.systemDragGestureConflict { Caption(s.middleClickDragConflict) }
+                    if middleClick.touchDeviceMissing { Caption(s.middleClickNoTrackpad, .orange) }
                 }
-                .padding(.leading, settingsRowTextInset)
+                .underRowText()
                 MouseExceptionsList(scope: .middleClick)
             }
         }
     }
 
     private func tapChip(_ fingers: Int, title: String, symbol: String) -> some View {
-        let selected = middleClickTapFingers == fingers
-        return Button {
-            middleClickTapFingers = fingers
-            MiddleClickService.shared.syncWithPreferences()
+        ChoiceButton(isSelected: tapFingers == fingers) {
+            tapFingers = fingers
+            middleClick.syncWithPreferences()
         } label: {
             Label(title, systemImage: symbol)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(selected ? Color.accentColor : .primary)
                 .padding(.horizontal, 10)
                 .frame(height: 28)
-                .background(selected ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06),
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(selected ? Color.accentColor.opacity(0.7) : .clear, lineWidth: 1)
-                }
-                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func activeBadge(_ text: String) -> some View {
-        Label(text, systemImage: "checkmark.circle.fill")
+        let green = PanelMetricColor.green(for: colorScheme)
+        return Label(text, systemImage: "checkmark.circle.fill")
             .font(.caption.weight(.medium))
-            .foregroundStyle(PanelMetricColor.green(for: colorScheme))
+            .foregroundStyle(green)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(PanelMetricColor.green(for: colorScheme).opacity(0.12), in: Capsule())
-    }
-
-    // MARK: - State
-
-    /// Only features that are on AND still available can ask for the
-    /// permission note; a hub-disabled one no longer needs anything.
-    private var accessibilityNoteVisible: Bool {
-        let anyEngaged = scrollDirectionEnabled
-            || (focusFollowsMouseEnabled && AppFeature.focusFollowsMouse.isAvailable)
-            || (smoothScrollEnabled && AppFeature.smoothScroll.isAvailable)
-            || (linearScrollEnabled && AppFeature.linearScroll.isAvailable)
-            || (scrollSpeedEnabled && AppFeature.scrollSpeed.isAvailable)
-            || (mouseNavigationEnabled && AppFeature.mouseNavigation.isAvailable)
-            || ((mouseButtonShortcutsEnabled || spacesEnabled)
-                && AppFeature.mouseButtonShortcuts.isAvailable)
-            || (mouseClickDebounceEnabled && AppFeature.mouseClickDebounce.isAvailable)
-            || (middleClickEnabled && AppFeature.middleClick.isAvailable)
-        return anyEngaged && !permissions.accessibility
-    }
-
-    private var scrollInversionEnabled: Bool {
-        AppFeature.scrollInverter.isAvailable && (invertVertical || invertHorizontal)
-    }
-
-    private var scrollDirectionEnabled: Bool {
-        scrollInversionEnabled
-            || (AppFeature.scrollHorizontal.isAvailable && horizontalScrollEnabled)
-            || (AppFeature.scrollZoom.isAvailable && scrollZoomEnabled)
-    }
-
-    private var scrollZoomEnabled: Bool {
-        pinchZoomEnabled && ScrollZoomModifier(storageValue: pinchZoomModifier) != .none
-    }
-
-    private var smoothScrollStepBinding: Binding<Double> {
-        Binding(
-            get: { Double(SmoothScrollSupport.sanitizedStep(smoothScrollStep)) },
-            set: { smoothScrollStep = Int($0) }
-        )
-    }
-
-    private var smoothScrollResponseBinding: Binding<Double> {
-        Binding(
-            get: { Double(SmoothScrollSupport.sanitizedResponse(smoothScrollResponse)) },
-            set: { smoothScrollResponse = Int($0) }
-        )
-    }
-
-    private var smoothScrollCoastBinding: Binding<Double> {
-        Binding(
-            get: { Double(SmoothScrollSupport.sanitizedCoast(smoothScrollCoast)) },
-            set: { smoothScrollCoast = Int($0) }
-        )
-    }
-
-    private var linearScrollLinesBinding: Binding<Double> {
-        Binding(
-            get: { Double(ScrollWheelSupport.sanitizedLinesPerNotch(linearScrollLines)) },
-            set: { linearScrollLines = Int($0) }
-        )
-    }
-
-    private var scrollSpeedMultiplierBinding: Binding<Double> {
-        Binding(
-            get: { Double(ScrollWheelSupport.sanitizedSpeedMultiplier(scrollSpeedMultiplier)) },
-            set: { scrollSpeedMultiplier = Int($0) }
-        )
-    }
-
-    private var focusFollowsMouseDelayBinding: Binding<Double> {
-        Binding(
-            get: { Double(FocusFollowsMouseSupport.sanitizedDelay(focusFollowsMouseDelay)) },
-            set: {
-                focusFollowsMouseDelay = Int($0)
-                FocusFollowsMouseService.shared.preferencesDidChange()
-            }
-        )
-    }
-
-    private var mouseClickDebounceWindowBinding: Binding<Int> {
-        Binding(
-            get: { Defaults.sanitizedMouseClickDebounceWindow(mouseClickDebounceWindow) },
-            set: {
-                mouseClickDebounceWindow = Defaults.sanitizedMouseClickDebounceWindow($0)
-                MouseClickDebounceService.shared.syncWithPreferences()
-            }
-        )
+            .background(green.opacity(0.12), in: Capsule())
     }
 }

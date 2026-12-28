@@ -27,18 +27,13 @@ struct AdvancedSettings: View {
     var body: some View {
         Form {
             Section(backup.title) {
-                Text(backup.description)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Caption(backup.description)
                 FlowLayoutLite(spacing: 10) {
-                    Button {
+                    Button(backup.exportButton, systemImage: "square.and.arrow.up") {
                         importFailed = false
                         exported = SettingsBackup.runExportPanel()
-                    } label: {
-                        Label(backup.exportButton, systemImage: "square.and.arrow.up")
                     }
-                    Button {
+                    Button(backup.importButton, systemImage: "square.and.arrow.down") {
                         exported = nil
                         importFailed = false
                         guard let url = SettingsBackup.runImportPanel() else { return }
@@ -48,66 +43,46 @@ struct AdvancedSettings: View {
                         } else {
                             importFailed = true
                         }
-                    } label: {
-                        Label(backup.importButton, systemImage: "square.and.arrow.down")
                     }
-                    Button {
+                    Button(backup.configFileButton, systemImage: "doc.badge.gearshape") {
                         exported = nil
                         importFailed = false
                         showConfigFileConfirm = true
-                    } label: {
-                        Label(backup.configFileButton, systemImage: "doc.badge.gearshape")
                     }
                 }
                 if exported == true {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        Text(backup.exported).font(.caption).foregroundStyle(.green)
+                        Text(backup.exported).captionStyle(.green)
                     }
                 } else if exported == false {
-                    Text(backup.exportFailed)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    Caption(backup.exportFailed, .orange)
                 }
                 if importFailed {
-                    Text(backup.invalidFile)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    Caption(backup.invalidFile, .orange)
                 }
             }
 
             Section(l10n.s.advancedResetSection) {
-                Text(l10n.s.advancedResetDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(role: .destructive) {
+                Caption(l10n.s.advancedResetDescription)
+                Button(l10n.s.advancedClearButton, systemImage: "lock.slash", role: .destructive) {
                     showClearConfirm = true
-                } label: {
-                    Label(l10n.s.advancedClearButton, systemImage: "lock.slash")
                 }
                 .disabled(working)
                 if cleared == true {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        Text(l10n.s.advancedCleared).font(.caption).foregroundStyle(.green)
+                        Text(l10n.s.advancedCleared).captionStyle(.green)
                     }
                 } else if cleared == false {
-                    Text(l10n.s.advancedClearFailed)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    Caption(l10n.s.advancedClearFailed, .orange)
                 }
             }
 
             Section(l10n.s.advancedUninstallSection) {
-                Text(l10n.s.advancedUninstallDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(role: .destructive) {
+                Caption(l10n.s.advancedUninstallDescription)
+                Button(l10n.s.advancedUninstallButton, systemImage: "trash", role: .destructive) {
                     showUninstallConfirm = true
-                } label: {
-                    Label(l10n.s.advancedUninstallButton, systemImage: "trash")
                 }
                 .disabled(working)
             }

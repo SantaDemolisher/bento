@@ -22,6 +22,8 @@ enum NotchSettingsTabRowTests {
                          + "(\(Int(segmented)) points as segments, \(Int(narrowestRow)) available)")
             suite.expect(drawsSegments(row, width: 2000),
                          "\(language.rawValue): the Dynamic Island tabs stay segmented where they fit")
+            suite.expect(!drawsSegments(row, width: 160),
+                         "\(language.rawValue): the Dynamic Island tabs become a menu where they don't fit")
         }
     }
 

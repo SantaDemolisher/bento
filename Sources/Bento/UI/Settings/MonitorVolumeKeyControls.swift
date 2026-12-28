@@ -5,51 +5,40 @@ import SwiftUI
 
 struct MonitorVolumeKeyControls: View {
     let strings: BrightnessFeatureStrings
-
     @AppStorage(DefaultsKey.ddcVolumeStep) private var step = MonitorVolumeKeySettings.defaultStepPercent
     @AppStorage(DefaultsKey.ddcVolumeMinimum) private var minimum = 0
     @AppStorage(DefaultsKey.ddcVolumeMaximum) private var maximum = 100
 
-    private var settings: MonitorVolumeKeySettings {
-        MonitorVolumeKeySettings(stepPercent: step, minimumPercent: minimum, maximumPercent: maximum)
-    }
-
     var body: some View {
+        let settings = MonitorVolumeKeySettings(stepPercent: step, minimumPercent: minimum, maximumPercent: maximum)
         SettingsRow(symbol: "plusminus", title: strings.speakersStep) {
-            Picker(strings.speakersStep, selection: Binding(get: { settings.stepPercent }, set: { step = $0 })) {
-                ForEach(MonitorVolumeKeySettings.stepChoices, id: \.self) { choice in
-                    if choice == MonitorVolumeKeySettings.defaultStepPercent {
-                        Text(strings.speakersStepStandard).tag(choice)
-                    } else {
-                        Text(choice / 100, format: .percent).tag(choice)
-                    }
-                }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
+            ChoicePicker(strings.speakersStep, Binding(get: { settings.stepPercent }, set: { step = $0 }),
+                         MonitorVolumeKeySettings.stepChoices.map { choice in
+                             (choice == MonitorVolumeKeySettings.defaultStepPercent ? strings.speakersStepStandard
+                                 : (choice / 100).formatted(.percent), choice)
+                         })
+                .pickerStyle(.menu)
+                .labelsHidden()
         }
         SettingsRow(symbol: "speaker.fill", title: strings.speakersMinimum, caption: strings.speakersMinimumCaption) {
-            limit(strings.speakersMinimum, value: Binding(get: { settings.minimumPercent }, set: { minimum = $0 }),
-                  range: 0...(settings.maximumPercent - 1))
+            limit(strings.speakersMinimum, $minimum, settings.minimumPercent, in: 0...(settings.maximumPercent - 1))
         }
-        SettingsRow(symbol: "speaker.wave.3.fill", title: strings.speakersMaximum, caption: strings.speakersMaximumCaption) {
-            limit(strings.speakersMaximum, value: Binding(get: { settings.maximumPercent }, set: { maximum = $0 }),
-                  range: (settings.minimumPercent + 1)...100)
+        SettingsRow(symbol: "speaker.wave.3.fill", title: strings.speakersMaximum,
+                    caption: strings.speakersMaximumCaption) {
+            limit(strings.speakersMaximum, $maximum, settings.maximumPercent, in: (settings.minimumPercent + 1)...100)
         }
     }
 
-    private func limit(_ title: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
+    private func limit(_ title: String, _ stored: Binding<Int>, _ value: Int, in range: ClosedRange<Int>) -> some View {
         HStack(spacing: 6) {
+            // A slider needs somewhere to go: the two limits can meet.
             if range.lowerBound < range.upperBound {
-                Slider(value: Binding(get: { Double(value.wrappedValue) }, set: {
-                    value.wrappedValue = Int($0.rounded())
-                }), in: Double(range.lowerBound)...Double(range.upperBound), step: 1)
+                Slider(value: stored.sanitized { min(max($0, range.lowerBound), range.upperBound) }.double,
+                       in: Double(range.lowerBound)...Double(range.upperBound), step: 1)
                     .frame(width: 150)
                     .accessibilityLabel(title)
             }
-            Text(Double(value.wrappedValue) / 100, format: .percent)
-                .monospacedDigit()
-                .frame(width: 46, alignment: .trailing)
+            Text(Double(value) / 100, format: .percent).monospacedDigit().frame(width: 46, alignment: .trailing)
         }
     }
 }
