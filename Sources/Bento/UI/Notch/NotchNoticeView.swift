@@ -170,7 +170,7 @@ struct NotchExpandedLevelView: View {
                         .frame(width: 18)
                     Text(notice.title)
                         .lineLimit(1)
-                        .truncationMode(.middle)
+                        .minimumScaleFactor(0.85)
                 }
                 .font(.system(size: 11, weight: .medium))
                 .frame(maxWidth: .infinity, alignment: .leading)
