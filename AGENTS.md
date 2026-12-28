@@ -12,7 +12,8 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
   `com.sachinmitra.bento.dev.<ws>`. Clean build ≈ 90 s.
 - Health check: `./build/BentoDeveloper --selftest` must print `SELFTEST OK`.
 - Tests: `./build.sh --test`, one suite with `./build.sh --test-suite=NAME`,
-  list with `./build.sh --list-tests`. Tests link the real app module
+  list with `./build.sh --list-tests`. Suites run side by side, each in its own
+  process (`BENTO_TEST_JOBS=N` sets how many at once). Tests link the real app module
   (`@testable`), so new sources and test files are picked up on their own.
   `-enable-testing` stays off in release builds.
 - Add no new compiler warnings (a few pre-existing test warnings are known).
