@@ -78,8 +78,7 @@ struct SwitcherSettings: View {
                             PermissionRow(kind: .accessibility)
                         }
                     }
-                    if !permissions.screenRecording,
-                       SwitcherSupport.capturesPreviews(simpleMode: switcherSimpleMode) {
+                    if !permissions.screenRecording, !switcherSimpleMode {
                         SettingsCard {
                             PermissionRow(kind: .screenRecording)
                         }

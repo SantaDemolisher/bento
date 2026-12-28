@@ -101,19 +101,6 @@ enum SwitcherSupport {
         dockPreviewEnabled || (switcherEnabled && !simpleMode)
     }
 
-    // MARK: - Titles
-
-    /// How wide a window's name is in the font a card draws it in.
-    static func titleWidth(_ title: String, fontSize: CGFloat = 13, weight: NSFont.Weight = .regular) -> CGFloat {
-        guard !title.isEmpty else { return 0 }
-        return (title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: fontSize, weight: weight)]).width
-    }
-
-    static func titleOverflows(_ title: String, width: CGFloat, fontSize: CGFloat = 13,
-                               weight: NSFont.Weight = .regular) -> Bool {
-        width > 0 && titleWidth(title, fontSize: fontSize, weight: weight) > width
-    }
-
     // MARK: - Recognizing apps
 
     /// Whether a process looks like a compatibility layer hosting a program

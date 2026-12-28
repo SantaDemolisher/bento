@@ -427,15 +427,15 @@ final class SwitcherWindowInventory {
         refreshInFlight = true
         var snapshot = WindowEnumerator.snapshot(includingRunningApps: false)
         let isCancelled: () -> Bool = { [weak self] in self?.hasStopped ?? true }
-        DesktopPort.current.run(.inventory) { [weak self] in
+        DesktopPort.current.run(.inventory) {
             guard !isCancelled() else { return }
             snapshot.runningApps = DesktopPort.current.runningApps()
             let result = Self.scan(pids, snapshot: snapshot, isCancelled: isCancelled)
-            DesktopPort.current.run(.main) {
+            DesktopPort.current.run(.main) { [weak self] in
                 guard let self, !isCancelled() else { return }
                 refreshInFlight = false
                 for pid in terminatedDuringRefresh { recordTerminatedWindows(of: pid, in: result) }
-                guard spaceRevision == revision else { return self.refresh() }
+                guard spaceRevision == revision else { return refresh() }
                 if pids == nil, sessionRefresh?.discoveries.isEmpty == true, emptySelectionRefresh == sessionRefresh {
                     emptySelectionRefresh?.completed = true
                 }

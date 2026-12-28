@@ -45,6 +45,7 @@ struct SwitcherPreferences {
     var mergesWindowsByApp: Bool { defaults.bool(forKey: DefaultsKey.switcherMergeTabs) }
     var simpleMode: Bool { defaults.bool(forKey: DefaultsKey.switcherSimpleMode) }
     var usesIconRow: Bool { simpleMode || defaults.bool(forKey: DefaultsKey.switcherIconRowMode) }
+    var drawsMinimalPreviews: Bool { defaults.bool(forKey: DefaultsKey.minimalWindowPreviews) }
     var showsShortcutHints: Bool { defaults.bool(forKey: DefaultsKey.switcherShowShortcutHints) }
     var maxColumns: Int? {
         SwitcherSupport.sanitizedMaxColumns(defaults.integer(forKey: DefaultsKey.switcherMaxColumns))
