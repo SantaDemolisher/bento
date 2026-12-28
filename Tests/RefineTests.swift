@@ -111,32 +111,29 @@ enum RefineTests {
         let custom = PanelNavigationSupport.groups(["disk", "overview", "system", "wifi"])
         suite.expect(custom == [["disk", "system"], ["overview"], ["wifi"]],
                      "a group sits where its first tab sits in the saved order")
-        suite.expect(PanelNavigationSupport.columns(width: 360) == 4, "four labeled tabs across the panel")
+        suite.expect(PanelNavigationSupport.columns(width: 360) == 7, "seven labeled tabs across the panel")
 
-        // Thirteen tabs in groups of 3, 4, 2 and 4 used to keep those uneven rows.
+        // Thirteen tabs used to fill rows of 3, 4, 3 and 3, wider in the rows of three.
         let thirteen = ["overview", "today", "weather", "mixer", "wifi", "bluetooth", "power", "home", "utilities",
                         "system", "network", "disk", "fanControl"]
-        suite.expect(PanelNavigationSupport.rows(thirteen, maxColumns: 4)
-                        == [["overview", "today", "weather"], ["mixer", "wifi", "bluetooth", "power"],
-                            ["home", "utilities", "system"], ["network", "disk", "fanControl"]],
-                     "rows stay even and end between groups where they can")
-        suite.expect(PanelNavigationSupport.rows(["overview", "power", "wifi", "system", "utilities"], maxColumns: 4).map(\.count) == [3, 2],
-                     "the longer row leads when groups don't decide")
-        // Any number of tabs: none lost, as few rows as fit, at most one apart.
+        let panel = PanelNavigationSupport.grid(thirteen, maxColumns: 7)
+        suite.expect(panel.tabs == thirteen && panel.columns == 7 && panel.rows == 2, "thirteen tabs take two rows of one grid")
+        suite.expect(PanelNavigationSupport.grid(Array(thirteen.prefix(8)), maxColumns: 7).columns == 4,
+                     "eight tabs make two full rows, not seven and one")
+        // Any number of tabs: none lost, as few rows as fit, and only the last row short.
         let every = order + ["weather", "brightness"]
         for count in 1...every.count {
-            for columns in 1...7 {
+            for columns in 1...9 {
                 let tabs = Array(every.prefix(count))
-                let rows = PanelNavigationSupport.rows(tabs, maxColumns: columns)
-                let lengths = rows.map(\.count)
-                suite.expect(rows.flatMap { $0 } == PanelNavigationSupport.groups(tabs).flatMap { $0 }
-                                && rows.count == (count + columns - 1) / columns
-                                && (lengths.max() ?? 0) <= columns
-                                && (lengths.max() ?? 0) - (lengths.min() ?? 0) <= 1,
-                             "\(count) tabs fill even rows of up to \(columns)")
+                let grid = PanelNavigationSupport.grid(tabs, maxColumns: columns)
+                let gap = grid.columns * grid.rows - count
+                suite.expect(grid.tabs == PanelNavigationSupport.groups(tabs).flatMap { $0 }
+                                && grid.rows == (count + columns - 1) / columns && grid.columns <= columns
+                                && gap >= 0 && gap < min(grid.rows, grid.columns),
+                             "\(count) tabs fill a grid of up to \(columns) columns")
             }
         }
-        suite.expect(PanelNavigationSupport.rows([], maxColumns: 4).isEmpty, "no tabs, no rows")
+        suite.expect(PanelNavigationSupport.grid([], maxColumns: 4).rows == 0, "no tabs, no rows")
     }
 
     final class DropdownPresenter {

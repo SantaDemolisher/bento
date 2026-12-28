@@ -441,5 +441,5 @@ extension PanelSectionID {
 enum PanelMetrics {
     static let contentWidth: CGFloat = 368
     static let panelWidth: CGFloat = contentWidth + 24
-    static let tabHeight: CGFloat = 24
+    static let tabHeight: CGFloat = 40
 }
