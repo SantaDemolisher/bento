@@ -66,6 +66,8 @@ final class AgentUsageService: ObservableObject {
     private var claudeAccountUnreachable = 0
     /// The last answer in full. The snapshot drops a window once it resets.
     private var claudeReading: AgentLimits?
+    /// The last answer showed more use than the one before, here or elsewhere.
+    private var claudeRising = false
     /// Whether the Mac has a network, as the reading queue last heard.
     private var online = true
     /// The AI page is on the island, which asks Claude Code more often.
@@ -194,6 +196,7 @@ final class AgentUsageService: ObservableObject {
         claudeAccountFailure = nil
         claudeAccountUnreachable = 0
         claudeReading = nil
+        claudeRising = false
         online = true
         paused = false
         session += 1
@@ -928,9 +931,13 @@ final class AgentUsageService: ObservableObject {
         let used = snapshot.worked(.claude, since: claudeAccountAttempted)
             // An answer just after a reset can still be Claude Code's saved copy from before it.
             || claudeReading?.renewed(since: claudeAccountAttempted - AgentClaudeServer.reuse, by: now) == true
+        // Use on another device leaves no trace here, so a warning that could be near isn't left to wait.
+        let nearsWarning = NotchAgentSupport.isEnabled() && NotchAgentSupport.limitThreshold().map {
+            snapshot.limits[.claude]?.nearsWarning(at: $0) == true
+        } == true
         return now.timeIntervalSince(claudeAccountAttempted) >= AgentClaudeServer.interval(
             after: claudeAccountFailure, repeated: claudeAccountUnreachable,
-            pageVisible: pageVisible || dashboardVisible, idle: !used)
+            pageVisible: pageVisible || dashboardVisible, idle: !used && !claudeRising && !nearsWarning)
     }
 
     /// Main thread.
@@ -941,6 +948,7 @@ final class AgentUsageService: ObservableObject {
 
     /// Main thread.
     private func noteClaudeReading(_ limits: AgentLimits) {
+        claudeRising = claudeReading.map(limits.rose(since:)) ?? false
         claudeReading = limits
     }
 

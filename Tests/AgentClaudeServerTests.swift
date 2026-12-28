@@ -30,6 +30,7 @@ enum AgentClaudeServerTests {
         var claudeAccountFailure: AgentClaudeServer.Failure?
         var claudeAccountUnreachable = 0
         var claudeReading: AgentLimits?
+        var claudeRising = false
         var home = FileManager.default.temporaryDirectory
         var enabled: Set<AgentProvider> = [.claude]
         var claudeOrganization: String? = "account"
@@ -372,6 +373,7 @@ enum AgentClaudeServerTests {
         host.screenAway = false
         suite.expect(host.claudeLimitsDue(at: now + 3_600, pageShows: false), "and the first tick back asks once")
         resets(suite)
+        nearLimits(suite)
         host.dashboardVisible = true
         suite.expect(wait() == 60, "the standalone Claude quota view refreshes without the island")
     }
@@ -414,6 +416,23 @@ enum AgentClaudeServerTests {
         suite.expect(wait(away) == -1, "a reset wakes nothing while the screen is away")
         away.screenAway = false
         suite.expect(away.claudeLimitsDue(at: checked + 600, pageShows: false), "and is read on return")
+    }
+
+    private static func nearLimits(_ suite: TestSuite) {
+        defer { (NotchAgentSupport.enabled, NotchAgentSupport.threshold) = (false, 80) }
+        NotchAgentSupport.enabled = true
+        func settled(_ used: Double, weekly: Double = 5) -> TimeInterval {
+            wait(idleHost([limits(used, weekly: weekly), limits(used, weekly: weekly)]))
+        }
+        suite.expect(settled(60) == 300 && settled(30) == 300 && settled(5, weekly: 75) == 300,
+                     "a limit that could soon warn is asked for every five minutes")
+        suite.expect(settled(10) == 1_800 && settled(95) == 1_800 && settled(10, weekly: 50) == 1_800,
+                     "one far from its warning, or past it, is not")
+        NotchAgentSupport.threshold = nil
+        suite.expect(settled(60) == 1_800, "nor is any with alerts off")
+        suite.expect(wait(idleHost([limits(10), limits(14)])) == 300, "a reading that rises without Claude here is followed")
+        suite.expect(wait(idleHost([limits(10), limits(14), limits(14)])) == 1_800, "until it stands still")
+        suite.expect(wait(idleHost([limits(90, resets: -60), limits(4)])) == 300, "use after a reset counts as a rise")
     }
 
     /// Where people install Claude Code, each in a home of its own, with
