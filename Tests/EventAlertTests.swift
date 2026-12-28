@@ -248,9 +248,13 @@ enum EventAlertTests {
         let slow = Mac("slow")
         slow.holds = true
         slow.change([])
+        slow.change([art])
+        slow.held.reversed().forEach { $0() }
+        suite.expect(slow.waitsUntil == "9:44", "an older answer that comes late is ignored")
+        slow.change([math])
         slow.turn(false)
-        slow.held.forEach { $0() }
-        suite.expect(slow.service.timer == nil, "an answer that comes after turning off starts nothing")
+        slow.held.last?()
+        suite.expect(slow.service.timer == nil, "and one that comes after turning off starts nothing")
 
         let denied = Mac("denied")
         denied.change(nil)

@@ -23,7 +23,7 @@ enum SnapshotCatalog {
 
     /// Each workstream appends `+ <ws>` here for its own `Snapshots+<ws>.swift`.
     @MainActor static var all: [Entry] {
-        base + eventAlerts
+        base
     }
 
     /// Proves the renderer itself works.
