@@ -94,7 +94,7 @@ enum ScrollSpeedTests {
 
     private static func wheel(flags: CGEventFlags, line: Int64 = 1,
                               point: Int64 = 10, fixed: Double = 1) -> CGEvent {
-        let event = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2,
+        let event = CGEvent(scrollWheelEvent2Source: .untouched, units: .line, wheelCount: 2,
                             wheel1: 0, wheel2: 0, wheel3: 0)!
         event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: line)
         event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: fixed)

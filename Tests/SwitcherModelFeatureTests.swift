@@ -16,7 +16,7 @@ enum SwitcherModelFeatureTests {
         func event(_ vertical: Int32, horizontal: Int32 = 0, continuous: Bool = false,
                    phase: CGScrollPhase? = nil, momentum: Int64 = 0, scrollCount: Int64 = 0,
                    timestamp: CGEventTimestamp = 1_000_000_000) -> CGEvent {
-            let event = CGEvent(scrollWheelEvent2Source: nil, units: continuous ? .pixel : .line,
+            let event = CGEvent(scrollWheelEvent2Source: .untouched, units: continuous ? .pixel : .line,
                                 wheelCount: 2, wheel1: vertical, wheel2: horizontal, wheel3: 0)!
             event.setIntegerValueField(.scrollWheelEventIsContinuous, value: continuous ? 1 : 0)
             event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase?.rawValue ?? 0))
