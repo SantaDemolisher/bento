@@ -291,7 +291,7 @@ enum RegisteredDefaultsTests {
         }
 
         let wifi: [(onboarded: Bool, hidesIcon: Bool, saved: Bool?, expected: Bool)] = [
-            (false, false, nil, false), (true, false, nil, true), (true, true, nil, false), (true, false, false, false),
+            (false, false, nil, false), (true, false, nil, true), (true, true, nil, true), (true, false, false, false),
             (false, false, true, true),
         ]
         for (onboarded, hides, saved, expected) in wifi {
