@@ -273,7 +273,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
     func join(_ network: WiFiNearbyNetwork, password: String? = nil, promptForPassword: (() -> Void)? = nil) {
         guard canSeeNames, link?.powered == true else { return }
         perform(onError: { error in
-            if let promptForPassword, case WiFiError.passwordRequired = error {
+            if let promptForPassword, self.viewers > 0, case WiFiError.passwordRequired = error {
                 promptForPassword()
                 return true
             }
