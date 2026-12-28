@@ -993,7 +993,8 @@ enum UtilitiesFeatureTests {
                "now-playing.pl looks up entry points the adapter exports")
         // The helper version decides whether macOS gets the new fan helper.
         for (key, path) in [("BentoFanControlHelperVersion", "Services/FanControl/FanControlService.swift"),
-                            ("BentoBuildCommit", "Core/AppInfo.swift")] {
+                            ("BentoBuildCommit", "Core/AppInfo.swift"),
+                            ("BentoUsageReader", "Services/AgentUsage/AgentUsageArchive.swift")] {
             let source = (try? String(contentsOfFile: "Sources/Bento/" + path, encoding: .utf8)) ?? ""
             suite.expect(nowPlayingBuildScript.contains("Add :\(key) string")
                     && source.contains("forInfoDictionaryKey: \"\(key)\")"),

@@ -274,18 +274,6 @@ enum AgentUsageArchiveTests {
 
         openCode(suite, now: now)
 
-        // Developer builds keep the version of their release, and each one
-        // may parse differently.
-        let release: [String: Any] = ["CFBundleShortVersionString": "3.5", "CFBundleVersion": "120"]
-        var developer = release
-        developer["BentoBuildCommit"] = "abc1234 · 2026-10-01 09:00"
-        var rebuilt = release
-        rebuilt["BentoBuildCommit"] = "abc1234-dirty · 2026-10-01 09:05"
-        suite.expect(AgentUsageArchive.build(info: release) == "3.5-120"
-                        && AgentUsageArchive.build(info: developer) != AgentUsageArchive.build(info: release)
-                        && AgentUsageArchive.build(info: developer) != AgentUsageArchive.build(info: rebuilt),
-                     "a developer build keeps its progress apart from its release's and from another developer build's")
-
         // Opening a FIFO for reading waits for a writer, and a stop waits for
         // the usage queue: a FIFO named like a log must never be opened that way.
         let fifo = folder.appending(path: "pipe.jsonl")

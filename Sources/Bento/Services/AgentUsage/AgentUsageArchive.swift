@@ -18,17 +18,9 @@ enum AgentUsageArchive {
     private static let magic: [UInt8] = Array("VAUA".utf8)
     private static let format = 11
 
-    /// The parser and the store change between versions; what one build
-    /// read is not taken for what another would have.
-    static var build: String { build(info: Bundle.main.infoDictionary) }
-
-    /// A Developer build keeps the version of the release it comes from, so
-    /// its build stamp tells two of them apart.
-    static func build(info: [String: Any]?) -> String {
-        let version = "\(info?["CFBundleShortVersionString"] as? String ?? "")-\(info?["CFBundleVersion"] as? String ?? "")"
-        guard let stamp = info?["BentoBuildCommit"] as? String else { return version }
-        return "\(version) \(stamp)"
-    }
+    /// build.sh's hash of the sources that read and store logs: what other reading
+    /// code counted is not taken for what this one would have.
+    static var build: String { Bundle.main.object(forInfoDictionaryKey: "BentoUsageReader") as? String ?? "" }
 
     /// A cache the logs can rebuild: Time Machine leaves it out of backups,
     /// and if macOS clears it the next launch reads the logs from their start.

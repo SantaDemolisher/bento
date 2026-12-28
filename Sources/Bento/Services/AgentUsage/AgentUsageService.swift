@@ -119,9 +119,9 @@ final class AgentUsageService: ObservableObject {
         guard !wanted.isEmpty else { stop(keepingProgress: false); return }
         let profile = ClaudeAccountProfile.selected()
         let showingPage = pageVisible
-        // A changed agent set takes a fresh reading. Codex accounts keep their checks.
+        // Agents still on keep their history; another Claude profile has other logs. Codex accounts keep their checks.
         if running, wanted != providers || profile != claudeProfile {
-            stop(keepingProgress: false, pausingAccounts: false)
+            stop(keepingProgress: profile == claudeProfile, pausingAccounts: false)
         }
         if claudeProfile != profile { claudeProfile = profile }
         pageVisible = showingPage
@@ -308,7 +308,10 @@ final class AgentUsageService: ObservableObject {
             let cursorRoot = roots.first { $0.provider == .cursor }?.url
             let files = AgentLogReader.discover(roots, since: horizon)
             // Resumes where the last launch stopped, among the logs there now.
-            if let saved = AgentUsageArchive.load(), saved.providers == providers {
+            if var saved = AgentUsageArchive.load() {
+                // Resuming drops the logs of agents now off; what they said of the account goes here.
+                saved.store.limits.removeAll { !providers.contains($0.provider) }
+                if !providers.contains(.codex) { (saved.store.codexPlan, saved.store.codexPlanObserved) = (nil, .distantPast) }
                 guard let resumed = AgentUsageArchive.resume(saved, logs: Set(files.map(\.path)), since: horizon, cursorRoot: cursorRoot,
                                                             shouldContinue: { !cancellation.isCancelled }) else {
                     // Stopping here keeps the last complete checkpoint on disk.
@@ -317,7 +320,7 @@ final class AgentUsageService: ObservableObject {
                 }
                 (store, cursors) = (resumed.store, resumed.cursors)
                 // What the resume took back leaves the disk at the next save.
-                if resumed.unchanged { savedMark = progressMark }
+                if resumed.unchanged, saved.providers == providers { savedMark = progressMark }
             }
             for file in files {
                 // A stop while reading leaves the rest for the next start.
