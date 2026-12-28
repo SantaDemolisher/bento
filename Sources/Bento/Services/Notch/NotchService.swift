@@ -2529,6 +2529,8 @@ final class NotchService: ObservableObject {
             || (fromEdgePress && shown == nil) else { return }
         // Bento: agent-sessions. A session's alert goes straight to the session.
         if let session = selectedNotice.agentSessionID {
+            // As below, a click that leaves the island asks for no chooser.
+            settleNotificationHover()
             dismissNotice()
             AgentSessionCenter.shared.jump(sessionID: session)
             return

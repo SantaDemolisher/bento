@@ -70,6 +70,7 @@ enum NotchHoverTests {
         static var shared = Center()
         struct Center {
             var phases: [String: AgentSessionPhase] = [:]
+            func jump(sessionID: String) {}
             func session(_ id: String?) -> (phase: AgentSessionPhase, id: String)? { id.flatMap { id in phases[id].map { ($0, id) } } }
         }
     }
@@ -100,7 +101,7 @@ enum NotchHoverTests {
         func schedulePointerFollow() {}
         var hiddenInFullscreen = false
         var fullscreenCompact: Bool { hiddenInFullscreen && !expanded && !peeking }
-        var showsSystemFeedback = true, routesNotices = true
+        var showsSystemFeedback = true, acceptsSystemFeedback = true, routesNotices = true
         /// Hidden until hover and set to show activity, as Settings has it.
         var hiddenShowsActivity = false
         var running = true, suspended = false, inside = false, hoverEmphasized = false
@@ -190,6 +191,7 @@ enum NotchHoverTests {
             hoverState.open(); hoverWork?.cancel(); hoverWork = nil
             updateBounds()
         }
+        func open(_ module: NotchModule) { open(module, takeFocus: true) }
         func mutatePresentation(transitionContent: NotchContentTransition, _ change: () -> Void) {
             change(); settleHover(); updateBounds()
         }
@@ -354,6 +356,26 @@ enum NotchHoverTests {
             suite.expect(resumed.showsCompactActivityPicker == !leaves,
                          "a pointer resting on the strip gets the chooser back after a notice, one that left does not")
         }
+        // A click on an agent's alert goes to its session, so the pointer it
+        // leaves on the island asks for nothing until it comes back.
+        let jumped = fixture()
+        jumped.compactActivity = .agents
+        jumped.compactActivities = [.agents, .music]
+        jumped.updateBounds()
+        NSEvent.mouseLocation.y -= 4
+        let place = NSEvent.mouseLocation
+        let alert = NotchNotice(event: .agents, title: "Claude finished", detail: "", symbol: "sparkle", agentSessionID: "a")
+        suite.expect(jumped.show(alert), "an agent's alert shows")
+        jumped.hover(true)
+        jumped.activateNotice(alert)
+        DispatchQueue.main.advance(0.3)
+        suite.expect(jumped.notice == nil && !jumped.showsCompactActivityPicker,
+                     "a click on an agent's alert leaves no chooser under the pointer")
+        leave(jumped)
+        NSEvent.mouseLocation = place
+        jumped.hover(true)
+        DispatchQueue.main.advance(0.26)
+        suite.expect(jumped.showsCompactActivityPicker, "coming back after the click offers the choice again")
         // A notice narrower than the pointer's place leaves the pointer behind.
         let shrinking = fixture()
         shrinking.compactActivity = .agents

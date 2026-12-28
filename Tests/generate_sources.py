@@ -1903,6 +1903,7 @@ def main():
               "    private func syncNoticeWithPreferences(",
               "    private func releaseNotification(", "    private func scheduleNoticeDismissal(",
               "    private func dismissNotice(", "    private func endDeparture(", "    private var noticeCanPresent:",
+              "    var stripNotice:", "    func activateNotice(", "    private func settleNotificationHover(",
               "    private func showWaitingNotice(", "    private func syncHiddenHoverMonitoring(", "    private func removeHiddenHoverMonitors(",
               "    private func scheduleTrackNotice(", "    private func releaseTrackHold(",
               "    private func holdEndingTrack(", "    func musicStripAnswers(", "    func hoverMusicStrip(",
@@ -1912,6 +1913,7 @@ def main():
               "    private func endMusicStripSong(", "    private func musicStripHolds(",
               "    func musicStripStandIn("])
           .replace("NotchSupport.routes(notice.event)", "routesNotices")
+          .replace("NotchSupport.routes(selectedNotice.event)", "self.routesNotices")
           .replace("NotchSupport.hiddenShowsActivity()", "hiddenShowsActivity")
           .replace("NotchSupport.closeDelay()", "NotchSupport.sanitizedCloseDelay(UserDefaults.standard.closeDelay)")
           .replace("    var showsCompactActivityPicker", "    override var showsCompactActivityPicker")
