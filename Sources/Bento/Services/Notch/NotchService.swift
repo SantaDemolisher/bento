@@ -222,6 +222,9 @@ final class NotchService: ObservableObject {
     private var inside = false
     private var hoverEmphasized = false
     private var activitySelection = NotchActivitySelection()
+    /// An island back from a locked or dark display keeps the chosen activity
+    /// until then: the music player takes a moment to answer.
+    private var selectionSettlesAt: TimeInterval = 0
     private var activityPickerMenuOpen = false
     /// The pointer rested on the closed island, so it shows its activity choices.
     private var pickerRevealed = false
@@ -1304,6 +1307,7 @@ final class NotchService: ObservableObject {
         let fallback = restoreCapture ? captureFallback : captureClose
         clearCapture()
         tearDownPresentation()
+        activitySelection = NotchActivitySelection()
         NotchLockScreenService.shared.close()
         observers.forEach { $0.0.removeObserver($0.1) }
         observers.removeAll()
@@ -1379,7 +1383,6 @@ final class NotchService: ObservableObject {
         _ = endMusicStripHover(leaving: true)
         endMusicStripRequest()
         hoverEmphasized = false
-        activitySelection = NotchActivitySelection()
         activityPickerMenuOpen = false
         pickerRevealed = false
         hoverState = NotchHoverState()
@@ -2730,7 +2733,9 @@ final class NotchService: ObservableObject {
         defer { if releasedMusicStrip { syncMenuSpaceMonitoring() } }
         syncMascotKeepAwake()
         syncMascotAgents()
-        activitySelection.reconcile(available: compactActivities)
+        if ProcessInfo.processInfo.systemUptime >= selectionSettlesAt {
+            activitySelection.reconcile(available: compactActivities)
+        }
         settleHover()
         if fullscreenCompact {
             finishMusicDeparture()
@@ -3656,6 +3661,7 @@ final class NotchService: ObservableObject {
         // menus again at once rather than leaving the wings off until the timer.
         if !sameMenuBar { readMenuSpace() }
         if windowHost == nil {
+            selectionSettlesAt = ProcessInfo.processInfo.systemUptime + 3
             windowHost = NotchWindowHost(content: AnyView(NotchView(service: self)), geometry: geometry, size: surfaceSize,
                                         background: { AnyView(NotchWindowBackground(presentation: $0)) },
                                         quickAccess: { AnyView(NotchQuickAccessView(service: self, motion: $0, backdrop: $1)) })
