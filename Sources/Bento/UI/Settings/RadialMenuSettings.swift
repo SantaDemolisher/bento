@@ -31,34 +31,19 @@ struct RadialMenuSettings: View {
 
     private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu(l10n.language) }
 
-    private var selectedProfileIndex: Int {
-        if let selectedProfileID, let idx = profiles.firstIndex(where: { $0.id == selectedProfileID }) {
-            return idx
-        }
-        return 0
-    }
+    private var selectedProfileIndex: Int { profiles.firstIndex { $0.id == selectedProfileID } ?? 0 }
 
     private var selectedProfile: RadialMenuProfile {
-        if profiles.indices.contains(selectedProfileIndex) {
-            return profiles[selectedProfileIndex]
-        }
-        return profiles.first ?? RadialMenuProfilePreset.general.createProfile()
-    }
-
-    private var currentProfileItems: [RadialMenuItem] {
-        selectedProfile.items
+        profiles.indices.contains(selectedProfileIndex)
+            ? profiles[selectedProfileIndex] : RadialMenuProfilePreset.general.createProfile()
     }
 
     /// Falls back to the root when the drilled submenu no longer exists (a
     /// restored backup can pull it away), so the list never strands empty.
-    private var level: [RadialMenuItem] {
-        guard let openSubmenu else { return currentProfileItems }
-        return openSubmenu.children
-    }
+    private var level: [RadialMenuItem] { openSubmenu?.children ?? selectedProfile.items }
 
     private var openSubmenu: RadialMenuItem? {
-        guard let openSubmenuID else { return nil }
-        return currentProfileItems.first { $0.id == openSubmenuID }
+        openSubmenuID.flatMap { id in selectedProfile.items.first { $0.id == id } }
     }
 
     var body: some View {
@@ -69,20 +54,15 @@ struct RadialMenuSettings: View {
                 if service.registrationFailed {
                     Caption(l10n.s.shortcutInvalid, .orange)
                 }
-                Picker(text.activationModeLabel, selection: $activationModeRaw) {
-                    Text(text.activationModePressOrHold)
-                        .tag(RadialMenuActivationMode.pressOrHold.rawValue)
-                    Text(text.activationModePress)
-                        .tag(RadialMenuActivationMode.press.rawValue)
-                    Text(text.activationModeHold)
-                        .tag(RadialMenuActivationMode.hold.rawValue)
-                }
+                ChoicePicker(text.activationModeLabel, $activationModeRaw, [
+                    (text.activationModePressOrHold, RadialMenuActivationMode.pressOrHold.rawValue),
+                    (text.activationModePress, RadialMenuActivationMode.press.rawValue),
+                    (text.activationModeHold, RadialMenuActivationMode.hold.rawValue),
+                ])
                 .disabled(!enabled)
                 Caption(text.activationModeCaption)
-                Picker(text.positionLabel, selection: $atPointer) {
-                    Text(text.positionPointer).tag(true)
-                    Text(text.positionCenter).tag(false)
-                }
+                ChoicePicker(text.positionLabel, $atPointer,
+                             [(text.positionPointer, true), (text.positionCenter, false)])
                 .pickerStyle(.segmented)
                 Button(text.tryButton) {
                     RadialMenuService.shared.presentPreview(for: selectedProfile)
@@ -94,11 +74,9 @@ struct RadialMenuSettings: View {
             if RadialMenuSupport.needsAccessibility(profiles), !permissions.accessibility {
                 Section {
                     PermissionRow(kind: .accessibility)
-                    Text(RadialMenuSupport.usesWindowLayout(currentProfileItems)
-                         ? FeatureStrings.windowLayout(l10n.language).missingPermission
-                         : text.permissionCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(RadialMenuSupport.usesWindowLayout(selectedProfile.items)
+                            ? FeatureStrings.windowLayout(l10n.language).missingPermission
+                            : text.permissionCaption)
                 }
             }
 
@@ -122,30 +100,21 @@ struct RadialMenuSettings: View {
                     onReorder: { moved, target in swap(moved, with: target) },
                     onRemove: { item in remove(id: item.id) },
                     onOpenSubmenu: { item in openSubmenuID = item.id },
-                    onBack: { openSubmenuID = nil; dragging = nil },
+                    onBack: showRoot,
                     onAdd: { editing = RadialMenuItem(kind: .app) },
                     onReset: canResetProfile ? { resetToPresetDefaults() } : nil
                 )
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
 
-                Text(text.canvasHint)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.canvasHint)
 
                 if level.count < RadialMenuSupport.maxItemsPerWheel {
-                    Button {
-                        editing = RadialMenuItem(kind: .app)
-                    } label: {
-                        Label(text.addButton, systemImage: "plus")
-                    }
+                    Button(text.addButton, systemImage: "plus") { editing = RadialMenuItem(kind: .app) }
                 }
 
                 DisclosureGroup(showList ? text.hideListButton : text.showListButton, isExpanded: $showList) {
                     if let openSubmenu {
-                        Button {
-                            openSubmenuID = nil
-                            dragging = nil
-                        } label: {
+                        Button(action: showRoot) {
                             Label("\(text.backButton)  \(openSubmenu.displayName(text))",
                                   systemImage: "chevron.backward")
                         }
@@ -159,9 +128,7 @@ struct RadialMenuSettings: View {
                         RadialItemRow(item: item,
                                       text: text,
                                       dragging: $dragging,
-                                      edit: {
-                                          editing = item
-                                      },
+                                      edit: { editing = item },
                                       remove: { remove(id: item.id) },
                                       openChildren: item.kind == .submenu ? { openSubmenuID = item.id } : nil,
                                       moveHandler: { moved, target in move(moved, before: target) })
@@ -205,26 +172,14 @@ struct RadialMenuSettings: View {
 
     private var profileManagementRow: some View {
         HStack(spacing: 8) {
-            Picker(text.profilePickerLabel, selection: Binding(
-                get: { selectedProfile.id },
-                set: { newID in
-                    selectedProfileID = newID
-                    openSubmenuID = nil
-                    dragging = nil
-                }
-            )) {
-                ForEach(profiles) { profile in
-                    Text(profile.displayName(text))
-                        .tag(profile.id)
-                }
+            Picker(text.profilePickerLabel, selection: Binding(get: { selectedProfile.id }, set: show)) {
+                ForEach(profiles) { Text($0.displayName(text)).tag($0.id) }
             }
             .disabled(!enabled)
 
             Menu {
                 ForEach(RadialMenuProfilePreset.allCases) { preset in
-                    Button(preset.title(text)) {
-                        addProfile(preset: preset)
-                    }
+                    Button(preset.title(text)) { addProfile(preset: preset) }
                 }
             } label: {
                 Image(systemName: "plus")
@@ -235,7 +190,7 @@ struct RadialMenuSettings: View {
             .disabled(!enabled)
 
             Button {
-                duplicateProfile()
+                add(selectedProfile.duplicate(named: "\(selectedProfile.displayName(text)) 2"))
             } label: {
                 Image(systemName: "plus.square.on.square")
             }
@@ -243,18 +198,13 @@ struct RadialMenuSettings: View {
             .help(text.duplicateProfileButton)
             .disabled(!enabled)
 
-            Button {
-                confirmingDeletion = selectedProfile
-            } label: {
-                Image(systemName: "trash")
-            }
+            Button { confirmingDeletion = selectedProfile } label: { Image(systemName: "trash") }
             .buttonStyle(.borderless)
             .help(text.deleteProfileButton)
             .disabled(!enabled || profiles.count <= 1)
             .confirmationDialog(
                 String(format: text.deleteProfileConfirmFormat, confirmingDeletion?.displayName(text) ?? ""),
-                isPresented: Binding(get: { confirmingDeletion != nil },
-                                     set: { if !$0 { confirmingDeletion = nil } }),
+                isPresented: $confirmingDeletion.isPresent(),
                 titleVisibility: .visible,
                 presenting: confirmingDeletion
             ) { profile in
@@ -271,93 +221,39 @@ struct RadialMenuSettings: View {
     @ViewBuilder
     private var profileConfigurationRows: some View {
         let profile = selectedProfile
-        let pIndex = selectedProfileIndex
 
-        TextField(text.profileNameLabel, text: Binding(
-            get: { profile.name },
-            set: { newName in
-                guard profiles.indices.contains(pIndex) else { return }
-                profiles[pIndex].name = newName
-                persist()
-            }
-        ), prompt: Text(text.presetGeneral))
-        .disabled(!enabled)
+        TextField(text.profileNameLabel, text: binding(\.name), prompt: Text(text.presetGeneral))
+            .disabled(!enabled)
 
         HStack {
             Text(text.profileColorLabel)
             Spacer()
-            RadialMenuColorPicker(
-                selection: Binding(
-                    get: { profile.color },
-                    set: { newColor in
-                        guard profiles.indices.contains(pIndex) else { return }
-                        profiles[pIndex].color = newColor
-                        persist()
-                    }
-                ),
-                strings: text
-            )
+            RadialMenuColorPicker(selection: binding(\.color), strings: text)
         }
         .disabled(!enabled)
 
         RadialAppTriggerControls(
-            applicationID: Binding(get: { profile.applicationID }, set: { value in
-                guard profiles.indices.contains(pIndex) else { return }
-                profiles[pIndex].applicationID = value
-                persist()
-            }),
-            swipe: Binding(get: { profile.swipe }, set: { direction in
-                guard profiles.indices.contains(pIndex) else { return }
-                profiles[pIndex].swipe = direction
-                if let direction {
-                    for index in profiles.indices where index != pIndex
-                        && profiles[index].applicationID == profile.applicationID
-                        && profiles[index].swipe == direction {
-                        profiles[index].swipe = nil
-                    }
+            applicationID: binding(\.applicationID),
+            swipe: binding(\.swipe, needsAccessibility: { $0 != nil }) { index, direction in
+                for other in profiles.indices where direction != nil && other != index
+                    && profiles[other].applicationID == profiles[index].applicationID
+                    && profiles[other].swipe == direction {
+                    profiles[other].swipe = nil
                 }
-                persist()
-                if direction != nil, !permissions.accessibility { permissions.requestAccessibility() }
-            }),
-            behavior: Binding(get: { profile.triggerBehavior }, set: { value in
-                guard profiles.indices.contains(pIndex) else { return }
-                profiles[pIndex].triggerBehavior = value
-                persist()
-            })
+            },
+            behavior: binding(\.triggerBehavior)
         )
         .disabled(!enabled)
 
-        ProfileShortcutRow(
-            shortcutValue: Binding(
-                get: { profile.shortcut },
-                set: { newShortcut in
-                    guard profiles.indices.contains(pIndex) else { return }
-                    profiles[pIndex].shortcut = newShortcut
-                    persist()
-                }
-            ),
-            isEnabled: enabled,
-            text: text,
-            l10n: l10n,
-            conflictTitle: { shortcutConflictTitle($0, excluding: profile.id) },
-            onChange: {
-                persist()
-            }
-        )
+        ProfileShortcutRow(shortcutValue: binding(\.shortcut), isEnabled: enabled, text: text, l10n: l10n) {
+            shortcutConflictTitle($0, excluding: profile.id)
+        }
 
-        Picker(text.profileMouseTriggerLabel, selection: Binding(
-            get: { profile.mouseButton },
-            set: { newTrigger in
-                guard profiles.indices.contains(pIndex) else { return }
-                // One wheel owns each button: claiming it here releases the others.
-                profiles = RadialMenuSupport.assigning(mouseButton: newTrigger,
-                                                       to: profiles[pIndex].id, in: profiles)
-                persist()
-                if RadialMenuMouseTrigger.sanitized(newTrigger) != .off, !permissions.accessibility {
-                    permissions.requestAccessibility()
-                }
-            }
-        )) {
+        // One wheel owns each button: claiming it here releases the others.
+        Picker(text.profileMouseTriggerLabel, selection: binding(
+            \.mouseButton, needsAccessibility: { RadialMenuMouseTrigger.sanitized($0) != .off }) { index, trigger in
+                profiles = RadialMenuSupport.assigning(mouseButton: trigger, to: profiles[index].id, in: profiles)
+            }) {
             Text(text.mouseTriggerOff).tag(RadialMenuMouseTrigger.off.rawValue)
             ForEach(Array(MouseButtonShortcutSupport.buttonRange), id: \.self) { button in
                 Text(mouseTriggerName(for: button))
@@ -366,9 +262,7 @@ struct RadialMenuSettings: View {
         }
         .disabled(!enabled)
 
-        Text(text.mouseTriggerRequirement)
-            .font(.caption)
-            .foregroundStyle(.secondary)
+        Caption(text.mouseTriggerRequirement)
 
         if RadialMenuMouseTrigger.sanitized(profile.mouseButton) != .off {
             if let button = RadialMenuMouseTrigger.sanitized(profile.mouseButton).buttonNumber,
@@ -379,17 +273,11 @@ struct RadialMenuSettings: View {
             buttonTestRow(for: profile.mouseButton)
         }
 
-        Toggle(text.trackpadTapLabel, isOn: Binding(
-            get: { profile.trackpadTap },
-            set: { on in
-                guard profiles.indices.contains(pIndex) else { return }
-                for index in profiles.indices where profiles[index].applicationID == profile.applicationID {
-                    profiles[index].trackpadTap = on && index == pIndex
-                }
-                persist()
-                if on, !permissions.accessibility { permissions.requestAccessibility() }
+        Toggle(text.trackpadTapLabel, isOn: binding(\.trackpadTap, needsAccessibility: { $0 }) { index, on in
+            for other in profiles.indices where profiles[other].applicationID == profiles[index].applicationID {
+                profiles[other].trackpadTap = on && other == index
             }
-        ))
+        })
         .disabled(!enabled)
 
         if profile.trackpadTap, MiddleClickSupport.radialMenuTapFingers(
@@ -402,22 +290,39 @@ struct RadialMenuSettings: View {
 
     // MARK: - Mutations (every change lands in defaults right away)
 
-    private func addProfile(preset: RadialMenuProfilePreset) {
-        let name = preset == .general ? "\(text.presetGeneral) \(profiles.count + 1)" : preset.title(text)
-        let newProfile = preset.createProfile(name: name)
-        profiles.append(newProfile)
-        selectedProfileID = newProfile.id
-        openSubmenuID = nil
-        dragging = nil
-        persist()
+    /// One property of the selected wheel. `claimed` settles what the new
+    /// value means for the other wheels.
+    private func binding<Value>(_ property: WritableKeyPath<RadialMenuProfile, Value>,
+                                needsAccessibility: @escaping (Value) -> Bool = { _ in false },
+                                claimed: @escaping (_ index: Int, Value) -> Void = { _, _ in }) -> Binding<Value> {
+        let index = selectedProfileIndex
+        return Binding(get: { selectedProfile[keyPath: property] }, set: { value in
+            guard profiles.indices.contains(index) else { return }
+            profiles[index][keyPath: property] = value
+            claimed(index, value)
+            persist()
+            if needsAccessibility(value), !permissions.accessibility { permissions.requestAccessibility() }
+        })
     }
 
-    private func duplicateProfile() {
-        let copy = selectedProfile.duplicate(named: "\(selectedProfile.displayName(text)) 2")
-        profiles.append(copy)
-        selectedProfileID = copy.id
+    private func showRoot() {
         openSubmenuID = nil
         dragging = nil
+    }
+
+    private func show(_ id: UUID) {
+        selectedProfileID = id
+        showRoot()
+    }
+
+    private func addProfile(preset: RadialMenuProfilePreset) {
+        add(preset.createProfile(name: preset == .general ? "\(text.presetGeneral) \(profiles.count + 1)"
+                                 : preset.title(text)))
+    }
+
+    private func add(_ profile: RadialMenuProfile) {
+        profiles.append(profile)
+        show(profile.id)
         persist()
     }
 
@@ -459,8 +364,7 @@ struct RadialMenuSettings: View {
         guard profiles.indices.contains(selectedProfileIndex),
               let preset = resolvedPreset else { return }
         profiles[selectedProfileIndex].items = preset.makeItems()
-        openSubmenuID = nil
-        dragging = nil
+        showRoot()
         persist()
     }
 
@@ -477,11 +381,7 @@ struct RadialMenuSettings: View {
     private func upsert(_ item: RadialMenuItem) {
         RadialMenuIconStore.invalidate(item.payload)
         var new = level
-        if let index = new.firstIndex(where: { $0.id == item.id }) {
-            new[index] = item
-        } else {
-            new.append(item)
-        }
+        if let index = new.firstIndex(where: { $0.id == item.id }) { new[index] = item } else { new.append(item) }
         setLevel(new)
     }
 
@@ -490,20 +390,19 @@ struct RadialMenuSettings: View {
     }
 
     private func move(_ moved: RadialMenuItem, before target: RadialMenuItem) {
-        var new = level
-        guard let from = new.firstIndex(where: { $0.id == moved.id }),
-              let to = new.firstIndex(where: { $0.id == target.id }),
-              from != to else { return }
-        new.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
-        setLevel(new)
+        rearrange(moved, target) { $0.move(fromOffsets: IndexSet(integer: $1), toOffset: $2 > $1 ? $2 + 1 : $2) }
     }
 
     private func swap(_ first: RadialMenuItem, with second: RadialMenuItem) {
+        rearrange(first, second) { $0.swapAt($1, $2) }
+    }
+
+    private func rearrange(_ first: RadialMenuItem, _ second: RadialMenuItem,
+                           _ change: (inout [RadialMenuItem], _ from: Int, _ to: Int) -> Void) {
         var new = level
         guard let from = new.firstIndex(where: { $0.id == first.id }),
-              let to = new.firstIndex(where: { $0.id == second.id }),
-              from != to else { return }
-        new.swapAt(from, to)
+              let to = new.firstIndex(where: { $0.id == second.id }), from != to else { return }
+        change(&new, from, to)
         setLevel(new)
     }
 
@@ -614,7 +513,6 @@ private struct ProfileShortcutRow: View {
     let l10n: L10n
     /// Names whoever already answers to a combination, or nil when it is free.
     let conflictTitle: (GlobalShortcut) -> String?
-    let onChange: () -> Void
 
     @State private var message: String?
 
@@ -631,25 +529,13 @@ private struct ProfileShortcutRow: View {
                     clearAction: {
                         shortcutValue = ""
                         message = nil
-                        onChange()
                     },
-                    notCapturedAction: {
-                        message = l10n.s.shortcutNotCaptured
-                    },
-                    recordingChanged: { recording in
-                        if recording { message = nil }
-                    },
-                    invalidAction: {
-                        message = l10n.s.shortcutInvalid
-                    },
+                    notCapturedAction: { message = l10n.s.shortcutNotCaptured },
+                    recordingChanged: { if $0 { message = nil } },
+                    invalidAction: { message = l10n.s.shortcutInvalid },
                     captureAction: { newShortcut in
-                        if let owner = conflictTitle(newShortcut) {
-                            message = String(format: l10n.s.shortcutConflictFormat, owner)
-                            return
-                        }
-                        shortcutValue = newShortcut.storageValue
-                        message = nil
-                        onChange()
+                        message = conflictTitle(newShortcut).map { String(format: l10n.s.shortcutConflictFormat, $0) }
+                        if message == nil { shortcutValue = newShortcut.storageValue }
                     }
                 )
                 .frame(width: 130)
@@ -663,17 +549,9 @@ private struct ProfileShortcutRow: View {
 
 // MARK: - Row
 
-private struct RadialItemRow: View {
-    let item: RadialMenuItem
-    let text: RadialMenuFeatureStrings
-    @Binding var dragging: RadialMenuItem?
-    let edit: () -> Void
-    let remove: () -> Void
-    let openChildren: (() -> Void)?
-    let moveHandler: (RadialMenuItem, RadialMenuItem) -> Void
-
-    private var kindLabel: String {
-        switch item.kind {
+private extension RadialMenuItem.Kind {
+    func title(_ text: RadialMenuFeatureStrings) -> String {
+        switch self {
         case .app: return text.kindApp
         case .file: return text.kindFile
         case .url: return text.kindURL
@@ -687,6 +565,16 @@ private struct RadialItemRow: View {
         case .submenu: return text.kindSubmenu
         }
     }
+}
+
+private struct RadialItemRow: View {
+    let item: RadialMenuItem
+    let text: RadialMenuFeatureStrings
+    @Binding var dragging: RadialMenuItem?
+    let edit: () -> Void
+    let remove: () -> Void
+    let openChildren: (() -> Void)?
+    let moveHandler: (RadialMenuItem, RadialMenuItem) -> Void
 
     var body: some View {
         HStack(spacing: 10) {
@@ -697,7 +585,7 @@ private struct RadialItemRow: View {
                     badge
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.displayName(text))
-                        Caption(kindLabel)
+                        Caption(item.kind.title(text))
                     }
                     Spacer()
                 }
@@ -801,32 +689,12 @@ struct RadialItemEditor: View {
 
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var shortcutMessage: ShortcutMessage?
-    @State private var isFetchingFavicon = false
-    @State private var faviconStatus: FaviconFetchStatus?
-
-    enum FaviconFetchStatus {
-        case success
-        case error
-    }
-
     /// What the line under the form is saying about the shortcut field: the
     /// calm hint while it listens, or the reason a press did not stick.
-    enum ShortcutMessage {
-        case hint(String)
-        case problem(String)
-
-        var text: String {
-            switch self {
-            case .hint(let text), .problem(let text): return text
-            }
-        }
-
-        var isProblem: Bool {
-            if case .problem = self { return true }
-            return false
-        }
-    }
+    @State private var shortcutMessage: (text: String, isProblem: Bool)?
+    @State private var isFetchingFavicon = false
+    /// Whether the last fetch brought an icon back.
+    @State private var faviconFetched: Bool?
 
     private var availableTools: [RadialMenuTool] {
         RadialMenuTool.allCases.filter { $0.isRunnable() }
@@ -834,6 +702,15 @@ struct RadialItemEditor: View {
 
     private var availableQuickToggles: [RadialMenuQuickToggle] {
         RadialMenuQuickToggle.allCases.filter { $0.feature.isAvailable }
+    }
+
+    private var offeredKinds: [RadialMenuItem.Kind] {
+        let missing: [(RadialMenuItem.Kind, Bool)] = [
+            (.tool, availableTools.isEmpty), (.quickToggle, availableQuickToggles.isEmpty),
+            (.windowLayout, !AppFeature.windowLayout.isAvailable), (.submenu, !allowsSubmenu)]
+        return [.app, .file, .url, .shortcut, .appleScript, .delay, .tool, .quickToggle, .windowLayout, .media,
+                .submenu]
+            .filter { kind in !missing.contains { $0 == (kind, true) } }
     }
 
     private var urlIsInvalid: Bool {
@@ -853,27 +730,7 @@ struct RadialItemEditor: View {
 
             Form {
                 Picker(text.actionLabel, selection: kindBinding) {
-                    Text(text.kindApp).tag(RadialMenuItem.Kind.app)
-                    Text(text.kindFile).tag(RadialMenuItem.Kind.file)
-                    Text(text.kindURL).tag(RadialMenuItem.Kind.url)
-                    Text(text.kindShortcut).tag(RadialMenuItem.Kind.shortcut)
-                    Text("AppleScript").tag(RadialMenuItem.Kind.appleScript)
-                    Text("Delay").tag(RadialMenuItem.Kind.delay)
-                    if !availableTools.isEmpty {
-                        Text(text.kindTool).tag(RadialMenuItem.Kind.tool)
-                    }
-                    if !availableQuickToggles.isEmpty {
-                        Text(FeatureStrings.quickToggles(l10n.language).pageTitle)
-                            .tag(RadialMenuItem.Kind.quickToggle)
-                    }
-                    if AppFeature.windowLayout.isAvailable {
-                        Text(FeatureStrings.windowLayout(l10n.language).title)
-                            .tag(RadialMenuItem.Kind.windowLayout)
-                    }
-                    Text(text.kindMedia).tag(RadialMenuItem.Kind.media)
-                    if allowsSubmenu {
-                        Text(text.kindSubmenu).tag(RadialMenuItem.Kind.submenu)
-                    }
+                    ForEach(offeredKinds, id: \.self) { Text($0.title(text)).tag($0) }
                 }
 
                 payloadEditor
@@ -888,11 +745,7 @@ struct RadialItemEditor: View {
                 Caption(text.urlInvalid, .orange)
             }
             if item.kind == .shortcut, let shortcutMessage {
-                Text(shortcutMessage.text)
-                    .font(.caption)
-                    .foregroundStyle(shortcutMessage.isProblem ? AnyShapeStyle(.orange)
-                                                               : AnyShapeStyle(.secondary))
-                    .fixedSize(horizontal: false, vertical: true)
+                Caption(shortcutMessage.text, shortcutMessage.isProblem ? Color.orange : .secondary)
             }
             if item.kind == .submenu {
                 Caption(text.submenuCaption)
@@ -913,11 +766,9 @@ struct RadialItemEditor: View {
 
             HStack {
                 if let delete {
-                    Button(role: .destructive) {
+                    Button(text.deleteButton, role: .destructive) {
                         delete()
                         dismiss()
-                    } label: {
-                        Text(text.deleteButton)
                     }
                 }
                 Spacer()
@@ -943,7 +794,7 @@ struct RadialItemEditor: View {
             guard kind != item.kind else { return }
             item.kind = kind
             shortcutMessage = nil
-            faviconStatus = nil
+            faviconFetched = nil
             if kind != .url { item.customIconData = nil }
             switch kind {
             case .tool: item.payload = availableTools.first?.rawValue ?? ""
@@ -970,18 +821,13 @@ struct RadialItemEditor: View {
         case .url:
             VStack(alignment: .leading, spacing: 6) {
                 TextField(text.kindURL, text: $item.payload, prompt: Text(text.urlPlaceholder))
-                    .onChange(of: item.payload) { _, _ in
-                        faviconStatus = nil
-                    }
+                    .onChange(of: item.payload) { _, _ in faviconFetched = nil }
 
                 HStack(spacing: 8) {
-                    Button {
-                        fetchWebsiteFavicon()
-                    } label: {
+                    Button(action: fetchWebsiteFavicon) {
                         if isFetchingFavicon {
                             HStack(spacing: 4) {
-                                ProgressView()
-                                    .controlSize(.small)
+                                ProgressView().controlSize(.small)
                                 Text(text.fetchFaviconLoading)
                             }
                         } else {
@@ -990,20 +836,12 @@ struct RadialItemEditor: View {
                     }
                     .disabled(isFetchingFavicon || item.payload.trimmingCharacters(in: .whitespaces).isEmpty || urlIsInvalid)
 
-                    if let faviconStatus {
-                        switch faviconStatus {
-                        case .success:
-                            HStack(spacing: 4) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(.green)
-                                Caption(text.fetchFaviconSuccess)
-                            }
-                        case .error:
-                            HStack(spacing: 4) {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .foregroundStyle(.orange)
-                                Caption(text.fetchFaviconError, .orange)
-                            }
+                    if let faviconFetched {
+                        HStack(spacing: 4) {
+                            Image(systemName: faviconFetched ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(faviconFetched ? .green : .orange)
+                            Caption(faviconFetched ? text.fetchFaviconSuccess : text.fetchFaviconError,
+                                    faviconFetched ? Color.secondary : .orange)
                         }
                     }
                 }
@@ -1015,8 +853,7 @@ struct RadialItemEditor: View {
         case .delay:
             TextField("Delay in seconds (0.05–30)", text: $item.payload)
                 .textFieldStyle(.roundedBorder)
-            Text("Delay pauses a direct action sequence before its next action.")
-                .font(.caption).foregroundStyle(.secondary)
+            Caption("Delay pauses a direct action sequence before its next action.")
         case .shortcut:
             LabeledContent(text.kindShortcut) {
                 ShortcutRecorderButton(shortcut: GlobalShortcut(storageValue: item.payload) ?? .radialMenuDefault,
@@ -1027,17 +864,12 @@ struct RadialItemEditor: View {
                                            item.payload = ""
                                            shortcutMessage = nil
                                        },
-                                       notCapturedAction: {
-                                           shortcutMessage = .problem(l10n.s.shortcutNotCaptured)
-                                       },
+                                       notCapturedAction: { shortcutMessage = (l10n.s.shortcutNotCaptured, true) },
                                        recordingChanged: { recording in
                                            shortcutMessage = recording
-                                               ? .hint(ShortcutRecordingCaption.text(l10n.s, canClear: true))
-                                               : nil
+                                               ? (ShortcutRecordingCaption.text(l10n.s, canClear: true), false) : nil
                                        },
-                                       invalidAction: {
-                                           shortcutMessage = .problem(l10n.s.shortcutInvalid)
-                                       },
+                                       invalidAction: { shortcutMessage = (l10n.s.shortcutInvalid, true) },
                                        captureAction: {
                                            item.payload = $0.storageValue
                                            shortcutMessage = nil
@@ -1068,12 +900,12 @@ struct RadialItemEditor: View {
                 }
             }
         case .media:
-            Picker(text.mediaLabel, selection: $item.payload) {
-                Text(text.mediaPlayPause).tag(RadialMenuMediaKey.playPause.rawValue)
-                Text(text.mediaPrevious).tag(RadialMenuMediaKey.previousTrack.rawValue)
-                Text(text.mediaNext).tag(RadialMenuMediaKey.nextTrack.rawValue)
-                Text(text.mediaNowPlaying).tag(RadialMenuMediaKey.nowPlaying.rawValue)
-            }
+            ChoicePicker(text.mediaLabel, $item.payload, [
+                (text.mediaPlayPause, RadialMenuMediaKey.playPause.rawValue),
+                (text.mediaPrevious, RadialMenuMediaKey.previousTrack.rawValue),
+                (text.mediaNext, RadialMenuMediaKey.nextTrack.rawValue),
+                (text.mediaNowPlaying, RadialMenuMediaKey.nowPlaying.rawValue),
+            ])
         case .submenu:
             EmptyView()
         }
@@ -1117,7 +949,7 @@ struct RadialItemEditor: View {
     private func fetchWebsiteFavicon() {
         guard !item.payload.isEmpty, !urlIsInvalid else { return }
         isFetchingFavicon = true
-        faviconStatus = nil
+        faviconFetched = nil
 
         RadialMenuFaviconFetcher.fetchFavicon(for: item.payload) { result in
             isFetchingFavicon = false
@@ -1126,9 +958,9 @@ struct RadialItemEditor: View {
                 item.customIconData = data
                 item.symbolName = ""
                 RadialMenuIconStore.invalidate(item: item)
-                faviconStatus = .success
+                faviconFetched = true
             case .failure:
-                faviconStatus = .error
+                faviconFetched = false
             }
         }
     }
@@ -1171,15 +1003,9 @@ private struct RadialSymbolPicker: View {
                     Image(systemName: symbol)
                         .font(.system(size: 14, weight: .semibold))
                 } else if item.kind == .app || item.kind == .file, !item.payload.isEmpty {
-                    Image(nsImage: RadialMenuIconStore.fileIcon(for: item.payload))
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 20, height: 20)
+                    picture(RadialMenuIconStore.fileIcon(for: item.payload))
                 } else if let customImage = RadialMenuIconStore.customIcon(for: item) {
-                    Image(nsImage: customImage)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 20, height: 20)
+                    picture(customImage)
                 } else {
                     Image(systemName: item.defaultSymbolName)
                         .font(.system(size: 14, weight: .semibold))
@@ -1200,4 +1026,7 @@ private struct RadialSymbolPicker: View {
         .help(symbol ?? text.automaticLabel)
     }
 
+    private func picture(_ image: NSImage) -> some View {
+        Image(nsImage: image).resizable().interpolation(.high).frame(width: 20, height: 20)
+    }
 }

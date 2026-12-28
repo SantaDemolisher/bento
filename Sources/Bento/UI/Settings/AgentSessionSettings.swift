@@ -9,10 +9,6 @@ import SwiftUI
 struct AgentSessionSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var center = AgentSessionCenter.shared
-    @AppStorage(DefaultsKey.agentSessionsAlertPermission) private var alertPermission = true
-    @AppStorage(DefaultsKey.agentSessionsAlertInput) private var alertInput = true
-    @AppStorage(DefaultsKey.agentSessionsAlertFailed) private var alertFailed = true
-    @AppStorage(DefaultsKey.agentSessionsSound) private var sound = false
     @AppStorage(DefaultsKey.agentSessionsAnswer) private var answer = false
     @State private var muted: [String] = []
     @State private var working = false
@@ -24,7 +20,7 @@ struct AgentSessionSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(text.settingsTitle).font(.subheadline.weight(.medium))
+            MinorHeading(text.settingsTitle)
             Text(text.settingsNote)
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -44,22 +40,22 @@ struct AgentSessionSettings: View {
             if status != .notInstalled {
                 // Bento: answer-agents
                 Text(text.answerTitle).font(.subheadline.weight(.medium)).padding(.top, 4)
-                switchRow("text.bubble", text.answer, isOn: $answer)
-                Text(text.answerNote).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                SettingsSwitch(symbol: "text.bubble", title: text.answer, key: DefaultsKey.agentSessionsAnswer)
+                Caption(text.answerNote)
                 if answer, status == .outdated {
                     Label(text.answerNeedsHooks, systemImage: "arrow.triangle.2.circlepath")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                        .captionStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(text.alertsTitle).font(.subheadline.weight(.medium)).padding(.top, 4)
-                switchRow("hand.raised", text.alertPermission, isOn: $alertPermission)
-                switchRow("questionmark.bubble", text.alertInput, isOn: $alertInput)
-                switchRow("xmark.octagon", text.alertFailed, isOn: $alertFailed)
-                switchRow("speaker.wave.2", text.sound, isOn: $sound)
-                Text(text.alertFinished).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                SettingsSwitch(symbol: "hand.raised", title: text.alertPermission,
+                               key: DefaultsKey.agentSessionsAlertPermission)
+                SettingsSwitch(symbol: "questionmark.bubble", title: text.alertInput,
+                               key: DefaultsKey.agentSessionsAlertInput)
+                SettingsSwitch(symbol: "xmark.octagon", title: text.alertFailed,
+                               key: DefaultsKey.agentSessionsAlertFailed)
+                SettingsSwitch(symbol: "speaker.wave.2", title: text.sound, key: DefaultsKey.agentSessionsSound)
+                Caption(text.alertFinished)
                 mutedSection
             }
         }
@@ -79,16 +75,10 @@ struct AgentSessionSettings: View {
 
     private var hooksRow: some View {
         HStack(spacing: 12) {
-            Image(systemName: statusSymbol)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(statusTint)
-                .frame(width: 26, height: 26)
-                .background(statusTint.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .accessibilityHidden(true)
+            RowIcon(look.symbol, tint: look.tint, size: 13, weight: .medium, fill: 0.14).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(text.hooks)
-                Text(statusText).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Caption(look.text)
             }
             Spacer(minLength: 12)
             if working { ProgressView().controlSize(.small) }
@@ -106,29 +96,12 @@ struct AgentSessionSettings: View {
         }
     }
 
-    private var statusSymbol: String {
+    private var look: (symbol: String, tint: Color, text: String) {
         switch status {
-        case .installed: return "checkmark.circle.fill"
-        case .outdated: return "arrow.triangle.2.circlepath.circle.fill"
-        case .notInstalled: return "terminal"
-        case .unreadable: return "exclamationmark.triangle.fill"
-        }
-    }
-
-    private var statusTint: Color {
-        switch status {
-        case .installed: return .green
-        case .outdated, .unreadable: return .orange
-        case .notInstalled: return .secondary
-        }
-    }
-
-    private var statusText: String {
-        switch status {
-        case .installed: return text.installed
-        case .outdated: return text.needsUpdate
-        case .notInstalled: return text.notInstalled
-        case .unreadable: return text.settingsInvalid
+        case .installed: return ("checkmark.circle.fill", .green, text.installed)
+        case .outdated: return ("arrow.triangle.2.circlepath.circle.fill", .orange, text.needsUpdate)
+        case .notInstalled: return ("terminal", .secondary, text.notInstalled)
+        case .unreadable: return ("exclamationmark.triangle.fill", .orange, text.settingsInvalid)
         }
     }
 
@@ -160,14 +133,12 @@ struct AgentSessionSettings: View {
     @ViewBuilder private var mutedSection: some View {
         Text(text.mutedTitle).font(.subheadline.weight(.medium)).padding(.top, 4)
         if muted.isEmpty {
-            Text(text.mutedNone).font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Caption(text.mutedNone)
         } else {
             ForEach(muted, id: \.self) { entry in
                 SettingsProjectRow(symbol: "bell.slash", project: entry, button: text.unmute) { unmute(entry) }
             }
-            Text(text.mutedHint).font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Caption(text.mutedHint)
         }
     }
 
@@ -175,12 +146,6 @@ struct AgentSessionSettings: View {
         muted.removeAll { $0 == entry }
         UserDefaults.standard.set(muted, forKey: DefaultsKey.agentSessionsMuted)
         center.refreshRows()
-    }
-
-    private func switchRow(_ symbol: String, _ title: String, isOn: Binding<Bool>) -> some View {
-        SettingsRow(symbol: symbol, title: title) {
-            Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch)
-        }
     }
 }
 
@@ -194,16 +159,11 @@ struct SettingsProjectRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 26, height: 26)
-                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .accessibilityHidden(true)
+            RowIcon(symbol).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text((project as NSString).lastPathComponent)
                 if project.hasPrefix("/") {
-                    Text((project as NSString).abbreviatingWithTildeInPath).font(.caption).foregroundStyle(.secondary)
+                    Caption((project as NSString).abbreviatingWithTildeInPath)
                 }
             }
             .lineLimit(1)

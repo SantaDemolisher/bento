@@ -44,7 +44,7 @@ struct KeyboardDebounceSettings: View {
                     .disabled(!enabled || selectedKeyCode == nil)
                 }
                 if keyWindows.isEmpty {
-                    Text(s.keyDebounceNoOverrides).font(.caption).foregroundStyle(.tertiary)
+                    Text(s.keyDebounceNoOverrides).captionStyle(.tertiary)
                 }
                 ForEach(keyWindows.sorted { label($0.key) < label($1.key) }, id: \.key) { keyCode, window in
                     HStack(spacing: 8) {

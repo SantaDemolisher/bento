@@ -29,13 +29,11 @@ struct AdvancedSettings: View {
             Section(backup.title) {
                 Caption(backup.description)
                 FlowLayoutLite(spacing: 10) {
-                    Button {
+                    Button(backup.exportButton, systemImage: "square.and.arrow.up") {
                         importFailed = false
                         exported = SettingsBackup.runExportPanel()
-                    } label: {
-                        Label(backup.exportButton, systemImage: "square.and.arrow.up")
                     }
-                    Button {
+                    Button(backup.importButton, systemImage: "square.and.arrow.down") {
                         exported = nil
                         importFailed = false
                         guard let url = SettingsBackup.runImportPanel() else { return }
@@ -45,21 +43,17 @@ struct AdvancedSettings: View {
                         } else {
                             importFailed = true
                         }
-                    } label: {
-                        Label(backup.importButton, systemImage: "square.and.arrow.down")
                     }
-                    Button {
+                    Button(backup.configFileButton, systemImage: "doc.badge.gearshape") {
                         exported = nil
                         importFailed = false
                         showConfigFileConfirm = true
-                    } label: {
-                        Label(backup.configFileButton, systemImage: "doc.badge.gearshape")
                     }
                 }
                 if exported == true {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        Text(backup.exported).font(.caption).foregroundStyle(.green)
+                        Text(backup.exported).captionStyle(.green)
                     }
                 } else if exported == false {
                     Caption(backup.exportFailed, .orange)
@@ -71,16 +65,14 @@ struct AdvancedSettings: View {
 
             Section(l10n.s.advancedResetSection) {
                 Caption(l10n.s.advancedResetDescription)
-                Button(role: .destructive) {
+                Button(l10n.s.advancedClearButton, systemImage: "lock.slash", role: .destructive) {
                     showClearConfirm = true
-                } label: {
-                    Label(l10n.s.advancedClearButton, systemImage: "lock.slash")
                 }
                 .disabled(working)
                 if cleared == true {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        Text(l10n.s.advancedCleared).font(.caption).foregroundStyle(.green)
+                        Text(l10n.s.advancedCleared).captionStyle(.green)
                     }
                 } else if cleared == false {
                     Caption(l10n.s.advancedClearFailed, .orange)
@@ -89,10 +81,8 @@ struct AdvancedSettings: View {
 
             Section(l10n.s.advancedUninstallSection) {
                 Caption(l10n.s.advancedUninstallDescription)
-                Button(role: .destructive) {
+                Button(l10n.s.advancedUninstallButton, systemImage: "trash", role: .destructive) {
                     showUninstallConfirm = true
-                } label: {
-                    Label(l10n.s.advancedUninstallButton, systemImage: "trash")
                 }
                 .disabled(working)
             }

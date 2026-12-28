@@ -119,7 +119,6 @@ struct DuplicateMenuBarReviewCard: View {
     }
 
     private func note(_ content: String) -> some View {
-        Text(content).font(.caption).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        Caption(content)
     }
 }

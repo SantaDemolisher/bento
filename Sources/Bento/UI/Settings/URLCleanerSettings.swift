@@ -253,7 +253,7 @@ struct URLCleanerSettings: View {
                 .textSelection(.enabled)
             Text(message).captionStyle()
         } else {
-            Text(input.isEmpty ? s.urlCleanerOutputPlaceholder : message).font(.caption).foregroundStyle(.tertiary)
+            Text(input.isEmpty ? s.urlCleanerOutputPlaceholder : message).captionStyle(.tertiary)
         }
     }
 

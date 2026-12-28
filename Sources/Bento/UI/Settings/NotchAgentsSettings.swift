@@ -26,7 +26,6 @@ struct NotchAgentsSettingsControls: View {
     @AppStorage(DefaultsKey.notchAgentsLimitAlert) private var limitAlert = true
     @AppStorage(DefaultsKey.notchAgentsLimitThreshold) private var limitThreshold = NotchAgentSupport.defaultLimitThreshold
     @AppStorage(DefaultsKey.notchAgentsDailyBudget) private var dailyBudget = 0.0
-    @AppStorage(DefaultsKey.notchAgentsPriceUpdates) private var priceUpdates = true
     @State private var dragging: NotchAgentCard?
     @State private var roots: [AgentProvider: Bool] = [:]
     @State private var claudeApp: URL?
@@ -36,10 +35,9 @@ struct NotchAgentsSettingsControls: View {
     private var text: NotchAgentStrings { FeatureStrings.notchAgents(l10n.language) }
     private var locale: Locale { l10n.language.formattingLocale() }
 
-    private var orderedCards: [NotchAgentCard] {
-        let stored = cardOrder.split(separator: ",").compactMap { NotchAgentCard(rawValue: String($0)) }
-        var seen = Set<NotchAgentCard>()
-        return (stored + NotchAgentCard.allCases).filter { seen.insert($0).inserted }
+    private var providers: [(AgentProvider, Binding<Bool>)] {
+        [(.claude, $claude), (.codex, $codex), (.opencode, $opencode), (.copilot, $copilot), (.cursor, $cursor),
+         (.gemini, $gemini)]
     }
 
     var body: some View {
@@ -48,36 +46,28 @@ struct NotchAgentsSettingsControls: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            providerRow(.claude, isOn: $claude)
-            providerRow(.codex, isOn: $codex)
-            providerRow(.opencode, isOn: $opencode)
-            providerRow(.copilot, isOn: $copilot)
-            providerRow(.cursor, isOn: $cursor)
-            providerRow(.gemini, isOn: $gemini)
+            ForEach(providers, id: \.0) { providerRow($0, isOn: $1) }
             if claude { ClaudeAccountSettings() }
             if codex { CodexAccountsSettings() }
 
             Divider()
-            Text(text.cardsTitle).font(.subheadline.weight(.medium))
+            MinorHeading(text.cardsTitle)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
-                ForEach(orderedCards) { card in
-                    PanelReorderableItem(item: card,
-                                         order: Binding(get: { orderedCards },
-                                                        set: { cardOrder = $0.map(\.rawValue).joined(separator: ",") }),
-                                         dragging: $dragging) {
-                        NotchEditorItem(symbol: card.symbol, title: text.card(card), included: cardBinding(card)) {
-                            cardBinding(card).wrappedValue.toggle()
+                ForEach($cardOrder.order(of: NotchAgentCard.self).wrappedValue) { card in
+                    PanelReorderableItem(item: card, order: $cardOrder.order(), dragging: $dragging) {
+                        NotchEditorItem(symbol: card.symbol, title: text.card(card),
+                                        included: $hiddenCards.shows(card)) {
+                            $hiddenCards.shows(card).wrappedValue.toggle()
                         }
                         .accessibilityAction(named: FeatureStrings.clipboard(l10n.language).moveUp) { moveCard(card, by: -1) }
                         .accessibilityAction(named: FeatureStrings.clipboard(l10n.language).moveDown) { moveCard(card, by: 1) }
                     }
                 }
             }
-            Text(text.cardsHint).font(.caption).foregroundStyle(.secondary)
+            Caption(text.cardsHint)
             // The card that makes Codex ask the default account, said where it is chosen.
-            if codex, cardBinding(.resets).wrappedValue {
-                Text(text.resetsHelp).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            if codex, $hiddenCards.shows(NotchAgentCard.resets).wrappedValue {
+                Caption(text.resetsHelp)
             }
             SettingsChoiceRow(symbol: NotchAgentCard.limits.symbol, title: text.limitsAs, selection: $limitDisplay) {
                 Text(text.remaining).tag(NotchAgentLimitDisplay.remaining.rawValue)
@@ -92,25 +82,26 @@ struct NotchAgentsSettingsControls: View {
             }
 
             Divider()
-            Text(text.liveTitle).font(.subheadline.weight(.medium))
-            switchRow("waveform.path.ecg", text.liveActivity, isOn: $liveActivity)
+            MinorHeading(text.liveTitle)
+            SettingsSwitch(symbol: "waveform.path.ecg", title: text.liveActivity,
+                           key: DefaultsKey.notchAgentsLiveActivity)
             if liveActivity {
                 SettingsMenuRow(symbol: "camera.metering.center.weighted", title: text.readout, selection: $readout) {
                     ForEach(NotchAgentReadout.allCases) { option in
                         Text(text.readout(option)).tag(option.rawValue)
                     }
                 }
-                .padding(.leading, settingsRowTextInset)
+                .underRowText()
                 NotchAgentStripSample(readout: NotchAgentReadout(rawValue: readout) ?? .elapsed,
                                       display: NotchAgentLimitDisplay(rawValue: limitDisplay) ?? .remaining,
                                       focus: NotchAgentLimitFocus(rawValue: limitFocus) ?? .mostUsed,
                                       provider: NotchAgentSupport.providers().first ?? .claude)
-                    .padding(.leading, settingsRowTextInset)
+                    .underRowText()
             }
 
             Divider()
-            Text(text.alerts).font(.subheadline.weight(.medium))
-            switchRow("checkmark.circle", text.finishAlert, isOn: $finishAlert)
+            MinorHeading(text.alerts)
+            SettingsSwitch(symbol: "checkmark.circle", title: text.finishAlert, key: DefaultsKey.notchAgentsFinishAlert)
             if finishAlert {
                 SettingsMenuRow(symbol: "timer", title: text.finishAfter, selection: $finishMinimum) {
                     ForEach(NotchAgentSupport.finishMinimums, id: \.self) { seconds in
@@ -118,38 +109,36 @@ struct NotchAgentsSettingsControls: View {
                             .tag(seconds)
                     }
                 }
-                .padding(.leading, settingsRowTextInset)
+                .underRowText()
             }
-            switchRow("exclamationmark.triangle", text.limitAlert, isOn: $limitAlert)
+            SettingsSwitch(symbol: "exclamationmark.triangle", title: text.limitAlert,
+                           key: DefaultsKey.notchAgentsLimitAlert)
             if limitAlert {
                 SettingsMenuRow(symbol: "gauge.with.dots.needle.67percent", title: text.limitAt, selection: $limitThreshold) {
                     ForEach(NotchAgentSupport.limitThresholds, id: \.self) { value in
                         Text(text.usedShare(AgentFormat.percent(value / 100))).tag(value)
                     }
                 }
-                .padding(.leading, settingsRowTextInset)
+                .underRowText()
             }
             SettingsMenuRow(symbol: "dollarsign.circle", title: text.budget, selection: $dailyBudget) {
                 ForEach(NotchAgentSupport.budgets, id: \.self) { value in
                     Text(value == 0 ? text.off : AgentFormat.cost(value)).tag(value)
                 }
             }
-            Text(text.valueNote).font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            SettingsRow(symbol: "arrow.triangle.2.circlepath", title: text.priceUpdates, caption: priceCaption) {
-                Toggle(text.priceUpdates, isOn: $priceUpdates).labelsHidden().toggleStyle(.switch)
-            }
+            Caption(text.valueNote)
+            SettingsSwitch(symbol: "arrow.triangle.2.circlepath", title: text.priceUpdates, caption: priceCaption,
+                           key: DefaultsKey.notchAgentsPriceUpdates)
 
             if claude {
                 Divider()
-                Text(text.claudeLimitsTitle).font(.subheadline.weight(.medium))
+                MinorHeading(text.claudeLimitsTitle)
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     claudeLimitsStatus(now: context.date)
                 }
                 if usage.claudeAccountChecking { ProgressView().controlSize(.small) }
                 if claudeProfile.isEmpty {
-                    Text(text.claudeLimitsPrivacy).font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Caption(text.claudeLimitsPrivacy)
                 }
             }
             // Bento: agent-sessions
@@ -176,9 +165,12 @@ struct NotchAgentsSettingsControls: View {
         }
         // Cards and agents set the page's height, and the live reading the
         // closed island's width, which the island follows.
-        .onChange(of: [cardOrder, hiddenCards, String(claude), String(codex), String(opencode), String(copilot),
-                       String(cursor), String(gemini),
-                       String(liveActivity), readout, limitDisplay, limitFocus]) { _, _ in
+        .onPreferenceChange([
+            DefaultsKey.notchAgentsCardOrder, DefaultsKey.notchAgentsHiddenCards, DefaultsKey.notchAgentsClaude,
+            DefaultsKey.notchAgentsCodex, DefaultsKey.notchAgentsOpenCode, DefaultsKey.notchAgentsCopilot,
+            DefaultsKey.notchAgentsCursor, DefaultsKey.notchAgentsGemini, DefaultsKey.notchAgentsLiveActivity,
+            DefaultsKey.notchAgentsReadout, DefaultsKey.notchAgentsLimitDisplay, DefaultsKey.notchAgentsLimitFocus,
+        ]) {
             NotchService.shared.syncWithPreferences()
             if AppFeature.agentUsage.isAvailable { AgentUsageDashboard.shared.syncWithPreferences() }
         }
@@ -272,7 +264,7 @@ struct NotchAgentsSettingsControls: View {
             Spacer(minLength: 12)
             // One agent stays on; turning the section off stops all.
             Toggle(provider.displayName, isOn: isOn).labelsHidden().toggleStyle(.switch)
-                .disabled(isOn.wrappedValue && [claude, codex, opencode, copilot, cursor, gemini].filter { $0 }.count <= 1)
+                .disabled(isOn.wrappedValue && providers.filter { $1.wrappedValue }.count <= 1)
         }
     }
 
@@ -282,28 +274,12 @@ struct NotchAgentsSettingsControls: View {
         roots = Dictionary(uniqueKeysWithValues: AgentProvider.allCases.map { ($0, found.contains($0)) })
     }
 
-    private func switchRow(_ symbol: String, _ title: String, isOn: Binding<Bool>) -> some View {
-        SettingsRow(symbol: symbol, title: title) {
-            Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch)
-        }
-    }
-
-    private func cardBinding(_ card: NotchAgentCard) -> Binding<Bool> {
-        Binding {
-            !hiddenCards.split(separator: ",").contains(Substring(card.rawValue))
-        } set: { shown in
-            var hidden = Set(hiddenCards.split(separator: ",").map(String.init))
-            if shown { hidden.remove(card.rawValue) } else { hidden.insert(card.rawValue) }
-            hiddenCards = hidden.sorted().joined(separator: ",")
-        }
-    }
-
     /// VoiceOver's way to reorder the cards, which otherwise only drag.
     private func moveCard(_ card: NotchAgentCard, by offset: Int) {
-        var order = orderedCards
+        var order: [NotchAgentCard] = $cardOrder.order().wrappedValue
         guard let index = order.firstIndex(of: card), order.indices.contains(index + offset) else { return }
         order.swapAt(index, index + offset)
-        cardOrder = order.map(\.rawValue).joined(separator: ",")
+        $cardOrder.order().wrappedValue = order
     }
 }
 

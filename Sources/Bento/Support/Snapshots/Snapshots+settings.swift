@@ -7,6 +7,7 @@ import SwiftUI
 
 @MainActor var snapshotOpen = false
 @MainActor var snapshotTab: NotchSettingsTab?
+@MainActor var snapshotModule: NotchModule?
 @MainActor var snapshotTool: ScreenCaptureTool?
 
 extension SnapshotCatalog {
@@ -121,6 +122,12 @@ extension SnapshotCatalog {
                 return NotchSettings()
             }
         }
+        for module in NotchModule.allCases {
+            list += page("notchmodule-\(module.rawValue)", 2200, width: module == .music ? 1200 : 760) {
+                snapshotTab = .content; snapshotModule = module
+                return NotchSettings()
+            }
+        }
         list += page("mascot", 3200) { NotchMascotSettings() }
         list += page("radial", 2400) { RadialMenuSettings() }
         list += page("commandbar", 6000) { CommandBarSettings() }
@@ -162,6 +169,104 @@ extension SnapshotCatalog {
         list += page("claude", 700) { Form { ClaudeAccountSettings() }.formStyle(.grouped) }
         list += page("diskexclusions", 900) { DiskExclusionsList().padding() }
         list += page("updates", 400) { UpdatesView().padding() }
+        list += [
+            Entry("home-settings", width: 670, height: 420) {
+                AnyView(HomeRoutineSettings().padding(22).frame(maxHeight: .infinity, alignment: .top))
+            },
+            Entry("home-routine-editor", width: 590, height: 460) {
+                AnyView(HomeRoutineEditor(routine: HomeRoutine.lightsOut, snapshot: nil,
+                                          previewDevices: HomeDevicePresence(checked: true, galaxyKeyboard: true,
+                                                                             mouse: true, dockLight: true)) { _ in })
+            },
+            Entry("home-routine-missing-device", width: 590, height: 460) {
+                AnyView(HomeRoutineEditor(routine: HomeRoutine.lightsOut, snapshot: nil,
+                                          previewDevices: HomeDevicePresence(checked: true,
+                                                                             macKeyboardBacklight: true)) { _ in })
+            },
+            Entry("home-routine-automation", width: 590, height: 460) {
+                var shortcut = HomeRoutine.Step.new(.shortcut)
+                shortcut.argument = "Goodnight Scene"
+                var webhook = HomeRoutine.Step.new(.webhook)
+                webhook.argument = "https://homeassistant.local:8123/api/webhook/lights-out"
+                webhook.body = #"{"room": "office"}"#
+                return AnyView(HomeRoutineEditor(routine: HomeRoutine(title: "Goodnight", steps: [shortcut, webhook]),
+                                                 snapshot: nil, previewDevices: HomeDevicePresence(checked: true),
+                                                 previewShortcuts: ["Goodnight Scene", "Office Lights On"]) { _ in })
+            },
+            Entry("home-routine-automation-more", width: 590, height: 460) {
+                var script = HomeRoutine.Step.new(.script)
+                script.argument = "curl -fsS http://nas.local/sleep"
+                var link = HomeRoutine.Step.new(.openURL)
+                link.argument = "home://"
+                var badHook = HomeRoutine.Step.new(.webhook)
+                badHook.method = HomeWebhook.Method.get.rawValue
+                badHook.argument = "ftp://example.com/hook"
+                let steps = [HomeRoutine.Step.new(.wait), badHook, script, link]
+                return AnyView(HomeRoutineEditor(routine: HomeRoutine(title: "Goodnight", steps: steps),
+                                                 snapshot: nil, previewDevices: HomeDevicePresence(checked: true),
+                                                 previewShortcuts: []) { _ in })
+            },
+            Entry("home-playlist-sheet", width: 440, height: 330) {
+                AnyView(HomePlaylistSheet(link: "https://open.spotify.com/playlist/37i9dQZF1DWZqd5JICZI0u",
+                                          name: "Wind Down") { _ in })
+            },
+            Entry("home-playlist-sheet-problem", width: 440, height: 350) {
+                AnyView(HomePlaylistSheet(link: "https://", name: "") { _ in })
+            },
+            Entry("home-routine-cues", width: 590, height: 460) {
+                var music = HomeRoutine.Step.new(.playMusic)
+                music.argument = "https://open.spotify.com/playlist/37i9dQZF1DWZqd5JICZI0u"
+                var alexa = HomeRoutine.Step.new(.askAlexa)
+                alexa.argument = "play rain sounds"
+                return AnyView(HomeRoutineEditor(routine: HomeRoutine(title: "Wind Down", steps: [music, alexa]),
+                                                 snapshot: nil, previewDevices: HomeDevicePresence(checked: true)) { _ in })
+            },
+            Entry("home-dock-light-test", width: 520, height: 330) {
+                AnyView(VStack(alignment: .leading, spacing: 18) {
+                    HomeDockLightTest()
+                    HomeDockLightTest(phase: .asking)
+                    HomeDockLightTest(phase: .works)
+                    HomeDockLightTest(phase: .stayedOn)
+                    HomeDockLightTest(phase: .unavailable)
+                }.padding(22).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+            },
+            Entry("home-night-switch", width: 590, height: 460) {
+                AnyView(HomeRoutineEditor(routine: HomeRoutine.template(.nightSwitch), snapshot: nil) { _ in })
+            },
+            Entry("home-hue-room", width: 560, height: 145) {
+                let fixture = Data(#"""
+                [
+                  {"type":"room","id":"room","metadata":{"name":"Living Room"},"services":[{"rid":"lights","rtype":"grouped_light"}]},
+                  {"type":"grouped_light","id":"lights","on":{"on":true},"dimming":{"brightness":62}},
+                  {"type":"scene","id":"scene","metadata":{"name":"Evening"},"group":{"rid":"room","rtype":"room"}}
+                ]
+                """#.utf8)
+                let resources = (try? JSONDecoder().decode([HueResource].self, from: fixture)) ?? []
+                let snapshot = HueSnapshot(resources: resources)
+                return AnyView(SettingsCard {
+                    if let room = snapshot.rooms.first {
+                        HueRoomControls(room: room, light: snapshot.light(for: room),
+                                        scenes: snapshot.scenes, supportsColor: true)
+                    }
+                }.padding(22).frame(maxHeight: .infinity, alignment: .top))
+            }
+        ]
+        for (name, phase, left) in [("waiting", HuePairingFlow.Phase.waiting, 21), ("paired", .paired, 0), ("timedout", .timedOut, 0)] {
+            list += page("hue-\(name)", 420, width: 520, onOnly: true) {
+                HuePairingFlow(host: "192.168.1.20", finish: {}, preview: (phase, left)).padding()
+            }
+        }
+        list += page("home", 900) { HomeRoutineSettings().padding() }
+        for action in HomeRoutine.Action.allCases {
+            list += page("step-\(action.rawValue)", 460, width: 590, onOnly: true) {
+                var step = HomeRoutine.Step.new(action)
+                step.argument = "missing"
+                return HomeRoutineEditor(routine: HomeRoutine(title: "One", steps: [step]), snapshot: nil,
+                                         previewDevices: HomeDevicePresence(checked: true)) { _ in }
+            }
+        }
+        list += page("notchagents", 1600) { Form { NotchAgentsSettingsControls() }.formStyle(.grouped) }
+        list += page("panellayout", 1800) { PanelLayoutEditor() }
         return list
     }
 }

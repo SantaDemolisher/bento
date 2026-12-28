@@ -157,6 +157,16 @@ struct ChoiceButton<Label: View>: View {
     enum Look {
         /// A line of text, or a picture over its name.
         case chip, card
+        /// A symbol over its name.
+        case tile
+
+        var values: (radius: CGFloat, picked: Double, idle: Double, border: Double) {
+            switch self {
+            case .chip: return (8, 0.12, 0.06, 0.7)
+            case .tile: return (12, 0.12, 0.06, 0.7)
+            case .card: return (12, 0.10, 0.05, 0.55)
+            }
+        }
     }
 
     let isSelected: Bool
@@ -165,15 +175,15 @@ struct ChoiceButton<Label: View>: View {
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: look == .chip ? 8 : 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: look.values.radius, style: .continuous)
         let tint = Color.accentColor
         Button(action: action) {
             label()
                 .foregroundStyle(isSelected ? tint : .primary)
-                .background(isSelected ? tint.opacity(look == .chip ? 0.12 : 0.10)
-                            : Color.secondary.opacity(look == .chip ? 0.06 : 0.05), in: shape)
+                .background(isSelected ? tint.opacity(look.values.picked)
+                            : Color.secondary.opacity(look.values.idle), in: shape)
                 .overlay {
-                    shape.strokeBorder(isSelected ? tint.opacity(look == .chip ? 0.7 : 0.55) : .clear, lineWidth: 1)
+                    shape.strokeBorder(isSelected ? tint.opacity(look.values.border) : .clear, lineWidth: 1)
                 }
                 .contentShape(shape)
         }
@@ -247,6 +257,13 @@ extension Binding {
     /// Reads and writes only what the feature accepts.
     func sanitized(_ sanitize: @escaping (Value) -> Value) -> Binding<Value> {
         Binding(get: { sanitize(wrappedValue) }, set: { wrappedValue = sanitize($0) })
+    }
+}
+
+extension Binding {
+    /// Whether there is something to show a dialog or sheet for. Closing it clears the value.
+    func isPresent<Wrapped>() -> Binding<Bool> where Value == Wrapped? {
+        Binding<Bool>(get: { wrappedValue != nil }, set: { if !$0 { wrappedValue = nil } })
     }
 }
 
@@ -384,6 +401,30 @@ extension Permissions {
     }
 }
 
+/// The tinted tile a row's symbol sits in.
+struct RowIcon: View {
+    let symbol: String
+    let tint: Color
+    let font: Font
+    let fill: Double
+
+    init(_ symbol: String, tint: Color = .accentColor, size: CGFloat = 12, weight: Font.Weight = .semibold,
+         fill: Double = 0.12) {
+        self.symbol = symbol
+        self.tint = tint
+        self.fill = fill
+        font = .system(size: size, weight: weight)
+    }
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(font)
+            .foregroundStyle(tint)
+            .frame(width: 26, height: 26)
+            .background(tint.opacity(fill), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+}
+
 /// A numbered or symbol bullet in a "how it works" list.
 struct HowToRow: View {
     let symbol: String
@@ -475,11 +516,12 @@ extension Binding {
 
 extension NSOpenPanel {
     /// Asks for one folder. Nil when the person changes their mind.
-    static func pickFolder(canCreate: Bool = true) -> URL? {
+    static func pickFolder(from start: URL? = nil, canCreate: Bool = true) -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = canCreate
+        if let start { panel.directoryURL = start }
         return panel.runModal() == .OK ? panel.url : nil
     }
 
@@ -531,4 +573,53 @@ struct SaveFolderRow: View {
         let desktop = manager.urls(for: .desktopDirectory, in: .userDomainMask).first
         return desktop.map { manager.displayName(atPath: $0.path) } ?? "Desktop"
     }
+}
+
+extension Binding where Value == String {
+    /// The order kept in a comma separated list. Items it does not name follow
+    /// in their usual order.
+    func order<Item: CaseIterable & Hashable & RawRepresentable>(of _: Item.Type = Item.self) -> Binding<[Item]>
+    where Item.RawValue == String {
+        Binding<[Item]>(get: {
+            var seen = Set<Item>()
+            return (wrappedValue.split(separator: ",").compactMap { Item(rawValue: String($0)) } + Item.allCases)
+                .filter { seen.insert($0).inserted }
+        }, set: { wrappedValue = $0.map(\.rawValue).joined(separator: ",") })
+    }
+
+    /// Whether an item is missing from a comma separated list of hidden ones, as a switch.
+    func shows<Item: RawRepresentable>(_ item: Item) -> Binding<Bool> where Item.RawValue == String {
+        Binding<Bool>(get: { !wrappedValue.split(separator: ",").contains(Substring(item.rawValue)) }, set: { shown in
+            var hidden = Set(wrappedValue.split(separator: ",").map(String.init))
+            if shown { hidden.remove(item.rawValue) } else { hidden.insert(item.rawValue) }
+            wrappedValue = hidden.sorted().joined(separator: ",")
+        })
+    }
+}
+
+extension View {
+    /// Runs when any of these preferences changes, whoever changed it.
+    func onPreferenceChange(_ keys: [String], perform: @escaping () -> Void) -> some View {
+        modifier(PreferenceWatch(keys: keys, changed: perform))
+    }
+}
+
+private struct PreferenceWatch: ViewModifier {
+    let keys: [String]
+    let changed: () -> Void
+    @State private var last: [NSObject?] = []
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { last = values }
+            .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+                .receive(on: DispatchQueue.main)) { _ in
+                let now = values
+                guard now != last else { return }
+                last = now
+                changed()
+            }
+    }
+
+    private var values: [NSObject?] { keys.map { UserDefaults.standard.object(forKey: $0) as? NSObject } }
 }

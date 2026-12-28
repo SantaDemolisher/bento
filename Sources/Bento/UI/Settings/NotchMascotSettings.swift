@@ -67,11 +67,7 @@ struct NotchMascotSettings: View {
 
     private var header: some View {
         HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(text.title).font(.title2.bold())
-                Text(text.hint).font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            PageHeader(text.title, text.hint)
             Spacer(minLength: 12)
             Toggle(text.title, isOn: $enabled).labelsHidden().toggleStyle(.switch)
                 .accessibilityLabel(text.title)
@@ -84,15 +80,11 @@ struct NotchMascotSettings: View {
         let installed = features.isAvailable(.notch)
         let notch = FeatureStrings.notch(l10n.language)
         return HStack(spacing: 12) {
-            Image(systemName: AppFeature.notch.symbolName)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 26, height: 26)
-                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            RowIcon(AppFeature.notch.symbolName, size: 13)
             VStack(alignment: .leading, spacing: 2) {
                 Text(text.livesInIsland)
                 if !installed {
-                    Text(AppFeature.notch.enableReason(l10n)).font(.caption).foregroundStyle(.secondary)
+                    Caption(AppFeature.notch.enableReason(l10n))
                 }
             }
             Spacer(minLength: 12)
@@ -127,7 +119,7 @@ struct NotchMascotSettings: View {
                     }
                 }
             }
-            .padding(.leading, settingsRowTextInset)
+            .underRowText()
             if look.style == .minimal {
                 SettingsRow(symbol: "circle.square", title: text.shape) {
                     Text(text.shape(look.shape)).foregroundStyle(.secondary)
@@ -147,50 +139,51 @@ struct NotchMascotSettings: View {
     private var shapes: some View {
         HStack(spacing: 8) {
             ForEach(NotchMascotShape.allCases) { item in
-                let selected = look.shape == item
-                Button { shape = item.rawValue } label: {
+                swatch(text.shape(item), selected: look.shape == item, padding: 2,
+                       outline: RoundedRectangle(cornerRadius: 12,
+                                                 style: .continuous)) { shape = item.rawValue } picture: {
                     NotchMascotView(look: NotchMascotLook(style: .minimal, shape: item, palette: look.palette),
                                     size: 24, idles: false)
                         .frame(width: 24, height: 24)
                         .frame(width: 58, height: 40)
                         .background(Color.black, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .padding(2)
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2))
-                        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .buttonStyle(.plain)
-                .help(text.shape(item))
-                .accessibilityLabel(text.shape(item))
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: selected)
             }
         }
-        .padding(.leading, settingsRowTextInset)
+        .underRowText()
     }
 
     private var swatches: some View {
         HStack(spacing: 8) {
             ForEach(NotchMascotPalette.allCases) { item in
-                let selected = look.palette == item
-                Button { palette = item.rawValue } label: {
+                swatch(text.palette(item), selected: look.palette == item, padding: 3,
+                       outline: Circle()) { palette = item.rawValue } picture: {
                     Circle()
                         .fill(LinearGradient(colors: [Color(cgColor: item.light.cgColor), Color(cgColor: item.shade.cgColor)],
                                              startPoint: .top, endPoint: .bottom))
                         .frame(width: 22, height: 22)
                         .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
-                        .padding(3)
-                        .overlay(Circle().strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2))
-                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
-                .help(text.palette(item))
-                .accessibilityLabel(text.palette(item))
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: selected)
             }
         }
-        .padding(.leading, settingsRowTextInset)
+        .underRowText()
+    }
+
+    /// A picture of one choice, ringed while it is the one picked.
+    private func swatch(_ name: String, selected: Bool, padding: CGFloat, outline: some InsettableShape,
+                        choose: @escaping () -> Void, @ViewBuilder picture: () -> some View) -> some View {
+        let picture = picture()
+        return Button(action: choose) {
+            picture
+                .padding(padding)
+                .overlay(outline.strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2))
+                .contentShape(outline)
+        }
+        .buttonStyle(.plain)
+        .help(name)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: selected)
     }
 
     // MARK: Behavior
@@ -208,18 +201,21 @@ struct NotchMascotSettings: View {
                         }
                     }
                 }
-                .padding(.leading, settingsRowTextInset)
+                .underRowText()
             }
-            switchRow("eye.slash", text.hidesWhenIdle, caption: text.hidesWhenIdleHint, isOn: $hidesWhenIdle)
-            switchRow("figure.walk", text.visits, caption: text.visitsHint, isOn: $visits)
+            SettingsSwitch(symbol: "eye.slash", title: text.hidesWhenIdle, caption: text.hidesWhenIdleHint,
+                           key: DefaultsKey.notchMascotHidesWhenIdle)
+            SettingsSwitch(symbol: "figure.walk", title: text.visits, caption: text.visitsHint,
+                           key: DefaultsKey.notchMascotVisits)
             if visits {
                 SettingsChoiceRow(symbol: "clock", title: text.frequency, selection: $frequency) {
                     ForEach(NotchMascotVisitFrequency.allCases) { Text(text.frequency($0)).tag($0.rawValue) }
                 }
-                .padding(.leading, settingsRowTextInset)
+                .underRowText()
                 .transition(.opacity)
             }
-            switchRow("theatermasks", text.reactions, caption: text.reactionsHint, isOn: $reactions)
+            SettingsSwitch(symbol: "theatermasks", title: text.reactions, caption: text.reactionsHint,
+                           key: DefaultsKey.notchMascotReactions)
         }
         .animation(animation, value: visits)
     }
@@ -245,18 +241,11 @@ struct NotchMascotSettings: View {
                         }
                     }
                 }
-                .padding(.leading, settingsRowTextInset)
+                .underRowText()
                 .transition(.opacity)
             }
         }
         .animation(animation, value: available && commandBar)
-    }
-
-    /// An option with its icon, a line about it and a switch, like the rest of Settings.
-    private func switchRow(_ symbol: String, _ title: String, caption: String? = nil, isOn: Binding<Bool>) -> some View {
-        SettingsRow(symbol: symbol, title: title, caption: caption) {
-            Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch)
-        }
     }
 }
 
@@ -307,11 +296,9 @@ private struct NotchMascotStageCard: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(text.momentsTitle).font(.headline)
                 Spacer(minLength: 12)
-                Button {
+                Button(text.sayHi, systemImage: "hand.wave") {
                     // Out of room in the island just now, it says hello here instead.
                     if !NotchService.shared.greetMascot() { play(.visit) }
-                } label: {
-                    Label(text.sayHi, systemImage: "hand.wave")
                 }
                 .controlSize(.small)
                 .disabled(!canGreet)
@@ -727,26 +714,16 @@ private struct NotchMascotChoiceTile<Preview: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button(action: action) {
+        ChoiceButton(isSelected: selected, look: .tile, action: action) {
             VStack(spacing: 8) {
                 preview()
                 Text(title).font(.system(size: 11, weight: .medium)).lineLimit(2).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity, minHeight: 68)
             .padding(8)
-            .foregroundStyle(selected ? Color.accentColor : .primary)
-            .background(selected ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06),
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor.opacity(0.7) : .clear, lineWidth: 1)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(.plain)
         // The button keeps its own element, so VoiceOver can press it.
         .accessibilityLabel(title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: selected)
     }
 }

@@ -63,21 +63,16 @@ struct WhatsAppDownloadsSettings: View {
         }
         .onDisappear { manager.setReviewVisible(false) }
         .onChange(of: manager.phase) { _, phase in
-            if automatic, phase == .results || phase == .failed {
-                WhatsAppDownloadScheduler.shared.syncWithPreferences()
-            }
-            if organizerEnabled, phase == .results || phase == .failed {
-                WhatsAppDownloadOrganizer.shared.syncWithPreferences()
+            if phase == .results || phase == .failed {
+                if automatic { scheduler.syncWithPreferences() }
+                if organizerEnabled { organizer.syncWithPreferences() }
             }
             guard waitingToEnable else { return }
             switch phase {
             case .results:
                 waitingToEnable = false
-                if manager.eligibleCount > 0 {
-                    showingExistingChoice = true
-                } else {
-                    enableAutomation(includeExisting: false)
-                }
+                showingExistingChoice = manager.eligibleCount > 0
+                if !showingExistingChoice { enableAutomation(includeExisting: false) }
             case .failed:
                 waitingToEnable = false
             default:
@@ -188,11 +183,7 @@ struct WhatsAppDownloadsSettings: View {
 
     private var typesSection: some View {
         Section(text.fileTypes) {
-            Toggle(text.allTypes, isOn: allCategoriesBinding)
-                .toggleStyle(.checkbox)
-            categoryPair(.image, .video)
-            categoryPair(.audio, .document)
-            categoryPair(.archive, .other)
+            CategoryToggles(text: text, stored: $categoriesRaw, changed: refreshResultsIfVisible)
         }
     }
 
@@ -223,11 +214,11 @@ struct WhatsAppDownloadsSettings: View {
                 Caption(organizerText.enabledCaption, .orange)
                 organizerDestinationRow
 
-                Picker(organizerText.organization, selection: $organizerLayout) {
-                    Text(organizerText.flat).tag(WhatsAppOrganizerLayout.flat.rawValue)
-                    Text(organizerText.byType).tag(WhatsAppOrganizerLayout.category.rawValue)
-                    Text(organizerText.byMonth).tag(WhatsAppOrganizerLayout.month.rawValue)
-                }
+                ChoicePicker(organizerText.organization, $organizerLayout, [
+                    (organizerText.flat, WhatsAppOrganizerLayout.flat.rawValue),
+                    (organizerText.byType, WhatsAppOrganizerLayout.category.rawValue),
+                    (organizerText.byMonth, WhatsAppOrganizerLayout.month.rawValue),
+                ])
                 .onChange(of: organizerLayout) { _, _ in organizer.syncWithPreferences() }
                 .disabled(organizer.isBusy)
 
@@ -242,19 +233,14 @@ struct WhatsAppDownloadsSettings: View {
                 }
                 .disabled(organizer.isBusy)
 
-                Picker(organizerText.duplicateAction, selection: $duplicateAction) {
-                    Text(organizerText.trashDuplicate)
-                        .tag(WhatsAppDuplicateAction.trashNew.rawValue)
-                    Text(organizerText.keepBoth)
-                        .tag(WhatsAppDuplicateAction.keepBoth.rawValue)
-                    Text(organizerText.replaceExisting)
-                        .tag(WhatsAppDuplicateAction.replaceExisting.rawValue)
-                }
+                ChoicePicker(organizerText.duplicateAction, $duplicateAction, [
+                    (organizerText.trashDuplicate, WhatsAppDuplicateAction.trashNew.rawValue),
+                    (organizerText.keepBoth, WhatsAppDuplicateAction.keepBoth.rawValue),
+                    (organizerText.replaceExisting, WhatsAppDuplicateAction.replaceExisting.rawValue),
+                ])
                 .onChange(of: duplicateAction) { _, _ in organizer.syncWithPreferences() }
                 .disabled(organizer.isBusy)
-                Text(organizerText.duplicateCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(organizerText.duplicateCaption)
 
                 Group {
                     DisclosureHeaderRow(isExpanded: $showingOrganizerFileTypes) {
@@ -262,14 +248,9 @@ struct WhatsAppDownloadsSettings: View {
                         Spacer()
                     }
                     if showingOrganizerFileTypes {
-                        Group {
-                            Toggle(text.allTypes, isOn: allOrganizerCategoriesBinding)
-                                .toggleStyle(.checkbox)
-                            organizerCategoryPair(.image, .video)
-                            organizerCategoryPair(.audio, .document)
-                            organizerCategoryPair(.archive, .other)
-                        }
-                        .disclosureIndent()
+                        CategoryToggles(text: text, stored: $organizerCategoriesRaw,
+                                        changed: organizer.syncWithPreferences)
+                            .disclosureIndent()
                     }
                 }
                 .disabled(organizer.isBusy)
@@ -306,9 +287,7 @@ struct WhatsAppDownloadsSettings: View {
                     .controlSize(.small)
                     .disabled(organizer.isBusy)
                 if !organizerDestination.isEmpty {
-                    Button(organizerText.useDefault) {
-                        _ = organizer.setDestination(nil)
-                    }
+                    Button(organizerText.useDefault) { _ = organizer.setDestination(nil) }
                     .controlSize(.small)
                     .disabled(organizer.isBusy)
                 }
@@ -341,49 +320,11 @@ struct WhatsAppDownloadsSettings: View {
                 Text(String(format: organizerText.lastRunFormat,
                             Self.activityDate.string(from: Date(timeIntervalSince1970: organizerLastRun)),
                             organizerLastMoved, organizerLastDuplicates, organizerLastFailed))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .captionStyle()
             } else {
                 Caption(organizerText.neverRun)
             }
         }
-    }
-
-    private func organizerCategoryPair(_ first: WhatsAppDownloadCategory,
-                                       _ second: WhatsAppDownloadCategory) -> some View {
-        HStack(spacing: 24) {
-            Toggle(categoryName(first), isOn: organizerCategoryBinding(first))
-                .toggleStyle(.checkbox)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Toggle(categoryName(second), isOn: organizerCategoryBinding(second))
-                .toggleStyle(.checkbox)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private var allOrganizerCategoriesBinding: Binding<Bool> {
-        Binding(
-            get: { enabledOrganizerCategories.count == WhatsAppDownloadCategory.allCases.count },
-            set: { all in
-                organizerCategoriesRaw = WhatsAppDownloadSupport.encodedCategories(
-                    all ? Set(WhatsAppDownloadCategory.allCases) : [])
-                organizer.syncWithPreferences()
-            })
-    }
-
-    private func organizerCategoryBinding(_ category: WhatsAppDownloadCategory) -> Binding<Bool> {
-        Binding(
-            get: { enabledOrganizerCategories.contains(category) },
-            set: { enabled in
-                var categories = enabledOrganizerCategories
-                if enabled { categories.insert(category) } else { categories.remove(category) }
-                organizerCategoriesRaw = WhatsAppDownloadSupport.encodedCategories(categories)
-                organizer.syncWithPreferences()
-            })
-    }
-
-    private var enabledOrganizerCategories: Set<WhatsAppDownloadCategory> {
-        WhatsAppDownloadSupport.decodedCategories(organizerCategoriesRaw)
     }
 
     private var organizerDestinationDisplayPath: String {
@@ -392,53 +333,8 @@ struct WhatsAppDownloadsSettings: View {
     }
 
     private func chooseOrganizerDestination() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-        panel.directoryURL = WhatsAppDownloadOrganizer.destinationURL()
-        guard panel.runModal() == .OK else { return }
-        showingInvalidDestination = !organizer.setDestination(panel.url)
-    }
-
-    private func categoryPair(_ first: WhatsAppDownloadCategory,
-                              _ second: WhatsAppDownloadCategory) -> some View {
-        HStack(spacing: 24) {
-            Toggle(categoryName(first), isOn: categoryBinding(first))
-                .toggleStyle(.checkbox)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Toggle(categoryName(second), isOn: categoryBinding(second))
-                .toggleStyle(.checkbox)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private var allCategoriesBinding: Binding<Bool> {
-        Binding(
-            get: { enabledCategories.count == WhatsAppDownloadCategory.allCases.count },
-            set: { all in
-                categoriesRaw = WhatsAppDownloadSupport.encodedCategories(
-                    all ? Set(WhatsAppDownloadCategory.allCases) : [])
-                refreshResultsIfVisible()
-            }
-        )
-    }
-
-    private func categoryBinding(_ category: WhatsAppDownloadCategory) -> Binding<Bool> {
-        Binding(
-            get: { enabledCategories.contains(category) },
-            set: { enabled in
-                var categories = enabledCategories
-                if enabled { categories.insert(category) } else { categories.remove(category) }
-                categoriesRaw = WhatsAppDownloadSupport.encodedCategories(categories)
-                refreshResultsIfVisible()
-            }
-        )
-    }
-
-    private var enabledCategories: Set<WhatsAppDownloadCategory> {
-        WhatsAppDownloadSupport.decodedCategories(categoriesRaw)
+        guard let url = NSOpenPanel.pickFolder(from: WhatsAppDownloadOrganizer.destinationURL()) else { return }
+        showingInvalidDestination = !organizer.setDestination(url)
     }
 
     @ViewBuilder
@@ -446,13 +342,9 @@ struct WhatsAppDownloadsSettings: View {
         Section {
             Caption(text.manualIntro)
             HStack {
-                Button {
-                    manager.scan()
-                } label: {
-                    Label(l10n.s.cleanerScan, systemImage: "magnifyingglass")
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(manager.phase == .scanning || manager.phase == .cleaning)
+                Button(l10n.s.cleanerScan, systemImage: "magnifyingglass") { manager.scan() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(manager.phase == .scanning || manager.phase == .cleaning)
                 if manager.phase == .scanning {
                     ProgressView()
                         .controlSize(.small)
@@ -461,9 +353,7 @@ struct WhatsAppDownloadsSettings: View {
             }
 
             switch manager.phase {
-            case .idle:
-                EmptyView()
-            case .scanning:
+            case .idle, .scanning:
                 EmptyView()
             case .results:
                 resultsView
@@ -492,8 +382,7 @@ struct WhatsAppDownloadsSettings: View {
             HStack {
                 Text(String(format: text.resultsFormat,
                             manager.candidates.count, byteString(manager.totalBytes)))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .captionStyle()
                 Spacer()
                 Button(text.selectRules) { manager.selectRules() }
                     .controlSize(.small)
@@ -537,7 +426,7 @@ struct WhatsAppDownloadsSettings: View {
             .labelsHidden()
             .toggleStyle(.checkbox)
             .disabled(candidate.excluded)
-            Image(systemName: categoryIcon(candidate.category))
+            Image(systemName: candidate.category.symbol)
                 .frame(width: 18)
                 .foregroundStyle(candidate.excluded ? Color.secondary : Color.accentColor)
             VStack(alignment: .leading, spacing: 2) {
@@ -545,7 +434,7 @@ struct WhatsAppDownloadsSettings: View {
                     .font(.system(size: 12))
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text("\(categoryName(candidate.category)) · \(Self.shortDate.string(from: candidate.downloadedAt))")
+                Text("\(candidate.category.name(text)) · \(Self.shortDate.string(from: candidate.downloadedAt))")
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
             }
@@ -609,8 +498,7 @@ struct WhatsAppDownloadsSettings: View {
         Section {
             Label(organizerEnabled ? organizerText.privacyNote : text.localNote,
                   systemImage: "hand.raised.fill")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .captionStyle()
             Caption(text.trashNote)
         }
     }
@@ -635,8 +523,56 @@ struct WhatsAppDownloadsSettings: View {
         }
     }
 
-    private func categoryName(_ category: WhatsAppDownloadCategory) -> String {
-        switch category {
+    private func byteString(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    private static let shortDate = dateFormatter(relative: false)
+    private static let activityDate = dateFormatter(relative: true)
+
+    private static func dateFormatter(relative: Bool) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        formatter.doesRelativeDateFormatting = relative
+        return formatter
+    }
+}
+
+/// Which kinds of files take part: all of them, or each on its own.
+private struct CategoryToggles: View {
+    let text: WhatsAppDownloadStrings
+    @Binding var stored: String
+    let changed: () -> Void
+
+    var body: some View {
+        Toggle(text.allTypes,
+               isOn: Binding(get: { enabled.wrappedValue.count == WhatsAppDownloadCategory.allCases.count },
+                                            set: { enabled.wrappedValue = $0 ? Set(WhatsAppDownloadCategory.allCases) : [] }))
+            .toggleStyle(.checkbox)
+        ForEach([[WhatsAppDownloadCategory.image, .video], [.audio, .document], [.archive, .other]],
+                id: \.self) { pair in
+            HStack(spacing: 24) {
+                ForEach(pair, id: \.self) { category in
+                    Toggle(category.name(text), isOn: enabled.contains(category))
+                        .toggleStyle(.checkbox)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+
+    private var enabled: Binding<Set<WhatsAppDownloadCategory>> {
+        Binding(get: { WhatsAppDownloadSupport.decodedCategories(stored) }, set: {
+            stored = WhatsAppDownloadSupport.encodedCategories($0)
+            changed()
+        })
+    }
+}
+
+private extension WhatsAppDownloadCategory {
+    func name(_ text: WhatsAppDownloadStrings) -> String {
+        switch self {
         case .image: return text.image
         case .video: return text.video
         case .audio: return text.audio
@@ -646,8 +582,8 @@ struct WhatsAppDownloadsSettings: View {
         }
     }
 
-    private func categoryIcon(_ category: WhatsAppDownloadCategory) -> String {
-        switch category {
+    var symbol: String {
+        switch self {
         case .image: return "photo"
         case .video: return "film"
         case .audio: return "waveform"
@@ -656,23 +592,4 @@ struct WhatsAppDownloadsSettings: View {
         case .other: return "doc"
         }
     }
-
-    private func byteString(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-    }
-
-    private static let shortDate: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter
-    }()
-
-    private static let activityDate: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        formatter.doesRelativeDateFormatting = true
-        return formatter
-    }()
 }

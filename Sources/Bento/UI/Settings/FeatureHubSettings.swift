@@ -117,8 +117,7 @@ struct FeatureHubSettings: View {
         .animation(nil, value: neverUsed)
         .animation(nil, value: recentlyUninstalled)
         .alert(confirmingPreset.map { presetName($0) } ?? "",
-               isPresented: Binding(get: { confirmingPreset != nil },
-                                    set: { if !$0 { confirmingPreset = nil } }),
+               isPresented: $confirmingPreset.isPresent(),
                presenting: confirmingPreset) { preset in
             Button(hub.presetConfirmApply) {
                 withAnimation(.easeOut(duration: 0.22)) {

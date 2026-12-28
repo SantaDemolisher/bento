@@ -62,9 +62,7 @@ struct AppUpdatesSettings: View {
                         updates.sourceSelectionDidChange()
                     }
                 Caption(text.includeOnlineCaption)
-                Text("If Homebrew is installed, this also runs brew info, even with Homebrew off, so its apps aren't listed twice. Homebrew may go online.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption("If Homebrew is installed, this also runs brew info, even with Homebrew off, so its apps aren't listed twice. Homebrew may go online.")
             }
 
             Section {

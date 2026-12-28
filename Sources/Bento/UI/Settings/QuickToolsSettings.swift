@@ -47,7 +47,7 @@ struct QuickToolsSettings: View {
         Section(s.launcherName) {
             action(s.launcherOpenNow, "square.grid.2x2") { launcher.show() }
             Caption(s.launcherCaption)
-            Text(s.launcherEditHint).font(.caption).foregroundStyle(.tertiary)
+            Text(s.launcherEditHint).captionStyle(.tertiary)
             ShortcutToggle(s.quickToolShortcutToggle, DefaultsKey.quickLauncherShortcutEnabled, role: .quickLauncher,
                            failed: launcher.shortcutRegistrationFailed, sync: launcher.syncWithPreferences)
         }

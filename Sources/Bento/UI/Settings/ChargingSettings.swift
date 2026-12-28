@@ -67,8 +67,7 @@ struct ChargingPolicySettings: View {
                 if status.backend == .native {
                     Label("On this Mac, Bento sets macOS's own charge limit, which goes from 80% to 100%.",
                           systemImage: "info.circle")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .captionStyle()
                 } else if preferences.limit < 50 {
                     Label("A low limit leaves less reserve when you unplug.", systemImage: "info.circle").captionStyle()
                 }
@@ -97,37 +96,31 @@ struct ChargingPolicySettings: View {
             }
 
             SettingsCard(title: strings.powerSources) {
-                Picker("On battery", selection: $preferences.batteryMode) {
-                    powerModes
-                }
-                Picker("On power adapter", selection: $preferences.adapterMode) {
-                    powerModes
-                }
+                Picker("On battery", selection: $preferences.batteryMode) { powerModes }
+                Picker("On power adapter", selection: $preferences.adapterMode) { powerModes }
                 Picker("MagSafe light", selection: $preferences.ledMode) {
                     ForEach(ChargeLEDMode.allCases) { Text($0.label).tag($0) }
                 }
                 .disabled(!status.hasMagSafeLED)
                 Divider()
-                Toggle("Keep the Mac awake until the charge limit", isOn: Binding(
-                    get: { preferences.keepAwakeUntilLimit },
-                    set: { value in
-                        preferences.keepAwakeUntilLimit = value
-                        if value { preferences.pauseWhileSleeping = false }
-                    }))
-                Toggle("Pause charging while asleep", isOn: Binding(
-                    get: { preferences.pauseWhileSleeping },
-                    set: { value in
-                        preferences.pauseWhileSleeping = value
-                        if value { preferences.keepAwakeUntilLimit = false }
-                    }))
+                // Asleep, the Mac cannot charge up to the limit, so only one of these is on.
+                Toggle("Keep the Mac awake until the charge limit",
+                       isOn: either(\.keepAwakeUntilLimit, or: \.pauseWhileSleeping))
+                Toggle("Pause charging while asleep", isOn: either(\.pauseWhileSleeping, or: \.keepAwakeUntilLimit))
                 if let lastCalibration {
-                    Text("Last calibration \(lastCalibration.formatted(date: .abbreviated, time: .omitted))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption("Last calibration \(lastCalibration.formatted(date: .abbreviated, time: .omitted))")
                 }
             }
         }
         .toggleStyle(.switch)
+    }
+
+    private func either(_ choice: WritableKeyPath<ChargingPreferences, Bool>,
+                        or other: WritableKeyPath<ChargingPreferences, Bool>) -> Binding<Bool> {
+        Binding(get: { preferences[keyPath: choice] }, set: { on in
+            preferences[keyPath: choice] = on
+            if on { preferences[keyPath: other] = false }
+        })
     }
 
     private var powerModes: some View {
@@ -141,9 +134,8 @@ struct ChargingPolicySettings: View {
         return HStack {
             Text(label)
                 .frame(minWidth: 145, alignment: .leading)
-            Slider(value: Binding(get: { Double(value.wrappedValue) },
-                                  set: { value.wrappedValue = Int($0) }),
-                   in: Double(range.lowerBound)...Double(range.upperBound), step: 1) { Text(label) }
+            Slider(value: value.double, in: Double(range.lowerBound)...Double(range.upperBound),
+                   step: 1) { Text(label) }
                 .labelsHidden()
                 .accessibilityValue(Text(shown))
             Text(shown)
@@ -176,10 +168,10 @@ struct ChargeScheduleSettings: View {
                 }
             }
             HStack {
-                Button {
+                Button("New Task", systemImage: "plus") {
                     edit(ScheduledTask(name: "", action: .topUp,
                                        fireDate: Date().addingTimeInterval(3600), repeatRule: .once))
-                } label: { Label("New Task", systemImage: "plus") }
+                }
                 Menu("Templates") {
                     ForEach(ScheduledTask.templates) { task in
                         Button(task.name) { edit(task) }
@@ -217,9 +209,7 @@ struct ChargeScheduleSettings: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(task.name)
-                Text("\(task.action.label) · \(task.fireDate.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption("\(task.action.label) · \(task.fireDate.formatted(date: .abbreviated, time: .shortened))")
             }
             Spacer(minLength: 12)
             HStack(spacing: 10) {

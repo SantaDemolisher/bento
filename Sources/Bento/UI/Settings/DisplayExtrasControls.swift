@@ -57,13 +57,12 @@ struct DisplayExtrasControls: View {
                         set: { brightness.setOverlayDimming($0, for: display) }))
                         .help("Use this if the standard software dimming slider has no visible effect.")
                     if brightness.overlayDimmingDisplays.contains(display.id) {
-                        Text("This display is using a software shade.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Caption("This display is using a software shade.")
                     }
                 }
                 if display.method != nil, identity != nil || example != nil { presetControls }
                 if let status = modeService.status {
-                    Text(status).font(.caption).foregroundStyle(.red)
+                    Text(status).captionStyle(.red)
                 }
             }
             .padding(.top, 9)
@@ -71,7 +70,7 @@ struct DisplayExtrasControls: View {
             HStack {
                 Text("Resolution & Presets")
                 if let current {
-                    Text(current.title).font(.caption).foregroundStyle(.secondary)
+                    Caption(current.title)
                 }
             }
         }

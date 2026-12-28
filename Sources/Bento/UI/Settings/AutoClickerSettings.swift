@@ -93,7 +93,7 @@ struct AutoClickerRunControls: View {
                     .buttonStyle(.borderedProminent).tint(.red)
             } else {
                 if let status = clicker.status {
-                    Text(status).font(.caption).foregroundStyle(.secondary)
+                    Caption(status)
                 }
                 Button("Start") {
                     if !permissions.accessibility { permissions.requestAccessibility() }

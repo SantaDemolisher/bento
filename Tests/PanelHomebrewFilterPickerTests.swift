@@ -6,7 +6,7 @@ import SwiftUI
 
 enum PanelHomebrewFilterPickerTests {
     private final class Model: ObservableObject {
-        @Published var selection = PanelHomebrewFilter.all
+        @Published var selection = HomebrewInstalledFilter.all
     }
 
     private struct Fixture: View {
@@ -98,7 +98,7 @@ enum PanelHomebrewFilterPickerTests {
             suite.expect(false, "the roomy Homebrew filter uses native segments")
             return
         }
-        suite.expect(native.trackingMode == .selectOne && native.selectedSegment == PanelHomebrewFilter.formula.rawValue,
+        suite.expect(native.trackingMode == .selectOne && native.selectedSegment == HomebrewInstalledFilter.formula.rawValue,
                      "the native filter follows the current selection")
         let focused = window.makeFirstResponder(native)
         suite.expect(focused && window.firstResponder === native,
@@ -110,10 +110,10 @@ enum PanelHomebrewFilterPickerTests {
             suite.expect(current === native && window.firstResponder === native,
                          "refreshing counts to \(updated.labels) keeps the same control and its keyboard focus")
             let titles = (0..<native.segmentCount).compactMap { native.label(forSegment: $0) }
-            suite.expect(titles == updated.labels && native.selectedSegment == PanelHomebrewFilter.formula.rawValue,
+            suite.expect(titles == updated.labels && native.selectedSegment == HomebrewInstalledFilter.formula.rawValue,
                          "the focused filter keeps the formula selection and shows \(updated.labels), got \(titles)")
         }
-        native.selectedSegment = PanelHomebrewFilter.cask.rawValue
+        native.selectedSegment = HomebrewInstalledFilter.cask.rawValue
         suite.expect(native.sendAction(native.action, to: native.target) && model.selection == .cask,
                      "activating a segment selects its package kind")
 
@@ -143,7 +143,7 @@ enum PanelHomebrewFilterPickerTests {
         // A fresh host reads the current counts and selection when the panel opens again.
         mount(changed, width: 368)
         let reopened = segments(in: host)
-        suite.expect(reopened?.selectedSegment == PanelHomebrewFilter.formula.rawValue
+        suite.expect(reopened?.selectedSegment == HomebrewInstalledFilter.formula.rawValue
                      && reopened?.label(forSegment: 2) == labels[2],
                      "reopening the filter presents the selected kind and its refreshed count")
 
@@ -176,7 +176,7 @@ enum PanelHomebrewFilterPickerTests {
         }
         model.selection = .cask
         mount(usual, width: CGFloat(width))
-        suite.expect(segments(in: host)?.selectedSegment == PanelHomebrewFilter.cask.rawValue,
+        suite.expect(segments(in: host)?.selectedSegment == HomebrewInstalledFilter.cask.rawValue,
                      "the 296-package filter opens with the cask segment selected at \(width) pt")
         draw(changed, width: CGFloat(width))
         let refreshed = checkRadios(in: host, window: window, title: strings.homebrewInstalled, labels: changed.labels,
@@ -189,7 +189,7 @@ enum PanelHomebrewFilterPickerTests {
         let restoredTitles = restored.map { control in
             (0..<control.segmentCount).compactMap { control.label(forSegment: $0) }
         }
-        suite.expect(model.selection == .formula && restored?.selectedSegment == PanelHomebrewFilter.formula.rawValue
+        suite.expect(model.selection == .formula && restored?.selectedSegment == HomebrewInstalledFilter.formula.rawValue
                      && restoredTitles == usual.labels, "shrinking counts at \(width) pt restores the segments with the "
                      + "selection made in the radio group and the current titles, got \(String(describing: restoredTitles))")
 
@@ -232,7 +232,7 @@ enum PanelHomebrewFilterPickerTests {
         }
         func activeControl(radio: Bool) -> NSControl? {
             if radio {
-                let title = changed.labels[PanelHomebrewFilter.cask.rawValue]
+                let title = changed.labels[HomebrewInstalledFilter.cask.rawValue]
                 return visibleControl(in: host) { (button: NSButton) in button.title == title && button.state == .on }
             }
             return segments(in: host)
@@ -252,7 +252,7 @@ enum PanelHomebrewFilterPickerTests {
                 // AppKit can visit each radio on the way out of the filter.
                 suite.expect(window.makeFirstResponder(target) && window.firstResponder === target,
                              "the selected filter control has focus before pressing \(key): \(context)")
-                for _ in PanelHomebrewFilter.allCases where filterHasFocus() {
+                for _ in HomebrewInstalledFilter.allCases where filterHasFocus() {
                     if backwards { window.selectPreviousKeyView(nil) }
                     else { window.selectNextKeyView(nil) }
                 }
