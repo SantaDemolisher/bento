@@ -20,6 +20,8 @@ enum SwitcherSessionTests {
         searchChecks(suite)
         renameChecks(suite)
         endingChecks(suite)
+        announcedWindowChecks(suite)
+        emptyListChecks(suite)
     }
 
     /// Editor (10) has windows 1 and 2, Browser (20) has 3 and 4, Mail (30) has 5. Window 1 is in front.
@@ -504,6 +506,106 @@ enum SwitcherSessionTests {
             rig.desktop.advance(by: 0.4)
             rig.press(.switcherDefault, reversed: true)
             suite.expect(rig.selected == 5, "a Tab long after Shift is a step of its own")
+        }
+    }
+
+    // MARK: - Windows the list does not know yet
+
+    /// The front app opened window 6 and gave it the keyboard moments before the shortcut.
+    private static func announcedWindowChecks(_ suite: TestSuite) {
+        let announce: Step = { rig in
+            rig.openWindow(6)
+            rig.inventory.receive(.changed(6))
+        }
+        let cases: [(name: String, before: Step, during: Step, fronted: [CGWindowID], fromGroups: [CGWindowID])] = [
+            ("a new window in front", announce, { _ in }, [1, 6], [3, 6]),
+            ("a new window only its focus gave away", { rig in
+                rig.openWindow(6)
+                rig.observe(6)
+            }, { _ in }, [1, 6], [3, 6]),
+            ("a panel that is no window to switch to", { rig in
+                rig.openWindow(6) { $0.subrole = kAXFloatingWindowSubrole }
+                rig.inventory.receive(.changed(6))
+            }, { _ in }, [2, 1], [3, 1]),
+            ("a new window that closes again", announce, { rig in
+                rig.desktop.windows.removeAll { $0.id == 6 }
+                rig.desktop.apps[10]?.focused = 1
+                rig.inventory.receive(.destroyed(6))
+            }, [2, 1], [3, 1]),
+            ("another app's new window", { rig in
+                rig.openWindow(6, owner: 20, behind: true)
+                rig.inventory.receive(.changed(6))
+            }, { _ in }, [2, 1], [3, 1]),
+        ]
+        let layouts: [(String, GlobalShortcut, [String: Any])] = [
+            ("grid", .switcherDefault, [:]), ("All Windows", .switcherAllWindowsDefault, [:]),
+            ("icon row", .switcherDefault, [DefaultsKey.switcherIconRowMode: true]),
+        ]
+        for (layout, shortcut, settings) in layouts {
+            for (name, before, during, fronted, fromGroups) in cases {
+                rig(settings) { rig in
+                    before(rig)
+                    rig.press(shortcut)
+                    rig.release()
+                    during(rig)
+                    rig.desktop.advance(by: 2)
+                    rig.flick(shortcut)
+                    rig.desktop.advance(by: 2)
+                    let expected = layout == "icon row" ? fromGroups : fronted
+                    suite.expect(rig.fronted == expected && !rig.ownsKeyboard,
+                                 "\(layout): \(name) leads there and back over \(expected), got \(rig.fronted)")
+                }
+            }
+        }
+        for (layout, shortcut, _) in layouts.prefix(2) {
+            rig { rig in
+                announce(rig)
+                rig.press(shortcut)
+                rig.desktop.heldLanes = [.discovery]
+                rig.desktop.settle()
+                suite.expect(rig.ownsKeyboard && rig.listed.isEmpty, "\(layout): the shortcut waits for the new window")
+                rig.escape()
+                rig.desktop.heldLanes = []
+                rig.desktop.advance(by: 2)
+                suite.expect(!rig.ownsKeyboard && rig.listed.isEmpty && rig.fronted.isEmpty && ids(rig).isEmpty,
+                             "\(layout): Escape ends the wait, and the window's arrival does not reopen it")
+            }
+            rig { rig in
+                announce(rig)
+                rig.press(shortcut)
+                rig.release()
+                rig.desktop.heldLanes = [.frontApp]
+                rig.desktop.advance(by: 1)
+                rig.desktop.frontmost = 30
+                rig.desktop.heldLanes = []
+                rig.desktop.advance(by: 1)
+                suite.expect(rig.fronted.isEmpty && !rig.ownsKeyboard,
+                             "\(layout): a switch by other means during the wait drops the shortcut")
+            }
+            rig { rig in
+                let reads = rig.desktop.reads.count
+                rig.press(shortcut)
+                rig.desktop.heldLanes = [.discovery, .frontApp]
+                rig.release()
+                rig.desktop.settle()
+                suite.expect(rig.fronted == [2] && !rig.desktop.reads.dropFirst(reads).contains { $0.hasPrefix("AXFocusedWindow of") },
+                             "\(layout): with nothing new the switch neither waits nor asks the app for its focus")
+            }
+        }
+    }
+
+    /// An empty list may only mean that nobody has announced the first window yet.
+    private static func emptyListChecks(_ suite: TestSuite) {
+        for arrives in [false, true] {
+            rig([:], { $0.windows = [] }) { rig in
+                rig.press(.switcherDefault)
+                if arrives { rig.openWindow(6) }
+                rig.desktop.advance(by: 2)
+                suite.expect(rig.ownsKeyboard == arrives && ids(rig) == (arrives ? [6] : []),
+                             arrives ? "a scan finds the window that opened just before the shortcut"
+                                 : "a shortcut with nothing to switch to gives the keyboard back")
+                rig.release()
+            }
         }
     }
 }
