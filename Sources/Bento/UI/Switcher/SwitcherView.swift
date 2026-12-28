@@ -750,7 +750,8 @@ private struct SwitcherAppIcon: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(width: size, height: size)
-                .shadow(radius: shadow)
+                // A zero radius alone would still darken the icon's edges.
+                .shadow(color: Color.black.opacity(shadow > 0 ? 0.33 : 0), radius: shadow)
                 .overlay(alignment: .bottomTrailing) {
                     if window.isAppHidden {
                         Image(systemName: "eye.slash.fill")
