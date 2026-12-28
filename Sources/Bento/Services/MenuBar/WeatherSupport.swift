@@ -226,6 +226,12 @@ enum WeatherSupport {
         return age < usableFor ? .stale : .missing
     }
 
+    /// Whether a city saved before Bento told guesses from choices is the time zone's own. Counted as a
+    /// choice when it isn't where the Mac is now.
+    static func looksGuessed(_ location: WeatherLocation, timeZone: String) -> Bool {
+        location.timeZone == timeZone && location.name.hasPrefix(ClockCalendarSupport.cityName(timeZone))
+    }
+
     static func retryDelay(after error: Error?) -> TimeInterval {
         switch (error as? URLError)?.code {
         case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,

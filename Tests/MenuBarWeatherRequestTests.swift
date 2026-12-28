@@ -54,7 +54,11 @@ enum MenuBarWeatherRequestTests {
             var isAvailable: Bool { true }
         }
         var viewers: Set<UUID> = []
-        var savedLocation: WeatherLocation?
+        var savedLocation: WeatherLocation? {
+            get { UserDefaults.standard.data(forKey: DefaultsKey.weatherLocation).flatMap { try? JSONDecoder().decode(WeatherLocation.self, from: $0) } }
+            set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: DefaultsKey.weatherLocation) }
+        }
+        var timeZone = "America/New_York"
         var forecasts: [WeatherLocation] = []
         var status: Status = .idle
         func fetch(_ location: WeatherLocation, force: Bool) { forecasts.append(location) }
@@ -120,5 +124,33 @@ enum MenuBarWeatherRequestTests {
         automatic.session.tasks.last?.finish(city: "New York")
         suite.expect(automatic.forecasts.isEmpty && Weather.UserDefaults.standard.data(forKey: DefaultsKey.weatherLocation) == nil,
                      "closing the last weather surface while the city is in flight prevents a forecast and preference write")
+
+        // Saved before guesses were marked, by the time zone's own city.
+        let home = WeatherLocation(name: "New York, United States", latitude: 40.71, longitude: -74.01, timeZone: "America/New_York")
+        let trip = Weather()
+        trip.viewers.insert(panel)
+        trip.savedLocation = home
+        trip.refresh()
+        suite.expect(trip.session.tasks.isEmpty && trip.forecasts == [home], "at home the guessed city keeps its forecast")
+        trip.timeZone = "America/Los_Angeles"
+        trip.refresh()
+        trip.session.tasks.last?.finish(city: nil)
+        suite.expect(trip.savedLocation == home && trip.forecasts == [home, home], "a city that can't be found leaves the last one")
+        trip.refresh()
+        trip.session.tasks.last?.finish(city: "Los Angeles")
+        trip.refresh()
+        suite.expect(trip.session.tasks.count == 2 && trip.forecasts.suffix(2).map(\.name) == ["Los Angeles", "Los Angeles"],
+                     "in another time zone the guess follows, once")
+        trip.setLocation(home)
+        trip.timeZone = "Europe/London"
+        trip.refresh()
+        suite.expect(trip.session.tasks.count == 2 && trip.savedLocation == home, "a chosen city stays through any trip")
+        let abroad = Weather()
+        defaults.removeObject(forKey: DefaultsKey.weatherLocationGuessedZone)
+        abroad.viewers.insert(panel)
+        abroad.timeZone = "Europe/London"
+        abroad.refresh()
+        suite.expect(abroad.session.tasks.isEmpty && abroad.savedLocation == home,
+                     "a city from another time zone saved before that counts as chosen")
     }
 }

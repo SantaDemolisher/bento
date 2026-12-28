@@ -715,6 +715,8 @@ def main():
           + declaration(today, "    var isWanted: Bool")
           + declaration(today, "    func search(_ query:")
           + declaration(today, "    func refresh(force:")
+          + declaration(today, "    private var guessedZone:")
+          + declaration(today, "    func setLocation(")
           + declaration(today, "    private func networkReturned()").replace("private func", "func", 1)
           + declaration(today, "    private func guessLocationFromTimeZone(").replace("private func", "func", 1)
           + "}\n")

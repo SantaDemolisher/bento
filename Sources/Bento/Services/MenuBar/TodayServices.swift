@@ -215,7 +215,19 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         return try? JSONDecoder().decode(WeatherLocation.self, from: data)
     }
 
+    /// The time zone whose city stands in, or nil once a city was chosen.
+    private var guessedZone: String? {
+        let defaults = UserDefaults.standard
+        if defaults.string(forKey: DefaultsKey.weatherLocationGuessedZone) == nil, let savedLocation {
+            defaults.set(WeatherSupport.looksGuessed(savedLocation, timeZone: timeZone) ? timeZone : "",
+                         forKey: DefaultsKey.weatherLocationGuessedZone)
+        }
+        let zone = defaults.string(forKey: DefaultsKey.weatherLocationGuessedZone) ?? ""
+        return zone.isEmpty ? nil : zone
+    }
+
     func setLocation(_ location: WeatherLocation) {
+        UserDefaults.standard.set("", forKey: DefaultsKey.weatherLocationGuessedZone)
         if let data = try? JSONEncoder().encode(location) {
             UserDefaults.standard.set(data, forKey: DefaultsKey.weatherLocation)
         }
@@ -299,7 +311,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
             requestCurrentLocation()
             return
         }
-        guard let location = savedLocation else {
+        guard let location = savedLocation, (guessedZone ?? timeZone) == timeZone else {
             guessLocationFromTimeZone(force: force)
             return
         }
@@ -347,11 +359,14 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         task.resume()
     }
 
+    private var timeZone: String { TimeZone.current.identifier }
+
     /// Until a city is chosen, the time zone's city stands in (New York for
-    /// America/New_York), so weather works with zero setup.
+    /// America/New_York), so weather works with zero setup and follows a trip.
     private func guessLocationFromTimeZone(force: Bool) {
+        let zone = timeZone
         guard inFlight == nil, force || WeatherSupport.mayRequest(lastFailure: lastFailure, retryDelay: retryDelay, now: Date()) else { return }
-        let city = ClockCalendarSupport.cityName(TimeZone.current.identifier)
+        let city = ClockCalendarSupport.cityName(zone)
         guard let url = WeatherSupport.geocodingURL(for: city) else {
             status = .needsLocation
             return
@@ -364,9 +379,16 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
             DispatchQueue.main.async {
                 guard let self, self.requestGeneration == generation else { return }
                 self.inFlight = nil
-                guard self.isWanted, self.savedLocation == nil,
+                let saved = self.savedLocation
+                guard self.isWanted, saved == nil || self.guessedZone != nil,
                       !UserDefaults.standard.bool(forKey: DefaultsKey.weatherUsesCurrentLocation) else { return }
                 guard let first else {
+                    // The last city still has a forecast.
+                    if let saved {
+                        self.status = .idle
+                        self.fetch(saved, force: force)
+                        return
+                    }
                     self.lastFailure = Date()
                     self.retryDelay = WeatherSupport.retryDelay(after: error)
                     self.status = .needsLocation
@@ -374,6 +396,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
                 }
                 if let encoded = try? JSONEncoder().encode(first) {
                     UserDefaults.standard.set(encoded, forKey: DefaultsKey.weatherLocation)
+                    UserDefaults.standard.set(zone, forKey: DefaultsKey.weatherLocationGuessedZone)
                 }
                 self.lastFailure = nil
                 self.fetch(first, force: false)
@@ -407,6 +430,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
 
     func useCurrentLocation() {
         UserDefaults.standard.set(true, forKey: DefaultsKey.weatherUsesCurrentLocation)
+        UserDefaults.standard.set("", forKey: DefaultsKey.weatherLocationGuessedZone)
         requestGeneration += 1
         inFlight?.cancel()
         inFlight = nil
