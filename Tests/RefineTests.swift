@@ -134,6 +134,17 @@ enum RefineTests {
             }
         }
         suite.expect(PanelNavigationSupport.grid([], maxColumns: 4).rows == 0, "no tabs, no rows")
+
+        typealias Panel = PanelNavigationSupport
+        suite.expect(!Panel.showsLiveContent(inIsland: false, popoverVisible: false, switchingAnchor: false)
+                     && Panel.showsLiveContent(inIsland: true, popoverVisible: false, switchingAnchor: false)
+                     && Panel.showsLiveContent(inIsland: false, popoverVisible: true, switchingAnchor: false)
+                     && Panel.showsLiveContent(inIsland: false, popoverVisible: false, switchingAnchor: true),
+                     "a closed panel drops what reads sensors, unless it is only moving to another menu bar item")
+        let panelSource = (try? String(contentsOfFile: "Sources/Bento/UI/MenuPanel/MenuPanelView.swift", encoding: .utf8)) ?? ""
+        suite.expect(["showSystem", "showNetwork", "showDisk", "showPower"].allSatisfy {
+            panelSource.contains("if \($0), showsLiveContent {")
+        }, "System, Network, Disk and Power leave the panel as it closes, which ends their readings")
     }
 
     final class DropdownPresenter {

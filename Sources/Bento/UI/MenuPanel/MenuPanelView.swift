@@ -155,6 +155,13 @@ struct MenuPanelView: View {
         }
     }
 
+    /// The popover keeps its host after closing, and nothing in it disappears by itself. Whatever
+    /// reads sensors or services is taken out then, which ends its readings.
+    private var showsLiveContent: Bool {
+        PanelNavigationSupport.showsLiveContent(inIsland: notchSize != nil, popoverVisible: panelFocus.popoverIsVisible,
+                                                switchingAnchor: panelFocus.isSwitchingMetricAnchor)
+    }
+
     private var monitorNeeds: SystemMonitorPanelNeeds {
         if let selectedMetric {
             return selectedMetric.monitorNeeds
@@ -251,7 +258,7 @@ struct MenuPanelView: View {
             if let selectedMetric {
                 metricNavigationHeader(selectedMetric)
                 OverlayScrollView(measuredHeight: $metricContentHeight) {
-                    MetricDetailView(kind: selectedMetric)
+                    Group { if showsLiveContent { MetricDetailView(kind: selectedMetric) } }
                         .frame(width: PanelMetrics.contentWidth)
                         .background(ScrollTopReset(page: selectedMetric))
                 }
@@ -372,32 +379,30 @@ struct MenuPanelView: View {
         case .home: HomeSection(collapsible: collapsible)
         case .brightness: if showBrightness { BrightnessSection(collapsible: collapsible) }
         case .wifi:
-            if showWiFi, notchSize != nil || panelFocus.popoverIsVisible {
+            if showWiFi, showsLiveContent {
                 WiFiSection(collapsible: collapsible)
             }
         case .bluetooth:
-            if showBluetooth, notchSize != nil || panelFocus.popoverIsVisible {
+            if showBluetooth, showsLiveContent {
                 BluetoothSection(collapsible: collapsible)
             }
         case .mixer:
-            if showMixer, notchSize != nil || panelFocus.popoverIsVisible {
+            if showMixer, showsLiveContent {
                 mixerOrPrioritySection(collapsible: collapsible)
             }
         case .system:
-            if showSystem {
+            if showSystem, showsLiveContent {
                 SystemSection(collapsible: collapsible) {
                     focusedSection = nil
                     selectedMetric = .connectedDevices
                 }
             }
-        case .network: if showNetwork { NetworkSection(collapsible: collapsible) }
-        case .disk: if showDisk { DiskSection(collapsible: collapsible) }
-        case .power: if showPower { PowerSection(collapsible: collapsible) }
+        case .network: if showNetwork, showsLiveContent { NetworkSection(collapsible: collapsible) }
+        case .disk: if showDisk, showsLiveContent { DiskSection(collapsible: collapsible) }
+        case .power: if showPower, showsLiveContent { PowerSection(collapsible: collapsible) }
         case .focus: FocusPanel(collapsible: collapsible)
         case .fanControl:
-            // The popover retains its host after closing; detach the curve editor
-            // so cooling heartbeats cannot keep laying out an unseen panel.
-            if showFanControl, notchSize != nil || panelFocus.popoverIsVisible {
+            if showFanControl, showsLiveContent {
                 FanControlSection(collapsible: collapsible)
             }
         case .utilities: UtilitiesSection(collapsible: collapsible, startCleaning: startCleaning)
@@ -406,12 +411,11 @@ struct MenuPanelView: View {
         case .wallpaper: if showWallpaper { WallpaperSection(collapsible: collapsible) }
         // Bento: menubar
         case .today: if showToday { TodaySection(collapsible: collapsible) }
-        // Bento: refine — like Wi-Fi and Bluetooth, it watches services only
-        // while the popover (or the island) shows it.
+        // Bento: refine
         case .overview:
             if let overviewFixture {
                 PanelOverviewSection(collapsible: collapsible, model: PanelOverviewModel(fixedRows: overviewFixture))
-            } else if showOverview, notchSize != nil || panelFocus.popoverIsVisible {
+            } else if showOverview, showsLiveContent {
                 PanelOverviewSection(collapsible: collapsible)
             }
         // Bento: notes
