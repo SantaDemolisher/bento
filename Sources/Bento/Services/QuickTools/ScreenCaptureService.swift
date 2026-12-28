@@ -190,6 +190,7 @@ final class ScreenCaptureService: ObservableObject {
                                                     showsCaptureMenu: showsCaptureMenu,
                                                     controlsInNotch: NotchSupport.routesCaptureControls() && NotchService.shared.acceptsSystemFeedback)
         self.options = options
+        ScreenshotNamer.shared.captureWillBegin() // Bento: screenshot-names
         startSelection(options: options)
     }
 

@@ -330,6 +330,18 @@ final class RecentCaptureService: ObservableObject {
         prepend(entry)
     }
 
+    /// Changes a capture that is still in the history. Runs after the capture
+    /// itself was stored, on the same queue.
+    func update(id: UUID, _ change: @escaping (inout RecentCaptureEntry) -> Void) {
+        queue.async { [weak self] in
+            guard let self, self.store.loadIfNeeded(),
+                  let index = self.store.entries.firstIndex(where: { $0.id == id }) else { return }
+            change(&self.store.entries[index])
+            self.store.persist()
+            self.publish()
+        }
+    }
+
     func remove(_ entry: RecentCaptureEntry) {
         remove(id: entry.id)
     }

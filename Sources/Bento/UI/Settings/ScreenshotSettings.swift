@@ -202,6 +202,8 @@ struct ScreenshotCaptureSettings: View {
                     .foregroundStyle(.secondary)
             }
 
+            ScreenshotNamingSettings() // Bento: screenshot-names
+
             Section {
                 ScreenshotToolOrderControls(orderRaw: $toolOrderRaw,
                                             shortcutsEnabled: $toolShortcutsEnabled,

@@ -25,6 +25,7 @@ enum LauncherBuiltins {
         AgentSessionCommands.register()
         ReviewQueueCommands.register() // Bento: ready-to-check
         LimitForecastCommands.register() // Bento: limit-forecast
+        registry.register(ScreenshotLauncherProvider()) // Bento: screenshot-names
     }
 
     /// The system commands the original catalog did not have yet.

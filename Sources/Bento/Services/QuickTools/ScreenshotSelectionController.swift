@@ -16,6 +16,8 @@ final class ScreenshotSelectionController {
         /// The captured area in Cocoa global coordinates.
         let anchorRect: CGRect
         var sourceFormat: MediaImageFormat = .png
+        /// The name being made for a new capture. Bento: screenshot-names
+        var naming: ScreenshotNamer.Capture?
     }
 
     /// What the caller wants out of the same gesture.

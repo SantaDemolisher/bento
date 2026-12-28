@@ -12,6 +12,11 @@ struct RecentCaptureStrings {
     let open = "Open"
     let remove = "Remove from history"
     let clear = "Clear history"
+    // Bento: screenshot-names
+    let showInFinder = "Show in Finder"
+    let search = "Search names and text in recent captures"
+    let clearSearch = "Clear search"
+    let noMatch = "No recent capture has these words."
 }
 
 extension FeatureStrings {

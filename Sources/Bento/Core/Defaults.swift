@@ -796,6 +796,12 @@ enum DefaultsKey {
     static let screenshotCopyToClipboard = "screenshotCopyToClipboard"
     static let screenshotCopyImageOnly = "screenshotCopyImageOnly"
     static let screenshotAddToShelf = "screenshotAddToShelf"
+    // Bento: screenshot-names
+    static let screenshotAutoName = "screenshotAutoName"
+    static let screenshotAutoNameIncludesDate = "screenshotAutoNameIncludesDate"
+    static let screenshotAutoNameIncludesApp = "screenshotAutoNameIncludesApp"
+    static let screenshotAutoNameOverPattern = "screenshotAutoNameOverPattern"
+    static let screenshotAutoNameExcludedApps = "screenshotAutoNameExcludedApps"
     static let screenshotPreviewPosition = "screenshotPreviewPosition"
     static let screenshotPreviewTakesFocus = "screenshotPreviewTakesFocus"
     static let screenshotPreviewEnabled = "screenshotPreviewEnabled"
@@ -2197,6 +2203,12 @@ enum Defaults {
         DefaultsKey.panelShowWeather: true,
         DefaultsKey.panelTodayShowsWeather: false,
         DefaultsKey.scratchpadMenuBarIcon: false,
+        // Bento: screenshot-names
+        DefaultsKey.screenshotAutoName: false,
+        DefaultsKey.screenshotAutoNameIncludesDate: true,
+        DefaultsKey.screenshotAutoNameIncludesApp: true,
+        DefaultsKey.screenshotAutoNameOverPattern: false,
+        DefaultsKey.screenshotAutoNameExcludedApps: [String](),
     ]
 
     static func register() {
