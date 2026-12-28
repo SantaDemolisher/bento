@@ -16,7 +16,7 @@ enum ScreenshotTitle {
     // MARK: - Private details
 
     /// Words for a password, and for a key or token whose kind is named.
-    private static let password = #"(?:pass[ _-]?(?:word|code|phrase)s?|passwort|kennwort|contraseñas?|mot de passe|palavra[- ]passe|\bsenha\b|wachtwoord|lösenord|пароль|パスワード|密码|密碼|비밀번호|암호|كلمة المرور|[şs]ifre\w{0,4}|\bparola\w{0,3}\b|\bhas[łl]o\b|\bheslo\b)"#
+    private static let password = #"(?:pass[ _-]?(?:word|code|phrase)s?|passwort|kennwort|contraseñas?|mot de passe|palavra[- ]passe|\bsenha\b|wachtwoord|lösenord|пароль|パスワード|密码|密碼|비밀번호|암호|كلمة المرور|[şs]ifre\w{0,4}|\bparola\w{0,3}\b|\bhas[łlt]o\b|\bheslo\b)"#
     private static let label = "(?:" + password + #"|(?:api|private|access|secret|licen[sc]e|product|recovery|encryption|security|ssh|signing|client|activation|pre-?shared|network|wi-?fi|wpa\d?|wireless|set-?up)[ _-]?keys?|(?:recovery|seed|secret)[ _]phrase|(?:access|api|auth|bearer|refresh|session)[ _-]?tokens?|client[ _-]?secrets?)"#
     /// "Code" and "pin" mean many things, so these count only next to a value.
     private static let code = #"(?<!\b(?:qr|zip|postal|bar|area|country|dress|source|error|exit|status|color|colour|promo)[ -]?)(?:(?:\b|ungs|heits|gangs|melde|einmal)codes?\b|\bpin\b|\bcombination\b|\botp\b|código|codigo|codice|\bkod\w{0,4}\b|\bкод\w{0,2}\b|コード|[码碼]|코드|인증번호)"#
@@ -41,7 +41,7 @@ enum ScreenshotTitle {
         #"\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp])[-_][-_A-Za-z0-9]{8,}|\b(?:AKIA|AIza|eyJ)[-_A-Za-z0-9]{8,}|\b[0-9a-fA-F]{32,}\b|BEGIN [A-Z ]*PRIVATE KEY"#,
         #"\b[A-Z0-9]{4,8}(?:-[A-Z0-9]{4,8}){3,}\b|\b(?=[-_+=A-Za-z0-9]{16})(?:[-_+=A-Za-z0-9]*?(?:[A-Za-z][0-9]|[0-9][A-Za-z])){3}"#,
     ])
-    private static let noValue = #"(?!(?:string|str|int|bool|boolean|true|false|nil|null|none|optional)\b|\d{1,3}(?:[,;%\s]|$)|[A-Za-z_.]+\([^)]*\))"#
+    private static let noValue = #"(?!(?:string|str|int|bool|boolean|true|false|nil|null|none|optional)\b|\d{1,3}(?:[,;%\s]|$)|[A-Za-z_.]+ ?\([^)\s]*(?:\)|\s|$))"#
     /// Hashes and parcel numbers look like keys but open nothing.
     private static let harmless = patterns([#"(?i)\bcommit\s+[0-9a-f]{7,40}\b|\b1Z[0-9A-Z]{16}\b"#])
     private static let labelAtEnd = patterns(["(?i)(?:" + label + #"|\btoken|\bsecret)(?: for(?: \S+){1,3})?\W*$"#])
@@ -282,7 +282,7 @@ enum ScreenshotTitle {
         func matches(_ pattern: String) -> Range<String.Index>? {
             text.range(of: pattern, options: .regularExpression)
         }
-        let signs = [#"(?m)^\s*[$%>] \w+"#, #"\w\(.*\)\s*[{:;]?"#, #"[{};]\s*(\n|$)"#, #"\b(import|return|let|var|const|def|func) \w"#,
+        let signs = [#"(?m)^\s*[$%>] \w+"#, #"\w ?\(.*\)\s*[{:;]?"#, #"[{};]\s*(\n|$)"#, #"\b(import|return|let|var|const|def|func) \w"#,
                      #"Traceback|\.(py|js|ts|swift|go|rs|java|c)\b"#].filter { matches($0) != nil }.count
         guard signs >= 2 else { return nil }
         if let line = matches(#"(?m)^\W*(\w*(Error|Exception|ERROR)\b.*|(fatal|FAIL|FAILED|Tests)\b:.*)$"#),
