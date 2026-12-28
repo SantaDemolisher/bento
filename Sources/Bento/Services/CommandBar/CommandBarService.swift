@@ -4266,7 +4266,7 @@ final class CommandBarService: ObservableObject {
         let appKitSnapshot = WindowEnumerator.snapshot(includingRunningApps: false)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var enumerationSnapshot = appKitSnapshot
-            enumerationSnapshot.runningApps = WindowEnumerator.runningApplications()
+            enumerationSnapshot.runningApps = DesktopPort.current.runningApps()
             let windows = WindowEnumerator.listWindowsForCommandBar(snapshot: enumerationSnapshot)
             DispatchQueue.main.async {
                 guard let self else { return }

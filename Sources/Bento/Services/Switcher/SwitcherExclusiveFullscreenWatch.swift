@@ -28,11 +28,25 @@ final class SwitcherExclusiveFullscreenWatch {
 
     private static func readWindowServer(for pid: pid_t, completion: @escaping (Bool?) -> Void) {
         DispatchQueue.global(qos: .utility).async {
-            let result = SwitcherSupport.frontmostAppRaisesFullscreen(
+            let result = raisesFullscreen(
                 windows: NotchAppFullscreen.onScreenWindows(ownerPID: pid),
                 frontmostPID: pid, ownPID: ProcessInfo.processInfo.processIdentifier,
                 displays: Array(NotchAppFullscreen.activeDisplays().values))
             DispatchQueue.main.async { completion(result) }
+        }
+    }
+
+    /// A frontmost game can cover the switcher with a window at or above its
+    /// status-bar level. An incomplete snapshot leaves the last decision in effect.
+    static func raisesFullscreen(windows: [NotchAppFullscreen.WindowInfo]?, frontmostPID: pid_t?, ownPID: pid_t,
+                                 displays: [CGRect]) -> Bool? {
+        guard let windows, let frontmostPID, !displays.isEmpty, displays.allSatisfy({ frame in
+            !frame.isInfinite && [frame.minX, frame.minY, frame.width, frame.height].allSatisfy(\.isFinite)
+                && frame.width > 0 && frame.height > 0
+        }) else { return nil }
+        return frontmostPID != ownPID && windows.contains { window in
+            window.ownerPID == frontmostPID && window.layer >= NSWindow.Level.statusBar.rawValue && window.alpha > 0
+                && displays.contains { NotchAppFullscreen.covers(window.bounds, $0) }
         }
     }
 

@@ -268,8 +268,8 @@ struct MouseButtonShortcutsSection: View {
     private var spacesCommandsAreReachable: Bool {
         SpaceWindowBridge.spaceShortcut(.left) != nil
             || SpaceWindowBridge.spaceShortcut(.right) != nil
-            || SpaceWindowBridge.overviewShortcut(.missionControl) != nil
-            || SpaceWindowBridge.overviewShortcut(.appExpose) != nil
+            || SpaceWindowBridge.spaceShortcut(.missionControl) != nil
+            || SpaceWindowBridge.spaceShortcut(.appExpose) != nil
     }
 
     // MARK: - Capture

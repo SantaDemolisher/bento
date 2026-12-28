@@ -35,10 +35,8 @@ enum SwitcherAppIconCache {
         let replacements: [(String, String)] = darkMode
             ? [("-light.", "-dark-color."), ("-light.", "-dark.")]
             : [("-dark-color.", "-light."), ("-dark.", "-light.")]
-        let names = replacements.compactMap { source, destination in
-            resourceName.contains(source)
-                ? resourceName.replacingOccurrences(of: source, with: destination)
-                : nil
+        let names = replacements.filter { resourceName.contains($0.0) }.map {
+            resourceName.replacingOccurrences(of: $0.0, with: $0.1)
         } + [resourceName]
 
         let resources = bundleURL.appendingPathComponent("Contents/Resources", isDirectory: true)
@@ -51,9 +49,7 @@ enum SwitcherAppIconCache {
             guard candidate.path.hasPrefix(resources.path + "/") else { continue }
             var isDirectory: ObjCBool = false
             if FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory),
-               !isDirectory.boolValue {
-                return candidate
-            }
+               !isDirectory.boolValue { return candidate }
         }
         return nil
     }
@@ -101,16 +97,16 @@ struct SwitcherItem: Identifiable, Equatable {
     let windowOwnerPID: pid_t
     /// The backing CGWindow: thumbnails and AX raising go through it.
     let windowID: CGWindowID?
-    let isOnScreen: Bool
-    let isAppHidden: Bool
-    let isMinimized: Bool
-    let isFullscreen: Bool
+    var isOnScreen = false
+    var isAppHidden = false
+    var isMinimized = false
+    var isFullscreen = false
     /// The window belongs only to Spaces that are not currently visible.
-    let isOnHiddenSpace: Bool
+    var isOnHiddenSpace = false
     /// Window-server coordinates, top-left origin: `kCGWindowBounds`, or the
     /// Accessibility position and size when the window server has no usable
-    /// bounds.
-    let frame: CGRect
+    /// bounds. `.zero` for an app without a window.
+    var frame = CGRect.zero
 
     /// The window whose thumbnail represents this entry.
     var previewWindowID: CGWindowID? { windowID }
@@ -143,10 +139,7 @@ struct SwitcherItem: Identifiable, Equatable {
     }
 
     var accessibilityTitle: String {
-        if let displaySubtitle {
-            return "\(displayTitle), \(displaySubtitle)"
-        }
-        return displayTitle
+        [displayTitle, displaySubtitle].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// Whether this entry stands for the app itself because it has no window
@@ -160,13 +153,9 @@ struct SwitcherItem: Identifiable, Equatable {
     }
 
     /// What the screen reader hears.
-    func spokenLabel(noOpenWindow: String,
-                     hiddenApp: String,
-                     otherDesktop: String) -> String {
-        var label = isAppEntry ? "\(appName), \(noOpenWindow)" : accessibilityTitle
-        if isAppHidden { label += ", \(hiddenApp)" }
-        if isOnHiddenSpace { label += ", \(otherDesktop)" }
-        return label
+    func spokenLabel(noOpenWindow: String, hiddenApp: String, otherDesktop: String) -> String {
+        [isAppEntry ? "\(appName), \(noOpenWindow)" : accessibilityTitle, isAppHidden ? hiddenApp : nil,
+         isOnHiddenSpace ? otherDesktop : nil].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// Prefer an explicitly declared alternate icon, otherwise use the system
@@ -176,55 +165,22 @@ struct SwitcherItem: Identifiable, Equatable {
     }
 
     func withMinimized(_ minimized: Bool) -> SwitcherItem {
-        SwitcherItem(id: id,
-                     title: title,
-                     appName: appName,
-                     pid: pid,
-                     windowOwnerPID: windowOwnerPID,
-                     windowID: windowID,
-                     isOnScreen: !minimized && !isAppHidden && !isOnHiddenSpace && (isOnScreen || isMinimized),
-                     isAppHidden: isAppHidden,
-                     isMinimized: minimized,
-                     isFullscreen: isFullscreen,
-                     isOnHiddenSpace: isOnHiddenSpace,
-                     frame: frame)
+        var item = self
+        item.isOnScreen = !minimized && !isAppHidden && !isOnHiddenSpace && (isOnScreen || isMinimized)
+        item.isMinimized = minimized
+        return item
     }
 
-    func withHiddenSpaceState(_ hidden: Bool) -> SwitcherItem {
-        SwitcherItem(id: id,
-                     title: title,
-                     appName: appName,
-                     pid: pid,
-                     windowOwnerPID: windowOwnerPID,
-                     windowID: windowID,
-                     isOnScreen: isOnScreen,
-                     isAppHidden: isAppHidden,
-                     isMinimized: isMinimized,
-                     isFullscreen: isFullscreen,
-                     isOnHiddenSpace: hidden,
-                     frame: frame)
+    static func window(id: CGWindowID, title: String, appName: String, pid: pid_t, windowOwnerPID: pid_t? = nil,
+                       isOnScreen: Bool, isAppHidden: Bool = false, isMinimized: Bool = false,
+                       isFullscreen: Bool = false, isOnHiddenSpace: Bool = false, frame: CGRect) -> SwitcherItem {
+        SwitcherItem(id: "w:\(id)", title: title, appName: appName, pid: pid, windowOwnerPID: windowOwnerPID ?? pid,
+                     windowID: id, isOnScreen: isOnScreen, isAppHidden: isAppHidden, isMinimized: isMinimized,
+                     isFullscreen: isFullscreen, isOnHiddenSpace: isOnHiddenSpace, frame: frame)
     }
 
-    static func window(id: CGWindowID, title: String, appName: String, pid: pid_t,
-                       windowOwnerPID: pid_t? = nil,
-                       isOnScreen: Bool, isAppHidden: Bool = false,
-                       isMinimized: Bool = false,
-                       isFullscreen: Bool = false, frame: CGRect) -> SwitcherItem {
-        SwitcherItem(id: "w:\(id)", title: title, appName: appName,
-                     pid: pid, windowOwnerPID: windowOwnerPID ?? pid,
-                     windowID: id, isOnScreen: isOnScreen,
-                     isAppHidden: isAppHidden,
-                     isMinimized: isMinimized, isFullscreen: isFullscreen,
-                     isOnHiddenSpace: false,
-                     frame: frame)
-    }
-
-    static func appOnly(appName: String, pid: pid_t,
-                        isAppHidden: Bool = false) -> SwitcherItem {
-        SwitcherItem(id: "a:\(pid)", title: appName, appName: appName,
-                     pid: pid, windowOwnerPID: pid, windowID: nil, isOnScreen: false,
-                     isAppHidden: isAppHidden,
-                     isMinimized: false, isFullscreen: false,
-                     isOnHiddenSpace: false, frame: .zero)
+    static func appOnly(appName: String, pid: pid_t, isAppHidden: Bool = false) -> SwitcherItem {
+        SwitcherItem(id: "a:\(pid)", title: appName, appName: appName, pid: pid, windowOwnerPID: pid,
+                     windowID: nil, isAppHidden: isAppHidden)
     }
 }
