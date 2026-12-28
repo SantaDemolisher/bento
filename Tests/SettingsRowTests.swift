@@ -37,7 +37,7 @@ enum SettingsRowTests {
             }
         }
 
-        var texts: Set<String> { Set(elements.flatMap(Self.texts)) }
+        var texts: [String] { elements.flatMap(Self.texts) }
     }
 
     @MainActor static func run(_ suite: TestSuite) {
@@ -102,7 +102,7 @@ enum SettingsRowTests {
             defaults.set(RadialMenuSupport.encodeProfiles([profile]), forKey: DefaultsKey.radialMenuProfiles)
             let row = Drawn(WheelShortcutsRow())
             let state = stored.isEmpty ? strings.inactive : strings.active
-            suite.expect(row.texts.isSuperset(of: [shown, state]),
+            suite.expect(row.texts.contains(shown) && row.texts.contains(state),
                          "the wheels' row lists the shortcuts saved in their profiles, \(shown): \(row.texts)")
             let router = SettingsRouter.shared
             router.page = .general
