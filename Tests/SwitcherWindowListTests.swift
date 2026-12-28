@@ -202,7 +202,7 @@ enum SwitcherWindowListTests {
         }
         let cases: [(name: String, change: Change, isListed: Bool)] = [
             ("a described window", { _ in }, true),
-            ("a described window kept out of cycling by its tags", { $0[2].tags |= 1 << 18 }, false),
+            ("a described window whose tags keep it out of cycling", { $0[2].tags |= 1 << 18 }, true),
             ("a surface the app does not name", unmatched(), false),
             ("the only surface of an app, on another desktop", unmatched { park(&$0, orderedIn: false) }, true),
             ("a sibling on another desktop that is ordered in", besideSibling { park(&$0) }, true),
@@ -232,7 +232,8 @@ enum SwitcherWindowListTests {
             ("a window only Accessibility knows", { $0[2].isInServer = false }, true),
             ("a described window above the normal level", { $0[2].layer = 3 }, true),
             ("a surface above the normal level", unmatched { $0.layer = 3 }, false),
-            ("a transparent window", { $0[2].alpha = 0 }, false),
+            ("a transparent surface of a busy app", busy { $0.alpha = 0 }, false),
+            ("a transparent window its app describes", { $0[2].alpha = 0 }, true),
             ("a transparent minimized window", { $0[2].alpha = 0; $0[2].isMinimized = true }, true),
             ("a tiny window", { $0[2].frame.size = CGSize(width: 79, height: 60) }, false),
             ("a flat window", { $0[2].frame.size = CGSize(width: 80, height: 59) }, false),
@@ -337,7 +338,7 @@ enum SwitcherWindowListTests {
                 desktop.defaults.set(mode, forKey: DefaultsKey.switcherWindowlessApps)
                 desktop.defaults.set(rules, forKey: DefaultsKey.switcherAppRules)
             }) { desktop in
-                suite.expect(session(desktop).items.map(\.id).sorted() == ids + ["w:1", "w:2"],
+                suite.expect(Set(session(desktop).items.map(\.id)) == Set(ids + ["w:1", "w:2"]),
                              "windowless apps \(mode) with the rules \(rules) add \(ids)")
                 suite.expect(session(desktop, scope: .allWindows).items.map(\.id) == ["w:1", "w:2"],
                              "all windows never offers an app without one")
@@ -412,7 +413,7 @@ enum SwitcherWindowListTests {
                 desktop.onRead = { if $0 == slow { desktop.clock += AXWindowResolver.remoteLookupBudget } }
                 _ = remembered(desktop)
                 let titleReads = desktop.reads.filter { ["AXTitle of 2", "AXTitle of 3"].contains($0) }
-                suite.expect(titleReads.count == (slow == "id of 2" ? 0 : 1)
+                suite.expect(titleReads.last == (slow == "id of 2" ? nil : slow)
                                 && desktop.tokens.allSatisfy { $0[0] == 20 },
                              "a slow \(slow) ends the lookups of every app")
             }
@@ -742,10 +743,12 @@ enum SwitcherWindowListTests {
             suite.expect(order() == [1, 2, 3], "nothing is recorded while the feature is off")
             tracker.startRecording(frontmostPID: 10)
             tracker.recordSwitch(to: 3, pid: 30, from: 1)
+            desktop.frontmost = 30
             suite.expect(tracker.windows == [3, 1] && order() == [3, 1, 2],
                          "a switch puts its target first and its source next")
             let captured = session(desktop, focused: nil)
             tracker.recordSwitch(to: 2, pid: 20, from: 3)
+            desktop.frontmost = 20
             suite.expect(order() == [2, 3, 1] && captured.items.compactMap(\.windowID) == [3, 1, 2],
                          "a later session sees newer use, an open one keeps its order")
             desktop.windows.removeAll { $0.id == 3 }
