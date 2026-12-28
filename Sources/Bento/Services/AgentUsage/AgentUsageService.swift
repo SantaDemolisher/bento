@@ -32,8 +32,9 @@ final class AgentUsageService: ObservableObject {
     private static let pollWindow: TimeInterval = 30 * 60
     /// Coalesce a live log's bursts into one history and display update.
     private static let publishDelay: TimeInterval = 1
-    /// How often progress is saved while agents write, besides on quit and pause.
-    private static let saveInterval: TimeInterval = 5 * 60
+    /// How often progress is saved while agents write, besides on quit. A save rewrites the whole
+    /// file, tens of megabytes, and after a crash the logs written since are only read again.
+    private static let saveInterval: TimeInterval = 4 * 3600
 
     private let queue = DispatchQueue(label: "com.sachinmitra.bento.agent-usage", qos: .utility, autoreleaseFrequency: .workItem)
     private let home = FileManager.default.homeDirectoryForCurrentUser
@@ -119,9 +120,9 @@ final class AgentUsageService: ObservableObject {
         guard !wanted.isEmpty else { stop(keepingProgress: false); return }
         let profile = ClaudeAccountProfile.selected()
         let showingPage = pageVisible
-        // A changed agent set takes a fresh reading. Codex accounts keep their checks.
+        // Agents still on keep their history; another Claude profile has other logs. Codex accounts keep their checks.
         if running, wanted != providers || profile != claudeProfile {
-            stop(keepingProgress: false, pausingAccounts: false)
+            stop(keepingProgress: profile == claudeProfile, pausingAccounts: false)
         }
         if claudeProfile != profile { claudeProfile = profile }
         pageVisible = showingPage
@@ -152,7 +153,7 @@ final class AgentUsageService: ObservableObject {
             poller?.cancel()
             poller = nil
             watcher?.stop()
-            saveProgress()
+            saveIfDue()
         }
     }
 
@@ -308,7 +309,10 @@ final class AgentUsageService: ObservableObject {
             let cursorRoot = roots.first { $0.provider == .cursor }?.url
             let files = AgentLogReader.discover(roots, since: horizon)
             // Resumes where the last launch stopped, among the logs there now.
-            if let saved = AgentUsageArchive.load(), saved.providers == providers {
+            if var saved = AgentUsageArchive.load() {
+                // Resuming drops the logs of agents now off; what they said of the account goes here.
+                saved.store.limits.removeAll { !providers.contains($0.provider) }
+                if !providers.contains(.codex) { (saved.store.codexPlan, saved.store.codexPlanObserved) = (nil, .distantPast) }
                 guard let resumed = AgentUsageArchive.resume(saved, logs: Set(files.map(\.path)), since: horizon, cursorRoot: cursorRoot,
                                                             shouldContinue: { !cancellation.isCancelled }) else {
                     // Stopping here keeps the last complete checkpoint on disk.
@@ -317,7 +321,7 @@ final class AgentUsageService: ObservableObject {
                 }
                 (store, cursors) = (resumed.store, resumed.cursors)
                 // What the resume took back leaves the disk at the next save.
-                if resumed.unchanged { savedMark = progressMark }
+                if resumed.unchanged, saved.providers == providers { savedMark = progressMark }
             }
             for file in files {
                 // A stop while reading leaves the rest for the next start.
@@ -354,6 +358,13 @@ final class AgentUsageService: ObservableObject {
         queue.sync {
             if keeps { saveProgress() } else { AgentUsageArchive.remove() }
         }
+    }
+
+    /// Dropping what left the history rebuilds the whole store, so it waits for a save too. Runs on `queue`.
+    private func saveIfDue(now: Date = Date()) {
+        guard readerSession >= 0, now.timeIntervalSince(lastSave) >= Self.saveInterval else { return }
+        store.dropRecords(before: now.addingTimeInterval(-Self.horizon))
+        saveProgress(now: now)
     }
 
     /// Saves what was read, when reading moved on since the last save. Runs on `queue`.
@@ -638,7 +649,6 @@ final class AgentUsageService: ObservableObject {
             defer { syncPolling(now: now) }
             let before = inputs
             store.closeIdleTurns(now: now, after: NotchAgentSupport.idleTurn)
-            store.dropRecords(before: now.addingTimeInterval(-Self.horizon))
             // A log kept open through a pause reports nothing on resume, so recent logs are checked.
             var changed = pollOpenLogs(within: 86_400)
             // A folder that appears later is picked up without a restart.
@@ -658,7 +668,7 @@ final class AgentUsageService: ObservableObject {
             readClaudeApp(now: now)
             checkLimits()
             reportRenewals(now: now)
-            if now.timeIntervalSince(lastSave) >= Self.saveInterval { saveProgress(now: now) }
+            saveIfDue(now: now)
             // Publish only when stored values or sliding time windows change.
             if changed || inputs != before || AgentUsageSummary.movesWithClock(published, now: now) {
                 schedulePublish()

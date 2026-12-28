@@ -56,7 +56,7 @@ final class Permissions: ObservableObject {
 
     private var activePermissionTimer: Timer?
     private var activationObserver: NSObjectProtocol?
-    private var defaultsObserver: NSObjectProtocol?
+    private var defaultsObserver: AnyCancellable?
     private var permissionSurfaceDemands: Set<UUID> = []
     private var commandBarUsesAccessibility = false
     private var currentPollInterval: TimeInterval?
@@ -80,16 +80,15 @@ final class Permissions: ObservableObject {
             self?.refresh()
             self?.scheduleActivePermissionPolling()
         }
-        defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
-                                                                  object: nil, queue: .main) { [weak self] _ in
-            self?.scheduleActivePermissionPolling()
-        }
+        // Every settings write lands here, and a dragged slider writes many times a second.
+        defaultsObserver = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.scheduleActivePermissionPolling() }
     }
 
     deinit {
         activePermissionTimer?.invalidate()
         if let activationObserver { NotificationCenter.default.removeObserver(activationObserver) }
-        if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
     }
 
     private var desiredPollInterval: TimeInterval? {

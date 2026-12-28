@@ -1361,6 +1361,7 @@ def main():
           + "extension MixerUniversalRoutingContract.Mixer {\n"
           + "".join(declaration(mixer, prefix).replace("private ", "", 1) for prefix in [
               "    private var universalOutputDeviceUID:",
+              "    struct KnownProcesses {",
               "    private static func processRows(", "    func setVolume(", "    private func persistVolume(",
               "    private static func applyingUniversalOutputRoute(",
               "    private static func coalescingAppsWithDuplicateIDs(",
@@ -3285,6 +3286,15 @@ def main():
                         "    private var progressMark:").replace("private var", "var", 1)
           + declaration("Sources/Bento/Services/AgentUsage/AgentUsageService.swift",
                         "    private func saveProgress(").replace("private func", "func", 1)
+          + declaration("Sources/Bento/Services/AgentUsage/AgentUsageService.swift",
+                        "    private func saveIfDue(").replace("private func", "func", 1)
+          + "}\n}\n")
+
+    battery = "Sources/Bento/Services/Power/BatteryHistoryStore.swift"
+    write("BatteryHistoryStorage.swift", "import Foundation\n" + declaration(battery, "struct BatteryHistoryPoint:")
+          + "extension BatteryHistoryStorageTests {\nfinal class Host: Fixture {\n"
+          + "".join(declaration(battery, prefix).replace("private func", "func", 1)
+                    for prefix in ["    private func append(", "    static func decode(", "    private func load("])
           + "}\n}\n")
 
     write("AgentUsageArchiveSettle.swift", "import Foundation\n"

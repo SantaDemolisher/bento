@@ -226,6 +226,7 @@ final class AppVolumeMixer: ObservableObject {
     private let halQueue = DispatchQueue(label: "com.sachinmitra.bento.mixer.hal", qos: .userInitiated)
     // Both the automatic write and its restore record belong to halQueue.
     private var loweredOutputState = LoweredOutputState()
+    private var knownProcesses = KnownProcesses()
     private let outputRestoration = DispatchGroup()
 
     private init() {}
@@ -1646,6 +1647,15 @@ final class AppVolumeMixer: ObservableObject {
         /// plus the Finder while its toggle is off (issue #300).
         let hiddenRowIDs: Set<String>
         let ownPid: pid_t
+        let regularApps: [pid_t]
+    }
+
+    /// The app behind each process object. Finding it costs far more than reading an object's pid and
+    /// playing flag, so it is kept while the object lives with that pid and the same apps are open.
+    struct KnownProcesses {
+        typealias App = (owner: pid_t, bundleID: String?, bundleHint: String?, name: String)
+        var regularApps: [pid_t] = []
+        var apps: [AudioObjectID: (pid: pid_t, app: App?)] = [:]
     }
 
     /// Everything one refresh read from the HAL, handed back for the main
@@ -1702,11 +1712,13 @@ final class AppVolumeMixer: ObservableObject {
             hiddenRowIDs: MixerRoutingSupport.hiddenRowIDs(
                 hiddenApps: savedHiddenApps(),
                 showFinder: UserDefaults.standard.bool(forKey: DefaultsKey.mixerShowFinder)),
-            ownPid: ProcessInfo.processInfo.processIdentifier)
+            ownPid: ProcessInfo.processInfo.processIdentifier,
+            regularApps: NSWorkspace.shared.runningApplications
+                .filter { $0.activationPolicy == .regular }.map(\.processIdentifier))
 
         halQueue.async { [weak self] in
             guard let self else { return }
-            let snapshot = Self.readSnapshot(request, lowered: &self.loweredOutputState)
+            let snapshot = Self.readSnapshot(request, lowered: &self.loweredOutputState, known: &self.knownProcesses)
             DispatchQueue.main.async { [weak self] in
                 self?.apply(snapshot, generation: generation)
             }
@@ -1804,7 +1816,8 @@ final class AppVolumeMixer: ObservableObject {
     /// Runs on `halQueue`. Every CoreAudio read of a refresh happens here and
     /// the disconnect restore record stays here even if the snapshot is discarded.
     private static func readSnapshot(_ request: RefreshRequest,
-                                     lowered: inout LoweredOutputState) -> RefreshSnapshot {
+                                     lowered: inout LoweredOutputState,
+                                     known: inout KnownProcesses) -> RefreshSnapshot {
         let defaultUID = defaultOutputDeviceUID(selector: kAudioHardwarePropertyDefaultOutputDevice)
         let systemSoundUID = defaultOutputDeviceUID(
             selector: kAudioHardwarePropertyDefaultSystemOutputDevice)
@@ -1854,7 +1867,7 @@ final class AppVolumeMixer: ObservableObject {
         } ?? [] : Set<AudioObjectID>()
         let processObjects = audioProcessObjects()
         var next = processRows(for: processObjects, request: request,
-                               availableUIDs: availableUIDs, defaultUID: defaultUID)
+                               availableUIDs: availableUIDs, defaultUID: defaultUID, known: &known)
         if MixerRoutingSupport.needsPersistentFinderRow(
             showFinder: showFinder,
             hasFinderRow: next.contains { $0.id == MixerRoutingSupport.finderBundleIdentifier }
@@ -1951,8 +1964,14 @@ final class AppVolumeMixer: ObservableObject {
     }
 
     private static func processRows(for processObjects: [AudioObjectID], request: RefreshRequest,
-                                    availableUIDs: Set<String>, defaultUID: String?) -> [MixerApp] {
+                                    availableUIDs: Set<String>, defaultUID: String?,
+                                    known: inout KnownProcesses) -> [MixerApp] {
+        if known.regularApps != request.regularApps { known = KnownProcesses(regularApps: request.regularApps) }
+        // CoreAudio reuses object ids.
+        let current = Set(processObjects)
+        known.apps = known.apps.filter { current.contains($0.key) }
         var groups: [pid_t: [AudioObjectID]] = [:]
+        var names: [pid_t: String] = [:]
         var playing: Set<pid_t> = []
         var bypassed: Set<pid_t> = []
         var bundleHints: [pid_t: String] = [:]
@@ -1962,16 +1981,27 @@ final class AppVolumeMixer: ObservableObject {
 
             // Show every regular app that holds an audio connection, not only the ones making sound
             // this instant, so apps are adjustable before they play and stay put between sounds.
-            guard let owner = ResponsibleProcess.regularAppOwnerPid(of: pid),
-                  let app = NSRunningApplication(processIdentifier: owner) else { continue }
-            let name = ResponsibleProcess.displayName(pid: owner, fallback: app.localizedName ?? "pid \(owner)")
+            if known.apps[object]?.pid != pid {
+                let owner = ResponsibleProcess.regularAppOwnerPid(of: pid)
+                let app = owner.flatMap(NSRunningApplication.init(processIdentifier:))
+                known.apps[object] = (pid, app.flatMap { app in owner.map { owner in
+                    // The audio object knows the bundle id of its own process, which is the app itself
+                    // whenever it plays its own sound.
+                    (owner, app.bundleIdentifier,
+                     app.bundleIdentifier ?? (pid == owner ? Self.processBundleIdentifier(of: object) : nil),
+                     ResponsibleProcess.displayName(pid: owner, fallback: "pid \(owner)"))
+                } })
+            }
+            guard let app = known.apps[object]?.app else { continue }
+            let owner = app.owner
+            names[owner] = app.name
             // Bypassed apps still get a row — hiding them read as a bug (issue #177) — but they are
             // never tapped: volume pinned at unity, no saved routing, so appNeedsEngine is always
             // false for them.
-            if MixerRoutingSupport.bypassesProcessTap(bundleIdentifier: app.bundleIdentifier,
-                                                      name: name,
+            if MixerRoutingSupport.bypassesProcessTap(bundleIdentifier: app.bundleID,
+                                                      name: app.name,
                                                       allowCallAppVolume: request.callAppVolumeEnabled.contains(
-                                                        app.bundleIdentifier?.lowercased() ?? "")) {
+                                                        app.bundleID?.lowercased() ?? "")) {
                 bypassed.insert(owner)
             }
 
@@ -1980,18 +2010,13 @@ final class AppVolumeMixer: ObservableObject {
             if running != 0 { playing.insert(owner) }
 
             groups[owner, default: []].append(object)
-            if bundleHints[owner] == nil {
-                // The audio object knows the bundle id of its own process, which is the app itself
-                // whenever it plays its own sound.
-                bundleHints[owner] = app.bundleIdentifier
-                    ?? (pid == owner ? Self.processBundleIdentifier(of: object) : nil)
-            }
+            if bundleHints[owner] == nil { bundleHints[owner] = app.bundleHint }
         }
 
         var next: [MixerApp] = []
         for (owner, objects) in groups {
             let fallbackName = "pid \(owner)"
-            let name = ResponsibleProcess.displayName(pid: owner, fallback: fallbackName)
+            let name = names[owner] ?? fallbackName
             // The pid fallback is not a name to save under: pids recycle.
             let identity = MixerRoutingSupport.rowIdentity(bundleIdentifier: bundleHints[owner],
                                                            ownerPid: owner,

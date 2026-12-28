@@ -468,6 +468,16 @@ if (( DEV )); then
     /usr/libexec/PlistBuddy -c "Add :BentoBuildCommit string '$SHA · $(date '+%Y-%m-%d %H:%M')'" "$STAGE/Contents/Info.plist"
     echo "  stamped dev build: $SHA"
 fi
+# Saved AI usage history stays good while the code that reads logs is the same, comments aside.
+USAGE_READER="$(
+    export LC_ALL=C
+    cd Sources/Bento/Services/AgentUsage
+    cat AgentLog*.swift AgentOpenCodeReader.swift AgentUsage{Archive,Models,Store}.swift Harness/*.swift \
+        | grep -vE '^ *(//|$)' | /usr/bin/shasum -a 256 | cut -c1-16
+)"
+# 3.7.1 counts exactly as this code does, so its history is kept under its own stamp.
+[[ "$USAGE_READER" == cce05e9fd2b81a10 ]] && USAGE_READER="3.7.1-131"
+/usr/libexec/PlistBuddy -c "Add :BentoUsageReader string '$USAGE_READER'" "$STAGE/Contents/Info.plist"
 FAN_HELPER_VERSION="$(
     export LC_ALL=C
     /usr/bin/shasum -a 256 \
