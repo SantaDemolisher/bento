@@ -36,6 +36,7 @@ enum AgentSessionTests {
         transcriptTail(suite)
         layout(suite)
         AgentHookInstallerTests.run(suite)
+        AgentQuestionTests.run(suite)
         AgentJumpTests.run(suite)
     }
 

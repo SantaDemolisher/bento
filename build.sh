@@ -725,6 +725,7 @@ if (( TEST )); then
         # Bento: agent-sessions
         Sources/Bento/Core/AgentSessionStrings.swift
         Sources/Bento/Services/AgentSessions/AgentHookEvent.swift
+        Sources/Bento/Services/AgentSessions/AgentQuestion.swift
         Sources/Bento/Services/AgentSessions/AgentSessionAction.swift
         Sources/Bento/Services/AgentSessions/AgentSessionTracker.swift
         Sources/Bento/Services/AgentSessions/AgentSessionList.swift
