@@ -62,14 +62,7 @@ enum SpaceWindowBridge {
     }
 
     /// Captures AppKit's display identity while the caller is on main.
-    static func displayIDsByUUID() -> [String: CGDirectDisplayID] {
-        var map: [String: CGDirectDisplayID] = ["Main": CGMainDisplayID()]
-        for screen in NSScreen.screens {
-            guard let uuid = CGDisplayCreateUUIDFromDisplayID(screen.displayID)?.takeRetainedValue() else { continue }
-            map[CFUUIDCreateString(nil, uuid) as String] = screen.displayID
-        }
-        return map
-    }
+    static func displayIDsByUUID() -> [String: CGDirectDisplayID] { DesktopPort.current.displayIDsByUUID() }
 
     /// Off main, pass the display mapping captured on main.
     static func topology(displayIDsByUUID: [String: CGDirectDisplayID] = displayIDsByUUID()) -> Topology? {

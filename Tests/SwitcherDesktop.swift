@@ -118,7 +118,8 @@ final class SwitcherDesktop {
         WindowUseTracker.shared = WindowUseTracker()
         SwitcherActivationWriteGuard.monitorInput = { [unowned desktop] in desktop.monitor($0) }
         defer {
-            WindowActivator.supersedePendingActivations(for: 0)
+            // Ending a trip still reads the pointer.
+            withExtendedLifetime(desktop) { _ = WindowActivator.supersedePendingActivations(for: 0) }
             (AccessibilityPort.current, DesktopPort.current, SwitcherPreferences.current, WindowUseTracker.shared,
              SwitcherActivationWriteGuard.monitorInput) = saved
         }
@@ -442,6 +443,9 @@ final class SwitcherDesktop {
                  "Spaces": display.spaces.map { ["id64": NSNumber(value: $0),
                                                  "type": NSNumber(value: fullscreenSpaces.contains($0) ? 4 : 0)] }]
             }
+        }
+        port.displayIDsByUUID = { [unowned self] in
+            Dictionary(uniqueKeysWithValues: displays.indices.map { ("display-\($0)", CGDirectDisplayID($0 + 1)) })
         }
         port.moveToSpace = { [unowned self] id, space in
             if accepts("move \(id) to space \(space)") { self[id].spaces = [space] }

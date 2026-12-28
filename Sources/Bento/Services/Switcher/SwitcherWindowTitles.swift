@@ -29,7 +29,8 @@ final class SwitcherWindowTitles {
             let registration = BlockOperation()
             registration.addExecutionBlock { [self, unowned registration] in
                 let (observer, accepted) = observe(windows, of: pid) { registration.isCancelled }
-                DesktopPort.current.run(.main) { [self] in
+                // Held strongly: `stop` can drop it before this runs.
+                DesktopPort.current.run(.main) { [self, registration = registration as Operation] in
                     finish(pid, registration, observer: observer, accepted: accepted)
                 }
             }

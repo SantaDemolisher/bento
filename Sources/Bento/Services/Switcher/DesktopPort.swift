@@ -45,6 +45,14 @@ struct DesktopPort {
         return (copySpacesForWindows?(connection, everySpace, [NSNumber(value: windowID)] as CFArray)?
             .takeRetainedValue() as? [NSNumber])?.map(\.uint64Value)
     }
+    var displayIDsByUUID: () -> [String: CGDirectDisplayID] = {
+        var map: [String: CGDirectDisplayID] = ["Main": CGMainDisplayID()]
+        for screen in NSScreen.screens {
+            guard let uuid = CGDisplayCreateUUIDFromDisplayID(screen.displayID)?.takeRetainedValue() else { continue }
+            map[CFUUIDCreateString(nil, uuid) as String] = screen.displayID
+        }
+        return map
+    }
     var displaySpaces: () -> [[String: Any]]? = {
         guard connection != 0 else { return nil }
         return copyManagedDisplaySpaces?(connection)?.takeRetainedValue() as? [[String: Any]]
