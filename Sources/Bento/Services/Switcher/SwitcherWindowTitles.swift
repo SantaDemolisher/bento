@@ -15,14 +15,7 @@ final class SwitcherWindowTitles {
     }
 
     private var apps: [pid_t: App] = [:]
-    private let queue = OperationQueue()
     var onChange: ((pid_t) -> Void)?
-
-    init() {
-        queue.name = "com.sachinmitra.bento.switcher.titles"
-        queue.qualityOfService = .utility
-        queue.maxConcurrentOperationCount = 1
-    }
 
     func update(_ current: [CGWindowID: AXUIElement]) {
         var grouped: [pid_t: [CGWindowID: AXUIElement]] = [:]
@@ -36,11 +29,13 @@ final class SwitcherWindowTitles {
             let registration = BlockOperation()
             registration.addExecutionBlock { [self, unowned registration] in
                 let (observer, accepted) = observe(windows, of: pid) { registration.isCancelled }
-                DispatchQueue.main.async { [self] in finish(pid, registration, observer: observer, accepted: accepted) }
+                DesktopPort.current.run(.main) { [self] in
+                    finish(pid, registration, observer: observer, accepted: accepted)
+                }
             }
             apps[pid] = App(windows: windows, registration: registration, observer: previous?.observer,
                             observed: previous?.observed ?? [])
-            queue.addOperation(registration)
+            DesktopPort.current.run(.titles) { registration.start() }
         }
     }
 

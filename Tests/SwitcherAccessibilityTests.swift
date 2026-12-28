@@ -1,0 +1,368 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bento contributors
+
+import AppKit
+@testable import Bento
+
+/// How the switcher finds windows through Accessibility and what it makes of
+/// an app's answers.
+enum SwitcherAccessibilityTests {
+    static func run(_ suite: TestSuite) {
+        resolverChecks(suite)
+        remoteLookupChecks(suite)
+        answerChecks(suite)
+        partialAnswerChecks(suite)
+        windowKindChecks(suite)
+    }
+
+    // MARK: - Finding one window's element
+
+    private static func resolverChecks(_ suite: TestSuite) {
+        typealias Change = (SwitcherDesktop) -> Void
+        func published(_ ids: CGWindowID...) -> Change {
+            { desktop in desktop.windows.indices.forEach { desktop.windows[$0].isPublished = ids.contains(desktop.windows[$0].id) } }
+        }
+        // 77 is wanted, 88 is its sibling, and 78 is an element that answers with 77's id or misbehaves.
+        let cases: [(name: String, change: Change, found: Bool)] = [
+            ("a published window resolves without substituting its sibling", published(88, 77), true),
+            ("the main-window reference resolves a window the list omits", {
+                published()($0); $0.apps[10]?.main = 77
+            }, true),
+            ("a sibling main window does not hide the exact focused target", {
+                published()($0); $0.apps[10]?.main = 88; $0.apps[10]?.focused = 77
+            }, true),
+            ("a published child reporting its window's id is not the window", { $0[77].role = kAXGroupRole }, false),
+            ("a window whose role times out is not vouched for", { $0[77].errors[kAXRoleAttribute] = .cannotComplete }, false),
+            ("an app that answers nothing yields no window", { $0.apps[10]?.error = .cannotComplete }, false),
+            ("an ordinary read never opts into the remote scan", {
+                published()($0); $0.remoteElements = [0: 77]
+            }, false),
+        ]
+        for test in cases {
+            SwitcherDesktop.use { desktop in
+                desktop.addApp(10, "Editor", windows: [88, 77])
+                test.change(desktop)
+                let element = AXWindowResolver.element(for: 77, in: AXUIElementCreateApplication(10))
+                suite.expect((element == desktop.element(77)) == test.found && (element == nil) != test.found
+                                && desktop.tokens.isEmpty, test.name)
+                if test.found {
+                    suite.expect(desktop.timeouts.last { $0.element == "77" }?.seconds == 0.35,
+                                 "\(test.name), and gets the timeout of an ordinary action")
+                }
+            }
+        }
+        for (id, owner, requested) in [(CGWindowID(0), pid_t(10), pid_t(10)), (77, getpid(), getpid()), (77, 0, 0),
+                                       (77, 10, 20), (77, 99, 99)] {
+            SwitcherDesktop.use { desktop in
+                desktop.addApp(10, "Editor", windows: [77])
+                desktop.addApp(getpid(), "Bento")
+                desktop.apps[0] = .init(name: "Kernel")
+                suite.expect(AXWindowResolver.element(for: id, in: AXUIElementCreateApplication(owner), pid: requested) == nil
+                                && desktop.reads.isEmpty && desktop.tokens.isEmpty,
+                             "window \(id) of \(owner) asked for as \(requested) stops before any Accessibility request")
+            }
+        }
+
+        // The deadline variant used on pointer callbacks.
+        SwitcherDesktop.use { desktop in
+            desktop.addApp(10, "Editor", windows: [88, 77])
+            let app = AXUIElementCreateApplication(10)
+            func find() -> AXUIElement? {
+                AXWindowResolver.publishedElement(for: 77, in: app, deadline: desktop.clock + 0.1)
+            }
+            suite.expect(find() == desktop.element(77) && desktop.timeouts.allSatisfy { $0.seconds > 0 && $0.seconds <= 0.05 },
+                         "a pointer callback finds a published window with short timeouts only")
+            desktop[88].idError = .cannotComplete
+            suite.expect(find() == nil, "a pointer callback gives up on an app that stops answering")
+            desktop[88].idError = .success
+            desktop.onRead = { _ in desktop.clock += 0.06 }
+            suite.expect(find() == nil, "a pointer callback ends at its deadline")
+        }
+    }
+
+    // MARK: - The scan for windows on hidden Spaces
+
+    private static func remoteLookupChecks(_ suite: TestSuite) {
+        func scan(_ remote: [UInt64: CGWindowID], for ids: Set<CGWindowID> = [77], budget: TimeInterval = 0.15,
+                  isCancelled: @escaping (SwitcherDesktop) -> Bool = { _ in false },
+                  _ change: (SwitcherDesktop) -> Void = { _ in },
+                  _ check: (SwitcherDesktop, Set<CGWindowID>) -> Bool, _ name: String) {
+            SwitcherDesktop.use { desktop in
+                desktop.addApp(10, "Editor", windows: [77, 78, 88])
+                for index in desktop.windows.indices { desktop.windows[index].isPublished = false }
+                desktop.remoteElements = remote
+                change(desktop)
+                let found = AXWindowResolver.elementsOnHiddenSpace(windowIDs: ids, pid: 10, budget: budget) {
+                    isCancelled(desktop)
+                }
+                suite.expect(found.allSatisfy { $1 == desktop.element($0) } && check(desktop, Set(found.keys)), name)
+            }
+        }
+        let limit = Int(AXWindowResolver.remoteElementIDLimit)
+        scan([0: 88, 2: 77], { $1 == [77] && $0.tokens.count == 3 && Array($0.tokens[0]).count == 20
+            && Array($0.tokens[0].prefix(4)) == [10, 0, 0, 0] && Array($0.tokens[0][8..<12]) == [0x6f, 0x63, 0x6f, 0x63] },
+             "the scan passes siblings, stops at its window and builds the tokens macOS expects")
+        scan([5: 88, 9: 77], for: [0, 77, 88], { $1 == [77, 88] && $0.tokens.count == 10 },
+             "one scan finds every wanted window of an app and ignores id zero")
+        scan([:], { $1.isEmpty && $0.tokens.count == limit }, "a window that is not there ends the scan at its element limit")
+        scan([0: 88, 1: 77], { $0[88].role = kAXButtonRole }, { $1 == [77] && !$0.reads.contains("AXRole of 88") },
+             "a role is only asked of an element with a wanted id")
+        scan([0: 77], { $0[77].role = kAXButtonRole }, { $1.isEmpty && $0.tokens.count == limit },
+             "a child with the window's id does not end the scan")
+        scan([0: 77, 1: 88, 2: 78], for: [77, 88, 78], { $0[88].idError = .cannotComplete },
+             { $1.isEmpty && $0.tokens.count == 2 && !$0.reads.contains("AXRole of 88") },
+             "an id that times out ends the scan and drops earlier matches of the stalled app")
+        scan([0: 77, 1: 88, 2: 78], for: [77, 88, 78], { $0[88].errors[kAXRoleAttribute] = .cannotComplete },
+             { $1.isEmpty && $0.tokens.count == 2 }, "a role that times out ends the scan the same way")
+        scan([0: 88, 1: 77], { desktop in desktop.refuses = { $0 == "timeout of 88" } },
+             { $1 == [77] && !$0.reads.contains("id of 88") }, "an element that refuses a timeout is never asked anything")
+        scan(Dictionary(uniqueKeysWithValues: (0..<32).map { ($0, 88) }), budget: 0.125,
+             { desktop in desktop.onRead = { _ in desktop.clock += 0.05 } },
+             { $1.isEmpty && $0.tokens.count == 3 && abs(($0.timeouts.last?.seconds ?? 0) - 0.025) < 0.001 },
+             "slow answers end the scan at its budget, and the last request gets only what is left of it")
+        scan([0: 77], budget: 0.05, { desktop in desktop.onRead = { _ in desktop.clock += 0.05 } },
+             { $1.isEmpty && !$0.reads.contains("AXRole of 77") }, "an id that arrives at the deadline starts no role request")
+        scan([0: 77, 1: 88], isCancelled: { !$0.reads.isEmpty }, { $1.isEmpty && $0.reads == ["id of 77"] },
+             "a cancelled scan asks nothing more")
+        for (ids, pid, budget) in [(Set<CGWindowID>(), pid_t(10), 0.15), ([0], 10, 0.15), ([77], 0, 0.15),
+                                   ([77], getpid(), 0.15), ([77], 10, 0), ([77], 10, .infinity)] {
+            SwitcherDesktop.use { desktop in
+                desktop.remoteElements = [0: 77]
+                suite.expect(AXWindowResolver.elementsOnHiddenSpace(windowIDs: ids, pid: pid, budget: budget).isEmpty
+                                && desktop.tokens.isEmpty, "a scan for \(ids) of \(pid) within \(budget)s never starts")
+            }
+        }
+        SwitcherDesktop.use { desktop in
+            desktop.addApp(10, "Editor", windows: [77])
+            desktop[77].isPublished = false
+            desktop.remoteElements = [3: 77]
+            let app = AXUIElementCreateApplication(10)
+            suite.expect(AXWindowResolver.element(for: 77, in: app, pid: 10) == desktop.element(77)
+                            && desktop.timeouts.last?.seconds == 0.35,
+                         "an action can reach an unpublished window and gets its ordinary timeout back")
+            AccessibilityPort.current.remoteElement = nil
+            suite.expect(AXWindowResolver.element(for: 77, in: app, pid: 10) == nil,
+                         "a macOS without the private symbol only loses the scan")
+            let count = desktop.timeouts.count
+            suite.expect(!AXWindowResolver.prepareForRequest(app, deadline: desktop.clock) && desktop.timeouts.count == count,
+                         "a spent budget never sets a zero timeout, which would restore the system's long one")
+        }
+    }
+
+    // MARK: - An app's answer
+
+    /// What the app says about its windows.
+    private static func answer(_ desktop: SwitcherDesktop, normalLevel: Set<CGWindowID>? = nil,
+                               isCancelled: () -> Bool = { false }) -> AppWindowAnswer? {
+        AppWindowAnswer(desktop.snapshot(10)!, normalLevelWindowIDs: normalLevel ?? Set(desktop.windows.map(\.id)),
+                        snapshot: desktop.enumeration, isCancelled: isCancelled)
+    }
+
+    private static func answerChecks(_ suite: TestSuite) {
+        SwitcherDesktop.use { desktop in
+            desktop.addApp(10, "Editor", windows: Array(1...48))
+            for index in 0..<48 {
+                desktop.windows[index].isFullscreen = index % 3 == 1
+                desktop.windows[index].isMinimized = index % 3 == 2
+            }
+            desktop.apps[10]?.main = 1
+            desktop.apps[10]?.focused = 3
+            let full = answer(desktop)
+            suite.expect(full?.windows.map(\.id) == Array(1...48) && full?.focusedWindowID == 3
+                            && desktop.reads.filter { $0.hasPrefix("batch") }.count == 48
+                            && desktop.reads.filter { $0.hasPrefix("id") }.count == 48
+                            && desktop.reads.filter { $0.hasSuffix("app 10") }.count == 3,
+                         "48 windows cost one batched read and one id each, and the app is asked three things")
+            suite.expect(full?.windows.allSatisfy { window in
+                let model = desktop[window.id]
+                return window.title == model.title && window.frame == model.frame && window.isMinimized == model.isMinimized
+                    && window.isNativeFullscreen == model.isFullscreen && window.isFullscreen == model.isFullscreen
+            } == true, "one read keeps each window's title, frame, minimized and fullscreen state")
+        }
+        SwitcherDesktop.use { desktop in
+            desktop.addApp(10, "Editor", windows: [1, 2, 3])
+            desktop[2].isPublished = false
+            desktop[3].frame = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+            desktop.apps[10]?.main = 2
+            desktop.apps[10]?.focused = 2
+            let read = answer(desktop)
+            suite.expect(read?.windows.map(\.id) == [1, 3, 2] && read?.focusedWindowID == 2,
+                         "a main or focused window the list left out joins the answer once")
+            suite.expect(read?.byID[3]?.isFullscreen == true && read?.byID[3]?.isNativeFullscreen == false,
+                         "a screen-sized window reads as fullscreen without claiming a fullscreen Space")
+            suite.expect(answer(desktop, isCancelled: { desktop.reads.contains("batch of 1") }) == nil
+                            && desktop.reads.filter { $0 == "batch of 3" }.count == 1,
+                         "a cancelled read publishes nothing and asks no further window")
+        }
+        SwitcherDesktop.use { desktop in
+            desktop.addApp(10, "Editor", windows: [1])
+            desktop[1].subrole = kAXFloatingWindowSubrole
+            desktop.apps[10]?.main = 1
+            desktop.apps[10]?.focused = 1
+            let read = answer(desktop)
+            suite.expect(read?.windows.isEmpty == true && read?.rejectedWindowIDs == [1] && read?.focusedWindowID == nil
+                            && read?.showsNoWindow == true && desktop.reads.filter { $0 == "batch of 1" }.count == 1,
+                         "a rejected panel is read once, is no source, and leaves its app without a window")
+        }
+        SwitcherDesktop.use { desktop in
+            desktop.addApp(10, "Editor")
+            suite.expect(answer(desktop)?.showsNoWindow == true, "an app that lists nothing has no window")
+            desktop.apps[10]?.error = .cannotComplete
+            desktop.clearLog()
+            suite.expect(answer(desktop) == nil && desktop.reads == ["AXWindows of app 10"],
+                         "an app that does not respond is asked only once")
+            desktop.apps[10] = .init(name: "wine-preloader")
+            suite.expect(answer(desktop) == nil, "an empty answer of a compatibility layer proves nothing")
+        }
+    }
+
+    private static func partialAnswerChecks(_ suite: TestSuite) {
+        SwitcherDesktop.use { desktop in
+            desktop.addApp(10, "Editor", windows: [1, 2, 3])
+            desktop[2].errors[""] = .cannotComplete
+            desktop[3].subrole = kAXFloatingWindowSubrole
+            var read = answer(desktop)
+            suite.expect(read?.windows.map(\.id) == [1] && read?.rejectedWindowIDs == [3] && read?.isUnanswered(2) == true
+                            && read?.isUnanswered(3) == false && read?.showsNoWindow == false
+                            && desktop.reads.filter { $0.hasSuffix("of 2") } == ["batch of 2", "id of 2"],
+                         "a timed-out window stays undecided beside its siblings, without asking it for each attribute")
+            desktop[2].idError = .cannotComplete
+            read = answer(desktop)
+            suite.expect(read?.isUnanswered(2) == true && read?.isUnanswered(99) == true,
+                         "a timed-out window without an id leaves every undescribed surface undecided")
+            desktop.windows.remove(at: 0)
+            suite.expect(answer(desktop)?.showsNoWindow == false, "an app that answered nothing yet may still have a window")
+        }
+        SwitcherDesktop.use { desktop in
+            desktop.addApp(10, "Editor", windows: [1, 2])
+            desktop[1].errors[""] = .cannotComplete
+            desktop[2].errors[""] = .cannotComplete
+            desktop[1].tags = 1 << 18
+            suite.expect(answer(desktop)?.showsNoWindow == false, "a timed-out window that could be real blocks an app entry")
+            desktop[2].tags = 1 << 18
+            suite.expect(answer(desktop)?.showsNoWindow == true,
+                         "timed-out helpers kept out of window cycling do not block an app entry")
+        }
+
+        // One attribute missing or broken must not lose a window that others identify.
+        typealias Change = (inout SwitcherDesktop.Window) -> Void
+        let timeout = AXError.cannotComplete
+        let cases: [(name: String, change: Change, kept: Bool, unanswered: Bool)] = [
+            ("unsupported fullscreen", { $0.errors["AXFullScreen"] = .attributeUnsupported }, true, false),
+            ("missing optional values", {
+                $0.errors = [kAXPositionAttribute: .noValue, kAXSizeAttribute: .noValue, kAXTitleAttribute: timeout]
+            }, true, false),
+            ("a missing subrole", { $0.subrole = nil }, true, false),
+            ("a timed-out subrole", { $0.errors[kAXSubroleAttribute] = timeout }, false, true),
+            ("a timed-out role without a subrole", { $0.errors[kAXRoleAttribute] = timeout; $0.subrole = nil }, false, true),
+            ("a timed-out role of a standard window", { $0.errors[kAXRoleAttribute] = timeout }, true, false),
+            ("a fullscreen window with timed-out kinds", {
+                $0.isFullscreen = true; $0.errors = [kAXRoleAttribute: timeout, kAXSubroleAttribute: timeout]
+            }, true, false),
+            ("a minimized window with a timed-out subrole", {
+                $0.isMinimized = true; $0.errors[kAXSubroleAttribute] = timeout
+            }, true, false),
+            ("a fullscreen subrole alone", {
+                $0.subrole = "AXFullScreenWindow"; $0.errors = ["AXFullScreen": .attributeUnsupported, kAXRoleAttribute: timeout]
+            }, true, false),
+            ("a button", { $0.role = kAXButtonRole; $0.subrole = nil }, false, false),
+        ]
+        for test in cases {
+            SwitcherDesktop.use { desktop in
+                desktop.addApp(10, "Editor", windows: [1])
+                test.change(&desktop.windows[0])
+                let read = answer(desktop)
+                suite.expect((read?.byID[1] != nil) == test.kept && read?.isUnanswered(1) == test.unanswered,
+                             "\(test.name): listed \(test.kept), undecided \(test.unanswered)")
+            }
+        }
+        SwitcherDesktop.use { desktop in
+            desktop.addApp(10, "Editor", windows: [1])
+            AccessibilityPort.current.readAll = { _, _ in (.success, [kAXWindowRole, kAXStandardWindowSubrole, "yes", 5] as [Any]) }
+            let window = answer(desktop)?.byID[1]
+            suite.expect(window?.title == "" && window?.frame == nil && window?.isNativeFullscreen == false
+                            && window?.isMinimized == false, "short or mistyped answers fall back to safe values")
+        }
+    }
+
+    // MARK: - Which kinds of window count
+
+    private static func windowKindChecks(_ suite: TestSuite) {
+        struct Kind {
+            var bundleID: String? = "com.example.editor"
+            var name = "Editor"
+            var role = kAXWindowRole
+            var subrole = kAXUnknownSubrole
+            var fillsScreen = false
+            var isNormalLevel = true
+            var canMinimize: Bool? = false
+            var tags: UInt64 = 1
+        }
+        let cycle: UInt64 = 1 << 18
+        let cases: [(name: String, kind: Kind, listed: Bool)] = [
+            ("an undescribed window at the normal level", Kind(), true),
+            ("an undescribed window above it", Kind(isNormalLevel: false), false),
+            ("an undescribed window that fills the screen", Kind(fillsScreen: true, isNormalLevel: false), true),
+            ("a screen-sized element that is no window", Kind(role: kAXGroupRole, fillsScreen: true), false),
+            ("an undescribed helper kept out of cycling", Kind(tags: 786_946), false),
+            ("another helper kept out of cycling", Kind(tags: 795_138), false),
+            ("a screen-sized helper kept out of cycling", Kind(fillsScreen: true, tags: cycle), false),
+            ("a hosted window with its own chrome",
+             Kind(bundleID: nil, name: "wine-preloader", isNormalLevel: false), true),
+            ("a floating panel", Kind(subrole: kAXFloatingWindowSubrole), false),
+            ("a floating panel with a minimize button", Kind(subrole: kAXFloatingWindowSubrole, canMinimize: true), false),
+            ("a floating playback surface that fills the screen",
+             Kind(subrole: kAXFloatingWindowSubrole, fillsScreen: true, isNormalLevel: false), true),
+            // A hidden app's ordinary windows read as dialogs (issue #2279).
+            ("a dialog that can be minimized", Kind(subrole: kAXDialogSubrole, canMinimize: true), true),
+            ("a dialog that cannot", Kind(subrole: kAXDialogSubrole), false),
+            ("a dialog without a minimize button", Kind(subrole: kAXDialogSubrole, canMinimize: nil), false),
+            ("a minimizable dialog above the normal level",
+             Kind(subrole: kAXDialogSubrole, fillsScreen: true, isNormalLevel: false, canMinimize: true), false),
+            ("a minimizable dialog kept out of cycling",
+             Kind(subrole: kAXDialogSubrole, canMinimize: true, tags: cycle), false),
+            ("a media app's floating workspace", Kind(bundleID: "com.adobe.AfterEffects.application",
+                                                      subrole: kAXFloatingWindowSubrole, isNormalLevel: false), true),
+            ("a media app's undescribed workspace",
+             Kind(bundleID: "com.adobe.PremierePro.26", isNormalLevel: false), true),
+            ("a media app's dialog", Kind(bundleID: "com.adobe.AfterEffects.application", subrole: kAXDialogSubrole), false),
+        ]
+        for test in cases {
+            SwitcherDesktop.use { desktop in
+                desktop.addApp(10, test.kind.name, windows: [1])
+                desktop.apps[10]?.bundleID = test.kind.bundleID
+                desktop[1].role = test.kind.role
+                desktop[1].subrole = test.kind.subrole
+                desktop[1].tags = test.kind.tags
+                desktop[1].minimizeButton = test.kind.canMinimize
+                if test.kind.fillsScreen { desktop[1].frame = CGRect(x: 0, y: 0, width: 1921, height: 1079) }
+                let read = answer(desktop, normalLevel: test.kind.isNormalLevel ? [1] : [])
+                suite.expect((read?.byID[1] != nil) == test.listed, "\(test.name) is \(test.listed ? "" : "not ")a window")
+                if !test.listed, test.kind.role == kAXWindowRole {
+                    suite.expect(read?.rejectedWindowIDs == [1], "\(test.name) is remembered as rejected")
+                }
+            }
+        }
+        for (bundleID, supported) in [("com.adobe.premierepro.2024", true), ("com.adobe.Premiere.15", true),
+                                      ("com.adobe.mediaencoder.2024", true), ("com.adobe.Audition", true),
+                                      ("com.adobe.CharacterAnimator.Beta", true), ("com.adobe.Photoshop", false),
+                                      ("com.example.premiere", false)] {
+            suite.expect(SwitcherSupport.isSupportedMediaFloatingWindow(bundleIdentifier: bundleID,
+                                                                        subrole: kAXFloatingWindowSubrole) == supported,
+                         "\(bundleID) \(supported ? "may" : "may not") list floating windows")
+        }
+        let layers: [(bundleID: String?, path: String?, name: String?, isLayer: Bool)] = [
+            (nil, "/usr/local/bin/wine64-preloader", "wine64-preloader", true),
+            // A bottle loader renamed after the program it hosts.
+            (nil, "/Users/u/Library/Bottles/games/winetemp-8f3a21/Launcher", "Launcher", true),
+            (nil, nil, "wine-preloader", true), (nil, "", "wine-preloader", true),
+            ("com.example.native", "/Applications/Native.app/Contents/MacOS/wine64-preloader", "wine64-preloader", false),
+            (nil, "/usr/bin/python3", "python3", false), (nil, "/usr/bin/python3", "wine", false), (nil, nil, nil, false),
+        ]
+        for layer in layers {
+            suite.expect(SwitcherSupport.isCompatibilityLayerApp(
+                bundleIdentifier: layer.bundleID, executablePath: layer.path, localizedName: layer.name) == layer.isLayer,
+                         "\(layer.path ?? layer.name ?? "an unknown process") \(layer.isLayer ? "hosts" : "does not host") programs")
+        }
+    }
+}

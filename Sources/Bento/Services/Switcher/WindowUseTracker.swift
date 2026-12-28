@@ -7,7 +7,8 @@ import ApplicationServices
 /// Remembers which windows and applications the user actually used, most
 /// recent first.
 final class WindowUseTracker {
-    static let shared = WindowUseTracker()
+    /// Replaced only by tests, which each start with no history.
+    static var shared = WindowUseTracker()
 
     private let lock = NSLock()
     private var windowHistory: [CGWindowID] = []

@@ -64,7 +64,7 @@ struct WindowFocusHistory {
     private var destroyedDuringFocusRead: Set<CGWindowID>?
 
     func frontAppFocus(for pid: pid_t, appPID: pid_t? = nil,
-                       now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> FrontAppFocus {
+                       now: TimeInterval = AccessibilityPort.current.uptime()) -> FrontAppFocus {
         let observed = recent.compactMap(\.windowID)
         guard let current, current.focusPID == pid || current.pid == (appPID ?? pid), let lastFocus else {
             return FrontAppFocus(windowID: nil, observedWindows: observed, latest: nil, recentSwitch: nil)
@@ -131,7 +131,7 @@ struct WindowFocusHistory {
 
     mutating func switched(to window: CGWindowID?, pid: pid_t, previous: CGWindowID?, focusPID: pid_t? = nil,
                            sourceRequest: Request? = nil,
-                           now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+                           now: TimeInterval = AccessibilityPort.current.uptime()) {
         // Cross-app source windows belong in global history, outside the target app's focus pair.
         let sameApp = focusPID != nil || current?.involves(pid) == true
         // Invalidate an AX read already in flight before the explicit switch.
