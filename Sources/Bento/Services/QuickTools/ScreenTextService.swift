@@ -150,12 +150,37 @@ final class ScreenTextService: ObservableObject {
         return text.isEmpty ? .empty : .text(text)
     }
 
+    /// The text in a picture and where it sits. Slow, so never on the main thread.
+    static func textBlocks(in image: CGImage, preferredLanguages: [String]) -> [ScreenshotTitle.Block] {
+        observations(in: recognitionImage(image), level: .accurate, automaticallyDetectLanguage: true,
+                     preferredLanguages: preferredLanguages).compactMap { observation in
+            observation.topCandidates(1).first.map {
+                ScreenshotTitle.Block(text: $0.string, box: observation.boundingBox)
+            }
+        }
+    }
+
     private static func recognizedLines(
         in image: CGImage,
         level: VNRequestTextRecognitionLevel,
         automaticallyDetectLanguage: Bool,
         preferredLanguages: [String] = []
     ) -> [QuickToolsSupport.RecognizedLine] {
+        observations(in: image, level: level, automaticallyDetectLanguage: automaticallyDetectLanguage,
+                     preferredLanguages: preferredLanguages).compactMap { observation in
+            guard let candidate = observation.topCandidates(1).first else { return nil }
+            return QuickToolsSupport.RecognizedLine(text: candidate.string,
+                                                    x: observation.boundingBox.minX,
+                                                    y: observation.boundingBox.midY)
+        }
+    }
+
+    private static func observations(
+        in image: CGImage,
+        level: VNRequestTextRecognitionLevel,
+        automaticallyDetectLanguage: Bool,
+        preferredLanguages: [String]
+    ) -> [VNRecognizedTextObservation] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = level
         request.usesLanguageCorrection = true
@@ -168,13 +193,7 @@ final class ScreenTextService: ObservableObject {
 
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         guard (try? handler.perform([request])) != nil else { return [] }
-
-        return (request.results ?? []).compactMap { observation -> QuickToolsSupport.RecognizedLine? in
-            guard let candidate = observation.topCandidates(1).first else { return nil }
-            return QuickToolsSupport.RecognizedLine(text: candidate.string,
-                                                    x: observation.boundingBox.minX,
-                                                    y: observation.boundingBox.midY)
-        }
+        return request.results ?? []
     }
 
     static func copyToPasteboard(_ value: String) {

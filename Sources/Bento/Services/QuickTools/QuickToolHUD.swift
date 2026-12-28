@@ -67,6 +67,15 @@ enum QuickToolHUD {
         present(AnyView(content), dismissAfter: showsFullMessage ? 4 : 1.5)
     }
 
+    /// A confirmation with something to click. It never takes focus.
+    static func show(icon: String, message: String, actionTitle: String, action: @escaping () -> Void) {
+        present(AnyView(QuickToolActionNotice(icon: icon, message: message, actionTitle: actionTitle) {
+            dismissWork?.cancel()
+            dismiss()
+            action()
+        }), dismissAfter: 6, takesClicks: true)
+    }
+
     static func showBluetoothConnection(_ notice: BluetoothConnectionNotice) {
         present(AnyView(BluetoothConnectionNoticeView(notice: notice)), dismissAfter: 5)
         bluetoothNotice = notice
@@ -161,14 +170,23 @@ enum QuickToolHUD {
 
     private static func present(_ content: AnyView,
                                 dismissAfter: Double,
-                                windowShadow: Bool = true) {
+                                windowShadow: Bool = true,
+                                takesClicks: Bool = false) {
         bluetoothNotice = nil
-        let host = NSHostingController(rootView: content)
+        let host: NSViewController
+        if takesClicks {
+            // The panel is never key, so the first click has to count.
+            host = NSViewController()
+            host.view = ScrollingCaptureHostingView(rootView: content)
+        } else {
+            host = NSHostingController(rootView: content)
+        }
         host.view.layoutSubtreeIfNeeded()
         let size = host.view.fittingSize
 
         let panel = ensurePanel()
         panel.hasShadow = windowShadow
+        panel.ignoresMouseEvents = !takesClicks
         panel.contentViewController = host
 
         let frame = NSScreen.pointerVisibleFrame
@@ -242,6 +260,32 @@ enum QuickToolHUD {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+    }
+}
+
+struct QuickToolActionNotice: View {
+    let icon: String
+    let message: String
+    let actionTitle: String
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+            Text(message)
+                .font(.system(size: 12, weight: .semibold))
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .frame(maxWidth: QuickToolHUD.messageWidthLimit, alignment: .leading)
+            Button(actionTitle, action: action)
+                .controlSize(.small)
+                .padding(.leading, 4)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 

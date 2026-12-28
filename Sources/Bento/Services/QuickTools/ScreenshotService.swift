@@ -131,6 +131,7 @@ final class ScreenshotService: ObservableObject {
             shortcut: clipboardShortcut,
             storageKey: DefaultsKey.screenshotClipboardShortcut)
         syncLatestCapture(with: defaults)
+        ScreenshotNamer.shared.prepare() // Bento: screenshot-names
     }
 
     /// The latest capture is kept only for the shortcut that edits it.
@@ -231,6 +232,7 @@ final class ScreenshotService: ObservableObject {
             QuickToolHUD.show(icon: "camera.viewfinder", message: strings.captureFailed)
             return
         }
+        ScreenshotNamer.shared.captureWillBegin() // Bento: screenshot-names
         let displayID = screen.displayID
         let scale = screen.backingScaleFactor
         let frame = screen.frame
@@ -324,17 +326,9 @@ final class ScreenshotService: ObservableObject {
 
     // MARK: - Routing
 
-    /// Where a direct save landed, and which "%#" number it consumed — so a
-    /// later Trash can remove the file and, if applicable, give exactly that
-    /// number back.
-    private struct SaveOutcome {
-        let url: URL
-        let consumedNumber: Int?
-    }
-
     private struct AutomaticActionResult {
         let performed: Set<ScreenshotQuickPreviewController.Action>
-        let saved: SaveOutcome?
+        let saved: SavedScreenshot?
     }
 
     /// A finished capture runs its configured after-capture action first, then
@@ -343,6 +337,8 @@ final class ScreenshotService: ObservableObject {
     private func route(_ capture: ScreenshotSelectionController.Capture) {
         beginLatestCapture(capture)
         let captureID = latestCaptureToken
+        var capture = capture
+        capture.naming = ScreenshotNamer.shared.begin(capture.image, id: captureID, area: capture.anchorRect)
         // The island's companion blinks hard, as a flash, if it is there to see.
         NotchService.shared.reactMascot(.flash, patience: 1)
         preview?.close()
@@ -358,7 +354,9 @@ final class ScreenshotService: ObservableObject {
             return
         }
         let result = runDefaultAction(defaultAction, capture: capture)
-        autoShelve(capture, saved: result.saved?.url)
+        autoShelve(capture, saved: result.saved?.url, naming: result.saved.map { saved in
+            { await saved.naming?.value; return saved.url.lastPathComponent }
+        })
         guard case .shown(let dismissInterval) = ScreenshotSupport.quickPreviewPresentation(
             defaultAction: defaultAction,
             saved: result.saved != nil,
@@ -422,7 +420,7 @@ final class ScreenshotService: ObservableObject {
 
     private func presentPreview(_ capture: ScreenshotSelectionController.Capture,
                                 defaultAction: ScreenshotDefaultAction,
-                                initialSaved: SaveOutcome?,
+                                initialSaved: SavedScreenshot?,
                                 completedActions: Set<ScreenshotQuickPreviewController.Action>,
                                 dismissInterval: TimeInterval?,
                                 captureID: UUID,
@@ -455,8 +453,7 @@ final class ScreenshotService: ObservableObject {
                     // by the default action or a manual Save — Trash should
                     // undo that rather than leave an orphaned file behind.
                     if let saved {
-                        try? FileManager.default.trashItem(at: saved.url,
-                                                           resultingItemURL: nil)
+                        saved.discard()
                         if let consumed = saved.consumedNumber {
                             Self.rewindNumberSequence(toReuse: consumed)
                         }
@@ -695,7 +692,8 @@ final class ScreenshotService: ObservableObject {
 
     /// The shelf gets a copy of its own, not the file a Save wrote, which can
     /// later be deleted or moved to the Trash outside Bento.
-    private func autoShelve(_ capture: ScreenshotSelectionController.Capture, saved: URL?) {
+    private func autoShelve(_ capture: ScreenshotSelectionController.Capture, saved: URL?,
+                            naming: (() async -> String)? = nil) {
         autoShelvedItem = nil
         guard ScreenshotSupport.addsCapturesToShelf() else { return }
         let token = latestCaptureToken
@@ -705,7 +703,7 @@ final class ScreenshotService: ObservableObject {
         autoShelfTasks[token] = Task { @MainActor [weak self] in
             let work = Task.detached(priority: .userInitiated) { () -> Data? in
                 guard !Task.isCancelled else { return nil }
-                if let saved { return try? Data(contentsOf: saved) }
+                if let saved, let data = try? Data(contentsOf: saved) { return data }
                 guard let export = Self.flatten(capture, downscaleTo1x: downscale),
                       !Task.isCancelled else { return nil }
                 return ScreenshotRenderer.pngData(from: export.image, scale: export.scale)
@@ -715,6 +713,7 @@ final class ScreenshotService: ObservableObject {
             } onCancel: {
                 work.cancel()
             }
+            let name = await naming?() ?? name
             guard let self else { return }
             self.autoShelfTasks[token] = nil
             guard !Task.isCancelled, AppFeature.screenshot.isAvailable,
@@ -744,7 +743,7 @@ final class ScreenshotService: ObservableObject {
     /// When the pasteboard write fails the HUD keeps the plain saved message,
     /// so the caller leaves the Copy button available.
     private func saveDirect(_ capture: ScreenshotSelectionController.Capture, copy: Bool)
-        -> (outcome: SaveOutcome, copied: Bool)? {
+        -> (outcome: SavedScreenshot, copied: Bool)? {
         guard let export = flatten(capture),
               let file = ScreenshotImageFile.encode(export, preferredFormat: .png,
                                                     optimize: FileAutomation.screenshotOptimizationEnabled)
@@ -761,15 +760,34 @@ final class ScreenshotService: ObservableObject {
             return nil
         }
 
-        let copied = copy && ScreenshotEditorController.copyFile(
-            url, payload: ScreenshotEditorController.clipboardPayload(
-                from: export, png: file.format == .png
-                    ? file.data : ScreenshotRenderer.pngData(from: export.image, scale: export.scale)))
+        let copied = copy && copySaved(export, file: file, url: url, mayBeRenamed: capture.naming != nil)
         let format = copied ? strings.savedAndCopiedHUDFormat : strings.savedHUDFormat
         QuickToolHUD.show(icon: "camera.viewfinder",
                           message: String(format: format,
                                           url.deletingLastPathComponent().lastPathComponent))
-        return (SaveOutcome(url: url, consumedNumber: consumedNumber), copied)
+        let saved = SavedScreenshot(url: url, consumedNumber: consumedNumber)
+        ScreenshotNamer.shared.rename(saved, from: capture.naming)
+        return (saved, copied)
+    }
+
+    /// A file about to be renamed is not what the clipboard points at: a paste
+    /// at the wrong moment, or a path already typed into a terminal, would
+    /// find nothing. It gets a copy of its own, as Copy without Save does.
+    private func copySaved(_ export: ScreenshotRenderer.Export, file: ScreenshotImageFile, url: URL,
+                           mayBeRenamed: Bool) -> Bool {
+        let png = file.format == .png ? file.data : ScreenshotRenderer.pngData(from: export.image, scale: export.scale)
+        var target = url
+        if mayBeRenamed, ScreenshotNamer.renamesFiles(),
+           !UserDefaults.standard.bool(forKey: DefaultsKey.screenshotCopyImageOnly) {
+            let name = url.deletingPathExtension().lastPathComponent + ".png"
+            guard let png, let folder = ScreenshotSupport.copiedFilesDirectory(),
+                  let own = try? ScreenshotSupport.copiedFile(data: png, name: name, directory: folder)
+            else { return false }
+            ScreenshotSupport.pruneCopiedFiles(in: folder, preserving: own)
+            target = own
+        }
+        return ScreenshotEditorController.copyFile(
+            target, payload: ScreenshotEditorController.clipboardPayload(from: export, png: png))
     }
 
     /// Direct outputs go through the same pipeline as the editor so the 1x
