@@ -204,12 +204,13 @@ struct MenuPanelView: View {
     /// host already supplies the title and material; one native scroll view
     /// keeps long sections usable without nesting two scroll regions.
     private func embeddedPanel(size: CGSize) -> some View {
-        VStack(spacing: 12) {
+        let topRowHeight = selectedMetric == nil ? navigationHeight(width: size.width) : 38
+        return VStack(spacing: 12) {
             Group {
                 if let selectedMetric { metricNavigationHeader(selectedMetric) }
                 else { sectionNavigation(width: size.width) }
             }
-            .frame(height: 38 + extraTabRowsHeight(width: size.width)) // Bento: menubar
+            .frame(height: topRowHeight)
             OverlayScrollView(measuredHeight: $navigableContentHeight) {
                 Group {
                     if let selectedMetric { MetricDetailView(kind: selectedMetric) }
@@ -220,7 +221,7 @@ struct MenuPanelView: View {
                 .environment(\.notchPresentation, true)
                 .environment(\.colorScheme, .dark)
             }
-            .frame(width: size.width, height: max(0, size.height - 96 - extraTabRowsHeight(width: size.width)))
+            .frame(width: size.width, height: max(0, size.height - 58 - topRowHeight))
             footer
         }
         .frame(width: size.width, height: size.height, alignment: .top)
@@ -245,7 +246,7 @@ struct MenuPanelView: View {
             footer
         }
         .padding(12)
-        .frame(width: PanelMetrics.panelWidth, height: navigablePanelHeight)
+        .frame(width: PanelMetrics.panelWidth, height: navigablePanelHeight, alignment: .top)
         .panelGlassSurface()
     }
 
@@ -268,7 +269,7 @@ struct MenuPanelView: View {
             footer
         }
         .padding(12)
-        .frame(width: PanelMetrics.panelWidth, height: metricPanelHeight)
+        .frame(width: PanelMetrics.panelWidth, height: metricPanelHeight, alignment: .top)
         .panelGlassSurface()
     }
 
@@ -301,24 +302,24 @@ struct MenuPanelView: View {
 
     private var metricScrollHeight: CGFloat {
         let measured = metricContentHeight == 0 ? estimatedMetricContentHeight : metricContentHeight
-        return min(measured, max(80, maxHeight - navigableChromeHeight))
+        return min(measured, max(80, maxHeight - metricChromeHeight))
     }
 
     private var metricPanelHeight: CGFloat {
-        min(maxHeight, max(220, metricScrollHeight + navigableChromeHeight))
+        min(maxHeight, max(220, metricScrollHeight + metricChromeHeight))
     }
 
     private var navigableChromeHeight: CGFloat {
-        let bannerHeight = updates.state.showsMenuPanelBanner
-            ? (max(updateBannerHeight, 48) + 12)
-            : 0
-        return 180 + bannerHeight + extraTabRowsHeight(width: PanelMetrics.contentWidth)
+        PanelMetrics.chromeHeight + bannerHeight + navigationHeight(width: PanelMetrics.contentWidth)
     }
 
-    /// Bento: refine — height the labeled navigation adds past the one
-    /// 38 pt strip the chrome estimate always counted.
-    private func extraTabRowsHeight(width: CGFloat) -> CGFloat {
-        max(0, navigationHeight(width: width) - 38)
+    /// A metric page has one row with a back button where the tabs would be.
+    private var metricChromeHeight: CGFloat {
+        PanelMetrics.chromeHeight + bannerHeight + 24
+    }
+
+    private var bannerHeight: CGFloat {
+        updates.state.showsMenuPanelBanner ? max(updateBannerHeight, 48) + 12 : 0
     }
 
     private func navigationGrid(width: CGFloat) -> (tabs: [PanelSectionID], columns: Int, rows: Int) {
