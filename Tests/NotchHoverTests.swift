@@ -101,6 +101,7 @@ enum NotchHoverTests {
         var captureControls: Bool?, notice: NotchNotice?
         var noticeExpanded = false
         var noticeWork: DispatchWorkItem?
+        var waitingNotices: [(notice: NotchNotice, until: TimeInterval)] = []
         var departingNotice: NotchNotice?
         var departureWork: DispatchWorkItem?
         var trackWork: DispatchWorkItem?
@@ -1881,6 +1882,18 @@ enum NotchHoverTests {
             DispatchQueue.main.advance(3.1)
             expect(brushed.notice == nil && NSEvent.global.isEmpty && NSEvent.local.isEmpty,
                    "a banner the pointer left unreported still ends on its own")
+        }
+
+        // News a level keeps out comes right after it, unless it has gone stale.
+        let agent = NotchNotice(event: .agents, title: "Claude finished", detail: "", symbol: "sparkle")
+        for (news, isLate, follows) in [(agent, false, true), (agent, true, false),
+                                        (NotchNotice(event: .track, title: "Song", detail: "", symbol: "music.note"), false, false)] {
+            let busy = fixture(false)
+            expect(busy.show(volume) && !busy.show(news) && busy.notice == volume, "a level keeps other news out")
+            if isLate { busy.waitingNotices[0].until = 0 }
+            DispatchQueue.main.advance(1.61)
+            DispatchQueue.main.advance(0.21)
+            expect((busy.notice == news) == follows, "agent and battery news follows the level, while it is fresh")
         }
 
         // The open island says news in its top row, or refuses it so the sender

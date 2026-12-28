@@ -206,6 +206,8 @@ final class NotchService: ObservableObject {
     /// triggers, so the island eases to the new width rather than springing.
     private var noticeFitsInPlace = false
     private var noticeWork: DispatchWorkItem?
+    /// Agent and battery news a level or a timer kept out, said right after it.
+    private var waitingNotices: [(notice: NotchNotice, until: TimeInterval)] = []
     private var departureWork: DispatchWorkItem?
     private var musicDepartureWork: DispatchWorkItem?
     private var presentedMusic: NotchCompactMusicSnapshot?
@@ -1377,6 +1379,7 @@ final class NotchService: ObservableObject {
         selectedMetric = nil
         pinned = false
         notice = nil
+        waitingNotices.removeAll()
         noticeExpanded = false
         showingAppPanel = false
         showingSections = false
@@ -1811,9 +1814,20 @@ final class NotchService: ObservableObject {
 
     private func scheduleNoticeDismissal(after duration: TimeInterval) {
         noticeWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.dismissNotice() }
+        let work = DispatchWorkItem { [weak self] in
+            self?.dismissNotice()
+            DispatchQueue.main.asyncAfter(deadline: .now() + NotchMotion.departureHidden,
+                                          execute: DispatchWorkItem { self?.showWaitingNotice() })
+        }
         noticeWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
+    }
+
+    private func showWaitingNotice() {
+        let now = ProcessInfo.processInfo.systemUptime
+        waitingNotices.removeAll { $0.until < now }
+        guard notice == nil, !waitingNotices.isEmpty else { return }
+        show(waitingNotices.removeFirst().notice)
     }
 
     var filteredSections: [NotchModule] {
@@ -2439,8 +2453,13 @@ final class NotchService: ObservableObject {
 
     @discardableResult
     func show(_ incoming: NotchNotice) -> Bool {
-        guard showsSystemFeedback, NotchSupport.routes(incoming.event), drawsNotice(incoming.event),
-              NotchSupport.shouldReplace(notice?.event, with: incoming.event, held: noticeExpanded) else { return false }
+        guard showsSystemFeedback, NotchSupport.routes(incoming.event), drawsNotice(incoming.event) else { return false }
+        guard NotchSupport.shouldReplace(notice?.event, with: incoming.event, held: noticeExpanded) else {
+            if incoming.event == .agents || incoming.event == .battery, waitingNotices.count < 4 {
+                waitingNotices.append((incoming, ProcessInfo.processInfo.systemUptime + 10))
+            }
+            return false
+        }
         noticeWork?.cancel(); noticeWork = nil
         var incoming = incoming
         if incoming.notification != nil, let shown = notice, shown.notification != nil, noticeCanPresent, !noticeExpanded {
