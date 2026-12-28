@@ -263,6 +263,7 @@ final class NotchService: ObservableObject {
             || (expanded && selected == .downloads && NotchDownloadService.shared.isChoosingFolder)
             || (expanded && selected == .scratchpad && ScratchpadService.shared.modalInteractionActive)
             || (expanded && showingAppPanel && WallpaperService.shared.isChoosingSource)
+            || (expanded && showingAppPanel && PanelInteractionState.shared.joiningWiFi)
             || (expanded && !showingSections && selected == .calendar && Permissions.shared.keepsCalendarPrompt)
             || (expanded && !showingSections && selected == .files && fileInteractionActive)
             || CameraPreviewService.shared.keepsNotchPermissionPrompt
@@ -2112,7 +2113,9 @@ final class NotchService: ObservableObject {
     /// once nothing lies behind.
     private func stepBack() {
         guard captureControls == nil, !heldDrag else { return }
-        if showingAppPanel || selectedMetric != nil {
+        if showingAppPanel, let cancel = PanelInteractionState.shared.cancelInlineForm {
+            cancel()
+        } else if showingAppPanel || selectedMetric != nil {
             if detailHasPage { goBack() } else { collapse() }
         } else if let close = pageLayers[selected] {
             close()

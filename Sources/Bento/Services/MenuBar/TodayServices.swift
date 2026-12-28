@@ -375,7 +375,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         requestGeneration += 1
         let generation = requestGeneration
         let task = session.dataTask(with: url) { [weak self] data, _, error in
-            let first = data.map(WeatherSupport.decodeGeocoding)?.first
+            let first = WeatherSupport.guess(from: data.map(WeatherSupport.decodeGeocoding) ?? [], timeZone: zone)
             DispatchQueue.main.async {
                 guard let self, self.requestGeneration == generation else { return }
                 self.inFlight = nil

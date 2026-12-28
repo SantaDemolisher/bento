@@ -13,9 +13,13 @@ enum MenuBarWeatherRequestTests {
         init(_ completion: @escaping (Data?, URLResponse?, Error?) -> Void) { self.completion = completion }
         func resume() {}
         func cancel() {}
-        func finish(city: String?, error: Error? = nil) {
-            let data = city.map { Data(#"{"results":[{"name":"\#($0)","latitude":1,"longitude":2}]}"#.utf8) }
-            completion(data, nil, error)
+        func finish(city: String?, zone: String = "America/New_York", error: Error? = nil) {
+            guard let city else { return completion(nil, nil, error) }
+            finish(places: [(city, zone)])
+        }
+        func finish(places: [(city: String, zone: String)]) {
+            let results = places.map { #"{"name":"\#($0.city)","latitude":1,"longitude":2,"timezone":"\#($0.zone)"}"# }
+            completion(Data(#"{"results":[\#(results.joined(separator: ","))]}"#.utf8), nil, nil)
         }
     }
 
@@ -137,7 +141,7 @@ enum MenuBarWeatherRequestTests {
         trip.session.tasks.last?.finish(city: nil)
         suite.expect(trip.savedLocation == home && trip.forecasts == [home, home], "a city that can't be found leaves the last one")
         trip.refresh()
-        trip.session.tasks.last?.finish(city: "Los Angeles")
+        trip.session.tasks.last?.finish(city: "Los Angeles", zone: "America/Los_Angeles")
         trip.refresh()
         suite.expect(trip.session.tasks.count == 2 && trip.forecasts.suffix(2).map(\.name) == ["Los Angeles", "Los Angeles"],
                      "in another time zone the guess follows, once")
@@ -145,6 +149,21 @@ enum MenuBarWeatherRequestTests {
         trip.timeZone = "Europe/London"
         trip.refresh()
         suite.expect(trip.session.tasks.count == 2 && trip.savedLocation == home, "a chosen city stays through any trip")
+        for (zone, places, expected) in [
+            ("America/St_Johns", [("St Johns", "Australia/Adelaide")], "New York, United States"),
+            ("America/La_Paz", [("La Paz", "America/Mazatlan"), ("La Paz, Bolivia", "America/La_Paz")], "La Paz, Bolivia"),
+            ("Asia/Katmandu", [("Catmandú", "Europe/Madrid"), ("Kathmandu", "Asia/Kathmandu")], "Kathmandu"),
+        ] {
+            let away = Weather()
+            away.viewers.insert(panel)
+            away.savedLocation = home
+            defaults.set("America/New_York", forKey: DefaultsKey.weatherLocationGuessedZone)
+            away.timeZone = zone
+            away.refresh()
+            away.session.tasks.last?.finish(places: places.map { (city: $0.0, zone: $0.1) })
+            suite.expect(away.savedLocation?.name == expected, "\(zone) isn't taken for a namesake elsewhere")
+        }
+        defaults.set(try? JSONEncoder().encode(home), forKey: DefaultsKey.weatherLocation)
         let abroad = Weather()
         defaults.removeObject(forKey: DefaultsKey.weatherLocationGuessedZone)
         abroad.viewers.insert(panel)

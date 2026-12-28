@@ -208,6 +208,7 @@ enum MenuPanelRecoveryTests {
         var isPresentingPopoverModal = false
         var anchorScreen: NSScreen?
         var joiningWiFi = false
+        var cancelInlineForm: (() -> Void)?
         var preventsPopoverDismissal: Bool {
             viewKeepsPopoverOpen || isPresentingPopoverModal || joiningWiFi
         }

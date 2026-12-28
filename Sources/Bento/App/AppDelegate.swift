@@ -1169,6 +1169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             // While an input method is composing, Esc belongs to it and
             // drops the candidate; the panel closes on the next one.
             if (window.firstResponder as? NSTextView)?.hasMarkedText() == true { return event }
+            if let cancel = PanelInteractionState.shared.cancelInlineForm { cancel(); return nil }
             closePopover(reason: .escape)
             return nil
         }
@@ -1362,6 +1363,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         PanelInteractionState.shared.viewKeepsPopoverOpen = false
         PanelInteractionState.shared.isPresentingPopoverModal = false
         PanelInteractionState.shared.joiningWiFi = false
+        PanelInteractionState.shared.cancelInlineForm = nil
         popoverIsClosing = false
         popoverCloseIsAppRequested = false
         let closeReason = popoverCloseReason
