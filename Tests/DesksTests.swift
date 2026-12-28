@@ -271,7 +271,7 @@ enum DesksTests {
         var hidden: [DeskWindow] = []
         var beforePlacing: (() -> Void)?
         var trusted = true, available = true, reads = 0
-        let defaults = UserDefaults(suiteName: "desks-\(UUID())")!
+        let defaults = UserDefaults(suiteName: "com.sachinmitra.bento.tests.desks-\(UUID())")!
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("desks-\(UUID())/desks.json")
         lazy var service = DeskService(outside: outside)
 
@@ -304,6 +304,8 @@ enum DesksTests {
             outside.notify = { [unowned self] message, undo in notices.append(message); self.undo = undo }
             return outside
         }
+
+        deinit { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
 
         func wait(_ seconds: TimeInterval) { time += seconds; service.check() }
         func saveNow() { time += 301; service.save() }
