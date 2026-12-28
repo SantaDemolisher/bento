@@ -65,6 +65,13 @@ enum NotchHoverTests {
         }
     }
     enum NotchContentTransition { case none, reveal, dismiss, depart, replace }
+    enum AgentSessionCenter {
+        static var shared = Center()
+        struct Center {
+            var phases: [String: AgentSessionPhase] = [:]
+            func session(_ id: String?) -> (phase: AgentSessionPhase, id: String)? { id.flatMap { id in phases[id].map { ($0, id) } } }
+        }
+    }
     enum NotchMusicService {
         static let shared = Reader()
         final class Reader {
@@ -101,7 +108,8 @@ enum NotchHoverTests {
         var captureControls: Bool?, notice: NotchNotice?
         var noticeExpanded = false
         var noticeWork: DispatchWorkItem?
-        var waitingNotices: [(notice: NotchNotice, until: TimeInterval)] = []
+        var waitingNotices: [(notice: NotchNotice, phase: AgentSessionPhase?, until: TimeInterval)] = []
+        var noticeShownAt: TimeInterval = 0
         var departingNotice: NotchNotice?
         var departureWork: DispatchWorkItem?
         var trackWork: DispatchWorkItem?
@@ -1918,6 +1926,23 @@ enum NotchHoverTests {
             DispatchQueue.main.advance(1.61)
             DispatchQueue.main.advance(0.21)
             expect((busy.notice == news) == follows, "agent and battery news follows the level, while it is fresh")
+        }
+
+        // A session answered while its alert waits has nothing left to say.
+        defer { AgentSessionCenter.shared = .init() }
+        for (later, follows) in [(AgentSessionPhase.waitingPermission, true), (.working, false), (nil, false)] {
+            let answered = fixture(false)
+            AgentSessionCenter.shared.phases = ["a": .waitingPermission]
+            var alert = agent
+            alert.agentSessionID = "a"
+            let first = NotchNotice(event: .agents, title: "Earlier", detail: "", symbol: "sparkle", agentSessionID: "a")
+            expect(answered.show(volume) && !answered.show(first) && !answered.show(alert) && answered.waitingNotices.count == 1,
+                   "a session's newer alert takes the place of the one waiting")
+            AgentSessionCenter.shared.phases["a"] = later
+            DispatchQueue.main.advance(1.61)
+            DispatchQueue.main.advance(0.21)
+            expect((answered.notice == alert) == follows && (follows || answered.notice == nil),
+                   "an alert that waited shows only while its session still needs what it says")
         }
 
         // The open island says news in its top row, or refuses it so the sender

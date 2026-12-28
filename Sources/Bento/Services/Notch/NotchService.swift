@@ -207,7 +207,8 @@ final class NotchService: ObservableObject {
     private var noticeFitsInPlace = false
     private var noticeWork: DispatchWorkItem?
     /// Agent and battery news a level or a timer kept out, said right after it.
-    private var waitingNotices: [(notice: NotchNotice, until: TimeInterval)] = []
+    private var waitingNotices: [(notice: NotchNotice, phase: AgentSessionPhase?, until: TimeInterval)] = []
+    private var noticeShownAt: TimeInterval = 0
     private var departureWork: DispatchWorkItem?
     private var musicDepartureWork: DispatchWorkItem?
     private var presentedMusic: NotchCompactMusicSnapshot?
@@ -1825,7 +1826,10 @@ final class NotchService: ObservableObject {
 
     private func showWaitingNotice() {
         let now = ProcessInfo.processInfo.systemUptime
-        waitingNotices.removeAll { $0.until < now }
+        // A session that has moved on, answered elsewhere, has nothing left to say.
+        waitingNotices.removeAll {
+            $0.until < now || AgentSessionCenter.shared.session($0.notice.agentSessionID)?.phase != $0.phase
+        }
         guard notice == nil, !waitingNotices.isEmpty else { return }
         show(waitingNotices.removeFirst().notice)
     }
@@ -2455,8 +2459,10 @@ final class NotchService: ObservableObject {
     func show(_ incoming: NotchNotice) -> Bool {
         guard showsSystemFeedback, NotchSupport.routes(incoming.event), drawsNotice(incoming.event) else { return false }
         guard NotchSupport.shouldReplace(notice?.event, with: incoming.event, held: noticeExpanded) else {
+            if let id = incoming.agentSessionID { waitingNotices.removeAll { $0.notice.agentSessionID == id } }
             if incoming.event == .agents || incoming.event == .battery, waitingNotices.count < 4 {
-                waitingNotices.append((incoming, ProcessInfo.processInfo.systemUptime + 10))
+                waitingNotices.append((incoming, AgentSessionCenter.shared.session(incoming.agentSessionID)?.phase,
+                                       ProcessInfo.processInfo.systemUptime + 10))
             }
             return false
         }
