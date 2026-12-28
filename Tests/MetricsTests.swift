@@ -308,6 +308,7 @@ struct MetricsTests {
             ("agent-sessions", { AgentSessionTests.run(suite) }),
             // Bento: agent-source-app
             ("agent-source-app", { AgentSourceAppTests.run(suite) }),
+            ("review-queue", { ReviewQueueTests.run(suite) }),
         ]
         var selected = Set<String>()
         var listOnly = false

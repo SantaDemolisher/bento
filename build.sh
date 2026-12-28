@@ -735,6 +735,10 @@ if (( TEST )); then
         Sources/Bento/Services/AgentSessions/AgentHookServer.swift
         # Bento: agent-source-app
         Sources/Bento/Services/AgentSessions/AgentSourceApp.swift
+        # Bento: ready-to-check
+        Sources/Bento/Core/ReviewQueueStrings.swift
+        Sources/Bento/Services/ReviewQueue/ReviewQueueModels.swift
+        Sources/Bento/Services/ReviewQueue/ReviewGit.swift
         Tests/*.swift
         build/generated-tests/*.swift
     )
