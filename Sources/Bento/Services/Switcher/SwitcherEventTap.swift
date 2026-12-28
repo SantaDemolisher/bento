@@ -3,11 +3,31 @@
 
 import AppKit
 
+/// The event tap as the switcher uses it, so that a test can stand in for it.
+protocol SwitcherTap: AnyObject {
+    var isLive: Bool { get }
+    var isInstalled: Bool { get }
+    func enable() -> Bool
+    @discardableResult func perform(_ work: @escaping () -> Void) -> Bool
+    func stop()
+}
+
+/// What a running switcher changes for the whole Mac.
+struct SwitcherSystem {
+    typealias Route = (CGEventType, CGEvent) -> Unmanaged<CGEvent>?
+    var makeTap: (_ route: @escaping Route, _ onStart: @escaping (Bool) -> Void) -> SwitcherTap = {
+        SwitcherEventTap(route: $0, onStart: $1)
+    }
+    var takeOverNativeKeys: (Set<Int32>) -> Void = {
+        SystemShortcutTakeover.setWanted($0, for: SystemShortcutTakeover.switcherSource)
+    }
+}
+
 /// One keyboard and pointer tap on a thread of its own. An active keyDown tap
 /// makes the window server hold every keystroke in the login session until
 /// this process answers, so the callback must never queue behind main-thread
 /// work. An instance runs once; starting again takes a new one.
-final class SwitcherEventTap {
+final class SwitcherEventTap: SwitcherTap {
     private let route: (CGEventType, CGEvent) -> Unmanaged<CGEvent>?
     private let lock = NSLock()
     private var port: CFMachPort?

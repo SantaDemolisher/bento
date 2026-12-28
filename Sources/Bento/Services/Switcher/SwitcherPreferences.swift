@@ -10,6 +10,7 @@ struct SwitcherPreferences {
 
     var defaults = UserDefaults.standard
 
+    var isAvailable: Bool { AppFeature.switcher.isAvailable(in: defaults) }
     var isEnabled: Bool { defaults.bool(forKey: DefaultsKey.switcherEnabled) }
     var takesOverSystemShortcuts: Bool { defaults.bool(forKey: DefaultsKey.switcherTakeOverSystemShortcuts) }
     var currentSpaceOnly: Bool { defaults.bool(forKey: DefaultsKey.switcherCurrentSpaceOnly) }

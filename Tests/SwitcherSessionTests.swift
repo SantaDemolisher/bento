@@ -25,6 +25,8 @@ enum SwitcherSessionTests {
         otherDesktopChecks(suite)
         recordingChecks(suite)
         ownWindowChecks(suite)
+        tapChecks(suite)
+        carbonPressChecks(suite)
     }
 
     /// Editor (10) has windows 1 and 2, Browser (20) has 3 and 4, Mail (30) has 5. Window 1 is in front.
@@ -564,6 +566,17 @@ enum SwitcherSessionTests {
                 }
             }
         }
+        rig([DefaultsKey.switcherIconRowMode: true]) { rig in
+            rig.openWindow(6)
+            rig.inventory.receive(.focused(6))
+            rig.desktop.heldLanes = [.discovery]
+            rig.flick(.switcherDefault)
+            suite.expect(rig.fronted == [3], "an app switch does not wait for the front app's new window")
+            rig.desktop.heldLanes = []
+            rig.desktop.advance(by: 1)
+            rig.flick(.switcherDefault)
+            suite.expect(rig.fronted == [3, 6], "but the way back leads to that window: \(rig.fronted)")
+        }
         for (layout, shortcut, _) in layouts.prefix(2) {
             rig { rig in
                 announce(rig)
@@ -692,6 +705,110 @@ enum SwitcherSessionTests {
                 suite.expect(rig.desktop.hasPendingWork == refreshes,
                              "\(name) that changes screens \(refreshes ? "is" : "is not") looked up again")
                 rig.desktop.advance(by: 5)
+            }
+        }
+    }
+
+    // MARK: - The event tap
+
+    private static func timeOut(_ rig: SwitcherRig) {
+        _ = rig.switcher.route(.tapDisabledByTimeout, CGEvent(source: nil)!)
+    }
+
+    private static func tapChecks(_ suite: TestSuite) {
+        // Simple mode captures no thumbnails.
+        func tapped(_ body: Step) {
+            rig([DefaultsKey.switcherSimpleMode: true]) { rig in
+                rig.turnOn()
+                body(rig)
+                rig.system.taps.forEach { $0.stop() }
+            }
+        }
+        tapped { rig in
+            rig.switcher.syncWithPreferences()
+            suite.expect(rig.system.taps.count == 1 && rig.press(.switcherDefault), "a running tap is kept")
+        }
+        rig([DefaultsKey.switcherSimpleMode: true]) { rig in
+            rig.turnOn(accepted: false)
+            suite.expect(rig.system.takenOver.last == [], "a refused tap leaves macOS its shortcuts")
+            rig.turnOn()
+            suite.expect(rig.system.taps.count == 2, "and is asked for again")
+            rig.system.taps[0].onStart(false)
+            rig.switcher.syncWithPreferences()
+            suite.expect(rig.system.taps.count == 2, "a late refusal does not touch its replacement")
+        }
+        tapped { rig in
+            show(rig)
+            timeOut(rig)
+            timeOut(rig)
+            suite.expect(!rig.ownsKeyboard && !rig.key(kVK_RightArrow) && !rig.press(.switcherDefault)
+                            && !rig.switcher.scrollNavigationActive,
+                         "a tap that timed out claims nothing until main has answered")
+            rig.desktop.settle()
+            suite.expect(rig.listed.isEmpty && !rig.panel.isVisible && rig.system.taps[0].enables == 1
+                            && rig.system.taps.count == 1, "main closes the panel and turns the same tap on, once")
+            rig.open(.switcherDefault)
+            suite.expect(rig.selected == 2, "and the next shortcut works")
+        }
+        tapped { rig in
+            rig.press(.switcherDefault)
+            timeOut(rig)
+            rig.desktop.advance(by: 1)
+            suite.expect(rig.listed.isEmpty && !rig.ownsKeyboard, "a press waiting for its session is dropped")
+        }
+        tapped { rig in
+            show(rig)
+            rig.switcher.hoverSelect(index: 3)
+            rig.click(.otherMouseDown, .center)
+            timeOut(rig)
+            rig.desktop.settle()
+            suite.expect(!rig.click(.otherMouseUp, .center), "a release after the timeout belongs to the app")
+        }
+        tapped { rig in
+            rig.system.taps[0].canEnable = false
+            show(rig)
+            timeOut(rig)
+            rig.desktop.settle()
+            suite.expect(rig.system.taps.count == 2 && !rig.system.taps[0].isInstalled && rig.system.takenOver.last == [],
+                         "a dead tap is replaced after macOS got its shortcuts back")
+            rig.system.taps[1].onStart(true)
+            suite.expect(rig.press(.switcherDefault), "and the new one takes the shortcut")
+        }
+        tapped { rig in
+            show(rig)
+            rig.desktop.isTrusted = false
+            timeOut(rig)
+            rig.desktop.settle()
+            suite.expect(rig.system.taps.count == 1 && !rig.system.taps[0].isInstalled && rig.listed.isEmpty
+                            && !rig.press(.switcherDefault), "without Accessibility the tap stops and stays off")
+        }
+        tapped { rig in
+            show(rig)
+            rig.desktop.defaults.set(false, forKey: DefaultsKey.switcherEnabled)
+            rig.switcher.syncWithPreferences()
+            suite.expect(!rig.system.taps[0].isInstalled && rig.listed.isEmpty && !rig.panel.isVisible
+                            && rig.system.takenOver.last == [] && !rig.press(.switcherDefault),
+                         "turning the switcher off closes it and gives everything back")
+        }
+    }
+
+    /// Under secure input Carbon hears the shortcut in place of the tap.
+    private static func carbonPressChecks(_ suite: TestSuite) {
+        for (name, change, opens) in [("held", { _ in }, true), ("without secure input", { $0.desktop.isSecureInput = false }, false),
+                                      ("while a shortcut is recorded", { $0.switcher.setCapturingShortcut(true) }, false),
+                                      ("with a dead tap", { $0.system.taps[0].stop() }, false)] as [(String, Step, Bool)] {
+            rig([DefaultsKey.switcherSimpleMode: true]) { rig in
+                rig.turnOn()
+                rig.secureInput.register(SwitcherShortcuts().secureInputHotKeys)
+                rig.desktop.isSecureInput = true
+                rig.desktop.held = .maskCommand
+                change(rig)
+                rig.secureInput.onPress?(.switcherDefault)
+                rig.desktop.settle()
+                suite.expect(!rig.listed.isEmpty == opens && rig.hotKeys.guardsQuit == opens,
+                             "a Carbon press \(name) \(opens ? "opens the switcher and guards Q" : "does nothing")")
+                rig.escape()
+                rig.system.taps.forEach { $0.stop() }
             }
         }
     }

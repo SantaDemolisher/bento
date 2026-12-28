@@ -90,7 +90,8 @@ final class AppSwitcher: ObservableObject {
     private var route = SwitcherRoute()
     private func routing<Result>(_ body: (inout SwitcherRoute) -> Result) -> Result { routeLock.withLock { body(&route) } }
 
-    private var tap: SwitcherEventTap?
+    private let system: SwitcherSystem
+    private var tap: SwitcherTap?
     private(set) var inventory: SwitcherWindowInventory?
     private var panel: SwitcherSurface?
     private let secureInputHotKeys: SwitcherSecureInputHotKeys
@@ -119,16 +120,19 @@ final class AppSwitcher: ObservableObject {
     var scrollNavigationActive: Bool { routing { $0.hasInteractiveSession && !$0.isCapturing && !$0.isRecoveringTap } }
 
     private init() {
+        system = SwitcherSystem()
         secureInputHotKeys = SwitcherSecureInputHotKeys()
         SessionActivity.shared.onChange { [weak self] _ in self?.syncWithPreferences() }
         secureInputHotKeys.onPress = { [weak self] in self?.replaySecureInputPress($0) }
     }
 
-    /// A switcher over a given inventory and panel, without a tap.
-    init(testing inventory: SwitcherWindowInventory, panel: SwitcherSurface, shortcuts: SwitcherShortcuts,
-         hotKeys: SwitcherSecureInputHotKeys) {
+    /// A switcher over a given inventory and panel, without a real tap.
+    init(testing inventory: SwitcherWindowInventory, panel: SwitcherSurface, system: SwitcherSystem,
+         shortcuts: SwitcherShortcuts, hotKeys: SwitcherSecureInputHotKeys) {
         self.panel = panel
+        self.system = system
         secureInputHotKeys = hotKeys
+        hotKeys.onPress = { [weak self] in self?.replaySecureInputPress($0) }
         adopt(inventory)
         routing {
             $0.shortcuts = shortcuts
@@ -140,7 +144,7 @@ final class AppSwitcher: ObservableObject {
 
     private static var isWanted: Bool {
         SessionActivitySupport.tapShouldRun(
-            featureWanted: AppFeature.switcher.isAvailable && SwitcherPreferences.current.isEnabled,
+            featureWanted: SwitcherPreferences.current.isAvailable && SwitcherPreferences.current.isEnabled,
             accessibilityGranted: AccessibilityPort.current.isTrusted(),
             sessionIsActive: SessionActivity.shared.isActive)
     }
@@ -295,10 +299,10 @@ final class AppSwitcher: ObservableObject {
     private func installTap() {
         guard tap == nil else { return }
         routing { $0.isRecoveringTap = false }
-        var installed: SwitcherEventTap?
-        let tap = SwitcherEventTap(route: { [weak self] type, event in
+        var installed: SwitcherTap?
+        let tap = system.makeTap({ [weak self] type, event in
             self.map { $0.route(type, event) } ?? Unmanaged.passUnretained(event)
-        }, onStart: { [weak self] isInstalled in
+        }, { [weak self] isInstalled in
             guard let self, let installed, self.tap === installed else { return }
             if isInstalled {
                 takeOverNativeKeysIfLive()
@@ -373,9 +377,8 @@ final class AppSwitcher: ObservableObject {
         // Recording uses the focused AppKit field, even under secure
         // input. Keep native keys out of its way while Carbon yields.
         let secureInput = DesktopPort.current.isSecureInput() && secureInputHotKeys.isEmpty && !route.isCapturing
-        SystemShortcutTakeover.setWanted(
-            Self.nativeKeys(for: route.shortcuts, secureInput: secureInput, fullscreen: route.yieldsToFullscreen),
-            for: SystemShortcutTakeover.switcherSource)
+        system.takeOverNativeKeys(
+            Self.nativeKeys(for: route.shortcuts, secureInput: secureInput, fullscreen: route.yieldsToFullscreen))
     }
 
     private func restoreNativeKeys() {
@@ -384,7 +387,7 @@ final class AppSwitcher: ObservableObject {
             endSession()
         }
         unregisterSecureInputHotKeys()
-        SystemShortcutTakeover.setWanted([], for: SystemShortcutTakeover.switcherSource)
+        system.takeOverNativeKeys([])
     }
 
     // MARK: - Secure input
@@ -442,7 +445,7 @@ final class AppSwitcher: ObservableObject {
 
     /// Hands a Carbon press to the tap's thread, in order with the keys around it.
     private func replaySecureInputPress(_ shortcut: GlobalShortcut) {
-        guard DesktopPort.current.isSecureInput(), let tap,
+        guard DesktopPort.current.isSecureInput(), let tap, tap.isInstalled,
               let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(shortcut.keyCode), keyDown: true)
         else { return }
         event.flags = shortcut.syntheticEventFlags

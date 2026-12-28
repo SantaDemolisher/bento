@@ -26,6 +26,30 @@ final class SwitcherRig {
         func hide() { isVisible = false }
     }
     let panel = Panel()
+    /// An event tap that hears only what a test routes.
+    final class Tap: SwitcherTap {
+        let onStart: (Bool) -> Void
+        var isLive = true
+        var isInstalled = true
+        var canEnable = true
+        private(set) var enables = 0
+        init(onStart: @escaping (Bool) -> Void) { self.onStart = onStart }
+        func enable() -> Bool {
+            enables += 1
+            return canEnable
+        }
+        func perform(_ work: @escaping () -> Void) -> Bool {
+            if isInstalled { work() }
+            return isInstalled
+        }
+        func stop() { (isLive, isInstalled) = (false, false) }
+    }
+    final class System {
+        var taps: [Tap] = []
+        var takenOver: [Set<Int32>] = []
+    }
+    let system = System()
+    let secureInput: SwitcherSecureInputHotKeys
     var tracker: WindowUseTracker { WindowUseTracker.shared }
 
     /// Runs `body` once the inventory has listed what `arrange` put on the desktop.
@@ -53,8 +77,12 @@ final class SwitcherRig {
         }
         registrar.remove = { [hotKeys] in hotKeys.live[Int(bitPattern: $0)] = nil }
         registrar.listen = { _ in true }
-        let secureInput = SwitcherSecureInputHotKeys(registrar: registrar)
-        switcher = AppSwitcher(testing: inventory, panel: panel, shortcuts: shortcuts, hotKeys: secureInput)
+        secureInput = SwitcherSecureInputHotKeys(registrar: registrar)
+        switcher = AppSwitcher(testing: inventory, panel: panel, system: SwitcherSystem(
+            makeTap: { [system] _, onStart in
+                system.taps.append(Tap(onStart: onStart))
+                return system.taps.last!
+            }, takeOverNativeKeys: { [system] in system.takenOver.append($0) }), shortcuts: shortcuts, hotKeys: secureInput)
         secureInput.register(shortcuts.secureInputHotKeys)
         tracker.startRecording(frontmostPID: desktop.frontmost)
         inventory.start(events: false)
@@ -103,6 +131,13 @@ final class SwitcherRig {
     func click(_ type: CGEventType = .leftMouseDown, _ button: CGMouseButton = .left) -> Bool {
         switcher.route(type, CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: desktop.pointer,
                                      mouseButton: button)!) == nil
+    }
+
+    /// Turns the switcher on in its settings, with a tap that the system accepts or refuses.
+    func turnOn(accepted: Bool = true) {
+        for key in [AppFeature.switcher.availabilityKey, DefaultsKey.switcherEnabled] { desktop.defaults.set(true, forKey: key) }
+        switcher.syncWithPreferences()
+        system.taps.last?.onStart(accepted)
     }
 
     func open(_ shortcut: GlobalShortcut) {
