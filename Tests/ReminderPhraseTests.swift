@@ -423,6 +423,9 @@ enum ReminderPhraseTests {
         suite.expect(text(read("call mom at 5:30", at(15, 20), twelveHour: false)?.due) == "Tue 29 05:30"
                         && text(read("call mom at 9", at(15, 20), twelveHour: false)?.due) == "Tue 29 09:00",
                      "on a 24-hour clock 5:30 and 9 are the morning")
+        suite.expect(QuickEventParser.saysTwelveHours("en_US") && !QuickEventParser.saysTwelveHours("de_DE")
+                        && !QuickEventParser.saysTwelveHours("en_GB"),
+                     "a 24-hour clock in the US leaves 3:15 in the afternoon")
         suite.expect(text(read("dentist friday at 3:15", at(15, 20), twelveHour: false)?.due) == "Fri 01 03:15"
                         && text(QuickEventParser.parse("Dentist friday at 3:15", now: at(15, 20), calendar: calendar, twelveHour: false)?.start) == "Fri 01 03:15",
                      "on a 24-hour clock a named day keeps 3:15 in the night")

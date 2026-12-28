@@ -434,7 +434,7 @@ struct TodayView: View {
 
     // Bento: reminders. "5:30" is only the morning where clocks run to 24.
     static var twelveHour: Bool {
-        DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current)?.contains("a") ?? true
+        QuickEventParser.saysTwelveHours(Locale.current.identifier)
     }
 
     static var monthFirst: Bool {
