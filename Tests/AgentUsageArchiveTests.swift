@@ -461,6 +461,8 @@ enum AgentUsageArchiveSaveTests {
     }
 
     class Fixture {
+        static let saveInterval: TimeInterval = 600
+        static let horizon = AgentUsageSnapshot.historyDuration
         var readerSession = 1
         var lastSave = Date.distantPast
         var savedMark: Int?
@@ -515,5 +517,19 @@ enum AgentUsageArchiveSaveTests {
                      "a log replaced or written again while the app ran is left out of saved progress, as is OpenCode's database")
         suite.expect(host.store.records.count == 1 && AgentUsageArchive.saved.last?.store.records.isEmpty == true,
                      "what OpenCode's database gave stays out of saved progress")
+
+        // The whole file is rewritten and the whole store rebuilt, so both wait for the interval.
+        let aged = AgentUsageRecord(provider: .codex, date: Date().addingTimeInterval(-Fixture.horizon - 60), model: "gpt-6-sol",
+                                    project: "web", session: "s", tokens: AgentTokens(input: 1), cost: 0, savings: 0)
+        host.store.apply([.usage(key: "codex:aged", record: aged, billable: AgentBillable(tokens: aged.tokens))],
+                         file: keptLog.path, provider: .codex, tracksTurns: false, modified: Date())
+        let writes = AgentUsageArchive.saved.count
+        host.saveIfDue()
+        suite.expect(AgentUsageArchive.saved.count == writes && host.store.records.count == 2,
+                     "a tick soon after a save writes nothing and keeps what just left the history")
+        host.savedMark = nil
+        host.saveIfDue(now: Date().addingTimeInterval(Fixture.saveInterval + 1))
+        suite.expect(AgentUsageArchive.saved.count == writes + 1 && host.store.records.count == 1,
+                     "the next save due drops what left the history")
     }
 }

@@ -3323,6 +3323,15 @@ def main():
                         "    private var progressMark:").replace("private var", "var", 1)
           + declaration("Sources/Bento/Services/AgentUsage/AgentUsageService.swift",
                         "    private func saveProgress(").replace("private func", "func", 1)
+          + declaration("Sources/Bento/Services/AgentUsage/AgentUsageService.swift",
+                        "    private func saveIfDue(").replace("private func", "func", 1)
+          + "}\n}\n")
+
+    battery = "Sources/Bento/Services/Power/BatteryHistoryStore.swift"
+    write("BatteryHistoryStorage.swift", "import Foundation\n" + declaration(battery, "struct BatteryHistoryPoint:")
+          + "extension BatteryHistoryStorageTests {\nfinal class Host: Fixture {\n"
+          + "".join(declaration(battery, prefix).replace("private func", "func", 1)
+                    for prefix in ["    private func append(", "    static func decode(", "    private func load("])
           + "}\n}\n")
 
     write("AgentUsageArchiveSettle.swift", "import Foundation\n"
