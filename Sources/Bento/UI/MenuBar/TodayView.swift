@@ -427,7 +427,7 @@ struct TodayView: View {
     }
 
     private var quickDraft: QuickEventDraft? {
-        QuickEventParser.parse(quickText, now: now, monthFirst: Self.monthFirst)
+        QuickEventParser.parse(quickText, now: now, monthFirst: Self.monthFirst, twelveHour: Self.twelveHour)
     }
 
     // Bento: reminders. "5:30" is only the morning where clocks run to 24.
