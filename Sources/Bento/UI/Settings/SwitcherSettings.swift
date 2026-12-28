@@ -425,7 +425,8 @@ struct WindowPreviewsCard: View {
                         caption: l10n.s.minimalWindowPreviewsCaption) {
                 Toggle(l10n.s.minimalWindowPreviews, isOn: $minimalPreviews).labelsHidden()
             }
-            WindowPreviewExclusionsList(key: excludedAppsKey)
+            StoredAppList(FeatureStrings.windowPreviewExclusions(l10n.language), key: excludedAppsKey,
+                          acceptsExecutables: true)
         }
     }
 

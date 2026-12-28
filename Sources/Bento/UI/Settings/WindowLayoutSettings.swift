@@ -4,6 +4,7 @@
 import SwiftUI
 
 struct WindowLayoutSettings: View {
+    @ObservedObject private var ignored = WindowLayoutIgnoredApps.shared
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var features = FeatureRuntime.shared
@@ -138,7 +139,10 @@ struct WindowLayoutSettings: View {
                 }
 
                 Section(FeatureStrings.windowLayoutIgnoredApps(l10n.language).sectionTitle) {
-                    WindowLayoutIgnoredAppsList()
+                    AppBundleList(FeatureStrings.windowLayoutIgnoredApps(l10n.language), bundleIDs: ignored.apps,
+                                  reachesEveryApp: true, acceptsExecutables: true,
+                                  onAdd: { ignored.add($0); WindowLayoutService.shared.syncWithPreferences() },
+                                  onRemove: { ignored.remove($0); WindowLayoutService.shared.syncWithPreferences() })
                 }
 
                 Section(text.gapsSection) {
@@ -274,7 +278,8 @@ struct WindowLayoutSettings: View {
                     .font(.caption)
                     .foregroundStyle(.green)
             }
-            WindowMaximizerExclusionsList()
+            StoredAppList(FeatureStrings.windowMaximizerExclusions(l10n.language),
+                          key: DefaultsKey.windowMaximizeExcludedApps)
         }
         .settingsFormSectionAnchor(.windowMaximizer)
     }

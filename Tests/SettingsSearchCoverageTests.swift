@@ -11,7 +11,7 @@ import Foundation
 enum SettingsSearchCoverageTests {
     /// The Settings components whose `title:` is a label on the page.
     static let components = ["SettingsRow", "SettingsCard", "SettingsChoiceRow",
-                             "SettingsMenuRow", "SettingsFeatureSwitchRow"]
+                             "SettingsMenuRow", "SettingsFeatureSwitchRow", "SettingsSwitch"]
 
     /// Where Settings search gets its words. `selfType` names the strings
     /// type whose own members a region lists without a receiver.
@@ -157,7 +157,7 @@ enum SettingsSearchCoverageTests {
         func settingsSources() -> [SwiftSource] {
             Self.swiftFiles(in: sourceRoot).compactMap { path in
                 guard !path.contains("/UI/MenuPanel/"), !path.contains("/Support/Snapshots/"),
-                      !path.hasSuffix("/SettingsCard.swift"),
+                      !path.hasSuffix("/SettingsCard.swift"), !path.hasSuffix("/SettingsRows.swift"),
                       // A live permission checklist whose rows are built from
                       // data, not settings a search should lead to.
                       !path.hasSuffix("/SetupChecklistSettings.swift"),

@@ -4,159 +4,86 @@
 import SwiftUI
 
 struct KeyboardDebounceSettings: View {
-    private struct KeyWindowRow: Identifiable {
-        let keyCode: Int64
-        let window: Int
-        var id: Int64 { keyCode }
-    }
-
-    @ObservedObject private var l10n = L10n.shared
-    @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var debounce = KeyboardDebounceService.shared
     @AppStorage(DefaultsKey.keyboardDebounceEnabled) private var enabled = false
     @AppStorage(DefaultsKey.keyboardDebounceWindowMs) private var globalWindow = Defaults.defaultKeyboardDebounceWindowMs
     @AppStorage(DefaultsKey.keyboardDebounceKeyWindows) private var keyWindowsRaw = ""
     @State private var selectedKeyCode: Int64?
     @State private var selectedWindow = Defaults.defaultKeyboardDebounceWindowMs
+    private let s = L10n.shared.s
 
     var body: some View {
         Form {
-            Section(l10n.s.keyDebounceName) {
-                Toggle(l10n.s.keyDebounceEnable, isOn: $enabled)
-                    .onChange(of: enabled) { _, value in
-                        KeyboardDebounceService.shared.syncWithPreferences()
-                        guard value, !permissions.accessibility else { return }
-                        permissions.requestAccessibility()
-                        permissions.openAccessibilitySettings()
-                    }
-                Text(l10n.s.keyDebounceCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if enabled, debounce.isRunning {
-                    Label(l10n.s.keyDebounceActiveNow, systemImage: "checkmark.circle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.green)
+            Section(s.keyDebounceName) {
+                SettingsToggle(s.keyDebounceEnable, DefaultsKey.keyboardDebounceEnabled, caption: s.keyDebounceCaption) {
+                    debounce.syncWithPreferences()
+                    if enabled { Permissions.shared.guideToAccessibility() }
                 }
-                Stepper(value: globalWindowBinding,
-                        in: Defaults.allowedKeyboardDebounceWindowRange,
-                        step: Defaults.keyboardDebounceWindowStep) {
+                if enabled, debounce.isRunning { ActiveNowLabel(s.keyDebounceActiveNow) }
+                stepper($globalWindow) {
                     HStack {
-                        Text(l10n.s.keyDebounceGlobalWindow)
+                        Text(s.keyDebounceGlobalWindow)
                         Spacer()
-                        Text("\(globalWindow) ms")
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
+                        milliseconds(globalWindow)
                     }
                 }
                 .disabled(!enabled)
             }
-
-            Section(l10n.s.keyDebouncePerKeySection) {
-                Text(l10n.s.keyDebouncePerKeyCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Section(s.keyDebouncePerKeySection) {
+                Caption(s.keyDebouncePerKeyCaption)
                 HStack(spacing: 8) {
-                    Picker(l10n.s.keyDebounceKeyLabel, selection: $selectedKeyCode) {
-                        Text(l10n.s.keyDebounceKeyLabel).tag(Int64?.none)
-                        ForEach(KeyboardDebounceKeyCatalog.common) { key in
-                            Text(key.label).tag(Optional(key.code))
-                        }
+                    Picker(s.keyDebounceKeyLabel, selection: $selectedKeyCode) {
+                        Text(s.keyDebounceKeyLabel).tag(Int64?.none)
+                        ForEach(KeyboardDebounceKeyCatalog.common) { Text($0.label).tag(Optional($0.code)) }
                     }
                     .frame(minWidth: 160)
-                    Stepper(value: $selectedWindow,
-                            in: Defaults.allowedKeyboardDebounceWindowRange,
-                            step: Defaults.keyboardDebounceWindowStep) {
-                        Text("\(selectedWindow) ms")
-                            .monospacedDigit()
-                    }
-                    Button(l10n.s.keyDebounceAddKey) {
-                        if let selectedKeyCode {
-                            setWindow(selectedWindow, for: selectedKeyCode)
-                        }
+                    stepper($selectedWindow) { Text("\(selectedWindow) ms").monospacedDigit() }
+                    Button(s.keyDebounceAddKey) {
+                        if let selectedKeyCode { setWindow(selectedWindow, for: selectedKeyCode) }
                     }
                     .disabled(!enabled || selectedKeyCode == nil)
                 }
-
                 if keyWindows.isEmpty {
-                    Text(l10n.s.keyDebounceNoOverrides)
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                } else {
-                    ForEach(keyWindows) { row in
-                        HStack(spacing: 8) {
-                            Text(KeyboardDebounceKeyCatalog.label(for: row.keyCode))
-                                .font(.system(size: 12, weight: .semibold))
-                                .frame(width: 70, alignment: .leading)
-                            Stepper(value: binding(for: row.keyCode),
-                                    in: Defaults.allowedKeyboardDebounceWindowRange,
-                                    step: Defaults.keyboardDebounceWindowStep) {
-                                Text("\(row.window) ms")
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
-                            }
-                            Button {
-                                removeWindow(for: row.keyCode)
-                            } label: {
-                                Image(systemName: "trash")
-                            }
-                            .buttonStyle(.borderless)
-                            .help(l10n.s.keyDebounceRemoveKey)
+                    Text(s.keyDebounceNoOverrides).font(.caption).foregroundStyle(.tertiary)
+                }
+                ForEach(keyWindows.sorted { label($0.key) < label($1.key) }, id: \.key) { keyCode, window in
+                    HStack(spacing: 8) {
+                        Text(label(keyCode))
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(width: 70, alignment: .leading)
+                        stepper(Binding(get: { window }, set: { setWindow($0, for: keyCode) })) {
+                            milliseconds(window)
                         }
+                        Button { setWindow(nil, for: keyCode) } label: { Image(systemName: "trash") }
+                            .buttonStyle(.borderless)
+                            .help(s.keyDebounceRemoveKey)
                     }
                 }
             }
             .disabled(!enabled)
-
-            if enabled, !permissions.accessibility {
-                Section(l10n.s.permissionRequired) {
-                    PermissionRow(kind: .accessibility)
-                }
-            }
+            NeededPermission(.accessibility, when: enabled)
         }
         .formStyle(.grouped)
-        .onAppear {
-            globalWindow = Defaults.sanitizedKeyboardDebounceWindow(globalWindow)
-            selectedWindow = Defaults.sanitizedKeyboardDebounceWindow(selectedWindow)
-        }
+        .sanitizing($globalWindow, Defaults.sanitizedKeyboardDebounceWindow, changed: debounce.syncWithPreferences)
     }
 
-    private var globalWindowBinding: Binding<Int> {
-        Binding {
-            Defaults.sanitizedKeyboardDebounceWindow(globalWindow)
-        } set: { value in
-            globalWindow = Defaults.sanitizedKeyboardDebounceWindow(value)
-            KeyboardDebounceService.shared.syncWithPreferences()
-        }
+    private func stepper(_ value: Binding<Int>, @ViewBuilder label: () -> some View) -> some View {
+        Stepper(value: value, in: Defaults.allowedKeyboardDebounceWindowRange,
+                step: Defaults.keyboardDebounceWindowStep, label: label)
     }
 
-    private var keyWindows: [KeyWindowRow] {
-        KeyboardDebounceConfig.decodeKeyWindows(keyWindowsRaw)
-            .map { KeyWindowRow(keyCode: $0.key, window: $0.value) }
-            .sorted {
-                KeyboardDebounceKeyCatalog.label(for: $0.keyCode) < KeyboardDebounceKeyCatalog.label(for: $1.keyCode)
-            }
+    private func milliseconds(_ value: Int) -> some View {
+        Text("\(value) ms").foregroundStyle(.secondary).monospacedDigit()
     }
 
-    private func binding(for keyCode: Int64) -> Binding<Int> {
-        Binding {
-            KeyboardDebounceConfig.decodeKeyWindows(keyWindowsRaw)[keyCode]
-                ?? Defaults.defaultKeyboardDebounceWindowMs
-        } set: { value in
-            setWindow(value, for: keyCode)
-        }
-    }
+    private func label(_ keyCode: Int64) -> String { KeyboardDebounceKeyCatalog.label(for: keyCode) }
 
-    private func setWindow(_ value: Int, for keyCode: Int64) {
-        var windows = KeyboardDebounceConfig.decodeKeyWindows(keyWindowsRaw)
-        windows[keyCode] = Defaults.sanitizedKeyboardDebounceWindow(value)
+    private var keyWindows: [Int64: Int] { KeyboardDebounceConfig.decodeKeyWindows(keyWindowsRaw) }
+
+    private func setWindow(_ value: Int?, for keyCode: Int64) {
+        var windows = keyWindows
+        windows[keyCode] = value.map(Defaults.sanitizedKeyboardDebounceWindow)
         keyWindowsRaw = KeyboardDebounceConfig.encodeKeyWindows(windows)
-        KeyboardDebounceService.shared.syncWithPreferences()
-    }
-
-    private func removeWindow(for keyCode: Int64) {
-        var windows = KeyboardDebounceConfig.decodeKeyWindows(keyWindowsRaw)
-        windows.removeValue(forKey: keyCode)
-        keyWindowsRaw = KeyboardDebounceConfig.encodeKeyWindows(windows)
-        KeyboardDebounceService.shared.syncWithPreferences()
+        debounce.syncWithPreferences()
     }
 }

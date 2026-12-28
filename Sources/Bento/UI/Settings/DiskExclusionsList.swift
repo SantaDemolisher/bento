@@ -7,55 +7,41 @@ import SwiftUI
 /// Sits quietly as a single row when empty, shows a count badge,
 /// and lets the user quickly pick connected drives or add custom volume names.
 struct DiskExclusionsList: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var protection = DiskProtectionService.shared
     @State private var isExpanded: Bool
     @State private var customDraft = ""
     @State private var showingCustomField = snapshotOpen
 
-    private var strings: DiskExclusionStrings {
-        FeatureStrings.diskExclusions(l10n.language)
-    }
+    private let strings = FeatureStrings.diskExclusions(L10n.shared.language)
 
     init() {
         _isExpanded = State(initialValue: !(UserDefaults.standard.stringArray(forKey: DefaultsKey.diskEjectExcludedVolumes) ?? []).isEmpty)
     }
 
     var body: some View {
-        DisclosureGroup(isExpanded: $isExpanded) {
+        CountedDisclosure(title: strings.listTitle, count: protection.excludedVolumes.count,
+                          isExpanded: $isExpanded) {
             ForEach(protection.excludedVolumes, id: \.self) { name in
                 HStack(spacing: 8) {
                     Image(systemName: "externaldrive")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .frame(width: 16)
-                    Text(name)
-                        .font(.system(size: 12))
-                        .lineLimit(1)
+                    Text(name).font(.system(size: 12)).lineLimit(1)
                     Spacer()
-                    Button {
-                        protection.removeExcludedVolume(name)
-                    } label: {
-                        Image(systemName: "minus.circle.fill")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(strings.removeButton)
+                    RemoveButton(label: strings.removeButton) { protection.removeExcludedVolume(name) }
                 }
             }
-
             if showingCustomField {
                 HStack(spacing: 8) {
                     TextField(strings.customPlaceholder, text: $customDraft)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit(addCustom)
-                    Button(strings.addButton) {
-                        addCustom()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(customDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button(l10n.s.uninstallerCancel) {
+                    Button(strings.addButton, action: addCustom)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(customDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button(L10n.shared.s.uninstallerCancel) {
                         customDraft = ""
                         showingCustomField = false
                     }
@@ -63,48 +49,27 @@ struct DiskExclusionsList: View {
                     .controlSize(.small)
                 }
             } else {
-                let candidateDrives = mountedCandidateDrives
-                if !candidateDrives.isEmpty {
-                    Menu {
-                        ForEach(candidateDrives, id: \.self) { drive in
-                            Button(drive) {
-                                protection.addExcludedVolume(drive)
-                            }
-                        }
-                        Divider()
-                        Button(strings.otherDrive) {
-                            showingCustomField = true
-                        }
-                    } label: {
-                        Label(strings.addButton, systemImage: "plus")
-                    }
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    Button {
-                        showingCustomField = true
-                    } label: {
-                        Label(strings.addButton, systemImage: "plus")
-                    }
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                addMenu.controlSize(.small).frame(maxWidth: .infinity, alignment: .leading)
             }
+            Caption(strings.caption).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
 
-            Text(strings.caption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } label: {
-            HStack {
-                Text(strings.listTitle)
-                Spacer()
-                if !protection.excludedVolumes.isEmpty {
-                    Text("\(protection.excludedVolumes.count)")
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
+    @ViewBuilder
+    private var addMenu: some View {
+        let label = Label(strings.addButton, systemImage: "plus")
+        let drives = mountedCandidateDrives
+        if drives.isEmpty {
+            Button { showingCustomField = true } label: { label }
+        } else {
+            Menu {
+                ForEach(drives, id: \.self) { drive in
+                    Button(drive) { protection.addExcludedVolume(drive) }
                 }
+                Divider()
+                Button(strings.otherDrive) { showingCustomField = true }
+            } label: {
+                label
             }
         }
     }
