@@ -18,7 +18,7 @@ final class HomeRoutineService: ObservableObject {
     }
     @Published private(set) var nextRun: Date?
     @Published private(set) var runningID: UUID?
-    @Published private(set) var status: String?
+    @Published private(set) var status: HomeRoutineStatus?
     @Published private(set) var snapshot: HueSnapshot?
     @Published private(set) var hueHost: String?
     @Published private(set) var hueStatus: String? {
@@ -267,13 +267,13 @@ final class HomeRoutineService: ObservableObject {
                 return
             }
         }
-        status = "This routine changed. Choose it again to run the current version."
+        status = .init(text: "This routine changed. Choose it again to run the current version.")
     }
 
     private func run(_ routine: HomeRoutine, announcing: Bool = false) {
         guard AppFeature.homeRoutines.isAvailable, !shuttingDown, !routine.steps.isEmpty else { return }
         guard routineTask == nil, hardwareTask == nil, !connecting else {
-            status = "Bento is already running a routine or a lighting operation."
+            status = .init(text: "Bento is already running a routine or a lighting operation.")
             return
         }
         routineTask = Task { [weak self] in
@@ -322,9 +322,10 @@ final class HomeRoutineService: ObservableObject {
                 // Bento: cues — a light test this routine took over ends with it.
                 if self.testedPorts.isEmpty { previous.ports.removeAll { tested.contains($0) } }
                 if self.lightingHeld { await self.restoreDevices(keeping: previous) }
-                self.status = "Routine canceled."
+                self.status = .init(text: "Routine canceled.")
             } else {
-                self.status = failures.isEmpty ? "\(routine.title) completed." : failures.joined(separator: "\n")
+                self.status = failures.isEmpty ? .init(text: "\(routine.title) completed.")
+                    : .init(text: failures.joined(separator: "\n"), failed: true)
                 if announcing, let first = failures.first { self.announce(first) } // Bento: cues
             }
         }
@@ -869,7 +870,7 @@ final class HomeRoutineService: ObservableObject {
                 }
                 try? await Task.sleep(for: .seconds(3))
             }
-            self?.status = "Wake the Galaxy keyboard and try Restore Lighting again."
+            self?.status = .init(text: "Wake the Galaxy keyboard and try Restore Lighting again.", failed: true)
         }
     }
 
