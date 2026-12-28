@@ -24,7 +24,7 @@ struct EnergySettings: View {
     @AppStorage(DefaultsKey.keepAwakeIconTint) private var iconTint = KeepAwakeIconTint.orange.rawValue
     @AppStorage(DefaultsKey.keepAwakeActiveIcon) private var activeIcon = KeepAwakeActiveIcon.bento.rawValue
     @AppStorage(DefaultsKey.keepAwakeMouseJiggleInterval) private var jiggleInterval = 5
-    @State private var showsMoreOptions = snapshotOpen
+    @State private var showsMoreOptions = false
     private let s = L10n.shared.s
     private let displayText = FeatureStrings.brightness(L10n.shared.language)
     private let bluetoothText = FeatureStrings.bluetoothSleep(L10n.shared.language)

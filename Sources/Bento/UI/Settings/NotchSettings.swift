@@ -86,8 +86,8 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.clipboardHistoryEnabled) private var clipboardHistoryEnabled = false
     @AppStorage(DefaultsKey.notchHoverExpands) private var hoverExpand = true
     @AppStorage(DefaultsKey.notchQuickAccessLayout) private var accessData = Data()
-    @State private var tab = snapshotTab ?? NotchSettingsTab.layout
-    @State private var selectedModule = snapshotModule ?? NotchModule.controls
+    @State private var tab = NotchSettingsTab.layout
+    @State private var selectedModule = NotchModule.controls
     @State private var draggingModule: NotchModule?
     @State private var draggingControl: NotchControlItem?
     @State private var preferredPlayers: [NotchPreferredPlayer.Choice]?
@@ -97,7 +97,7 @@ struct NotchSettings: View {
     private var editor: NotchEditorStrings { FeatureStrings.notchEditor(l10n.language) }
 
     /// What the island reads again when it changes.
-    private static let watched = [
+    static let watched = [
         DefaultsKey.notchEnabled, DefaultsKey.notchCalendarEnabled, DefaultsKey.notchCalendarCountdown,
         DefaultsKey.notchCalendarCountdownLead, DefaultsKey.notchCalendarTimeLeft,
         DefaultsKey.notchNotificationsEnabled, DefaultsKey.notchDismissNativeNotifications,

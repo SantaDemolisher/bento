@@ -67,6 +67,39 @@ enum NotchSettingsChoiceTests {
                          + (installed ? "installed" : "uninstalled") + (enabled ? "" : " and something else rules it out"))
         }
         FeatureRuntime.shared.installed = true
+        storedLists(suite)
+    }
+
+    /// The comma separated lists the island's page keeps, and what it watches.
+    private static func storedLists(_ suite: TestSuite) {
+        var stored = "timer,nonsense,music,timer"
+        let text = Binding(get: { stored }, set: { stored = $0 })
+        let order = text.order(of: NotchModule.self)
+        suite.expect(order.wrappedValue.prefix(2) == [.timer, .music]
+                     && order.wrappedValue.count == NotchModule.allCases.count
+                     && order.wrappedValue.dropFirst(2) == NotchModule.allCases.filter { $0 != .timer && $0 != .music }[...],
+                     "a saved order leads, once each, and what it does not name follows in the usual order")
+        order.wrappedValue = [.music, .timer]
+        suite.expect(stored == "music,timer", "a new order is saved by raw values")
+        stored = "timer,later"
+        let timer = text.shows(NotchModule.timer)
+        suite.expect(!timer.wrappedValue && text.shows(NotchModule.music).wrappedValue,
+                     "an item reads as shown unless the list hides it")
+        text.shows(NotchModule.music).wrappedValue = false
+        suite.expect(stored == "later,music,timer", "hiding an item keeps names this version does not know")
+        timer.wrappedValue = true
+        suite.expect(stored == "later,music" && timer.wrappedValue, "showing an item takes only its name off the list")
+
+        var pending: Int? = 3
+        let presented = Binding(get: { pending }, set: { pending = $0 }).isPresent()
+        presented.wrappedValue = true
+        suite.expect(presented.wrappedValue && pending == 3, "a dialog that opens keeps what it is about")
+        presented.wrappedValue = false
+        suite.expect(!presented.wrappedValue && pending == nil, "closing a dialog clears what it was about")
+
+        let unknown = NotchSettings.watched.filter { Defaults.registeredDefaults[$0] == nil }
+        suite.expect(unknown.isEmpty && Set(NotchSettings.watched).count == NotchSettings.watched.count,
+                     "every preference the island's page watches exists and is listed once: \(unknown)")
     }
 
     /// The switches a row draws: SwiftUI draws its switch style as an AppKit switch.

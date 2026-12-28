@@ -10,7 +10,7 @@ struct DiskExclusionsList: View {
     @ObservedObject private var protection = DiskProtectionService.shared
     @State private var isExpanded: Bool
     @State private var customDraft = ""
-    @State private var showingCustomField = snapshotOpen
+    @State private var showingCustomField = false
 
     private let strings = FeatureStrings.diskExclusions(L10n.shared.language)
 

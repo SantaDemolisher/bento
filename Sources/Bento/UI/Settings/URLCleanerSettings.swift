@@ -69,7 +69,7 @@ struct URLCleanerSettings: View {
     @State private var siteParameterDraft = ""
     @State private var input = ""
     @State private var copied: String?
-    @State private var showingAddSite = snapshotOpen
+    @State private var showingAddSite = false
     private let s = L10n.shared.s
 
     /// Worked out from the field on every render, so Copy always takes the
@@ -120,7 +120,7 @@ struct URLCleanerSettings: View {
     }
 
     private func ruleGroup(_ group: URLCleaning.RuleGroup) -> some View {
-        DisclosureGroup(isExpanded: .constant(snapshotOpen)) {
+        DisclosureGroup {
             parameterGrid(for: group)
             addParameterRow(site: group.site)
         } label: {

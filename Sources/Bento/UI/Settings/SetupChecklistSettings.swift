@@ -300,7 +300,7 @@ struct SetupChecklistSettings: View {
                     : "Routes each link to the right browser by your rules, with a picker on ⌥-click.")
             }
             Section {
-                Self.menuBarTips(visible: settingsWindow.isVisible)
+                menuBarTips
             } header: {
                 Text("Menu bar")
             }
@@ -578,10 +578,9 @@ struct SetupChecklistSettings: View {
         }
     }
 
-    static func menuBarTips(visible: Bool = true, fixture: DuplicateMenuBarReview? = nil,
-                            fallback: String? = nil) -> some View {
+    private var menuBarTips: some View {
         VStack(alignment: .leading, spacing: 10) {
-            DuplicateMenuBarReviewCard(visible: visible, fixture: fixture, fallbackFixture: fallback)
+            DuplicateMenuBarReviewCard(visible: settingsWindow.isVisible)
             tip("hand.point.up.left", .purple, "Hold ⌘ and drag icons to rearrange them.")
             tip("clock", .orange, "Using the Bento clock? Set Apple's clock to analog so there is only one.")
             HStack {
@@ -597,7 +596,7 @@ struct SetupChecklistSettings: View {
         .padding(.vertical, 2)
     }
 
-    private static func tip(_ symbol: String, _ tint: Color, _ text: String) -> some View {
+    private func tip(_ symbol: String, _ tint: Color, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             PanelIconChip(symbol: symbol, tint: tint, size: 22)
             Text(text)

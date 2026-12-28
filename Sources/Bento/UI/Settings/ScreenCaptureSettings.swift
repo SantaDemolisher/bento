@@ -10,7 +10,7 @@ import SwiftUI
 struct ScreenCaptureSettings: View {
     @ObservedObject private var router = SettingsRouter.shared
     @ObservedObject private var features = FeatureRuntime.shared
-    @State private var selectedTool = snapshotTool ?? ScreenCaptureTool.screenshot
+    @State private var selectedTool = ScreenCaptureTool.screenshot
     private let text = FeatureStrings.screenshot(L10n.shared.language)
 
     var body: some View {

@@ -28,7 +28,7 @@ struct MouseSettings: View {
     @AppStorage(DefaultsKey.middleClickTapFingers) private var tapFingers = 0
     @AppStorage(DefaultsKey.mouseClickDebounceWindowMs)
     private var debounceWindow = Defaults.defaultMouseClickDebounceWindowMs
-    @State private var showsSmoothScrollOptions = snapshotOpen
+    @State private var showsSmoothScrollOptions = false
     private let s = L10n.shared.s
     private let debounceText = FeatureStrings.mouseClickDebounce(L10n.shared.language)
 

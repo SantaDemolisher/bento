@@ -10,7 +10,7 @@ import UserNotifications
 struct MonitorAlertsControls: View {
     let compact: Bool
     @ObservedObject private var features = FeatureRuntime.shared
-    @State private var notificationsDenied = snapshotOpen
+    @State private var notificationsDenied = false
     @AppStorage(DefaultsKey.monitorAlertCooldownMinutes) private var cooldown = 15
     @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnit = TemperatureUnit.localeDefault().rawValue
     /// Bumped when an alert is switched, since each switch keeps its own key.

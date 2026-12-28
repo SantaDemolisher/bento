@@ -24,7 +24,7 @@ struct HomeRoutineSettings: View {
             for: NSWorkspace.didActivateApplicationNotification
         )) { _ in mousePermissionGranted = CGPreflightListenEventAccess() }
         .sheet(item: $editor) { item in
-            HomeRoutineEditor(routine: item, snapshot: nil) { updated in
+            HomeRoutineEditor(routine: item) { updated in
                 service.save(updated)
             }
         }
@@ -291,19 +291,15 @@ struct HuePairingFlow: View {
 
     let host: String
     let finish: () -> Void
-    /// Offscreen snapshots: a fixed phase and seconds left; nothing is sent.
-    var preview: (phase: Phase, remaining: Int)?
     @ObservedObject private var service = HomeRoutineService.shared
     @State private var phase: Phase = .waiting
     @State private var pairingWindow = HuePairingWindow()
     @State private var attempt: Task<Void, Never>?
     @State private var pulse = false
 
-    private var currentPhase: Phase { preview?.phase ?? phase }
-
     var body: some View {
         VStack(spacing: 14) {
-            switch currentPhase {
+            switch phase {
             case .waiting: waiting
             case .paired: paired
             case .timedOut: timedOut
@@ -321,13 +317,13 @@ struct HuePairingFlow: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(tint.opacity(0.28), lineWidth: 0.8)
         )
-        .onAppear { if preview == nil { start() } }
+        .onAppear(perform: start)
         .onDisappear { attempt?.cancel() }
-        .animation(.easeOut(duration: 0.25), value: currentPhase)
+        .animation(.easeOut(duration: 0.25), value: phase)
     }
 
     private var tint: Color {
-        switch currentPhase {
+        switch phase {
         case .waiting: return PanelSectionID.home.accent
         case .paired: return .green
         case .timedOut: return .orange
@@ -336,7 +332,7 @@ struct HuePairingFlow: View {
 
     private var waiting: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            let remaining = preview?.remaining ?? pairingWindow.secondsRemaining()
+            let remaining = pairingWindow.secondsRemaining()
             VStack(spacing: 14) {
                 ZStack {
                     Circle()
@@ -566,24 +562,7 @@ struct HomeRoutineEditor: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var service = HomeRoutineService.shared
     @State var routine: HomeRoutine
-    let snapshot: HueSnapshot?
-    /// Offscreen snapshots: fixed accessories and Shortcuts; nothing is probed.
-    var previewDevices: HomeDevicePresence?
-    var previewShortcuts: [String]?
     let save: (HomeRoutine) -> Void
-
-    init(routine: HomeRoutine, snapshot: HueSnapshot?, previewDevices: HomeDevicePresence? = nil,
-         previewShortcuts: [String]? = nil, save: @escaping (HomeRoutine) -> Void) {
-        _routine = State(initialValue: routine)
-        self.snapshot = snapshot
-        self.previewDevices = previewDevices
-        self.previewShortcuts = previewShortcuts
-        self.save = save
-    }
-
-    private var devices: HomeDevicePresence { previewDevices ?? service.devices }
-    private var shortcutNames: [String] { previewShortcuts ?? service.shortcutNames }
-    private var hueSnapshot: HueSnapshot? { snapshot ?? service.snapshot }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -628,7 +607,7 @@ struct HomeRoutineEditor: View {
                         actionRow(index)
                     }
                     Menu {
-                        additions(HomeRoutine.Action.offered(with: devices)
+                        additions(HomeRoutine.Action.offered(with: service.devices)
                             .filter { !Self.automation.contains($0) && !Self.cues.contains($0) })
                         Section("Music and Alexa") { additions(Self.cues) }
                         Section("Your own automation") { additions(Self.automation) }
@@ -638,7 +617,7 @@ struct HomeRoutineEditor: View {
                     .fixedSize()
                     // Bento: automation — look again for accessories as the menu is reached.
                     .onHover { inside in
-                        if inside, previewDevices == nil { Task { await service.refreshDevices(maxAge: .seconds(5)) } }
+                        if inside { Task { await service.refreshDevices(maxAge: .seconds(5)) } }
                     }
                 }
             }
@@ -660,7 +639,6 @@ struct HomeRoutineEditor: View {
         .padding(22)
         .frame(width: 590, height: 460)
         .task {
-            guard previewDevices == nil else { return }
             service.refreshShortcuts()
             await service.refreshDevices()
         }
@@ -722,14 +700,14 @@ struct HomeRoutineEditor: View {
                 stepButton("minus.circle", "Remove action", role: .destructive) { routine.steps.remove(at: index) }
             }
             .buttonStyle(.borderless)
-            if action.isMissingDevice(in: devices) {
+            if action.isMissingDevice(in: service.devices) {
                 Label("This device isn't connected. The step stays in the routine and works again once it's back.",
                       systemImage: "exclamationmark.triangle")
                     .captionStyle(.orange)
             }
             switch action {
             case .fireplace:
-                resourcePicker("Scene", selection: step.argument, resources: hueSnapshot?.timedScenes ?? [],
+                resourcePicker("Scene", selection: step.argument, resources: service.snapshot?.timedScenes ?? [],
                                placeholder: "Default Fireplace")
                 HStack(spacing: 18) {
                     let brightness = Binding(get: { step.brightness.wrappedValue ?? HueOperation.windDownBrightness },
@@ -738,9 +716,9 @@ struct HomeRoutineEditor: View {
                     Stepper("Turn room off after \(step.count.wrappedValue) min", value: step.count, in: 1...1439)
                 }
             case .hueScene:
-                resourcePicker("Scene", selection: step.argument, resources: hueSnapshot?.scenes ?? [])
+                resourcePicker("Scene", selection: step.argument, resources: service.snapshot?.scenes ?? [])
             case .roomOff:
-                resourcePicker("Room", selection: step.argument, resources: hueSnapshot?.switchableRooms ?? [])
+                resourcePicker("Room", selection: step.argument, resources: service.snapshot?.switchableRooms ?? [])
             case .mouseColor:
                 ColorPicker("Mouse color", selection: Binding(get: {
                     let rgb = HomeMouseColor(hex: argument) ?? .black
@@ -778,10 +756,10 @@ struct HomeRoutineEditor: View {
                 HStack {
                     TextField("Shortcut name", text: step.argument).textFieldStyle(.roundedBorder)
                     Menu("Choose") {
-                        if shortcutNames.isEmpty {
+                        if service.shortcutNames.isEmpty {
                             Text("No shortcuts found")
                         }
-                        ForEach(shortcutNames, id: \.self) { name in
+                        ForEach(service.shortcutNames, id: \.self) { name in
                             Button(name) { step.wrappedValue.argument = name }
                         }
                     }
@@ -817,7 +795,7 @@ struct HomeRoutineEditor: View {
            
             case .dockLightOff:
                 Caption("Cuts power to the empty USB sockets on a Dell D6000 dock, where a monitor light bar gets its power.")
-                if previewDevices == nil { HomeDockLightTest() }
+                HomeDockLightTest()
             case .playMusic:
                 PlaylistField(link: step.argument)
             case .askAlexa:
@@ -892,7 +870,7 @@ struct HomeRoutineEditor: View {
                 Text("Unavailable").tag(selection.wrappedValue)
             }
             ForEach(resources) { resource in
-                let group = hueSnapshot?.room(for: resource)
+                let group = service.snapshot?.room(for: resource)
                 Text(group.map { "\(resource.name) · \($0.name)" } ?? resource.name).tag(resource.id)
             }
         }

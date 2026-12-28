@@ -84,7 +84,7 @@ struct ScreenshotCaptureSettings: View {
             SettingsToggle(text.lastRegionToggle, DefaultsKey.screenshotShowLastRegion)
             SettingsToggle(text.highlightWindowsToggle, DefaultsKey.screenshotHighlightWindows,
                            caption: text.highlightWindowsCaption)
-            DisclosureGroup(isExpanded: .constant(snapshotOpen)) {
+            DisclosureGroup {
                 SettingsToggle(text.loupeStartsOnToggle, DefaultsKey.screenshotLoupeStartsOn)
                 SettingsToggle(text.loupeRememberZoomToggle, DefaultsKey.screenshotLoupeRememberZoom)
                 if !rememberZoom {

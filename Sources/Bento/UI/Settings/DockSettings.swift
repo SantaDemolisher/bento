@@ -15,7 +15,7 @@ struct DockSettings: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @AppStorage(DefaultsKey.dockPreviewOpenDelay) private var openDelay = DockPreviewSupport.defaultOpenDelayMilliseconds
     @AppStorage(DefaultsKey.dockPreviewKeepDockVisible) private var keepDockVisible = false
-    @State private var showsMoreOptions = snapshotOpen
+    @State private var showsMoreOptions = false
     // Observed so an accessibility need appears as soon as either is on.
     @AppStorage(DefaultsKey.dockClickMinimize) private var clickMinimize = false
     @AppStorage(DefaultsKey.dockClickHide) private var clickHide = false

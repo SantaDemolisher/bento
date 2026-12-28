@@ -18,9 +18,7 @@ struct ShortcutsSettings: View {
     @ObservedObject private var superKey = SuperKeyService.shared
     @ObservedObject private var router = SettingsRouter.shared
     @AppStorage(DefaultsKey.keyboardBrightnessShortcutsEnabled) private var keyboardLightEnabled = false
-    @State private var expanded: Set<Slot> = snapshotOpen
-        ? Set(FeatureGroup.allCases.flatMap { group in AppFeature.allCases.map { Slot(group: group, feature: $0) } })
-        : [Slot(group: .tools, feature: .screenshot)]
+    @State private var expanded: Set<Slot> = [Slot(group: .tools, feature: .screenshot)]
     @State private var showsAppShortcuts = false
     private let s = L10n.shared.s
     private let hub = FeatureStrings.hub(L10n.shared.language)
