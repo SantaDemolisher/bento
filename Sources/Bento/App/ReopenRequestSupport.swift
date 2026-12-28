@@ -4,14 +4,8 @@
 import AppKit
 import Darwin
 
-/// Tells a reopen the person asked for from one the system sent on its own.
-///
-/// Opening an app that is already running sends it a reopen event, and doing
-/// that from Finder, the Dock, Spotlight, a launcher or Terminal is how the
-/// person gets back in when the menu bar icon is missing. Using the Siri app
-/// on macOS 27 also sends running apps a reopen on almost every interaction
-/// (macOS 26's Shortcuts did the same), and each one opened the panel or
-/// Settings.
+/// Tells a reopen the person asked for (Finder, Dock, Spotlight, Terminal) from one the system sent
+/// on its own, as Siri on macOS 27 and Shortcuts on macOS 26 do.
 enum ReopenRequestSupport {
     /// The process that asked macOS to open the app again.
     struct Sender: Equatable {
@@ -23,9 +17,7 @@ enum ReopenRequestSupport {
         var isApplication: Bool
     }
 
-    /// Siri, Shortcuts and the services that run their actions. Only Apple's
-    /// identifiers are matched: a launcher of another developer may carry
-    /// the same words.
+    /// Siri, Shortcuts and their action runners; only Apple's identifiers.
     private static let assistantIdentifierFragments = ["siri", "shortcut", "workflow"]
     /// Where the system keeps daemons and services that nobody starts by hand.
     private static let systemServiceDirectories = ["/System/", "/usr/libexec/", "/usr/sbin/", "/Library/Apple/"]
@@ -37,9 +29,7 @@ enum ReopenRequestSupport {
            assistantIdentifierFragments.contains(where: { identifier.contains($0) }) {
             return false
         }
-        // A system process that is not an app, such as the App Intents daemon
-        // or Siri's action runner, opens apps for its own reasons. Command-line
-        // tools a person runs, such as `open` and `osascript`, stay accepted.
+        // Non-app system processes open apps for their own reasons; `open` and `osascript` stay accepted.
         if !sender.isApplication, let path = sender.executablePath,
            systemServiceDirectories.contains(where: { path.hasPrefix($0) }) {
             return false

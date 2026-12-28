@@ -30,12 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private var popoverLastWindowNumber: Int?
     private var popoverForeignReopenAt = Date.distantPast
     private var popoverIsSwitchingAnchor = false
-    private var panelPresentation: PanelPresentation?
-    private var panelPresentationSerial = 0
-    private var panelPresentationObservers: [NSObjectProtocol] = []
-    /// The app to hand activation back to when the panel is dismissed, so
-    /// Bento does not stay in front. Captured when a click opens the panel
-    /// and kept current by the observers below while the panel is shown.
+    /// The app to hand activation back to when the panel is dismissed.
     private var panelActivationSource: NSRunningApplication?
 
     /// Actions opened from our panel keep the app that was actually active,
@@ -59,9 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     // MARK: - Lifecycle
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        // macOS also opens web pages with the default browser, so a double-click
-        // lands here. Choosing Bento in Open With reaches File Tools only when
-        // another app is the file's default.
+        // Double-clicked web pages land here too when Bento is the default browser.
         let documents = urls.filter { BrowserRules.isDocument($0) && BrowserRoutingService.isDefault(for: $0) }
         if !documents.isEmpty { BrowserRoutingService.shared.openDocuments(documents) }
         let files = urls.filter { $0.isFileURL && !documents.contains($0) }
@@ -136,30 +129,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             RecorderGIFWorkspace.sweep()
         }
 
-        // Shape a clean install before any feature can create a listener,
-        // timer or shortcut. The onboarding can replace this set after the
-        // person chooses what they actually want.
+        // Shape a clean install before any feature can create a listener, timer or shortcut.
         FeaturePreset.prepareFirstRunAvailability(preserving: configuredFeatureKeys)
 
-        // Redo a launch at login registration the system lost. The stored
-        // choice is the last thing the user expressed in the app; startup
-        // never turns the item off. It runs off the main thread, since
-        // Service Management can stall while answering (issue #2539).
+        // Redo a launch at login registration the system lost; never turns it off.
         LaunchAtLogin.repairAtStartup()
 
-        // Recover displays before other services read the screen layout. The
-        // saved list can outlive an uninstall, so it alone decides whether
-        // this launch needs the brightness service for recovery.
+        // Recover displays before other services read the screen layout.
         if BrightnessService.hasDisplaysToRestore {
             BrightnessService.shared.restoreDisplaysLeftOff()
         }
 
-        // An accessory (LSUIElement) app gets no default main menu, so the standard
-        // keyboard shortcuts (Cmd+H/M/W/Q and the Edit shortcuts Cmd+C/V/X/A) have
-        // no menu items to fire and do nothing in the Settings window. Install one.
+        // An accessory app gets no main menu, so standard shortcuts need one installed.
         installMainMenu()
         HorizontalWheelScrolling.install()
-        PanelLayout.resetCollapsedSectionsOnce(for: "2.15.1")
 
         statusController = StatusItemController()
         statusController.onLeftClick = { [weak self] target, button in
@@ -176,16 +159,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         statusController.onFileDrop = { [weak self] in self?.openInFileTools($0) }
         statusController.onClipboardPreviewClick = {
-            // No captureStatusClick() here, unlike the other click handlers:
-            // it only ever helps anchor the main popover to a status item,
-            // and this action opens the clipboard quick panel instead, which
-            // centers itself on the pointer's screen rather than anchoring to
-            // any status item.
+            // Opens the clipboard quick panel, which centers on the pointer's screen, so no click capture.
             ClipboardHistoryService.shared.toggleHistoryWindow()
         }
-        // The shelf drop zone chip anchors itself under the menu bar icon. The
-        // provider is registered on the type, so a launch with no shelf
-        // installed never builds the service (and its saved items) for it.
+        // Registered on the type so a launch without the shelf never builds its service.
         ShelfService.statusItemFrameProvider = { [weak self] in
             guard let item = self?.statusController.statusItem, item.isVisible,
                   let window = self?.statusController.button?.window else { return nil }
@@ -197,13 +174,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         setUpPopover()
         bindManagers()
 
-        // A marker from an earlier build may name a hotkey id this build no
-        // longer owns; give it back before any feature decides what to hold,
-        // except the ids the switcher is about to take over again, which stay
-        // off rather than flipping on and back. It has to run before the first
-        // claim of the launch — keep-awake makes one on the next line — because
-        // a claim resolves what every source wants together, and a marker no
-        // source has spoken for yet resolves to nothing and is handed back whole.
+        // Hand back stale shortcut markers before the first claim (keep-awake's, below),
+        // except the ids the switcher is about to take over again.
         SystemShortcutTakeover.recoverIfNeeded(keeping: AppSwitcher.launchTakeoverIDs())
         HotkeyManager.shared.onActivate = { KeepAwakeManager.shared.toggle() }
         HotkeyManager.shared.syncWithPreferences()
@@ -266,12 +238,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             .store(in: &cancellables)
 
         let defaults = UserDefaults.standard
-        // Whatever opens a window at startup waits for the next turn of the
-        // run loop, so the menu bar icon is on screen first. A start that goes
-        // wrong after this point then leaves the app reachable instead of
-        // invisible. And if the previous start never finished, the extra
-        // windows are skipped entirely this time: the app comes up bare rather
-        // than walking into the same thing twice.
+        // Startup windows wait a run-loop turn so the icon is up first, and are skipped
+        // when the previous start never finished.
         let skipStartupWindows = startupOfPreviousRunDidNotFinish
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -292,25 +260,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    /// Asking another app about its windows waits for that app to answer, and
-    /// the wait allowed by default is a second and a half per question. An app
-    /// that is busy saving, or stuck on a slow disk, would hold this one still
-    /// for that long each time, and this app asks in places where the whole
-    /// session is waiting on it. The limit is set once here, low enough that a
-    /// slow answer is dropped rather than felt. The value matches what the
-    /// window features already settled on for themselves. It applies to every
-    /// question asked from this process, whichever element it is asked of, so
-    /// it also covers the places that never set one of their own.
+    /// Caps how long Accessibility queries to a busy app can block this process.
     private static func boundAccessibilityWaits() {
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.35)
     }
 
     // MARK: - Startup that did not finish
 
-    /// A start is marked as under way before anything else happens and cleared
-    /// once the app has been running healthily for a while, or when it is
-    /// quit properly. Finding the mark still set means the previous run died
-    /// on the way up, and this one leaves the optional windows out of it.
+    /// Set at launch and cleared once healthy or on a proper quit; still set means the last start died.
     private var startupOfPreviousRunDidNotFinish = false
 
     /// How long a run has to last before its start counts as having worked.
@@ -393,10 +350,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         if inputSourceRestorationPending { return .terminateLater }
         startTerminationSteps(sender)
         if !terminationSteps.isEmpty {
-            // Canceling a quit event would stop a logout, restart or shutdown,
-            // so macOS waits for a reply. Bento's own quits, such as the
-            // updater's, can come from the main queue. Waiting there would
-            // block the work itself, so they cancel and ask again when done.
+            // A quit event (logout, restart, shutdown) must get a reply; Bento's own quits cancel and retry.
             if isAnsweringQuitEvent { owesTerminationReply = true }
             return owesTerminationReply ? .terminateLater : .terminateCancel
         }
@@ -470,11 +424,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         AppVolumeMixer.shared.finishOutputRestorationBeforeTermination()
     }
 
-    /// The lifeline when the menu bar icon goes missing. Opening the app again
-    /// from Finder, Spotlight or Launchpad while it's already running lands here:
-    /// force the icon back and pop the panel so there's immediate proof the app is
-    /// alive. Without this, a hidden icon would strand the app running with no way
-    /// in. (A cold launch can't happen while running, so this is the recovery path.)
+    /// Reopening the running app from Finder or Spotlight brings back a missing icon and the panel.
     /// Reopens that Siri and Shortcuts send on their own are ignored.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         let requester = ReopenRequestSupport.currentSender()
@@ -483,26 +433,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             return false
         }
         guard !flag else { return true }
-        // A deliberate reopen with no windows showing is the user's recovery action.
-        // Rebuild the menu bar item only when it is actually missing: the
-        // pre-rebuild item has a settled frame, so iconIsOnScreen() is trustworthy
-        // here (the not-ready-frame caveat below only applies to a freshly created
-        // item), and a dropped icon reads off-screen/zero, so recovery still gets
-        // its rebuild with fresh placement. A healthy icon is left alone: on
-        // macOS 27 a rebuilt item's window can keep reporting the slot it was
-        // born in (the far right of the status area) while the icon draws at the
-        // user's arranged spot, and that mismatch strands the panel against the
-        // screen edge and survives relaunches. An item the app took out of the
-        // bar itself, for Dynamic Island or for metrics, is not missing either:
-        // a rebuild would only hide it again, and Settings opens below.
+        // Rebuild the item only when it is really missing: a rebuilt item on macOS 27 can report
+        // the wrong slot, and one hidden by choice would only be hidden again.
         if statusController?.mainItemHiddenByChoice != true, !iconIsOnScreen() {
             statusController?.recreateStatusItem()
         }
-        // Decide on the next run-loop turn: a freshly rebuilt status item has no
-        // laid-out on-screen frame yet this turn, so iconIsOnScreen() would read a
-        // not-ready frame and wrongly skip the panel. After layout: pop the panel
-        // when the icon is genuinely on screen, else fall back to the Settings
-        // window. Either way the user ALWAYS gets back in.
+        // A rebuilt item has no laid-out frame until the next turn; then show the panel, else Settings.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             if self.iconIsOnScreen(), !self.popover.isShown {
@@ -515,9 +451,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         return true
     }
 
-    /// Whether the menu bar icon is actually visible on a screen, rather than
-    /// present in the status bar but clipped or dropped by a crowded/notched menu
-    /// bar (in which case the button still has a window, just not an on-screen one).
+    /// Whether the menu bar icon is actually on a screen, not dropped by a crowded bar.
     private static let menuBarLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "bento",
                                            category: "menubar")
     private static let updateLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "bento",
@@ -527,9 +461,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // A hidden item is not on screen, whatever frame its window last had.
         guard statusController?.statusItem.isVisible == true,
               let frame = statusController?.statusItem.button?.window?.frame else { return false }
-        // The band test, not mere intersection: an item macOS never places
-        // keeps a full-size window at the main display's bottom-left origin,
-        // which intersects that screen and read as "appeared" (#1394).
+        // An item macOS never places keeps a window at the main display's origin (#1394).
         return StatusItemPlacementSupport.isPlacedStatusFrame(frame, screenFrames: NSScreen.screens.map(\.frame))
     }
 
@@ -538,10 +470,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             statusController?.statusItem.button?.window?.frame)
     }
 
-    /// What the recovery saw, in the app's own log. Whether macOS gave the
-    /// rebuilt item a place is invisible from the outside, so a report of an
-    /// icon that never comes back has nothing to go on without this
-    /// (issue #369). Read with:
+    /// Logged so a missing-icon report has something to go on:
     /// log show --last 1h --predicate 'category == "menubar"'
     private func logStatusItemPlacement(_ stage: String) {
         let window = statusController?.statusItem.button?.window
@@ -573,15 +502,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     // MARK: - Main panel
 
     private func setUpPopover() {
-        // Application-defined (not .transient) so the panel stays open while the
-        // user works in our own Settings window and sees changes live. Click
-        // monitors below dismiss it when it would block that same Settings window.
+        // Application-defined so the panel stays open beside Settings for live changes.
         popover.behavior = .applicationDefined
         popover.animates = true
-        // On macOS 26 and later the panel paints across the balloon, including
-        // the arrow, while its controls stay inside the safe area. Older AppKit
-        // versions misplace full-size content, so keep the inset layout and let
-        // the popover draw its native material and corners there.
+        // macOS 26+ paints content across the balloon; older AppKit keeps the inset layout.
         popover.hasFullSizeContent = PanelSurface.popoverHostsFullSizeContent
         popover.delegate = self
         let host = NSHostingController(rootView: MenuPanelView())
@@ -739,12 +663,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         return window.convertToScreen(button.convert(button.bounds, to: nil)).midX
     }
 
-    /// Where the user last physically clicked a status button, captured at
-    /// action time. The deferred metric re-shows fire up to ~0.2s after the
-    /// click, and re-reading the pointer there would chase a flicked-away
-    /// cursor; the captured point is immune to that. Accessibility presses
-    /// (no mouse event) capture nothing, so they never "correct" toward a
-    /// pointer parked anywhere on screen.
+    /// Where the user last physically clicked a status button, captured at action time.
     private var lastStatusClick: (point: NSPoint, at: Date)?
     private var popoverAnchor: PanelAnchor?
     private var lastGoodPanelAnchor: PanelAnchor?
@@ -754,36 +673,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// How long a captured click still counts as "where the icon is".
     private static let statusClickFreshness: TimeInterval = 0.5
 
-    /// The spot an open panel holds: the horizontal middle and the top edge it
-    /// must keep across content resizes, plus the screen the menu bar icon was
-    /// on. The screen travels with the anchor instead of being read back from
-    /// the panel's window, because a window already flung to a corner can
-    /// report a different display and would then be clamped against that one.
+    /// The spot an open panel holds (mid x, top edge) and the screen of its icon.
     private struct PanelAnchor {
         /// The opening popover window's horizontal center, used while direct
         /// frame correction is still responsible for placement.
         let midX: CGFloat
-        /// The opening arrow's screen-space tip, used once the popover hangs
-        /// from a stable positioning view. With a trustworthy status frame this
-        /// is the status button's center, while `midX` is the already-placed
-        /// window's center; AppKit's horizontal edge clamp can make them differ.
-        /// Fallback anchors know only one x coordinate and use it for both.
+        /// The arrow's screen-space tip once the popover hangs from a stable positioning view.
         let tipX: CGFloat
         let top: CGFloat
         let screen: NSScreen?
         /// False when it came from a fallback, so a guess never becomes the
         /// remembered good anchor for the rest of the session.
         let trusted: Bool
-        /// True when the anchor is known to beat the status item's frame from
-        /// the moment the panel opens, because a physical click landed clearly
-        /// outside that frame. Otherwise the anchor waits: while the frame
-        /// still describes a spot in the menu bar the system places the panel
-        /// better than any remembered point can, following the icon as the bar
-        /// shuffles items around it.
+        /// True when a physical click landed clearly outside the item's frame, so the anchor wins at once.
         let overridesSoundFrame: Bool
-        /// The button the anchor was taken from, so "does the frame still
-        /// describe the bar?" asks the item the panel is actually hanging off
-        /// (a metric item, not necessarily the main icon).
+        /// The button the anchor was taken from.
         weak var button: NSStatusBarButton?
     }
 
@@ -804,13 +708,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         return click.point
     }
 
-    /// The on-screen midX the open panel must center on, or nil when the
-    /// button's reported frame can be trusted. A fresh physical click landing
-    /// clearly outside the frame the button claims to occupy is the macOS 27
-    /// stale-frame mismatch (see StatusItemAnchorSupport): the click marks
-    /// where the icon is actually drawn, so the panel centers there. The
-    /// positioning rect cannot express this (AppKit intersects it with the
-    /// button's bounds), so the correction moves the popover's window instead.
+    /// The midX the open panel must center on, or nil when the button's frame can be trusted
+    /// (see StatusItemAnchorSupport for the macOS 27 stale-frame case).
     private func correctedPopoverMidX(for button: NSStatusBarButton) -> CGFloat? {
         guard let click = freshStatusClick,
               let reportedMidX = statusButtonMidX(button),
@@ -828,9 +727,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// The screen the menu bar icon lives on, for the panel's height cap and
     /// for clamping it once it is open.
     private func statusScreen(for button: NSStatusBarButton) -> NSScreen? {
-        // Replicated menu bars (including Sidecar) can report the status
-        // window on a different display. The captured click identifies the
-        // actual bar, including vertically arranged screens with the same x.
+        // Replicated menu bars can report the status window on another display; the click wins.
         if let click = freshStatusClick,
            let clicked = NSScreen.screens.first(where: { NSMouseInRect(click, $0.frame, false) }) {
             return clicked
@@ -839,17 +736,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
            let hosting = NSScreen.screens.first(where: { $0.frame.intersects(frame) }) {
             return hosting
         }
-        // A window parked out of the visible area reports no screen of its own,
-        // and that is exactly the state this path exists for, so fall back to
-        // the display that owns the bar rather than to whichever one happens to
-        // hold the key window.
+        // A parked window reports no screen, so fall back to the display that owns the bar.
         return button.window?.screen ?? NSScreen.withMenuBar
     }
 
-    /// Whether the item the panel hangs off still reports a frame that sits in
-    /// a menu bar. While it does, the system's own placement wins and the
-    /// remembered anchor stays out of the way; once it stops (a bar that hides
-    /// itself parks the window out of the visible area) the anchor takes over.
+    /// Whether the panel's item still reports a frame in a menu bar; while it does, AppKit places it.
     private func frameStillDescribesMenuBar(_ anchor: PanelAnchor) -> Bool {
         guard let frame = anchor.button?.window?.frame,
               let screen = anchor.screen, screen.isStillAttached else { return false }
@@ -860,11 +751,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         anchor.overridesSoundFrame || !frameStillDescribesMenuBar(anchor)
     }
 
-    /// The spot the panel must hold while it is open, decided at the moment it
-    /// opens: the user has just clicked the icon, so the menu bar is up and its
-    /// frame is at its most trustworthy. Everything after that (a bar that
-    /// slides away, a status item stranded at the slot it was born in) is read
-    /// from a frame that no longer describes where the icon is.
+    /// Decided when the panel opens, while the icon's frame is most trustworthy.
     private func resolvePanelAnchor(for button: NSStatusBarButton, window: NSWindow) -> PanelAnchor {
         let screen = statusScreen(for: button)
         let statusFrame = button.window?.frame
@@ -872,14 +759,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             StatusItemAnchorSupport.isTrustworthyStatusFrame($0, screenFrames: screen.map { [$0.frame] } ?? [])
         } ?? false
         if frameIsSound, statusFrame != nil {
-            // Where the popover has just been placed is the anchor: with a
-            // sound frame the system put it exactly right, including its own
-            // clamping near a screen edge, so holding that spot changes
-            // nothing about how an open panel looks. It is held in reserve,
-            // though, and only applied once that frame stops describing the
-            // bar. A fresh physical click that clearly disagrees with the
-            // frame is the stranded item instead, and then the click marks
-            // where the icon really is and outranks the frame right away.
+            // The placed popover is the anchor, held in reserve until the frame stops describing the bar;
+            // a fresh click that disagrees with the frame wins right away.
             let corrected = correctedPopoverMidX(for: button)
             return PanelAnchor(midX: corrected ?? window.frame.midX,
                                tipX: corrected ?? statusButtonMidX(button) ?? window.frame.midX,
@@ -889,21 +770,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                                overridesSoundFrame: corrected != nil,
                                button: button)
         }
-        // A real click outranks both a frame on another display and a spot
-        // remembered from an earlier opening. Reset the top as well as x:
-        // the first AppKit placement may have used an entirely different bar.
+        // A real click outranks other frames and remembered spots; reset the top as well as x.
         if let click = freshStatusClick, let screen,
            NSMouseInRect(click, screen.frame, false) {
             return PanelAnchor(midX: click.x, tipX: click.x,
                                top: screen.visibleFrame.maxY, screen: screen,
                                trusted: true, overridesSoundFrame: true, button: button)
         }
-        // Without a click or a usable frame, reuse this session's last spot
-        // before falling back to the corner of the screen that owns the bar.
-        // The remembered spot is only worth reusing while it still describes
-        // somewhere that exists. One captured on a display that has since been
-        // unplugged would put the panel against an edge of the display that is
-        // left, which is the very thing this is here to prevent.
+        // Reuse this session's last spot while its display still exists, else the bar's screen corner.
         if let remembered = lastGoodPanelAnchor,
            let rememberedScreen = remembered.screen,
            rememberedScreen.isStillAttached,
@@ -922,18 +796,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                            trusted: false, overridesSoundFrame: true, button: button)
     }
 
-    /// Keeps the popover at the opening anchor when its status item stops being
-    /// trustworthy. Ordinary menu-bar movement remains AppKit's responsibility;
-    /// an untrustworthy frame instead gets a stable screen-space positioning
-    /// view so both the window and its arrow survive later geometry changes.
+    /// Keeps the popover at the opening anchor once its status item's frame stops being trustworthy.
     private func beginPopoverDriftCorrection(window: NSWindow, anchor: PanelAnchor) {
         endPopoverDriftCorrection()
         armPopoverDriftCorrection(window: window, anchor: anchor)
     }
 
-    /// Re-arms drift correction after AppKit re-shows the popover against our
-    /// stable positioning view. Keeping the panel out of the ordinary teardown
-    /// prevents `popoverDidClose` from closing the new anchor mid-switch.
+    /// Re-arms drift correction after AppKit re-shows the popover against the stable view.
     private func beginPopoverDriftCorrection(window: NSWindow,
                                              anchor: PanelAnchor,
                                              preserving positioningPanel: NSPanel) {
@@ -960,10 +829,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             ) { [weak self, weak window] notification in
                 guard let self, let window else { return }
                 self.popoverLastFrame = window.frame
-                // Once the popover hangs from the stable view, that view is the
-                // only authority for placement. Recompute its screen-space
-                // position on both resize and move; applying the old midX frame
-                // as well would fight AppKit's tip-aware edge clamping.
+                // The stable view is the only placement authority; moving the window too would fight AppKit's clamp.
                 if self.popoverPositioningPanel != nil {
                     self.useStablePopoverPositioningViewIfNeeded(window)
                     return
@@ -972,9 +838,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 if contentResized, self.useStablePopoverPositioningViewIfNeeded(window) { return }
                 self.applyPopoverDriftFrame(window)
                 guard contentResized else { return }
-                // A status-item frame can become untrustworthy after the
-                // popover opens. AppKit may run another placement pass after
-                // publishing the resize, so check once more on the next turn.
+                // AppKit may place again after the resize, so check once more next turn.
                 DispatchQueue.main.async { [weak self, weak window] in
                     guard let self,
                           let window,
@@ -988,9 +852,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     private func applyPopoverDriftFrame(_ window: NSWindow) {
         guard let anchor = popoverAnchor,
-              // A healthy bar places the panel better than the anchor can, and
-              // keeps it under an icon that shifts as items come and go, so the
-              // anchor stays dormant until that frame stops meaning anything.
+              // The anchor stays dormant while the bar's frame is healthy.
               statusFrameNeedsAnchorOverride(anchor),
               let visible = anchorVisibleFrame(anchor, window: window) else { return }
         let frame = window.frame
@@ -1003,10 +865,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         window.setFrame(target, display: true)
     }
 
-    /// An untrustworthy status-item frame leaves AppKit pointing the arrow at a
-    /// parked positioning view. Replace it with a transparent screen-space view
-    /// at the opening arrow location, and keep that view current as the popover
-    /// or display geometry changes.
+    /// Points the arrow at a transparent screen-space view kept at the opening tip.
     @discardableResult
     private func useStablePopoverPositioningViewIfNeeded(_ window: NSWindow) -> Bool {
         guard let anchor = popoverAnchor,
@@ -1188,9 +1047,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             popover.animates = false
         }
         MenuPanelFocus.shared.setPopoverVisible(true)
-        let showStartedAt = ProcessInfo.processInfo.systemUptime
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        let showDuration = ProcessInfo.processInfo.systemUptime - showStartedAt
         MenuPanelFocus.shared.setPopoverVisible(popover.isShown)
         if !animate {
             popover.animates = true
@@ -1211,9 +1068,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             }
             NSApp.activate(ignoringOtherApps: true)
         }
-        // Only arm the monitors and the anchor if the popover actually presented
-        // — otherwise popoverDidClose never fires and both would leak, holding a
-        // display object and a window observer for the rest of the session.
+        // Arm monitors only if the popover presented, or popoverDidClose never cleans them up.
         guard popover.isShown else {
             if popoverIsClosing {
                 popoverIsReopening = reopening
@@ -1229,8 +1084,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         if let window = popover.contentViewController?.view.window {
             beginPopoverDriftCorrection(window: window,
                                         anchor: savedAnchor ?? resolvePanelAnchor(for: button, window: window))
-            beginPanelPresentationWatch(window: window, startedAt: showStartedAt,
-                                        showDuration: showDuration)
         }
         installPopoverDismissMonitor()
     }
@@ -1253,9 +1106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             self.closePopover(reason: .outsideClick)
         }
 
-        // Local events cover our own Settings window. Keep Settings + panel open
-        // when they sit side by side for live reordering, but close the panel if it
-        // overlaps Settings and the user clicks Settings to get it out of the way.
+        // Local events cover our Settings window: close the panel only if it overlaps Settings.
         popoverLocalDismissMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown]
         ) { [weak self] event in
@@ -1272,74 +1123,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             guard let self else { return event }
             return self.handlePopoverKeyDown(event)
         }
-    }
-
-    // MARK: - Presentation timings
-
-    /// Observation starts after `show()` and initial layout; an update is not
-    /// a rendering-completion signal, and resizes during `show()` are excluded.
-    private struct PanelPresentation {
-        let serial: Int
-        let startedAt: TimeInterval
-        let showDuration: TimeInterval
-        let openingHeight: CGFloat
-        let switchingAnchor: Bool
-        var firstUpdate: TimeInterval?
-        var resizes = 0
-        var finalHeight: CGFloat
-    }
-
-    private func beginPanelPresentationWatch(window: NSWindow, startedAt: TimeInterval,
-                                             showDuration: TimeInterval) {
-        logPanelPresentation()
-        panelPresentationSerial &+= 1
-        let serial = panelPresentationSerial
-        panelPresentation = PanelPresentation(
-            serial: serial,
-            startedAt: startedAt,
-            showDuration: showDuration,
-            openingHeight: window.frame.height,
-            switchingAnchor: popoverIsSwitchingAnchor,
-            finalHeight: window.frame.height)
-        for name in [NSWindow.didUpdateNotification, NSWindow.didResizeNotification] {
-            panelPresentationObservers.append(NotificationCenter.default.addObserver(
-                forName: name, object: window, queue: .main
-            ) { [weak self, weak window] notification in
-                guard let self, let window,
-                      var watch = self.panelPresentation, watch.serial == serial else { return }
-                let elapsed = ProcessInfo.processInfo.systemUptime - watch.startedAt
-                if notification.name == NSWindow.didUpdateNotification {
-                    if watch.firstUpdate == nil { watch.firstUpdate = elapsed }
-                } else {
-                    watch.resizes += 1
-                    watch.finalHeight = window.frame.height
-                }
-                self.panelPresentation = watch
-            })
-        }
-        // Long enough to cover AppKit's own show animation, then logged once.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-            guard let self, self.panelPresentation?.serial == serial else { return }
-            self.logPanelPresentation()
-        }
-    }
-
-    private func logPanelPresentation() {
-        guard let watch = panelPresentation else { return }
-        let firstUpdate = watch.firstUpdate.map { Self.milliseconds($0) } ?? "none"
-        Self.menuBarLog.log("panel open show=\(Self.milliseconds(watch.showDuration), privacy: .public) firstUpdate=\(firstUpdate, privacy: .public) postShowHeight=\(Int(watch.openingHeight))->\(Int(watch.finalHeight)) postShowResizes=\(watch.resizes) switching=\(watch.switchingAnchor)")
-        endPanelPresentationWatch()
-    }
-
-    private func endPanelPresentationWatch() {
-        panelPresentationObservers.forEach(NotificationCenter.default.removeObserver)
-        panelPresentationObservers.removeAll()
-        panelPresentation = nil
-    }
-
-    private static func milliseconds(_ interval: TimeInterval) -> String {
-        // Log numbers read the same on every machine, whatever the decimal mark.
-        String(format: "%.1fms", locale: Locale(identifier: "en_US_POSIX"), interval * 1000)
     }
 
     private func removePopoverDismissMonitor() {
@@ -1397,9 +1180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             return event
         }
 
-        // Text controls inside the popover, especially the Homebrew search
-        // field, need Space/Return delivered through AppKit's normal field
-        // editor path so delegates and target/actions can submit correctly.
+        // Text fields in the popover need Space/Return through AppKit's field editor.
         if isTextEditingActive(in: window) {
             return event
         }
@@ -1427,9 +1208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     @objc private func appBecameActive() {
-        // Coming back to the app is a good moment to surface a fresh release.
-        // (Menu bar icon recovery happens on a deliberate reopen, not here: this
-        // fires on every activation, so rebuilding here would cause churn/flicker.)
+        // Activation is a good moment to surface a fresh release (icon recovery is on reopen only).
         UpdateService.shared.checkIfStale()
         restoreAfterAppUpdateHandoff()
         if settingsWindow?.isVisible == true {
@@ -1437,9 +1216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    /// Some updates finish in another app. With no Dock icon there is no way
-    /// back to the window that sent the person there, so returning brings it
-    /// forward again, on the same page, while the list reads the truth again.
+    /// Some updates finish in another app; returning brings their window forward again.
     private func restoreAfterAppUpdateHandoff() {
         guard AppFeature.appUpdates.isAvailable else { return }
         let service = AppUpdatesService.shared
@@ -1496,10 +1273,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    /// AppKit's animated close keeps the popover on screen for about half a
-    /// second after it has faded (measured on macOS 15 and 27), and the panel
-    /// cannot be shown again until then, so a click on the icon in that time
-    /// did nothing. The panel fades itself out and then closes at once.
+    /// AppKit's animated close blocks reopening for ~0.5 s, so fade manually and close at once.
     private func fadeOutPopover(_ window: NSWindow) {
         popoverCloseFadeSerial &+= 1
         let serial = popoverCloseFadeSerial
@@ -1522,9 +1296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let window = fadingPopoverWindow ?? popover.contentViewController?.view.window
         fadingPopoverWindow = nil
         closePopoverWithoutAnimation()
-        // The popover may present from the same window next time. A direct
-        // set also stops a fade AppKit is still stepping, as when a click
-        // reopens the panel mid-fade; a zero-length animation does not.
+        // A direct set also stops a fade AppKit is still stepping.
         if let window {
             window.alphaValue = 1
             window.ignoresMouseEvents = false
@@ -1570,13 +1342,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     private func finishPopoverClose(recoverForeignClose: Bool = true) {
-        logPanelPresentation()
         if !popover.isShown {
             MenuPanelFocus.shared.setPopoverVisible(false)
         }
-        // Decided before anything below is torn down, and treated like a
-        // metric anchor switch: the panel is about to be shown again in the
-        // same turn, so the sampling and caches it is using stay alive.
+        // Decided before teardown: the panel is shown again this turn, so keep its sampling alive.
         let recoveryAnchor = recoverForeignClose ? anchorAfterForeignClose() : nil
         if recoveryAnchor != nil {
             popoverIsSwitchingAnchor = true
@@ -1608,10 +1377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    /// Remembers the app in front as the panel opens with activation, and
-    /// follows it while the panel is shown. The observers live only as long as
-    /// the panel: an anchor switch or an in-place reopen keeps them, a real
-    /// close ends them.
+    /// Remembers the app in front as the panel opens and follows it while the panel is shown.
     private func beginPanelActivationTracking() {
         endPanelActivationTracking()
         let ownPID = NSRunningApplication.current.processIdentifier
@@ -1652,9 +1418,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         return source
     }
 
-    /// Closing the panel leaves Bento active, and macOS keeps reporting it
-    /// as the frontmost app until something else is focused, which misleads
-    /// window managers and anything that follows the active app.
+    /// Closing the panel would otherwise leave Bento reported as the frontmost app.
     private func returnActivation(to source: NSRunningApplication?, after closeReason: PanelCloseReason?) {
         guard let source, closeReason?.dismissesWithoutTakeover == true else { return }
         // One turn later, so the close animation has finished and anything the
@@ -1676,9 +1440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    /// Reads the Spaces of the app's normal windows from the window server.
-    /// Windows the app has ordered out (minimized, or kept after a close) do
-    /// not make activation travel, so they are left out.
+    /// Spaces of the app's on-screen normal windows, from the window server.
     private func handbackWouldSwitchDesktop(to pid: pid_t) -> Bool {
         guard SpaceWindowBridge.canResolveSpaces,
               let info = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements],
@@ -1702,17 +1464,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private func releasePanelResources() {
         SystemMonitor.shared.setMenuPanelNeeds(.none)
         lastMenuBarClick = nil
-        // Non-forced stop: the shortened lease lets nettop wind down on its
-        // own within a few seconds while keeping the delta baseline, so a
-        // quick reopen shows per-app rows immediately instead of re-priming.
+        // Non-forced: nettop winds down on its own but a quick reopen keeps per-app rows.
         ProcessUsageService.shared.stopNetworkMonitoring()
         ProcessUsageService.shared.clearCachedRows()
         ResponsibleProcess.clearIconCache()
     }
 
-    /// Preserve the corrected anchor, not just the status item's stale frame.
-    /// A recent event targeting this panel is required; a parked pointer is not
-    /// evidence that an unrelated system close should be undone.
+    /// Reopen only with the corrected anchor and a recent event that targeted this panel.
     private func anchorAfterForeignClose() -> PanelAnchor? {
         guard !isTerminating, !popoverIsSwitchingAnchor,
               let anchor = popoverAnchor, anchor.screen?.isStillAttached == true,
@@ -1749,9 +1507,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     // MARK: - Context menu (right click)
 
     private func showContextMenu(from button: NSStatusBarButton?) {
-        // The panel uses applicationDefined dismissal, so a right-click while it's
-        // open won't close it on its own — and the menu would try to open behind it.
-        // Close it first so the context menu always appears.
+        // Close the panel first so the context menu doesn't open behind it.
         if popover.isShown {
             closePopover { [weak self] in self?.presentContextMenu(from: button) }
             return
@@ -1885,9 +1641,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         openSettingsWindow()
     }
 
-    /// Opens the Uninstaller already reviewing `appURL`. When `select` says
-    /// no, a removal already running is still worth showing; anything else
-    /// the Uninstaller refused stays closed rather than opening on nothing.
+    /// Opens the Uninstaller reviewing `appURL`, or showing a removal already running.
     func openUninstaller(for appURL: URL, trashMove: UninstallerSupport.TrashMove? = nil) {
         let uninstaller = AppUninstaller.shared
         guard AppFeature.uninstaller.isAvailable,
@@ -1921,16 +1675,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     // MARK: - Application menu
 
-    /// Builds and installs the standard application menu (App / Edit / Go / Window).
-    ///
-    /// Because the app runs as an accessory, AppKit never gives it the default main
-    /// menu a regular app gets, so `NSApp.mainMenu` stays nil and the standard key
-    /// equivalents (which live on menu items) never resolve. That is why nothing
-    /// happens for Cmd+H/M/W/Q or Cmd+C/V/X/A inside the Settings window. A minimal
-    /// standard menu restores them. The menu bar only appears while one of the
-    /// app's own windows is focused; otherwise the app is as invisible as before.
-    /// Most items use the responder chain (nil target) so they act on the key
-    /// window or the focused text field; About and Settings route to our handlers.
+    /// Installs the standard App / Edit / Go / Window menu so key equivalents work in our windows.
     func installMainMenu() {
         let strings = L10n.shared.s
         let mainMenu = NSMenu()
@@ -2014,22 +1759,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     func openSettingsWindow() {
-        // Intentionally does NOT close the panel: the panel uses applicationDefined
-        // dismissal, so it stays open beside Settings for a live preview.
-        // Capture the destination before activation changes the key window.
+        // Leaves the panel open beside Settings; capture the destination before activation.
         let targetScreen = (popover.isShown
             ? popoverAnchor?.screen ?? popover.contentViewController?.view.window?.screen
             : nil) ?? NSScreen.withMouse
         let createdWindow = settingsWindow == nil
         if settingsWindow == nil {
             let host = NSHostingController(rootView: SettingsView())
-            // Empty on purpose: any automatic option here (.intrinsicContentSize,
-            // .maxSize, .preferredContentSize) lets SwiftUI's content - which
-            // varies wildly page to page, from a short toggle list to Kill
-            // Process's few-hundred-row List - drive the window's size, either
-            // growing it to fit content or freezing it at a stale snapshot.
-            // The window's size is fully owned by SettingsWindowSupport's
-            // explicit sizing below plus ordinary user drag-resize.
+            // Empty on purpose: SettingsWindowSupport owns the window size, not SwiftUI content.
             host.sizingOptions = []
             let window = SettingsWindow(contentViewController: host)
             window.isMouseButtonCaptureActive = { MouseButtonShortcutService.isCaptureActive }
@@ -2071,9 +1808,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // requested page instead of staying in the Dock.
         if settingsWindow?.isMiniaturized == true { settingsWindow?.deminiaturize(nil) }
         settingsWindow?.makeKeyAndOrderFront(nil)
-        // Reopening on the very page that was showing at close never runs
-        // that page's own onAppear, since its view was never removed from
-        // the hierarchy; the window itself is the only reliable signal here.
+        // The window is the only reliable signal when reopening on the same page.
         SecureInputMonitor.shared.setSettingsWindowOpen(true)
         SettingsWindowVisibility.shared.set(true)
         NotificationCenter.default.post(name: LaunchAtLoginSupport.settingsRefreshRequested, object: nil)
@@ -2151,9 +1886,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                                             attemptsLeft: Int = 12,
                                             recreated: Bool = false) {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.reshowVerifyInterval) { [weak self, weak item] in
-            // Reopening or explicitly recovering the app replaces this item,
-            // cancelling these callbacks. A sleep, display change or hidden bar
-            // is not evidence of failed placement, so those stop the check too.
+            // A rebuild, sleep, display change or hidden bar cancels this check.
             guard let self, let item, self.statusController?.statusItem === item,
                   !self.isTerminating, !self.isReshowingStatusItem,
                   !self.popover.isShown, item.menu == nil, item.isVisible,
@@ -2192,16 +1925,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    /// Rebuilds the menu bar item so the icon reappears when the OS has dropped it
-    /// from a crowded or notched menu bar. Backs the "Show menu bar icon" button.
-    /// The rebuild can silently lose to a full bar or to a menu bar manager app
-    /// stuffing the fresh item into its hidden section, so
-    /// after the frame settles this checks the icon really made it on screen
-    /// and, if not, says so instead of looking like the button did nothing.
+    /// Rebuilds the menu bar item for the "Show menu bar icon" button, then checks it really
+    /// appeared and says so if not.
     func reshowStatusItem() {
-        // The button is an explicit "I want the icon back": neither hiding
-        // option may immediately re-hide what the user just asked to see
-        // (and then trip the "still hidden" alert).
+        // An explicit request to see the icon: neither hiding option may re-hide it.
         UserDefaults.standard.set(false, forKey: DefaultsKey.menuBarHideIconWithMetrics)
         UserDefaults.standard.set(false, forKey: DefaultsKey.notchHidesMenuBarIcon)
         guard !isReshowingStatusItem else { return }
@@ -2210,14 +1937,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         verifyIconReappeared(attemptsLeft: Self.reshowVerifyAttempts)
     }
 
-    /// macOS places a rebuilt status item on its own schedule, and a busy bar
-    /// can take longer than one look to settle. Judging it once meant a slow
-    /// placement read as a failure and the person was told the bar was full
-    /// when it was not, so the answer is asked for several times before
-    /// anything is said. A newborn item also reports a zero-height frame for
-    /// a few seconds (#1394); that settling grace is separate from the
-    /// "still hidden" countdown so recovery does not burn the arranged spot
-    /// while macOS is still placing the window.
+    /// macOS places a rebuilt item on its own schedule (newborn items report a zero-height
+    /// frame for a few seconds, #1394), so it is checked several times before reporting.
     private var isReshowingStatusItem = false
     private static let reshowVerifyAttempts = 6
     private static let reshowSettlingGraceAttempts = 8
@@ -2256,10 +1977,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                                           placementWasReset: placementWasReset)
                 return
             }
-            // With the app switched off under System Settings > Menu Bar >
-            // "Allow in the Menu Bar" (macOS 26), macOS never places the item
-            // whatever its identity, so a reset would only burn the arranged
-            // spot. Name the switch instead (#1394).
+            // With "Allow in the Menu Bar" off (macOS 26) a reset can't help; name the switch (#1394).
             if MenuBarAllowanceSupport.currentAllowance() == .disallowed {
                 self.isReshowingStatusItem = false
                 self.logStatusItemPlacement("disallowed by system")
@@ -2271,10 +1989,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 alert.runModal()
                 return
             }
-            // Keeping the arranged spot did not bring the icon back, so the
-            // saved position is itself part of what macOS will not show. Start
-            // the item over completely and look again before telling anyone
-            // there is nothing left to try.
+            // Keeping the arranged spot did not help, so start the item over and look again.
             guard placementWasReset else {
                 self.logStatusItemPlacement("resetting placement")
                 self.statusController?.resetStatusItemPlacementIdentity()
@@ -2298,10 +2013,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    /// Known menu bar organizers, by bundle id; any of them can be holding
-    /// the icon in its hidden section, which explains it never reappearing
-    /// on this machine. The hint names whichever one is running by its own
-    /// localized app name.
+    /// Menu bar organizers that may be holding the icon in their hidden section.
     private static let menuBarManagerBundlePrefixes = [
         "com.jordanbaird.Ice",
         "com.surteesstudios.Bartender",
@@ -2408,13 +2120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    /// Centers one of the windows whose content decides its own size (the
-    /// onboarding and the update preview). The size
-    /// always comes from the view itself: asking for any other size leaves
-    /// the layout engine correcting a window that was already placed, and on
-    /// some systems that ends the app instead of settling. The origin is kept
-    /// inside the visible area, so a window taller than the screen starts at
-    /// the top instead of hanging below it.
+    /// Centers a self-sizing window, keeping its origin inside the visible area.
     private func centerIntroWindow(_ window: NSWindow) {
         let visible = (window.screen ?? popover.contentViewController?.view.window?.screen)?.visibleFrame ?? NSScreen.pointerVisibleFrame
         window.contentView?.layoutSubtreeIfNeeded()
@@ -2428,11 +2134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         window.setFrameOrigin(NSPoint(x: x.rounded(), y: y.rounded()))
     }
 
-    /// The pre-install update preview, shown before any download from BOTH the
-    /// Settings install button and the menu panel's update banner (the blue
-    /// button most people use), so the changelog is seen first unless the
-    /// person chose to skip it. In the Developer build `downloadAndInstall()`
-    /// is a no-op, so confirming is safe.
+    /// The pre-install update preview, shown before any download unless the person skips it.
     func showUpdatePreview() {
         guard case let .available(version) = UpdateService.shared.state else { return }
         if let window = updatePreviewWindow {
@@ -2532,20 +2234,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 settingsKeepsAppRegular = false
                 WindowActivationPolicy.release()
             }
-            // Whatever page was showing, its own onDisappear does not always
-            // run before the window finishes closing; stop the poll from
-            // here too rather than let it run until the app quits. The
-            // page's own demand is left alone, so it resumes on its own the
-            // moment the window reopens, on this page or any other.
+            // Stop the page's poll here too; its demand is kept so it resumes on reopen.
             SecureInputMonitor.shared.setSettingsWindowOpen(false)
             SettingsWindowVisibility.shared.set(false)
             return
         }
         if window === onboardingWindow {
             onboardingWindow = nil
-            // First run has no close action; it reaches here after completion.
-            // A system relaunch while granting access must not mark the flow
-            // complete, so it resumes at the same step.
+            // A relaunch while granting access resumes at the same step instead of completing.
             guard !isTerminating else { return }
             markOnboardingComplete()
         }
@@ -2554,9 +2250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
     }
 
-    /// Bento: polish — the Set Up Bento checklist opens by itself once, the
-    /// first time Bento starts after onboarding. Opening it asks macOS for
-    /// nothing; only its buttons do.
+    /// Bento: polish — the Set Up Bento checklist opens by itself once after onboarding.
     private func offerSetupChecklistIfNeeded() {
         let defaults = UserDefaults.standard
         guard !isTerminating, !defaults.bool(forKey: DefaultsKey.setupChecklistOffered) else { return }

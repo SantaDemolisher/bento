@@ -3,9 +3,7 @@
 
 import SwiftUI
 
-/// The snippet library panel: a search field, the snippets grouped by folder
-/// and a small footer. Selection is driven by the service so the key monitor
-/// (arrows, Enter, ⌘digits) and the mouse agree on one source of truth.
+/// The snippet library panel. Selection lives in the service so keys and mouse agree.
 struct SnippetLibraryView: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var library = SnippetLibraryService.shared

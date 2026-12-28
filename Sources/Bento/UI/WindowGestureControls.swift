@@ -62,8 +62,6 @@ struct WindowEdgeSnapZonePicker: View {
     private var partSpacing: CGFloat { compact ? 2 : 3 }
     private var sideCellWidth: CGFloat { compact ? 56 : 78 }
 
-    /// The side edges grow with the areas stacked on them, so each area keeps
-    /// room for its drawing.
     private var sideRowHeight: CGFloat {
         let parts = CGFloat(max(layout.actions(for: .left).count, layout.actions(for: .right).count))
         let stacked = parts * (compact ? 16 : 22) + (parts - 1) * partSpacing
@@ -109,8 +107,7 @@ struct WindowEdgeSnapZonePicker: View {
         .frame(height: height)
     }
 
-    /// One zone: a single area, or the areas of a split edge side by side
-    /// along the top and bottom and stacked along the sides.
+    /// One zone: a single area, or the areas of a split edge.
     private func zoneCell(_ zone: WindowEdgeSnapZone) -> some View {
         let isOn = !disabledZones.contains(zone)
         let actions = layout.actions(for: zone)
@@ -144,9 +141,7 @@ struct WindowEdgeSnapZonePicker: View {
         }
     }
 
-    /// Where the zone sits on the map, named like the same spot on the
-    /// screenshot watermark's grid of positions, so VoiceOver tells apart two
-    /// areas that hold the same placement.
+    /// Names the zone's position so VoiceOver tells apart areas with the same placement.
     private func zoneName(_ zone: WindowEdgeSnapZone) -> String {
         let positions = FeatureStrings.screenshot(l10n.language)
         switch zone {
@@ -165,8 +160,7 @@ struct WindowEdgeSnapZonePicker: View {
         let isOn = !disabledZones.contains(zone)
         let actions = layout.actions(for: zone)
         let current = actions[part]
-        // A split edge turns on and off as a whole, so the switch names the
-        // edge rather than the area that opened the menu.
+        // A split edge turns on and off as a whole.
         let useTitle = zone.maximumParts > 1 ? text.edgeSnapUseEdge : text.edgeSnapUseCorner
         var entries: [WindowEdgeSnapMenuEntry] = [
             .item(useTitle, checked: isOn) { setZone(zone, on: !isOn) },
@@ -238,8 +232,7 @@ private struct WindowEdgeSnapAreaButton: View {
         let shape = RoundedRectangle(cornerRadius: compact ? 5 : 7, style: .continuous)
         Button {
             anchor.popUp(menu())
-            // The open menu takes the pointer's moves, so the area would keep
-            // its hover after the pointer left it to pick an item.
+            // The open menu takes the pointer, so clear hover explicitly.
             hovered = false
         } label: {
             ZStack {
@@ -268,8 +261,7 @@ private struct WindowEdgeSnapAreaButton: View {
     }
 }
 
-/// A small screen with the placement filled in, so every choice on the map
-/// reads apart, the ones that share a symbol elsewhere included.
+/// A small screen with the placement filled in.
 private struct WindowEdgeSnapPlacementGlyph: View {
     let action: WindowLayoutAction
     let compact: Bool
@@ -420,7 +412,7 @@ struct WindowGestureModifierPicker: View {
         } else {
             next.insert(modifier)
         }
-        // At least one deliberate modifier stays selected.
+        // At least one modifier stays selected; Shift is reserved for resize.
         guard next.hasPrimaryModifier else { return }
         storageValue = WindowGestureSupport.storageValue(for: next)
     }

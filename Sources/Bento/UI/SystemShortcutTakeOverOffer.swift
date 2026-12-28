@@ -3,8 +3,7 @@
 
 import SwiftUI
 
-/// The two lines and the button the recorder shows instead of refusing a
-/// combination macOS answers. The row decides what accepting does.
+/// Shown instead of refusing a combination macOS uses; the row decides what accepting does.
 struct SystemShortcutTakeOverOffer: View {
     @ObservedObject private var l10n = L10n.shared
     let shortcut: GlobalShortcut
@@ -15,9 +14,6 @@ struct SystemShortcutTakeOverOffer: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(String(format: l10n.s.shortcutTakeOverOffer, shortcut.displayString))
                 .font(.caption)
-            // The confirming action sits at the trailing end with the other
-            // choice right beside it, the way a Mac dialog orders its buttons,
-            // and the pair lines up under the shortcut field.
             HStack {
                 Spacer()
                 Button(l10n.s.shortcutTakeOverDismiss, action: onDismiss)

@@ -9,23 +9,17 @@ import SwiftUI
 struct ShortcutRecorderButton: NSViewRepresentable {
     let shortcut: GlobalShortcut
     let isEnabled: Bool
-    /// Shown inside the field while it is listening. Short on purpose: the
-    /// sentence explaining what to do lives in the caption under the row, so
-    /// the field never has to grow to fit it.
+    /// Shown inside the field while it is listening; the caption explains.
     let waitingTitle: String
     var requiresModifier = true
-    /// When set, the button shows this instead of the shortcut, meaning "no
-    /// shortcut assigned"; clicking still records a new one.
+    /// Shown instead of the shortcut when none is assigned.
     var emptyTitle: String? = nil
-    /// Set by rows whose shortcut may be removed. Delete on its own then takes
-    /// the shortcut off instead of trying to record.
+    /// Set by rows whose shortcut may be removed (plain Delete clears it).
     var clearAction: (() -> Void)? = nil
     /// Fired when the combination never reached us, so the row can say why.
     var notCapturedAction: (() -> Void)? = nil
-    /// Lets the row show its caption exactly while the field is listening.
     var recordingChanged: ((Bool) -> Void)? = nil
-    /// For local shortcuts whose typed character also depends on Caps Lock.
-    /// When supplied, this handles capture instead of the ordinary callback.
+    /// Replaces `captureAction` for shortcuts that also depend on Caps Lock.
     var captureWithFlagsAction: ((GlobalShortcut, CGEventFlags) -> Void)? = nil
     /// Only hold-trigger fields opt into recording a chord without a key.
     var captureModifiersAction: ((GlobalShortcutModifiers) -> Void)? = nil
@@ -36,11 +30,7 @@ struct ShortcutRecorderButton: NSViewRepresentable {
         let button = RecorderButton()
         button.bezelStyle = .rounded
         button.setButtonType(.momentaryPushIn)
-        // One font in every state. The field used to swap a monospaced cap for
-        // a proportional sentence, which changed its width mid-interaction.
         button.font = .systemFont(ofSize: 13, weight: .medium)
-        // A translation longer than the field trims instead of spilling over
-        // the label beside it.
         button.cell?.lineBreakMode = .byTruncatingTail
         button.target = button
         button.action = #selector(RecorderButton.beginRecording)
@@ -52,10 +42,7 @@ struct ShortcutRecorderButton: NSViewRepresentable {
         apply(to: nsView)
     }
 
-    /// The SwiftUI frame decides the width, never the title. An AppKit view's
-    /// intrinsic size otherwise wins over the frame, so the field grew with
-    /// its own text and slid over the column beside it (issue #308). The
-    /// height is the bezel's own, so the control is never drawn short.
+    /// The SwiftUI frame decides the width, never the title.
     func sizeThatFits(_ proposal: ProposedViewSize,
                       nsView: RecorderButton,
                       context: Context) -> CGSize? {
@@ -64,10 +51,7 @@ struct ShortcutRecorderButton: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ nsView: RecorderButton, coordinator: ()) {
-        // The view can go away mid-recording (a sheet closing, a page swap).
-        // Nothing else would give the app's own shortcuts back. The row is
-        // going away with it, so drop the callback first rather than touch its
-        // state while SwiftUI is taking it apart.
+        // Give the app's shortcuts back if the view goes away mid-recording.
         nsView.recordingChanged = nil
         nsView.stopRecording()
     }
@@ -103,10 +87,8 @@ final class RecorderButton: NSButton {
     var invalidAction: (() -> Void)?
     var captureAction: ((GlobalShortcut) -> Void)?
     private var isRecording = false
-    /// True once a Control, Option or Command combination went down while the
-    /// field was listening and no key has arrived since. If the modifiers then
-    /// come all the way back up with nothing in between, the key never reached
-    /// us: something upstream consumed it.
+    /// Modifiers went down with no key since; if they come back up empty,
+    /// something upstream consumed the key.
     private var awaitingKeyForHeldModifiers = false
     private var observers: [NSObjectProtocol] = []
 
@@ -115,9 +97,6 @@ final class RecorderButton: NSButton {
     deinit {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         guard isRecording else { return }
-        // Last resort. Leaving the app's shortcuts suspended, or the
-        // recording tap eating the keyboard, would be worse than the bug
-        // this fixes, so give both back even from here.
         if Thread.isMainThread {
             ShortcutRecordingTap.end()
             ShortcutCapture.end()
@@ -131,9 +110,7 @@ final class RecorderButton: NSButton {
 
     @objc func beginRecording() {
         guard isEnabled, !isRecording else { return }
-        // Take the keyboard first: a field that believes it is listening while
-        // some other view holds the keys would suspend the app's shortcuts and
-        // never see the press that gives them back.
+        // Take the keyboard first, or nothing could end the recording.
         if window?.firstResponder !== self {
             guard window?.makeFirstResponder(self) == true else { return }
         }
@@ -141,10 +118,8 @@ final class RecorderButton: NSButton {
         awaitingKeyForHeldModifiers = false
         modifierRecording = ModifierShortcutRecording()
         ShortcutCapture.begin()
-        // The tap keeps the typed combination to the field: without it, a
-        // combination the system or another app answers to performs that
-        // action while being recorded. When the tap cannot exist (no
-        // Accessibility), the view events below still record as before.
+        // The tap stops the combination from triggering elsewhere; without
+        // Accessibility the view events below still record.
         ShortcutRecordingTap.begin { [weak self] keyCode, modifiers, flags in
             guard let self, self.isRecording else { return }
             self.handleRecordingKey(keyCode: keyCode, modifiers: modifiers, flags: flags)
@@ -154,8 +129,6 @@ final class RecorderButton: NSButton {
         recordingChanged?(true)
     }
 
-    /// Every route out of recording lands here, and it is safe to call when
-    /// nothing is being recorded.
     func stopRecording() {
         guard isRecording else { return }
         isRecording = false
@@ -168,11 +141,7 @@ final class RecorderButton: NSButton {
         recordingChanged?(false)
     }
 
-    /// Combinations built with Control, Option or Command are offered to the
-    /// view hierarchy before the app's own menu, so this is where nearly every
-    /// recordable press arrives. Without it the menu answered first and the
-    /// app closed its window on Command W or quit on Command Q instead of
-    /// recording them (issue #308).
+    /// Modifier combinations arrive here, before the app's menu can act on them.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard isRecording, window?.firstResponder === self else {
             return super.performKeyEquivalent(with: event)
@@ -181,8 +150,6 @@ final class RecorderButton: NSButton {
         return true
     }
 
-    /// Keys with no Control, Option or Command never reach the key equivalent
-    /// path, so Escape, Delete and plain keys land here.
     override func keyDown(with event: NSEvent) {
         guard isRecording else {
             super.keyDown(with: event)
@@ -238,11 +205,8 @@ final class RecorderButton: NSButton {
                            flags: CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue)))
     }
 
-    /// The one recording path, fed by the swallowing tap or, without it, by
-    /// the view events above.
     private func handleRecordingKey(keyCode: Int64, modifiers: GlobalShortcutModifiers,
                                     flags: CGEventFlags) {
-        // A key arrived, so the modifiers being held did produce something.
         awaitingKeyForHeldModifiers = false
         modifierRecording.keyPressed()
 
@@ -257,9 +221,7 @@ final class RecorderButton: NSButton {
             return
         }
         let captured = GlobalShortcut(keyCode: keyCode, modifiers: modifiers)
-        // Fn on a letter cannot be represented by the saved shortcut. Do not
-        // silently record N when the user pressed Fn-N. Function/navigation
-        // keys carry this flag intrinsically and remain recordable.
+        // Fn on a letter can't be saved; function/navigation keys carry Fn intrinsically.
         if flags.contains(.maskSecondaryFn),
            !captured.syntheticEventFlags.contains(.maskSecondaryFn) {
             invalidAction?()
@@ -279,8 +241,6 @@ final class RecorderButton: NSButton {
         }
     }
 
-    /// Watchers that exist only while the field is listening. Each one is a
-    /// way out of recording that no key press would announce.
     private func observeExits() {
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: NSApplication.didResignActiveNotification,
@@ -325,8 +285,7 @@ struct ShortcutPreferenceRow: View {
     @State private var errorText: String?
     @State private var isRecording = false
     @State private var pendingTakeOver: GlobalShortcut?
-    /// Another live shortcut on this row's own live combination, typically
-    /// after a toggle switched one of them on. Reported, never silent.
+    /// Another live shortcut on this row's combination.
     @State private var liveClash: String?
 
     init(role: GlobalShortcutRole,
@@ -400,8 +359,7 @@ struct ShortcutPreferenceRow: View {
                             .help(l10n.s.shortcutClear)
                             .accessibilityLabel(l10n.s.shortcutClear)
                         } else if reservesClearButtonSpace {
-                            // Rows beside it have a clear button here; keep the
-                            // recorders in one column.
+                            // Keep recorders aligned with rows that have a clear button.
                             Image(systemName: "xmark.circle.fill")
                                 .hidden()
                                 .accessibilityHidden(true)
@@ -451,9 +409,7 @@ struct ShortcutPreferenceRow: View {
             refreshLiveClash()
         }
         .onAppear(perform: refreshLiveClash)
-        // Feature toggles live on many pages and in the menu panel, so the
-        // row watches the preferences they write instead of each toggle
-        // remembering to ask.
+        // Toggles elsewhere can create clashes, so watch preferences.
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .debounce(for: .milliseconds(150), scheduler: RunLoop.main)) { _ in refreshLiveClash() }
     }
@@ -481,8 +437,7 @@ struct ShortcutPreferenceRow: View {
     }
 
     private func reset() {
-        // A cleared combination may now belong to another action. Reset has
-        // to pass the same conflict and macOS takeover checks as a new capture.
+        // The default may now belong to another action, so check it like a capture.
         pendingTakeOver = nil
         save(role.defaultShortcut)
     }
@@ -495,8 +450,6 @@ struct ShortcutPreferenceRow: View {
     }
 
     private func save(_ shortcut: GlobalShortcut) {
-        // One registry for every Bento shortcut: the other roles, Bluetooth
-        // devices, Command Bar rows and window layout.
         if let conflict = GlobalShortcutRole.claimant(for: shortcut,
                                                       excluding: .role(role),
                                                       includeInactive: includeInactiveConflicts) {
@@ -507,18 +460,11 @@ struct ShortcutPreferenceRow: View {
             errorText = String(format: l10n.s.shortcutConflictFormat, conflict)
             return
         }
-        // Nothing claims this row's key, so accepting an offer would write an
-        // opt-in no feature ever resolves: refuse the combination the way the
-        // row did before the take-over existed. The live table alone is the
-        // right question here, and its blindness to a key already switched off
-        // is what still lets the switcher's rows record the ids its own
-        // take-over toggle is holding.
+        // Roles without a take-over refuse macOS combinations outright.
         if !role.supportsTakeOver, shortcut.conflictsWithSystemShortcut(for: role) {
             errorText = String(format: l10n.s.shortcutConflictFormat, "macOS")
             return
         }
-        // The offer is the last word on a combination: every other check has
-        // already passed, so accepting it writes exactly what a save writes.
         switch SystemShortcutTakeoverSupport.recorderDecision(
             shortcut: shortcut,
             conflictsWithMacOS: role.supportsTakeOver

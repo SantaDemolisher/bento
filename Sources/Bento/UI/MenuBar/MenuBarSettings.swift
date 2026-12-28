@@ -141,9 +141,7 @@ struct MenuBarSettings: View {
         }
     }
 
-    // Bento: refine — macOS 27 no longer lets a status item push others
-    // off the bar, so the hidden sections cannot work; macOS's own list is
-    // the way to remove items. Search and the launcher still reach them all.
+    // macOS 27 no longer lets a status item push others off the bar.
     private var nativeHidingSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {

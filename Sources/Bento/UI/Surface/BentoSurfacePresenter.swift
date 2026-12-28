@@ -4,21 +4,17 @@
 import AppKit
 import SwiftUI
 
-/// How a Bento surface opens: as a dropdown hanging from the menu bar, like
-/// the main panel, or as an ordinary window.
+/// How a Bento surface opens: as a menu bar dropdown or as a window.
 enum BentoSurfaceStyle: String, CaseIterable, Identifiable {
     case dropdown, window
     var id: String { rawValue }
     var title: String { self == .dropdown ? "Dropdown" : "Window" }
 
-    /// The style a surface uses, from its "Open as" setting. Dropdown unless
-    /// the person chose a window.
     static func preferred(key: String, defaults: UserDefaults = .standard) -> BentoSurfaceStyle {
         BentoSurfaceStyle(rawValue: defaults.string(forKey: key) ?? "") ?? .dropdown
     }
 
-    /// Where a dropdown can hang from. Without a visible menu bar item there
-    /// is nothing to anchor it to, so the surface opens as a window instead.
+    /// Without a visible menu bar item to anchor to, a dropdown opens as a window.
     static func resolved(_ style: BentoSurfaceStyle, anchorVisible: Bool) -> BentoSurfaceStyle {
         style == .dropdown && !anchorVisible ? .window : style
     }
@@ -46,10 +42,8 @@ extension EnvironmentValues {
     }
 }
 
-/// Shows one surface as a dropdown under a menu bar item, with a button that
-/// pops the same content out into a resizable window, and a button in that
-/// window that docks it back. The content is rebuilt on each move, so its
-/// state belongs in its model, not in view state.
+/// Shows one surface as a dropdown that can pop out into a window and dock
+/// back. The content is rebuilt on each move, so state belongs in its model.
 final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private static weak var activeDropdown: BentoSurfacePresenter?
 
@@ -67,8 +61,7 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
     var dropdownSize: CGSize
     var windowSize: CGSize
     var minimumSize: CGSize
-    /// A dropdown that takes files dropped from Finder closes when a click
-    /// outside it ends, not when it starts, so a drag into it survives.
+    /// Close on an outside click's mouse-up, so a Finder drag into it survives.
     var acceptsFileDrops = false
     /// Surfaces with a header of their own place the pop-out button there.
     var providesOwnHeader = false
@@ -99,9 +92,8 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
     var isVisible: Bool { popover?.isShown == true || window != nil }
     var style: BentoSurfaceStyle? { popover?.isShown == true ? .dropdown : window != nil ? .window : nil }
 
-    /// Opens the surface in its preferred style, or brings it forward if it
-    /// is already open. `anchor` is the menu bar item it was opened from;
-    /// without one it hangs from Bento's own item.
+    /// Opens the surface in its preferred style, or brings it forward.
+    /// Without an `anchor` it hangs from Bento's own item.
     func show<Content: View>(anchor: NSStatusBarButton? = nil, style: BentoSurfaceStyle? = nil,
                              onClose: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) {
         self.content = { AnyView(content()) }
@@ -125,8 +117,6 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
         }
     }
 
-    /// A click on the surface's own menu bar item: closes an open dropdown,
-    /// otherwise opens the surface.
     func toggle<Content: View>(anchor: NSStatusBarButton, onClose: (() -> Void)? = nil,
                                @ViewBuilder content: @escaping () -> Content) {
         if popover?.isShown == true, self.anchor === anchor {
@@ -299,8 +289,7 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
         window.setFrameAutosaveName("BentoSurface.\(id)")
         let dock = NSTitlebarAccessoryViewController()
         dock.layoutAttribute = .trailing
-        // Bento: settingslinks — a surface without its own header keeps its
-        // gear in the title bar, beside the dock-back button.
+        // Without its own header, the gear sits in the title bar.
         let settings = providesOwnHeader ? nil : context.openSettings
         let button = NSHostingView(rootView: HStack(spacing: 0) {
             if let settings { BentoSurfaceSettingsButton(action: settings) }
@@ -347,14 +336,12 @@ final class BentoSurfacePresenter: NSObject, NSPopoverDelegate, NSWindowDelegate
     }
 }
 
-/// The dropdown's frame: the main panel's glass surface, and for surfaces
-/// without their own header a slim title row with the pop-out button.
+/// The dropdown's frame: glass surface and, if needed, a slim title row.
 private struct BentoDropdownChrome: View {
     let title: String
     let showsHeader: Bool
     let size: CGSize
     let content: AnyView
-    @Environment(\.bentoSurface) private var surface
 
     var body: some View {
         VStack(spacing: 0) {
@@ -396,8 +383,7 @@ struct BentoPopOutButton: View {
     }
 }
 
-/// Bento: settingslinks — opens the surface's own Settings page. Without an
-/// explicit action it uses the surface's, and draws nothing if it has none.
+/// Opens the surface's own Settings page; draws nothing without one.
 struct BentoSurfaceSettingsButton: View {
     var action: (() -> Void)?
     @Environment(\.bentoSurface) private var surface

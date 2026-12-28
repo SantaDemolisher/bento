@@ -6,9 +6,7 @@ import UniformTypeIdentifiers
 
 protocol PanelOrderItem: RawRepresentable, CaseIterable, Hashable where RawValue == String {}
 
-/// The major, user-customizable sections of the menu panel. Raw values are the
-/// stable identifiers persisted in the saved order and the collapsed set, so
-/// renaming a case would orphan a user's stored layout — keep them stable.
+/// The menu panel's sections. Raw values are persisted in the saved order and collapsed set.
 enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
     case keepAwake, focus, brightness, mixer, wifi, bluetooth, system, network, disk, power, fanControl, utilities, controls,
          toggles, wallpaper, home
@@ -103,8 +101,6 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
     }
 
     /// The UserDefaults key that controls whether this section shows in the panel.
-    /// The monitoring blocks reuse their existing `monitorShow*` keys; the rest
-    /// get a dedicated `panelShow*` key so every section is hideable.
     var visibilityKey: String {
         switch self {
         case .keepAwake: return DefaultsKey.panelShowKeepAwake
@@ -135,10 +131,7 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
     /// Installed sections show by default and remain individually hideable.
     var shownByDefault: Bool { true }
 
-    /// Hub features that keep this section alive: with all of them off, the
-    /// section leaves the panel, the section navigation and the layout
-    /// editors, regardless of its visibility key (which is preserved for the
-    /// feature's return).
+    /// Hub features that keep this section alive; with all off it leaves the panel (its key is kept).
     var featureGate: [AppFeature] {
         switch self {
         case .keepAwake: return [.keepAwake]
@@ -182,10 +175,7 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         settingsDestination(isAvailable: { _ in true })
     }
 
-    /// The settings of the tab's first installed feature, in `featureGate`
-    /// order, so a tab showing only its second feature (Home with just the
-    /// Auto Clicker) still opens a page that exists. Exhaustive by design:
-    /// a new tab has to choose its destination to compile.
+    /// The settings of the tab's first installed feature, in `featureGate` order.
     func settingsDestination(isAvailable: (AppFeature) -> Bool) -> FeatureSettingsDestination {
         switch self {
         case .keepAwake, .focus, .brightness, .mixer, .wifi, .bluetooth, .system, .network, .disk, .power,
@@ -214,11 +204,8 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-/// Persisted panel layout: the order the sections appear in and which ones are
-/// collapsed. The order is a comma-joined list of ids; any section missing from
-/// a saved order (e.g. one added in a later version) is appended in its canonical
-/// position, so a section can never silently disappear. Collapsed sections are a
-/// comma-joined set of ids.
+/// Persisted panel layout: comma-joined section order and collapsed set. Sections missing from
+/// a saved order are slotted back in, so one can never disappear.
 enum PanelLayout {
     private static var defaults: UserDefaults { .standard }
 
@@ -231,19 +218,15 @@ enum PanelLayout {
         var seen = Set<PanelSectionID>()
         var result: [PanelSectionID] = []
         for id in saved where seen.insert(id).inserted { result.append(id) }
-        // Bento: menubar — a section missing from the saved order (new in a
-        // later build or merged from another workstream) slots in after its
-        // nearest canonical predecessor instead of at the end.
+        // Bento: menubar — a missing section slots in after its nearest canonical predecessor.
         for id in canonicalSections where seen.insert(id).inserted {
             result.insert(id, at: insertionIndex(for: id, in: result))
         }
         return result
     }
 
-    // Bento: menubar — canonical tab order for a fresh install, as raw
-    // values (see docs/PANEL.md). Raw strings, not cases, so this list can
-    // name tabs whose workstream has not merged yet; unknown ones are skipped
-    // and any case not listed here follows in declaration order.
+    // Bento: menubar — canonical tab order for a fresh install (docs/PANEL.md), as raw values so
+    // unmerged tabs can be named; unknown ones are skipped.
     static let canonicalOrder: [String] = [
         "overview", // Bento: refine
         "today", "weather", "focus", "keepAwake", "mixer", "wifi", "bluetooth", "power", "brightness",
@@ -256,9 +239,7 @@ enum PanelLayout {
         return listed + PanelSectionID.allCases.filter { !listed.contains($0) }
     }
 
-    /// Where a section missing from `order` belongs: right after the closest
-    /// section that precedes it canonically and is already present, or first
-    /// when none does.
+    /// Right after the closest canonically preceding section present in `order`, or first.
     static func insertionIndex(for id: PanelSectionID, in order: [PanelSectionID]) -> Int {
         let canonical = canonicalSections
         guard let position = canonical.firstIndex(of: id) else { return order.count }
@@ -296,10 +277,8 @@ enum PanelLayout {
         defaults.object(forKey: id.visibilityKey) as? Bool ?? id.shownByDefault
     }
 
-    /// Whether the section earns a tab in the panel right now: installed and
-    /// shown, and for brightness also switched on, since that tab is enabled
-    /// from Settings rather than from an empty panel screen. The one rule the
-    /// live panel and its preview in Settings both read.
+    /// Whether the section earns a tab right now (brightness must also be on); shared with the
+    /// Settings preview.
     static func isVisibleInPanel(_ id: PanelSectionID) -> Bool {
         guard id.isAvailable, isShown(id) else { return false }
         return id != .brightness || defaults.bool(forKey: DefaultsKey.brightnessControlEnabled)
@@ -315,22 +294,13 @@ enum PanelLayout {
         defaults.set(set.sorted().joined(separator: ","), forKey: DefaultsKey.panelCollapsedSections)
     }
 
-    static func resetCollapsedSectionsOnce(for version: String) {
-        guard defaults.string(forKey: DefaultsKey.panelCollapsedResetVersion) != version else { return }
-        defaults.removeObject(forKey: DefaultsKey.panelCollapsedSections)
-        defaults.set(version, forKey: DefaultsKey.panelCollapsedResetVersion)
-    }
-
     private static func collapsedSet() -> Set<String> {
         Set((defaults.string(forKey: DefaultsKey.panelCollapsedSections) ?? "")
             .split(separator: ",").map(String.init))
     }
 }
 
-/// A major panel section with a collapsible header. The header row (the section
-/// title plus a chevron) toggles a persisted collapsed state; collapsing hides
-/// the body but keeps the header so it can be reopened. Every major component in
-/// the panel uses this so they all collapse and reorder consistently.
+/// A major panel section whose header toggles a persisted collapsed state.
 struct PanelSection<Content: View>: View {
     @ObservedObject private var l10n = L10n.shared
     private let id: PanelSectionID
@@ -491,9 +461,7 @@ struct PanelDragHandle: View {
 struct PanelReorderableItem<Item: PanelOrderItem, Content: View>: View {
     let item: Item
     var isEnabled = true
-    /// Rows inside a `PanelRowGroup` have no card of their own, so the one
-    /// being dragged gets a card for its preview and stays readable over
-    /// whatever sits under the pointer.
+    /// A dragged row inside a `PanelRowGroup` gets a card for its preview.
     var previewsAsCard = false
     @Binding var order: [Item]
     @Binding var dragging: Item?

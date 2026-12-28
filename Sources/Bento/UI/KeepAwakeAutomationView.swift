@@ -42,8 +42,7 @@ struct KeepAwakeAutomationEditor: View {
                     awake.automationPreferencesDidChange()
                 }
             }
-            // One condition cannot be combined with anything, so the mode
-            // would be a control with no effect (issue #1587).
+            // Any/All only matters with more than one condition.
             if selectedConditionCount > 1 {
                 Picker(selection: $requireAll) {
                     Text(strings.matchAny).tag(false)

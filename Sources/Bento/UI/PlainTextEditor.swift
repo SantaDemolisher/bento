@@ -5,28 +5,16 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// An AppKit text view configured as a pure plain-text surface: no smart
-/// quotes or dashes, no substitutions, no rich paste, with undo. SwiftUI's
-/// editor cannot switch all of that off, and its TextEditor(text:selection:)
-/// would cover the caret tracking below but needs macOS 15, a version past
-/// this app's floor.
+/// A plain-text AppKit text view: no substitutions or rich paste, with undo.
+/// SwiftUI's editor cannot switch all of that off.
 struct PlainTextEditor: NSViewRepresentable {
-    /// Both shared with callers that overlay their own text on the editor,
-    /// so a placeholder can be positioned from the same numbers as the
-    /// first line rather than from literals that drift apart.
-    /// `lineFragmentPadding` sits inside the inset and is set on the text
-    /// container below rather than assumed, so this stays the source of
-    /// the number instead of a copy of AppKit's default.
+    /// Shared with callers that position a placeholder over the first line.
     static let defaultFontSize: CGFloat = 13
     static let lineFragmentPadding: CGFloat = 5
 
-    /// The point size this editor draws at. Callers that overlay their own
-    /// text pass the same number rather than the default, or the placeholder
-    /// stops sitting on the first line as soon as the size is changed.
     var fontSize: CGFloat = PlainTextEditor.defaultFontSize
 
-    /// Whether the keyboard is in a find bar's search field rather than in
-    /// the text it searches, so Esc can put the search away before the pad.
+    /// Whether the keyboard is in a find bar's search field, so Esc closes it first.
     static func findBarHasKeyboard(in window: NSWindow?) -> Bool {
         guard let field = window?.firstResponder as? NSTextView, field.isFieldEditor,
               let control = field.delegate as? NSView else { return false }
@@ -40,18 +28,12 @@ struct PlainTextEditor: NSViewRepresentable {
     /// Which document the text is, for a caller that shows several. Another one
     /// starts with no undo history, even when it reads the same.
     var documentID: UUID?
-    /// Character offsets rather than String.Index: an index computed
-    /// against one version of the text is undefined behavior to read back
-    /// against another, and this binding outlives the edit that produced
-    /// it. Offsets can simply be clamped by whoever reads them.
+    /// Character offsets, since a String.Index outlives the text it indexed.
     var selectedRange: Binding<Range<Int>?>?
-    /// Appearance is applied when the view is made, not on update, so
-    /// these are configuration rather than state: a caller that derives
-    /// one from something that changes will not see it re-applied.
+    /// Applied only when the view is made.
     var textColor: NSColor?
     var textContainerInset: NSSize?
-    /// Turns on AppKit's own find bar: the real Command-F, with its counter,
-    /// its highlighting and Command-G, none of which is worth rewriting.
+    /// Turns on AppKit's own find bar.
     var usesFindBar = false
     /// Draws the text's Markdown as it is typed, and gives lists their keys.
     /// The text itself stays plain. Set when the view is made.
@@ -59,11 +41,8 @@ struct PlainTextEditor: NSViewRepresentable {
     /// Command-Return, which the caller takes for its own: the pad turns it into
     /// the formatted reading.
     var onCommandReturn: (() -> Void)?
-    /// False while the editor sits under something else, as the pad's
-    /// formatted reading covers it: it is then hidden, so its text cursor
-    /// does not show over what is on top.
+    /// False while covered; the editor is then hidden so its cursor doesn't show.
     var isActive = true
-    /// Handed the text view once, for callers that need to reach it later.
     var onCreate: ((NSTextView) -> Void)?
 
     init(text: Binding<String>,
@@ -123,9 +102,7 @@ struct PlainTextEditor: NSViewRepresentable {
             textView.textContainerInset = textContainerInset
         }
         textView.string = text
-        // Delegate last: assigning .string posts a selection notification
-        // synchronously, and makeNSView runs inside SwiftUI's update pass,
-        // where writing state is undefined behavior.
+        // Delegate last: setting .string notifies synchronously inside SwiftUI's update.
         textView.delegate = context.coordinator
         context.coordinator.documentID = documentID
         context.coordinator.onCommandReturn = onCommandReturn
@@ -141,8 +118,6 @@ struct PlainTextEditor: NSViewRepresentable {
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         guard let textView = nsView.documentView as? NSTextView else { return }
         context.coordinator.onCommandReturn = onCommandReturn
-        // Hidden, not disabled: it keeps its text and undo history, and can
-        // still be cleared through, but a hidden view has no cursor rects.
         if nsView.isHidden == isActive { nsView.isHidden = !isActive }
         // Size is a preference and can change under a view that is already up,
         // so it is applied before the text guard below rather than after it.
@@ -168,9 +143,7 @@ struct PlainTextEditor: NSViewRepresentable {
         context.coordinator.isApplyingExternalText = true
         textView.string = text
         context.coordinator.isApplyingExternalText = false
-        // Programmatic replaces (load, retention, restore) invalidate undo
-        // entries recorded against the old storage; replaying one would
-        // resurrect cleared text or throw a range exception.
+        // Undo entries recorded against the old text are invalid now.
         textView.undoManager?.removeAllActions()
     }
 
@@ -192,10 +165,7 @@ struct PlainTextEditor: NSViewRepresentable {
             self.selectedRange = selectedRange
         }
 
-        /// Option-Up/Down moves the current line (or every line a selection
-        /// touches) past its neighbor, as in most code editors. AppKit has
-        /// no default key binding for it, so it is caught here rather than
-        /// through a selector NSTextView would otherwise never resolve.
+        /// Option-Up/Down moves the selected lines; AppKit has no binding for it.
         func installLineMoveMonitor(for textView: NSTextView) {
             self.textView = textView
             lineMoveMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -243,9 +213,7 @@ struct PlainTextEditor: NSViewRepresentable {
             let before = textView.selectedRange()
             guard let result = PlainTextLineMover.moving(direction, in: textView.string, selection: before)
             else { return false }
-            // Only the two neighbours trade places, in a span that keeps its
-            // length, so only that span is replaced: undo then restores two
-            // lines rather than the whole note.
+            // Replace only the two swapped lines so undo restores just those.
             let full = textView.string as NSString
             let block = full.lineRange(for: before)
             let span = direction == .up
@@ -255,10 +223,7 @@ struct PlainTextEditor: NSViewRepresentable {
             if replacement != full.substring(with: span) {
                 guard textView.isEditable else { return false }
                 textView.breakUndoCoalescing()
-                // Undo leaves the caret at the end of what it restored;
-                // these put the selection back on both sides of the step.
-                // The first goes in before the text view's own undo, so it
-                // runs after it.
+                // Restore the selection on undo and redo; the first runs after the text undo.
                 textView.keepSelection(before, whenUndoing: true)
                 guard textView.shouldChangeText(in: span, replacementString: replacement) else { return false }
                 textView.textStorage?.replaceCharacters(in: span, with: replacement)
@@ -277,10 +242,7 @@ struct PlainTextEditor: NSViewRepresentable {
             publishSelection(of: textView, in: current)
         }
 
-        /// Publishes the caret only. Never writes the text binding: a caret
-        /// move would then republish whatever the view currently holds,
-        /// which for a caller that reloads its text out-of-band means
-        /// writing stale content back over the fresh content.
+        /// Publishes the caret only; writing the text here could restore stale text.
         func textViewDidChangeSelection(_ notification: Notification) {
             guard !isApplyingExternalText,
                   selectedRange != nil,
@@ -290,8 +252,6 @@ struct PlainTextEditor: NSViewRepresentable {
 
         private func publishSelection(of textView: NSTextView, in current: String) {
             guard let selectedRange else { return }
-            // A selection that will not convert leaves the last known caret
-            // alone, since nil here would read as "caret at the end".
             guard let converted = Range(textView.selectedRange(), in: current) else { return }
             selectedRange.wrappedValue =
                 current.distance(from: current.startIndex, to: converted.lowerBound)
