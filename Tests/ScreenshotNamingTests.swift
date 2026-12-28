@@ -229,7 +229,7 @@ enum ScreenshotNamingTests {
         let undone = await saved.restoreName()
         suite.expect(undone && text("Screenshot 1.png") == "mine" && saved.url == saved.original, "Undo puts the first name back")
 
-        let twice = await saved.restoreName()
+        let twice = await saved.restoreName() && saved.url == saved.original
         let cased = await saved.rename(to: "screenshot 1.png", isInUse: { _ in false })
         suite.expect(twice && cased && saved.url.lastPathComponent == "screenshot 1.png", "a file is never in its own way")
         _ = await saved.restoreName()
@@ -296,11 +296,11 @@ enum ScreenshotNamingTests {
         let command = "action.wifi", shot = rows[0].id
         suite.expect(CommandBarFileSearchSupport.screenshotsLast([0, 1, 2], id: { [shot, command, shot][$0] }, tier: { [2, 1, 3][$0] }) == [1, 2, 0],
                      "a screenshot that only contains the words follows every other result")
-        var words = CommandBarPreparedText(title: "team offsite plan", keywords: "bring the team")
+        let words = CommandBarPreparedText(title: "team offsite plan", keywords: "bring the team")
         words.source = .screenHistory
         let search = CommandBarSearchRows([words], literalSources: CommandBarService.literalSources)
-        suite.expect(search.matches(CommandBarSearchQuery("steam"), allowingTypos: true).isEmpty
-                && !search.matches(CommandBarSearchQuery("team"), allowingTypos: true).isEmpty,
+        suite.expect(search.matches(CommandBarSearchQuery("steam")).isEmpty
+                && !search.matches(CommandBarSearchQuery("team")).isEmpty,
                      "a screenshot answers only to words it really has")
         var forgotten = entry
         forgotten.forgetName()
