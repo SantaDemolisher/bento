@@ -2636,6 +2636,12 @@ final class NotchService: ObservableObject {
             noticeExpanded = false
         }
         if let mascotBack { bridgeMascotHome(from: mascotBack) }
+        // The chooser gave way to the notice; a pointer still resting here gets it back.
+        if inside, offersActivityPicker {
+            hoverWork?.cancel(); hoverWork = nil
+            scheduleActivityPicker()
+            syncHoverExitMonitoring(entered: true, point: NSEvent.mouseLocation)
+        }
         guard departingNotice != nil else { return }
         // Without motion the host hides the content at once; so does the view.
         guard windowHost?.departsContent == true else { endDeparture(restoringClicks: true); return }

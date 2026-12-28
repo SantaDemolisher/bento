@@ -321,6 +321,30 @@ enum NotchHoverTests {
                 }
             }
         }
+        // A notice takes the chooser's place; a pointer resting on the strip
+        // gets it back after the usual rest, one that has left never does.
+        for (arrivesDuringNotice, leaves) in [(false, false), (true, false), (false, true)] {
+            let resumed = fixture()
+            resumed.compactActivity = .agents
+            resumed.compactActivities = [.agents, .music]
+            resumed.updateBounds()
+            NSEvent.mouseLocation.y -= 4
+            if !arrivesDuringNotice {
+                resumed.hover(true)
+                DispatchQueue.main.advance(0.26)
+                suite.expect(resumed.showsCompactActivityPicker, "precondition: the chooser is open")
+            }
+            suite.expect(resumed.show(volume), "a level shows over the chooser")
+            if arrivesDuringNotice { resumed.hover(true) }
+            NSEvent.mouseLocation.x += 2
+            if leaves { leave(resumed) } else { resumed.hover(false) }
+            DispatchQueue.main.advance(1.61)
+            suite.expect(resumed.notice == nil && !resumed.showsCompactActivityPicker,
+                         "the chooser does not spring back as the notice ends")
+            DispatchQueue.main.advance(0.26)
+            suite.expect(resumed.showsCompactActivityPicker == !leaves,
+                         "a pointer resting on the strip gets the chooser back after a notice, one that left does not")
+        }
         // A notice narrower than the pointer's place leaves the pointer behind.
         let shrinking = fixture()
         shrinking.compactActivity = .agents
