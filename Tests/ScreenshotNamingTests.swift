@@ -16,6 +16,7 @@ enum ScreenshotNamingTests {
         var finished = false
         Task { @MainActor in
             await suggestions(suite)
+            await privatePictures(suite)
             await files(suite)
             finished = true
         }
@@ -86,19 +87,85 @@ enum ScreenshotNamingTests {
                      "lookalike letters are put back only in Latin text")
     }
 
+    /// Pictures that must never be named and whose words are never stored.
+    private static let secrets: [[String]] = [
+        ["Wi-Fi", "Password", "blueotterlamp"], ["Your temporary password is", "sunflowerBoat"], ["Password BlueOtterLamp77"],
+        ["Here is your new password", "sunflowerBoat"], ["Wi-Fi password otterlamp"], ["The password was changed to otterlamp"],
+        ["DB_PASSWORD=BlueOtterLamp"], ["SECRET_KEY=harbourlamp"], ["\"password\": \"summerlamp\""], ["My password is: hunter2"],
+        ["Passwort", "Otterlampe"], ["パスワード", "kawauso"], ["pwd: harbour"], ["API keys", "Rotate every 90 days"], ["Access token", "abc"],
+        ["services:", "DB_PASS: otterlamp", "SMTP_PASS: \"bluewhale\""], ["Maya", "the wifi pass is otterlamp88"], ["the wifi pass is otterlamp"],
+        ["Wireless - General", "WPA Pre-Shared Key", "blueotterlamp"], ["WPA Pre-Shared Key blueotterlamp"], ["Network key: otterlamp88"],
+        ["SENDGRID_KEY: otterlamp"], ["MYSQL_ROOT_PW=otterlamp"], ["apiKey: \"otterlamp\""], ["clientSecret = otterlamp"], ["dbPass: otterlamp"],
+        ["Use code 482 913 to sign in"], ["Your sign in code: 482 913"], ["482-913"], ["4821 is your Acme code, do not share it"],
+        ["Your Acme verification code is: 4821"], ["Enter this code", "4 8 2 9 1 3"], ["PIN", "4821"], ["CVV 123"], ["Door code: 48213#"],
+        ["Your code is 2026"], ["Here is the Steam Guard code you need", "7KX2P"], ["Recovery codes", "a3f1c-9b2d4", "77e0b-1c9da"],
+        ["github-recovery-codes.txt", "otter-lamp", "boat-pier"], ["Please enter the code KX7P2MQ4R to authenticate"],
+        ["Recovery phrase", "otter lamp boat"], ["Production sk-live-9aK2mPq77XbT41LwZ0"], ["Hook a81Hd02kLpQx9930zzT"],
+        ["-----BEGIN PRIVATE KEY-----"], ["ABCD1-EFGH2-JKLM3-NPQR4"], ["Build 9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c"],
+        ["Tu código de Uber es 4821. Nunca compartas este código"], ["Tu código de WhatsApp: 482-913"], ["Il tuo codice Uber è 4821"],
+        ["Seu código Uber é 4821"], ["Ваш код: 4821"], ["確認コード: 4821"], ["您的验证码是 4821"], ["Parola", "denizfeneri"], ["암호", "sudal"],
+        ["Şifre: denizfeneri"], ["Hasło: latarnia"], ["Heslo", "majak"], ["La contraseña es otterlamp"],
+    ]
+
+    /// Ordinary pictures: their lines, the name each must get, and whether
+    /// their words are kept. Names written down before the code was changed.
+    private static let ordinary: [(lines: [(String, CGFloat)], name: String, keepsWords: Bool)] = [
+        ([("Solving Two-Step Equations", 0.05), ("Subtract first, then divide", 0.02), ("Practice at home", 0.02)], "Solving Two-Step Equations", false),
+        ([("Harbour Sketch Pro", 0.05), ("$49 one-time payment", 0.02), ("Free updates for a year", 0.02)], "Harbour Sketch Pro", false),
+        ([("$49 one-time payment", 0.05), ("Free updates for a year", 0.02), ("Buy it today", 0.02)], "49 one-time payment", false),
+        ([("The Lighthouse Keeper", 0.05), ("There was one time when the lamp went out", 0.02), ("Nobody slept", 0.02)], "The Lighthouse Keeper", true),
+        ([("Advent of Code 2026", 0.05), ("Day 12 is about tides", 0.02), ("Two stars to collect", 0.02)], "Advent of Code 2026", true),
+        ([("import Foundation", 0.02), ("struct Session {", 0.02), ("let token = UUID()", 0.02), ("}", 0.02)], "Session code", false),
+        ([("class Harbour(models.Model):", 0.02), ("id = models.AutoField(primary_key=True)", 0.02), ("return self.name", 0.02)], "Harbour code", true),
+        ([("commit 9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c", 0.02), ("Author: Lena <lena@example.com>", 0.02),
+          ("Round tide heights to the nearest step", 0.02)], "Round tide heights to the nearest step", true),
+        ([("Usage This Month", 0.05), ("Input tokens: 45,210", 0.02), ("Output tokens: 9,120", 0.02)], "Usage This Month", false),
+        ([("Usage This Month", 0.05), ("Input tokens", 0.02), ("45,210", 0.03)], "Usage This Month", false),
+        ([("House by the Harbour", 0.05), ("250 000 €", 0.03), ("Three rooms and a garden", 0.02)], "House by the Harbour", true),
+        ([("Room Rates", 0.05), ("$120-180", 0.03), ("Breakfast is included", 0.02)], "Room Rates", true),
+        ([("Your Parcel Is on Its Way", 0.05), ("Tracking 1Z999AA10123456784", 0.02), ("Arrives on Friday", 0.02)], "Your Parcel Is on Its Way", true),
+        ([("48213", 0.08), ("Visitors to the harbour site", 0.04), ("Up from last week", 0.02)], "Visitors to the harbour site", true),
+        ([("10 482", 0.08), ("Steps walked on Monday", 0.04), ("Goal reached", 0.02)], "Steps walked on Monday", true),
+        ([("2026-12-28", 0.08), ("Notes from the harbour meeting", 0.04), ("Order new ropes", 0.02)], "Notes from the harbour meeting", true),
+        ([("1939-1945", 0.08), ("The War at Sea", 0.05), ("Convoys and codes", 0.02)], "The War at Sea", true),
+        ([("Your password is incorrect. Try again.", 0.03), ("Contact the help desk", 0.02)], "Your password is incorrect. Try again", false),
+        ([("Turn On 2FA for Your Team", 0.05), ("Everyone needs a phone", 0.02), ("It takes a minute", 0.02)], "Turn On 2FA for Your Team", false),
+        ([("How to Pick a Strong Password", 0.05), ("Use several unrelated words", 0.02), ("Never reuse one", 0.02)], "How to Pick a Strong Password", false),
+        ([("Tide Table for Eastport", 0.05), ("2023", 0.02), ("2024", 0.02), ("High water at noon", 0.02)], "Tide Table for Eastport", true),
+        ([("Code Review Notes", 0.05), ("Rename the tide helper", 0.02), ("Add a test for spring tides", 0.02)], "Code Review Notes", true),
+        ([("Q3 Regional Sales", 0.05), ("North 4,210", 0.02), ("South 3,980", 0.02)], "Q3 Regional Sales", true),
+        ([("Music of the 1990s", 0.05), ("Twelve songs in order", 0.02), ("Side A", 0.02)], "Music of the 1990s", true),
+        // A line with something like a code in it never becomes the name.
+        ([("Booking KX7P2M", 0.05), ("Ferry to Eastport on Friday", 0.03), ("Two adults", 0.02)], "Ferry to Eastport on Friday", true),
+        ([("Release otter7lamp", 0.05), ("Smaller downloads for everyone", 0.03), ("Two fixes", 0.02)], "Smaller downloads for everyone", true),
+        ([("Unit 4821 is ready", 0.05), ("Welcome to the harbour flats", 0.03), ("Ask the desk about the code", 0.02)], "Welcome to the harbour flats", true),
+        ([("sunflowerBoat", 0.05), ("Welcome to the harbour flats", 0.03), ("Never tell anyone a password", 0.02)], "Welcome to the harbour flats", false),
+    ]
+
+    @MainActor private static func privatePictures(_ suite: TestSuite) async {
+        for lines in secrets {
+            let found = await ScreenshotNamer.suggestion(blocks: page(lines.map { ($0, 0.03) }), app: nil, askModel: { _ in lines.last })
+            suite.expect(found == nil, "\(lines) gets no name and none of its words are stored")
+        }
+        for (lines, name, keepsWords) in ordinary {
+            let found = await ScreenshotNamer.suggestion(blocks: page(lines), app: nil, askModel: { _ in nil })
+            suite.expect(found?.title == name && found?.text.isEmpty == !keepsWords,
+                         "\(lines[0].0) is named \(name), not \(found?.title ?? "nothing")")
+        }
+        let coded = page([("Ferry times", 0.02), ("Bring otter7lamp on Friday", 0.02)])
+        let answer = await ScreenshotNamer.suggestion(blocks: coded, app: nil, askModel: { _ in "Bring otter7lamp on Friday" })
+        suite.expect(answer?.title == "Ferry times", "the model's answer follows the same rules")
+        var card = page([("Harbour Bank", 0.05), ("Valid thru 12/29", 0.02)])
+        for (index, group) in ["4242", "4253", "2026", "4275"].enumerated() {
+            card.append(Block(text: group, box: CGRect(x: 0.1 + 0.2 * Double(index), y: 0.4 + 0.004 * Double(index), width: 0.1, height: 0.04)))
+        }
+        let bank = await ScreenshotNamer.suggestion(blocks: card, app: nil, askModel: { _ in nil })
+        suite.expect(bank?.title == "Harbour Bank" && bank?.text.contains("42") == false && bank?.text.contains("2026") == false,
+                     "a card number read as four pieces is not stored")
+    }
+
     private static func privacy(_ suite: TestSuite) {
         func secret(_ lines: String...) -> Bool { ScreenshotTitle.showsSecret(page(lines.map { ($0, 0.03) })) }
-        for lines in [
-            ["Wi-Fi", "Password", "blueotterlamp"], ["Your temporary password is", "sunflowerBoat"], ["Password BlueOtterLamp77"],
-            ["DB_PASSWORD=BlueOtterLamp"], ["SECRET_KEY=harbourlamp"], ["\"password\": \"summerlamp\""], ["My password is: hunter2"],
-            ["Passwort", "Otterlampe"], ["パスワード", "kawauso"], ["pwd: harbour"], ["API keys", "Rotate every 90 days"], ["Access token", "abc"],
-            ["Use code 482 913 to sign in"], ["Your sign in code: 482 913"], ["482-913"], ["4821 is your Acme code, do not share it"],
-            ["Your Acme verification code is: 4821"], ["Enter this code", "4 8 2 9 1 3"], ["PIN", "4821"], ["CVV 123"], ["Door code: 48213#"],
-            ["Recovery phrase", "otter lamp boat"], ["Production sk-live-9aK2mPq77XbT41LwZ0"], ["Hook a81Hd02kLpQx9930zzT"],
-            ["-----BEGIN PRIVATE KEY-----"], ["ABCD1-EFGH2-JKLM3-NPQR4"],
-        ] {
-            suite.expect(ScreenshotTitle.showsSecret(page(lines.map { ($0, 0.03) })), "\(lines) counts as a secret")
-        }
         suite.expect(ScreenshotTitle.showsSecret(page([("482913", 0.08), ("Refreshes in 20 seconds", 0.02)])),
                      "a large lone number counts as a code")
         let far = [Block(text: "Enter this code on your TV", box: CGRect(x: 0, y: 0.8, width: 0.5, height: 0.05)),
@@ -249,6 +316,19 @@ enum ScreenshotNamingTests {
         let theirs = SavedScreenshot(url: write("Chosen.png"), original: "Screenshot 4.png")
         let refused = await theirs.restoreName()
         suite.expect(!refused && text("Chosen.png") == "png", "a name the person chose is never taken back")
+
+        let first = SavedScreenshot(url: write("Screenshot 10.png", "first"))
+        _ = await first.rename(to: "Tides.png", isInUse: { _ in false })
+        try? manager.moveItem(at: first.url, to: folder.appendingPathComponent("Moved tides.png"))
+        let second = SavedScreenshot(url: write("Screenshot 11.png", "second"))
+        _ = await second.rename(to: "Tides.png", isInUse: { _ in false })
+        let wrong = await first.restoreName()
+        let wrongLater = await SavedScreenshot(url: second.url, original: "Screenshot 10.png").restoreName()
+        suite.expect(!wrong && !wrongLater && text("Tides.png") == "second"
+                && SavedScreenshot.belongs(second.url, to: "Screenshot 11.png") && !SavedScreenshot.belongs(second.url, to: "Screenshot 10.png"),
+                     "one capture's Undo and Show in Finder never touch another's file of the same name")
+        let right = await SavedScreenshot(url: second.url, original: "Screenshot 11.png").restoreName()
+        suite.expect(right && text("Screenshot 11.png") == "second", "its own Undo still works")
 
         let busy = await saved.rename(to: "Busy.png", isInUse: { _ in true })
         suite.expect(!busy && text("Screenshot 1.png") == "mine", "a file another app has open keeps its name")
