@@ -55,15 +55,23 @@ struct WiFiSection: View {
         .onDisappear {
             if interactive { wifi.end() }
             diagnostics.reset()
-            if !settingsMode { PanelInteractionState.shared.joiningWiFi = false }
+            if !settingsMode {
+                PanelInteractionState.shared.joiningWiFi = false
+                PanelInteractionState.shared.cancelInlineForm = nil
+            }
         }
         .onChange(of: wifi.link?.networkID) { _, _ in diagnostics.reset() }
         // Copying the password from another app, or answering macOS's prompt, keeps the panel open.
-        .onChange(of: wifi.changing || (wifi.link?.powered == true && (networkToJoin != nil || joiningOther)),
-                  initial: true) { _, joining in
+        .onChange(of: wifi.changing || showsForm, initial: true) { _, joining in
             if !settingsMode { PanelInteractionState.shared.joiningWiFi = joining }
         }
+        .onChange(of: showsForm, initial: true) { _, shown in
+            guard !settingsMode else { return }
+            PanelInteractionState.shared.cancelInlineForm = shown ? { networkToJoin = nil; joiningOther = false } : nil
+        }
     }
+
+    private var showsForm: Bool { wifi.link?.powered == true && (networkToJoin != nil || joiningOther) }
 
     private var connectionCard: some View {
         let state = WiFiSignalSupport.state(powered: wifi.link?.powered ?? false, rssi: wifi.link?.signal?.rssi)

@@ -433,6 +433,20 @@ enum NotchDestinationContract {
         suite.expect(panel.expanded && panel.selected == .controls && !panel.showingAppPanel,
                      "Escape steps back from the app panel opened inside the island")
 
+        let form = Service()
+        form.open(.music)
+        form.open(.controls, appPanel: true)
+        var canceled = 0
+        PanelInteractionState.shared.cancelInlineForm = {
+            canceled += 1
+            PanelInteractionState.shared.cancelInlineForm = nil
+        }
+        defer { PanelInteractionState.shared.cancelInlineForm = nil }
+        form.stepBack()
+        suite.expect(canceled == 1 && form.showingAppPanel, "Escape cancels a form inside the app panel first")
+        form.stepBack()
+        suite.expect(canceled == 1 && !form.showingAppPanel, "then steps back as before")
+
         // Closing passes for any page, so these first check a detail is open.
         for appPanel in [false, true] {
             let direct = Service()

@@ -2112,7 +2112,9 @@ final class NotchService: ObservableObject {
     /// once nothing lies behind.
     private func stepBack() {
         guard captureControls == nil, !heldDrag else { return }
-        if showingAppPanel || selectedMetric != nil {
+        if showingAppPanel, let cancel = PanelInteractionState.shared.cancelInlineForm {
+            cancel()
+        } else if showingAppPanel || selectedMetric != nil {
             if detailHasPage { goBack() } else { collapse() }
         } else if let close = pageLayers[selected] {
             close()
