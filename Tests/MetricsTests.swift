@@ -46,10 +46,7 @@ struct MetricsTests {
                 SuperKeyTapContract.run(suite)
                 PointerScreenContract.run(suite)
             }),
-            ("scroll-modifier", {
-                ScrollHorizontalModifierTests.run(suite)
-                ScrollZoomFocusTests.run(suite)
-            }),
+            ("scroll-modifier", { ScrollHorizontalModifierTests.run(suite) }),
             ("scroll-speed", { ScrollSpeedTests.run(suite) }),
             ("linear-scroll", { LinearScrollTapTests.run(suite) }),
             ("preferences", { PreferencesFeatureTests.run(suite) }),
@@ -147,7 +144,16 @@ struct MetricsTests {
                 NotchVolumeKeyTests.run(suite)
                 NotchSettingsTabRowTests.run(suite)
             }),
-            ("switcher-model", { SwitcherModelFeatureTests.run(suite) }),
+            ("switcher-model", {
+                RegisteredDefaultsTests.run(suite)
+                StatusItemTests.run(suite)
+                DockPreviewModelTests.run(suite)
+                DockClickTests.run(suite)
+                QuickToolsTests.run(suite)
+                SystemShortcutTakeoverTests.run(suite)
+                SwitcherModelTests.run(suite)
+                SwitcherShortcutTests.run(suite)
+            }),
             ("agents", { NotchAgentTests.run(suite) }),
             ("focus", { FocusTests.run(suite) }),
             ("features", {
@@ -257,14 +263,7 @@ struct MetricsTests {
             }),
             ("spaces-order", { SpacesOrderTests.run(suite) }),
             ("switcher", {
-                SwitcherHoverSelectionTests.run(suite)
-                SwitcherAllWindowsTests.run(suite)
-                AXWindowResolverTests.run(suite)
-                SwitcherSearchLayoutTests.run(suite)
-                SwitcherScrollContract.run(suite)
-                SwitcherActivationTests.run(suite)
-                AXHiddenSpaceLookupTests.run(suite)
-                SwitcherWindowCloseTests.run(suite)
+                SwitcherAccessibilityTests.run(suite)
                 WindowServerCaptureContract.run(suite)
             }),
             ("keep-awake", {

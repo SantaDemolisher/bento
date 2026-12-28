@@ -134,20 +134,6 @@ def main():
                     for prefix in ["    private func installPanelMonitors(",
                                    "    private func removePanelMonitors()", "    func hideHistoryWindow()"])
           + "}\n}\n")
-    resolver = "Sources/Bento/Services/Switcher/AXWindowResolver.swift"
-    resolver_lines = (ROOT / resolver).read_text().splitlines()
-    resolver_constants = "".join(
-        next(line for line in resolver_lines if line.startswith(prefix))
-        .replace("private static", "static", 1) + "\n"
-        for prefix in ["    private static let remoteElementIDLimit:",
-                       "    static let remoteLookupBudget:"])
-    write("AXHiddenSpaceLookup.swift", "import ApplicationServices\nimport CoreGraphics\nimport Foundation\n"
-          + "extension AXHiddenSpaceLookupTests.Resolver {\n"
-          + resolver_constants
-          + "".join(declaration(resolver, prefix).replace("private static", "static", 1)
-                    for prefix in ["    static func elementsOnHiddenSpace(",
-                                   "    static func prepareForRequest("])
-          + "}\n")
     recorder = "Sources/Bento/Services/Recorder/ScreenRecorderService.swift"
     write("RecorderPreparation.swift", "import Foundation\nextension RecorderPreparationTests {\n"
           + "final class Service: Fixture {\n"
@@ -156,97 +142,6 @@ def main():
                                    "    private func invalidatePendingStart()", "    var hasActiveCapture:",
                                    "    func stopOrCancelActiveCapture()", "    func prepareForSelection()"])
           + "}\n}\n")
-    write("SwitcherFullscreenScope.swift", "import AppKit\nimport ApplicationServices\nimport CoreGraphics\n"
-          + "extension SwitcherFullscreenScopeTests.Enumerator {\n"
-          + "".join(declaration("Sources/Bento/Services/Switcher/WindowEnumerator.swift", prefix)
-                    .replace("private ", "", 1) for prefix in [
-                        "    struct DisplayScope:", "    struct WindowList {", "    struct AppSnapshot:",
-                        "    struct Snapshot:", "    static func enumerateSwitcherWindows(",
-                        "    static func rememberSwitcherWindows(",
-                        "    static func beginSourcePrefetch(",
-                        "    private struct WalkApps {",
-                        "    private static func regularBundlePaths(",
-                        "    static func appPID(forWindowOwner",
-                        "    private static func walkApps(",
-                        "    static func listWindowsForCommandBar(",
-                        "    private static func listWindows(appRules:",
-                        "    private static func listWindows(filterPID:",
-                        "    static func selectWindows(",
-                        "    private static func orderByUse(",
-                        "    private struct AccessibilityWindowSnapshot {",
-                        "    private struct AccessibilityWindowSnapshotList {",
-                        "    private static func appendAccessibilityOnlyWindows(",
-                        "    private static func appendWindowlessApps(",
-                        "    private static func switchableFrame(", "    private static func frameIsSwitchable(",
-                        "    private static func frameLooksFullscreen("])
-          + declaration("Sources/Bento/Services/Switcher/WindowEnumerator.swift",
-                        "final class WindowServerWindowList {")
-              .replace("SpaceWindowBridge.windowIDList()",
-                       "SwitcherFullscreenScopeTests.Bridge.windowIDList()")
-              .replace("CGWindowListCreateDescriptionFromArray(",
-                       "SwitcherFullscreenScopeTests.Enumerator.CGWindowListCreateDescriptionFromArray(")
-              .replace("CGWindowListCopyWindowInfo(",
-                       "SwitcherFullscreenScopeTests.Enumerator.CGWindowListCopyWindowInfo(")
-          + "}\nextension SwitcherFullscreenScopeTests.Bridge {\n"
-          + "".join(declaration("Sources/Bento/Services/Switcher/SpaceWindowBridge.swift", prefix)
-                    .replace("private ", "", 1) for prefix in [
-                        "    private static func windowTags(of", "    static func isExcludedFromWindowCycle("])
-          + "}\n")
-    write("SwitcherHistoryReconcile.swift", "import Foundation\nimport CoreGraphics\n"
-          + "extension SwitcherQuickCommitTests.HistoryFixture {\n"
-          + declaration("Sources/Bento/Services/Switcher/WindowUseTracker.swift",
-                        "    func reconcile(")
-          + declaration("Sources/Bento/Services/Switcher/WindowUseTracker.swift", "    func recordSwitch(")
-              .replace("sourceRequest: sourceRequest)", "sourceRequest: sourceRequest, now: SwitcherHoverSelectionTests.Queue.time)", 1)
-          + declaration("Sources/Bento/Services/Switcher/WindowUseTracker.swift", "    func confirmSwitchSource(")
-          + declaration("Sources/Bento/Services/Switcher/WindowUseTracker.swift", "    func recordObservedFocus(")
-          + declaration("Sources/Bento/Services/Switcher/WindowUseTracker.swift", "    func recordDestroyedWindow(")
-          + declaration("Sources/Bento/Services/Switcher/WindowUseTracker.swift", "    private func readFocusedWindow(")
-              .replace("private func", "func", 1).replace("WindowActivator.focusedWindowID(for: ", "readAXFocus(")
-          + "}\n")
-    write("SwitcherWindowTitlesContract.swift", "import AppKit\nimport ApplicationServices\n"
-          + "extension SwitcherWindowTitleTests {\n"
-          + declaration("Sources/Bento/Services/Switcher/SwitcherWindowTitles.swift",
-                        "final class SwitcherWindowTitles {")
-          + "}\n")
-    write("SwitcherRememberedSelection.swift", "import AppKit\nimport ApplicationServices\n"
-          + declaration("Sources/Bento/Services/Switcher/SwitcherWindowInventory.swift",
-                        "struct SwitcherInventorySpaces {")
-          + declaration("Sources/Bento/Services/Switcher/SwitcherWindowEvents.swift",
-                        "final class SwitcherNotificationLifetime {")
-          + declaration("Sources/Bento/Services/Switcher/SwitcherWindowEvents.swift",
-                        "struct SwitcherWindowWatch {")
-          + "extension SwitcherRememberedSelectionTests.Selection {\n"
-          + declaration("Sources/Bento/Services/Switcher/SwitcherWindowSelection.swift",
-                        "    static func contains(")
-          + declaration("Sources/Bento/Services/Switcher/SwitcherWindowSelection.swift",
-                        "    static func excludesFrontmostApp(")
-          + declaration("Sources/Bento/Services/Switcher/SwitcherWindowSelection.swift",
-                        "    static func select(")
-          + "}\nextension SwitcherRememberedSelectionTests.WindowEvents {\n"
-          + declaration("Sources/Bento/Services/Switcher/SwitcherWindowEvents.swift",
-                        "    static func matchesWindowNumber(")
-          + "}\nextension SwitcherRememberedSelectionTests.Inventory.WindowEnumerator {\n"
-          + declaration("Sources/Bento/Services/Switcher/WindowEnumerator.swift",
-                        "    static func ownWindowID(")
-          + "}\nextension SwitcherRememberedSelectionTests.Inventory {\n"
-          + declaration("Sources/Bento/Services/Switcher/SwitcherWindowInventory.swift",
-                        "    private func observeScreenChanges(").replace("private func", "func", 1)
-          + "}\nextension SwitcherRememberedSelectionTests.SessionOpening.Events {\n"
-          + declaration("Sources/Bento/Services/Switcher/SwitcherWindowEvents.swift", "    enum Event {")
-          + "}\nextension SwitcherRememberedSelectionTests.SessionOpening.WindowEnumerator {\n"
-          + declaration("Sources/Bento/Services/Switcher/WindowEnumerator.swift", "    static func readFrontAppSelection(")
-          + declaration("Sources/Bento/Services/Switcher/WindowEnumerator.swift", "    private static func frontAppWindowStack(")
-          + "}\nextension SwitcherRememberedSelectionTests.SessionOpening {\n"
-          + declaration("Sources/Bento/Services/Switcher/SwitcherWindowInventory.swift",
-                        "final class SwitcherWindowInventory {")
-              .replace("NSWorkspace.shared", "desktop").replace("NSApp.windows", "desktop.windows")
-              .replace("private func remove(pid:", "func remove(pid:")
-              .replace("CGWindowListCopyWindowInfo(", "SwitcherRememberedSelectionTests.SessionOpening.windowInfo(")
-              .replace("screenObservers = observeScreenChanges()",
-                       "screenObservers = observeScreenChanges(in: desktop.notificationCenter)")
-              .replace("NotificationCenter.default.removeObserver", "desktop.notificationCenter.removeObserver")
-          + "}\n")
     write("RecorderSystemAudioTapLifecycle.swift", "import CoreAudio\nimport Foundation\n"
           + "extension RecorderSystemAudioTapLifecycleTests {\nfinal class Tap: Fixture, @unchecked Sendable {\n"
           + declaration("Sources/Bento/Services/Recorder/RecorderSystemAudioTap.swift", "    func stop() async")
@@ -278,22 +173,6 @@ def main():
           + declaration(watch, "    private func watch(").replace("private func", "@MainActor func", 1)
           + declaration(watch, "    func stop()")
           + "}\n}\n")
-    write("SwitcherAccessibilitySnapshot.swift", "import ApplicationServices\nimport CoreGraphics\nimport Foundation\n"
-          + "extension SwitcherAccessibilitySnapshotTests.Reader {\n"
-          + "".join(declaration("Sources/Bento/Services/Switcher/WindowEnumerator.swift", prefix)
-                    .replace("private ", "", 1) for prefix in [
-                        "    private struct AccessibilityWindowSnapshot {",
-                        "    private struct AccessibilityWindowSnapshotList {",
-                        "    private struct AccessibilityWindowAttributes {",
-                        "    private enum WindowReading {",
-                        "    private static func accessibilityWindows(for pid: pid_t,",
-                        "    private static func userFacingReading(",
-                        "    private static func frameLooksFullscreen(",
-                        "    private static func hasWorkingMinimizeButton(",
-                        "    private static func accessibilityWindowAttribute(",
-                        "    private static func boolAttribute(",
-                        "    private static func appendUnique(", "    private static func contains("])
-          + "}\n")
     write("TransientPasteRuntime.swift", "import AppKit\nimport Carbon.HIToolbox\nimport CoreGraphics\n"
           + "extension TransientPasteTests {\n"
           + declaration("Sources/Bento/Services/TransientPaste.swift", "final class TransientPaste {")
@@ -520,61 +399,6 @@ def main():
                     for prefix in ["    private func handleKeyEvent(",
                                    "    private func routeFunctionKey("])
           + "}\n}\n")
-    activator = "Sources/Bento/Services/Switcher/WindowActivator.swift"
-    resolver = "Sources/Bento/Services/Switcher/AXWindowResolver.swift"
-    write("AXWindowResolverContract.swift", "import ApplicationServices\nimport CoreGraphics\nimport Foundation\n"
-          + "extension AXWindowResolverTests.Resolver {\n"
-          + resolver_constants
-          + "".join(declaration(resolver, prefix).replace("private static", "static", 1)
-                    for prefix in ["    static func windowID(", "    static func element(",
-                                   "    private static func actionElement(",
-                                   "    private static func resolveRemoteElement(",
-                                   "    static func elementsOnHiddenSpace(",
-                                   "    static func prepareForRequest(", "    private static func isWindow("])
-          + "}\n")
-    write("SwitcherActivationBodies.swift", "import AppKit\nimport ApplicationServices\n"
-          + declaration(activator, "final class SwitcherActivationWriteGuard {")
-              .replace("NSEvent", "SwitcherActivationTests.InputEvent")
-          + "extension SwitcherActivationTests.Activator {\n"
-          + "".join(declaration(activator, prefix).replace("private static", "static", 1)
-                    for prefix in ["    private static func activateApp(",
-                                   "    static func activateAppCooperatively(",
-                                   "    private static func activateSource(",
-                                   "    static func activationMinimizedState(",
-                                   "    static func windowMinimizedState(target:"])
-          + "}\nextension SwitcherActivationTests.HiddenSpaceActivator {\n"
-          + "".join(declaration(activator, prefix).replace("private static", "static", 1)
-                    for prefix in ["    static func raiseWindowOnHiddenSpace(",
-                                   "    private static func scheduleSourceStaging(",
-                                   "    private static func prepareWindowForActivation(",
-                                   "    private static func restoreWindowBeforeFocus(",
-                                   "    static func focusWindow(",
-                                   "    private static func stageSourceBehindTargetIfNeeded("])
-          + "}\nextension SwitcherActivationTests.Bridge {\n"
-          + "".join(declaration("Sources/Bento/Services/Switcher/SpaceWindowBridge.swift", prefix)
-                    .replace("private static", "static", 1) for prefix in [
-                        "    static func frontWindow(", "    static func focusWithoutRaise(",
-                        "    private static func makeKeyWithoutRaise("])
-          + declaration("Sources/Bento/Services/Switcher/SpaceWindowBridge.swift",
-                        "    private static func postFocusRecord(")
-          .replace("private static", "@discardableResult static", 1)
-          + "}\n")
-    write("SwitcherWindowClose.swift", "import AppKit\nimport ApplicationServices\n"
-          + "extension SwitcherWindowCloseTests.Activator {\n"
-          + "".join(declaration(activator, prefix)
-                    .replace("fileprivate static", "static", 1)
-                    .replace("private static", "static", 1)
-                    .replace("    static func finishPendingWindowClose(",
-                             "    @discardableResult\n    static func finishPendingWindowClose(", 1)
-                    for prefix in ["    static func closeWindow(", "    private static func closableElement(",
-                                   "    private static func leaveFullscreenToClose(",
-                                   "    static func closeWindowIncludingHiddenState(",
-                                   "    fileprivate static func finishPendingWindowClose(",
-                                   "    fileprivate static func windowExistsForClose("])
-          + "}\nextension SwitcherWindowCloseTests {\n"
-          + declaration(activator, "fileprivate final class SwitcherPendingWindowClose")
-              .replace("fileprivate final class", "final class", 1)
-          + "}\n")
     write("NowPlayingOpen.swift", "import AppKit\n"
           + "extension NowPlayingOpenContract.Application {\n"
           + "".join(declaration("Sources/Bento/Services/RadialMenu/RadialNowPlayingService.swift",
@@ -1219,7 +1043,7 @@ def main():
                         "    static func dockPreviewMayActivate(")
           + "}\n")
     write("PreviewCapturePause.swift", "import Foundation\n"
-          + "extension SwitcherModelFeatureTests.PreviewProvider {\n"
+          + "extension PreviewPauseHost {\n"
           + declaration("Sources/Bento/Services/Switcher/WindowPreviewProvider.swift",
                         "    private static func captureIsPaused(").replace("private static", "static", 1)
           + "}\n")
@@ -1293,10 +1117,6 @@ def main():
           + "}\n")
     smooth = "Sources/Bento/Services/SmoothScrollService.swift"
     selection = "Sources/Bento/Services/QuickTools/ScreenshotSelectionController.swift"
-    write("ScrollZoomFocus.swift", "import AppKit\nimport ApplicationServices\n"
-          + "extension ScrollZoomFocusTests {\n"
-          + declaration("Sources/Bento/Services/Switcher/WindowActivator.swift", "    static func focusWindow(")
-          + "}\n")
     smooth_handler = declaration(smooth, "    private func handle(type:").replace("private func", "func", 1)
     smooth_handler = smooth_handler.replace("AppFeature.smoothScroll.isAvailable", "AppFeature.smoothScroll.isAvailable(in: UserDefaults.standard)")
     smooth_handler = smooth_handler.replace("AppFeature.linearScroll.isAvailable", "AppFeature.linearScroll.isAvailable(in: defaults)")
@@ -2377,149 +2197,6 @@ def main():
           + "var body: some View { exportProgressChip }\n"
           + declaration("Sources/Bento/UI/Recorder/RecorderEditorView.swift", "    private var exportProgressChip:")
           + "}\n}\n")
-    switcher = "Sources/Bento/UI/Switcher/SwitcherView.swift"
-    switcher_service = "Sources/Bento/Services/Switcher/AppSwitcher.swift"
-    # Exercise the input and close paths themselves, with only OS effects,
-    # layout and scheduling supplied by the fixture. No app windows are shown.
-    click_bodies = re.findall(
-        r"(?:onCommit|onSelect): \{\n(\s+switcher\.select\(index: (?:index|entry\.offset)\)\n"
-        r"\s+switcher\.commitSession\(\)\n)\s*\}", (ROOT / switcher).read_text())
-    click_names = ["clickCard", "clickPreview", "clickTitle", "clickAppIcon", "clickWindowIcon"]
-    if len(click_bodies) != len(click_names):
-        raise ValueError("Expected all five switcher click callbacks")
-    # Keep the real failure and publication paths on either side of port creation.
-    worker = declaration(switcher_service, "    private func runEventTap()")
-    registration = "userInfo: Unmanaged.passUnretained(self).toOpaque()\n            ) else {\n"
-    source_created = "let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)\n"
-    attach_source = "            CFRunLoopAddSource("
-    if any(worker.count(anchor) != 1 for anchor in (registration, source_created, attach_source)):
-        raise ValueError("Expected one switcher tap publication before the run loop starts")
-    publish_tap = worker.split(registration)[1].split(attach_source)[0]
-    write("SwitcherHoverSelection.swift", "import AppKit\nimport Combine\n"
-          + "extension SwitcherHoverSelectionTests {\n"
-          + declaration(switcher_service, "private struct SwitcherSourceContext").replace("private struct", "struct", 1)
-          + declaration(switcher_service, "    private enum KeyCode {").replace("private enum", "enum", 1)
-          + "final class Service: Fixture, ObservableObject {\n"
-          + declaration(switcher_service, "    private struct SessionOrigin {")
-          + "private var sessionOrigin: SessionOrigin?\n"
-          + "override init() {\nsuper.init()\n"
-          + declaration(switcher_service, "        windowInventory.onReady = {")
-          + "}\n"
-          + declaration(switcher_service, "    @Published private(set) var selectedIndex").replace("private(set) ", "", 1)
-          + declaration(switcher_service, "    private func beginPendingSession(").replace("private func", "func", 1)
-              .replace("CGEventSource.flagsState(.combinedSessionState)", "replayModifiers")
-              .replace("AXIsProcessTrusted()", "true")
-          + declaration(switcher_service, "    private func resumeWindowSelection(")
-          + declaration(switcher_service, "    private func isPendingStart(")
-          + declaration(switcher_service, "    private func usesIndividualWindows(")
-              .replace("UserDefaults.standard", "SwitcherRememberedSelectionTests.Preferences.standard")
-          + declaration(switcher_service, "    private func readFrontAppWindows(")
-              .replace("WindowEnumerator.", "FrontAppEnumerator.")
-              .replace("UserDefaults.standard.bool(forKey: DefaultsKey.switcherCurrentSpaceOnly)", "self.currentSpaceOnly")
-              .replace("ProcessInfo.processInfo.systemUptime", "Queue.time")
-          + declaration(switcher_service, "    private func finishPendingSession(").replace("private func", "func", 1)
-              .replace("CGEventSource.flagsState(.combinedSessionState)", "replayModifiers")
-          + declaration(switcher_service, "    private func routeSecureInputHotKey(").replace("private func", "func", 1)
-              .replace("CFRunLoopPerformBlock(", "performCarbonBlock(").replace("CFRunLoopWakeUp(runLoop)", "")
-          + declaration(switcher_service, "    private func route(type:").replace("private func", "func", 1)
-              .replace("CGEvent.tapEnable(", "Tap.enable(")
-              .replace("CFMachPortIsValid(", "Tap.isValid(")
-              .replace("self.syncWithPreferences()", "self.recordTapRecoveryPreferenceSync()")
-          + declaration(switcher_service, "    private var isTapLive:").replace("private var", "var", 1)
-              .replace("CFMachPortIsValid(", "Tap.isValid(").replace("CGEvent.tapIsEnabled(", "Tap.isEnabled(")
-          + declaration(switcher_service, "    private func removeTap(").replace("private func", "func", 1)
-              .replace("CGEvent.tapEnable(", "Tap.enable(")
-          + "func runEventTap() {\nguard let tap = createPort() else {\n"
-          + publish_tap.replace(source_created, "let source: CFRunLoopSource? = nil\n")
-          + "tap.enabled = true\nstartedTaps += 1\n}\n"
-          + "".join(declaration(switcher_service, prefix).replace("private ", "", 1)
-                    for prefix in ["    private func handle(type:", "    private func handleKeyDown(",
-                                   "    private func installTap(", "    private func finishEventTapThread(", "    func suspend(",
-                                   "    private func claimPendingKey(", "    private func setYieldsToExclusiveFullscreen(",
-                                   "    private func secureInputChanged(",
-                                   "    private func initialSelectionIndex(", "    private func discardPendingSessionStart(",
-                                   "    private func invalidateSecureInputReplays(", "    private func releaseSecureInputActionsIfIdle(",
-                                   "    private func applyNativeHotkeySuppressionIfTapLive(",
-                                   "    var keyboardInputOwnership:", "    var scrollNavigationActive:",
-                                   "    func select(index:", "    func hoverSelect(index:",
-                                   "    func hoverSelectEnded(", "    func hoverSelectIconRow(index:",
-                                   "    func hoverSelectIconRowEnded(", "    private var selectedItemID:",
-                                   "    private func handleShiftBackNavigation(", "    private func consumesShiftBackChordTab(",
-                                   "    private func advanceSelection(", "    private func advanceAppSelection(",
-                                   "    private func advanceWindowInSelectedApp(", "    private func moveSelection(",
-                                   "    private func moveIconRowSelection(", "    private func printableSearchText(",
-                                   "    private func sanitizedSearchInput(", "    private func appendSearchText(",
-                                   "    private func removeLastSearchCharacter(", "    private func applySearchFilter(",
-                                   "    private func updateSessionTitles(",
-                                   "    private func pinSearch(", "    func closeWindow(",
-                                   "    private func closeSelectedWindow(", "    private func finishClosingWindow(",
-                                   "    private func applyClosedWindowRemoval(", "    private func finishTrackingClose(",
-                                   "    func commitSession(", "    private func resumePendingCommitAfterClose(",
-                                   "    private func cancelSession(", "    private func endSession(",
-                                   "    private func refreshSessionPreviews(", "    private func enqueuePreviewUpdate(",
-                                   "    private func cancelSessionPreviews(", "    func syncWithPreferences(",
-                                   "    private static var allWindowsShortcut:",
-                                   "    private func dismissForClickOutsidePanel(", "    private var iconRowItemCount:",
-                                   "    private func iconRowIndex(", "    private func selectionIndex(forIconRowIndex",
-                                   "    private func revealSelectedIconInVisibleRow(", "    private func beginIconRowEdgeHoverIfNeeded(",
-                                   "    private func stepIconRowFromEdgeHover(", "    private func cancelIconRowEdgeHover("])
-          + "".join("func " + name + "(index: Int) {\n"
-                    + body.replace("switcher.", "self.").replace("entry.offset", "index") + "}\n"
-                    for name, body in zip(click_names, click_bodies))
-          + "}\n"
-          + "".join("struct " + name + " {\nlet window: SwitcherItem\nvar minimalPreviews = false\nvar isHovering = false\n"
-                    + declaration(switcher, "    private var showsCloseButton:", scope=scope).replace("private ", "", 1)
-                    + "}\n" for name, scope in [
-                        ("Card", "private struct WindowCard: View {"),
-                        ("Preview", "private struct SwitcherWindowPreviewTile: View {")])
-          + "}\n")
-    write("SwitcherAllWindows.swift", "import AppKit\n"
-          + "extension SwitcherAllWindowsTests.Model {\n"
-          + "".join(declaration(switcher_service, prefix).replace("private ", "", 1)
-                    for prefix in ["    private func initialSelectionIndex(",
-                                   "    private func advanceSelection(",
-                                   "    private func advanceAppSelection(",
-                                   "    private func advanceWindowInSelectedApp("])
-          + "}\n")
-    write("SwitcherScroll.swift", "import AppKit\nimport SwiftUI\n"
-          + "extension SwitcherScrollContract {\nstruct Strip: View {\n"
-          + "@ObservedObject var switcher: Model\n"
-          + "var instantSelection = false\n"
-          + "var iconRowContentWidth: CGFloat { switcher.iconRowLayout.contentWidth(simpleMode: true, windowRow: false) }\n"
-          + "var body: some View {\nif selectedWindow != nil {\nlet appWindows = selectedAppWindows\n"
-          + "if switcher.simple {\nGroup {\n"
-          + declaration(switcher, "                ScrollViewReader { proxy in")
-          + "}\n.frame(width: iconRowContentWidth - 2 * SwitcherIconRowLayout.simpleTitlePanelPadding, "
-          + "height: 25 * SwitcherIconRowLayout.scale)\n} else {\n"
-          + declaration(switcher, "                    ScrollViewReader { proxy in")
-          + "}\n}\n}\n"
-          + declaration(switcher, "    private var selectedWindow:")
-          + declaration(switcher, "    private var selectedAppWindows:")
-          + declaration(switcher, "    private func revealSelection(")
-          + "}\n}\nextension SwitcherScrollContract.Model {\n"
-          + "func search(_ query: String) { searchQuery = query; applySearchFilter(preferredItemID: selectedItemID) }\n"
-          + declaration(switcher_service, "    private var selectedItemID:")
-          + declaration(switcher_service, "    private func applySearchFilter(")
-          + "}\n")
-    write("SwitcherSearchLayout.swift", "import AppKit\nimport SwiftUI\n"
-          + "extension SwitcherSearchLayoutTests {\n"
-          + declaration(switcher_service, "struct SwitcherGrid:")
-          + declaration(switcher, "private enum SwitcherIconStyle {").replace("private enum", "enum", 1)
-          + "}\nextension SwitcherSearchLayoutTests.Model {\n"
-          + "typealias SwitcherGrid = SwitcherSearchLayoutTests.SwitcherGrid\n"
-          + "".join(declaration(switcher_service, prefix).replace("private ", "", 1)
-                    for prefix in ["    private var currentPanelSize:", "    var searchTopInset:",
-                                   "    private func pinSearch()"])
-          + "}\nextension SwitcherSearchLayoutTests.Host {\n"
-          + "".join(f"typealias {name} = SwitcherSearchLayoutTests.{name}\n"
-                    for name in ["SwitcherGrid", "HUDBackdrop", "SwitcherIconStyle", "SwitcherIconRowSurface"])
-          + declaration(switcher, "    var body: some View {", scope="struct SwitcherView: View {")
-              .replace("    var body:", "    @ViewBuilder var body:", 1)
-          + "".join(declaration(switcher, prefix).replace("private ", "", 1)
-                    for prefix in ["    private var standardPanel:", "    private var iconRowPanel:",
-                                   "    private var iconRowPanelSize:"])
-          + declaration(switcher, "    private var searchChip:").replace("    private var", "    @ViewBuilder var", 1)
-          + "}\n")
     service = "Sources/Bento/Services/QuickTools/QuickLauncherService.swift"
     view = "Sources/Bento/UI/QuickLauncher/QuickLauncherView.swift"
     panel_layout = (ROOT / "Sources/Bento/UI/MenuPanel/PanelLayout.swift").read_text()
@@ -2743,15 +2420,8 @@ def main():
           + declaration(selection, "    private func confirmSelectionWithKeyboard()")
           + declaration(selection, "    private func installKeyMonitor()")
           + "}\n}\n")
-    hop = "Sources/Bento/Services/Switcher/SpaceHop.swift"
     write("PointerOnDisplay.swift", "import AppKit\n"
-          + "extension PointerOnDisplayContract.Bridge {\n"
-          + declaration("Sources/Bento/Services/Switcher/SpaceWindowBridge.swift", "    struct Topology {")
-          + "}\nextension PointerOnDisplayContract.Hop {\n"
-          + "".join(declaration(hop, prefix).replace("private ", "", 1)
-                    for prefix in ["    private enum TravelOutcome {", "    private func start() {",
-                                   "    private func stepWithSpaceShortcut()"])
-          + "}\nextension PointerOnDisplayContract.Overlay {\n"
+          + "extension PointerOnDisplayContract.Overlay {\n"
           + declaration(selection, "    func refreshGuideVisibility()")
           + "}\nextension PointerOnDisplayContract.Dock {\n"
           + declaration(dock, "    private func isNearDock(").replace("private func", "func", 1)
@@ -3184,10 +2854,7 @@ def main():
           + "final class Host: Fixture {\n"
           + "".join(declaration(window_directional, prefix).replace("private ", "", 1)
                     for prefix in ["    private func arm(", "    private func gestureTarget("])
-          + "}\n}\nextension WindowGestureTargetRuntimeTests.AXWindowResolver {\n"
-          + "".join(declaration(resolver, prefix)
-                    for prefix in ["    static func publishedElement(", "    static func prepareForRequest("])
-          + "}\n")
+          + "}\n}\n")
     write("WindowGestureApplyRuntime.swift", "import AppKit\nimport CoreGraphics\nimport Foundation\n"
           + "extension WindowGestureApplyRuntimeTests {\n"
           + declaration(window_directional, "private struct WindowPointerGesture {").replace("private ", "", 1)
@@ -3273,11 +2940,6 @@ def main():
                     .replace("private func", "func", 1) for prefix in ["    private func report(", "    private func checkBudget("])
           + "}\n}\n")
 
-    write("ScrollingTitleMotion.swift", "import Foundation\n"
-          + "extension ScrollingTitleMotionTests {\nfinal class Host: Fixture {\n"
-          + declaration("Sources/Bento/UI/Switcher/ScrollingTitle.swift",
-                        "    private var shouldScroll:").replace("private var", "var", 1)
-          + "}\n}\n")
 
     write("AgentUsageArchiveSave.swift", "import Foundation\n"
           + "extension AgentUsageArchiveSaveTests {\nfinal class Host: Fixture {\n"

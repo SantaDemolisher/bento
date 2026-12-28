@@ -32,7 +32,8 @@ enum SwitcherAccessibilityTests {
                 published()($0); $0.apps[10]?.main = 88; $0.apps[10]?.focused = 77
             }, true),
             ("a published child reporting its window's id is not the window", { $0[77].role = kAXGroupRole }, false),
-            ("a window whose role times out is not vouched for", { $0[77].errors[kAXRoleAttribute] = .cannotComplete }, false),
+            ("a window whose role times out is not vouched for", { $0[77].errors[kAXRoleAttribute] = .cannotComplete },
+             false),
             ("an app that answers nothing yields no window", { $0.apps[10]?.error = .cannotComplete }, false),
             ("an ordinary read never opts into the remote scan", {
                 published()($0); $0.remoteElements = [0: 77]
@@ -57,9 +58,11 @@ enum SwitcherAccessibilityTests {
                 desktop.addApp(10, "Editor", windows: [77])
                 desktop.addApp(getpid(), "Bento")
                 desktop.apps[0] = .init(name: "Kernel")
-                suite.expect(AXWindowResolver.element(for: id, in: AXUIElementCreateApplication(owner), pid: requested) == nil
+                suite.expect(AXWindowResolver.element(for: id, in: AXUIElementCreateApplication(owner),
+                                                      pid: requested) == nil
                                 && desktop.reads.isEmpty && desktop.tokens.isEmpty,
-                             "window \(id) of \(owner) asked for as \(requested) stops before any Accessibility request")
+                             "window \(id) of \(owner) asked for as \(requested) stops before any Accessibility "
+                                 + "request")
             }
         }
 
@@ -70,13 +73,36 @@ enum SwitcherAccessibilityTests {
             func find() -> AXUIElement? {
                 AXWindowResolver.publishedElement(for: 77, in: app, deadline: desktop.clock + 0.1)
             }
-            suite.expect(find() == desktop.element(77) && desktop.timeouts.allSatisfy { $0.seconds > 0 && $0.seconds <= 0.05 },
+            suite.expect(find() == desktop.element(77)
+                            && desktop.timeouts.allSatisfy { $0.seconds > 0 && $0.seconds <= 0.05 },
                          "a pointer callback finds a published window with short timeouts only")
+            desktop.refuses = { $0 == "timeout of 88" }
+            suite.expect(find() == desktop.element(77), "a stale sibling does not hide the window from it")
+            desktop.refuses = { _ in false }
             desktop[88].idError = .cannotComplete
-            suite.expect(find() == nil, "a pointer callback gives up on an app that stops answering")
+            suite.expect(find() == nil && !desktop.reads.suffix(2).contains("id of 77"),
+                         "a pointer callback gives up on an app that stops answering")
             desktop[88].idError = .success
             desktop.onRead = { _ in desktop.clock += 0.06 }
             suite.expect(find() == nil, "a pointer callback ends at its deadline")
+            // 40 ms an answer: the list, one id and one role are late already.
+            desktop.clearLog()
+            desktop.windows = [desktop[77]]
+            desktop.onRead = { _ in desktop.clock += 0.04 }
+            suite.expect(find() == nil && desktop.reads.count == 3
+                            && desktop.timeouts.last.map { $0.seconds < 0.021 } == true,
+                         "every request of a pointer callback shares one budget")
+        }
+        for attribute in [kAXWindowsAttribute, kAXMainWindowAttribute, kAXFocusedWindowAttribute] {
+            SwitcherDesktop.use { desktop in
+                desktop.addApp(10, "Editor", windows: [77])
+                desktop[77].isPublished = false
+                desktop.onRead = { if $0.hasPrefix(attribute) { desktop.apps[10]?.error = .cannotComplete } }
+                suite.expect(AXWindowResolver.publishedElement(for: 77, in: AXUIElementCreateApplication(10),
+                                                               deadline: desktop.clock + 0.1) == nil
+                                && desktop.reads.last == "\(attribute) of app 10",
+                                    "an unanswered \(attribute) stops a pointer callback")
+            }
         }
     }
 
@@ -100,11 +126,13 @@ enum SwitcherAccessibilityTests {
         }
         let limit = Int(AXWindowResolver.remoteElementIDLimit)
         scan([0: 88, 2: 77], { $1 == [77] && $0.tokens.count == 3 && Array($0.tokens[0]).count == 20
-            && Array($0.tokens[0].prefix(4)) == [10, 0, 0, 0] && Array($0.tokens[0][8..<12]) == [0x6f, 0x63, 0x6f, 0x63] },
+            && Array($0.tokens[0].prefix(4)) == [10, 0, 0, 0]
+                   && Array($0.tokens[0][8..<12]) == [0x6f, 0x63, 0x6f, 0x63] },
              "the scan passes siblings, stops at its window and builds the tokens macOS expects")
         scan([5: 88, 9: 77], for: [0, 77, 88], { $1 == [77, 88] && $0.tokens.count == 10 },
              "one scan finds every wanted window of an app and ignores id zero")
-        scan([:], { $1.isEmpty && $0.tokens.count == limit }, "a window that is not there ends the scan at its element limit")
+        scan([:], { $1.isEmpty && $0.tokens.count == limit },
+             "a window that is not there ends the scan at its element limit")
         scan([0: 88, 1: 77], { $0[88].role = kAXButtonRole }, { $1 == [77] && !$0.reads.contains("AXRole of 88") },
              "a role is only asked of an element with a wanted id")
         scan([0: 77], { $0[77].role = kAXButtonRole }, { $1.isEmpty && $0.tokens.count == limit },
@@ -115,13 +143,15 @@ enum SwitcherAccessibilityTests {
         scan([0: 77, 1: 88, 2: 78], for: [77, 88, 78], { $0[88].errors[kAXRoleAttribute] = .cannotComplete },
              { $1.isEmpty && $0.tokens.count == 2 }, "a role that times out ends the scan the same way")
         scan([0: 88, 1: 77], { desktop in desktop.refuses = { $0 == "timeout of 88" } },
-             { $1 == [77] && !$0.reads.contains("id of 88") }, "an element that refuses a timeout is never asked anything")
+             { $1 == [77] && !$0.reads.contains("id of 88") },
+                 "an element that refuses a timeout is never asked anything")
         scan(Dictionary(uniqueKeysWithValues: (0..<32).map { ($0, 88) }), budget: 0.125,
              { desktop in desktop.onRead = { _ in desktop.clock += 0.05 } },
              { $1.isEmpty && $0.tokens.count == 3 && abs(($0.timeouts.last?.seconds ?? 0) - 0.025) < 0.001 },
              "slow answers end the scan at its budget, and the last request gets only what is left of it")
         scan([0: 77], budget: 0.05, { desktop in desktop.onRead = { _ in desktop.clock += 0.05 } },
-             { $1.isEmpty && !$0.reads.contains("AXRole of 77") }, "an id that arrives at the deadline starts no role request")
+             { $1.isEmpty && !$0.reads.contains("AXRole of 77") },
+                 "an id that arrives at the deadline starts no role request")
         scan([0: 77, 1: 88], isCancelled: { !$0.reads.isEmpty }, { $1.isEmpty && $0.reads == ["id of 77"] },
              "a cancelled scan asks nothing more")
         for (ids, pid, budget) in [(Set<CGWindowID>(), pid_t(10), 0.15), ([0], 10, 0.15), ([77], 0, 0.15),
@@ -144,7 +174,8 @@ enum SwitcherAccessibilityTests {
             suite.expect(AXWindowResolver.element(for: 77, in: app, pid: 10) == nil,
                          "a macOS without the private symbol only loses the scan")
             let count = desktop.timeouts.count
-            suite.expect(!AXWindowResolver.prepareForRequest(app, deadline: desktop.clock) && desktop.timeouts.count == count,
+            suite.expect(!AXWindowResolver.prepareForRequest(app, deadline: desktop.clock)
+                            && desktop.timeouts.count == count,
                          "a spent budget never sets a zero timeout, which would restore the system's long one")
         }
     }
@@ -175,7 +206,8 @@ enum SwitcherAccessibilityTests {
                          "48 windows cost one batched read and one id each, and the app is asked three things")
             suite.expect(full?.windows.allSatisfy { window in
                 let model = desktop[window.id]
-                return window.title == model.title && window.frame == model.frame && window.isMinimized == model.isMinimized
+                return window.title == model.title && window.frame == model.frame
+                       && window.isMinimized == model.isMinimized
                     && window.isNativeFullscreen == model.isFullscreen && window.isFullscreen == model.isFullscreen
             } == true, "one read keeps each window's title, frame, minimized and fullscreen state")
         }
@@ -222,7 +254,8 @@ enum SwitcherAccessibilityTests {
             desktop[2].errors[""] = .cannotComplete
             desktop[3].subrole = kAXFloatingWindowSubrole
             var read = answer(desktop)
-            suite.expect(read?.windows.map(\.id) == [1] && read?.rejectedWindowIDs == [3] && read?.isUnanswered(2) == true
+            suite.expect(read?.windows.map(\.id) == [1] && read?.rejectedWindowIDs == [3]
+                            && read?.isUnanswered(2) == true
                             && read?.isUnanswered(3) == false && read?.showsNoWindow == false
                             && desktop.reads.filter { $0.hasSuffix("of 2") } == ["batch of 2", "id of 2"],
                          "a timed-out window stays undecided beside its siblings, without asking it for each attribute")
@@ -231,14 +264,16 @@ enum SwitcherAccessibilityTests {
             suite.expect(read?.isUnanswered(2) == true && read?.isUnanswered(99) == true,
                          "a timed-out window without an id leaves every undescribed surface undecided")
             desktop.windows.remove(at: 0)
-            suite.expect(answer(desktop)?.showsNoWindow == false, "an app that answered nothing yet may still have a window")
+            suite.expect(answer(desktop)?.showsNoWindow == false,
+                         "an app that answered nothing yet may still have a window")
         }
         SwitcherDesktop.use { desktop in
             desktop.addApp(10, "Editor", windows: [1, 2])
             desktop[1].errors[""] = .cannotComplete
             desktop[2].errors[""] = .cannotComplete
             desktop[1].tags = 1 << 18
-            suite.expect(answer(desktop)?.showsNoWindow == false, "a timed-out window that could be real blocks an app entry")
+            suite.expect(answer(desktop)?.showsNoWindow == false,
+                         "a timed-out window that could be real blocks an app entry")
             desktop[2].tags = 1 << 18
             suite.expect(answer(desktop)?.showsNoWindow == true,
                          "timed-out helpers kept out of window cycling do not block an app entry")
@@ -254,7 +289,8 @@ enum SwitcherAccessibilityTests {
             }, true, false),
             ("a missing subrole", { $0.subrole = nil }, true, false),
             ("a timed-out subrole", { $0.errors[kAXSubroleAttribute] = timeout }, false, true),
-            ("a timed-out role without a subrole", { $0.errors[kAXRoleAttribute] = timeout; $0.subrole = nil }, false, true),
+            ("a timed-out role without a subrole", { $0.errors[kAXRoleAttribute] = timeout; $0.subrole = nil }, false,
+             true),
             ("a timed-out role of a standard window", { $0.errors[kAXRoleAttribute] = timeout }, true, false),
             ("a fullscreen window with timed-out kinds", {
                 $0.isFullscreen = true; $0.errors = [kAXRoleAttribute: timeout, kAXSubroleAttribute: timeout]
@@ -263,7 +299,8 @@ enum SwitcherAccessibilityTests {
                 $0.isMinimized = true; $0.errors[kAXSubroleAttribute] = timeout
             }, true, false),
             ("a fullscreen subrole alone", {
-                $0.subrole = "AXFullScreenWindow"; $0.errors = ["AXFullScreen": .attributeUnsupported, kAXRoleAttribute: timeout]
+                $0.subrole = "AXFullScreenWindow"; $0.errors = ["AXFullScreen": .attributeUnsupported,
+                                                                kAXRoleAttribute: timeout]
             }, true, false),
             ("a button", { $0.role = kAXButtonRole; $0.subrole = nil }, false, false),
         ]
@@ -278,7 +315,9 @@ enum SwitcherAccessibilityTests {
         }
         SwitcherDesktop.use { desktop in
             desktop.addApp(10, "Editor", windows: [1])
-            AccessibilityPort.current.readAll = { _, _ in (.success, [kAXWindowRole, kAXStandardWindowSubrole, "yes", 5] as [Any]) }
+            AccessibilityPort.current.readAll = { _,
+                                                 _ in (.success, [kAXWindowRole, kAXStandardWindowSubrole, "yes",
+                                                                  5] as [Any]) }
             let window = answer(desktop)?.byID[1]
             suite.expect(window?.title == "" && window?.frame == nil && window?.isNativeFullscreen == false
                             && window?.isMinimized == false, "short or mistyped answers fall back to safe values")
@@ -310,7 +349,8 @@ enum SwitcherAccessibilityTests {
             ("a hosted window with its own chrome",
              Kind(bundleID: nil, name: "wine-preloader", isNormalLevel: false), true),
             ("a floating panel", Kind(subrole: kAXFloatingWindowSubrole), false),
-            ("a floating panel with a minimize button", Kind(subrole: kAXFloatingWindowSubrole, canMinimize: true), false),
+            ("a floating panel with a minimize button", Kind(subrole: kAXFloatingWindowSubrole, canMinimize: true),
+             false),
             ("a floating playback surface that fills the screen",
              Kind(subrole: kAXFloatingWindowSubrole, fillsScreen: true, isNormalLevel: false), true),
             // A hidden app's ordinary windows read as dialogs (issue #2279).
@@ -325,7 +365,8 @@ enum SwitcherAccessibilityTests {
                                                       subrole: kAXFloatingWindowSubrole, isNormalLevel: false), true),
             ("a media app's undescribed workspace",
              Kind(bundleID: "com.adobe.PremierePro.26", isNormalLevel: false), true),
-            ("a media app's dialog", Kind(bundleID: "com.adobe.AfterEffects.application", subrole: kAXDialogSubrole), false),
+            ("a media app's dialog", Kind(bundleID: "com.adobe.AfterEffects.application", subrole: kAXDialogSubrole),
+             false),
         ]
         for test in cases {
             SwitcherDesktop.use { desktop in
@@ -337,7 +378,8 @@ enum SwitcherAccessibilityTests {
                 desktop[1].minimizeButton = test.kind.canMinimize
                 if test.kind.fillsScreen { desktop[1].frame = CGRect(x: 0, y: 0, width: 1921, height: 1079) }
                 let read = answer(desktop, normalLevel: test.kind.isNormalLevel ? [1] : [])
-                suite.expect((read?.byID[1] != nil) == test.listed, "\(test.name) is \(test.listed ? "" : "not ")a window")
+                suite.expect((read?.byID[1] != nil) == test.listed,
+                             "\(test.name) is \(test.listed ? "" : "not ")a window")
                 if !test.listed, test.kind.role == kAXWindowRole {
                     suite.expect(read?.rejectedWindowIDs == [1], "\(test.name) is remembered as rejected")
                 }
@@ -356,13 +398,17 @@ enum SwitcherAccessibilityTests {
             // A bottle loader renamed after the program it hosts.
             (nil, "/Users/u/Library/Bottles/games/winetemp-8f3a21/Launcher", "Launcher", true),
             (nil, nil, "wine-preloader", true), (nil, "", "wine-preloader", true),
-            ("com.example.native", "/Applications/Native.app/Contents/MacOS/wine64-preloader", "wine64-preloader", false),
-            (nil, "/usr/bin/python3", "python3", false), (nil, "/usr/bin/python3", "wine", false), (nil, nil, nil, false),
+            ("com.example.native", "/Applications/Native.app/Contents/MacOS/wine64-preloader", "wine64-preloader",
+             false),
+            (nil, "/usr/bin/python3", "python3", false), (nil, "/usr/bin/python3", "wine", false),
+                (nil, nil, nil, false),
         ]
         for layer in layers {
             suite.expect(SwitcherSupport.isCompatibilityLayerApp(
-                bundleIdentifier: layer.bundleID, executablePath: layer.path, localizedName: layer.name) == layer.isLayer,
-                         "\(layer.path ?? layer.name ?? "an unknown process") \(layer.isLayer ? "hosts" : "does not host") programs")
+                bundleIdentifier: layer.bundleID, executablePath: layer.path,
+                    localizedName: layer.name) == layer.isLayer,
+                         "\(layer.path ?? layer.name ?? "an unknown process") "
+                             + "\(layer.isLayer ? "hosts" : "does not host") programs")
         }
     }
 }
