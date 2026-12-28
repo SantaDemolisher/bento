@@ -69,15 +69,17 @@ final class BatteryHistoryStore {
                                         adapterConnected: reading.battery?.adapterPresent ?? reading.externalConnected)
         let cutoff = now.addingTimeInterval(-Self.retention)
         var points = load()
-        // Rewritten about once a day; between those, a reading only adds its own line.
+        // Rewritten about once a day; between those, a reading is added inside the list on disk.
         let rewrites = points.first.map { $0.time < cutoff.addingTimeInterval(-86_400) } ?? true || points.contains { $0.time >= now }
         if rewrites { points.removeAll { $0.time < cutoff || $0.time >= now } }
         points.append(point)
         self.points = points
         guard let url = fileURL else { return }
-        if !rewrites, let line = try? JSONEncoder().encode([point]), let file = try? FileHandle(forWritingTo: url) {
+        if !rewrites, let addition = try? JSONEncoder().encode([point]), let file = try? FileHandle(forUpdating: url) {
             defer { try? file.close() }
-            if (try? file.seekToEnd()) != nil, (try? file.write(contentsOf: Data("\n".utf8) + line)) != nil { return }
+            if let end = try? file.seekToEnd(), end > 2, (try? file.seek(toOffset: end - 1)) != nil,
+               (try? file.read(upToCount: 1)) == Data("]".utf8), (try? file.seek(toOffset: end - 1)) != nil,
+               (try? file.write(contentsOf: Data(",".utf8) + addition.dropFirst())) != nil { return }
         }
         guard let data = try? JSONEncoder().encode(points),
               PrivateFileStore.createDirectory(at: url.deletingLastPathComponent()) else { return }
@@ -94,11 +96,12 @@ final class BatteryHistoryStore {
 
     private var fileURL: URL? { PrivateFileStore.containerURL?.appendingPathComponent("BatteryHistory.json") }
 
-    /// A list of readings on each line. A line cut short by a crash is skipped.
+    /// A crash part way through adding a reading leaves the list open; the readings before it still count.
     static func decode(_ data: Data) -> [BatteryHistoryPoint] {
         let decoder = JSONDecoder()
-        return data.split(separator: UInt8(ascii: "\n"))
-            .flatMap { (try? decoder.decode([BatteryHistoryPoint].self, from: $0)) ?? [] }
+        if let points = try? decoder.decode([BatteryHistoryPoint].self, from: data) { return points }
+        guard let end = data.lastIndex(of: UInt8(ascii: "}")) else { return [] }
+        return (try? decoder.decode([BatteryHistoryPoint].self, from: data[...end] + Data("]".utf8))) ?? []
     }
 
     private func load() -> [BatteryHistoryPoint] {

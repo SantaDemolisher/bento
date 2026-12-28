@@ -5,12 +5,13 @@
 
 Usage: run_suites.py <test program> [--suite=NAME ...]   (without names, all of them)
 BENTO_TEST_JOBS sets how many run at once; the default is half the Mac's cores.
+Some tests time real windows and video, which a busy Mac can upset, so a suite whose checks
+failed gets one more run, alone. A crash never does, and with BENTO_TEST_RETRY=0 nothing does.
 """
 import os
 import re
 import subprocess
 import sys
-import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -21,18 +22,16 @@ SUBSETS = {"notch-music"}
 
 
 def run(program, suite):
-    """Returns the suite's checks, or None if it failed or ended early, with its output and seconds."""
+    """Returns the suite's checks, or None if it failed or ended early, with its output, seconds and whether a retry is fair."""
     start = time.monotonic()
-    # Recorder tests count leftovers in the temporary folder, which other runs on this Mac would share.
-    with tempfile.TemporaryDirectory(prefix="bt.", dir="/private/tmp", ignore_cleanup_errors=True) as folder:
-        done = subprocess.run([program, f"--suite={suite}"], env={**os.environ, "TMPDIR": folder + "/"},
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    done = subprocess.run([program, f"--suite={suite}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     output = done.stdout.decode(errors="replace")
     passed = re.search(r"^TESTS OK \((\d+) checks\)$", output, re.M)
     if done.returncode != 0 or not passed:
         output += f"\n{suite} ended with status {done.returncode}\n"
         passed = None
-    return passed and int(passed[1]), output, time.monotonic() - start
+    checks_failed = done.returncode == 1 and re.search(r"^TESTS FAILED \(", output, re.M)
+    return passed and int(passed[1]), output, time.monotonic() - start, bool(checks_failed)
 
 
 def main():
@@ -42,19 +41,20 @@ def main():
     if unknown := [suite for suite in suites if suite not in known]:
         sys.exit(f"Unknown test suites: {' '.join(unknown)}")
     suites = sorted(set(suites), key=lambda s: SLOWEST.index(s) if s in SLOWEST else len(SLOWEST))
-    results = {}
+    results, retry = {}, []
     with ThreadPoolExecutor(int(os.environ.get("BENTO_TEST_JOBS") or max(2, os.cpu_count() // 2))) as pool:
         runs = {pool.submit(run, program, suite): suite for suite in suites}
         for finished in as_completed(runs):
-            suite, (checks, output, seconds) = runs[finished], finished.result()
+            suite, (checks, output, seconds, checks_failed) = runs[finished], finished.result()
             results[suite] = checks
             print(f"  {suite}: {'FAILED' if checks is None else f'{checks} checks'}, {seconds:.0f} s", flush=True)
             if checks is None:
                 print(output, flush=True)
-    # Some tests time real windows and video, which a busy Mac can upset: those get one more run, alone.
-    for suite in [suite for suite in suites if results[suite] is None]:
-        results[suite], output, seconds = run(program, suite)
-        print(output if results[suite] is None else f"  {suite}: passed when run again alone, {seconds:.0f} s", flush=True)
+                if checks_failed and os.environ.get("BENTO_TEST_RETRY") != "0":
+                    retry.append(suite)
+    for suite in retry:
+        results[suite], output, *_ = run(program, suite)
+        print(output if results[suite] is None else f"TESTS RETRIED: {suite} failed beside the others and passed alone", flush=True)
     if failed := [suite for suite in suites if results[suite] is None]:
         print(f"TESTS FAILED in {len(failed)} of {len(suites)} suites: {' '.join(failed)}")
         sys.exit(1)

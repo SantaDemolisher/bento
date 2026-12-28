@@ -141,16 +141,19 @@ enum BatteryHistoryStorageTests {
         let before = size(), next = start.addingTimeInterval(500 * 300)
         host.append(PowerReading(chargePercent: 61), now: next)
         suite.expect(size() - before < 200 && onDisk() == Array(repeating: 50, count: 500) + [61],
-                     "a battery reading adds its own line to the history an earlier version saved")
-        // A crash part way through a line costs that reading alone.
-        if let file = try? FileHandle(forWritingTo: url) {
-            _ = try? file.seekToEnd()
-            try? file.write(contentsOf: Data("\n[{\"time\":".utf8))
-            try? file.close()
-        }
+                     "a battery reading is added to the history an earlier version saved")
+        let whole = (try? Data(contentsOf: url)) ?? Data()
+        suite.expect((try? JSONDecoder().decode([BatteryHistoryPoint].self, from: whole))?.count == 501,
+                     "3.7.1 still reads the history after a reading is added")
+        // A crash can stop the write at any byte, and costs that reading alone.
+        suite.expect((before - 1..<whole.count - 2).allSatisfy { Host.decode(whole.prefix($0)).count == 500 },
+                     "a reading cut short loses no other")
+        try? whole.dropLast(5).write(to: url)
         host.points = nil
         host.append(PowerReading(chargePercent: 62), now: next.addingTimeInterval(300))
-        suite.expect(onDisk().suffix(2) == [61, 62] && onDisk().count == 502, "a line cut short loses no other reading")
+        suite.expect(onDisk() == Array(repeating: 50, count: 500) + [62]
+                        && (try? JSONDecoder().decode([BatteryHistoryPoint].self, from: Data(contentsOf: url))) != nil,
+                     "the next reading mends a list left open")
         // Moving the clock back drops the readings now ahead of it, on disk too.
         host.append(PowerReading(chargePercent: 63), now: start.addingTimeInterval(150))
         suite.expect(onDisk() == [50, 63], "readings ahead of a clock set back leave the file")

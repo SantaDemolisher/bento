@@ -34,6 +34,13 @@ enum RecorderFastGIFExportTests {
             .appendingPathComponent("recorder-fast-gif-export-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
+        // Another test run on this Mac exports too, and its scratch would count as left over from here.
+        let sharedScratch = RecorderGIFWorkspace.root
+        RecorderGIFWorkspace.root = folder.appendingPathExtension("scratch")
+        defer {
+            try? FileManager.default.removeItem(at: RecorderGIFWorkspace.root)
+            RecorderGIFWorkspace.root = sharedScratch
+        }
         print("fast GIF export: Metal device \(MTLCreateSystemDefaultDevice() == nil ? "absent, fallback encoder" : "present")")
         eligibility(suite)
         try await variableFrameRate(suite, folder: folder)

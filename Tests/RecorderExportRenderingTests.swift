@@ -29,6 +29,13 @@ enum RecorderExportRenderingTests {
             .appendingPathComponent("recorder-export-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
+        // Another test run on this Mac exports too, and its scratch would count as left over from here.
+        let sharedScratch = RecorderGIFWorkspace.root
+        RecorderGIFWorkspace.root = folder.appendingPathExtension("scratch")
+        defer {
+            try? FileManager.default.removeItem(at: RecorderGIFWorkspace.root)
+            RecorderGIFWorkspace.root = sharedScratch
+        }
         try opaqueScaledGIFs(suite, folder: folder)
         let take = RecorderTakeStore.Take(id: UUID(), folder: folder)
         let writer = try AVAssetWriter(outputURL: take.videoURL, fileType: .mov)

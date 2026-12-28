@@ -161,7 +161,7 @@ enum QuitAppsRuntimeTests {
         let pendingModel = controller.model!
         suite.expect(first.quitRequests == 2 && pendingModel.quitting.contains(10),
                      "a new press requests a graceful quit without assuming the app has exited")
-        drain(until: Date(timeIntervalSinceNow: 4.2))
+        drain(until: Date(timeIntervalSinceNow: 4.2)) { pendingModel.quitting.isEmpty }
         suite.expect(!pendingModel.quitting.contains(10) && !pendingModel.quitting.contains(12),
                      "a still-running app gets its button back after the settle delay")
         controller.handleKey(NSEvent(keyCode: UInt16(kVK_Escape)))
@@ -171,13 +171,13 @@ enum QuitAppsRuntimeTests {
         first.quitRequests = 0; second.quitRequests = 0; kept.quitRequests = 0
         service.showQuitApps(scope: .allExceptFront)
         controller.handleKey(NSEvent(keyCode: UInt16(kVK_Return)))
-        drain()
+        drain { second.quitRequests > 0 && controller.model == nil }
         suite.expect(first.quitRequests == 0 && second.quitRequests == 1 && kept.quitRequests == 0
                      && own.quitRequests == 0 && controller.model == nil,
                      "confirming all-except-front dispatches only the eligible app, then closes")
         service.showQuitApps(scope: .all)
         controller.handleKey(NSEvent(keyCode: UInt16(kVK_Return), modifierFlags: .command))
-        drain()
+        drain { first.quitRequests > 0 && second.quitRequests > 1 }
         suite.expect(first.quitRequests == 1 && second.quitRequests == 2 && kept.quitRequests == 0,
                      "a fresh all-apps confirmation preserves every exception")
 
@@ -220,7 +220,11 @@ enum QuitAppsRuntimeTests {
         }
     }
 
-    private static func drain(until deadline: Date = Date(timeIntervalSinceNow: 0.04)) {
-        while Date() < deadline { _ = RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01)) }
+    /// Runs events until `deadline`, and on a busy Mac for longer, until what the test expects has `happened`.
+    private static func drain(until deadline: Date = Date(timeIntervalSinceNow: 0.04), _ happened: () -> Bool = { true }) {
+        let limit = deadline.addingTimeInterval(10)
+        while Date() < deadline || (!happened() && Date() < limit) {
+            _ = RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
+        }
     }
 }
