@@ -337,14 +337,16 @@ enum DesksTests {
         var m = mac()
         suite.expect(m.remembered(dock) == [100, 2700], "windows are remembered")
         m.change(to: [])
-        m.saveNow()
+        m.service.save()
         m.wait(60)
         m.change(to: [big])
         m.wait(8)
-        m.saveNow()
+        m.service.save()
         suite.expect(m.remembered(dock) == [100, 2700] && m.remembered([big]) == nil, "nothing scrambled is saved on the way")
         m.change(to: dock)
         m.wait(4)
+        m.service.save()
+        suite.expect(m.remembered(dock) == [100, 2700], "the same displays are back, but still scrambled: not saved")
         suite.expect(m.places == [5, 5] && m.notices.isEmpty, "nothing moves until macOS is done")
         m.wait(1)
         suite.expect(m.places == [100, 2700] && m.notices == ["2 windows put back"], "one restore, one notice")
@@ -414,6 +416,7 @@ enum DesksTests {
         m.away = true
         m.windows[0].frame.origin.x = 0
         m.wait(60)
+        m.service.save()
         suite.expect(m.remembered(dock) == [100, 2700], "nothing is saved while locked")
         m.away = false
         m.service.note(.away)
