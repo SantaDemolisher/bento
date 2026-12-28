@@ -88,8 +88,7 @@ enum NotchAccessoryConnectionTests {
             delivered.append($0)
             deliveredOnMain = Thread.isMainThread
         }
-        // Intentionally leave the main run loop unserviced. The Bluetooth
-        // callback must finish anyway; no main.sync or main-run-loop worker.
+        // Intentionally leave the main run loop unserviced.
         suite.expect(callbackFinished.wait(timeout: .now() + 2) == .success,
                      "accessory discovery and callbacks finish while the UI thread is blocked")
         suite.expect(delivered.isEmpty, "presentation waits asynchronously for the UI")

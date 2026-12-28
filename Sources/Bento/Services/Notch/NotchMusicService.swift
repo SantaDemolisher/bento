@@ -12,8 +12,7 @@ final class NotchMusicService: ObservableObject {
     /// The chosen source, which the automatic player can stand in for while
     /// it waits for its next track.
     @Published private(set) var selectedSourcePID: Int32?
-    /// True from the first request until the adapter's first reply. Until then
-    /// a missing playback is unknown, not "nothing playing".
+    /// True from the first request until the adapter's first reply.
     @Published private(set) var awaitingPlayback = false
     @Published private(set) var artwork: NSImage?
     @Published private(set) var artworkTint: NotchArtworkTint?
@@ -33,12 +32,11 @@ final class NotchMusicService: ObservableObject {
     @Published private(set) var queueLoading = false
     @Published private(set) var queueActionPending = false
     @Published private(set) var queueActionFailed = false
-    /// A player moved on to another song; see NotchTrackChange. Sent before
-    /// the song is published, while every surface still shows the old one.
+    /// A player moved on to another song; see NotchTrackChange.
     let trackChanges = PassthroughSubject<Void, Never>()
     /// The song shown stops, and no other plays yet: a gap between songs
     /// outlasted its grace period, or another player's paused song took over
-    /// from a pause. Sent before that reading is published.
+    /// from a pause.
     let trackEnds = PassthroughSubject<Void, Never>()
     /// Immediate visual acknowledgement of an accepted swipe, before metadata arrives.
     let gestureSkips = PassthroughSubject<Bool, Never>()
@@ -67,8 +65,7 @@ final class NotchMusicService: ObservableObject {
     private var restartWork: DispatchWorkItem?
     private var launchedAt: TimeInterval?
     /// The adapter keeps an explicit choice only while it runs, and it stops
-    /// on lock, sleep or when the page closes. Tied to a process, so it is
-    /// never saved across launches of the app.
+    /// on lock, sleep or when the page closes.
     private var chosenSource: NotchPlaybackSource.Selection?
     private var restoringSource = false
     private var artworkCache = NotchArtworkCache<(image: NSImage, tint: NotchArtworkTint?)>()
@@ -118,7 +115,6 @@ final class NotchMusicService: ObservableObject {
         let output = Pipe()
         let input = Pipe()
         // A child can exit between checking isRunning and writing a command.
-        // Keep that race an error, never a SIGPIPE that terminates the app.
         guard fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 else { connectionEnded(); return }
         let requested = UUID()
         generation = requested
@@ -181,8 +177,7 @@ final class NotchMusicService: ObservableObject {
                 guard let self, self.generation == requested,
                       self.acceptsSourceReply(automatic: automatic, sources: sources) else { return }
                 // A pipe reply may still be decoding when the player stops
-                // or restarts. Only the accepted adapter may start or cancel
-                // a lookup, including while a chosen source is restored.
+                // or restarts.
                 self.requestBrowserArtwork(for: next)
                 self.receive(Reading(playback: next, artwork: image, tint: tint, sources: sources,
                                      automatic: automatic, selectedPID: selectedPID))
@@ -213,16 +208,14 @@ final class NotchMusicService: ObservableObject {
         }
     }
 
-    /// A new adapter starts in Automatic. It finishes its first discovery
-    /// before reading any command, so it checks the choice against fresh sources.
+    /// A new adapter starts in Automatic.
     private func restoreSource() {
         guard let chosenSource else { restoringSource = false; return }
         restoringSource = send(.source(chosenSource))
     }
 
     /// A restarted adapter reads once in Automatic before the restored choice
-    /// reaches it. That reading is not shown, so the automatic player does not
-    /// flash. A choice the adapter reports gone is forgotten.
+    /// reaches it.
     private func acceptsSourceReply(automatic: Bool?, sources: [NotchPlaybackSource]) -> Bool {
         let restoring = restoringSource
         restoringSource = false
@@ -236,15 +229,10 @@ final class NotchMusicService: ObservableObject {
 
     /// A player moving on to its next song can clear its metadata for a
     /// moment, which reads as nothing playing or as another player's paused
-    /// song standing in, or report the next song paused before it starts. The
-    /// page would empty or change and shrink, and the compact strip leave,
-    /// until the next song plays. The last song stays through such a gap and
-    /// the next reading replaces it at once. Later readings of the gap never
-    /// extend the grace period.
+    /// song standing in, or report the next song paused before it starts.
     private func receive(_ reading: Reading) {
         // A player that still lists a song when another player's paused song
-        // takes its place was paused. During a gap it had left, the song it
-        // lists again can be its next one, still loading.
+        // takes its place was paused.
         let listing = gapWork == nil ? reading.sources : []
         if let current = playback, !awaitingPlayback,
            NotchTrackChange.isBetweenSongs(reading.playback, after: current, sources: listing) {
@@ -314,18 +302,13 @@ final class NotchMusicService: ObservableObject {
         }
     }
 
-    /// The option in Settings changed. The adapter replies only when the
-    /// player changes, so the track playing now is looked up, or its lookup
-    /// stops, at once. A song held through a gap gives way to the reading
-    /// that replaces it.
+    /// The option in Settings changed.
     func syncBrowserCovers() {
         requestBrowserArtwork(for: gapWork == nil ? playback : gapReading?.playback)
     }
 
     /// The adapter only replies when the player changes, so a cover that
     /// arrives between replies goes in here for the track still playing.
-    /// `playback` itself stays put, since a changed track would reset a scrub
-    /// in progress. The next reply carries the cover from the lookup anyway.
     private func applyBrowserArtwork() {
         guard let playback, let cover = NotchBrowserArtwork.shared.artwork(for: playback),
               let image = ImageThumbnailer.thumbnail(data: cover, pointSize: 160, scale: 2) else { return }
@@ -352,7 +335,7 @@ final class NotchMusicService: ObservableObject {
     }
 
     /// One averaged pixel is all a halo needs, and it costs nothing next to
-    /// decoding the cover itself. Runs on the reader's queue, once per cover.
+    /// decoding the cover itself.
     private static func artworkTint(of image: NSImage) -> NotchArtworkTint? {
         guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
               let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
@@ -429,8 +412,7 @@ final class NotchMusicService: ObservableObject {
 
     func selectSource(_ selection: NotchPlaybackSource.Selection?) {
         // Choosing what is already in effect changes nothing in the adapter,
-        // so the page, its lyrics and the island's size stay as they are. A
-        // choice stays in effect while the automatic player fills its gap.
+        // so the page, its lyrics and the island's size stay as they are.
         if selection == nil ? sourceIsAutomatic
             : !sourceIsAutomatic && selectedSourcePID == selection?.pid { return }
         guard selection == nil || sources.contains(where: { $0.selection == selection }),
@@ -439,7 +421,7 @@ final class NotchMusicService: ObservableObject {
         cancelAutomationAction()
         setQueueVisible(false)
         // Remove the old controls while the adapter validates and reads the
-        // new source. No gesture can borrow the previous player's context.
+        // new source.
         endPlaybackGap()
         playback = nil
         artwork = nil
@@ -631,9 +613,7 @@ final class NotchMusicService: ObservableObject {
         automationDiscovery = cancellation
         automationTarget = target
         // Every page that shows the controls asks for a fresh look at the
-        // same player. Its last answer stays on screen until the new one
-        // lands, instead of the fallback row flashing on each open; sending
-        // checks access again anyway. Another player starts from nothing.
+        // same player.
         if automationAvailability?.target != target { automationAvailability = nil }
         let requested = generation
         queue.async { [weak self] in
@@ -647,8 +627,7 @@ final class NotchMusicService: ObservableObject {
         }
     }
 
-    /// Consent never queues the old gesture. The next press supplies a fresh
-    /// recording context, which is re-read again before any Apple Event is sent.
+    /// Consent never queues the old gesture.
     func requestAutomationAccess() {
         guard !requestingAutomation, let available = automationAvailability,
               available.access == .consent, available.target.isCurrent else { return }
@@ -725,8 +704,7 @@ final class NotchMusicService: ObservableObject {
 
 }
 
-/// Pipe callbacks may split a UTF-8 character or join several replies. Parsing
-/// stays serial and bounded before any metadata reaches the main thread.
+/// Pipe callbacks may split a UTF-8 character or join several replies.
 private final class NotchMusicPipeReader {
     private let queue = DispatchQueue(label: "com.sachinmitra.bento.notch-music-reader", qos: .utility)
     private var buffer = Data()
@@ -735,7 +713,7 @@ private final class NotchMusicPipeReader {
 
     func append(_ data: Data) {
         // Backpressure keeps native metadata bursts from queuing unbounded
-        // buffers. The pipe invokes this off-main and delivery never waits on UI.
+        // buffers.
         queue.sync {
             self.buffer.append(data)
             if self.buffer.count > RadialNowPlayingSupport.maximumAdapterReplyBytes {

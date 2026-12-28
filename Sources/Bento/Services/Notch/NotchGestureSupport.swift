@@ -3,8 +3,7 @@
 
 import AppKit
 
-/// One decision per physical scroll sequence. No timer is needed for wheel
-/// devices without phases: the next event itself expires an old sequence.
+/// One decision per physical scroll sequence.
 struct NotchGestureSupport {
     enum Action: Equatable { case open, close, nextTrack, previousTrack }
     private enum Axis { case horizontal, vertical }
@@ -58,10 +57,7 @@ struct NotchGestureSupport {
                          allowVertical: Bool, allowHorizontal: Bool, expanded: Bool) -> Action? {
         guard timestamp.isFinite, x.isFinite, y.isFinite else { self = Self(); return nil }
         // A quick flick lifts the fingers before the swipe has travelled far
-        // enough. Its momentum can finish the opening or closing it began,
-        // never a track change. Trackpads can send one phaseless event between
-        // the lift and the momentum; it belongs to the same flick. Momentum
-        // that pauses, or turns sideways like the end of a track swipe, stops.
+        // enough.
         let transition = coasting && !momentum && !hasPhase && precise
             && lastTimestamp.map({ timestamp >= $0 && timestamp - $0 <= 0.35 }) == true
         if momentum || transition {
@@ -85,8 +81,6 @@ struct NotchGestureSupport {
                 origin = Origin(vertical: allowVertical, horizontal: allowHorizontal, expanded: expanded)
             }
             // AppKit keeps a phased scroll attached to its original view.
-            // A blocked beginning stays blocked, and an interrupted sequence
-            // cannot restart from a later changed event under another view.
             guard origin != nil else { return nil }
             if lastTimestamp.map({ timestamp < $0 }) == true { self = Self(); return nil }
         } else if origin != nil || began

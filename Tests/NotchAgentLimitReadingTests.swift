@@ -7,7 +7,6 @@ import SwiftUI
 typealias NotchControlSurface = NotchCompactTests.NotchControlSurface
 
 /// The production reading, without the account service or an open island.
-/// Accessibility frames also catch a full label attached to a shorter fallback.
 enum NotchAgentLimitReadingTests {
     static func run(_ suite: TestSuite) {
         MainActor.assumeIsolated { checks(suite) }
@@ -15,8 +14,7 @@ enum NotchAgentLimitReadingTests {
 
     @MainActor private static func checks(_ suite: TestSuite) {
         _ = NSApplication.shared
-        // SwiftUI creates accessibility nodes lazily. Enable them only in
-        // this process and restore the previous value when the checks end.
+        // SwiftUI creates accessibility nodes lazily.
         let attribute = "AXEnhancedUserInterface"
         let getter = NSSelectorFromString("accessibilityAttributeValue:")
         let setter = NSSelectorFromString("accessibilitySetValue:forAttribute:")
@@ -203,8 +201,7 @@ enum NotchAgentLimitReadingTests {
     }
 
     @MainActor private static func readingText(_ element: AnyObject) -> String? {
-        // AppKit declares several return types for this selector. Use its
-        // object result without selecting a control-specific Swift overload.
+        // AppKit declares several return types for this selector.
         let selector = NSSelectorFromString("accessibilityValue")
         if let object = element as? NSObject, object.responds(to: selector),
            let value = object.perform(selector)?.takeUnretainedValue() as? String {

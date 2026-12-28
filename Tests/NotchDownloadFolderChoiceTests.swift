@@ -4,7 +4,6 @@
 import Foundation
 
 /// The chooser and its cancellation/return methods are extracted from production.
-/// These objects model native dismissal order without creating windows or reading UI.
 enum NotchDownloadFolderChoiceContract {
     final class Window {
         struct Level { let rawValue: Int }

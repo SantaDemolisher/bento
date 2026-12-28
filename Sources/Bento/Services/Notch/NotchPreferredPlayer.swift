@@ -4,13 +4,12 @@
 import AppKit
 
 /// The music app the island opens when nothing is playing and a playback
-/// button or the cover is clicked. Opening it never starts playback.
+/// button or the cover is clicked.
 enum NotchPreferredPlayer {
     /// Stored when the choice is left to the island.
     static let automatic = ""
     static let known = ["com.spotify.client", "com.apple.Music"]
-    /// The music app that last played in this launch of the app. Not saved:
-    /// it names what the person was listening to, not a setting.
+    /// The music app that last played in this launch of the app.
     static var lastPlayed: String?
 
     static func choice(in defaults: UserDefaults = .standard) -> String {
@@ -18,8 +17,7 @@ enum NotchPreferredPlayer {
         return value.utf8.count <= 256 ? value : automatic
     }
 
-    /// A chosen player wins while it is installed. Otherwise the music app
-    /// that played last, then Spotify, then Apple Music.
+    /// A chosen player wins while it is installed.
     static func resolve(choice: String, lastPlayed: String?, isInstalled: (String) -> Bool) -> String? {
         if !choice.isEmpty, isInstalled(choice) { return choice }
         if let lastPlayed, isInstalled(lastPlayed) { return lastPlayed }
@@ -38,15 +36,13 @@ enum NotchPreferredPlayer {
 
     typealias Choice = (bundleID: String, name: String)
 
-    /// The installed choices are a snapshot. A saved choice stays available
-    /// before the scan finishes, or when its app is no longer installed.
+    /// The installed choices are a snapshot.
     static func choices(in installed: [Choice], including chosen: String) -> [Choice] {
         guard !chosen.isEmpty, !installed.contains(where: { $0.bundleID == chosen }) else { return installed }
         return installed + [(chosen, chosen)]
     }
 
-    /// Scan away from the view's main thread. A task that left the screen
-    /// while the scan ran cannot publish its late result.
+    /// Scan away from the view's main thread.
     static func loadInstalled(using load: @escaping @Sendable () -> [Choice] = { installed() }) async -> [Choice]? {
         guard !Task.isCancelled else { return nil }
         let choices = await withCheckedContinuation { continuation in

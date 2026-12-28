@@ -79,8 +79,7 @@ enum NotchCalendarSupport {
         return (0..<42).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
     }
 
-    /// The seven days around `date`, from the calendar's first weekday. Every
-    /// week lies inside the 42-day grid `monthDays` reads for any of its days.
+    /// The seven days around `date`, from the calendar's first weekday.
     static func weekDays(containing date: Date, calendar: Calendar = .current) -> [Date] {
         let day = calendar.startOfDay(for: date)
         let offset = (calendar.component(.weekday, from: day) - calendar.firstWeekday + 7) % 7
@@ -143,10 +142,7 @@ enum NotchCalendarSupport {
         isEnabled(in: defaults) && defaults.bool(forKey: DefaultsKey.notchCalendarTimeLeft)
     }
 
-    /// The number beside a row of the month grid. Rows start on the calendar's
-    /// first weekday, so the same calendar numbers them: every day of a row
-    /// then shares one number, where ISO weeks would straddle two rows on a
-    /// Mac whose week starts on Sunday.
+    /// The number beside a row of the month grid.
     static func weekNumber(of date: Date, calendar: Calendar = .current) -> Int {
         calendar.component(.weekOfYear, from: date)
     }
@@ -173,8 +169,7 @@ enum NotchCalendarSupport {
     }
 
     /// Events chosen from their menu in the island, by countdown key, each
-    /// with the end it had when last read. Only these identifiers are kept,
-    /// never an event's text, and each is forgotten once its event ends.
+    /// with the end it had when last read.
     static func chosenCountdowns(in defaults: UserDefaults = .standard) -> [String: Date] {
         (defaults.dictionary(forKey: DefaultsKey.notchCalendarChosenCountdowns) ?? [:]).compactMapValues { $0 as? Date }
     }
@@ -193,7 +188,7 @@ enum NotchCalendarSupport {
 
     /// The choices after a read: an event read again keeps its current end,
     /// so a moved event stays chosen, and a choice whose event has ended is
-    /// forgotten. Nil when nothing changes, so a read writes no preference.
+    /// forgotten.
     static func refreshedChoices(_ choices: [String: Date], events: [NotchCalendarEvent],
                                  now: Date) -> [String: Date]? {
         var refreshed = choices
@@ -214,8 +209,7 @@ enum NotchCalendarSupport {
     }
 
     /// The calendars to pass to EventKit: nil reads every calendar, including
-    /// ones added later. An empty result means read nothing; the caller must
-    /// not hand `[]` to EventKit, which treats it like nil.
+    /// ones added later.
     static func calendarsToRead<C>(_ calendars: [C], excluded: Set<String>,
                                    identifier: (C) -> String) -> [C]? {
         guard calendars.contains(where: { excluded.contains(identifier($0)) }) else { return nil }
@@ -255,9 +249,7 @@ enum NotchCalendarSupport {
 
     /// The compact island counts down to the nearer of the moments it follows:
     /// a timed event's start, with the countdown on or for an event chosen
-    /// from its menu, and, with time left on, the end of one in progress. A
-    /// start that coincides with an end leaves the event under way. Starts
-    /// show within `leadTime`; see `NotchCalendarCountdown.isShown`.
+    /// from its menu, and, with time left on, the end of one in progress.
     static func countdown(_ events: [NotchCalendarEvent], now: Date, starts: Bool, ends: Bool,
                           chosen: Set<String> = [], leadTime: TimeInterval) -> NotchCalendarCountdown? {
         ordered(events).filter { !$0.allDay }
@@ -276,10 +268,7 @@ enum NotchCalendarSupport {
     }
 
     /// The Controls tile names the next start at any distance within the
-    /// week read, not only in the countdown's lead time. An appointment already
-    /// in progress is known; the one after it is what comes next. The month
-    /// grid can load weeks further ahead, where a weekday alone would read as
-    /// this week's, so the tile stops at the week.
+    /// week read, not only in the countdown's lead time.
     static func tileEvent(_ events: [NotchCalendarEvent], now: Date,
                           calendar: Calendar = .current) -> NotchCalendarEvent? {
         let week = readInterval(month: nil, now: now, calendar: calendar)
@@ -343,9 +332,7 @@ enum NotchCalendarSupport {
             fractionalPart: .hide(rounded: .down)).locale(locale))
     }
 
-    /// The link Calendar resolves to one appointment. A series shares one
-    /// identifier across its occurrences, so the clicked start (UTC, or the
-    /// local day for all-day events) picks the right one.
+    /// The link Calendar resolves to one appointment.
     static func eventURL(_ event: NotchCalendarEvent, calendar: Calendar = .current) -> URL? {
         guard !event.calendarItemIdentifier.isEmpty,
               let identifier = event.calendarItemIdentifier

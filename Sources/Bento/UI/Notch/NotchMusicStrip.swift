@@ -16,16 +16,13 @@ struct NotchCompactMusicSnapshot {
 }
 
 /// Compact playback stays beside the camera and never grows a second row.
-/// Resting on the cover names the song beside it, and resting on the bars
-/// turns them into the song's play or pause button.
 struct NotchMusicStrip: View {
     @ObservedObject var service: NotchService
     var snapshot: NotchCompactMusicSnapshot? = nil
     /// Where the island draws it: its own strip as of the last update, or
     /// another display's when the island shows on every display.
     var displayGeometry: NotchGeometry? = nil
-    /// The island's own strip answers the pointer. A copy on another display
-    /// or a strip on its way out only shows the song.
+    /// The island's own strip answers the pointer.
     var interactive = false
     @ObservedObject private var music = NotchMusicService.shared
     @ObservedObject private var l10n = L10n.shared
@@ -64,8 +61,7 @@ struct NotchMusicStrip: View {
     /// A simulated camera has room for the track even when its wings disappear.
     private var fillsCameraGap: Bool { Layout.fillsCameraGap(geometry) }
     private var showsArtist: Bool { Layout.showsArtist(geometry) }
-    /// The width of each wing while the pointer has the song named, nil otherwise. A
-    /// strip on its way out keeps the name it had, which leaves with it.
+    /// The width of each wing while the pointer has the song named, nil otherwise.
     private var namedWing: CGFloat? { live ? service.namedMusicWing : snapshot?.namedWing }
     private var showsControl: Bool { live && service.musicStripShowsControl }
     /// A click's request shows at once, before the player says so.
@@ -121,7 +117,6 @@ struct NotchMusicStrip: View {
     }
 
     /// The bars, or the button they become while the pointer rests on them.
-    /// Both stay in place and cross-fade, and hidden bars hold still.
     private var bars: some View {
         ZStack {
             NotchLiveEqualizerBars(isPlaying: playing && !showsControl,
@@ -180,7 +175,7 @@ struct NotchMusicStrip: View {
 }
 
 /// The play or pause button the strip's bars become under the pointer, in
-/// the bars' own place and colour. A click flips it at once.
+/// the bars' own place and colour.
 struct NotchMusicStripButton: View {
     let playing: Bool
     let tint: Color
@@ -205,7 +200,7 @@ struct NotchMusicStripButton: View {
 }
 
 /// A brief directional nudge acknowledges the command without predicting the
-/// next track or waiting for the player's artwork. No repeating work survives it.
+/// next track or waiting for the player's artwork.
 struct NotchMusicSwipeFeedback: ViewModifier {
     var enabled = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

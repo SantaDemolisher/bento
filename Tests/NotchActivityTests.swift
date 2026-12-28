@@ -577,12 +577,7 @@ enum NotchActivityTests {
     }
 
     /// The modes and Start sit in the island's top row, on a page no wider
-    /// than its ruler and clock need. Beside the camera the modes' menu
-    /// takes one side and Start the other; the menu's name may narrow, never
-    /// lose letters, and where the sections button leaves its side too
-    /// little for a name the menu shows the mode's glyph. A full row of the
-    /// page's own width holds the sections button, the whole name and
-    /// Start, in every language.
+    /// than its ruler and clock need.
     private static func modePickerContracts(_ suite: TestSuite) {
         let layout = NotchTimerSupport.ModePicker.self
         let font = NSFont.systemFont(ofSize: layout.labelSize, weight: .medium)
@@ -846,8 +841,7 @@ enum NotchActivityTests {
                     suite.expect(wing == 0 || wing >= 44,
                            "a compact strip either retracts its wings or keeps them wide enough to fill")
                     // Cover, equalizer bar, timer icon, download arrow and the
-                    // ink of a percentage. A box too tall for the strip has no
-                    // inset that can clear the curve, and keeps the flat margin.
+                    // ink of a percentage.
                     for (box, radius) in [(26.0, 26.0 * 0.28), (16.0, 0.9), (20.0, 10.0), (17.0, 8.5),
                                           (NotchDownloadSupport.percentSize * 0.72, 0.0)] {
                         let side = min(box, geometry.compactActivityContentHeight - gap * 2)

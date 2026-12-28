@@ -21,10 +21,7 @@ struct NotchView: View {
         surface
             // An activity arriving over the resting companion fades in as the
             // companion fades out, and one ending fades back into it, instead
-            // of cutting from one to the other in a frame. A song leaving has its
-            // own departure. A companion that stays to react is drawn over the
-            // new strip where it stood, so the swap under it is left
-            // unanimated: two of it crossfading in one place would dim it.
+            // of cutting from one to the other in a frame.
             .transaction(value: service.compactActivity) { transaction in
                 guard !reduceMotion, !service.mascotLingers else { return }
                 let arrives = service.compactActivity != nil && service.mascotJustRested
@@ -36,19 +33,10 @@ struct NotchView: View {
             .frame(width: service.surfaceSize.width, height: service.surfaceSize.height, alignment: .top)
             .foregroundStyle(.white)
             // The window server leaves SwiftUI content that ignores hit tests
-            // out of its own hit test unless it is fully opaque. The backdrop
-            // ignores them (allowsHitTesting(false) in NotchSurfaceBackground),
-            // and open glass has no opaque black beneath it, so a click or a
-            // wheel over empty glass would reach the window behind: the page
-            // stops scrolling between cards and the island loses focus. A fill
-            // too faint to see takes hit tests and keeps the surface in this
-            // window, as the opaque black of a black island does.
+            // out of its own hit test unless it is fully opaque.
             .background(shape.fill(Color.black.opacity(0.01)))
             .contentShape(shape)
-            // The backdrop is a separate, non-interactive hosting view. Claim
-            // empty space here so SwiftUI keeps the taps that land on it. This
-            // draws nothing, so it does not hold a click in this window at the
-            // window server; the fill above does.
+            // The backdrop is a separate, non-interactive hosting view.
             .onTapGesture { }
             .onChange(of: reduceTransparency) {
                 DispatchQueue.main.async { service.refreshPresentation(animated: false) }
@@ -171,9 +159,7 @@ struct NotchView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                // A floating capsule lights up under the pointer. Beside a
-                // camera the wash would outline the housing, so the notch keeps
-                // its notices plain, as its other strips are.
+                // A floating capsule lights up under the pointer.
                 .buttonStyle(NotchButtonStyle(cornerRadius: 14, lifts: false, highlights: floats))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(notice.accessibilityText)
@@ -214,8 +200,7 @@ struct NotchView: View {
                 }
             } else {
                 // Hover grows the capsule around its strip, as it grows the
-                // notch around its wings. Drawn at the grown size, a song's
-                // cover and bars jumped out at once while the shape still grew.
+                // notch around its wings.
                 let strip = service.compactStripSize(for: activity, companion: service.compactCompanion)
                 activityStrip(activity, size: strip)
                     .modifier(NotchMascotActivityVisit(service: service,
@@ -289,11 +274,7 @@ struct NotchView: View {
 
     private var showsDetail: Bool { service.showingAppPanel || service.selectedMetric != nil }
 
-    /// The open island names no page. Its top row holds the page's own
-    /// controls, beside the camera where they fit, as a phone's island wraps
-    /// its camera, and the page takes the rest; the player wraps the camera
-    /// itself. Pin, Settings and Close live in the island's menu, a secondary
-    /// click away anywhere on it, and Settings on Command-Comma too.
+    /// The open island names no page.
     private var expanded: some View {
         let geometry = service.expandedGeometry
         let band = NotchBand(geometry: geometry, contentWidth: service.contentSize.width)
@@ -331,7 +312,7 @@ struct NotchView: View {
             .contentShape(Rectangle())
             .contextMenu { islandMenu }
             // Opening the island makes its panel key, so Keyboard navigation would ring
-            // the first control. Show the ring once keyboard input begins.
+            // the first control.
             .focusEffectDisabled(!service.showsKeyboardFocus)
             .onAppear { if !preview { updates.checkIfStale() } }
     }
@@ -361,8 +342,7 @@ struct NotchView: View {
     }
 
     /// The row: the island's way back or to the sections leads it, and an
-    /// update or the pin ends it, around what the page puts there. A page
-    /// that wraps the camera lays out the leading side itself.
+    /// update or the pin ends it, around what the page puts there.
     private func bandRow(_ items: NotchBandItems, band: NotchBand, wraps: Bool) -> some View {
         let feedback = headerFeedback
         // Across a full row the home page's levels fill the leading side, so
@@ -450,7 +430,7 @@ struct NotchView: View {
     }
 
     /// The island's own actions, on a secondary click anywhere a page has no
-    /// menu of its own. The floating buttons and the keys reach them too.
+    /// menu of its own.
     @ViewBuilder private var islandMenu: some View {
         if !service.modules.isEmpty {
             Button(action: service.toggleSections) {
@@ -478,7 +458,7 @@ struct NotchView: View {
     }
 
     /// Keep each page's minimum usable layout reachable when a custom height
-    /// or the display leaves less room. The outer silhouette stays unchanged.
+    /// or the display leaves less room.
     private var pageSize: CGSize {
         var size = service.contentSize
         guard !showsDetail else { return size }
@@ -530,9 +510,7 @@ struct NotchView: View {
               [.volume, .brightness, .keyboardLight].contains(notice.event) else { return nil }
         // The home page shows its levels in the top row, or just below it,
         // where they already move with the key; a reading over one would only
-        // repeat it. A level key's event shares its name with the level it moves.
-        // Brightness moves there only while its slider shows the display the
-        // key moved.
+        // repeat it.
         if service.selected == .controls, !showsDetail, !service.showingSections, !service.modules.isEmpty,
            let level = NotchControlItem(rawValue: notice.event.rawValue),
            NotchSupport.controls().contains(level),
@@ -667,8 +645,6 @@ enum NotchRestingBattery {
 
 /// The closed island at rest beside a camera: the wings with the charge,
 /// the song or the AI allowance the person chose, when the menus leave room.
-/// The companion rests in a wing when nothing else is there, and walks
-/// through on its visits.
 struct NotchRestingStrip: View {
     @ObservedObject var service: NotchService
     /// Another display's strip, when the island shows on every display.
@@ -696,8 +672,7 @@ struct NotchRestingStrip: View {
     }
 
     /// A visit walks over what the island rests with, which steps aside
-    /// meanwhile. Reacting in its own wing, it takes only that one, as over
-    /// an activity, and the other side stays in view.
+    /// meanwhile.
     private func wingStepsAside(_ side: NotchMascotSide) -> Bool {
         guard service.mascotStepsAside, !service.mascotAtRest else { return false }
         return service.mascotVisit?.kind.takesOnlyItsWing != true || side == service.mascotSide
@@ -857,7 +832,7 @@ extension NotchModule: PanelOrderItem {
 
 /// A page may draw into the island's own margins and behind its header, which
 /// the silhouette already bounds: the artwork's halo and hover growth fade out
-/// there instead of ending at a hard edge. The header stays above the page.
+/// there instead of ending at a hard edge.
 private struct NotchPageClip: Shape {
     /// From the top of the page to the top of the island.
     let top: CGFloat

@@ -5,8 +5,7 @@ import SwiftUI
 
 /// The next timed event, or the one under way, stays readable beside the
 /// camera and moves below a physical notch when the menu bar cannot spare
-/// two useful wings. Paired with another activity, that activity's mark
-/// takes the title's side and the event keeps its dot and clock.
+/// two useful wings.
 struct NotchCalendarStrip: View {
     @ObservedObject var service: NotchService
     /// Where the island draws it: its own strip as of the last update, or
@@ -113,7 +112,7 @@ struct NotchCalendarStrip: View {
     }
 
     /// Both sides sit at the ends, as a timer's pair does, and each opens
-    /// its own page. Below a crowded notch the row splits the same way.
+    /// its own page.
     private func paired(_ countdown: NotchCalendarCountdown, companion: NotchCompactActivity, title: String,
                         remaining: String, now: Date) -> some View {
         let footer = geometry.compactActivityUsesFooter

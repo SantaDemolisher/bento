@@ -5,12 +5,7 @@ import Foundation
 import ImageIO
 
 /// Finds a cover for a Firefox-family browser, which publishes none to Now
-/// Playing, or a 60-pixel one for YouTube Music. The playing tab's YouTube
-/// thumbnail comes first, found through the browser's saved session. YouTube
-/// Music keeps playing while the tab shows another page, and then the session
-/// holds no video, so Apple's catalog supplies the album art instead. All of
-/// it waits for its option in Settings. Covers stay in memory for the few
-/// most recent tracks, and nothing is written to disk.
+/// Playing, or a 60-pixel one for YouTube Music.
 final class NotchBrowserArtwork {
     static let shared = NotchBrowserArtwork()
 
@@ -32,8 +27,7 @@ final class NotchBrowserArtwork {
     private var downloadSession: URLSession?
     /// The YouTube tabs of the last session file read, or nil when it could
     /// not be read, so an attempt that finds the same file unchanged decodes
-    /// nothing. Every other tab is dropped as the file is read, and these go
-    /// once no lookup runs. Lookup queue only.
+    /// nothing.
     private var session: (file: URL, modified: Date, size: Int, tabs: [NotchBrowserArtworkSupport.SessionTab]?)?
 
     private struct Lookup {
@@ -52,10 +46,7 @@ final class NotchBrowserArtwork {
         return lock.withLock { covers[key] }
     }
 
-    /// Starts one lookup per track. `found` runs on the lookup queue once a
-    /// cover is ready for `artwork(for:)`. Repeated readings of the same track
-    /// keep the running lookup and its `found` callback. A reading with
-    /// nothing to look up, or none at all, stops the previous lookup.
+    /// Starts one lookup per track.
     func request(for playback: NotchPlayback?, found: @escaping () -> Void) {
         guard let playback, let key = NotchBrowserArtworkSupport.lookupKey(for: playback),
               let bundle = playback.track.appBundleIdentifier,
@@ -84,8 +75,7 @@ final class NotchBrowserArtwork {
                           started: Date(), found: found))
     }
 
-    /// Stops the download too. A late reply cannot continue a cancelled lookup,
-    /// even when the same track has already started a new one.
+    /// Stops the download too.
     func cancel() {
         let previous = lock.withLock { () -> URLSession? in
             generation = UUID()
@@ -133,7 +123,6 @@ final class NotchBrowserArtwork {
     private func attempt(_ index: Int, _ lookup: Lookup, askedApple: Bool = false) {
         queue.asyncAfter(deadline: .now() + Self.attemptDelays[index]) { [self] in
             // A newer track took over, music stopped or the option went off.
-            // A newer track's own request runs its own lookup.
             guard accepts(lookup) else {
                 return finish(lookup, failed: false)
             }
@@ -207,8 +196,7 @@ final class NotchBrowserArtwork {
     }
 
     /// The YouTube tabs of the browser's newest session file and when it was
-    /// saved, or nil when it cannot be read. The file is decoded again only
-    /// once its date or size changes.
+    /// saved, or nil when it cannot be read.
     private func youTubeTabs(bundle: String) -> (modified: Date, tabs: [NotchBrowserArtworkSupport.SessionTab])? {
         guard let file = latestSessionFile(bundle: bundle) else { return nil }
         if let session, session.file == file.url, session.modified == file.modified, session.size == file.size {
@@ -256,9 +244,7 @@ final class NotchBrowserArtwork {
     }
 
     /// The island shrinks a cover to 320 pixels on its long edge before it
-    /// crops a square. A 16:9 thumbnail would keep only 180 pixels of height
-    /// and blur when stretched, so the cover arrives as its centre square.
-    /// For YouTube Music that square is the album art without the side bars.
+    /// crops a square.
     private static func squareCover(_ data: Data) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
@@ -274,8 +260,7 @@ final class NotchBrowserArtwork {
 }
 
 /// A single ephemeral request with no cookies or cache, bounded while bytes
-/// arrive. The delegate refuses redirects, so a request only ever reaches the
-/// host it names, whether YouTube's thumbnails, Apple's search or Apple's artwork.
+/// arrive.
 private final class NotchBrowserArtworkDownload: NSObject, URLSessionDataDelegate {
     private var data = Data()
     private var accepted = false

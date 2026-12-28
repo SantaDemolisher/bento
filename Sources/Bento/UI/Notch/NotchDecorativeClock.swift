@@ -5,14 +5,9 @@ import AppKit
 import QuartzCore
 
 /// Steps small looping decorations, the music bars and an agent's pulse, a
-/// limited number of times a second. A repeating Core Animation animation is
-/// drawn again by the window server on every refresh of the display, up to
-/// 120 times a second on a ProMotion screen, and each of those frames
-/// composites the display again however small the change. The motion is slow
-/// and a few points tall, and looks the same at a quarter of that rate.
+/// limited number of times a second.
 final class NotchDecorativeClock {
-    /// The most steps a second. A display that cannot divide its refresh rate
-    /// down to it steps a little less often.
+    /// The most steps a second.
     static let rate: Float = 30
 
     private let step: (CFTimeInterval) -> Void
@@ -46,8 +41,7 @@ final class NotchDecorativeClock {
 
     deinit { link?.invalidate() }
 
-    /// A display link retains its target. The clock is held weakly, so a
-    /// discarded view releases it, and the link with it, even while it runs.
+    /// A display link retains its target.
     private final class Target: NSObject {
         weak var clock: NotchDecorativeClock?
         init(clock: NotchDecorativeClock) { self.clock = clock }

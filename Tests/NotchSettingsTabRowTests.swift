@@ -5,10 +5,7 @@ import AppKit
 import SwiftUI
 
 /// The tab row must never make the Dynamic Island page wider than its column:
-/// a wider page is centered and cut on both sides, under the sidebar. SwiftUI
-/// measures a row of text segments as able to shrink to the narrowest page,
-/// but Settings lays the segments out at their full width, so the check is on
-/// the style the row draws there.
+/// a wider page is centered and cut on both sides, under the sidebar.
 enum NotchSettingsTabRowTests {
     static func run(_ suite: TestSuite) {
         // The narrowest page row: the Settings window's minimum width, less the

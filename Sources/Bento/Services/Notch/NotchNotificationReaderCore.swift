@@ -3,9 +3,7 @@
 
 import Foundation
 
-/// Only the notification reader's native operations cross this boundary. Missing
-/// attributes are optional; a failed read throws so a partial tree cannot authorize
-/// an action or silently become a complete inbox snapshot.
+/// Only the notification reader's native operations cross this boundary.
 protocol NotchNotificationAccess {
     associatedtype Element
     func windows() throws -> [Element]
@@ -21,7 +19,6 @@ protocol NotchNotificationAccess {
 }
 
 /// The production traversal and action sequence also run against synthetic trees.
-/// The service confines this object and its native adapter to one serial queue.
 final class NotchNotificationReaderCore<Access: NotchNotificationAccess> {
     struct Snapshot { let items: [NotchSystemNotification] }
     enum ActionResult { case handedOff, openedApplication, unavailable, uncertain }
@@ -44,15 +41,11 @@ final class NotchNotificationReaderCore<Access: NotchNotificationAccess> {
     private let displays: () -> [CGRect]
     private var targets: [Target] = []
     /// Windows moved off screen, with the place the center had given them.
-    /// An unconfirmed move or return keeps restoring set until it is visible.
     private var hiddenWindows: [(window: Access.Element, origin: CGPoint, restoring: Bool)] = []
-    /// Windows that also hold an alert the reader could not take apart. The
-    /// island never showed it, so such a window stays in sight.
+    /// Windows that also hold an alert the reader could not take apart.
     private var untakenWindows: [Access.Element] = []
     /// Windows moved away the moment the center made them, before anyone
-    /// read what they hold. The next placing pass keeps the ones the island
-    /// took and puts every other one back; one still empty gets a short
-    /// grace for its banner to lay out.
+    /// read what they hold.
     private var prehiddenWindows: [(window: Access.Element, since: TimeInterval)] = []
     static var prehideGrace: TimeInterval { 0.5 }
     private var liveIDs = Set<UUID>()
@@ -82,7 +75,6 @@ final class NotchNotificationReaderCore<Access: NotchNotificationAccess> {
     var hidesWindows: Bool { !hiddenWindows.isEmpty }
 
     /// A failed query is unknown, never a cached answer from an earlier read.
-    /// Settling arrivals only needs this query, not another tree traversal.
     func centerIsFocused() -> Bool? {
         beginRead()
         guard let focused = fetch({ try access.hasFocusedWindow() }) else { showNative(); return nil }
@@ -93,8 +85,7 @@ final class NotchNotificationReaderCore<Access: NotchNotificationAccess> {
         return focused
     }
 
-    /// A quick open and close may end before the delayed check. The list
-    /// still belongs to the center if a scan saw it focused during this opening.
+    /// A quick open and close may end before the delayed check.
     func centerWasFocused(since opening: TimeInterval) -> Bool? {
         let current = centerIsFocused()
         if let lastFocusedAt, lastFocusedAt >= opening { return true }
@@ -102,15 +93,13 @@ final class NotchNotificationReaderCore<Access: NotchNotificationAccess> {
     }
 
     /// Measured after the actual move, not when its work entered the queue.
-    /// Failed moves and restorations retry without another AX event.
     var prehideRetryDelay: TimeInterval? {
         if hiddenWindows.contains(where: { $0.restoring }) { return 0.1 }
         let now = clock()
         return prehiddenWindows.map { max(0.1, $0.since + Self.prehideGrace - now) }.min()
     }
 
-    /// A focused center is not a passive banner surface. Its existing
-    /// notifications must not be imported as newly received messages.
+    /// A focused center is not a passive banner surface.
     func read() -> Snapshot? {
         guard let focused = centerIsFocused(), !focused else { return nil }
         guard let windows = fetch({ try access.windows() }), windows.count <= 32 else { return nil }
@@ -171,12 +160,9 @@ final class NotchNotificationReaderCore<Access: NotchNotificationAccess> {
     }
 
     func closeNative(_ id: UUID) -> Bool {
-        // Closing persistent alerts can stop alarms. Only transient banners
-        // may be replaced automatically; validate their current container too.
+        // Closing persistent alerts can stop alarms.
         guard allowsNativeClose(), read() != nil else { return false }
         // The refresh can spend nearly the whole traversal on a large stack.
-        // Validation gets a budget of its own so a busy center does not leave
-        // the banner open; a check it cannot finish still closes nothing.
         beginRead()
         guard let target = validatedTarget(id), target.transient,
               let action = NotchNotificationSupport.closeAction(in: actions(target.root), title: nativeCloseTitle),
@@ -184,13 +170,7 @@ final class NotchNotificationReaderCore<Access: NotchNotificationAccess> {
         return access.perform(action, on: target.root)
     }
 
-    /// Moves the windows holding banners the island shows off screen. Unlike
-    /// closing, the originals keep playing their sound and still reach the
-    /// center when they expire. A window that also holds a persistent alert
-    /// or a banner the island passed over stays in place, or comes back.
-    /// Unconfirmed arrivals stay hidden through their focus decision, even
-    /// when a slow read or a second window outlasts the initial arrival grace.
-    /// Returns the shown banners that could not be hidden.
+    /// Moves the windows holding banners the island shows off screen.
     func hideNative(_ shown: Set<UUID>, holding: Set<UUID> = []) -> Set<UUID> {
         // A failed rollback is still ours to restore, even when no complete
         // read ever produced a notification target for that window.
@@ -233,7 +213,7 @@ final class NotchNotificationReaderCore<Access: NotchNotificationAccess> {
         // Also once its banners are gone and only such an alert is left.
         for window in untakenWindows { show(window) }
         // An emptied window is left to the center, which places it again
-        // before showing anything else. Forget the ones it placed or removed.
+        // before showing anything else.
         hiddenWindows.removeAll { record in
             !groups.contains { access.same($0.window, record.window) }
                 && [.onScreen, .gone].contains(placement(of: record.window))
@@ -258,8 +238,7 @@ final class NotchNotificationReaderCore<Access: NotchNotificationAccess> {
         queue.sync { showNative() }
     }
 
-    /// Puts back every window this reader moved. Stopping or turning the
-    /// option off runs this after the reader is no longer allowed to read.
+    /// Puts back every window this reader moved.
     func showNative() {
         for window in hiddenWindows.map(\.window) { show(window) }
         prehiddenWindows.removeAll { record in
@@ -267,8 +246,7 @@ final class NotchNotificationReaderCore<Access: NotchNotificationAccess> {
         }
     }
 
-    /// False when the window cannot be moved. A pass that ran out of time
-    /// tries again on the next one instead of closing the banner.
+    /// False when the window cannot be moved.
     private func hide(_ window: Access.Element) -> Bool? {
         guard !hiddenWindows.contains(where: { $0.restoring && access.same($0.window, window) }) else { return nil }
         let screens = displays().reduce(CGRect.null) { $0.union($1) }
@@ -278,8 +256,7 @@ final class NotchNotificationReaderCore<Access: NotchNotificationAccess> {
         guard frame.intersects(screens) else { return true }
         let away = CGPoint(x: screens.minX - frame.width - 1_000, y: screens.minY - frame.height - 1_000)
         guard access.move(window, to: away) else { return false }
-        // The move already happened. Keep its origin before any fallible
-        // confirmation, so an unsuccessful rollback cannot lose the window.
+        // The move already happened.
         hiddenWindows.removeAll { access.same($0.window, window) }
         hiddenWindows.append((window, frame.origin, restoring: true))
         // A window that ignores the move, or lands on a display anyway, goes
@@ -290,8 +267,7 @@ final class NotchNotificationReaderCore<Access: NotchNotificationAccess> {
             if [.onScreen, .gone].contains(placement(of: window)) {
                 hiddenWindows.removeAll { access.same($0.window, window) }
             }
-            // A failed confirmation cannot authorize closing a banner. Its
-            // pending restoration is retried outside the traversal budget.
+            // A failed confirmation cannot authorize closing a banner.
             return moved == nil ? nil : false
         }
         hiddenWindows[hiddenWindows.count - 1].restoring = false
@@ -299,8 +275,7 @@ final class NotchNotificationReaderCore<Access: NotchNotificationAccess> {
     }
 
     /// Only windows this reader moved come back, and only while the center
-    /// has not placed them again itself. A window it cannot read right now
-    /// stays on the list for the next attempt.
+    /// has not placed them again itself.
     @discardableResult
     private func show(_ window: Access.Element) -> Bool {
         guard let index = hiddenWindows.firstIndex(where: { access.same($0.window, window) }) else { return true }
@@ -373,8 +348,7 @@ final class NotchNotificationReaderCore<Access: NotchNotificationAccess> {
         guard usable else { return }
         if let card = content(node), !card.body.isEmpty || !card.app.isEmpty {
             // Modern stacks can be a structural wrapper around one complete
-            // card. Descend only when the entire message is preserved; selecting
-            // a title-only subgroup would lose its sender/body boundary.
+            // card.
             let completeChildren = children(node).filter { content($0) == card }
             if completeChildren.isEmpty { roots.append((node, transient)) }
             else {

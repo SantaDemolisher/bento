@@ -6,8 +6,7 @@ import Foundation
 import Combine
 
 /// The production refresh runs against a window double, without showing UI or
-/// starting the island's hardware consumers. Mode changes model AppStorage:
-/// they alter computed geometry without publishing a service property.
+/// starting the island's hardware consumers.
 enum NotchPresentationRefreshContract {
     typealias DispatchQueue = NotchScreenRefreshContract.DispatchQueue
     enum NSEvent {
@@ -304,7 +303,7 @@ enum NotchPresentationRefreshContract {
     }
 
     /// The music strip naming its song eases to its width in place and keeps
-    /// the camera's button over the camera. A capsule's bars play or pause.
+    /// the camera's button over the camera.
     private static func musicStripChecks(_ suite: TestSuite) {
         let strip = Service()
         strip.expanded = false
@@ -798,7 +797,7 @@ enum NotchPresentationRefreshContract {
         }
         // Set to show activity, the hidden island takes notices while it
         // waits, comes into view while an activity runs or a notice shows,
-        // and hides again once it ends. Otherwise it stays out of sight.
+        // and hides again once it ends.
         for showsActivity in [false, true] {
             let waiting = Service()
             waiting.hiddenShowsActivity = showsActivity

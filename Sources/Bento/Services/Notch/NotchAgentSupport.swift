@@ -4,8 +4,7 @@
 import CoreGraphics
 import Foundation
 
-/// The cards the AI page can show, in the order a person arranges them. Raw
-/// values are stored in the saved order, so cases are never renamed.
+/// The cards the AI page can show, in the order a person arranges them.
 enum NotchAgentCard: String, CaseIterable, Identifiable {
     case limits, spend, live, trend, models, projects, activity, resets
 
@@ -36,8 +35,7 @@ enum NotchAgentReadout: String, CaseIterable, Identifiable {
     case elapsed, tokens, cost, limit
     var id: String { rawValue }
 
-    /// Tokens and cost change only with a new snapshot. Limits still need
-    /// the clock: an allowance can renew, or show elapsed time while unknown.
+    /// Tokens and cost change only with a new snapshot.
     var advancesWithClock: Bool { self == .elapsed || self == .limit }
 }
 
@@ -165,7 +163,7 @@ enum NotchAgentSupport {
 
     /// The allowance the closed island shows: the window the person chose,
     /// or the one closest to running out while the account reports no such
-    /// window. A model's own allowance is never the chosen one.
+    /// window.
     static func focusedLimit(_ limits: AgentLimits?, focus: NotchAgentLimitFocus, now: Date) -> AgentLimitWindow? {
         chosenLimit(limits, focus: focus, now: now) ?? AgentLimitSupport.binding(limits, now: now)
     }
@@ -231,7 +229,7 @@ enum NotchAgentSupport {
 
     /// Whether anything shows or alerts on the plan limits: their alerts, the
     /// live reading when it shows a limit, the resting island's allowance or,
-    /// while the AI page shows, its Limits card. Nothing asks for them otherwise.
+    /// while the AI page shows, its Limits card.
     static func limitsInUse(pageShown: Bool, in defaults: UserDefaults = .standard) -> Bool {
         limitThreshold(in: defaults) != nil
             || (showsLiveActivity(in: defaults) && readout(in: defaults) == .limit)
@@ -282,7 +280,7 @@ enum NotchAgentSupport {
     }
 
     /// Settings must illustrate the selected reading even before any agent
-    /// has reported an allowance. Example data stays in this preview copy.
+    /// has reported an allowance.
     static func stripSampleSnapshot(_ snapshot: AgentUsageSnapshot, provider: AgentProvider,
                                     focus: NotchAgentLimitFocus, now: Date) -> AgentUsageSnapshot {
         var sample = snapshot
@@ -303,8 +301,7 @@ enum NotchAgentSupport {
         return sample
     }
 
-    /// A limit's share on the island's card. It names which share it is:
-    /// a bare 99% left reads as 99% spent.
+    /// A limit's share on the island's card.
     static func limitShare(_ window: AgentLimitWindow, display: NotchAgentLimitDisplay,
                            text: NotchAgentStrings) -> String {
         display == .remaining ? text.left(AgentFormat.percent(window.remainingFraction))
@@ -390,8 +387,7 @@ enum NotchAgentSupport {
         if row.contains(where: \.card.fullWidth) { return chartHeight }
         let base = row.contains { $0.accountID != nil || $0.namesDefaultAccount } ? accountCardHeight : cardHeight
         guard let count = row.first(where: { $0.idleProviderCount > 0 })?.idleProviderCount else { return base }
-        // Vertical padding, header and header gap take 44 points. Each idle
-        // mark needs 15 points, with a 5-point gap between providers.
+        // Vertical padding, header and header gap take 44 points.
         return max(base, 44 + 15 * CGFloat(count) + 5 * CGFloat(count - 1))
     }
 

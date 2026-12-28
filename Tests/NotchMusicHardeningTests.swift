@@ -6,8 +6,7 @@ import UniformTypeIdentifiers
 
 typealias ProductionLyricsParser = NotchLyricsSupport
 
-/// Production lifecycle bodies are extracted by generate_sources.py. Only the
-/// session, chooser, preference source and network entry point are test doubles.
+/// Production lifecycle bodies are extracted by generate_sources.py.
 enum NotchLyricsContract {
     enum State { case idle, consent, loading, unavailable, failed, ready }
     enum Preferences {
@@ -274,7 +273,7 @@ enum NotchMusicHardeningTests {
     }
 
     /// The adapter keeps a choice only while it runs, and it stops on lock,
-    /// sleep or when the page closes. The service gives the choice back.
+    /// sleep or when the page closes.
     private static func sourceRestore(_ suite: TestSuite) {
         typealias Contract = NotchMusicCommandContract
         Contract.DispatchQueue.main = Contract.Scheduler()
@@ -400,7 +399,7 @@ enum NotchMusicHardeningTests {
     }
 
     /// A player moving on to its next song can report nothing playing for a
-    /// moment. The production reading path keeps the last song through it.
+    /// moment.
     private static func playbackGap(_ suite: TestSuite) {
         typealias Contract = NotchMusicCommandContract
         Contract.DispatchQueue.main = Contract.Scheduler()
@@ -456,8 +455,7 @@ enum NotchMusicHardeningTests {
     }
 
     /// Between songs another player's paused song can stand in, or the next
-    /// song can be reported paused before it starts. The production reading
-    /// path keeps the song that played through both, as through an empty one.
+    /// song can be reported paused before it starts.
     private static func standInGap(_ suite: TestSuite) {
         typealias Contract = NotchMusicCommandContract
         Contract.DispatchQueue.main = Contract.Scheduler()
@@ -1326,8 +1324,7 @@ enum NotchMusicHardeningTests {
         Contract.DispatchQueue.main.drain()
         suite.expect(service.launches == replacementLaunches,
                "a delayed recovery from an ended subscription cannot launch inside its replacement")
-        // Two quick exits spend the budget. An adapter that then runs for over
-        // a minute before it ends is not crash looping.
+        // Two quick exits spend the budget.
         service.connectionEnded()
         Contract.DispatchQueue.main.drain()
         service.connectionEnded()

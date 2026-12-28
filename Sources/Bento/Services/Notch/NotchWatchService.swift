@@ -26,7 +26,7 @@ enum NotchWatchState: Equatable {
     case idle
     case watching
     /// The window is there but cannot be read now, as when it is minimized
-    /// or the screen is locked. Watching continues when it can.
+    /// or the screen is locked.
     case hidden
     case finished(NotchWatchOutcome)
 }
@@ -70,7 +70,6 @@ final class NotchWatchService: ObservableObject {
     private var regionCapture: ScreenshotCaptureEngine.RegionCapture?
     private var selection: ScreenshotSelectionController?
     /// A chosen area can still be preparing after its selector closes.
-    /// Stopping or choosing again makes that preparation stale.
     private var choiceGeneration = UUID()
     private lazy var tone = NSSound(contentsOfFile: "/System/Library/Sounds/Glass.aiff", byReference: false)
 
@@ -132,8 +131,6 @@ final class NotchWatchService: ObservableObject {
         } else {
             // Nothing but the desktop or the menu bar under it: read that
             // part of the display as it is.
-            // Beside the camera the island would read itself opening and
-            // closing as a change, so it stays out whatever captures show.
             guard let capture = await ScreenshotCaptureEngine.prepareDisplayRegion(
                 displayID: region.displayID, pixelRect: region.pixelRect, includePointer: false,
                 hideBentoWindows: true, protectedWindowIDs: protected, keepsIslandOut: true) else { return }

@@ -111,8 +111,7 @@ final class NotchArchiveOperation: @unchecked Sendable {
         guard !cancelled else { lock.unlock(); throw CancellationError() }
         do { try child.run(); process = child; lock.unlock() }
         catch { lock.unlock(); throw error }
-        // At most one queued operation waits, off the UI thread. Cancellation
-        // terminates (then kills) the owned child before the next job can start.
+        // At most one queued operation waits, off the UI thread.
         finished.wait()
         lock.lock()
         defer { process = nil; lock.unlock() }

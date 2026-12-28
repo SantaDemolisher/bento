@@ -5,9 +5,7 @@ import SwiftUI
 
 // A floating capsule has no camera inside it, so what the closed island shows
 // runs in one row from one round end to the other, and the capsule is as
-// wide as that row. The service measures each row with NotchCapsuleLayout,
-// and these views draw it with the same measures. A click anywhere on the
-// capsule opens the island, on the activity's page when it shows one.
+// wide as that row.
 
 private typealias CapsuleLayout = NotchCapsuleLayout
 
@@ -139,9 +137,7 @@ struct NotchCapsuleNoticeView: View {
 
     @ViewBuilder private var mark: some View {
         // With the companion on, it stands in for the symbol and reacts, unless
-        // its reactions are off. A
-        // notice about the agent itself wears its mark; warnings and renewals
-        // keep a symbol that says what happened.
+        // its reactions are off.
         if NotchMascotSupport.isEnabled(), let reaction = notice.mascot {
             let side = min(CapsuleLayout.symbolWidth, CapsuleLayout.artworkSide(geometry))
             NotchMascotView(look: NotchMascotSupport.look(), mood: NotchService.shared.mascotRestingMood,
@@ -169,8 +165,7 @@ private struct NotchCapsuleTrackArtwork: View {
 }
 
 /// The closed capsule at rest: bare, or with the charge or the AI allowance
-/// the person chose, in its middle. The companion rests in its middle when
-/// nothing else is there, and walks through on its visits.
+/// the person chose, in its middle.
 struct NotchCapsuleRestingView: View {
     @ObservedObject var service: NotchService
     @ObservedObject private var music = NotchMusicService.shared
@@ -254,8 +249,7 @@ struct NotchCapsuleMusicStrip: View {
     var size: CGSize? = nil
     /// Another display's capsule, when the island shows on every display.
     var displayGeometry: NotchGeometry? = nil
-    /// The island's own capsule answers the pointer. A copy on another
-    /// display or a strip on its way out only shows the song.
+    /// The island's own capsule answers the pointer.
     var interactive = false
     @ObservedObject private var music = NotchMusicService.shared
     @ObservedObject private var l10n = L10n.shared
@@ -279,8 +273,7 @@ struct NotchCapsuleMusicStrip: View {
     var body: some View {
         let side = CapsuleLayout.artworkSide(geometry)
         // A song is named as it starts and while the pointer rests on its
-        // cover, and a strip on its way out leaves as it was. Otherwise the
-        // cover and bars say enough.
+        // cover, and a strip on its way out leaves as it was.
         let named = service.capsuleMusicTitleShown || (live ? service.musicStripNamesSong : snapshot?.namesSong == true)
         NotchCapsuleRow(size: size ?? CapsuleLayout.musicSurface(title: named ? title : nil, geometry: geometry),
                         geometry: geometry, leading: 0, trailing: 0) {
@@ -668,8 +661,7 @@ struct NotchCapsuleCalendarStrip: View {
 }
 
 /// A running Keep Awake session: the cup of its tile, then the time it has
-/// left, or infinity for a session without an end. The reading changes once
-/// a minute, so the clock wakes only then.
+/// left, or infinity for a session without an end.
 struct NotchCapsuleKeepAwakeStrip: View {
     @ObservedObject var service: NotchService
     let size: CGSize

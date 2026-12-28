@@ -197,8 +197,7 @@ private struct NotchAgentChip: View {
 
 // MARK: Limits
 
-/// The share keeps its meaning at every width. A reset countdown uses spare
-/// room, otherwise its full date remains in the row's tooltip.
+/// The share keeps its meaning at every width.
 private struct NotchAgentLimitReading: View {
     let title: String
     let share: String
@@ -394,8 +393,7 @@ private struct NotchAgentLimitsCard: View {
     }
 
     /// How long until the window renews: days and hours, or hours and
-    /// minutes, never seconds on a card that redraws every few. The day and
-    /// time are in the tooltip.
+    /// minutes, never seconds on a card that redraws every few.
     private func countdown(to date: Date) -> String {
         let seconds = date.timeIntervalSince(now)
         return AgentFormat.duration(max(60, seconds), locale: locale, units: seconds >= 3600 ? 2 : 1)
@@ -926,8 +924,7 @@ private struct NotchAgentActivityCard: View {
 // MARK: Resets
 
 /// Codex's banked resets: how many the account holds, when the next one
-/// expires, and a use that asks first. Cancel takes the place of the button
-/// that asked, so a double click never spends one.
+/// expires, and a use that asks first.
 private struct NotchAgentResetsCard: View {
     let now: Date
     let text: NotchAgentStrings

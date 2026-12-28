@@ -12,8 +12,7 @@ struct NotchEqualizerBars: View {
     var barWidth: CGFloat = 2.5
     var height: CGFloat = 14
     var tint: Color = .white
-    /// Band levels from 0 to 1 read from the player's audio. When present the
-    /// bars follow them instead of the stepped synthetic motion.
+    /// Band levels from 0 to 1 read from the player's audio.
     var live: [Double]? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -25,8 +24,7 @@ struct NotchEqualizerBars: View {
             .frame(width: CGFloat(count) * barWidth + CGFloat(count - 1) * barWidth * 0.85,
                    height: height)
             // A hosted view has no baseline of its own, so beside text it
-            // would hang below the line and make the row taller. The bars
-            // stand on the baseline like the glyphs next to them.
+            // would hang below the line and make the row taller.
             .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
             .alignmentGuide(.lastTextBaseline) { $0[.bottom] }
             .accessibilityHidden(true)
@@ -66,14 +64,12 @@ final class NotchEqualizerView: NSView {
     /// Set once the view has joined the shared wave, so a hide, a cover or a
     /// display change does not start that wave over.
     private var joinedWave = false
-    /// Heights copied from the wave already on screen. Kept through the frames
-    /// that show this window, then dropped so the next level can move on.
+    /// Heights copied from the wave already on screen.
     private var pinnedHeights: [CGFloat]?
     private lazy var clock = NotchDecorativeClock { [weak self] time in self?.step(at: time) }
 
     /// Every copy of the wave, the island and the ones on other displays,
-    /// measures from this instant. Each copy keeping its own start made the
-    /// bars jump when the windows traded places.
+    /// measures from this instant.
     private static let waveOrigin: CFTimeInterval = CACurrentMediaTime()
     static let holdWaveNotification = Notification.Name("NotchEqualizerHoldWave")
 
@@ -121,14 +117,12 @@ final class NotchEqualizerView: NSView {
         visibilityObservers = []
     }
 
-    /// Draws the wave in its present pose. A display change asks for this
-    /// while the copy is still covered, so uncovering it does not blink dots.
+    /// Draws the wave in its present pose.
     func refreshMotion() { updateBars() }
 
     func barHeights() -> [CGFloat] { bars.map(\.bounds.height) }
 
     /// Shows `heights` until the window is on screen and the pose is let go.
-    /// The island then covers a copy without the bars jumping to their own reading.
     func adopt(heights: [CGFloat]) {
         guard heights.count == bars.count else { return }
         pinnedHeights = heights
@@ -161,8 +155,7 @@ final class NotchEqualizerView: NSView {
     private func updateBars() {
         let exposed = !isHiddenOrHasHiddenAncestor
             && window?.isVisible == true && window?.occlusionState.contains(.visible) == true
-        // Offscreen only to change displays: keep the pose. Dropping to dots
-        // and rising again is the blink while music plays.
+        // Offscreen only to change displays: keep the pose.
         let held = (window as? NotchWaveHold)?.holdsWave == true
         let moving = animates && (exposed || held)
         let live = moving ? levels.flatMap { $0.isEmpty ? nil : $0 } : nil
@@ -176,7 +169,6 @@ final class NotchEqualizerView: NSView {
         }
         let swinging = moving && live == nil && swings.contains { $0.high > $0.low }
         // Metadata, tint and layout updates must not restart the motion.
-        // Neither does becoming visible again: every copy shares one origin.
         if swinging, !joinedWave {
             motionStart = Self.waveOrigin
             joinedWave = true
@@ -227,15 +219,13 @@ final class NotchEqualizerView: NSView {
     }
 }
 
-/// A window offscreen only to change displays. The music wave reads this
-/// and keeps its pose instead of falling to dots.
+/// A window offscreen only to change displays.
 protocol NotchWaveHold: AnyObject {
     var holdsWave: Bool { get }
 }
 
 extension NSView {
-    /// The equalizers under this view draw their present pose. A hosting view
-    /// keeps them as descendants, including a copy another display is showing.
+    /// The equalizers under this view draw their present pose.
     func refreshEqualizerMotion() {
         if let bars = self as? NotchEqualizerView { bars.refreshMotion() }
         subviews.forEach { $0.refreshEqualizerMotion() }

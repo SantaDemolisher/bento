@@ -5,9 +5,6 @@ import AppKit
 import CoreGraphics
 
 /// Full screen an app draws on its own, without a macOS full-screen Space.
-/// Games built on GLFW or SDL raise one borderless window over the menu bar
-/// on the current desktop, so Space queries never report them. Apps like VLC
-/// fill the display with a normal-level window and hide the menu bar themselves.
 enum NotchAppFullscreen {
     struct WindowInfo: Equatable {
         let number: CGWindowID
@@ -18,19 +15,6 @@ enum NotchAppFullscreen {
     }
 
     /// Displays an app covers with its own full screen, judged per display.
-    /// `windows` run front to back. The app in front on a display owns its
-    /// topmost visible level 0 window, so a window of another app, or one
-    /// the Dock raises over the display, never counts. That app covers the
-    /// display with a window raised above normal windows (the frontmost app
-    /// counts even with no level 0 window at all, as games), or with a level 0
-    /// window it hid the menu bar for. A zoomed window under a menu bar the
-    /// user auto-hides keeps the island. Only the frontmost app sets the
-    /// presentation options, so a level 0 window is confirmed while its app
-    /// is frontmost and stays so, by window number, while it still fills
-    /// the display, even behind another window. The frontmost app's leading
-    /// normal window rechecks the menu bar; its other windows keep their
-    /// confirmation when focus moves to another display. Returns the covered
-    /// displays and confirmed set.
     static func coveredDisplays(windows: [WindowInfo], frontmostPID: pid_t?, ownPID: pid_t,
                                 displays: [CGDirectDisplayID: CGRect], menuBarHidden: Bool,
                                 confirmed: Set<CGWindowID>)
@@ -64,12 +48,10 @@ enum NotchAppFullscreen {
         return window.insetBy(dx: -1, dy: -1).contains(display)
     }
 
-    /// Level 0 windows confirmed as full screen by an earlier read. Read and
-    /// written on the main thread only.
+    /// Level 0 windows confirmed as full screen by an earlier read.
     private static var confirmed = Set<CGWindowID>()
 
-    /// Reads the windows on screen, front to back. The presentation options
-    /// are the frontmost app's, as it sets them itself.
+    /// Reads the windows on screen, front to back.
     static func coveredDisplays() -> Set<CGDirectDisplayID> {
         let ownPID = ProcessInfo.processInfo.processIdentifier
         guard let windows = onScreenWindows() else { return [] }
@@ -84,8 +66,7 @@ enum NotchAppFullscreen {
     }
 
     /// The windows on screen, front to back, or nil when the window server
-    /// did not answer. Shared with the window switcher's exclusive full
-    /// screen check.
+    /// did not answer.
     static func onScreenWindows(ownerPID: pid_t? = nil) -> [WindowInfo]? {
         guard let entries = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                        kCGNullWindowID) as? [[String: Any]]

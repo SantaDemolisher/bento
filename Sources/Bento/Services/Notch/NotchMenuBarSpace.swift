@@ -5,7 +5,6 @@ import AppKit
 import ApplicationServices
 
 /// Geometry only: never reads menu titles, opens menus or requests permission.
-/// Run off-main. Missing geometry fails closed rather than covering a menu.
 enum NotchMenuBarSpace {
     static func measure(pid: pid_t, geometry: NotchGeometry, primaryTop: CGFloat,
                         ownWindow: Int, hasAccessibility: () -> Bool = AXIsProcessTrusted) -> CGFloat? {
@@ -105,10 +104,6 @@ struct NotchMenuBarAXReader {
 }
 
 /// Which running apps own status items, and where those items are now.
-/// Finding the owners asks every running app over AX and takes seconds when
-/// some answer slowly, so that search runs on its own queue now and then;
-/// each measurement asks only the owners already found. Until the first
-/// search finishes there are no frames, and the measurement fails closed.
 final class NotchStatusItemOwners: @unchecked Sendable {
     static let shared = NotchStatusItemOwners()
 
@@ -183,7 +178,7 @@ final class NotchStatusItemOwners: @unchecked Sendable {
                     if abs(bounds.minX - bar.minX) <= 1, abs(bounds.maxX - bar.maxX) <= 1,
                        abs(bounds.maxY - bar.maxY) <= 1, bounds.minY <= bar.midY, bounds.height <= bar.height + 2 {
                         // The host lays out one direct child per slot, including items
-                        // whose app did not answer. A slot can be a group or have no role.
+                        // whose app did not answer.
                         guard let slots = NotchMenuBarLayout.completeFrames(items, limit: 128, read: frame) else { return nil }
                         if slots.contains(where: { bar.contains(CGPoint(x: $0.midX, y: $0.midY)) }) { measuredBar = true }
                         frames += slots

@@ -6,7 +6,6 @@ import ApplicationServices
 import Combine
 
 /// Keeps only notifications received during this unlocked, opted-in session.
-/// Native banners are preserved; no notification databases or message stores are read.
 final class NotchNotificationService: ObservableObject {
     static let shared = NotchNotificationService()
     @Published private var inbox = NotchNotificationInbox()
@@ -69,8 +68,7 @@ final class NotchNotificationService: ObservableObject {
             guard let context else { return }
             let service = Unmanaged<NotchNotificationService>.fromOpaque(context).takeUnretainedValue()
             // A new window usually brings a banner, laid out a few hundredths
-            // of a second later. Reading it then lets a hidden original leave
-            // before it slides in. The regular pass still follows.
+            // of a second later.
             if name as String == kAXWindowCreatedNotification {
                 service.inbox.windowCreated(at: ProcessInfo.processInfo.systemUptime)
                 service.scheduleArrivalCheck()
@@ -97,8 +95,7 @@ final class NotchNotificationService: ObservableObject {
     }
 
     /// Moves a window the center just made out of sight before its banner
-    /// draws. The pass that follows reads it there and decides whether it
-    /// stays away or comes back.
+    /// draws.
     private func prehide(_ window: AXUIElement) {
         guard monitoring, NotchNotificationSupport.dismissesNative(), NotchNotificationSupport.movesNativeWindow,
               let reader else { return }
@@ -116,8 +113,7 @@ final class NotchNotificationService: ObservableObject {
         }
     }
 
-    /// The reader supplies the remaining grace after moving the window. A
-    /// failed restoration schedules another pass even if AX stays silent.
+    /// The reader supplies the remaining grace after moving the window.
     private func scheduleNativeRestore(after delay: TimeInterval?) {
         pendingNativeRestore?.cancel(); pendingNativeRestore = nil
         guard let delay, monitoring else { return }
@@ -232,7 +228,6 @@ final class NotchNotificationService: ObservableObject {
     }
 
     /// Empties the island's inbox only; Notification Center keeps its own.
-    /// An opening in flight still needs its message, so it waits for it.
     func clearAll() {
         guard openingID == nil else { return }
         inbox.clear()
@@ -333,8 +328,6 @@ final class NotchNotificationService: ObservableObject {
 
     private func detach() {
         // Nothing may stay out of sight once mirroring stops, quitting included.
-        // Cancelling first ends a read in flight at its next step, and the wait
-        // still covers a move on its way, even one a later pass just queued.
         cancellation.cancel()
         heldWork?.cancel(); heldWork = nil; heldCheck = nil
         reader?.restoreNativeSynchronously(on: queue)

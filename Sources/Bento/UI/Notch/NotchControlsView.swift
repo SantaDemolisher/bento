@@ -15,8 +15,7 @@ struct NotchControlsView: View {
         let items = NotchSupport.controls()
         let levels = items.filter(\.isLevel)
         // The levels go to the island's top row with no readout: the slider
-        // there already shows the level. Beside a camera that cannot split
-        // them evenly they share one row below it.
+        // there already shows the level.
         let inBand = NotchLayout.bandLevelCount(levels.count, band: band)
         let bandLevels = Array(levels.prefix(inBand))
         let belowLevels = Array(levels.dropFirst(inBand))
@@ -234,12 +233,7 @@ private struct NotchLevelChooser: View {
 }
 
 /// The home page's levels in the island's top row, laid out the same on the
-/// island and in its Settings preview. Across a full row they share the
-/// leading side evenly, after what the island adds there, and leave the
-/// trailing side to the island's marks, which give way before a level
-/// narrows past its narrowest. Beside a camera the first takes the leading
-/// side and the second the trailing one at its full width, so the marks
-/// there give way first.
+/// island and in its Settings preview.
 struct NotchBandLevels<Level: View>: View {
     let band: NotchBand
     /// The levels the row holds, in order.
@@ -330,8 +324,7 @@ private struct NotchBrightnessControls: View {
     }
 }
 
-/// The keyboard light as a level beside volume and brightness. It has no
-/// device to choose, so it ends on the slider.
+/// The keyboard light as a level beside volume and brightness.
 private struct NotchKeyboardLightControls: View {
     @ObservedObject private var service = BrightnessService.shared
     @ObservedObject private var l10n = L10n.shared
@@ -383,9 +376,7 @@ private struct NotchKeyboardLightControls: View {
     }
 }
 
-/// How an active tile reads. Recording and a muted microphone are states the
-/// person has to notice, so they carry their own colour instead of the neutral
-/// selection fill. A timer keeps the orange it has across the island.
+/// How an active tile reads.
 enum NotchTileAccent {
     case selection, alert, awake, timer
 
@@ -406,9 +397,7 @@ enum NotchTileAccent {
     }
 }
 
-/// A glyph over a two-line label. A selected action also gets a circular fill.
-/// A live reading, such as a running timer's
-/// clock, takes the first line and leaves the title one line below it.
+/// A glyph over a two-line label.
 struct NotchActionTile: View {
     let symbol: String
     let title: String
@@ -452,9 +441,7 @@ struct NotchActionTile: View {
         if let reading {
             VStack(spacing: 1) {
                 // A later day's start with a 12-hour clock, such as Spanish
-                // "dom, 10:45 p. m.", needs up to 91 pt on a 68 pt line. The
-                // smaller optical size spaces its letters wider, so scaling
-                // alone would still cut it off.
+                // "dom, 10:45 p.
                 Text(reading).font(.system(size: 11, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(.white)
                     .allowsTightening(true)

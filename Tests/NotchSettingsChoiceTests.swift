@@ -5,10 +5,7 @@ import AppKit
 import SwiftUI
 
 /// The Dynamic Island page's option rows, drawn in their card at the narrowest
-/// options column. A row wider than its column centers the page and cuts it on
-/// both sides, and a choice that crowds its title breaks the title letter by
-/// letter. SwiftUI can measure a row of segments narrower than Settings draws
-/// it, so the checks read the AppKit controls the row draws.
+/// options column.
 enum NotchSettingsChoiceTests {
     static func run(_ suite: TestSuite) {
         // The Content tab's options column at the Settings window's minimum
@@ -99,8 +96,7 @@ enum NotchSettingsChoiceTests {
             }
             // A choice drawn beside the title, rather than under it where the
             // title's text starts, squeezes the title unless the row fits on
-            // one line. A menu too wide for that column may start under the
-            // icon instead, but only then.
+            // one line.
             guard !fitsOneLine else { continue }
             let underText = abs(frame.minX - textColumn) <= 0.5
             let underIcon = abs(frame.minX - (textColumn - settingsRowTextInset)) <= 0.5

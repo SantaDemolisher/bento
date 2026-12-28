@@ -14,9 +14,7 @@ enum NotchLockScreenActivity: String, CaseIterable, Identifiable {
 
 enum NotchLockScreenSupport {
     /// The Space level macOS gives the notifications it shows over the lock
-    /// screen, one step above the lock screen's own 300. A window in a Space
-    /// at this level is drawn over the lock screen; the same window without
-    /// it, even at the shielding window level, stays behind it.
+    /// screen, one step above the lock screen's own 300.
     static let spaceLevel: Int32 = 400
 
     static func isEnabled(in defaults: UserDefaults = .standard) -> Bool {
@@ -64,8 +62,7 @@ enum NotchLockScreenSupport {
             : String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
-    /// The padlock sounds macOS plays in its own settings. A release that
-    /// moves them falls back to alert sounds rather than going quiet.
+    /// The padlock sounds macOS plays in its own settings.
     static func soundURL(locking: Bool, fileManager: FileManager = .default) -> URL? {
         if let padlock = Bundle(path: "/System/Library/Frameworks/SecurityInterface.framework")?
             .url(forResource: locking ? "lock" : "unlock", withExtension: "aif") {
@@ -77,12 +74,7 @@ enum NotchLockScreenSupport {
 }
 
 /// macOS draws the lock screen's date, clock and login controls in one window
-/// over the whole display, so their room is kept by measure. On macOS 26 and
-/// 27 the date and clock end 236 points from the top of a 956-point display,
-/// and the name, picture, password field and hint take the lowest 218.
-/// Activities read as a line under the clock, where a phone keeps its lock
-/// screen widgets; music plays on its pane between that line and the login
-/// controls.
+/// over the whole display, so their room is kept by measure.
 enum NotchLockScreenLayout {
     /// A taller display draws a larger clock.
     static func clockBottom(screenHeight: CGFloat) -> CGFloat { max(236, screenHeight * 0.247) }
@@ -121,9 +113,7 @@ enum NotchLockScreenLayout {
 
     /// The locked island hung from the top of `screen`, around its camera,
     /// with a `wing` on each side: the padlock in the first, as wide as the
-    /// music strip's wings so the island keeps its size as the Mac locks. It
-    /// is the camera's exact fitted height, as the closed strips keep it: a
-    /// half point more would show as a dark line under the housing.
+    /// music strip's wings so the island keeps its size as the Mac locks.
     static func islandSurface(in screen: CGRect, cameraWidth: CGFloat, cameraHeight: CGFloat, wing: CGFloat) -> CGRect? {
         guard [screen.width, screen.height, cameraWidth, cameraHeight, wing].allSatisfy({ $0.isFinite && $0 > 0 }) else { return nil }
         let width = min(screen.width - 24, cameraWidth + wing * 2)
@@ -132,8 +122,6 @@ enum NotchLockScreenLayout {
         return CGRect(x: screen.midX - width / 2, y: screen.maxY - cameraHeight, width: width, height: cameraHeight)
     }
 
-    /// The island's window. The lock screen's windows land on whole points,
-    /// so it grows out to them around the island, which keeps its own size
-    /// at the top of the window and leaves the extra room clear.
+    /// The island's window.
     static func islandFrame(around surface: CGRect) -> CGRect { surface.integral }
 }

@@ -412,8 +412,7 @@ enum NotchMusicExtrasTests {
                                     {"url":"https://www.youtube.com/watch?v=ccccccccccc","title":"Forward page - YouTube"}]}
             ]}]}
             """.utf8)
-        // One LZ4 sequence of literals only. Its token says 15, the extra
-        // length bytes carry the rest, and the bytes themselves follow.
+        // One LZ4 sequence of literals only.
         let literals = [UInt8](session)
         var block: [UInt8] = [0xF0]
         var remaining = literals.count - 15

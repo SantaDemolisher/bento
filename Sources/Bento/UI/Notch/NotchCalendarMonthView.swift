@@ -3,8 +3,7 @@
 
 import SwiftUI
 
-/// The month beside the agenda of a tall island. Its title, the arrows and
-/// Today are in the island's top row.
+/// The month beside the agenda of a tall island.
 struct NotchCalendarMonthView: View {
     let month: Date
     let selectedDay: Date?
@@ -85,8 +84,7 @@ struct NotchCalendarMonthView: View {
 }
 
 /// One week as a row of days across the page, for islands too short to hold
-/// the month grid. The month, the arrows and Today are in the island's top
-/// row; a second tap on the selected day returns to the coming week.
+/// the month grid.
 struct NotchCalendarWeekStrip: View {
     static let height: CGFloat = 52
     let focus: Date
@@ -161,8 +159,7 @@ struct NotchCalendarWeekStrip: View {
 
 /// The month in an island too short for the grid beside the agenda: the
 /// weekday line, then rows sized to what is left, under the island's top row
-/// with the title, the arrows and Today. Choosing a day returns to the week
-/// on that day.
+/// with the title, the arrows and Today.
 struct NotchCalendarMonthGrid: View {
     let month: Date
     let selectedDay: Date?
@@ -248,9 +245,7 @@ struct NotchCalendarMonthGrid: View {
 }
 
 /// The number of the week a row of the month grid holds, in a narrow column
-/// ahead of its days. It is laid out like a day, above the room a day keeps
-/// for its event dots, so both sit on one line. No day's label names its
-/// week, so VoiceOver reads the number as a week ahead of the row's days.
+/// ahead of its days.
 struct NotchCalendarWeekNumber: View {
     static let width: CGFloat = 18
     let date: Date

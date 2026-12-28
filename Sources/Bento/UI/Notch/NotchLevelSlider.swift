@@ -5,11 +5,7 @@ import AppKit
 import SwiftUI
 
 /// AppKit owns tracking, keyboard input and accessibility; the cell only
-/// draws the larger filled track used by the notch's level controls. The same
-/// control carries the playback position, so every bar in the panel matches.
-/// A vertical one is a fader filling from the bottom; the orientation is set
-/// outright because AppKit fixes it from the frame it first sees, which under
-/// SwiftUI is empty.
+/// draws the larger filled track used by the notch's level controls.
 struct NotchLevelSlider: NSViewRepresentable {
     @Binding var value: Double
     let label: String
@@ -288,10 +284,7 @@ private final class NotchLevelCell: NSSliderCell {
 
     override func drawKnob(_ knobRect: NSRect) {}
 
-    /// The knob is never drawn, so it has no length either. AppKit then maps
-    /// the pointer across the whole track, as the fill is drawn, rather than
-    /// along a run shortened by half a hidden knob at each end, which left the
-    /// fill behind the pointer near the start and ahead of it near the end.
+    /// The knob is never drawn, so it has no length either.
     override func knobRect(flipped: Bool) -> NSRect {
         let knob = super.knobRect(flipped: flipped)
         return isFader ? NSRect(x: knob.minX, y: knob.midY, width: knob.width, height: 0)

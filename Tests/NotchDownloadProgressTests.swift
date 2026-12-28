@@ -158,9 +158,7 @@ enum NotchDownloadProgressTests {
     }
 
     /// Safari 27 publishes progress on its .download folder from another
-    /// process, so the file URL arrives after the publication itself. When
-    /// it ends, the file moves out under a unique name and the progress
-    /// points there before it is unpublished.
+    /// process, so the file URL arrives after the publication itself.
     private static func safariPackage(folder: URL, suite: TestSuite) throws {
         let queue = DispatchQueue(label: "com.sachinmitra.bento.tests.download-safari")
         let results = Results()

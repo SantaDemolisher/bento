@@ -5,7 +5,6 @@ import Foundation
 
 extension NotchPresentationRefreshContract {
     /// Production presentation and timer bodies, with an inert window and clock.
-    /// Pointer locations are values only; no events or windows reach the desktop.
     static func captureControlsChecks(_ suite: TestSuite) {
         DispatchQueue.main = NotchScreenRefreshContract.Scheduler()
         NSEvent.mouseLocation = .zero

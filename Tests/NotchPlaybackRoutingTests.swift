@@ -5,7 +5,7 @@ import Foundation
 import ObjectiveC
 
 /// The production adapter's read and send bodies are compiled here with a
-/// recording transport. These tests never send commands to a real player.
+/// recording transport.
 enum NotchPlaybackRoutingContract {
     struct Target {
         var pid: Int32 = 10
@@ -349,8 +349,7 @@ enum NotchPlaybackRoutingTests {
         Adapter.metadata[ObjectIdentifier(replacement.path)] = nil
     }
 
-    /// Some players update their rate a step after play or pause. Their own
-    /// state decides what the island shows and which command a tap sends.
+    /// Some players update their rate a step after play or pause.
     private static func lateRate(_ suite: TestSuite) {
         typealias Adapter = NotchPlaybackRoutingContract
         let path = NSObject()

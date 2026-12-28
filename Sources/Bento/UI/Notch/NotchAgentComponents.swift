@@ -127,8 +127,6 @@ struct NotchAgentRing: View {
 }
 
 /// A calm pulse that says an agent is working; still under Reduce Motion.
-/// Native layer motion avoids driving the surrounding SwiftUI graph at the
-/// display refresh rate, including Settings previews retained after closing.
 struct NotchAgentPulse: View {
     var tint: Color
     var size: CGFloat = 6
@@ -142,8 +140,7 @@ struct NotchAgentPulse: View {
     }
 }
 
-/// The agent's mark breathing while it works. A turn would read as a
-/// cross halfway round, so the mark keeps its angle.
+/// The agent's mark breathing while it works.
 struct NotchAgentGlyph: View {
     let provider: AgentProvider
     var size: CGFloat = 13
@@ -215,8 +212,7 @@ private struct NotchAgentGlyphBridge: NSViewRepresentable {
     static func dismantleNSView(_ view: NotchAgentAnimationView, coordinator: ()) { view.stop() }
 }
 
-/// Stacked bars, one per bucket, each split by agent. Hovering a bar reports
-/// it so the card can name the day and its value.
+/// Stacked bars, one per bucket, each split by agent.
 struct NotchAgentBars: View {
     let buckets: [AgentBucket]
     let providers: [AgentProvider]
@@ -348,8 +344,6 @@ struct NotchAgentHeatmap: View {
 
 /// Each agent's own mark, taken from its maker's app on this Mac: the
 /// monochrome image the app shows in the menu bar, or else the app's icon.
-/// None of that artwork ships with Bento, so a Mac without the app
-/// keeps a symbol. Looked up once; the strip redraws every second.
 enum AgentMarks {
     enum Mark {
         /// Drawn in the agent's color, like the symbol it replaces.

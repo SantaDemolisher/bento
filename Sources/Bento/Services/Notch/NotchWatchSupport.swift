@@ -52,9 +52,7 @@ enum NotchWatchOutcome: Equatable {
 }
 
 /// Follows one area reading after reading and decides when its condition
-/// is met. An area whose pixels did not move is not read again: it comes
-/// back with its last signature, so a change that holds still is confirmed
-/// and a quiet area can settle. `observe(nil)` only lets time pass.
+/// is met.
 struct NotchWatchTracker {
     static let settleInterval: TimeInterval = 30
     /// How long a reading must keep differing before it counts as a change.
@@ -101,8 +99,7 @@ struct NotchWatchTracker {
     }
 
     /// `signature` compares two readings: the area's normalized text, or a
-    /// coarse picture of it when it holds no text. `reading` is the text as
-    /// read, for finding words and numbers.
+    /// coarse picture of it when it holds no text.
     mutating func observe(signature: String?, reading: String, at date: Date) -> NotchWatchOutcome? {
         guard isReady else { return nil }
         switch condition {
@@ -208,11 +205,7 @@ enum NotchWatchSupport {
     }
 
     /// The number a "reaches" rule compares: a percentage first, otherwise
-    /// the first number in the text. Both decimal marks are understood;
-    /// `decimalSeparator` settles a lone mark before three digits, which
-    /// groups thousands in one region and starts decimals in another.
-    /// `groupsWithSpace` also reads 10 000 as one number, as regions that
-    /// group thousands with a space write it.
+    /// the first number in the text.
     static func number(in text: String, decimalSeparator: String = ".", groupsWithSpace: Bool = false) -> Double? {
         if let percent = firstMatch(percentPattern(groupsWithSpace: groupsWithSpace), in: text) {
             return parse(String(percent.dropLast()), decimalSeparator: decimalSeparator)
@@ -338,7 +331,7 @@ enum NotchWatchSupport {
 
     /// The part of a window's image `crop` covers, `crop` being in points
     /// from the window's top-left corner and `windowSize` the window's size
-    /// in points. Nil when the area left the window.
+    /// in points.
     static func pixelCrop(_ crop: CGRect, windowSize: CGSize, imageSize: CGSize) -> CGRect? {
         guard windowSize.width > 0, windowSize.height > 0 else { return nil }
         let scaleX = imageSize.width / windowSize.width
@@ -361,9 +354,7 @@ enum NotchWatchSupport {
     }
 
     // Keep the whole percentage and its sign: matching only the last group
-    // turns −1 250% into a positive 250%. Thousands spaced apart join only
-    // where the region writes them that way, as for any number, so "Step 2
-    // 100%" stays 100%. The % sign must share the number's line.
+    // turns −1 250% into a positive 250%.
     private static func percentPattern(groupsWithSpace: Bool) -> String {
         "(?:" + (groupsWithSpace ? spacedNumberPattern + "|" : "") + numberPattern + #")[ \x{00A0}\x{202F}]?%"#
     }

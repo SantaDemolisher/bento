@@ -26,7 +26,7 @@ enum NotchTimerRulerScale {
     }
 
     /// Keep the ruler filled near either end instead of centering a short
-    /// duration over an empty half. The inset fits the hour labels as well.
+    /// duration over an empty half.
     static func selectionX(selected: Int, width: Double) -> Double {
         guard width.isFinite, width > 0 else { return 0 }
         let inset = min(24, width / 2)
@@ -95,8 +95,7 @@ enum NotchPomodoroOption: CaseIterable, Identifiable {
 }
 
 /// The anchor is an injected, continuous time coordinate: a countdown's
-/// deadline, or the instant a stopwatch read zero. UI refreshes and delayed
-/// callbacks never subtract ticks, so sleep and busy frames cannot drift.
+/// deadline, or the instant a stopwatch read zero.
 struct NotchTimerSession: Equatable {
     private(set) var isFocusOwned = false
     private(set) var isFocusLocked = false
@@ -180,8 +179,7 @@ struct NotchTimerSession: Equatable {
         phase == .focus ? (completedFocuses.isMultiple(of: configuration.longBreakInterval) ? .longBreak : .shortBreak) : .focus
     }
 
-    /// A new phase always starts by an explicit action. Returning from a long
-    /// sleep cannot silently complete work/break cycles the user never took.
+    /// A new phase always starts by an explicit action.
     mutating func startNext(at now: TimeInterval) {
         guard canStartNext, now.isFinite else { return }
         phase = nextPhase
@@ -197,7 +195,7 @@ struct NotchTimerSession: Equatable {
 enum NotchTimerSupport {
     /// Hiding the countdown never disables the session or its completion
     /// alerts, and a finished timer shows in the closed island until it is
-    /// dismissed. The expanded timer page remains available.
+    /// dismissed.
     static func showsActivity(_ session: NotchTimerSession, in defaults: UserDefaults = .standard) -> Bool {
         session.hasSession && isEnabled(in: defaults)
             && (session.completed || !defaults.bool(forKey: DefaultsKey.notchHideTimerCountdown))
@@ -216,7 +214,7 @@ enum NotchTimerSupport {
     /// The modes read as three words in a row, the current one underlined,
     /// each as wide as its text, where a full top row leaves them room;
     /// beside a camera they are a menu named by the current one, its chevron
-    /// `menuSpacing` from the name. The test measures both in every language.
+    /// `menuSpacing` from the name.
     enum ModePicker {
         static let height: CGFloat = 24
         static let spacing: CGFloat = 14
@@ -231,8 +229,6 @@ enum NotchTimerSupport {
         /// Whether the menu beside the camera can name the current mode in
         /// `room`: every mode's name, so choosing another never changes how
         /// the menu reads, at the minimum scale with macOS 15's wider kana.
-        /// Where the sections button leaves less, the menu shows the mode's
-        /// glyph instead of cutting its name.
         static func menuNamesFit(_ names: [String], in room: CGFloat) -> Bool {
             let font = NSFont.systemFont(ofSize: labelSize, weight: .medium)
             let widest = names.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
@@ -310,10 +306,7 @@ enum NotchTimerSupport {
         session.countsUp ? stopwatchText(session.reading(at: now)) : clockText(session.reading(at: now))
     }
 
-    /// What a clock's digits roll on. The closed island can show a clock for
-    /// hours, and rolling every second kept it animating a third of the time,
-    /// at about ten times the energy of a clock that changes in place. There
-    /// the seconds change in place and the rest rolls: "12:04" rolls as "12".
+    /// What a clock's digits roll on.
     static func rollingValue(_ value: String, everySecond: Bool) -> String {
         guard !everySecond, let colon = value.lastIndex(of: ":") else { return value }
         return String(value[..<colon])
@@ -325,9 +318,7 @@ enum NotchTimerSupport {
         return reading >= 3600 ? compactHoursText(reading) : compactText(reading, locale: locale)
     }
 
-    /// Seconds until the reading next crosses a whole second. A tick every
-    /// second from there lands just after each change; ticks spaced from the
-    /// display refresh instead drift across a boundary and skip a value.
+    /// Seconds until the reading next crosses a whole second.
     static func secondBoundaryOffset(for session: NotchTimerSession, at now: TimeInterval) -> TimeInterval {
         let reading = session.reading(at: now)
         guard reading.isFinite else { return 0 }
@@ -337,9 +328,6 @@ enum NotchTimerSupport {
     }
 
     /// Start of the periodic schedule that ticks the clock, relative to now.
-    /// A timeline renders its first entry at once and wakes only at the next,
-    /// so the schedule starts at the boundary already behind the reading: the
-    /// entry that fires is the boundary ahead, never one skipped past.
     static func tickScheduleOffset(for session: NotchTimerSession, at now: TimeInterval) -> TimeInterval {
         secondBoundaryOffset(for: session, at: now) - 1
     }

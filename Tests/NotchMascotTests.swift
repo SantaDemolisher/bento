@@ -33,7 +33,7 @@ enum NotchMascotTests {
 
     /// Placed by its box, a minimal body sat below the middle it was given,
     /// a capsule's included: the box keeps room above it for the robot's
-    /// antenna. Every look now meets the line it is centred on.
+    /// antenna.
     private static func centeringContracts(_ suite: TestSuite) {
         for style in NotchMascotStyle.allCases {
             for shape in NotchMascotShape.allCases {
@@ -807,8 +807,7 @@ enum NotchMascotTests {
         suite.expect(drop.frames[pinched...].allSatisfy { $0.neckEnd - edge < 1 || $0.neckTip > 0.2 },
                      "what is left of the neck ends round, never in a point")
         // Typed into as it falls, the rest of the fall plays under the bar
-        // within a moment. Closed as it falls, it rises back the way it came,
-        // ending inside the island.
+        // within a moment.
         let midway = drop.frameIndex(at: drop.landing / 2)
         let rest = drop.remainder(from: midway, within: CommandBarDropletMotion.hurriedReveal)
         func steady(_ motion: CommandBarDropletMotion) -> Bool {
@@ -844,8 +843,7 @@ enum NotchMascotTests {
         suite.expect(back.frames.allSatisfy { frame in
             let gap = frame.bead.minY - edge
             let length = frame.neckEnd - edge
-            // Apart, the island only bulges toward the drop. Joined, the
-            // neck is wide where it meets it.
+            // Apart, the island only bulges toward the drop.
             return length <= side * 0.3 + 0.5 || gap <= side * 0.3 + 2 || frame.neckTip >= 3
         }, "rising, no thin thread ever stretches from the island to a drop still far off")
     }

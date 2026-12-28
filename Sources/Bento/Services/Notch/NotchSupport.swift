@@ -107,14 +107,12 @@ struct NotchClipboardPastePress: Equatable {
 
 enum NotchDisplay: String, CaseIterable {
     /// `automatic` uses the center of the arranged desktop.
-    /// `pointer` moves the closed island to the display the pointer is on.
-    /// `all` does too, and every other display shows the closed island.
     case automatic, builtIn, main, pointer, all
 }
 
 /// How the island meets the top of a display without a camera housing: a
 /// capsule floating in the menu bar, as on the phone, or a cutout hanging
-/// from the top edge. A physical camera always keeps the cutout it covers.
+/// from the top edge.
 enum NotchSilhouette: String, CaseIterable {
     case capsule, notch
 
@@ -136,9 +134,7 @@ enum NotchSize: String, CaseIterable {
     }
 }
 
-/// A correction to the camera housing macOS reports. The report is rounded
-/// to points while the cutout follows the panel's own pixels, so on some Macs
-/// and resolutions an edge of the real notch can show past the island.
+/// A correction to the camera housing macOS reports.
 struct NotchCameraFit: Equatable {
     static let widthRange = -10.0...10.0
     static let heightRange = -6.0...6.0
@@ -161,11 +157,7 @@ struct NotchCameraFit: Equatable {
     }
 }
 
-/// A capsule sized and placed by hand. By itself it takes the height of the
-/// menu bar around it; a fit makes it wider or narrower at rest, taller or
-/// shorter from its top edge, and lowers it from the top of the display.
-/// Width and height reach as far each way, so an untouched slider rests in
-/// the middle, as the camera fit's do.
+/// A capsule sized and placed by hand.
 struct NotchCapsuleFit: Equatable {
     static let widthRange = -40.0...40.0
     static let heightRange = -4.0...4.0
@@ -191,9 +183,7 @@ struct NotchCapsuleFit: Equatable {
     }
 }
 
-/// How an open page uses the island's top row. The island names no page:
-/// the row holds the page's own controls, beside a physical camera when
-/// they fit there, as a phone's island wraps its camera.
+/// How an open page uses the island's top row.
 enum NotchPageTop: Equatable {
     /// Its controls on either side of the camera, or its first row.
     case row
@@ -202,9 +192,7 @@ enum NotchPageTop: Equatable {
     /// unless the row has to lead to the sections.
     case none
     /// The page starts at the top of the row and lays out its leading side
-    /// itself, as the player's cover does beside the camera. Only the
-    /// trailing side shows controls the page hands the row, and then the way
-    /// to the sections when nothing floating offers it.
+    /// itself, as the player's cover does beside the camera.
     case wrapsCamera
 }
 
@@ -349,8 +337,7 @@ enum NotchLayout {
     /// Start sits in the island's top row with the modes.
     static let timerStartHeight: CGFloat = 28
     /// The month grid a short island opens over its week strip: the weekday
-    /// line and six rows sharing what is left. Its title and arrows are in
-    /// the island's top row.
+    /// line and six rows sharing what is left.
     static let calendarMonthWeekdayHeight: CGFloat = 14
     static var calendarMonthMinimumHeight: CGFloat { calendarMonthWeekdayHeight + 6 * 16 }
     static func calendarMonthRowHeight(height: CGFloat) -> CGFloat {
@@ -368,10 +355,7 @@ enum NotchLayout {
     static var compactMusicBarsWidth: CGFloat {
         compactMusicBarWidth * (CGFloat(compactMusicBarCount) + CGFloat(compactMusicBarCount - 1) * 0.85)
     }
-    /// Corners of a surface of this height. A strip as tall as the camera
-    /// keeps the cutout's own corners, so the closed island and the last
-    /// frames of a collapse sit inside the notch instead of outlining a
-    /// rounder one; the open island reaches the full radius and shoulder.
+    /// Corners of a surface of this height.
     static func surfaceRadius(height: CGFloat) -> CGFloat { min(28, height * 0.34) }
     static func shoulder(height: CGFloat) -> CGFloat { min(shoulder, height * 0.19) }
     /// The optional outline's stroke. Only its inner half, inside the island, shows.
@@ -418,9 +402,7 @@ enum NotchLayout {
         return CGSize(width: body.width + shoulder(height: height) * 2, height: max(0, height))
     }
 
-    /// The capsule outline. Every size, down to a line, has the same elements,
-    /// so any two frames of a resize blend, and circular corners make a
-    /// strip's ends true half circles that its content can be measured from.
+    /// The capsule outline.
     static func capsulePath(in rect: CGRect, gap: CGFloat) -> CGPath {
         let body = capsuleBody(in: rect, gap: gap)
         let corner = min(capsuleRadius(height: body.height), body.width / 2)
@@ -444,23 +426,10 @@ enum NotchLayout {
         return path
     }
 
-    /// Content clearance under a camera of the usual height.
-    static let nominalContentTop: CGFloat = 42
-
     static func preferredWidth(_ layout: NotchSize, custom: CGFloat) -> CGFloat {
         switch layout {
         case .compact: return 480
         case .spacious: return 560
-        case .custom: return custom
-        }
-    }
-
-    /// The island as a preset presents it on a display whose camera leaves
-    /// the usual clearance; custom keeps the chosen height.
-    static func nominalHeight(_ layout: NotchSize, custom: CGFloat) -> CGFloat {
-        switch layout {
-        case .compact: return nominalContentTop + chromeHeight + compactContentHeight
-        case .spacious: return nominalContentTop + chromeHeight + spaciousContentHeight
         case .custom: return custom
         }
     }
@@ -502,9 +471,7 @@ enum NotchLayout {
         CGFloat(max(1, rows)) * rowHeight + CGFloat(max(0, rows - 1)) * spacing
     }
 
-    /// The columns a rail spreads its items over. A rail whose columns all
-    /// fit lays the items out in reading order, this many per row, and
-    /// centers a short last row; one that scrolls fills its columns instead.
+    /// The columns a rail spreads its items over.
     static func railColumns(count: Int, rows: Int) -> Int {
         (max(0, count) + max(1, rows) - 1) / max(1, rows)
     }
@@ -515,8 +482,7 @@ enum NotchLayout {
 
     /// The room between the columns of a rail that fits: its own spacing,
     /// or what is left where that would just miss the width, down to
-    /// `least`, so the rail closes its gaps before it scrolls. Nil once
-    /// the columns would not fit even then.
+    /// `least`, so the rail closes its gaps before it scrolls.
     static func railGap(columns: Int, itemWidth: CGFloat, spacing: CGFloat, least: CGFloat, width: CGFloat) -> CGFloat? {
         if railFits(columns: columns, itemWidth: itemWidth, spacing: spacing, width: width) { return spacing }
         guard columns > 1, railFits(columns: columns, itemWidth: itemWidth, spacing: least, width: width) else { return nil }
@@ -526,8 +492,7 @@ enum NotchLayout {
     /// A tool's title spans its cell, where a shortcut's label keeps a
     /// margin, so where the rail closes its gaps each title gives up half
     /// of the closed gap on either side: neighbouring titles stay as far
-    /// apart as the rail's spacing keeps them elsewhere. Zero where the
-    /// rail keeps its gaps or scrolls.
+    /// apart as the rail's spacing keeps them elsewhere.
     static func toolTitleInset(count: Int, rows: Int, width: CGFloat) -> CGFloat {
         let gap = railGap(columns: railColumns(count: count, rows: rows), itemWidth: toolWidth, spacing: toolSpacing,
                           least: toolLeastSpacing, width: width)
@@ -535,8 +500,7 @@ enum NotchLayout {
     }
 
     /// Square artwork, its gap, the three compact transport buttons under the
-    /// title, and horizontal padding. Track titles truncate within the
-    /// remaining space; a wider card moves the transport beside them.
+    /// title, and horizontal padding.
     static func musicCardMinimumWidth(height: CGFloat) -> CGFloat {
         max(40, height - 24) + 12 + 132 + 24
     }
@@ -544,7 +508,7 @@ enum NotchLayout {
     /// The content width a page reads best at, short of the width the island
     /// may take (`width`): the player and the timer have a size of their own,
     /// and the home page is as wide as its card and its one row of
-    /// shortcuts. Lists, grids and a rail that wraps take it all (nil).
+    /// shortcuts.
     static func naturalContentWidth(_ module: NotchModule, controls: [NotchControlItem], within width: CGFloat) -> CGFloat? {
         switch module {
         case .music: return musicContentWidth
@@ -560,11 +524,7 @@ enum NotchLayout {
     }
 
     /// How many of the home page's levels the island's top row holds, each
-    /// at least at its narrowest after the sections button. A full row
-    /// holds them all. Beside a camera they sit one on each side only
-    /// while they split evenly; three would leave one side with two and
-    /// nothing under the other, so they share a row below the camera's,
-    /// as they do where the button leaves the first one too little.
+    /// at least at its narrowest after the sections button.
     static func bandLevelCount(_ levels: Int, band: NotchBand) -> Int {
         let count = max(0, levels)
         guard band.besideCamera else {
@@ -580,8 +540,7 @@ enum NotchLayout {
     static let homeReadingWidth: CGFloat = 220
     static let homeReadingMinimumWidth: CGFloat = 160
     /// The narrowest side a level reading names its percentage in: the
-    /// least a page's row keeps beside a camera. Across from the player's
-    /// cover a side has less, and the reading keeps its glyph and a meter.
+    /// least a page's row keeps beside a camera.
     static let levelReadingDetailWidth: CGFloat = 92
 
     /// How wide that reading is while every level keeps its narrowest; nil
@@ -595,9 +554,7 @@ enum NotchLayout {
     }
 
     /// The home page: the levels a camera's row has no room for, the
-    /// player's card and a rail of shortcuts. A tight budget shortens the
-    /// card, then closes the rows of a rail that would scroll, before it
-    /// drops a row.
+    /// player's card and a rail of shortcuts.
     static func controls(hasCards: Bool, levelRow: Bool = false, shortcutCount: Int,
                          width: CGFloat, height: CGFloat) -> NotchControlsLayout {
         let levels = levelRow ? levelRowHeight : 0
@@ -627,10 +584,7 @@ enum NotchLayout {
 
     /// The modes and Start are in the island's top row, so setup is the
     /// ruler's row, the same for every mode: the timer and the Pomodoro's
-    /// focus on the ruler, the stopwatch's clock alone in it. The Pomodoro
-    /// adds a line of readouts and lets the ruler give up height before
-    /// anything is cut. A session's button and clock take the ruler row's
-    /// height, so starting one never grows the island.
+    /// focus on the ruler, the stopwatch's clock alone in it.
     static func timer(mode: NotchTimerMode, hasSession: Bool, height: CGFloat) -> CGFloat {
         if hasSession { return timerRulerHeight }
         return timerRulerHeight(mode: mode, height: height) + timerBottomRowHeight(mode: mode)
@@ -647,14 +601,12 @@ enum NotchLayout {
         return min(timerRulerHeight, max(timerMinimumRulerHeight, height - below))
     }
 
-    /// The cover and the song, level with the cover's foot. Beside a camera
-    /// row `band` high the song sits below the camera and the cover reaches
-    /// up beside it.
+    /// The cover and the song, level with the cover's foot.
     static func musicHeadHeight(band: CGFloat) -> CGFloat {
         max(musicArtworkSize, band > 0 ? band + musicCameraClearance + musicTitleHeight : 0)
     }
     /// The whole player, the same in every preset; with nothing playing it
-    /// has no timeline. The optional volume row keeps its full control height.
+    /// has no timeline.
     static func musicPlayerHeight(band: CGFloat, playing: Bool = true, showVolume: Bool = false) -> CGFloat {
         musicHeadHeight(band: band) + musicHeadSpacing
             + (playing ? musicTimelineHeight + rowSpacing : 0) + musicTransportHeight + musicBottomRoom
@@ -662,11 +614,7 @@ enum NotchLayout {
     }
 
     /// How the music page divides its height between the player and an open
-    /// extra, lyrics or the queue. The island grows to hold both, so the
-    /// player keeps the height it had at rest, however far the island has
-    /// grown; measuring it again from the growing page made it shrink by the
-    /// gap and flicker. Where the island cannot grow enough, as at a custom
-    /// size, the player yields to the extra below a legible height.
+    /// extra, lyrics or the queue.
     static func musicSplit(height: CGFloat, extras: CGFloat, resting: CGFloat,
                            keepsPlayer: Bool, extraOpen: Bool = true) -> (player: CGFloat, extra: CGFloat, showsPlayer: Bool) {
         let page = max(0, height)
@@ -740,8 +688,7 @@ enum NotchMusicStripPart: Equatable {
     case cover, bars
 }
 
-/// The closed music strip beside a camera. Both sides grow when naming the
-/// song, while the cover and playback control keep their positions.
+/// The closed music strip beside a camera.
 enum NotchMusicStripLayout {
     static let titleFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
     static let artistFont = NSFont.systemFont(ofSize: 9, weight: .medium)
@@ -792,7 +739,7 @@ enum NotchMusicStripLayout {
 
     /// The left side while the strip names its song: the words from the curved
     /// end, then the cover as far from the camera as it rests at the end of
-    /// its own wing. Never narrower than that wing.
+    /// its own wing.
     private static func preferredNamedWing(title: String, artist: String?, geometry: NotchGeometry) -> CGFloat {
         let wing = geometry.compactActivityWingWidth
         let shown = showsArtist(geometry) ? artist : nil
@@ -802,8 +749,6 @@ enum NotchMusicStripLayout {
 
     /// The width of each side while it names its song, short of the display's edge
     /// and of the menus, which leave the island `room` beside the camera.
-    /// Nil when the strip has no wings, already shows the song between them,
-    /// or the song has no title to name.
     static func namedWing(title: String?, artist: String?, geometry: NotchGeometry, room: CGFloat) -> CGFloat? {
         let wing = geometry.compactActivityWingWidth
         guard wing > 0, !fillsCameraGap(geometry), let title, !title.isEmpty else { return nil }
@@ -865,7 +810,7 @@ struct NotchActivityCombination: Hashable, Identifiable {
 
 /// The closed island on a display it is not on, when it shows on every
 /// display: that display's geometry, and what the island shows closed at
-/// the size it takes there. The service updates it as the island changes.
+/// the size it takes there.
 final class NotchMirrorModel: ObservableObject {
     @Published private(set) var geometry: NotchGeometry
     /// A strip beside a camera has its own geometry around it, as the island's does.
@@ -898,8 +843,7 @@ final class NotchMirrorModel: ObservableObject {
 
 /// A choice outlives the gaps in what was chosen, such as a song changing
 /// or an agent between turns: the island shows the next activity meanwhile
-/// and returns to the chosen one. It ends when nothing is left to show, so
-/// work returning later starts from the automatic order again.
+/// and returns to the chosen one.
 struct NotchActivitySelection {
     private(set) var preferred: NotchCompactActivity?
     private(set) var companion: NotchCompactActivity?
@@ -920,7 +864,6 @@ struct NotchActivitySelection {
     }
 
     /// The chosen pair's companion while it is there to pair with.
-    /// `companions` are the pairs the preferred activity supports now.
     func companion(available companions: [NotchCompactActivity]) -> NotchCompactActivity? {
         guard preferred != nil, let companion, companions.contains(companion) else { return nil }
         return companion
@@ -935,7 +878,7 @@ struct NotchActivitySelection {
 /// A floating capsule has no camera inside it, so its closed content runs in
 /// one row from end to end, and the capsule is as wide as that row needs:
 /// never shorter than the bare capsule, never wider than its kind allows or
-/// than the menu bar leaves free. The views draw with these same measures.
+/// than the menu bar leaves free.
 enum NotchCapsuleLayout {
     /// From the capsule's round end to its first and last content.
     static let endPadding: CGFloat = 8
@@ -981,10 +924,7 @@ enum NotchCapsuleLayout {
 
     private static var symbolDrops: [String: CGFloat] = [:]
 
-    /// How far a symbol's ink sits below the middle of its frame. SF Symbols
-    /// hang low in their frames, a circle almost half a point, so centred by
-    /// frame a timer looked a pixel low beside its centred digits. Measured
-    /// once per symbol, from its own drawing.
+    /// How far a symbol's ink sits below the middle of its frame.
     static func symbolDrop(_ name: String, size: CGFloat = symbolSize, weight: NSFont.Weight = .medium) -> CGFloat {
         let key = "\(name) \(size) \(weight.rawValue)"
         if let drop = symbolDrops[key] { return drop }
@@ -1088,7 +1028,6 @@ enum NotchCapsuleLayout {
     static func notificationIconSide(_ geometry: NotchGeometry) -> CGFloat { min(16, max(0, geometry.stripBodyHeight - 4)) }
 
     /// Playing music: the cover in the round end, the title and the bars.
-    /// Without a title, only the cover and the bars, at the capsule's ends.
     static func musicSurface(title: String?, geometry: NotchGeometry) -> CGSize {
         let named = title.map { endPadding + width($0, font: titleFont) + endPadding } ?? endPadding
         let content = artworkSide(geometry) + named + barsWidth
@@ -1133,8 +1072,7 @@ enum NotchCapsuleLayout {
     }
 
     /// An event beside what shares the capsule with it: that activity's
-    /// mark, then the event's dot and countdown. Its title moves to the
-    /// tooltip and VoiceOver.
+    /// mark, then the event's dot and countdown.
     static func calendarPairSurface(companion: NotchCompactActivity, workingAgents: Int, downloadPercent: Bool,
                                     geometry: NotchGeometry, language: AppLanguage,
                                     calendarLeadTime: TimeInterval = NotchCalendarSupport.timeLeftLeadTime) -> CGSize {
@@ -1212,8 +1150,7 @@ struct NotchActivityPickerLayout {
         let rows = (max(1, count) + columns - 1) / columns
         let width = CGFloat(columns) * (labelWidth + 48)
             + CGFloat(columns - 1) * Self.spacing + Self.horizontalInset * 2
-        // The taller picker has deeper shoulders than a compact strip. Keep
-        // the entire original strip inside those shoulders, not at its edge.
+        // The taller picker has deeper shoulders than a compact strip.
         size = CGSize(width: min(max(stripSize.width + Self.horizontalInset * 2, width), max(1, screenWidth - 24)),
                       height: headerHeight + CGFloat(rows) * Self.rowHeight
                         + CGFloat(rows - 1) * Self.spacing + Self.verticalInset * 2
@@ -1283,10 +1220,7 @@ enum NotchControlItem: String, CaseIterable, Identifiable {
     /// A level draws as a slider in the card row; everything else is a tile.
     var isLevel: Bool { self == .volume || self == .brightness || self == .keyboardLight }
 
-    /// Whether this Mac has a keyboard light. Only the brightness service can
-    /// ask the hardware, so launch points this at it before anything reads
-    /// the controls. Without it, a level restored from a Mac that has one
-    /// would sit in the island as a dead card that Settings cannot hide.
+    /// Whether this Mac has a keyboard light.
     static var keyboardLightIsSupported: () -> Bool = { true }
 
     var symbol: String {
@@ -1475,8 +1409,7 @@ struct NotchQuickAccessConfiguration: Equatable, Codable {
         return configuration
     }
 
-    /// The buttons the island shows. One whose section or feature is off
-    /// keeps its place, so it comes back there once that is on again.
+    /// The buttons the island shows.
     func shown(in defaults: UserDefaults = .standard) -> [NotchQuickButton] {
         buttons.filter { $0.action?.isAvailable(in: defaults) == true }
     }
@@ -1486,8 +1419,7 @@ struct NotchQuickAccessConfiguration: Equatable, Codable {
         buttons.filter { $0.side == side }.count < Self.maximumPerSide
     }
 
-    /// Swaps a button with its neighbour on the same side. False when it is
-    /// already at that end, so there is nothing to save.
+    /// Swaps a button with its neighbour on the same side.
     @discardableResult
     mutating func reorder(_ id: UUID, by offset: Int) -> Bool {
         guard let from = buttons.firstIndex(where: { $0.id == id }) else { return false }
@@ -1541,7 +1473,6 @@ enum NotchQuickAccessLayout {
     }
 
     /// Hover is a continuous corridor, including the gaps and a forgiving rim.
-    /// Clicks still use the exact circles below.
     static func hoverRect(count: Int, edge: CGFloat, top: CGFloat,
                           side: NotchQuickAccessSide) -> CGRect {
         guard count > 0 else { return .null }
@@ -1563,7 +1494,6 @@ enum NotchQuickAccessLayout {
         let count = { (side: NotchQuickAccessSide) in configuration.buttons.filter { $0.side == side }.count }
         // Short pages lift a crowded column to balance its top and bottom
         // margins, and the other column with it, so the two start level.
-        // Keep the usual header alignment when there is room.
         let sideSpan = CGFloat(max(count(.left), count(.right)) - 1) * rowSpacing
         let sideTop = max(body.minY + diameter / 2 + gap, min(headerTop, body.midY - sideSpan / 2))
         return configuration.buttons.map { button in
@@ -1711,8 +1641,7 @@ enum NotchSupport {
         return ids[min(max(index + (backwards ? -1 : 1), 0), ids.count - 1)]
     }
 
-    /// Return can paste before an arrow is pressed. A stale highlight falls
-    /// back to the first visible entry, never to a filtered-out row.
+    /// Return can paste before an arrow is pressed.
     static func clipboardPasteTarget<ID: Equatable>(highlighted: ID?, in ids: [ID]) -> ID? {
         if let highlighted, ids.contains(highlighted) { return highlighted }
         return ids.first
@@ -1720,25 +1649,19 @@ enum NotchSupport {
 
     /// The row a search leaves highlighted: the current one while it is still
     /// listed, otherwise the top result of a typed search, so Return pastes it
-    /// like the history window does. An empty search waits for the first arrow.
+    /// like the history window does.
     static func searchHighlight<ID: Equatable>(keeping current: ID?, in ids: [ID], query: String) -> ID? {
         if let current, ids.contains(current) { return current }
         return query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : ids.first
     }
 
-    /// What opening the clipboard highlights: the entry copied last. Pinned
-    /// entries sit above the recent ones, so it is the first one that is not
-    /// pinned; with only pinned entries, the top of the list.
+    /// What opening the clipboard highlights: the entry copied last.
     static func restingClipboardHighlight<ID>(_ entries: [(ID, Bool)]) -> ID? {
         (entries.first { !$0.1 } ?? entries.first)?.0
     }
 
     /// What a key does on the clipboard page, whose search field keeps the
-    /// focus while hidden. Up/Down, Control-P/N and Return drive the list.
-    /// A typed letter shows the field and goes on to it, so its editor and any input method
-    /// get every key, and so does every key while an input method composes.
-    /// Other Command, Control or Option keys belong to their own shortcuts;
-    /// Shift with the arrows or Return stays with the field, which selects with them.
+    /// focus while hidden.
     static func clipboardKey(keyCode: UInt16, characters: String, modifiers: NSEvent.ModifierFlags,
                              composing: Bool) -> NotchClipboardKey? {
         let shortcutModifiers = modifiers.intersection([.command, .control, .option, .shift])
@@ -1764,10 +1687,7 @@ enum NotchSupport {
 
     /// How far an open clipboard entry, drawn over the list from its row's top,
     /// moves so all of it shows: up just enough where it would pass the bottom,
-    /// down to the top where its row is partly scrolled away. It always covers
-    /// the part of its row in view, so the pointer resting there stays on it,
-    /// and once the row has left the list it never moves past the row's edge,
-    /// so it scrolls away with its row instead of staying over the others.
+    /// down to the top where its row is partly scrolled away.
     static func clipboardOpenOffset(rowTop: CGFloat, rowHeight: CGFloat, height: CGFloat,
                                     visibleHeight: CGFloat) -> CGFloat {
         min(rowHeight, max(-height, max(-rowTop, min(0, visibleHeight - rowTop - height))))
@@ -1776,9 +1696,7 @@ enum NotchSupport {
     /// How many whole rows a clipboard list still at its top, as the page
     /// opens, moves to bring row `index` into view: none while at least
     /// `shown` points of that row show within `visibleHeight`, and otherwise
-    /// the fewest that show that much. Moving by whole rows keeps the row at
-    /// the list's top whole, where moving only as far as the row needs would
-    /// leave the one above it cut to its last few points.
+    /// the fewest that show that much.
     static func clipboardOpeningScroll(index: Int, rowHeight: CGFloat, spacing: CGFloat, shown: CGFloat,
                                        visibleHeight: CGFloat) -> Int {
         let lowest = ((visibleHeight - min(shown, rowHeight)) / (rowHeight + spacing)).rounded(.down)
@@ -1793,8 +1711,7 @@ enum NotchSupport {
     }
 
     /// Keep Awake comes last: a session can run all day, even more than
-    /// music plays, and it only says that the Mac stays awake. A watch
-    /// follows the timer: the person started both and is waiting on them.
+    /// music plays, and it only says that the Mac stays awake.
     static func compactActivities(timer: Bool, watch: Bool = false, downloads: Bool, agents: Bool,
                                   calendar: Bool, music: Bool, keepAwake: Bool = false) -> [NotchCompactActivity] {
         let candidates: [(Bool, NotchCompactActivity)] = [
@@ -1805,10 +1722,7 @@ enum NotchSupport {
     }
 
     /// Supported, explicit pairs for the activity that keeps its reading
-    /// right of the camera. A paused or finished timer needs its own mark
-    /// beside agents, an event or music; downloads already carry their
-    /// status. An event's clock always runs, so a download, agents or music
-    /// can take the side its title had.
+    /// right of the camera.
     static func compactCompanions(of primary: NotchCompactActivity, timer: Bool, running: Bool, downloads: Bool,
                                   agents: Bool, calendar: Bool, music: Bool) -> [NotchCompactActivity] {
         let pairs: [(Bool, NotchCompactActivity)]
@@ -1868,8 +1782,7 @@ enum NotchSupport {
 
     static func watchesMusicActivity(in defaults: UserDefaults = .standard) -> Bool {
         let choice = idleContent(in: defaults)
-        // The companion can occupy an otherwise empty resting island. Keep
-        // watching playback in that case so a song can take its place.
+        // The companion can occupy an otherwise empty resting island.
         let companionOccupiesRest = choice == .none && NotchMascotSupport.isEnabled(in: defaults)
         return isEnabled(in: defaults) && modules(in: defaults).contains(.music)
             && (choice != .none || companionOccupiesRest)
@@ -1917,7 +1830,6 @@ enum NotchSupport {
 
     /// The charge turns red at or below the chosen level once the person asks
     /// for it, and amber a little earlier when they want a first warning.
-    /// Neither shows while the Mac is plugged in.
     static func batteryWarning(percent: Int?, externalConnected: Bool, tint: Bool, threshold: Int,
                                early: Bool = false, earlyThreshold: Int = defaultEarlyBatteryThreshold) -> BatteryWarning {
         guard tint, !externalConnected, let percent else { return .none }
@@ -1946,7 +1858,6 @@ enum NotchSupport {
     }
 
     /// The closed island stays out of sight until the pointer reaches it.
-    /// Unless set to show activity, it shows no notices while it waits.
     static func hidesUntilHover(in defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: DefaultsKey.notchHideUntilHover) && defaults.bool(forKey: DefaultsKey.notchOpenOnHover)
     }
@@ -1967,9 +1878,7 @@ enum NotchSupport {
         return canRest(with: choice, in: defaults) ? choice : .none
     }
 
-    /// Whether the closed island can rest with this content now. A choice it
-    /// cannot show waits, still chosen, until its section or feature is back.
-    /// The island's own switch stands apart, since it rules out every choice.
+    /// Whether the closed island can rest with this content now.
     static func canRest(with content: NotchIdleContent, in defaults: UserDefaults = .standard) -> Bool {
         switch content {
         case .none: return true
@@ -2020,10 +1929,6 @@ enum NotchSupport {
     }
 
     /// Another app becoming active closes the open island like a click away.
-    /// One opened by hover stays while the pointer rests on it unclicked:
-    /// reaching the island can itself make the app beneath it active, such as
-    /// a full-screen app on a display without focus, and leaving closes it
-    /// anyway. A click inside may be what brought the other app forward.
     static func closesOnActivation(openedByHover: Bool, clicked: Bool, pointerInside: Bool) -> Bool {
         !openedByHover || clicked || !pointerInside
     }
@@ -2097,8 +2002,7 @@ enum NotchSupport {
             && modules(in: defaults).contains(.scratchpad)
     }
 
-    /// A notice the pointer holds open is being read. Only the same kind of
-    /// message or something the user just did may take its place.
+    /// A notice the pointer holds open is being read.
     static func shouldReplace(_ current: NotchEvent?, with incoming: NotchEvent, held: Bool = false) -> Bool {
         guard let current else { return true }
         if held { return incoming == current || incoming.priority > current.priority }
@@ -2116,10 +2020,7 @@ enum NotchSupport {
     static let finestVolumeKeyStep = 1.0 / 64
 
     /// How long an output that has just moved its own level is assumed to
-    /// still be moving it. Measured from AirPods Pro adapting to the room:
-    /// each ramp walks the level a hundredth at a time and closes with a
-    /// coarser correction about 1.7 s after its last fine step, so a window
-    /// slightly wider than that keeps one ramp together.
+    /// still be moving it.
     static let volumeRideWindow: TimeInterval = 2
 
     /// What an observed change of the system output level means.
@@ -2131,13 +2032,7 @@ enum NotchSupport {
         case rides
     }
 
-    /// Reads an observed level change. An output that adapts to its
-    /// surroundings moves the level in steps finer than a key press makes,
-    /// and keeps moving it for as long as the room is noisy, so those steps
-    /// ride quietly. A full key step always announces itself, however busy
-    /// the output is, and so does a level pressed against either end, where a
-    /// press moves it by less than a step or not at all. In between, a step
-    /// belongs to a ramp already under way if it lands inside its window.
+    /// Reads an observed level change.
     static func volumeChangeOrigin(from previous: Double, to next: Double,
                                    sinceRide: TimeInterval) -> VolumeChangeOrigin {
         guard previous.isFinite, next.isFinite else { return .announces }
@@ -2152,10 +2047,7 @@ enum NotchSupport {
     }
 
     /// A laptop with its lid closed has no built-in screen to show on, so the
-    /// built-in choice hides the island there. A Mac without a built-in panel
-    /// never has one, so that choice keeps the main display. The pointer
-    /// choice takes the display it last followed the pointer to, if any, and
-    /// so does the choice of every display for the island that responds.
+    /// built-in choice hides the island there.
     static func screenIndex(preference: NotchDisplay, builtIn: [Bool], frames: [CGRect], main: Int,
                             pointer: Int? = nil, hasLid: Bool = true) -> Int? {
         guard !frames.isEmpty, builtIn.count == frames.count else { return nil }
@@ -2165,8 +2057,7 @@ enum NotchSupport {
         case .builtIn: return builtIn.firstIndex(of: true) ?? (hasLid ? nil : fallback)
         case .automatic:
             let desktop = frames.reduce(CGRect.null) { $0.union($1) }
-            // Use the horizontal center of the arrangement. The main display
-            // wins a tie, including two equal displays or a vertical stack.
+            // Use the horizontal center of the arrangement.
             return frames.indices.min { lhs, rhs in
                 let left = abs(frames[lhs].midX - desktop.midX)
                 let right = abs(frames[rhs].midX - desktop.midX)
@@ -2177,9 +2068,7 @@ enum NotchSupport {
     }
 
     /// Whether the island can rest on a display without a notch, where the
-    /// shape chosen for those displays shows. The pointer can take it to any
-    /// display; otherwise the chosen display decides, and one with a camera,
-    /// or a built-in screen closed under its lid, keeps it off all of them.
+    /// shape chosen for those displays shows.
     static func reachesDisplayWithoutNotch(preference: NotchDisplay, builtIn: [Bool], notched: [Bool],
                                            frames: [CGRect], main: Int, hasLid: Bool = true) -> Bool {
         guard frames.count == notched.count, notched.contains(false) else { return false }
@@ -2191,8 +2080,6 @@ enum NotchSupport {
 }
 
 /// A hidden menu bar retains only a measurement from the same display and mode.
-/// Until that display has a visible bar, use the native fallback rather than
-/// borrowing the application's main-menu height from another display.
 struct NotchMenuBarMeasurements {
     private struct Reading {
         let size: CGSize
@@ -2231,8 +2118,7 @@ struct NotchMenuBarMeasurements {
 }
 
 /// Screen coordinates stay in points, including displays to the left or above
-/// the primary display. No model name or pixel density is assumed.
-/// The measured or fitted widths beside a closed notice's camera gap.
+/// the primary display.
 struct NotchNoticeWings: Equatable {
     var leading: CGFloat
     var trailing: CGFloat
@@ -2252,14 +2138,12 @@ struct NotchGeometry: Equatable {
     let customWidth: CGFloat
     let customHeight: CGFloat
     let menuBarHeight: CGFloat
-    /// Nil hangs the island from the top edge. A capsule floats this far
-    /// inside the menu bar, above and below its strips.
+    /// Nil hangs the island from the top edge.
     let floatingGap: CGFloat?
     /// How far a fitted capsule sits below the top of the display, open or closed.
     let floatingDrop: CGFloat
     /// How far past a physical camera an outlined island reaches on each side
-    /// and below. The line is drawn inside the island's edge, so an island
-    /// that only covers the camera would hide it behind the housing.
+    /// and below.
     let outlineRoom: CGFloat
     private let capsuleWidthFit: CGFloat
     var compactSideRoom: CGFloat?
@@ -2268,8 +2152,7 @@ struct NotchGeometry: Equatable {
     /// What the open page puts in the island's top row.
     var pageTop: NotchPageTop = .row
     /// The width the open page reads best at, inside a preset's width,
-    /// which stays the limit; nil takes all of it, as lists do. A width set
-    /// by hand is the island's on every page.
+    /// which stays the limit; nil takes all of it, as lists do.
     var pageContentWidth: CGFloat? = nil
     /// Nothing floating beside the island leads to its sections, so the
     /// open page's row starts with the island's own button for them.
@@ -2297,9 +2180,7 @@ struct NotchGeometry: Equatable {
                                            y: screen.maxY - safeAreaTop, width: cameraWidth, height: safeAreaTop) : nil
         // Only a physical camera has an outline to match; a simulated one follows the bar.
         let fit = isNotched ? cameraFit : .zero
-        // A capsule replaces only a simulated cutout. It is as wide as the
-        // cutout of the bar it sits in with its usual margins, so a bar hidden
-        // on one display and shown on another draws the same capsule on both.
+        // A capsule replaces only a simulated cutout.
         let gap: CGFloat? = !isNotched && silhouette == .capsule ? NotchLayout.capsuleGap(barHeight: barHeight) : nil
         floatingGap = gap
         // A fitted capsule grows from its top edge, keeping its margins.
@@ -2309,7 +2190,7 @@ struct NotchGeometry: Equatable {
         // The bar ends in a hairline, `barEdge` thick, that reads as its edge:
         // the capsule's margin below is measured from it, as the one above is
         // from the top of the display, so the capsule shows centred in the
-        // bar. Its width keeps following the whole bar.
+        // bar.
         let edge = barEdge.isFinite ? min(max(0, barEdge), 1) : 0
         let fullStrip = gap.map { max(barHeight + capsuleFit.height, $0 * 2 + 12) }
         let stripHeight = gap.map { max(barHeight - edge + capsuleFit.height, $0 * 2 + 12) } ?? barHeight
@@ -2325,7 +2206,6 @@ struct NotchGeometry: Equatable {
                                screen.width * 0.7)
         if isNotched {
             // The menu bar can extend slightly below the camera's safe area.
-            // Optionally cover its full height before applying a manual fit.
             let baseHeight = hideMenuBarGap ? max(safeAreaTop, barHeight) : safeAreaTop
             cameraHeight = min(max(0, baseHeight + fit.height + room), 64)
         } else {
@@ -2343,13 +2223,11 @@ struct NotchGeometry: Equatable {
             && menuBarHeight == other.menuBarHeight && isNotched == other.isNotched
     }
 
-    /// Below a camera, or below the space it would take. A capsule has
-    /// neither, so what it shows keeps even margins inside it.
+    /// Below a camera, or below the space it would take.
     var safeContentTop: CGFloat { floats ? NotchLayout.bottomInset : cameraHeight + 10 }
     /// The top row wraps the camera, a page's own controls on either side,
     /// when each side keeps its wing: 100 points, which the compact preset
-    /// leaves, or the player's cover. Narrower layouts keep a full row below
-    /// the camera.
+    /// leaves, or the player's cover.
     var headerCameraGap: CGFloat {
         isNotched && !requiresFullWidthHeader && contentWidth >= cameraWidth + pageBandSide * 2 ? cameraWidth : 0
     }
@@ -2374,8 +2252,7 @@ struct NotchGeometry: Equatable {
         return result
     }
     /// A capsule's row keeps clear of its rounded top corners, its 28-point
-    /// buttons as far from the top edge as the page is from the bottom. A
-    /// page with no row starts as far from the top as it ends from the bottom.
+    /// buttons as far from the top edge as the page is from the bottom.
     var headerTopInset: CGFloat {
         if isNotched, !floats { return headerCameraGap > 0 ? 0 : safeContentTop }
         guard headerRowHeight > 0 else { return NotchLayout.bottomInset }
@@ -2388,8 +2265,7 @@ struct NotchGeometry: Equatable {
         if headerCameraGap > 0 { return max(cameraHeight, NotchLayout.headerHeight) }
         return pageTop == .row || rowShowsSectionsButton ? NotchLayout.headerHeight : 0
     }
-    /// From the top of the island to the top of the page. A page that wraps
-    /// the camera starts with the row and lays out its leading side itself.
+    /// From the top of the island to the top of the page.
     var pageTopInset: CGFloat {
         guard pageTop != .wrapsCamera, headerRowHeight > 0 else { return headerTopInset }
         return headerTopInset + headerRowHeight + NotchLayout.spacing
@@ -2406,8 +2282,7 @@ struct NotchGeometry: Equatable {
     var stripBodyHeight: CGFloat { max(0, stripHeight - (floatingGap ?? 0) * 2) }
     func activationArea(in size: CGSize, hasHeader: Bool, compactActivity: Bool, expandedHeader: Bool = false) -> CGRect {
         // Open, only the camera toggles the island: beside it the row holds
-        // the page's controls. A row below the camera leaves the strip above
-        // it, and an island without a camera has nothing to toggle from.
+        // the page's controls.
         if expandedHeader, headerCameraGap > 0 || !isNotched || floats {
             return CGRect(x: (size.width - headerCameraGap) / 2, y: 0,
                           width: headerCameraGap, height: min(cameraHeight, size.height))
@@ -2443,9 +2318,6 @@ struct NotchGeometry: Equatable {
         return CGSize(width: max(0, resting.width - outlineRoom * 2), height: max(0, resting.height - outlineRoom))
     }
     /// Music remains one row high, with the physical camera between its wings.
-    /// Insufficient menu space hides the wings instead of growing below the camera.
-    /// Beside a physical camera each wing is just wide enough for the cover or
-    /// the bars, kept as far from the strip's end as from its top and bottom.
     var compactMusicGeometry: NotchGeometry {
         var compact = self
         compact.allowsActivityFooter = false
@@ -2468,8 +2340,7 @@ struct NotchGeometry: Equatable {
     }
     /// A cover that fills the strip keeps the same gap from its end as from
     /// its top and bottom, and its corners share a centre with the strip's
-    /// lower corners, so both curves run parallel. A cover well short of a
-    /// tall strip keeps the usual edge gap and a tile's own corners.
+    /// lower corners, so both curves run parallel.
     private var compactMusicArtworkFills: Bool {
         compactActivityContentHeight - compactMusicArtworkSide <= NotchLayout.compactEdgeGap * 4
     }
@@ -2500,13 +2371,11 @@ struct NotchGeometry: Equatable {
         let height = compactActivityContentHeight
         let shoulder = NotchLayout.shoulder(height: height)
         let bottom = NotchLayout.surfaceRadius(height: height)
-        // Wings normally provide this room. When menus hide them, the center
-        // text must also clear the silhouette's shoulders and bottom corners.
+        // Wings normally provide this room.
         return max(4, shoulder + bottom + 4 - compactActivityWingWidth)
     }
     /// Both timer wings take the width the wider side needs, so a short
-    /// reading leaves no band of empty black at the ends. A download beside
-    /// the clock keeps room for its percentage.
+    /// reading leaves no band of empty black at the ends.
     func compactTimerGeometry(showsDownloads: Bool,
                               wing fitted: CGFloat = NotchTimerSupport.stripWingRange.upperBound) -> NotchGeometry {
         var compact = self
@@ -2517,12 +2386,11 @@ struct NotchGeometry: Equatable {
         // A wider simulated camera must not consume the timer's text budget.
         compact.minimumCompactWidth = cameraWidth + wing * 2
         // Menu changes, including full-screen transitions, must not push the
-        // timer below the camera. Its expanded view remains available by click.
+        // timer below the camera.
         compact.allowsActivityFooter = false
         return compact
     }
-    /// A download keeps its arrow and progress beside the camera. Where the
-    /// menus leave room, its name can take a wider wing without a fixed band.
+    /// A download keeps its arrow and progress beside the camera.
     func compactDownloadGeometry(wing: CGFloat = 56) -> NotchGeometry {
         var compact = self
         let room = compactSideRoom ?? 0
@@ -2532,11 +2400,7 @@ struct NotchGeometry: Equatable {
     }
     static let calendarWingRange: ClosedRange<CGFloat> = 72...120
     /// Give the title useful space beside the camera, as wide as the title or
-    /// the clock needs, so neither wing ends in a band of empty black. When
-    /// menus leave less than a readable wing, a physical notch uses one row
-    /// below the camera. Paired with another activity, the wings hold no
-    /// title, only the event's clock and the other's mark, so they fit those
-    /// as a timer's pair does instead of keeping a title's minimum.
+    /// the clock needs, so neither wing ends in a band of empty black.
     var compactCalendarGeometry: NotchGeometry { compactCalendarGeometry(wing: Self.calendarWingRange.upperBound) }
     func compactCalendarGeometry(wing: CGFloat, paired: Bool = false) -> NotchGeometry {
         var compact = self
@@ -2552,8 +2416,7 @@ struct NotchGeometry: Equatable {
         return compact
     }
     /// A working agent keeps its mark and one reading beside the camera,
-    /// never below it, like the timer. Both wings take the width the reading
-    /// needs, so a short one leaves no band of empty black at the ends.
+    /// never below it, like the timer.
     func compactAgentGeometry(wing: CGFloat) -> NotchGeometry {
         var compact = self
         let room = compactSideRoom ?? 0
@@ -2585,8 +2448,7 @@ struct NotchGeometry: Equatable {
     }
     var musicWingWidth: CGFloat { max(0, (musicStrip.width - musicCameraGap) / 2) }
 
-    /// Only a physical camera may need a footer. A simulated cutout and all
-    /// of its compact activity stay within the real menu bar's height.
+    /// Only a physical camera may need a footer.
     var compactActivityUsesFooter: Bool { isNotched && allowsActivityFooter && musicWingWidth < 44 }
     var compactActivityContentHeight: CGFloat { compactActivityUsesFooter ? 32 : stripHeight }
     var compactActivityTopPadding: CGFloat { compactActivityUsesFooter ? stripHeight : 0 }
@@ -2606,10 +2468,6 @@ struct NotchGeometry: Equatable {
     }
     /// Inset that keeps a vertically centred box of `boxHeight`, itself rounded
     /// by `radius`, an even `gap` away from the strip's silhouette.
-    /// A strip is barely taller than its corners, so its lower half is one long
-    /// arc: padding measured against the straight edge still leaves artwork and
-    /// meters grazing the curve. Push the box in until its own corner keeps the
-    /// same distance from the arc that its top keeps from the shoulder.
     func compactActivityEdgeInset(boxHeight: CGFloat, radius: CGFloat,
                                   gap: CGFloat = NotchLayout.compactEdgeGap) -> CGFloat {
         let shoulder = compactActivityShoulder
@@ -2664,12 +2522,6 @@ struct NotchGeometry: Equatable {
         let chosen = NotchLayout.preferredWidth(layout, custom: customWidth)
         // Under a preset, a page with a width of its own takes no more, still
         // wrapping the camera with its row where the chosen width would have.
-        // Each side keeps its room for the page's controls past the sections
-        // button, as the camera's sides are as wide as each other. A row that
-        // ends with the button grows only when the page's controls leave it
-        // no room and the chosen width holds both; otherwise the page shows
-        // it. A width set by hand is the island's on every page, so making it
-        // wider makes the player and the home page wider too.
         var wing = pageBandSide + (rowShowsSectionsButton ? NotchBand.sectionsButtonRoom : 0)
         let ending = max(wing, trailingSectionsRoom + NotchBand.cameraClearance)
         if sectionsButtonEndsRow, cameraWidth + ending * 2 + NotchLayout.horizontalInset * 2 <= chosen { wing = ending }
@@ -2696,8 +2548,7 @@ struct NotchGeometry: Equatable {
     /// The camera's row the player starts with, which its cover tucks into;
     /// none where the island has no room beside a camera.
     var musicBandHeight: CGFloat { headerCameraGap > 0 ? headerRowHeight : 0 }
-    /// The player's height at rest. The island keeps this room for it, and
-    /// the page holds it there while lyrics or the queue grow the island.
+    /// The player's height at rest.
     var musicPlayerHeight: CGFloat { NotchLayout.musicPlayerHeight(band: musicBandHeight) }
 
     func systemRows(cards: Int) -> Int {
@@ -2722,8 +2573,7 @@ struct NotchGeometry: Equatable {
     }
 
     /// `toolCount` is nil while the launcher edits its grid or hosts a
-    /// utility: those need the page, not a rail. `detailHeight` is a
-    /// detail's measured content, which it fits instead of the whole page.
+    /// utility: those need the page, not a rail.
     func expandedSize(module: NotchModule, detail: Bool = false, panel: Bool = false,
                       detailHeight: CGFloat? = nil, shortcutCount: Int = 4,
                       sliderCount: Int = 2, controlsHaveMusic: Bool = true, musicHasContent: Bool = true,
@@ -2752,9 +2602,6 @@ struct NotchGeometry: Equatable {
             case .controls:
                 // The levels sit in the top row; only playback, the shortcuts
                 // and the levels a camera's row cannot split evenly make the page.
-                // Those keep a row below the camera's that a preset adds to
-                // the island, as it adds the top row, rather than taking it
-                // from the cards and the rail; a custom height holds them all.
                 let levels = max(0, sliderCount)
                 let band = NotchBand(geometry: self, contentWidth: contentWidth)
                 let levelRow = NotchLayout.bandLevelCount(levels, band: band) < levels
@@ -2796,14 +2643,13 @@ struct NotchGeometry: Equatable {
     }
 
     /// Leave room for the row indicator without narrowing the tiles below
-    /// their readable width. Keyboard navigation uses these same columns.
+    /// their readable width.
     var sectionColumns: Int {
         NotchLayout.railCapacity(width: contentWidth - NotchLayout.sectionIndicatorWidth, itemWidth: NotchLayout.sectionTileWidth,
                                  spacing: NotchLayout.sectionSpacing)
     }
 
-    /// Visible rows. The gallery is a page like the app panel, so a preset
-    /// shows three rows before any row has to step in; the rest step in whole.
+    /// Visible rows.
     func sectionRows(count: Int) -> Int {
         NotchLayout.railRows(count: count,
                              perRow: sectionColumns,
@@ -2853,13 +2699,7 @@ struct NotchSessionState {
     var hearsLockChange: Bool { !sleeping && onConsole && !displaysSleeping && !screenSaverRunning }
 }
 
-/// Reserve enough backing space for both ends. The visible silhouette moves
-/// inside it; the native window only shrinks after the transition finishes.
-///
-/// Each side follows its own spring, as the phone's island does. Growing, the
-/// island drops a little ahead of widening and passes its size before it
-/// settles; shrinking, it pulls up ahead of narrowing and never passes its
-/// target, which for a resting island is the camera it hugs.
+/// Reserve enough backing space for both ends.
 enum NotchMotion {
     /// Departing content has faded out by 0.16 s; the view then swaps it for
     /// the next content, which fades in once the swap is on screen.
@@ -2903,8 +2743,7 @@ enum NotchMotion {
     /// A strip that stays on screen and only fits a new reading, as a level
     /// passing 99% or 9%, eases to its width without a swing, either way.
     static let steadyWidth = Spring(duration: 0.5, bounce: 0)
-    /// The farthest a side may pass its target. The display always keeps at
-    /// least this much free around the island and its floating controls.
+    /// The farthest a side may pass its target.
     static let overshootLimit: CGFloat = 12
     /// Sides closer than this to their targets read as settled.
     static let settledDistance: CGFloat = 0.5
@@ -2995,10 +2834,7 @@ enum NotchMotion {
 
 /// A resize in flight, each side a sum of the island's springs from rest: the
 /// move it began with, and one more from each moment that side's target moved
-/// on the way it was already going. The island then carries on at its speed;
-/// started again from rest it stalled halfway, as the Command Bar's island did
-/// when its rows arrived while it opened. A motion turning back on either side
-/// starts again from where it is drawn, as an interrupted island always has.
+/// on the way it was already going.
 struct NotchMotionTimeline: Equatable {
     struct Leg: Equatable {
         var begin: CFTimeInterval
@@ -3095,12 +2931,7 @@ struct NotchMotionTimeline: Equatable {
     }
 }
 
-/// How open the glass lip is at each height of a resize. The page leaves the
-/// island as soon as it starts closing, so glass closing into a black strip
-/// shuts at once: open, the empty glass showed the windows beneath it through
-/// the whole collapse. Glass leaving a black strip stays shut until the last
-/// stretch, where the page fades in over it. An opening that interrupts a
-/// close starts from the openness already on screen.
+/// How open the glass lip is at each height of a resize.
 struct NotchGlassFade: Equatable {
     /// Where the lip is shut, and the height over which it opens from there.
     var solidHeight: CGFloat = 0
@@ -3133,11 +2964,8 @@ struct NotchGlassFade: Equatable {
 }
 
 /// Free room on both sides of the camera, in Cocoa screen coordinates.
-/// Unknown/occupied camera space is distinct from a known zero-width wing.
 enum NotchMenuBarLayout {
     /// A successful AX read can contain menu items from another display.
-    /// Without an item on this display, its menu space remains unknown.
-    /// Only status windows actually centered inside this display's bar are evidence about its icons.
     static func statusFrames(screen: CGRect, barHeight: CGFloat, windows: [CGRect],
                              requiresExtras: Bool, extras: (CGRect) -> [CGRect]?) -> [CGRect]? {
         let bar = CGRect(x: screen.minX, y: screen.maxY - barHeight, width: screen.width, height: barHeight)

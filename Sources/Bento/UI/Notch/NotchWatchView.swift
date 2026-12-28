@@ -196,9 +196,7 @@ private struct NotchWatchAreaCard: View {
     }
 }
 
-/// When to speak up. A word or a number applies once Return is pressed or
-/// the field is left, so typing never ends the watch halfway. After a watch
-/// ends the rule can still change, for the next Watch Again.
+/// When to speak up.
 private struct NotchWatchRuleRow: View {
     @ObservedObject private var watch = NotchWatchService.shared
     @ObservedObject private var l10n = L10n.shared
@@ -350,8 +348,7 @@ struct NotchWatchThumbnail: View {
 }
 
 /// The watching eye, breathing like a working agent's mark while the area
-/// is read, and still, crossed out, while its window is hidden. The motion
-/// is stepped at a limited rate and stops whenever the island is not on screen.
+/// is read, and still, crossed out, while its window is hidden.
 struct NotchWatchEye: View {
     let size: CGFloat
     var hidden = false

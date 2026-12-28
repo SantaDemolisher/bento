@@ -5,11 +5,7 @@ import CoreGraphics
 import Foundation
 
 // The companion is a small friend who lives in the Dynamic Island: a colored
-// shape with two ink eyes and no mouth, or a little robot. It rests beside
-// the camera when the closed island has nothing else to show, passes by now
-// and then, and is the Command Bar's face when the bar comes out of the
-// island. The code calls it the mascot, because "companion" already names
-// the second activity sharing the closed island.
+// shape with two ink eyes and no mouth, or a little robot.
 
 enum NotchMascotStyle: String, CaseIterable, Identifiable {
     case minimal, robot
@@ -222,9 +218,7 @@ struct NotchMascotReactionEvent: Equatable {
     let start: CFTimeInterval
 }
 
-/// Keeps reactions short and rare. None comes within `spacing` of the last,
-/// the same one does not come back within `repeatInterval`, and one the
-/// companion cannot show waits for it at most `patience`.
+/// Keeps reactions short and rare.
 struct NotchMascotReactionGate {
     static let spacing: TimeInterval = 2.5
     static let repeatInterval: TimeInterval = 30
@@ -395,9 +389,7 @@ enum NotchMascotGeometry {
     }
 
     /// How far below the middle of its box the figure's own middle sits, as
-    /// a share of the box. The box keeps room above a minimal body for the
-    /// robot's antenna, so a body placed by its box would sit a little low
-    /// wherever it is meant to be centred.
+    /// a share of the box.
     static func figureOffset(_ look: NotchMascotLook) -> CGFloat {
         let bounds: CGRect
         if look.style == .robot {
@@ -436,8 +428,7 @@ enum NotchMascotGeometry {
                       transform: &transform)
     }
 
-    /// An eye's outline around `center`. `size` is an open eye's width and
-    /// height, and the right eye mirrors the left one.
+    /// An eye's outline around `center`.
     static func eye(_ eye: NotchMascotEye, size: CGSize, center: CGPoint, right: Bool) -> CGPath {
         let points = eyePoints(eye, size: size, right: right).map {
             CGPoint(x: $0.x + center.x, y: $0.y + center.y)
@@ -599,8 +590,7 @@ enum NotchMascotGeometry {
     // MARK: Resampling
 
     /// `count` points evenly spaced along the outline, starting where its top
-    /// crosses the middle line and going clockwise on screen. Every eye then
-    /// has its points in the same places, which is what lets one become another.
+    /// crosses the middle line and going clockwise on screen.
     static func resample(_ outline: [CGPoint], count: Int) -> [CGPoint] {
         guard outline.count >= 3, count >= 3 else { return outline }
         var points = outline
@@ -716,8 +706,7 @@ struct NotchMascotVisit: Equatable {
         /// Over an activity beside a camera it takes only the wing it stands
         /// in, and the other side reads on: the timer's mark while it watches
         /// a countdown, or its own wing as it reacts, with the music's bars
-        /// playing on or an arriving activity reading at once. Only a stroll
-        /// from end to end takes the whole strip.
+        /// playing on or an arriving activity reading at once.
         var takesOnlyItsWing: Bool {
             switch self {
             case .countdown, .retreat, .cameo, .linger: return true
@@ -779,8 +768,7 @@ struct NotchMascotTrack: Equatable {
     }
 
     /// The same track `scale` times larger, for the Settings preview, which
-    /// shows the island bigger than it is. The companion is drawn with shapes,
-    /// so it stays sharp at any size.
+    /// shows the island bigger than it is.
     func scaled(by scale: CGFloat) -> NotchMascotTrack {
         NotchMascotTrack(width: width * scale, height: height * scale, size: size * scale, rest: rest * scale,
                          hidden: hidden.map { ($0.lowerBound * scale)...($0.upperBound * scale) },
@@ -859,20 +847,13 @@ enum NotchMascotMotion {
     static func cameoHold(_ reaction: NotchMascotReaction) -> TimeInterval { reaction.length + 0.3 }
 
     /// When a reaction's visit gives back what it covered, from its start.
-    /// Beside a camera it is behind the camera before it is halfway home, so
-    /// the strip starts back as it sets off. In a capsule it walks out past
-    /// the end, which it passes a little before its walk is over, so what it
-    /// covered starts back a quarter of the way out and is mostly there as
-    /// it goes. Later, the island stood empty for a few frames. Nil for a
-    /// visit that comes out for no reaction.
     static func handBack(of kind: NotchMascotVisit.Kind, floats: Bool) -> TimeInterval? {
         guard let reaction = kind.reaction else { return nil }
         let arrival = kind == .linger(reaction) ? 0 : cameoArrival
         return arrival + cameoHold(reaction) + (floats ? cameoExit / 4 : 0)
     }
 
-    /// A stroll of `kind`. Resting right of the camera, it walks the left
-    /// side's stroll seen in a mirror.
+    /// A stroll of `kind`.
     static func path(for kind: NotchMascotVisit.Kind, on track: NotchMascotTrack) -> NotchMascotPath {
         // A countdown is watched from the camera's left, over the timer's
         // mark, whichever side it rests on: the reading is on the right.
@@ -954,8 +935,7 @@ enum NotchMascotMotion {
 
     /// Back from the drop that rose into the island behind the camera: out
     /// from behind it with a little hop to its place, still wearing the face
-    /// it left the bar with until it lands. A capsule has no camera, so it
-    /// lands where it rests.
+    /// it left the bar with until it lands.
     static func home(on track: NotchMascotTrack) -> NotchMascotPath {
         guard let hidden = track.hidden else {
             var path = sample([.stay(0.08), .hop(to: track.rest, 0.36, height: track.hop(0.2))],
@@ -970,8 +950,7 @@ enum NotchMascotMotion {
     }
 
     /// Out from behind the camera to where it would rest, `hold` there for
-    /// its reaction, and back behind the camera. A capsule has no camera, so
-    /// it comes in at the near end and leaves at the far one.
+    /// its reaction, and back behind the camera.
     static func cameo(on track: NotchMascotTrack, hold: TimeInterval) -> NotchMascotPath {
         let size = track.size
         let duration = cameoArrival + hold + cameoExit
@@ -1032,8 +1011,7 @@ enum NotchMascotMotion {
     }
 
     /// Switched on: as it comes back from the Command Bar's drop beside a
-    /// camera. A capsule has no camera to come out from, and no drop rose
-    /// into it, so it hops in at the near end instead of appearing in place.
+    /// camera.
     static func arrive(on track: NotchMascotTrack) -> NotchMascotPath {
         guard track.hidden == nil else { return home(on: track) }
         var path = sample([.stay(0.06), .hop(to: track.rest, 0.46, height: track.hop(0.3))],
@@ -1044,8 +1022,7 @@ enum NotchMascotMotion {
 
     /// To this side of the camera from the other: from where it rested
     /// there, into the camera's far edge, across behind it, and out with a
-    /// wink to its place on this side. A capsule has no sides, so it only
-    /// hops where it rests.
+    /// wink to its place on this side.
     static func cross(on track: NotchMascotTrack) -> NotchMascotPath {
         guard let hidden = track.hidden else { return home(on: track) }
         let size = track.size
@@ -1059,8 +1036,7 @@ enum NotchMascotMotion {
     }
 
     /// Switched off: a glad little hop where it rests, then away behind the
-    /// camera, out of sight before the wings fold. A capsule has no camera,
-    /// so it walks out past the far end.
+    /// camera, out of sight before the wings fold.
     static func farewell(on track: NotchMascotTrack) -> NotchMascotPath {
         let size = track.size
         guard let hidden = track.hidden else {
@@ -1199,9 +1175,7 @@ enum NotchMascotSupport {
     }
 
     /// Whether the event the island counted down to, as `before`, began as
-    /// the countdown became `after` at `now`: it perks up then. Only just
-    /// begun, so a Mac that slept through the start, or an event moved or
-    /// removed before it, is no news.
+    /// the countdown became `after` at `now`: it perks up then.
     static func eventBegan(from before: NotchCalendarCountdown?, to after: NotchCalendarCountdown?,
                            at now: Date) -> Bool {
         guard let before, !before.ongoing else { return false }
@@ -1274,8 +1248,7 @@ enum NotchMascotSupport {
         return NotchCommandBarStyle(rawValue: defaults.string(forKey: DefaultsKey.notchCommandBarStyle) ?? "") ?? .droplet
     }
 
-    /// What the bar's face shows for what is typed. Results get a hop of
-    /// their own on arrival, and afterward the eyes simply stay open on them.
+    /// What the bar's face shows for what is typed.
     static func commandBarMood(query: String, hasResults: Bool, searching: Bool) -> NotchMascotMood {
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .idle }
         if searching { return .thinking }
@@ -1283,8 +1256,7 @@ enum NotchMascotSupport {
     }
 
     /// Whether the face's change is worth a little celebration: results
-    /// turning up after a wait, or after nothing matched. The first letters
-    /// typed find something every time, so that is no news.
+    /// turning up after a wait, or after nothing matched.
     static func celebrates(from old: NotchMascotMood, to new: NotchMascotMood, query: String,
                            hasResults: Bool) -> Bool {
         (old == .thinking || old == .confused) && new == .idle && hasResults
@@ -1292,7 +1264,7 @@ enum NotchMascotSupport {
     }
 
     /// Where its eyes go while something is typed: along the text beside
-    /// it, a little further as the text grows. Nil when the field is empty.
+    /// it, a little further as the text grows.
     static func readingGaze(for query: String) -> CGPoint? {
         guard !query.isEmpty else { return nil }
         return CGPoint(x: 0.07 + 0.04 * min(1, CGFloat(query.count) / 28), y: 0.01)
@@ -1324,8 +1296,7 @@ enum NotchMascotSupport {
     }
 
     /// Where it rests in a strip with a camera: inside a wing, a little way
-    /// from the camera, so it sits beside it and never under it. A capsule
-    /// has no camera, so it rests in the middle whatever the side.
+    /// from the camera, so it sits beside it and never under it.
     static func track(stripWidth: CGFloat, stripHeight: CGFloat, wing: CGFloat,
                       cameraWidth: CGFloat, floats: Bool, bodyHeight: CGFloat,
                       side: NotchMascotSide = .left) -> NotchMascotTrack {
@@ -1353,8 +1324,7 @@ enum NotchMascotSupport {
 
     /// Where it comes out over an activity's closed strip of `size`, drawn
     /// with `strip`: through a capsule, or in the wing on its side of the
-    /// camera. Nil when that wing has no room for it, as when the menus
-    /// leave none and the activity hangs below the camera instead.
+    /// camera.
     static func track(overActivity strip: NotchGeometry, size: CGSize,
                       side: NotchMascotSide = .left) -> NotchMascotTrack? {
         if strip.floats {

@@ -1411,8 +1411,7 @@ enum NotchAgentTests {
 
     // MARK: OpenCode database helpers
 
-    /// A database laid out like OpenCode's, in a folder of its own. OpenCode
-    /// 1.15 and later also keep a session_message table of their own.
+    /// A database laid out like OpenCode's, in a folder of its own.
     static func openCodeDatabase(_ sql: String) -> (folder: URL, path: String)? {
         let folder = FileManager.default.temporaryDirectory.appending(path: "bento-opencode-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1436,7 +1435,7 @@ enum NotchAgentTests {
     }
 
     /// OpenCode 2's own tables, column for column as OpenCode 2.0.27 creates
-    /// them. A fresh install has only these.
+    /// them.
     static let openCodeTwoTables = """
     CREATE TABLE session_v2 (id text PRIMARY KEY, project_id text NOT NULL, workspace_id text, parent_id text,
       fork_session_id text, fork_boundary text, slug text NOT NULL, directory text NOT NULL, path text, title text,
@@ -2110,7 +2109,7 @@ enum NotchAgentTests {
         func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
 
         // A tool call rejected: the step completes with tool calls and the
-        // loop stops. A new prompt comes a couple of minutes later.
+        // loop stops.
         var state = AgentLogState()
         let store = AgentUsageStore()
         store.reportsTransitions = true
@@ -2782,7 +2781,6 @@ enum NotchAgentTests {
         }
 
         // An invalid line may keep growing over several file-change events.
-        // None of its later fragments may become a pending valid line.
         try? Data(repeating: 0x78, count: AgentLogReader.maximumLine + 1).write(to: large)
         let discarded = AgentLogCursor(path: large.path, provider: .claude)
         var recovered: [String] = []

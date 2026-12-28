@@ -4,8 +4,7 @@
 import AppKit
 import CoreServices
 
-/// Apple Events stay in this process so consent belongs to this app. Addressing
-/// the running PID cannot fall through to the system's currently playing video.
+/// Apple Events stay in this process so consent belongs to this app.
 enum NotchMusicAutomation {
     struct Target: Equatable {
         let pid: Int32
@@ -67,8 +66,7 @@ enum NotchMusicAutomation {
                                       returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
     }
 
-    /// Reads the player's shuffle switch with nil, or sets it. Like seeking,
-    /// only the property the player's dictionary declares is addressed.
+    /// Reads the player's shuffle switch with nil, or sets it.
     static func shuffleEvent(_ enabled: Bool?, capabilities: NotchMusicAutomationCapabilities,
                              pid: Int32) -> NSAppleEventDescriptor? {
         guard pid > 0, let shuffle = capabilities.shuffle,
@@ -96,8 +94,7 @@ enum NotchMusicAutomation {
     }
 
     /// False only when the player says the songs playing cannot be shuffled,
-    /// as some do for a radio. A player that does not say, or cannot be
-    /// asked before consent, keeps the button that asks for it.
+    /// as some do for a radio.
     static func shuffleAllowed(by availability: Availability) -> Bool {
         guard availability.capabilities.shuffleAllowed != nil else { return true }
         return read(shuffleAllowedEvent(capabilities: availability.capabilities, pid: availability.target.pid),

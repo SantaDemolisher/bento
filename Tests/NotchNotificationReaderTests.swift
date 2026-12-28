@@ -3,8 +3,7 @@
 
 import Foundation
 
-/// The real reader runs on controlled trees. Opening and opted-in closing are
-/// scoped to the original notification; there is no text mutation interface.
+/// The real reader runs on controlled trees.
 enum NotchNotificationReaderTests {
     private final class Node {
         let id = UUID()
@@ -564,7 +563,7 @@ enum NotchNotificationReaderTests {
             let queue = DispatchQueue(label: "test.notch-notification-arrival")
             let moved = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
             // The native move completed, but its result has not reached the
-            // main thread. The service uses this same unconditional drain.
+            // main thread.
             queue.async {
                 reader.prehide(window)
                 moved.signal()
@@ -605,8 +604,7 @@ enum NotchNotificationReaderTests {
                              "a failed confirmation and rollback retain the window and its retry after \(failure)")
                 access.beforeRead = nil; access.failRead = nil
                 access.movable = true; access.ignoresMove = false
-                // No live target is needed for recovery. Cancellation may
-                // still forbid reading when the restoration timer fires.
+                // No live target is needed for recovery.
                 window.children = []
                 _ = reader.read()
                 _ = reader.hideNative([])
@@ -801,8 +799,7 @@ enum NotchNotificationReaderTests {
     }
 
     /// The refresh before a close can spend nearly the whole traversal on a
-    /// large stack. Validation keeps headroom of its own, and a refresh that
-    /// cannot finish still closes nothing.
+    /// large stack.
     private static func busyClosing(_ suite: TestSuite) {
         let access = Access(), action = "Name:Close\nTarget:0x0\nSelector:(null)"
         access.allowClose = true

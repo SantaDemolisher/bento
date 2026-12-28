@@ -48,8 +48,7 @@ struct NotchNotificationsView: View {
 }
 
 /// The page shows only the cards, so clearing sits in the island's header
-/// like the captures page's. Observes the inbox on its own, so a new message
-/// does not redraw the island.
+/// like the captures page's.
 struct NotchClearNotificationsButton: View {
     @ObservedObject private var notifications = NotchNotificationService.shared
     @ObservedObject private var l10n = L10n.shared
@@ -62,7 +61,7 @@ struct NotchClearNotificationsButton: View {
 
     /// With the system banner dismissed, a banner shown while the island was
     /// closed may never reach Notification Center before macOS 27, so the
-    /// island can hold the only copy. Clearing asks first, above the island.
+    /// island can hold the only copy.
     static func confirmClearAboveIsland() {
         DispatchQueue.main.async {
             let l10n = L10n.shared

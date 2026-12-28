@@ -3,8 +3,7 @@
 
 import Foundation
 
-/// The island's production event monitor runs against plain doubles. No
-/// window is shown, no native monitor is installed and no key is posted.
+/// The island's production event monitor runs against plain doubles.
 enum NotchKeyMonitorTests {
     struct NSEvent {
         struct ModifierFlags: OptionSet {
@@ -208,7 +207,7 @@ enum NotchKeyMonitorTests {
                      "Explore keeps its gallery mounted under No results, so typing a search keeps the query")
         // A top row that cannot wrap the camera takes a row below it, so a
         // custom island leaves the Tools rail fewer rows than the island
-        // without its page would. The arrows walk the rail the page draws.
+        // without its page would.
         let launcher = QuickLauncherService.shared
         let items = launcher.visibleItems
         defer { launcher.visibleItems = items; launcher.flows = [] }

@@ -4,8 +4,7 @@
 import Foundation
 import Carbon.HIToolbox
 
-/// Production monitor bodies run against plain value doubles. No windows are
-/// shown, no native monitors are installed and no keyboard input is generated.
+/// Production monitor bodies run against plain value doubles.
 enum NotchCaptureKeyboardContract {
     class NSPanel {
         var isVisible = true

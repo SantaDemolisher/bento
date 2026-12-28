@@ -151,8 +151,7 @@ enum NotchClipboardPageTests {
         suite.expect(keys.query.isEmpty && !keys.searchOpen && keys.searching,
                      "closing the clipboard search empties and hides it, keeping the field focused for the next key")
 
-        // Real Control events carry control characters. The letters come from
-        // the active layout, so these deliberately use other physical keys.
+        // Real Control events carry control characters.
         let next = key(0, "\u{e}", .control, unmodified: "n")
         let previous = key(2, "\u{10}", [.control, .capsLock], unmodified: "P")
         for searchOpen in [false, true] {

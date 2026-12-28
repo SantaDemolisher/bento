@@ -2597,6 +2597,9 @@ def main():
           + declaration("Sources/Bento/Services/QuickTools/QuickTogglesService.swift", "enum QuickToggleAction:")
           + "}\n")
 
+    # The Developer presentation probe is gone; drop its argument contract.
+    (OUTPUT / "NotchPresentationProbeArguments.swift").unlink(missing_ok=True)
+
     preview = "Sources/Bento/Services/QuickTools/ScreenshotQuickPreviewController.swift"
     screen_text = "Sources/Bento/Services/QuickTools/ScreenTextService.swift"
     write("ScreenshotOCRControl.swift", "import AppKit\nimport SwiftUI\n"

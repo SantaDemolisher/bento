@@ -5,11 +5,7 @@ import AppKit
 import SwiftUI
 
 /// The mixer as a desk: the output and microphone faders on the left, one fader per app
-/// running sideways, pinned ones first. Every row action of the panel's list
-/// is here: the app's menu pins, moves and routes it, Command-drag reorders,
-/// a click on a level types a new one. The island's top row holds the output
-/// and opens the options: where sound effects and the microphone go, the
-/// switches the panel keeps under Options, and the hidden rows.
+/// running sideways, pinned ones first.
 struct NotchMixerView: View {
     let size: CGSize
     @ObservedObject private var mixer = AppVolumeMixer.shared
@@ -489,10 +485,7 @@ private struct NotchMixerOptions: View {
     }
 }
 
-/// One app: an icon with actions beside it, a fader and level. The track ticks at unity, and the
-/// fader turns amber in the boost range the way the panel's slider does.
-/// The panel row's menu, output picker and context menu fold into the
-/// column's own menu, with the route shown as a badge on the icon.
+/// One app: an icon with actions beside it, a fader and level.
 private struct NotchAppFader: View {
     let app: MixerApp
     let height: CGFloat

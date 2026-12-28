@@ -34,8 +34,7 @@ struct NotchLyrics: Equatable {
     let plain: String
     let instrumental: Bool
 
-    /// Highlighting changes only at lyric boundaries. Rebuild this schedule
-    /// when playback or the user's offset changes, with no clock while paused.
+    /// Highlighting changes only at lyric boundaries.
     func changeDates(for playback: NotchPlayback, offset: Double, from now: Date) -> [Date] {
         var dates = [now]
         guard playback.isPlaying, playback.hasPosition, playback.rate.isFinite, playback.rate > 0,
@@ -52,8 +51,6 @@ struct NotchLyrics: Equatable {
             dates.append(Date(timeIntervalSinceReferenceDate: max(now.timeIntervalSinceReferenceDate, time).nextUp))
         }
         // SwiftUI can omit the last entry of a finite explicit timeline.
-        // Leave a terminal entry beyond playback so the final verse is delivered,
-        // without recurring wakeups or any scheduled work while paused.
         if dates.count > 1 { dates.append(.distantFuture) }
         return dates
     }
@@ -71,8 +68,7 @@ struct NotchLyrics: Equatable {
     }
 }
 
-/// At most one recording's lyrics and adjustment remain in memory. Hiding the
-/// view does not alter this cache; a different or absent playback clears it.
+/// At most one recording's lyrics and adjustment remain in memory.
 struct NotchLyricsMemory {
     private(set) var track: NotchMusicIdentity?
     private(set) var lyrics: NotchLyrics?
@@ -101,8 +97,7 @@ struct NotchLyricsMemory {
     mutating func clear() { self = Self() }
 }
 
-/// A server-side lookup failure may still have working search results. Network
-/// failures and client/rate-limit responses must not fan out into more requests.
+/// A server-side lookup failure may still have working search results.
 enum NotchLyricsDownloadResult {
     case payload(Data), missing, serviceUnavailable, failed
     var data: Data? { if case let .payload(data) = self { return data }; return nil }
@@ -134,8 +129,7 @@ enum NotchLyricsSupport {
         var url = URLComponents(string: "https://lrclib.net/api/get")!
         // The release only separates two recordings of one song, and a player
         // that reports none has nothing to send: the request leaves the field
-        // out rather than naming a release the service has no record of. A
-        // reported album stays inside the same byte bound as the other fields.
+        // out rather than naming a release the service has no record of.
         var items = [URLQueryItem(name: "track_name", value: track.title),
                      URLQueryItem(name: "artist_name", value: track.artist)]
         if !album.isEmpty { items.append(URLQueryItem(name: "album_name", value: album)) }
@@ -161,8 +155,7 @@ enum NotchLyricsSupport {
     }
 
     /// /get can return canonical punctuation and credit separators even for an
-    /// exact query. Accept those cosmetic differences without relaxing its album
-    /// or recording-length constraints.
+    /// exact query.
     static func decodeCatalogMatch(_ data: Data, for track: NotchMusicIdentity) -> NotchLyrics? {
         guard data.count <= maximumBytes,
               var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -180,7 +173,7 @@ enum NotchLyricsSupport {
     }
 
     // Search replies contain up to twenty complete lyric records, rather than
-    // the single record returned by /get. Bound both the envelope and each entry.
+    // the single record returned by /get.
     static let maximumSearchBytes = 1024 * 1024
 
     struct Candidate {
@@ -191,9 +184,7 @@ enum NotchLyricsSupport {
         let stableKey: String
     }
 
-    /// Keep the player's exact credits first. Fallbacks name the primary artist
-    /// and normalize punctuation/Latin accents and Russian е/ё for catalog search.
-    /// Never remove recording qualifiers (live, remix, acoustic, etc.).
+    /// Keep the player's exact credits first.
     static func searchURLs(for track: NotchMusicIdentity) -> [URL] {
         guard lookupURL(for: track) != nil else { return [] }
         let primary = artistNames(track.artist).first ?? track.artist
@@ -245,7 +236,7 @@ enum NotchLyricsSupport {
     }
 
     /// A known artist/title with the wrong recording length cannot be repaired
-    /// by renaming the artist. Avoid metadata requests in that case.
+    /// by renaming the artist.
     static func containsCatalogRecording(_ data: Data, for track: NotchMusicIdentity) -> Bool {
         guard data.count <= maximumSearchBytes,
               let objects = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]], objects.count <= 20 else { return false }
@@ -266,8 +257,7 @@ enum NotchLyricsSupport {
         return lines.filter { $0.time <= duration }
     }
 
-    /// All candidates already passed recording checks. Resolve ties consistently
-    /// rather than hiding available lyrics or depending on API response order.
+    /// All candidates already passed recording checks.
     static func bestLyrics(in candidates: [Candidate]) -> NotchLyrics? {
         candidates.sorted {
             if $0.score != $1.score { return $0.score > $1.score }
@@ -278,7 +268,7 @@ enum NotchLyricsSupport {
     }
 
     /// Featured credits are artist metadata, and Original Mix is the default
-    /// version. Preserve all other title qualifiers for candidate validation.
+    /// version.
     private static func catalogTitle(_ title: String) -> String {
         title.replacingOccurrences(of: #"\s*[\(\[]\s*(?:feat\.?|ft\.?|featuring)\s+[^\)\]]+[\)\]]"#,
                                    with: "", options: [.regularExpression, .caseInsensitive])
@@ -310,7 +300,6 @@ enum NotchLyricsSupport {
     private static func titleKey(_ title: String) -> String { key(catalogTitle(title)) }
 
     /// One broader query, only after precise searches have no eligible result.
-    /// Query text may omit qualifiers; candidate validation still retains them.
     static func prefersDiscovery(for track: NotchMusicIdentity) -> Bool {
         catalogTitle(track.title) != track.title
     }
@@ -381,7 +370,7 @@ enum NotchLyricsSupport {
     }
 
     /// Apple Music names singles and EPs "Title - Single" and "Title - EP",
-    /// while LRCLIB stores the release title alone. Other qualifiers still count.
+    /// while LRCLIB stores the release title alone.
     static func catalogAlbum(_ album: String) -> String {
         let trimmed = album.trimmingCharacters(in: .whitespacesAndNewlines)
         for suffix in [" - Single", " - EP"] {
@@ -395,8 +384,7 @@ enum NotchLyricsSupport {
     /// A player that reports no album cannot disagree about one: the request
     /// leaves the field out and the service answers with the first record it
     /// holds for that title, artist and length, so the reply names a release
-    /// the track never mentioned. A release both sides do carry still has to
-    /// be the same one.
+    /// the track never mentioned.
     private static func albumMatches(_ value: String?, _ expected: String) -> Bool {
         guard !expected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
         return equal(value.map(catalogAlbum), catalogAlbum(expected))
@@ -432,7 +420,7 @@ enum NotchLyricsSupport {
             }
             let words = text.trimmingCharacters(in: .whitespaces)
             // Repeated time tags expand one input string into many displayed
-            // verses. Bound that expansion before storing or joining any copies.
+            // verses.
             let bytesPerEntry = words.utf8.count + (words.isEmpty ? 0 : 1)
             // Empty timed lines end the preceding verse during an instrumental passage.
             for time in times {
@@ -504,7 +492,7 @@ extension NotchLyricsSupport {
     }
 
     /// Exact name/alias membership identifies candidates; search scores alone
-    /// cannot establish identity. Reject truncated or overly broad results.
+    /// cannot establish identity.
     static func artistIdentities(_ data: Data, for track: NotchMusicIdentity, allowTruncated: Bool = false) -> [ArtistIdentity] {
         guard data.count <= maximumBytes, let primary = artistNames(track.artist).first, !key(primary).isEmpty,
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -573,7 +561,7 @@ extension NotchLyricsSupport {
     }
 
     /// An ambiguous short artist name needs an independently matching album
-    /// credited to exactly one of its identities. Never choose by API order.
+    /// credited to exactly one of its identities.
     static func artistIdentity(_ data: Data, for track: NotchMusicIdentity, candidates: [ArtistIdentity]) -> ArtistIdentity? {
         guard data.count <= maximumBytes,
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],

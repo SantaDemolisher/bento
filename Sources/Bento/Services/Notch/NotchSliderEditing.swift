@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-/// Keyboard and accessibility actions have no mouse-tracking callbacks. They
-/// form a complete edit around the value write; dragging keeps its one shared
-/// edit open until the native cell finishes tracking.
+/// Keyboard and accessibility actions have no mouse-tracking callbacks.
 struct NotchSliderEditing {
     private var tracking = false
 
@@ -31,8 +29,7 @@ struct NotchSliderEasing {
     let start: Double
 
     /// A change eases only on a slider that asks for it, is on screen and
-    /// is not being dragged, and never with reduced motion. A slider just
-    /// made, or in a window that is not visible, starts at its level.
+    /// is not being dragged, and never with reduced motion.
     static func eases(enabled: Bool, onScreen: Bool, reduceMotion: Bool, tracking: Bool) -> Bool {
         enabled && onScreen && !reduceMotion && !tracking
     }
@@ -47,15 +44,6 @@ struct NotchSliderEasing {
 }
 
 /// A scroll over a level bar moves it, so it can be set without dragging.
-/// Up and right raise it whichever way content scrolls. A wheel notch is one
-/// step, like a volume key; a trackpad moves it with the fingers. A trackpad
-/// gesture belongs to the bar only when it starts there: a list scrolling
-/// under a still pointer keeps scrolling, and the momentum of a flick that
-/// moved the bar is swallowed rather than moving the bar or the list.
-/// A vertical fader answers only to vertical movement. A trackpad gesture on
-/// one picks its axis once, after a little travel: a swipe that is not clearly
-/// vertical belongs to the strip around the fader for the rest of the gesture,
-/// so scrolling past a level can never change it.
 struct SliderScroll {
     enum Phase { case none, began, changed, ended, momentum }
     enum Outcome: Equatable { case pass, hold, move(Double) }
@@ -67,11 +55,9 @@ struct SliderScroll {
     static let liftGap = 0.35
     /// Finger travel a fader waits for before it picks the gesture's axis.
     static let axisTravel = 6.0
-    /// How much steeper than sideways a swipe must be to move a fader. Doubt
-    /// goes to the strip, which only scrolls, rather than to the level.
+    /// How much steeper than sideways a swipe must be to move a fader.
     static let verticalBias = 1.5
-    /// Reversals under the threshold can last indefinitely. Give those to the
-    /// strip before the control has to keep more native movement events.
+    /// Reversals under the threshold can last indefinitely.
     static let maxPendingSamples = 64
 
     var verticalOnly = false
@@ -113,8 +99,7 @@ struct SliderScroll {
             return outcome
         case .ended, .momentum:
             // A swipe that lifts before choosing an axis still has all its
-            // travel to give the strip. A fader scrolled under the pointer
-            // might first see the lift and must also leave the tail alone.
+            // travel to give the strip.
             let outcome: Outcome = level != nil && !isChoosingAxis ? .hold : .pass
             if level != nil || verticalOnly { tail = (outcome, timestamp) }
             level = nil

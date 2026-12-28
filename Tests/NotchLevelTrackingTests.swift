@@ -5,14 +5,7 @@ import AppKit
 import SwiftUI
 
 /// Native contract after input delivery, using the complete production
-/// representable, cell and coordinator in a hidden window. Clicks enter through
-/// mouseDown. Drags call the cell's public start/continue/stop methods, with the
-/// control dispatching its action after each update as a tracking loop would.
-/// AppKit computes every value; the fixture never assigns a mapped drag value.
-/// Keyboard checks invoke native movement commands, not keyDown transport.
-/// This does not verify physical input, event routing or window activation.
-/// Bindings record values instead of seeking or writing hardware; no CGEvents
-/// are posted outside the test process.
+/// representable, cell and coordinator in a hidden window.
 enum NotchLevelTrackingTests {
     private final class State: ObservableObject {
         @Published var value = 0.0
@@ -148,8 +141,7 @@ enum NotchLevelTrackingTests {
                 return
             }
             NSApp.postEvent(up, atStart: false)
-            // A disabled control does not consume the release. Keep this
-            // process's queue clear before the next case.
+            // A disabled control does not consume the release.
             defer { NSApp.discardEvents(matching: [.leftMouseUp], before: nil) }
             slider.mouseDown(with: down)
         }
@@ -165,8 +157,6 @@ enum NotchLevelTrackingTests {
                          "\(name): the production cell opens one edit before the first value")
             // These public callbacks calculate the native slider value, but
             // outside NSControl's event loop they do not dispatch target/action.
-            // Send the real control's action without calculating or assigning
-            // the value, so the production coordinator still owns the binding.
             suite.expect(slider.sendAction(slider.action, to: slider.target),
                          "\(name): the control dispatches its initial tracking value")
             suite.expect(cell.continueTracking(last: first, current: last, in: slider),
@@ -189,9 +179,7 @@ enum NotchLevelTrackingTests {
                          "\(name): \(action) only publishes finite values within its range")
         }
 
-        // 0.525 is inside the old invisible knob near the starting value. It
-        // must jump to the pointer as any other click does, rather than grab
-        // the old value with an offset. Quarter points expose the old scale.
+        // 0.525 is inside the old invisible knob near the starting value.
         for fraction in [0.0, 0.1, 0.25, 0.525, 0.75, 0.9, 1.0] {
             reset()
             click(at: fraction)
@@ -204,9 +192,7 @@ enum NotchLevelTrackingTests {
         }
 
         // The preceding drag must leave editing closed for native movement
-        // commands, which have no cell start/stop-tracking callbacks. Calling
-        // the command tests its value and action semantics, not keyDown routing
-        // through an inactive window.
+        // commands, which have no cell start/stop-tracking callbacks.
         reset()
         let focused = window.makeFirstResponder(slider)
         suite.expect(focused && window.firstResponder === slider,
@@ -229,7 +215,7 @@ enum NotchLevelTrackingTests {
 
         guard vertical else { return }
         // The mixer binds these ranges to output/microphone gain and app
-        // volume. Here every write by the production coordinator stays in State.
+        // volume.
         var time: CGEventTimestamp = 10_000_000_000
         func scroll(_ phase: CGScrollPhase?, dx: Int32 = 0, dy: Int32 = 0,
                     momentum: CGMomentumScrollPhase = .none, units: CGScrollEventUnit = .pixel) {

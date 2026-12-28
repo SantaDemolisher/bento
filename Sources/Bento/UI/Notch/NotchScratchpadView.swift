@@ -5,12 +5,7 @@ import AppKit
 import SwiftUI
 
 /// The scratchpad's document inside the island: the editor or its formatted
-/// reading fills the page, and the island's top row holds the pads. Beside
-/// the camera the chosen pad's name opens a menu of the pads and what a pad
-/// can do; a full row keeps the tabs, and the chosen tab opens that menu.
-/// Everything the floating pad does, at the island's size: tabs close from
-/// their own cross, Command-T and Command-W work, a new or chosen pad puts
-/// the caret in its text, and a cleared pad comes back with one undo.
+/// reading fills the page, and the island's top row holds the pads.
 struct NotchScratchpadView: View {
     @ObservedObject var service: NotchService
     @ObservedObject private var pad = ScratchpadService.shared
@@ -26,8 +21,7 @@ struct NotchScratchpadView: View {
     private static let editorInset = NSSize(width: 6, height: 6)
 
     /// Holds the editor's text view so a tab change can aim the caret at it
-    /// and a clear or a checkbox click can go through its undo. Weak, since
-    /// the view belongs to the editor.
+    /// and a clear or a checkbox click can go through its undo.
     private final class EditorHandle {
         weak var view: NSTextView?
     }
@@ -108,7 +102,7 @@ struct NotchScratchpadView: View {
                     // Preview closed the bar and took the keyboard, so a bar
                     // up now was opened by Command-F and a focused text was
                     // given the keyboard by Command-G, both on their way out
-                    // of preview. Either keeps its focus and the match.
+                    // of preview.
                     guard view.enclosingScrollView?.isFindBarVisible != true,
                           view.window?.firstResponder !== view else { return }
                     focusEditor()
@@ -156,8 +150,7 @@ struct NotchScratchpadView: View {
     }
 
     /// Beside the camera the row has room for one pad: the chosen one's name
-    /// opens the list of pads and what a pad can do. A full row keeps the
-    /// tabs, with the way to a new pad after them.
+    /// opens the list of pads and what a pad can do.
     @ViewBuilder private var padControls: some View {
         if band.besideCamera {
             NotchMenuButton(title: text.padActions, items: padItems(listsPads: true), cornerRadius: 9) {
@@ -233,8 +226,7 @@ struct NotchScratchpadView: View {
     }
 
     /// The chosen tab opens the pad's menu, as the pad's name does beside the
-    /// camera. Another tab shows its cross under the pointer, as in the
-    /// floating pad, while the strip keeps two pads or more.
+    /// camera.
     private func tab(_ entry: ScratchpadPad) -> some View {
         let selected = entry.id == pad.selectedPadID
         return Group {
