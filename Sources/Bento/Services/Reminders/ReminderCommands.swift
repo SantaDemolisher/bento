@@ -40,17 +40,19 @@ enum ReminderCommands {
 
     static func addEntry(for typed: String, access: ReminderAccess, lists: [ReminderList], usual: ReminderList?,
                          now: Date, calendar: Calendar = .current) -> CommandBarEntry? {
-        guard let what = ReminderSupport.request(in: typed) else { return nil }
-        // "remind me in 5 minutes" is a timer. It needs something to remind of to be a reminder.
-        if LauncherTimerQuery.seconds(in: typed) != nil,
-           access != .granted || !what.lowercased().split(separator: " ").contains("to") { return nil }
+        guard ReminderSupport.request(in: typed) != nil else { return nil }
         // Someone without access who types "todo list" is only searching.
         guard access == .granted || typed.lowercased().hasPrefix("remind me"),
               let draft = ReminderSupport.draft(typed, now: now, calendar: calendar, monthFirst: TodayView.monthFirst,
-                                                lists: lists) else { return nil }
+                                                twelveHour: TodayView.twelveHour, lists: lists) else { return nil }
+        // "remind me in 5 minutes" stays a timer, and so does any length the reminder would get wrong.
+        if let seconds = LauncherTimerQuery.seconds(in: typed) {
+            guard access == .granted, draft.hasTime, let due = draft.due,
+                  abs(due.timeIntervalSince(now) - Double(seconds)) <= 1 else { return nil }
+        }
         let granted = access == .granted
         let problem = failure.flatMap { $0.typed == typed ? $0.message : nil }
-        let details = [text.kind, ReminderSupport.when(draft.due, hasTime: draft.hasTime, now: now, calendar: calendar),
+        let details = [text.kind, ReminderSupport.when(draft, now: now, calendar: calendar),
                        (draft.list ?? usual)?.title ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         var row = CommandBarEntry(id: addRowID, title: draft.title,
                                   subtitle: !granted ? text.needsAccess : problem ?? details,
@@ -127,12 +129,15 @@ enum ReminderCommands {
     }
 
     static func actions(for id: String) -> [CommandBarService.RowAction] {
-        guard let item = service.items.first(where: { rowPrefix + $0.id == id }) else { return [] }
+        service.items.first { rowPrefix + $0.id == id }.map(actions) ?? []
+    }
+
+    static func actions(for item: ReminderItem) -> [CommandBarService.RowAction] {
         var actions: [CommandBarService.RowAction] = [
             .init(id: "tick", title: item.isDone ? text.untick : text.tick, symbolName: "checkmark.circle") {
                 service.toggle(item, then: report)
             }]
-        if !item.isDone {
+        if item.canMove {
             actions.append(.init(id: "hour", title: text.inAnHour, symbolName: "clock") {
                 service.move(item, to: Date().addingTimeInterval(3600), then: report)
             })

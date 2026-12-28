@@ -395,14 +395,15 @@ struct TodayView: View {
     private var makesReminder: Bool { takesReminders && (quickReminder || access != .granted) }
 
     private var reminderDraft: ReminderDraft? {
-        ReminderSupport.draft(quickText, now: now, monthFirst: Self.monthFirst, lists: reminders.lists)
+        ReminderSupport.draft(quickText, now: now, monthFirst: Self.monthFirst, twelveHour: Self.twelveHour,
+                              lists: reminders.lists)
     }
 
     private var quickPreview: String? {
         guard makesReminder else { return quickDraft.map(previewText) }
         return reminderDraft.map { draft in
             let list = (draft.list ?? reminders.usualList)?.title
-            let when = ReminderSupport.when(draft.due, hasTime: draft.hasTime, now: now)
+            let when = ReminderSupport.when(draft, now: now)
             return "“\(draft.title)” · \(when)" + (list.map { " · \($0)" } ?? "") + "  ⏎"
         }
     }
@@ -427,6 +428,11 @@ struct TodayView: View {
 
     private var quickDraft: QuickEventDraft? {
         QuickEventParser.parse(quickText, now: now, monthFirst: Self.monthFirst)
+    }
+
+    // Bento: reminders. "5:30" is only the morning where clocks run to 24.
+    static var twelveHour: Bool {
+        DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current)?.contains("a") ?? true
     }
 
     static var monthFirst: Bool {

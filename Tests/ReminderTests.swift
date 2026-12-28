@@ -59,6 +59,7 @@ enum ReminderTests {
         due(suite)
         service(suite)
         eventKit(suite)
+        ReminderPhraseTests.run(suite)
     }
 
     private static func words(_ suite: TestSuite) {
@@ -70,7 +71,7 @@ enum ReminderTests {
             ("essay draft next friday", "essay draft", at(7), false),
             ("essay draft sat 7pm", "essay draft", at(1, 19), true),
             ("remind me tomorrow at 5pm to call mom", "call mom", at(1, 17), true),
-            ("call mom 9:15", "call mom", at(1, 9, 15), true),
+            ("call mom 9:15", "call mom", at(0, 21, 15), true),
             ("call mom in 20 minutes", "call mom", at(0, 10, 1), true),
             ("call mom in half an hour", "call mom", at(0, 10, 11), true),
             ("call mom in 1 hour and 5 min", "call mom", at(0, 10, 46), true),

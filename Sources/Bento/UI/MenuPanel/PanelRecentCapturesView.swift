@@ -22,6 +22,7 @@ struct RecentCapturesView: View {
     @ObservedObject private var history = RecentCaptureService.shared
     @Environment(\.notchPresentation) private var inNotch
     @State private var confirmingClear = false
+    @State private var query = ""
 
     var onClose: (() -> Void)?
     /// Inside the island the list becomes a rail of cards that fill this
@@ -34,6 +35,15 @@ struct RecentCapturesView: View {
 
     private var visibleEntries: [RecentCaptureEntry] { Self.visible(history.entries) }
 
+    /// Offered once a capture has words to find. Bento: screenshot-names
+    private var offersSearch: Bool {
+        notchSize == nil && visibleEntries.contains { $0.title != nil || $0.text?.isEmpty == false }
+    }
+
+    private var foundEntries: [RecentCaptureEntry] {
+        offersSearch ? visibleEntries.filter { $0.matches(query) } : visibleEntries
+    }
+
     static func visible(_ entries: [RecentCaptureEntry]) -> [RecentCaptureEntry] {
         entries.filter { entry in
             entry.kind == .screenshot
@@ -45,6 +55,7 @@ struct RecentCapturesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if notchSize == nil { header }
+            if offersSearch { searchField }
             content
         }
         .onAppear { history.reload() }
@@ -88,6 +99,27 @@ struct RecentCapturesView: View {
         }
     }
 
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField(text.search, text: $query)
+                .textFieldStyle(.plain)
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(text.clearSearch)
+            }
+        }
+        .font(.system(size: 11.5))
+        .padding(.horizontal, 9)
+        .frame(height: 26)
+        .background(.quaternary.opacity(0.5), in: Capsule())
+    }
+
     /// The dialog would hang from the island as a sheet; there it asks on its own.
     static func confirmClearAboveIsland() {
         DispatchQueue.main.async {
@@ -101,8 +133,8 @@ struct RecentCapturesView: View {
 
     @ViewBuilder
     private var content: some View {
-        if visibleEntries.isEmpty {
-            Text(text.empty)
+        if foundEntries.isEmpty {
+            Text(visibleEntries.isEmpty ? text.empty : text.noMatch)
                 .font(.system(size: 10.5))
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
@@ -121,7 +153,7 @@ struct RecentCapturesView: View {
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 7) {
-                    ForEach(visibleEntries) { entry in
+                    ForEach(foundEntries) { entry in
                         row(entry)
                     }
                 }
@@ -134,8 +166,10 @@ struct RecentCapturesView: View {
         HStack(spacing: 10) {
             preview(entry)
             VStack(alignment: .leading, spacing: 5) {
-                Text(entry.kind == .screenshot ? text.screenshot : text.recording)
+                Text(entry.title ?? (entry.kind == .screenshot ? text.screenshot : text.recording))
                     .font(.system(size: 11.5, weight: .semibold))
+                    .lineLimit(1)
+                    .help(entry.title ?? "")
                 if entry.kind == .recording, let name = entry.recordingURL?.lastPathComponent {
                     Text(name)
                         .font(.system(size: 9.5))
@@ -152,11 +186,25 @@ struct RecentCapturesView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.mini)
+                    if notchSize == nil, let path = entry.savedPath {
+                        Button {
+                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                        } label: {
+                            Image(systemName: "folder")
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(height: 12)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .help(text.showInFinder)
+                        .accessibilityLabel(text.showInFinder)
+                    }
                     Button {
                         history.remove(entry)
                     } label: {
                         Image(systemName: "trash")
                             .font(.system(size: 10, weight: .semibold))
+                            .frame(height: 12)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)

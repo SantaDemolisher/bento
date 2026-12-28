@@ -37,6 +37,7 @@ struct ScreenshotCaptureSettings: View {
         captureSection
         optionsSection
         savingSection
+        ScreenshotNamingSettings()
         Section(text.toolShortcutsTitle) {
             ScreenshotToolOrderControls(orderRaw: $toolOrder, shortcutsEnabled: $toolShortcutsEnabled,
                                         showsTitle: false)

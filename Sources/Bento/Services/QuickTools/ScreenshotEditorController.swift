@@ -1395,6 +1395,7 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
 final class ScreenshotEditorController: NSObject, NSWindowDelegate {
     let model: ScreenshotEditorModel
     let sourceFormat: MediaImageFormat
+    private let naming: ScreenshotNamer.Capture?
     private var window: NSWindow?
     private var keyMonitor: Any?
     private var scrollMonitor: Any?
@@ -1411,6 +1412,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
     init(capture: ScreenshotSelectionController.Capture) {
         model = ScreenshotEditorModel(image: capture.image, scale: capture.scale)
         sourceFormat = capture.sourceFormat
+        naming = capture.naming
         super.init()
     }
 
@@ -1728,6 +1730,7 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
         do {
             try file.data.write(to: url, options: .atomic)
             ScreenshotSupport.markAsScreenCapture(url)
+            ScreenshotNamer.shared.rename(SavedScreenshot(url: url), from: naming, edited: export.image)
             model.markExported()
             QuickToolHUD.show(icon: "camera.viewfinder",
                               message: String(format: strings.savedHUDFormat,
