@@ -186,6 +186,8 @@ enum ReminderPhraseTests {
         ("take 1/2 pill at 9pm", "take 1/2 pill", "Mon 28 21:00"),
         ("take 1/2 tablet at 9pm", "take 1/2 tablet", "Mon 28 21:00"),
         ("buy 1/2 dozen eggs", "buy 1/2 dozen eggs", "-"),
+        ("swallow 1/2 pill at 9pm", "swallow 1/2 pill", "Mon 28 21:00"),
+        ("volunteer 9-noon", "volunteer", "Tue 29 09:00"),
         ("dentist 1/2 with mom", "dentist with mom", "Sat 02"),
         ("1/2 call mom", "call mom", "Sat 02"),
         ("drop keys at apt 4a", "drop keys at apt 4a", "-"),
