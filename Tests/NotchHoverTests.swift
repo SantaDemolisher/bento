@@ -138,6 +138,7 @@ enum NotchHoverTests {
         var selected = NotchModule.files, modules = NotchModule.allCases
         func detachCaptureIfClosingOnCollapse() -> (() -> Void)? { nil }
         func commandBarDidClose() {}
+        var isTyping = false
         func resignPanelKey() {}
         func removeEventMonitors() {}
         func syncVisibleConsumers() {}
@@ -1115,6 +1116,16 @@ enum NotchHoverTests {
             suite.expect(protected.closures == 0 && protected.hoverWork == nil,
                    "a pending departure cannot interrupt pinning, dragging, capture, a menu or suspension")
         }
+        let typing = fixture()
+        typing.open(nil, takeFocus: false)
+        typing.isTyping = true
+        leave(typing)
+        DispatchQueue.main.advance(1)
+        suite.expect(typing.expanded, "a pointer that drifts off does not close the island over someone typing in it")
+        typing.isTyping = false
+        typing.hover(false)
+        DispatchQueue.main.advance(1)
+        suite.expect(!typing.expanded, "once the typing ends, a pointer off the island closes it")
         let clicked = fixture()
         clicked.open(nil, takeFocus: true)
         leave(clicked)

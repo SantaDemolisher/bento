@@ -1559,6 +1559,8 @@ final class NotchService: ObservableObject {
 
     func toggle() { expanded ? collapse() : open() }
 
+    private var isTyping: Bool { panel?.isKeyWindow == true && panel?.firstResponder is NSTextView }
+
     private var bentoIsInFront: Bool {
         NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier
     }
@@ -1682,7 +1684,7 @@ final class NotchService: ObservableObject {
                       !self.pointerOverChildWindow(NSEvent.mouseLocation) else { return }
                 self.releaseNotification()
                 guard !self.pinned, !self.heldDrag, !self.keepsWorkingSurface, self.captureControls == nil,
-                      !AssistiveKeyboard.ownsCocoaPoint(NSEvent.mouseLocation),
+                      !AssistiveKeyboard.ownsCocoaPoint(NSEvent.mouseLocation), !self.isTyping,
                       NotchSupport.closesOnPointerExit(expanded: self.expanded, peeking: self.peeking, openedByHover: self.openedByHover) else { return }
                 self.collapse()
             }
