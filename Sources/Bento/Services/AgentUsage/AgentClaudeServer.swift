@@ -18,6 +18,8 @@ enum AgentClaudeServer {
     static let freshness: TimeInterval = 60
     /// Otherwise Claude Code starts at most this often, as the Codex check does.
     static let backgroundFreshness: TimeInterval = 5 * 60
+    /// And this often while Claude has not worked since, when only use elsewhere can move a reading.
+    static let idleFreshness: TimeInterval = 30 * 60
     static let retryAfter: TimeInterval = 5 * 60
     /// Only the person can install, update or sign in to Claude Code.
     static let settledRetry: TimeInterval = 30 * 60
@@ -32,9 +34,9 @@ enum AgentClaudeServer {
     static let networkSettings = ["HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS"]
 
     /// How long after the last check Claude Code is asked again; each unanswered check doubles it.
-    static func interval(after failure: Failure?, repeated: Int = 1, pageVisible: Bool) -> TimeInterval {
+    static func interval(after failure: Failure?, repeated: Int = 1, pageVisible: Bool, idle: Bool = false) -> TimeInterval {
         switch failure {
-        case nil: return pageVisible ? freshness : backgroundFreshness
+        case nil: return pageVisible ? freshness : idle ? idleFreshness : backgroundFreshness
         case .unreachable?: return min(settledRetry, retryAfter * Double(1 << min(3, max(0, repeated - 1))))
         case .missing?, .needsSignIn?, .outdated?: return settledRetry
         }

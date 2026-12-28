@@ -2168,7 +2168,7 @@ enum Defaults {
         DefaultsKey.launcherSiteSearches: "",
         // Bento: refine
         DefaultsKey.panelShowOverview: true,
-        DefaultsKey.menuBarWiFi: true,
+        DefaultsKey.menuBarWiFi: false,
         // Bento: aiusage
         DefaultsKey.agentUsageOpenAs: "dropdown",
         DefaultsKey.fileToolsOpenAs: "dropdown",
@@ -2193,6 +2193,7 @@ enum Defaults {
         migrateLinearScrollAvailability(in: defaults)
         migrateNotchWatchAvailability(in: defaults)
         WeatherPlacement.migrate(in: defaults) // Bento: notes
+        settleMenuBarWiFi(in: defaults)
         activateBetaChannelIfRunningBeta(in: defaults)
         defaults.register(defaults: registeredDefaults)
         defaults.register(defaults: AppFeature.availabilityDefaults)
@@ -2299,6 +2300,14 @@ enum Defaults {
               defaults.object(forKey: AppFeature.notch.availabilityKey) as? Bool == false
         else { return }
         defaults.set(false, forKey: AppFeature.notchWatch.availabilityKey)
+    }
+
+    /// The Wi-Fi glyph used to be on without being asked for. Bars that show it
+    /// keep it, unless Bento was told to leave the bar; new installs start without.
+    static func settleMenuBarWiFi(in defaults: UserDefaults) {
+        guard defaults.object(forKey: DefaultsKey.menuBarWiFi) == nil else { return }
+        defaults.set(defaults.bool(forKey: DefaultsKey.hasOnboarded)
+                        && !defaults.bool(forKey: DefaultsKey.notchHidesMenuBarIcon), forKey: DefaultsKey.menuBarWiFi)
     }
 
     /// Linear scrolling reached development builds installed, before new

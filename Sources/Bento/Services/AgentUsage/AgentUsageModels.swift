@@ -158,6 +158,11 @@ struct AgentLimits: Equatable {
         reading.windows.removeAll { $0.hasRenewed(at: now) }
         return reading.windows.isEmpty ? nil : reading
     }
+
+    /// Whether a window started over between `date` and `now`.
+    func renewed(since date: Date, by now: Date) -> Bool {
+        windows.contains { window in window.resetsAt.map { $0 > date && $0 <= now } ?? false }
+    }
 }
 
 /// The subscription an account is on, when the agent's local files say.

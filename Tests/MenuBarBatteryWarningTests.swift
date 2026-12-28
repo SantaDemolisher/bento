@@ -26,6 +26,7 @@ enum MenuBarBatteryWarningTests {
         typealias MenuBarMetricSpacing = MenuBarBatteryWarningTests.MenuBarMetricSpacing
         typealias MenuBarMetricAppearance = MenuBarBatteryWarningTests.MenuBarMetricAppearance
         static let blockImageCache = NSCache<NSString, NSImage>()
+        static func gap(readableStyle: Bool) -> NSAttributedString { NSAttributedString(string: " ") }
         static let legacyBlockAttachmentNudge: CGFloat = 0
         static var style = MenuBarBlockStyle.dense
         static var overrideSegments: [MenuBarSegment]?

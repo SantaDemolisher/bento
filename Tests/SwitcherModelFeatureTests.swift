@@ -2996,8 +2996,25 @@ enum SwitcherModelFeatureTests {
                "menu bar peripheral battery is opt-in")
         suite.expect(registeredDefaults[DefaultsKey.menuBarFanSpeed] as? Bool == false,
                "menu bar fan speed is opt-in")
-        suite.expect(registeredDefaults[DefaultsKey.menuBarWiFi] as? Bool == true,
-               "the Wi-Fi glyph sits next to battery by default (Bento replaces Apple's Wi-Fi item)")
+        suite.expect(registeredDefaults[DefaultsKey.menuBarWiFi] as? Bool == false,
+               "the menu bar Wi-Fi glyph is opt-in")
+        for (onboarded, hides, saved, expected): (Bool, Bool, Bool?, Bool) in [
+            (false, false, nil, false), (true, false, nil, true), (true, true, nil, false), (true, false, false, false),
+            (false, false, true, true)] {
+            let domain = "com.sachinmitra.bento.tests.menuBarWiFi"
+            let wifi = UserDefaults(suiteName: domain)!
+            wifi.removePersistentDomain(forName: domain)
+            defer { wifi.removePersistentDomain(forName: domain) }
+            wifi.set(onboarded, forKey: DefaultsKey.hasOnboarded)
+            wifi.set(hides, forKey: DefaultsKey.notchHidesMenuBarIcon)
+            if let saved { wifi.set(saved, forKey: DefaultsKey.menuBarWiFi) }
+            Defaults.settleMenuBarWiFi(in: wifi)
+            // Onboarding ends after the first launch, which must not bring the glyph.
+            wifi.set(true, forKey: DefaultsKey.hasOnboarded)
+            Defaults.settleMenuBarWiFi(in: wifi)
+            suite.expect(wifi.object(forKey: DefaultsKey.menuBarWiFi) as? Bool == expected,
+                   "bars that show Wi-Fi keep it, and it never appears uninvited (\(onboarded), \(hides), \(String(describing: saved)))")
+        }
         suite.expect(registeredDefaults[DefaultsKey.menuBarMetricOrder] as? String
                == "cpu,cpuTemperature,gpu,gpuTemperature,memory,battery,wifi,batteryTime,batteryTemperature,peripheralBattery,network,diskUsage,diskActivity,connectedDevices,power,fanSpeed",
                "menu bar metric order keeps temperature sensors next to their components and disk near live I/O")

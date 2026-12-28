@@ -103,6 +103,7 @@ final class MenuBarPins: ObservableObject {
             case .both: return "AI Usage"
             case .codex: return "AI Usage · Codex"
             case .claude: return "AI Usage · Claude"
+            case .closest: return "AI Usage · Closest to Its Limit"
             }
         // Bento: notes
         case .weather: return "Weather"

@@ -7,26 +7,7 @@ import SwiftUI
 final class AgentUsageDashboard: ObservableObject {
     static let shared = AgentUsageDashboard()
 
-    enum Pin: String, CaseIterable, Identifiable {
-        case off, both, codex, claude
-        var id: Self { self }
-        var title: String {
-            switch self {
-            case .off: return "Off"
-            case .both: return "Codex and Claude"
-            case .codex: return "Codex"
-            case .claude: return "Claude"
-            }
-        }
-        var providers: [AgentProvider] {
-            switch self {
-            case .off: return []
-            case .both: return [.codex, .claude]
-            case .codex: return [.codex]
-            case .claude: return [.claude]
-            }
-        }
-    }
+    typealias Pin = AgentUsagePin
 
     @Published private(set) var status: [AgentProvider: AgentProviderStatus] = [:]
     @Published private(set) var providers: [AgentProvider] = []
@@ -49,7 +30,7 @@ final class AgentUsageDashboard: ObservableObject {
         return surface
     }()
     private var windowVisible = false
-    private var showsClaudeQuotas = false
+    private var claudeQuotas = (visible: false, pinned: false)
     private var pinnedProviders: [AgentProvider] = []
     private var item: NSStatusItem?
     private var quotaSubscription: AnyCancellable?
@@ -85,13 +66,13 @@ final class AgentUsageDashboard: ObservableObject {
             surface.close()
             return
         }
-        let pin = Pin(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.agentUsagePin) ?? "") ?? .off
+        let pin = pin
         providers = NotchAgentSupport.usageProviders()
         let pinned = pin.providers.filter(providers.contains)
-        let showsClaude = (windowVisible && providers.contains(.claude)) || pinned.contains(.claude)
-        if showsClaudeQuotas != showsClaude {
-            showsClaudeQuotas = showsClaude
-            AgentUsageService.shared.dashboardVisibilityChanged(showsClaude)
+        let claude = (visible: windowVisible && providers.contains(.claude), pinned: pinned.contains(.claude))
+        if claudeQuotas != claude {
+            claudeQuotas = claude
+            AgentUsageService.shared.dashboardVisibilityChanged(claude.visible, pinned: claude.pinned)
         }
         CodexProfileLimitsService.shared.dashboardVisibilityChanged(windowVisible && providers.contains(.codex))
         syncMenuItem(with: pinned)
@@ -132,9 +113,14 @@ final class AgentUsageDashboard: ObservableObject {
         refreshStatus(force: true)
     }
 
+    private var pin: Pin {
+        Pin(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.agentUsagePin) ?? "") ?? .off
+    }
+
     private func refreshIfStale() {
-        if (windowVisible && providers.contains(.codex)) || pinnedProviders.contains(.codex) {
-            AgentCodexResetService.shared.refreshIfStale()
+        let codexVisible = windowVisible && providers.contains(.codex)
+        if (codexVisible || pinnedProviders.contains(.codex)), !AgentUsageService.screenIsAway {
+            AgentCodexResetService.shared.refreshIfStale(idle: !codexVisible)
         }
         if windowVisible { refreshStatus() }
     }
@@ -188,6 +174,7 @@ final class AgentUsageDashboard: ObservableObject {
             created.autosaveName = "BentoAIUsage"
             created.button?.target = self
             created.button?.action = #selector(openFromMenu)
+            created.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
             created.button?.imagePosition = .imageOnly
             item = created
             quotaSubscription = AgentUsageService.shared.$snapshot
@@ -208,10 +195,20 @@ final class AgentUsageDashboard: ObservableObject {
         let codex = codex ?? AgentCodexResetService.shared.overview
         let now = Date()
         let display = NotchAgentSupport.limitDisplay()
-        let readouts = providers.map { provider -> (provider: AgentProvider, label: String, tooltip: String) in
+        var limits: [AgentProvider: AgentLimitWindow] = [:]
+        for provider in providers {
             let account = provider == .codex ? codex?.limits : nil
             let newest = [snapshot.limits[provider], account].compactMap { $0 }.max { $0.observedAt < $1.observedAt }
-            let limit = NotchAgentSupport.focusedLimit(newest?.unexpired(at: now), focus: NotchAgentSupport.limitFocus(), now: now)
+            limits[provider] = NotchAgentSupport.focusedLimit(newest?.unexpired(at: now),
+                                                              focus: NotchAgentSupport.limitFocus(), now: now)
+        }
+        // Before the first read is done, nobody has been seen yet.
+        let seen = snapshot.loaded ? NotchAgentSupport.pageProviders(
+            snapshot: snapshot, hasCodexAccounts: codex != nil || !CodexProfileLimitsService.shared.states.isEmpty,
+            hasClaudeAccount: !AgentUsageService.shared.claudeProfile.isDefault) : providers
+        let shown = Pin.shownProviders(pinned: providers, hasLimit: Set(limits.keys), seen: Set(seen))
+        let readouts = shown.map { provider -> (provider: AgentProvider, label: String, tooltip: String) in
+            let limit = limits[provider]
             let value = limit.map { AgentFormat.percent(display == .remaining ? $0.remainingFraction : $0.usedFraction) } ?? "—"
             let suffix = display == .remaining ? "remaining" : "used"
             let tooltip = limit == nil ? "\(provider.displayName) quota unavailable" : "\(provider.displayName) \(value) \(suffix)"
@@ -219,11 +216,13 @@ final class AgentUsageDashboard: ObservableObject {
         }
         // Bento: aiusage — each reading behind its provider's mark, so two
         // percentages are never ambiguous.
-        let key = readouts.map { "\($0.provider.rawValue)\($0.label)" }.joined(separator: "|")
+        let closest = pin == .closest ? Pin.closest(shown, used: limits.mapValues(\.usedFraction)) : nil
+        let drawn = readouts.filter { closest == nil || $0.provider == closest }
+        let key = drawn.map { "\($0.provider.rawValue)\($0.label)" }.joined(separator: "|")
         if menuReadoutKey != key {
             menuReadoutKey = key
             button.title = ""
-            button.image = AgentMenuBarReadout.image(readouts.map { ($0.provider, $0.label) })
+            button.image = AgentMenuBarReadout.image(drawn.map { ($0.provider, $0.label) })
         }
         button.toolTip = readouts.map(\.tooltip).joined(separator: "\n")
         button.setAccessibilityLabel("AI Usage, " + readouts.map(\.tooltip).joined(separator: ", "))
@@ -231,8 +230,8 @@ final class AgentUsageDashboard: ObservableObject {
 
     private func deactivate() {
         windowVisible = false
-        showsClaudeQuotas = false
-        AgentUsageService.shared.dashboardVisibilityChanged(false)
+        claudeQuotas = (false, false)
+        AgentUsageService.shared.dashboardVisibilityChanged(false, pinned: false)
         CodexProfileLimitsService.shared.dashboardVisibilityChanged(false)
         pinnedProviders = []
         removeMenuItem()
@@ -254,8 +253,40 @@ final class AgentUsageDashboard: ObservableObject {
     @objc private func openFromMenu() {
         guard let button = item?.button else { return show() }
         guard AppFeature.agentUsage.isAvailable else { return }
+        if let event = NSApp.currentEvent,
+           event.type == .rightMouseUp || (event.type == .leftMouseUp && event.modifierFlags.contains(.control)) {
+            return showMenu(from: button)
+        }
         windowVisible = true
         syncWithPreferences()
         surface.toggle(anchor: button, onClose: { [weak self] in self?.closed() }) { LiveAgentUsageDashboard(model: self) }
+    }
+
+    private func showMenu(from button: NSStatusBarButton) {
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector, _ pin: Pin? = nil) -> NSMenuItem {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.representedObject = pin?.rawValue
+            return item
+        }
+        for choice in Pin.menu(pin: pin, enabled: providers) {
+            add(choice.pin.title, #selector(choosePin(_:)), choice.pin).state = choice.isCurrent ? .on : .off
+        }
+        menu.addItem(.separator())
+        _ = add("AI Usage Settings…", #selector(openSettings))
+        _ = add("Remove from Menu Bar", #selector(choosePin(_:)), .off)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+    }
+
+    @objc private func choosePin(_ item: NSMenuItem) {
+        guard let raw = item.representedObject as? String else { return }
+        UserDefaults.standard.set(raw, forKey: DefaultsKey.agentUsagePin)
+        syncWithPreferences()
+    }
+
+    @objc private func openSettings() {
+        SettingsRouter.shared.request(AppFeature.agentUsage.settingsDestination)
+        appDelegate()?.openSettingsWindow()
     }
 }

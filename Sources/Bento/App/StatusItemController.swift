@@ -521,9 +521,11 @@ final class StatusItemController {
                     metricsEnabled: !metrics.isEmpty,
                     renderedTitleLength: 1,
                     mustShowForSignal: signal || keepAwakeSignal)
-            let full = NSMutableAttributedString(string: glyphHidden ? "" : " ")
+            let stacked = title.string.contains("\n")
+            let full = NSMutableAttributedString()
+            // Stacked lines each start with the same plain space.
+            if !glyphHidden { full.append(stacked ? NSAttributedString(string: " ") : MenuBarRenderer.gap()) }
             full.append(title)
-            let stacked = full.string.contains("\n")
             let font = MenuBarRenderer.statusFont(stacked: stacked)
             full.addAttribute(.font, value: font, range: NSRange(location: 0, length: full.length))
             if stacked {

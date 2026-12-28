@@ -1009,7 +1009,7 @@ MUTATIONS = [
      "a check keeps the person's Claude Code opt-outs and proxy, never updates it and turns nothing else off"),
     ("Claude limits asked every minute off the AI page", "agents",
      "Sources/Bento/Services/AgentUsage/AgentClaudeServer.swift",
-     "case nil: return pageVisible ? freshness : backgroundFreshness",
+     "case nil: return pageVisible ? freshness : idle ? idleFreshness : backgroundFreshness",
      "case nil: return freshness",
      "Claude Code is asked every minute only while the AI page shows"),
     ("Claude limits retried soon after a settled failure", "agents",

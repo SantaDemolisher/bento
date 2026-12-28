@@ -124,6 +124,10 @@ struct AgentUsageSnapshot: Equatable {
 
     func usage(_ period: AgentPeriod) -> AgentPeriodUsage { periods[period] ?? AgentPeriodUsage() }
     func working(_ provider: AgentProvider) -> [AgentLiveSession] { live.filter { $0.provider == provider } }
+    /// Whether the agent is on a turn or answered after `date`, which moves its limits.
+    func worked(_ provider: AgentProvider, since date: Date) -> Bool {
+        live.contains { $0.provider == provider } || (lastActivity[provider] ?? .distantPast) > date
+    }
 
     var historyTotal: AgentTotals {
         days.reduce(into: AgentTotals(includesUnmeteredCursorActivity: hasUndatedCursorActivity)) { $0 += $1.total }
