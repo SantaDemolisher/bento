@@ -69,6 +69,7 @@ enum LauncherRowActions {
         guard let detail = entry.launcher else { return [] }
         // Bento: ready-to-check
         if entry.id.hasPrefix(reviewRowPrefix) { return ReviewQueueCommands.actions(for: entry.id) }
+        if entry.id.hasPrefix(ReminderCommands.rowPrefix) { return ReminderCommands.actions(for: entry.id) } // Bento: reminders
         let text = FeatureStrings.launcher(L10n.shared.language)
         var actions: [CommandBarService.RowAction] = []
         if let url = detail.url {

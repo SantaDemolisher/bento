@@ -1076,6 +1076,7 @@ enum DefaultsKey {
     static let todayISOWeekNumbers = "todayISOWeekNumbers"
     static let todayWorldClocks = "todayWorldClocks"                   // "Label=Area/City" lines
     static let todayShowsWeather = "todayShowsWeather"
+    static let todayShowsReminders = "todayShowsReminders"             // Bento: reminders
     static let weatherUsesCurrentLocation = "weatherUsesCurrentLocation"
     static let weatherLocation = "weatherLocation"                     // Data: WeatherLocation JSON
     static let weatherLocationGuessedZone = "weatherLocationGuessedZone" // time zone whose city stands in; "" = chosen
@@ -2163,6 +2164,7 @@ enum Defaults {
         DefaultsKey.todayISOWeekNumbers: true,
         DefaultsKey.todayWorldClocks: "",
         DefaultsKey.todayShowsWeather: true,
+        DefaultsKey.todayShowsReminders: true, // Bento: reminders
         DefaultsKey.weatherUsesCurrentLocation: false,
         DefaultsKey.weatherUnit: "auto",
         DefaultsKey.panelShowToday: true,

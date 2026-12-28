@@ -947,6 +947,8 @@ struct PermissionsPortalSections: View {
             }
         case .calendar:
             return permissions.calendarAccess == .fullAccess ? .granted : .missing
+        case .reminders: // Bento: reminders
+            return permissions.remindersAccess == .fullAccess ? .granted : .missing
         case .camera:
             switch permissions.camera {
             case .granted: return .granted
@@ -1076,6 +1078,7 @@ private struct PermissionPortalRow: View {
         case .notifications: return Permissions.shared.notifications == .undetermined
         case .calendar: return Permissions.shared.calendarAccess == .notDetermined
             || Permissions.shared.calendarAccess == .writeOnly
+        case .reminders: return Permissions.shared.remindersAccess == .notDetermined // Bento: reminders
         case .camera: return Permissions.shared.camera == .undetermined
         case .microphone: return Permissions.shared.microphone == .undetermined
         case .filesAndFolders, .automationFinder, .automationPlayback, .audioCapture,
@@ -1094,6 +1097,7 @@ private struct PermissionPortalRow: View {
                 Permissions.shared.refresh()
             }
         case .calendar: Permissions.shared.requestCalendar()
+        case .reminders: ReminderService.shared.requestAccess { Permissions.shared.refresh() } // Bento: reminders
         case .camera: Permissions.shared.requestCamera()
         case .microphone: Permissions.shared.requestMicrophone()
         case .filesAndFolders, .automationFinder, .automationPlayback, .audioCapture,
@@ -1113,6 +1117,7 @@ private struct PermissionPortalRow: View {
         case .audioCapture: Permissions.shared.openAudioCaptureSettings()
         case .microphone: Permissions.shared.openMicrophoneSettings()
         case .calendar: Permissions.shared.openCalendarSettings()
+        case .reminders: Permissions.shared.openRemindersSettings() // Bento: reminders
         case .camera: Permissions.shared.openCameraSettings()
         case .appManagement: Permissions.shared.openAppManagementSettings()
         }
@@ -1355,6 +1360,7 @@ extension AppPermission {
         case .audioCapture: return hub.permAudioCapture
         case .microphone: return FeatureStrings.recorder(L10n.shared.language).microphonePermissionName
         case .calendar: return FeatureStrings.notchCalendar(L10n.shared.language).title
+        case .reminders: return ReminderStrings.current.commandSubtitle // Bento: reminders
         case .camera: return FeatureStrings.cameraPreview(L10n.shared.language).permName
         case .appManagement: return FeatureStrings.settingsCategories(L10n.shared.language).appManagement
         }
@@ -1373,6 +1379,7 @@ extension AppPermission {
         case .microphone:
             return FeatureStrings.recorder(L10n.shared.language).microphonePermissionExplain
         case .calendar: return FeatureStrings.notchCalendar(L10n.shared.language).permission
+        case .reminders: return ReminderStrings.current.permissionExplain // Bento: reminders
         case .camera: return FeatureStrings.cameraPreview(L10n.shared.language).permExplain
         case .appManagement: return hub.explainAppManagement
         }

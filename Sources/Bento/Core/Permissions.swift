@@ -29,6 +29,7 @@ final class Permissions: ObservableObject {
     /// rides the same refresh() moments as the rest.
     @Published private(set) var camera: CameraPermissionState = .unknown
     @Published private(set) var calendarAccess = EKEventStore.authorizationStatus(for: .event)
+    @Published private(set) var remindersAccess = EKEventStore.authorizationStatus(for: .reminder) // Bento: reminders
     @Published private(set) var requestingCalendar = false
     @Published private(set) var calendarRequestFailed = false
     private var calendarPermissionResolution: TimeInterval?
@@ -143,6 +144,7 @@ final class Permissions: ObservableObject {
         refreshNotificationPermission()
         refreshCameraPermission()
         calendarAccess = EKEventStore.authorizationStatus(for: .event)
+        remindersAccess = EKEventStore.authorizationStatus(for: .reminder)
         refreshMicrophonePermission()
         // Checking Full Disk Access means asking the system about protected
         // folders, and every refused answer costs time. Doing that where the
@@ -372,6 +374,11 @@ final class Permissions: ObservableObject {
 
     func openCalendarSettings() {
         open(pane: "Privacy_Calendars")
+    }
+
+    // Bento: reminders
+    func openRemindersSettings() {
+        open(pane: "Privacy_Reminders")
     }
 
     func requestCamera() {
