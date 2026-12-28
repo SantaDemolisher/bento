@@ -2483,6 +2483,7 @@ final class NotchService: ObservableObject {
             notice = incoming
             noticeExpanded = keepsPreview
         }
+        noticeShownAt = ProcessInfo.processInfo.systemUptime
         if let mascotFrom { bridgeMascotIntoNotice(incoming, from: mascotFrom) }
         // A banner arriving under the pointer is held at once, whether the
         // pointer was already inside or an opening was pending.
@@ -2504,6 +2505,8 @@ final class NotchService: ObservableObject {
 
     func activateNotice(_ selectedNotice: NotchNotice, fromEdgePress: Bool = false) {
         guard acceptsSystemFeedback, noticeCanPresent || expanded, NotchSupport.routes(selectedNotice.event) else { return }
+        // In the open island, a click this soon was meant for what the news covered.
+        if expanded, ProcessInfo.processInfo.systemUptime - noticeShownAt < 0.5 { return }
         let shown = stripNotice
         guard shown?.clickTarget == selectedNotice.clickTarget
             || (fromEdgePress && shown == nil) else { return }

@@ -351,9 +351,11 @@ struct NotchView: View {
             && !service.showingSections && !service.modules.isEmpty
         let homeReading = homeRow
             ? NotchLayout.homeReadingWidth(levels: NotchSupport.controls().filter(\.isLevel).count, side: band.leadingRoom) : nil
-        let side: HorizontalEdge = wraps || homeReading != nil ? .trailing : .leading
-        let readingWidth = homeReading ?? (band.besideCamera ? band.side : min(band.side, 220))
-        let makesRoom = homeReading != nil && feedback != nil
+        let side = NotchSupport.feedbackSide(feedback?.event, wraps: wraps, homeRow: homeReading != nil,
+                                             navigates: service.showingSections || showsDetail)
+        let readingWidth = homeReading
+            ?? (band.besideCamera ? band.side : min(side == .trailing ? band.side / 2 : band.side, 220))
+        let makesRoom = feedback != nil && side == .trailing && !band.besideCamera
         // A level reading covers its side for the moment it shows; the
         // controls there stay mounted, so a search keeps its focus.
         return NotchBandRow(band: band, covered: feedback == nil ? nil : side) {

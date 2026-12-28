@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
+import SwiftUI
 
 /// Exercises the production hover handler with a controlled clock and pointer.
 enum NotchHoverTests {
@@ -1950,7 +1951,8 @@ enum NotchHoverTests {
         let timer = NotchNotice(event: .timer, title: "Done", detail: "", symbol: "timer")
         let opened = fixture(false)
         opened.open(nil, takeFocus: true)
-        expect(opened.show(timer) && opened.notice == timer, "a timer that ends is news on another page")
+        expect(opened.show(timer) && opened.notice == timer && ProcessInfo.processInfo.systemUptime - opened.noticeShownAt < 60,
+               "a timer that ends is news on another page, and when it appeared is known")
         opened.notice = nil
         opened.selected = .timer
         expect(!opened.show(timer) && opened.notice == nil && opened.show(volume),
@@ -1965,6 +1967,16 @@ enum NotchHoverTests {
         }
         expect(!NotchSupport.openIslandDraws(.agents, on: .agents) && !NotchSupport.openIslandDraws(.clipboard, on: .files),
                "a page never repeats its own news, and passing notices stay with the closed island")
+
+        for event in [NotchEvent.agents, .timer, .watch, .battery, .volume] {
+            func side(wraps: Bool = false, homeRow: Bool = false, navigates: Bool = false) -> HorizontalEdge {
+                NotchSupport.feedbackSide(event, wraps: wraps, homeRow: homeRow, navigates: navigates)
+            }
+            expect(side(navigates: true) == (event == .volume ? .leading : .trailing),
+                   "news never covers Back or the section search")
+            expect(side() == .leading && side(wraps: true) == .trailing && side(homeRow: true) == .trailing,
+                   "elsewhere a reading keeps the side it had")
+        }
 
         // Notification replacement and preference changes run the production handlers.
         let exitRace = fixture(false)
