@@ -71,6 +71,17 @@ enum NotchHandoverTests {
         func captureIfChanged() {}
     }
 
+    enum QuickToolHUD {
+        static var messages = 0
+        static func show(icon: String, message: String) { messages += 1 }
+    }
+    struct Alert { func start(enabled: Bool) {}; func stop() {} }
+    class TimerState {
+        var session = NotchTimerSession()
+        let alert = Alert()
+        var runsWithoutIsland = true
+    }
+
     static func run(_ suite: TestSuite) {
         let shelf = Shelf(), quickPanel = QuickPanel(), clipboard = Clipboard()
         let presses: [(String, Window, () -> Void)] = [
@@ -93,5 +104,18 @@ enum NotchHandoverTests {
         quickPanel.show()
         quickPanel.hide()
         suite.expect(NotchService.shared.collapses == 1, "dismissing the quick panel still closes it in the island")
+
+        // The Timer page shows the end itself; anything over it leaves the message to say it.
+        for (page, draws, messages) in [(NotchModule.timer, false, 0), (nil, false, 1), (nil, true, 0)] {
+            let island = Island()
+            island.page = page
+            island.draws = draws
+            NotchService.shared = island
+            QuickToolHUD.messages = 0
+            let timer = Timer()
+            timer.session.start(mode: .timer, minutes: 1, now: 0)
+            timer.finishIfDue(at: 61)
+            suite.expect(timer.session.completed && QuickToolHUD.messages == messages, "a command-bar timer announces its end once")
+        }
     }
 }

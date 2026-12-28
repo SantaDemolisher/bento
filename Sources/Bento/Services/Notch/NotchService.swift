@@ -2072,6 +2072,11 @@ final class NotchService: ObservableObject {
         open(.system, metric: metric)
     }
 
+    /// Whether the open island shows this section's own page, with nothing over it.
+    func isShowing(_ module: NotchModule) -> Bool {
+        expanded && selected == module && !showingAppPanel && !showingSections && !showingCommandBar && selectedMetric == nil
+    }
+
     /// Fan Control is a single card, so its detail fits the card instead of
     /// opening a tall, mostly empty page.
     func updateFanDetailHeight(_ height: CGFloat) {

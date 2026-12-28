@@ -136,7 +136,8 @@ final class NotchTimerService: ObservableObject {
         let reaction = NotchMascotSupport.timerReaction(finishing: session.phase)
         let title = session.cycleFinished ? text.pomodoroFinished : text.finished
         if !NotchService.shared.show(NotchNotice(event: .timer, title: title,
-                detail: text.phase(session.phase), symbol: "timer", mascot: reaction)), runsWithoutIsland {
+                detail: text.phase(session.phase), symbol: "timer", mascot: reaction)), runsWithoutIsland,
+           !NotchService.shared.isShowing(.timer) {
             QuickToolHUD.show(icon: "timer", message: title)
         }
         // It takes the news in the notice, or where it is when the notice cannot show.

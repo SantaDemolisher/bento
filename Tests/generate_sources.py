@@ -1972,6 +1972,9 @@ def main():
           + "}\nfinal class Clipboard: Window {\n"
           + declaration(clipboard, "    func toggleHistoryWindow()")
           + declaration(clipboard, "    func showHistoryWindow(")
+          + "}\nfinal class Timer: TimerState {\n"
+          + declaration("Sources/Bento/Services/Notch/NotchTimerService.swift", "    private func finishIfDue(")
+              .replace("    private ", "    ", 1)
           + "}\n}\n")
     write("NotchClickElsewhere.swift", "import AppKit\nextension NotchClickElsewhereTests {\nfinal class Service: State {\n"
           + declaration(notch, "    private func clickedElsewhere(").replace("    private ", "    ", 1)
@@ -2197,6 +2200,7 @@ def main():
           + declaration(notch, "    func openFromMenuBar(")
               .replace("NotchSupport.modules()", "NotchSupport.modules(in: ReviewDefaults.current)")
           + declaration(notch, "    func showMetric(")
+          + declaration(notch, "    func isShowing(")
           + declaration(notch, "    var reopeningDestination:")
               .replace("UserDefaults.standard", "ReviewDefaults.current!")
           + declaration(notch, "    func openActivity(")
