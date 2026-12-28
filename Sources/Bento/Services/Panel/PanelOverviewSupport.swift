@@ -166,6 +166,16 @@ enum PanelOverviewSupport {
         return artist.isEmpty ? title : "\(title) — \(artist)"
     }
 
+    /// Bento: notes — "54° · Partly cloudy · 58° / 41°".
+    static func weatherLine(_ snapshot: WeatherSnapshot, now: Date) -> String {
+        var parts = [WeatherSupport.temperatureText(snapshot.current.temperature),
+                     WeatherSupport.description(code: snapshot.current.weatherCode)]
+        if let today = snapshot.today(at: now) {
+            parts.append("\(WeatherSupport.temperatureText(today.high)) / \(WeatherSupport.temperatureText(today.low))")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     // MARK: Focus and Keep Awake
 
     static func focusLine(sessionText: String?, intention: String?) -> String {
@@ -191,7 +201,7 @@ enum PanelNavigationSupport {
 
     static func group(for rawValue: String) -> Group {
         switch rawValue {
-        case "overview", "today", "focus", "keepAwake": return .glance
+        case "overview", "today", "weather", "focus", "keepAwake": return .glance
         case "power", "wifi", "bluetooth", "mixer", "brightness": return .connections
         case "system", "network", "disk", "fanControl": return .monitor
         default: return .tools
@@ -216,8 +226,35 @@ enum PanelNavigationSupport {
         max(2, Int((width + spacing) / (minimumChip + spacing)))
     }
 
-    /// Rows a grouped grid takes, for the panel's height estimate.
-    static func rowCount(_ groups: [[String]], columns: Int) -> Int {
-        groups.reduce(0) { $0 + ($1.count + max(1, columns) - 1) / max(1, columns) }
+    /// The navigation as drawn: the tabs in group order, in as few rows as
+    /// `maxColumns` allows. Rows never differ by more than one tab, and each
+    /// fills the width, so no tab list leaves a ragged edge. Where the longer
+    /// rows go is chosen to end as many rows as possible between two groups.
+    static func rows(_ ordered: [String], maxColumns: Int) -> [[String]] {
+        let tabs = groups(ordered).flatMap { $0 }
+        guard !tabs.isEmpty else { return [] }
+        let maxColumns = max(1, maxColumns)
+        let count = (tabs.count + maxColumns - 1) / maxColumns
+        let short = tabs.count / count
+
+        func arrange(from start: Int, rows: Int, longer: Int) -> (kept: Int, lengths: [Int]) {
+            guard rows > 0 else { return (0, []) }
+            var best: (kept: Int, lengths: [Int])?
+            // Longer rows first, so they lead when the groups don't decide.
+            for extra in [1, 0] where extra <= longer && longer - extra <= rows - 1 {
+                let end = start + short + extra
+                let rest = arrange(from: end, rows: rows - 1, longer: longer - extra)
+                let endsGroup = end < tabs.count && group(for: tabs[end - 1]) != group(for: tabs[end])
+                let kept = rest.kept + (endsGroup ? 1 : 0)
+                if kept > best?.kept ?? -1 { best = (kept, [short + extra] + rest.lengths) }
+            }
+            return best ?? (0, [])
+        }
+
+        var start = 0
+        return arrange(from: 0, rows: count, longer: tabs.count % count).lengths.map { length in
+            defer { start += length }
+            return Array(tabs[start..<start + length])
+        }
     }
 }

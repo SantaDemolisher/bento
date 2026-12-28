@@ -17,6 +17,7 @@ enum MenuBarWorkstreamTests {
         quickEvents(suite)
         weather(suite)
         MenuBarWeatherRequestTests.run(suite)
+        WeatherPlacementTests.run(suite) // Bento: notes
     }
 
     private static func accessibilityMatching(_ suite: TestSuite) {

@@ -126,7 +126,8 @@ struct NotchTimerSession: Equatable {
         return pausedReading ?? (completed || countsUp ? 0 : duration)
     }
 
-    mutating func start(mode: NotchTimerMode, minutes: Int, now: TimeInterval,
+    /// `seconds` is for a countdown that is not whole minutes.
+    mutating func start(mode: NotchTimerMode, minutes: Int, seconds: Int? = nil, now: TimeInterval,
                         configuration: NotchPomodoroConfiguration = NotchPomodoroConfiguration(),
                         focusOwned: Bool = false, lockedSeconds: TimeInterval? = nil) {
         guard !hasSession, now.isFinite else { return }
@@ -138,7 +139,9 @@ struct NotchTimerSession: Equatable {
         switch mode {
         case .timer:
             phase = focusOwned ? .focus : .timer
-            duration = lockedSeconds ?? Double(NotchTimerSupport.timerMinutes(minutes)) * 60
+            duration = lockedSeconds
+                ?? seconds.map { min(NotchTimerSupport.timerLimit, max(1, Double($0))) }
+                ?? Double(NotchTimerSupport.timerMinutes(minutes)) * 60
             anchor = now + duration
         case .pomodoro:
             phase = .focus
@@ -251,7 +254,8 @@ enum NotchTimerSupport {
     }
 
     static let minuteRange = 1...180
-    static let timerLimit = TimeInterval(minuteRange.upperBound * 60)
+    /// The launcher takes longer countdowns than the ruler shows.
+    static let timerLimit: TimeInterval = 12 * 3600
     /// A stopwatch keeps counting; its clock saturates at the widest reading
     /// the surface fits, two hour digits.
     static let stopwatchLimit: TimeInterval = 100 * 3600 - 1

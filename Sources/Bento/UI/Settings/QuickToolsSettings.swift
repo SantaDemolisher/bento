@@ -21,6 +21,7 @@ struct QuickToolsSettings: View {
     @AppStorage(DefaultsKey.quitAppsExceptFrontShortcutEnabled) private var quitOthersShortcutEnabled = false
     @AppStorage(DefaultsKey.cameraPreviewShortcutEnabled) private var cameraShortcutEnabled = false
     @AppStorage(DefaultsKey.scratchpadShortcutEnabled) private var scratchpadShortcutEnabled = false
+    @AppStorage(DefaultsKey.scratchpadMenuBarIcon) private var scratchpadMenuBarIcon = false // Bento: notes
     @AppStorage(DefaultsKey.scratchpadRetention) private var scratchpadRetention = ScratchpadRetention.never.rawValue
     @AppStorage(DefaultsKey.scratchpadCloseOnClickOutside) private var scratchpadCloseOnClickOutside = true
     @AppStorage(DefaultsKey.scratchpadBackgroundOpacity) private var scratchpadBackgroundOpacity = 0.0
@@ -256,6 +257,11 @@ struct QuickToolsSettings: View {
                               systemImage: "note.text")
                     }
                     Text(FeatureStrings.scratchpad(l10n.language).panelCaption)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    // Bento: notes
+                    Toggle("Show in the menu bar", isOn: $scratchpadMenuBarIcon)
+                    Text("Click the icon to drop the pad down under it, and click again to put it away.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Picker(FeatureStrings.scratchpad(l10n.language).retentionTitle,

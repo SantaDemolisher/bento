@@ -64,14 +64,15 @@ private struct HomePanelRoutines: View {
                 VStack(spacing: 0) {
                     ForEach(service.routines) { routine in
                         HStack(spacing: 9) {
-                            PanelIconChip(symbol: routine.scheduled ? "clock.fill" : "sparkles",
+                            PanelIconChip(symbol: routine.scheduled ? "clock.fill" : routine.symbolName,
                                           tint: PanelSectionID.home.accent)
                             Text(routine.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
                             Spacer()
                             if service.runningID == routine.id {
                                 Button("Cancel") { service.cancel() }
                             } else {
-                                Button("Run") { service.runSaved(routine) }.disabled(service.runningID != nil)
+                                Button(routine.isPlaylist ? "Play" : "Run") { service.runSaved(routine) }
+                                    .disabled(service.runningID != nil)
                             }
                         }
                         .controlSize(.small)

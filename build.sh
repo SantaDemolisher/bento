@@ -436,6 +436,11 @@ if (( TEST )); then
         Sources/Bento/Services/Snippets/TextSnippetSupport.swift
         Sources/Bento/Services/RadialMenu/RadialMenuSupport.swift
         Sources/Bento/Services/QuickTools/ScratchpadSupport.swift
+        Sources/Bento/Services/QuickTools/ScratchpadLine.swift
+        Sources/Bento/Services/QuickTools/ScratchpadEditing.swift
+        Sources/Bento/Services/QuickTools/ScratchpadInlineText.swift
+        Sources/Bento/UI/Scratchpad/MarkdownTheme.swift
+        Sources/Bento/UI/Scratchpad/MarkdownTextView.swift
         Sources/Bento/Services/QuickTools/ScratchpadStore.swift
         Sources/Bento/Services/KillProcess/KillProcessSupport.swift
         Sources/Bento/Services/Recorder/RecorderSupport.swift
@@ -649,6 +654,7 @@ if (( TEST )); then
         Sources/Bento/Services/Home/HomeDockLight.swift
         Sources/Bento/Services/Home/HomeMouseLight.swift
         Sources/Bento/Services/Home/HomeAutomation.swift
+        Sources/Bento/Services/Home/HomeCues.swift
         Sources/Bento/Services/AutoClicker/AutoClickerConfiguration.swift
         Sources/Bento/Services/Display/MonitorVolumeKeySettings.swift
         Sources/Bento/Services/Cleaner/CleanerSupport.swift
@@ -682,6 +688,7 @@ if (( TEST )); then
         Sources/Bento/Services/Launcher/LauncherFuzzy.swift
         Sources/Bento/Services/Launcher/LauncherMetrics.swift
         Sources/Bento/Services/Launcher/LauncherSupport.swift
+        Sources/Bento/Services/Launcher/LauncherWording.swift
         Sources/Bento/Services/Launcher/LauncherProvider.swift
         Sources/Bento/Services/Launcher/LauncherAnswerParsing.swift
         Sources/Bento/Services/Launcher/LauncherScriptCommandParser.swift
@@ -694,6 +701,7 @@ if (( TEST )); then
         Sources/Bento/Services/AgentUsage/AgentUsageBreakdown.swift
         # Bento: pin
         Sources/Bento/Services/MenuBar/MenuBarPinSupport.swift
+        Sources/Bento/Services/MenuBar/WeatherPlacement.swift
         # Bento: shortcuts
         Sources/Bento/Core/GlobalShortcutClaims.swift
         # Bento: focus-fix

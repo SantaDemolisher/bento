@@ -23,7 +23,11 @@ struct MenuBarSettings: View {
 
     @AppStorage(DefaultsKey.menuBarClockEnabled) private var clockEnabled = false
     @AppStorage(DefaultsKey.menuBarClockFormat) private var clockFormat = ClockCalendarSupport.defaultPattern
-    @AppStorage(DefaultsKey.menuBarClockShowsWeather) private var clockShowsWeather = true
+    // Bento: notes — `WeatherPlacement` turns these into one choice each.
+    @AppStorage(DefaultsKey.menuBarClockShowsWeather) private var clockShowsWeather = false
+    @AppStorage(DefaultsKey.menuBarWeatherEnabled) private var weatherItem = false
+    @AppStorage(DefaultsKey.panelShowWeather) private var weatherTab = true
+    @AppStorage(DefaultsKey.panelTodayShowsWeather) private var weatherJoinsToday = false
     @AppStorage(DefaultsKey.todayShowsWeekNumbers) private var showWeekNumbers = true
     @AppStorage(DefaultsKey.todayISOWeekNumbers) private var isoWeeks = true
     @AppStorage(DefaultsKey.todayWorldClocks) private var worldClocksRaw = ""
@@ -362,8 +366,16 @@ struct MenuBarSettings: View {
                 Text("Unicode date pattern: EEE weekday, d day, MMM month, H/h hour, mm minutes, ss seconds, a AM/PM, w week. Text in 'quotes' is shown as is.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Toggle("Show the weather next to the time", isOn: $clockShowsWeather)
-                    .onChange(of: clockShowsWeather) { _, _ in weather.syncWithPreferences() }
+                Toggle(isOn: Binding(get: { weatherInMenuBar.wrappedValue == .withClock },
+                                     set: { weatherInMenuBar.wrappedValue = $0 ? .withClock : .off })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Join the weather to the clock")
+                        Text(weatherItem ? "The weather has its own menu bar item now. Joining them moves it back next to the time."
+                             : "One item with the temperature next to the time. To move them separately, give the weather its own item under Weather.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Text("To avoid two clocks, set Apple's clock to analog in System Settings › Menu Bar (Control Center on older macOS) › Clock Options. macOS always shows its clock, and clicking it opens Notification Center.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -464,10 +476,46 @@ struct MenuBarSettings: View {
 
     // MARK: Weather
 
+    private var weatherInMenuBar: Binding<WeatherPlacement.MenuBar> {
+        Binding(get: { WeatherPlacement.menuBar(ownItem: weatherItem, clock: clockEnabled, joined: clockShowsWeather) },
+                set: { WeatherStatusController.shared.place($0) })
+    }
+
+    private var weatherInPanel: Binding<WeatherPlacement.Panel> {
+        Binding(get: { WeatherPlacement.panel(ownTab: weatherTab, joined: weatherJoinsToday) },
+                set: { WeatherPlacement.setPanel($0) })
+    }
+
     private var weatherSection: some View {
         Section {
-            Toggle("Show the weather in Today", isOn: $showsWeather)
-                .onChange(of: showsWeather) { _, _ in weather.syncWithPreferences() }
+            Picker(selection: weatherInMenuBar) {
+                Text("Not shown").tag(WeatherPlacement.MenuBar.off)
+                Text("Its own item").tag(WeatherPlacement.MenuBar.ownItem)
+                if clockEnabled { Text("Joined to the clock").tag(WeatherPlacement.MenuBar.withClock) }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("In the menu bar")
+                    if weatherInMenuBar.wrappedValue == .ownItem {
+                        Text("⌘-drag it to move it. The clock stays where it is.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Picker("In Bento's panel", selection: weatherInPanel) {
+                Text("Not shown").tag(WeatherPlacement.Panel.off)
+                Text("Its own tab").tag(WeatherPlacement.Panel.ownTab)
+                Text("Joined to Today").tag(WeatherPlacement.Panel.withToday)
+            }
+            Toggle(isOn: $showsWeather) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Also show it with the calendar")
+                    Text(weatherItem ? "In the Dynamic Island's calendar. The clock's dropdown leaves it to the weather's own item."
+                         : "In the clock's dropdown and the Dynamic Island's calendar.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
             Picker("Units", selection: $weatherUnit) {
                 Text("Automatic").tag("auto")
                 Text("Celsius").tag("celsius")

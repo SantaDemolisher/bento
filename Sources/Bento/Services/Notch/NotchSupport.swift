@@ -1634,13 +1634,25 @@ enum NotchSupport {
     /// Whether a connected display has a camera housing, wherever the island
     /// is: it can be off, withdrawn with the lid closed or on another display.
     static var hasNotchedDisplay: Bool {
-        NSScreen.screens.contains { $0.safeAreaInsets.top > 0 }
+        NSScreen.screens.contains(where: hasHousing)
     }
+
+    /// The window server is asked once per display and size, not on every
+    /// opening of the launcher.
+    private static func hasHousing(_ screen: NSScreen) -> Bool {
+        let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0
+        let key = "\(id) \(screen.frame.size)"
+        if let known = housings[key] { return known }
+        let answer = screen.safeAreaInsets.top > 0
+        housings[key] = answer
+        return answer
+    }
+    private static var housings: [String: Bool] = [:]
 
     /// Whether a connected display, such as an external monitor, has no
     /// camera housing, so the island can float there as a capsule.
     static var hasDisplayWithoutNotch: Bool {
-        NSScreen.screens.contains { !($0.safeAreaInsets.top > 0) }
+        NSScreen.screens.contains { !hasHousing($0) }
     }
 
     static let toolColumns = 5

@@ -134,7 +134,12 @@ final class CommandBarService: ObservableObject {
     private var siteSearchCache: [LauncherSiteSearch] = []
     /// The categories worth offering right now, in a fixed order, only the
     /// ones with something in them.
-    @Published private(set) var categoryChips: [CommandBarSource] = []
+    @Published private(set) var categoryChips: [CommandBarSource] = [] {
+        didSet { if !categoryChips.isEmpty { builtChips = categoryChips } }
+    }
+    /// Bento: launcher — the chips the view keeps built, folded away while
+    /// there are none to show.
+    private(set) var builtChips: [CommandBarSource] = []
 
     /// True while Command is held down. The bar can already run the first nine
     /// rows with ⌘1…⌘9, but nothing ever said so; holding the key now shows the
@@ -173,6 +178,9 @@ final class CommandBarService: ObservableObject {
     private var activationObserver: NSObjectProtocol?
 
     private var catalog: [CommandBarEntry] = [] { didSet { foldedSections[.catalog] = nil } }
+    /// Bento: launcher — the kinds of row the catalog has at all, so a chip
+    /// with nothing behind it is not looked for row by row.
+    private var catalogSources: (catalog: [CommandBarEntry], sources: Set<CommandBarSource>)?
     let scriptRunner = CommandBarScriptRunner()
     let fileSearch = CommandBarFileSearch()
     /// Which row answered which few letters, for as long as the app runs. Not
@@ -273,6 +281,7 @@ final class CommandBarService: ObservableObject {
     /// The selected row's id, so a rebuilt list keeps the selection on the
     /// same command instead of on the same position.
     private var selectedID: String?
+    private var selectedByUser = false
     /// What the ranking last ran on, to tell a keystroke apart from a list
     /// rebuilt underneath by a background load.
     private var lastRankedQuery: String?
@@ -309,7 +318,15 @@ final class CommandBarService: ObservableObject {
             return true
         }
         scriptRunner.onResult = { [weak self] in self?.refreshResults() }
-        fileSearch.onResult = { [weak self] in self?.refreshResults() }
+        fileSearch.onResult = { [weak self] rowsChanged in
+            guard let self else { return }
+            if rowsChanged {
+                self.refreshResults()
+            } else {
+                let awaiting = self.fileSearch.isAwaiting || self.scriptRunner.isAwaiting
+                if self.awaitsAnswers != awaiting { self.awaitsAnswers = awaiting }
+            }
+        }
         // Bento: launcher
         LauncherBuiltins.registerAll()
         LauncherRegistry.shared.onChange = { [weak self] in self?.providersDidChange() }
@@ -669,8 +686,7 @@ final class CommandBarService: ObservableObject {
 
     /// Below the island, centred on it, where the drop lands.
     private func hang(_ panel: NSPanel, below island: CGRect) {
-        panel.contentViewController?.view.layoutSubtreeIfNeeded()
-        let size = panel.contentViewController?.view.fittingSize ?? NSSize(width: CommandBarView.width, height: 380)
+        let size = neededSize(of: panel)
         let screen = NSScreen.screens.first { $0.frame.contains(CGPoint(x: island.midX, y: island.maxY - 1)) }?
             .visibleFrame ?? NSScreen.pointerVisibleFrame
         panelScreen = screen
@@ -994,21 +1010,32 @@ final class CommandBarService: ObservableObject {
     /// field itself never jumps under the caret.
     func refreshPanelLayout() {
         guard let panel, panel.isVisible else { return }
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let panel = self.panel, panel.isVisible else { return }
-            panel.contentViewController?.view.layoutSubtreeIfNeeded()
-            let size = panel.contentViewController?.view.fittingSize ?? panel.frame.size
-            let screen = self.panelScreen ?? NSScreen.pointerVisibleFrame
-            var frame = panel.frame
-            frame.origin.x = frame.midX - size.width / 2
-            frame.origin.y = frame.maxY - size.height
-            frame.size = size
-            // Growing downward must stop at the screen edge; the list scrolls
-            // instead of hiding its own footer below the bezel.
-            frame.origin.y = max(frame.origin.y, screen.minY + 16)
-            guard frame != panel.frame else { return }
-            panel.setFrame(frame, display: true)
-        }
+        DispatchQueue.main.async { [weak self] in self?.fitPanel() }
+    }
+
+    /// Bento: launcher — how tall the bar's content is, as it last said.
+    private var panelContentHeight: CGFloat = 380
+
+    private func fitPanel() {
+        guard let panel, panel.isVisible else { return }
+        let size = NSSize(width: CommandBarView.width, height: panelContentHeight)
+        let screen = panelScreen ?? NSScreen.pointerVisibleFrame
+        var frame = panel.frame
+        frame.origin.x = frame.midX - size.width / 2
+        frame.origin.y = frame.maxY - size.height
+        frame.size = size
+        // Growing downward must stop at the screen edge; the list scrolls
+        // instead of hiding its own footer below the bezel.
+        frame.origin.y = max(frame.origin.y, screen.minY + 16)
+        guard frame != panel.frame else { return }
+        // Drawn with the rest of this turn's changes.
+        panel.setFrame(frame, display: false)
+    }
+
+    /// The size the bar needs for what it shows now.
+    private func neededSize(of panel: NSPanel) -> NSSize {
+        panel.contentViewController?.view.layoutSubtreeIfNeeded()
+        return NSSize(width: CommandBarView.width, height: panelContentHeight)
     }
 
     // MARK: - Results
@@ -1352,7 +1379,10 @@ final class CommandBarService: ObservableObject {
             // stops at the first row that qualifies instead of copying the
             // catalog once per source.
             let hidden = hiddenCache
-            return catalog.contains {
+            if catalogSources.map({ SearchBlock.sharesStorage($0.catalog, catalog) }) != true {
+                catalogSources = (catalog, Set(catalog.map { CommandBarPreferences.source(ofRowID: $0.id) }))
+            }
+            return catalogSources?.sources.contains(source) == true && catalog.contains {
                 CommandBarPreferences.source(ofRowID: $0.id) == source
                     && !hidden.contains($0.stableKey)
             }
@@ -1532,7 +1562,8 @@ final class CommandBarService: ObservableObject {
     private func reloadFileSearchCaches() {
         // A cached answer belongs to the scopes and ignores that produced it.
         // Changing either invalidates pending and completed searches together.
-        let scopesRaw = UserDefaults.standard.string(forKey: DefaultsKey.commandBarFileScopes) ?? ""
+        let scopesRaw = UserDefaults.standard.string(forKey: DefaultsKey.commandBarFileScopes)
+            ?? CommandBarFileSearchSupport.defaultScopes
         let ignoresRaw = UserDefaults.standard.string(forKey: DefaultsKey.commandBarFileIgnores) ?? ""
         let enabled = isEnabled(.files)
         let signature = "\(enabled)\0\(scopesRaw)\0\(ignoresRaw)"
@@ -1550,7 +1581,8 @@ final class CommandBarService: ObservableObject {
         guard enabled, !saved.isEmpty else { return }
         let home = NSHomeDirectory()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let children = (try? FileManager.default.contentsOfDirectory(atPath: home)) ?? []
+            let children = saved.contains { ($0 as NSString).standardizingPath == home }
+                ? (try? FileManager.default.contentsOfDirectory(atPath: home)) ?? [] : []
             let scopes = CommandBarFileSearchSupport.resolvedScopes(
                 saved,
                 homeDirectory: home,
@@ -2053,7 +2085,10 @@ final class CommandBarService: ObservableObject {
                                        readingRunningApps: Bool = true) {
         let bar = FeatureStrings.commandBar(L10n.shared.language)
         if readingRunningApps { runningApps = Self.readRunningApps() }
-        let running = runningApps.filter { !$0.isTerminated }
+        // Bento: launcher — one that quit since the list was read leaves with
+        // the fresh list, moments later. Asking each app here is a question
+        // to another process every time.
+        let running = runningApps
         quitEntries = CommandBarCatalog.quitEntries(running, bar: bar)
         if apps {
             let bundleIDs = Set(running.compactMap(\.bundleIdentifier))
@@ -2099,6 +2134,7 @@ final class CommandBarService: ObservableObject {
         switch mode {
         case .search:
             let trimmed = query.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty || siteScope != nil { fileSearch.cancelPending() }
             if let site = siteScope {
                 // Bento: site-search — one row: search the site, or open it.
                 rows = [LauncherFallbacks.siteScopeEntry(site, term: trimmed)].compactMap { $0 }
@@ -2165,8 +2201,8 @@ final class CommandBarService: ObservableObject {
                     ?? fallbackHeading
                 isShowingSuggestions = false
             }
-            // Typing always lands on the best match; a background load never
-            // moves the selection at all.
+            // Typing selects the best match. A file arriving above a provisional
+            // result becomes the default until the person chooses a row.
             //
             // Those are two different refreshes and they were treated as one:
             // keeping the selection by id across a KEYSTROKE meant the row
@@ -2178,7 +2214,9 @@ final class CommandBarService: ObservableObject {
             if queryChanged, !trimmed.isEmpty {
                 LauncherMetrics.shared.recordRanking(since: rankingStarted, poolSize: lastPoolSize)
             }
-            if queryChanged {
+            if queryChanged { selectedByUser = false }
+            let fileSelectionChanged = rows.first?.id.hasPrefix("file.") == true || selectedID?.hasPrefix("file.") == true
+            if queryChanged || (!selectedByUser && fileSelectionChanged) {
                 selectedIndex = 0
             } else if let keepID = selectedID,
                       let index = rows.firstIndex(where: { $0.id == keepID }) {
@@ -2487,13 +2525,19 @@ final class CommandBarService: ObservableObject {
 
     private func searchRows(for trimmed: String) -> [CommandBarEntry] {
         fallbackStart = nil
+        intentRowIDs = []
         let bar = FeatureStrings.commandBar(L10n.shared.language)
+        var timer: CommandBarEntry?
         if (activeCategory == nil || activeCategory == .actions), isEnabled(.actions),
            !hiddenCache.contains("action.launcher.timer"),
-           let minutes = LauncherTimerQuery.minutes(in: trimmed) {
-            scriptRunner.cancelPending()
-            fileSearch.cancelPending()
-            return [LauncherBuiltins.timerEntry(minutes: minutes, id: "action.launcher.timer.duration", countsUsage: false)]
+           let seconds = LauncherTimerQuery.seconds(in: trimmed) {
+            let entry = LauncherBuiltins.timerEntry(seconds: seconds, id: "action.launcher.timer.duration", countsUsage: false)
+            guard activeCategory == nil, isNamed(trimmed) else {
+                scriptRunner.cancelPending()
+                fileSearch.cancelPending()
+                return [entry]
+            }
+            timer = entry
         }
         // Inside a category, typing filters that category and nothing else:
         // no answer row, no caps per kind, just the ranking over one list.
@@ -2558,18 +2602,12 @@ final class CommandBarService: ObservableObject {
             scriptRunner.cancelPending()
         }
 
-        // Files, once the person has named a folder to look in. Asked for
-        // rather than waited on: the answer lands a moment later and refreshes
-        // the list, the way a saved script's answer does.
+        // Show cached hits immediately. A fresh Spotlight result refreshes the list after typing pauses.
         var fileRows: [CommandBarEntry] = []
         if isEnabled(.files), !fileScopeCache.isEmpty {
-            if let paths = fileSearch.cachedPaths(for: trimmed) {
-                fileSearch.cancelPending()
-                fileRows = CommandBarCatalog.fileEntries(paths, bar: bar)
-            } else {
-                fileSearch.schedule(query: trimmed,
-                                    scopes: fileScopeCache,
-                                    patterns: fileIgnoreCache)
+            fileSearch.schedule(query: trimmed, scopes: fileScopeCache, patterns: fileIgnoreCache)
+            if let hits = fileSearch.cachedHits(for: trimmed) {
+                fileRows = CommandBarCatalog.fileEntries(hits)
             }
         } else {
             fileSearch.cancelPending()
@@ -2579,7 +2617,8 @@ final class CommandBarService: ObservableObject {
         // something copied. The number is only taken off when a command that
         // actually takes one answers to what is left.
         let split = CommandBarSearch.splitTrailingNumber(trimmed)
-        let effectiveQuery = split.number != nil && numericCommandMatches(split.text)
+        // A command that goes by the whole of it ("Timer 5") keeps its number.
+        let effectiveQuery = timer == nil && split.number != nil && numericCommandMatches(split.text)
             ? split.text
             : trimmed
 
@@ -2691,7 +2730,7 @@ final class CommandBarService: ObservableObject {
             }
             position += entries.count
         }
-        let ranked = CommandBarSearch.featureOrdered(
+        var ranked = CommandBarSearch.featureOrdered(
             CommandBarSearch.ranked(candidates),
             role: { index in
                 let (block, row) = places[index]
@@ -2699,6 +2738,13 @@ final class CommandBarService: ObservableObject {
                 return CommandBarSearch.featureRole(ofRowID: pool[block].entries[row].id)
             },
             priority: { candidates[$0].priority })
+
+        if !fileRows.isEmpty {
+            ranked = CommandBarFileSearchSupport.appsBeforeFiles(ranked, id: { index in
+                let (block, row) = places[index]
+                return pool[block].entries[row].id
+            }, tier: { candidates[$0].tier })
+        }
 
         // A fact about the Mac only shows when it was asked for by name:
         // "st" must not answer "Storage" over what the person meant.
@@ -2716,11 +2762,30 @@ final class CommandBarService: ObservableObject {
         }
         if let openURL { result.append(openURL) }
         if let scriptAnswer { result.append(scriptAnswer) }
+        // Bento: launcher — the command a request means when no row uses the
+        // same words. A Settings page that only has them somewhere in its long
+        // list of contents is no reason to keep it back, and neither is a row
+        // that only comes close: "turn the lights off" is not "light mode".
+        var intents: [CommandBarEntry] = []
+        if let timer {
+            intents = [timer]
+        } else if result.isEmpty, siteSearch == nil, !candidates.indices.contains(where: { index in
+            let (block, row) = places[index]
+            guard block < scriptBlocks, !candidates[index].isWeak else { return false }
+            let id = pool[block].entries[row].id
+            if candidates[index].tier >= 3 { return true }
+            if id.hasPrefix("settings.") || id.hasPrefix("macsettings.") { return false }
+            guard let text = pool[block].rows.text(row) else { return true }
+            return foldedQuery.split(separator: " ").allSatisfy { text.title.contains($0) || text.keywords.contains($0) }
+        }) {
+            intents = intentRows(for: trimmed, bar: bar, habits: habits)
+        }
         let siteSearchIndex = result.count
         for index in ranked {
             let (block, row) = places[index]
             let entries = pool[block].entries
             let id = entries[row].id
+            if intentRowIDs.contains(id) { continue }
             if id.hasPrefix("answer."), !entries[row].matchesAnswerName(firstToken) {
                 continue
             }
@@ -2729,9 +2794,16 @@ final class CommandBarService: ObservableObject {
                 guard used < kind.limit else { continue }
                 counts[kind.prefix] = used + 1
             }
+            // Only a row named exactly this, or picked for these words before,
+            // is likelier to be what was meant.
+            if candidates[index].tier < 5, candidates[index].priority == 0 {
+                result.append(contentsOf: intents)
+                intents = []
+            }
             result.append(entries[row])
             if result.count >= 12 { break }
         }
+        result.append(contentsOf: intents)
         // Bento: site-search — leads, unless a row is named exactly what was
         // typed ("amazon music" the app stays first).
         if let siteSearch {
@@ -2761,6 +2833,60 @@ final class CommandBarService: ObservableObject {
         }
         return result
     }
+
+    /// Bento: launcher — whether a command, an app or a script goes by exactly
+    /// these words. Someone's own "one hour timer" is not a request for one.
+    private func isNamed(_ typed: String) -> Bool {
+        let name = CommandBarSearch.normalized(typed)
+        var blocks = [searchBlock(.catalog), searchBlock(.apps)]
+        if let scripts = LauncherRegistry.shared.provider(for: .scriptCommands) {
+            blocks.append(searchBlock(.provider(ObjectIdentifier(scripts)), scripts.searchableEntries))
+        }
+        return aliasCache.values.contains { CommandBarSearch.normalized($0) == name }
+            || blocks.contains { block in
+                block.entries.indices.contains { row in
+                    (block.rows.text(row)?.title ?? CommandBarSearch.normalized(block.entries[row].title)) == name
+                }
+            }
+    }
+
+    /// Bento: launcher — rows that mean what was asked in other words, best
+    /// first. "open", "please" and the like are left out of the comparison,
+    /// and "screen" also finds "display".
+    private func intentRows(for typed: String, bar: CommandBarFeatureStrings, habits: [String: Int]) -> [CommandBarEntry] {
+        guard let matcher = LauncherIntentMatcher(typed) else { return [] }
+        var sections: [PoolSection] = [.catalog, .apps, .macSettings]
+        if matcher.asksToQuit { sections.append(.quit) }
+        var found: [(score: Int, entry: CommandBarEntry)] = []
+        for section in sections {
+            let block = searchBlock(section)
+            for row in block.entries.indices {
+                guard let text = block.rows.text(row), matcher.mayMatch(text) else { continue }
+                let entry = block.entries[row]
+                let kind: LauncherIntentMatcher.Kind = section == .macSettings || entry.id.hasPrefix("settings.")
+                    ? .navigation : entry.id.hasPrefix("toggle.") ? .toggle : .action
+                guard var score = matcher.score(text, kind: kind, asksFirst: entry.confirmationPrompt != nil),
+                      !hiddenCache.contains(entry.stableKey),
+                      isEnabled(text.source ?? CommandBarPreferences.source(ofRowID: entry.id)) else { continue }
+                if entry.countsUsage { score += min(habits[entry.id] ?? 0, 60) }
+                switch LauncherIntentValue.answer(id: entry.id, range: entry.numericRange, to: matcher.request) {
+                case .plain: found.append((score, entry))
+                case .value(let value, let label): found.append((score, entry.withValue(value, label: label)))
+                case .none where matcher.namesNumber(text): found.append((score, entry))
+                case .none: continue
+                }
+            }
+        }
+        guard let best = found.map(\.score).max() else { return [] }
+        let rows = found.enumerated().filter { $0.element.score > best - 25 }
+            .sorted { ($0.element.score, $1.offset) > ($1.element.score, $0.offset) }
+            .prefix(4).map(\.element.entry)
+        intentRowIDs = Set(rows.map(\.id))
+        intentWords = matcher.request.words.joined(separator: " ")
+        return Array(rows)
+    }
+    private var intentRowIDs: Set<String> = []
+    private var intentWords = ""
 
     /// Bento: launcher — deep sources that only count literal matches.
     private static let literalSources: Set<CommandBarSource> = [
@@ -2858,6 +2984,7 @@ final class CommandBarService: ObservableObject {
 
     func select(_ index: Int) {
         guard rows.indices.contains(index) else { return }
+        selectedByUser = true
         selectedIndex = index
         selectedID = rows[index].id
     }
@@ -2894,6 +3021,10 @@ final class CommandBarService: ObservableObject {
             || entry.id == "ai.fallback.ask" { return [] }
         if let emojiQuery = CommandBarSearch.emojiQuery(from: trimmed) {
             return CommandBarSearch.highlightOffsets(title: entry.title, query: emojiQuery)
+        }
+        // Bento: launcher — mark the words that found it, not every "a".
+        if intentRowIDs.contains(entry.id) {
+            return CommandBarSearch.highlightOffsets(title: entry.title, query: intentWords)
         }
         let split = CommandBarSearch.splitTrailingNumber(trimmed)
         return CommandBarSearch.highlightOffsets(title: entry.title,
@@ -4043,11 +4174,17 @@ final class CommandBarService: ObservableObject {
                 }
                 return
             }
-            let killStrings = FeatureStrings.killProcess(L10n.shared.language)
-            self.killProcessEntries = CommandBarCatalog.killProcessEntries(
-                KillProcessService.shared.sortedEntries, killStrings: killStrings)
-            self.indexEntries()
-            self.refreshResults()
+            // Bento: launcher — a recent list comes back at once, and sorting
+            // and indexing it here held up the opening. Only its own category
+            // shows it, so it joins with the other reads.
+            self.land { [weak self] in
+                guard let self, self.presentationLifecycle.acceptsHomeUpdates(id, isVisible: self.isVisible)
+                else { return false }
+                let killStrings = FeatureStrings.killProcess(L10n.shared.language)
+                self.killProcessEntries = CommandBarCatalog.killProcessEntries(
+                    KillProcessService.shared.sortedEntries, killStrings: killStrings)
+                return true
+            }
         }
     }
 
@@ -4271,9 +4408,12 @@ final class CommandBarService: ObservableObject {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        let host = NSHostingController(rootView: CommandBarView())
-        host.sizingOptions = .preferredContentSize
-        panel.contentViewController = host
+        panel.contentViewController = CommandBarPanelContent.host { [weak self] height in
+            guard let self, height > 0 else { return }
+            self.panelContentHeight = height
+            self.fitPanel()
+        }
+        panel.setContentSize(NSSize(width: CommandBarView.width, height: panelContentHeight))
         self.panel = panel
         return panel
     }
@@ -4284,8 +4424,7 @@ final class CommandBarService: ObservableObject {
     /// below a field that never moves. Wherever the person dragged the bar
     /// away from that spot is added on, so the choice survives the close.
     private func position(_ panel: NSPanel, animated: Bool = false) {
-        panel.contentViewController?.view.layoutSubtreeIfNeeded()
-        let size = panel.contentViewController?.view.fittingSize ?? NSSize(width: 560, height: 380)
+        let size = neededSize(of: panel)
         // Decided once, here: moving the pointer to another display while
         // typing must not clamp the panel against a screen it is not on.
         let screen = NSScreen.pointerVisibleFrame

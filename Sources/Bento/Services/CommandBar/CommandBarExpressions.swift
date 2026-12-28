@@ -620,6 +620,8 @@ enum CommandBarExpressions {
     /// Reads one complete number using the same separators as the calculator.
     static func numericLiteral(_ text: String, locale: Locale) -> Double? {
         let characters = Array(text)
+        // Every typed word is asked about, and a formatter is slow to make.
+        guard characters.contains(where: \.isNumber) else { return nil }
         var index = 0
         let formatter = NumberFormatter()
         formatter.locale = locale

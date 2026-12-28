@@ -162,6 +162,9 @@ struct CommandBarFeatureStrings {
     let sourceFiles: String
     let filesTitle: String
     let filesCaption: String
+    var downloadsAccess: String {
+        "Bento also checks filenames directly in Downloads. If downloads are missing, allow Bento to access Downloads in Files & Folders."
+    }
     let filesEmpty: String
     let filesAddFolder: String
     let filesIgnoreCaption: String
@@ -339,7 +342,7 @@ extension CommandBarFeatureStrings {
         sourceMacSettings: "System Settings panes",
         sourceFiles: "Files",
         filesTitle: "Search your files",
-        filesCaption: "Name the folders to look in and the bar finds files by name as you type. Nothing is indexed and no permission is asked for: it uses the Mac’s own search and offers only what you can already see in Finder.",
+        filesCaption: "Find files in these folders by name, or PDFs by title when available. Bento uses the Mac’s Spotlight index.",
         filesEmpty: "No folders yet, so the bar looks for no files.",
         filesAddFolder: "Add a folder",
         filesIgnoreCaption: "Names never worth showing: a whole folder or file name, or an extension written as *.log.",

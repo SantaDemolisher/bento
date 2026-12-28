@@ -41,7 +41,9 @@ struct CommandBarResultsList: NSViewRepresentable {
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
         scroll.verticalScrollElasticity = .automatic
-        scroll.documentView = CommandBarResultsView()
+        let view = CommandBarResultsView()
+        scroll.documentView = view
+        view.watch(scroll.contentView)
         return scroll
     }
 
@@ -76,6 +78,8 @@ final class CommandBarResultsView: NSView {
 
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
+    /// Rows are drawn as they come into view, so scrolling waits for them.
+    override class var isCompatibleWithResponsiveScrolling: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override init(frame: NSRect) {
@@ -162,9 +166,42 @@ final class CommandBarResultsView: NSView {
 
     // MARK: Drawing
 
+    /// The rows in view now, and one more each way.
+    private var rowsInView: Range<Int> {
+        guard let list, let clip = enclosingScrollView?.contentView.bounds else { return 0..<0 }
+        return list.layout.rows(from: clip.minY - 44, to: clip.maxY + 44)
+    }
+
+    /// The layer behind a list holds all of it, so drawing on request drew
+    /// the rows nobody could see too. Those wait until they come into view.
+    fileprivate func watch(_ clip: NSClipView) {
+        clip.postsBoundsChangedNotifications = true
+        clip.postsFrameChangedNotifications = true
+        for name in [NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(viewMoved), name: name, object: clip)
+        }
+    }
+
+    @objc private func viewMoved() {
+        for index in rowsInView where drawn[index] == nil { setNeedsDisplay(area(ofRow: index)) }
+    }
+
+    /// A row with the heading above it.
+    private func area(ofRow index: Int) -> NSRect {
+        guard let heading = list?.layout.headings[index] else { return frame(ofRow: index) }
+        return frame(ofRow: index).union(NSRect(x: 0, y: heading.y, width: 1, height: heading.height))
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let list else { return }
+        CommandBarRowPainter.prepare()
+        let inView = rowsInView
         for index in list.layout.rows(from: dirtyRect.minY, to: dirtyRect.maxY) {
+            guard inView.contains(index) else {
+                // Its place was cleared, so it is drawn when it comes into view.
+                if needsToDraw(area(ofRow: index)) { drawn[index] = nil }
+                continue
+            }
             if let heading = list.headings[index], let span = list.layout.headings[index] {
                 CommandBarRowPainter.drawHeading(heading, in: NSRect(
                     x: CommandBarListLayout.padding, y: span.y, width: CommandBarResultsList.rowWidth,

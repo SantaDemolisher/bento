@@ -11,6 +11,7 @@ struct NotchCalendarView: View {
     @ObservedObject private var calendar = NotchCalendarService.shared
     @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.notchCalendarCountdown) private var countdownForEvery = false
+    @AppStorage(DefaultsKey.todayShowsWeather) private var showsWeather = true
     @Environment(\.notchBand) private var band
     /// The day the month grid or the week strip is built around.
     @State private var focus = Date()
@@ -214,7 +215,7 @@ struct NotchCalendarView: View {
             }
         }
         .frame(minHeight: 32)
-        .watchesTodayWeather(when: !preview)
+        .watchesWeather(when: !preview && showsWeather)
     }
 
     private struct DayGroup {

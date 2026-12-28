@@ -7,6 +7,7 @@ struct HomeRoutineSettings: View {
     @ObservedObject private var service = HomeRoutineService.shared
     @State private var editor: HomeRoutine?
     @State private var confirmingRun: HomeRoutine?
+    @State private var addingPlaylist = false // Bento: cues
     @State private var mousePermissionGranted = CGPreflightListenEventAccess()
 
     var body: some View {
@@ -27,6 +28,9 @@ struct HomeRoutineSettings: View {
                 service.save(updated)
             }
         }
+        .sheet(isPresented: $addingPlaylist) { // Bento: cues
+            HomePlaylistSheet { service.save($0) }
+        }
         .confirmationDialog("Run \(confirmingRun?.title ?? "routine")?",
                             isPresented: Binding(get: { confirmingRun != nil }, set: { if !$0 { confirmingRun = nil } }),
                             presenting: confirmingRun) { item in
@@ -43,6 +47,7 @@ struct HomeRoutineSettings: View {
                 Spacer()
                 Menu {
                     Button("New Routine") { editor = HomeRoutine(title: "New routine", steps: []) }
+                    Button("Playlist Button…") { addingPlaylist = true } // Bento: cues
                     Divider()
                     Button("Lights Out Template") {
                         // Bento: automation — only the device steps this Mac can run.
@@ -58,7 +63,7 @@ struct HomeRoutineSettings: View {
                 .fixedSize()
             }
             if service.routines.isEmpty {
-                Text("Start with Lights Out or Night Switch, or build a routine one action at a time.")
+                Text("Start with Lights Out or Night Switch, add a button that plays a playlist, or build a routine one action at a time.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -90,7 +95,7 @@ struct HomeRoutineSettings: View {
 
     private func routineRow(_ routine: HomeRoutine) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: routine.scheduled ? "clock" : "sparkles")
+            Image(systemName: routine.scheduled ? "clock" : routine.symbolName)
                 .foregroundStyle(.tertiary)
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 3) {
@@ -100,7 +105,8 @@ struct HomeRoutineSettings: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("\(routine.steps.count) actions")
+                    Text(routine.isPlaylist ? "Plays in one click"
+                         : "\(routine.steps.count) action\(routine.steps.count == 1 ? "" : "s")")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -109,10 +115,17 @@ struct HomeRoutineSettings: View {
             if service.runningID == routine.id {
                 Button("Cancel") { service.cancel() }
             } else {
-                Button("Run") { confirmingRun = routine }.disabled(service.runningID != nil || routine.steps.isEmpty)
+                Button(routine.isPlaylist ? "Play" : "Run") {
+                    if routine.isPlaylist { service.runSaved(routine) } else { confirmingRun = routine }
+                }
+                .disabled(service.runningID != nil || routine.steps.isEmpty)
             }
             Button("Edit") { editor = routine }
             Menu {
+                Button(routine.menuBar == true ? "Remove from Menu Bar" : "Show in Menu Bar") { // Bento: cues
+                    service.setMenuBar(routine.menuBar != true, for: routine.id)
+                }
+                .disabled(routine.steps.isEmpty)
                 Button("Delete Routine", role: .destructive) { service.delete(routine.id) }
             } label: {
                 Image(systemName: "ellipsis.circle").accessibilityLabel("Routine options")
@@ -603,6 +616,9 @@ struct HomeRoutineEditor: View {
                     Toggle("Scheduled", isOn: $routine.scheduled).toggleStyle(.switch)
                 }
                 Spacer()
+                Toggle("Menu bar button", isOn: Binding(get: { routine.menuBar == true }, // Bento: cues
+                                                        set: { routine.menuBar = $0 ? true : nil }))
+                    .help("One click in the menu bar runs this routine.")
             }
             if routine.steps.contains(where: { $0.action == .nightSwitch }) {
                 if routine.scheduling == .once {
@@ -629,8 +645,13 @@ struct HomeRoutineEditor: View {
                     }
                     Menu {
                         let offered = HomeRoutine.Action.offered(with: devices)
-                        ForEach(offered.filter { !Self.automation.contains($0) }) { action in
+                        ForEach(offered.filter { !Self.automation.contains($0) && !Self.cues.contains($0) }) { action in
                             Button(action.title) { routine.steps.append(.new(action)) }
+                        }
+                        Section("Music and Alexa") { // Bento: cues
+                            ForEach(Self.cues) { action in
+                                Button(action.title) { routine.steps.append(.new(action)) }
+                            }
                         }
                         Section("Your own automation") {
                             ForEach(Self.automation) { action in
@@ -727,7 +748,12 @@ struct HomeRoutineEditor: View {
             case .fireplace:
                 resourcePicker("Scene", selection: step.argument, resources: hueSnapshot?.timedScenes ?? [],
                                placeholder: "Default Fireplace")
-                Stepper("Turn room off after \(step.count.wrappedValue) min", value: step.count, in: 1...1439)
+                HStack(spacing: 18) {
+                    let brightness = Binding(get: { step.brightness.wrappedValue ?? HueOperation.windDownBrightness }, // Bento: cues
+                                             set: { step.brightness.wrappedValue = $0 })
+                    Stepper("Dim to \(brightness.wrappedValue)%", value: brightness, in: 1...100)
+                    Stepper("Turn room off after \(step.count.wrappedValue) min", value: step.count, in: 1...1439)
+                }
             case .hueScene:
                 resourcePicker("Scene", selection: step.argument, resources: hueSnapshot?.scenes ?? [])
             case .roomOff:
@@ -808,6 +834,19 @@ struct HomeRoutineEditor: View {
                     Stepper(step.count.wrappedValue == 1 ? "second" : "seconds", value: step.count, in: HomeWait.range)
                 }
                 caption("Pauses before the next action. Canceling the routine ends the wait.")
+            // Bento: cues
+            case .dockLightOff:
+                caption("Cuts power to the empty USB sockets on a Dell D6000 dock, where a monitor light bar gets its power.")
+                if previewDevices == nil { HomeDockLightTest() }
+            case .playMusic:
+                PlaylistField(link: step.argument)
+            case .askAlexa:
+                HStack(spacing: 6) {
+                    Text("“Alexa,").foregroundStyle(.secondary)
+                    TextField("play rain sounds", text: step.argument).textFieldStyle(.roundedBorder)
+                    Text("”").foregroundStyle(.secondary)
+                }
+                caption("Your Mac says this out loud through its own speakers, so an Echo in the room hears it. Nothing is sent anywhere.")
             default:
                 EmptyView()
             }
@@ -818,6 +857,7 @@ struct HomeRoutineEditor: View {
 
     // Bento: automation
     static let automation: [HomeRoutine.Action] = [.shortcut, .webhook, .script, .openURL, .wait]
+    static let cues: [HomeRoutine.Action] = [.playMusic, .askAlexa]
 
     @ViewBuilder
     private func webhookFields(_ step: Binding<HomeRoutine.Step>) -> some View {

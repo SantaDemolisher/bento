@@ -4,9 +4,10 @@
 import AppKit
 import SwiftUI
 
-/// Today: the date, weather, a month calendar with week numbers, the agenda
-/// with one-click join buttons, quick event entry and world clocks. Shown in
-/// the clock dropdown and as the Bento panel's Today tab.
+/// Today: the date, a month calendar with week numbers, the agenda with
+/// one-click join buttons, quick event entry and world clocks. Shown in the
+/// clock dropdown and as the Bento panel's Today tab, with the weather in it
+/// only where the weather is joined to it (`WeatherPlacement`).
 struct TodayView: View {
     enum Context { case dropdown, panel }
 
@@ -23,7 +24,11 @@ struct TodayView: View {
     @AppStorage(DefaultsKey.todayShowsWeekNumbers) private var showWeekNumbers = true
     @AppStorage(DefaultsKey.todayISOWeekNumbers) private var isoWeeks = true
     @AppStorage(DefaultsKey.todayWorldClocks) private var worldClocksRaw = ""
-    @AppStorage(DefaultsKey.todayShowsWeather) private var showsWeather = true
+    // Read for their changes; `WeatherPlacement` decides.
+    @AppStorage(DefaultsKey.todayShowsWeather) private var dropdownForecast = true
+    @AppStorage(DefaultsKey.menuBarWeatherEnabled) private var weatherItem = false
+    @AppStorage(DefaultsKey.panelShowWeather) private var weatherTab = true
+    @AppStorage(DefaultsKey.panelTodayShowsWeather) private var weatherJoinsToday = false
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var month = Date()
@@ -39,9 +44,16 @@ struct TodayView: View {
     private var allEvents: [TodayEvent] { eventsOverride ?? calendarService.events }
     private var snapshot: WeatherSnapshot? { weatherOverride ?? weather.usableSnapshot }
 
+    private var showsWeather: Bool {
+        guard nowOverride == nil else { return weatherOverride != nil }
+        _ = (dropdownForecast, weatherItem, weatherTab, weatherJoinsToday)
+        return context == .dropdown ? WeatherPlacement.clockDropdownShowsForecast()
+            : WeatherPlacement.panel() == .withToday
+    }
+
     var body: some View {
         TimelineView(.everyMinute) { _ in content }
-            .watchesTodayWeather(when: nowOverride == nil)
+            .watchesWeather(when: nowOverride == nil && showsWeather)
     }
 
     private var content: some View {
@@ -627,17 +639,18 @@ struct NotchWeatherGlance: View {
     }
 }
 
-/// The panel header's glance: the date on the left, the weather on the
-/// right, either one opening the Today tab. Nothing when Today is off.
+/// The panel header's glance: the date on the left, opening Today, and the
+/// weather on the right, opening its own tab, or Today when it is joined to it.
 struct PanelHeaderGlance: View {
     @ObservedObject private var weather = WeatherService.shared
-    @AppStorage(DefaultsKey.todayShowsWeather) private var showsWeather = true
-    @AppStorage(DefaultsKey.panelShowToday) private var showToday = true
+    @AppStorage(DefaultsKey.panelShowWeather) private var weatherTab = true
+    @AppStorage(DefaultsKey.panelTodayShowsWeather) private var weatherJoinsToday = false
 
     var body: some View {
+        let placement = WeatherPlacement.panel(ownTab: weatherTab, joined: weatherJoinsToday)
         if AppFeature.menuBarClock.isAvailable {
             HStack(spacing: 0) {
-                Button(action: openToday) {
+                Button { open(.today) } label: {
                     Text(Date().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
@@ -646,8 +659,8 @@ struct PanelHeaderGlance: View {
                 .buttonStyle(.plain)
                 .help("Today")
                 Spacer(minLength: 60)
-                if showsWeather, let snapshot = weather.usableSnapshot {
-                    Button(action: openToday) {
+                if placement != .off, let snapshot = weather.usableSnapshot {
+                    Button { open(placement == .ownTab ? .weather : .today) } label: {
                         HStack(spacing: 4) {
                             WeatherGlyph(code: snapshot.current.weatherCode, isDay: snapshot.current.isDay, size: 11)
                             Text(WeatherSupport.temperatureText(snapshot.current.temperature))
@@ -662,46 +675,47 @@ struct PanelHeaderGlance: View {
                 }
             }
             .padding(.horizontal, 4)
-            .watchesTodayWeather()
+            .watchesWeather(when: placement != .off)
         }
     }
 
-    private func openToday() {
-        guard showToday, PanelLayout.isVisibleInPanel(.today) else { return }
-        MenuPanelFocus.shared.focus(.today)
+    private func open(_ section: PanelSectionID) {
+        guard PanelLayout.isVisibleInPanel(section) else { return }
+        MenuPanelFocus.shared.focus(section)
     }
 }
 
 // The main popover keeps its hosting controller when closed.
-private struct TodayWeatherSurfaceVisibleKey: EnvironmentKey {
+private struct WeatherSurfaceVisibleKey: EnvironmentKey {
     static let defaultValue = true
 }
 
 extension EnvironmentValues {
-    var todayWeatherSurfaceVisible: Bool {
-        get { self[TodayWeatherSurfaceVisibleKey.self] }
-        set { self[TodayWeatherSurfaceVisibleKey.self] = newValue }
+    var weatherSurfaceVisible: Bool {
+        get { self[WeatherSurfaceVisibleKey.self] }
+        set { self[WeatherSurfaceVisibleKey.self] = newValue }
     }
 }
 
 extension View {
-    func watchesTodayWeather(when enabled: Bool = true) -> some View {
-        modifier(TodayWeatherViewer(enabled: enabled))
+    /// Keeps the forecast current while this view shows it.
+    func watchesWeather(when enabled: Bool = true) -> some View {
+        modifier(WeatherViewer(enabled: enabled))
     }
 }
 
-private struct TodayWeatherViewer: ViewModifier {
+private struct WeatherViewer: ViewModifier {
     let enabled: Bool
-    @Environment(\.todayWeatherSurfaceVisible) private var surfaceVisible
+    @Environment(\.weatherSurfaceVisible) private var surfaceVisible
     @State private var viewer = UUID()
 
     func body(content: Content) -> some View {
         let visible = enabled && surfaceVisible
         content
-            .onAppear { WeatherService.shared.setTodayWeatherVisible(visible, viewer: viewer) }
+            .onAppear { WeatherService.shared.setVisible(visible, viewer: viewer) }
             .onChange(of: visible) { _, visible in
-                WeatherService.shared.setTodayWeatherVisible(visible, viewer: viewer)
+                WeatherService.shared.setVisible(visible, viewer: viewer)
             }
-            .onDisappear { WeatherService.shared.setTodayWeatherVisible(false, viewer: viewer) }
+            .onDisappear { WeatherService.shared.setVisible(false, viewer: viewer) }
     }
 }

@@ -53,6 +53,7 @@ enum SettingsLinkTests {
             (.utilities, FeatureSettingsDestination(.features)),
             (.controls, FeatureSettingsDestination(.features)),
             (.today, FeatureSettingsDestination(.menuBar, sectionAnchor: .menuBarToday)),
+            (.weather, FeatureSettingsDestination(.menuBar, sectionAnchor: .menuBarWeather)),
             (.overview, FeatureSettingsDestination(.general, sectionAnchor: .panelConfiguration)),
         ]
         for (tab, destination) in expected {

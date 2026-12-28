@@ -142,7 +142,7 @@ Build routines that run with one click or on a schedule: dim the Hue lights, run
 <td width="50%" valign="top">
 
 ### Today
-Your calendar with one-click meeting links, the weather in °F or °C, and world clocks. Join a call straight from the menu bar.
+Your calendar with one-click meeting links, and world clocks. Join a call straight from the menu bar. The weather, in °F or °C, has its own tab and can sit in the menu bar by itself or inside the clock.
 
 </td>
 </tr>
@@ -156,6 +156,7 @@ Your calendar with one-click meeting links, the weather in °F or °C, and world
 | **Focus** | Timed sessions that block distracting sites and apps, with breaks and a weekly report. |
 | **Keep Awake** | Keep the Mac awake for a set time, while plugged in, or with the lid closed. |
 | **Sound** | Per-app volume, quick output switching, and a music app blocker. |
+| **Notes** | A Scratchpad that drops down from the menu bar, with bold, lists, checkboxes and links as you type. |
 | **Clipboard & snippets** | Clipboard history and text snippets, both optional and off until you turn them on. |
 | **Screenshots & recording** | Capture, annotate, scroll-capture and record, plus copying text straight off the screen. |
 | **Files** | Convert images and video, open archives, and send links to the right browser. |
@@ -169,11 +170,15 @@ Every feature can be switched off in **Settings → Features**, and a switched-o
 
 Home routines have steps that work with any setup:
 
+- **Play a playlist** opens Spotify on the playlist you paste and starts it. It also takes Apple Music links and the names of playlists in the Music app.
+- **Ask Alexa** says a request out loud through your Mac's speakers, so an Echo in the room hears it. No account needed.
 - **Run a Shortcut** runs any shortcut from the Shortcuts app. This is how you reach Apple Home (HomeKit) scenes and accessories.
 - **Call a webhook** sends a GET or POST, for Home Assistant, IFTTT, Node-RED or anything else with a URL.
 - **Run a script** runs a shell command, stopped after 30 seconds.
 - **Open a URL or app link**, such as `home://` or `shortcuts://`.
 - **Wait** pauses between steps.
+
+Any routine can have its own menu bar button. For music, choose **Playlist Button** under **Settings → Home & Routines → Add Routine**: it needs only the playlist's link.
 
 **Home Assistant:** make an automation with a Webhook trigger (ID `bento-lights-out`), then add a **Call a webhook** step:
 

@@ -142,8 +142,9 @@ enum CommandBarRowPainter {
         let top = rect.midY - total / 2
         draw(title(content), in: NSRect(x: rect.minX, y: top, width: rect.width, height: titleHeight))
         if let subtitle {
-            draw(subtitle.text, in: NSRect(x: rect.minX, y: top + titleHeight + subtitleGap, width: rect.width,
-                                           height: subtitleLine * subtitle.lines))
+            let place = NSRect(x: rect.minX, y: top + titleHeight + subtitleGap, width: rect.width,
+                               height: subtitleLine * subtitle.lines)
+            if subtitle.lines > 1 { drawLaidOut(subtitle.text, in: place) } else { draw(subtitle.text, in: place) }
         }
     }
 
@@ -188,7 +189,7 @@ enum CommandBarRowPainter {
             text = string(shortcut, keyFont, .secondaryLabelColor)
             plate = NSColor.labelColor.withAlphaComponent(0.06)
         }
-        let size = text.size()
+        let size = size(text)
         let padding: CGFloat = plate == nil ? 0 : 6
         let width = min(ceil(size.width), limit - padding * 2)
         let height = ceil(size.height)
@@ -202,9 +203,89 @@ enum CommandBarRowPainter {
         return box.width
     }
 
-    /// Text centred on its line, as SwiftUI places it.
+    /// One line of text. AppKit lays text out again each time it draws it,
+    /// which was most of what a key cost, so a line that fits is kept.
     private static func draw(_ text: NSAttributedString, in rect: NSRect) {
+        let line = line(text)
+        guard let glyphs = line.glyphs, line.width <= rect.width,
+              let context = NSGraphicsContext.current?.cgContext else { return drawLaidOut(text, in: rect) }
+        context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        context.textPosition = CGPoint(x: rect.minX, y: rect.minY + line.baseline)
+        CTLineDraw(glyphs, context)
+    }
+
+    private static func drawLaidOut(_ text: NSAttributedString, in rect: NSRect) {
         text.draw(with: rect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+
+    private struct Line {
+        /// Nil for text only AppKit places right: another font's characters
+        /// move the baseline, and right-to-left text starts at the far end.
+        var glyphs: CTLine?
+        var width: CGFloat = 0
+        var baseline: CGFloat = 0
+    }
+
+    /// Lines drawn lately, in the colors they were drawn in.
+    private static var lines: [NSAttributedString: Line] = [:]
+    private static var accessorySizes: [NSAttributedString: NSSize] = [:]
+    private static var colors: [NSColor: CGColor] = [:]
+    private static var look: (appearance: NSAppearance.Name, accent: CGColor)?
+
+    /// Called before a round of drawing: what was kept holds only for the
+    /// appearance and accent color it was drawn in.
+    static func prepare() {
+        let appearance = NSAppearance.currentDrawing().name, accent = NSColor.controlAccentColor.cgColor
+        if look?.appearance != appearance || look?.accent != accent {
+            look = (appearance, accent)
+            colors.removeAll(keepingCapacity: true)
+            lines.removeAll(keepingCapacity: true)
+        } else if lines.count > 400 {
+            lines.removeAll(keepingCapacity: true)
+        }
+        if accessorySizes.count > 400 { accessorySizes.removeAll(keepingCapacity: true) }
+    }
+
+    private static func line(_ text: NSAttributedString) -> Line {
+        if let known = lines[text] { return known }
+        let made = makeLine(text)
+        lines[text] = made
+        return made
+    }
+
+    private static func makeLine(_ text: NSAttributedString) -> Line {
+        guard text.length > 0, let font = text.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        else { return Line() }
+        let colored = NSMutableAttributedString(attributedString: text)
+        text.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: text.length)) { color, range, _ in
+            guard let color = color as? NSColor else { return }
+            colored.addAttribute(glyphColor, value: fixed(color), range: range)
+        }
+        let glyphs = CTLineCreateWithAttributedString(colored)
+        var ascent: CGFloat = 0, descent: CGFloat = 0
+        let width = CTLineGetTypographicBounds(glyphs, &ascent, &descent, nil)
+        let isPlain = (CTLineGetGlyphRuns(glyphs) as? [CTRun])?.allSatisfy {
+            !CTRunGetStatus($0).contains(.rightToLeft)
+        } ?? false
+        guard isPlain, abs(ascent - font.ascender) < 0.01, abs(descent + font.descender) < 0.01 else { return Line() }
+        return Line(glyphs: glyphs, width: width, baseline: font.ascender.rounded())
+    }
+
+    private static let glyphColor = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
+
+    /// A system color as it looks now. Asking for one is slow.
+    private static func fixed(_ color: NSColor) -> CGColor {
+        if let known = colors[color] { return known }
+        let made = color.cgColor
+        colors[color] = made
+        return made
+    }
+
+    private static func size(_ text: NSAttributedString) -> NSSize {
+        if let known = accessorySizes[text] { return known }
+        let made = text.size()
+        accessorySizes[text] = made
+        return made
     }
 
     private static func string(_ text: String, _ font: NSFont, _ color: NSColor,
@@ -216,10 +297,13 @@ enum CommandBarRowPainter {
     }
 
     private static func paragraph(_ mode: NSLineBreakMode) -> NSParagraphStyle {
+        if let known = paragraphs[mode.rawValue] { return known }
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = mode
+        paragraphs[mode.rawValue] = style
         return style
     }
+    private static var paragraphs: [UInt: NSParagraphStyle] = [:]
 
     private static func rounded(_ size: CGFloat, _ weight: NSFont.Weight) -> NSFont {
         let font = NSFont.systemFont(ofSize: size, weight: weight)
@@ -253,10 +337,10 @@ enum CommandBarRowPainter {
         case .symbol(let name):
             let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             let image = chip(name, filled: content.isActive, dark: dark, tint: content.tint)
-            drawImage(image, in: rect.insetBy(dx: -chipMargin, dy: -chipMargin))
+            drawIcon(image, in: rect.insetBy(dx: -chipMargin, dy: -chipMargin))
         case .appIcon(let path), .filePath(let path):
             // Its room stays empty until it has been read.
-            if let icon = CommandBarIconCache.cached(path) { drawImage(icon, in: rect.insetBy(dx: 1, dy: 1)) }
+            if let icon = CommandBarIconCache.cached(path) { drawIcon(icon, in: rect.insetBy(dx: 1, dy: 1)) }
         case .clipboardImage(let name):
             drawThumbnail(ClipboardImageStore.cachedThumbnail(.stored(name: name)), in: rect.insetBy(dx: 1, dy: 1))
         case .color(let color):
@@ -277,6 +361,21 @@ enum CommandBarRowPainter {
         let ring = NSBezierPath(ovalIn: dot.insetBy(dx: 0.6, dy: 0.6))
         ring.lineWidth = 1.2
         ring.stroke()
+    }
+
+    /// Icons kept as one bitmap go straight to Core Graphics. Picking the
+    /// best representation again for each row cost more than drawing it.
+    private static func drawIcon(_ image: NSImage, in rect: NSRect) {
+        guard image.representations.count == 1,
+              let bitmap = (image.representations[0] as? NSBitmapImageRep)?.cgImage,
+              let context = NSGraphicsContext.current?.cgContext else { return drawImage(image, in: rect) }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.interpolationQuality = .high
+        // The list is flipped, and Core Graphics draws images from the bottom up.
+        context.translateBy(x: rect.minX, y: rect.maxY)
+        context.scaleBy(x: 1, y: -1)
+        context.draw(bitmap, in: CGRect(origin: .zero, size: rect.size))
     }
 
     private static func drawImage(_ image: NSImage, in rect: NSRect) {

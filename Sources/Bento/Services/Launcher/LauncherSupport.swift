@@ -4,14 +4,18 @@
 import Foundation
 
 enum LauncherTimerQuery {
-    private static let verbFirst = #/(?i)(?:(?:set|start)\h+(?:(?:a|the)\h+)?)?timer\h+(?:for\h+)?([0-9]+)(?:\h*(?:min(?:ute)?s?|m))?/#
-    private static let durationFirst = #/(?i)(?:(?:set|start)\h+(?:a\h+)?)?([0-9]+)[\h-]*(?:min(?:ute)?s?|m)\h+timer/#
+    /// "start a one hour timer", "timer 15", "remind me in half an hour", in
+    /// seconds. Nil for anything that is not only about a timer.
+    static func seconds(in query: String) -> Int? {
+        // Every keystroke asks, and one word is never a whole request.
+        guard query.contains(" "), query.utf8.count < 80 else { return nil }
+        return LauncherRequest(query).timerSeconds
+    }
 
-    static func minutes(in query: String) -> Int? {
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let digits = (text.wholeMatch(of: verbFirst) ?? text.wholeMatch(of: durationFirst))?.1,
-              let minutes = Int(digits), NotchTimerSupport.minuteRange.contains(minutes) else { return nil }
-        return minutes
+    /// "1 hr 30 min"
+    static func label(_ seconds: Int) -> String {
+        let parts = [(seconds / 3600, "hr"), (seconds / 60 % 60, "min"), (seconds % 60, "sec")]
+        return parts.filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: " ")
     }
 }
 

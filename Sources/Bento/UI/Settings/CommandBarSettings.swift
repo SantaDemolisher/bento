@@ -19,7 +19,7 @@ struct CommandBarSettings: View {
     @AppStorage(DefaultsKey.commandBarHidden) private var hiddenRaw = ""
     @AppStorage(DefaultsKey.commandBarLinks) private var linksData = Data()
     @AppStorage(DefaultsKey.commandBarRowShortcuts) private var rowShortcutsRaw = ""
-    @AppStorage(DefaultsKey.commandBarFileScopes) private var fileScopesRaw = ""
+    @AppStorage(DefaultsKey.commandBarFileScopes) private var fileScopesRaw = CommandBarFileSearchSupport.defaultScopes
     @AppStorage(DefaultsKey.commandBarFileIgnores) private var fileIgnoresRaw = ""
     @State private var editing: CommandBarLink?
     @State private var ignoreDraft = ""
@@ -167,6 +167,19 @@ struct CommandBarSettings: View {
                 Text(text.filesCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if fileScopes.contains("~/Downloads"), CommandBarPreferences.isEnabled(.files, disabledRaw: disabledSources) {
+                    HStack(spacing: 10) {
+                        Text(text.downloadsAccess)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button(FeatureStrings.hub(l10n.language).permFilesAndFolders + "…") {
+                            permissions.openFilesAndFoldersSettings()
+                        }
+                        .controlSize(.small)
+                    }
+                }
                 if fileScopes.isEmpty {
                     Text(text.filesEmpty)
                         .font(.caption)

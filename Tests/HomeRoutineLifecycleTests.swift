@@ -5,11 +5,14 @@ import Foundation
 
 /// The production scheduler, executor and rollback run on the main actor.
 enum HomeRoutineLifecycleTests {
-    enum AppFeature { case homeRoutines; var isAvailable: Bool { true } }
+    enum AppFeature { case homeRoutines; static var available = true; var isAvailable: Bool { Self.available } }
     enum HomeDockLight {
         struct Ports: Equatable { let number: Int }
         static var restored: [Ports] = []
         static func powerOn(_ ports: [Ports]) -> [Ports] { restored += ports; return [] }
+        /// The dock takes as long to answer as a test holds this.
+        static let answers = DispatchSemaphore(value: 0)
+        static func powerOffEmpty() -> [Ports] { answers.wait(); return [.init(number: 3)] }
     }
     enum HomeGalaxyKeyboard {
         static var restored: [UInt8] = []
@@ -52,16 +55,24 @@ enum HomeRoutineLifecycleTests {
         var keyboardLevel: Float?
         var galaxyLevel: UInt8?
         var dockPorts: [HomeDockLight.Ports] = []
+        var testedPorts: [HomeDockLight.Ports] = []
         var restoreGeneration = 0
         var actions: [HomeRoutine.Action] = []
         var onStep: ((HomeRoutine.Step) -> Void)?
+        var stepError: Error?
+        var announced: [String] = []
+        func announce(_ failure: String) { announced.append(failure) }
         func save(_ items: [HomeRoutine]) {
             routines = items
             reschedule()
         }
         func scheduleTimer(at fire: Date) { nextRun = fire }
         func removeClockObservers() {}
-        func perform(_ step: HomeRoutine.Step) async throws { actions.append(step.action); onStep?(step) }
+        func perform(_ step: HomeRoutine.Step) async throws {
+            actions.append(step.action)
+            onStep?(step)
+            if let stepError { throw stepError }
+        }
         func stopWatchingWake() {}
         func watchForWake() {
             lightingHeld = nightAssertion != 0 || mouse != nil || keyboardLevel != nil || galaxyLevel != nil || !dockPorts.isEmpty
@@ -69,7 +80,16 @@ enum HomeRoutineLifecycleTests {
         func IOPMAssertionRelease(_ id: Int) { precondition(id != 0) }
         func drain() {
             let end = Date().addingTimeInterval(5)
-            while routineTask != nil, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+            while routineTask != nil || hardwareTask != nil, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+        }
+        /// Long enough for a task that should not start to have started.
+        func settle() {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            drain()
+        }
+        func turn(until done: () -> Bool) {
+            let end = Date().addingTimeInterval(5)
+            while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
         }
     }
 
@@ -121,6 +141,19 @@ enum HomeRoutineLifecycleTests {
         suite.expect(adjustedClock.routines.first?.scheduled == true && adjustedClock.nextRun == future.date
                      && adjustedClock.pendingScheduled.isEmpty && adjustedClock.routineTask == nil,
                      "a queued one-shot remains armed at its deadline if the wall clock moves back")
+
+        let button = Service()
+        let playlist = HomeRoutine.playlist(named: "Rain", link: "https://open.spotify.com/playlist/abc", menuBar: true)
+        button.routines = [playlist]
+        button.stepError = NSError(domain: "home", code: 1, userInfo: [NSLocalizedDescriptionKey: "Install Spotify to play this."])
+        button.runSaved(playlist)
+        button.drain()
+        suite.expect(button.actions == [.playMusic] && button.announced.isEmpty,
+                     "a routine run from the panel leaves its failure to the panel's status line")
+        button.runSaved(playlist, announcing: true)
+        button.drain()
+        suite.expect(button.announced.count == 1 && button.announced[0].contains("Install Spotify"),
+                     "a menu bar button says why it could not play")
 
         let confirmation = Service()
         confirmation.runSaved(first)
@@ -176,5 +209,81 @@ enum HomeRoutineLifecycleTests {
         service.drain()
         suite.expect(restoredDuringWait && !service.lightingHeld,
                      "display wake can restore lighting during a Wait step without waiting for the routine to end")
+
+        let dock = Service()
+        HomeDockLight.restored = []
+        dock.mouse = Mouse()
+        dock.mouseColor = original
+        dock.nightAssertion = 4
+        var cut: Bool?, again: Bool?
+        Task { cut = await dock.testDockLight() }
+        dock.turn { dock.hardwareTask != nil }
+        Task { again = await dock.testDockLight() }
+        dock.turn { again != nil }
+        dock.run(first)
+        suite.expect(again == false && cut == nil && dock.routineTask == nil && dock.status?.contains("already running") == true,
+                     "nothing else uses the dock while a light test waits for it")
+        HomeDockLight.answers.signal()
+        dock.turn { cut != nil }
+        suite.expect(cut == true && dock.dockPorts == [.init(number: 3)] && dock.lightingHeld, "the test holds the sockets it cut")
+        dock.dockPorts.append(.init(number: 8))
+        dock.endDockLightTest()
+        dock.turn { HomeDockLight.restored.count == 1 && dock.hardwareTask == nil }
+        suite.expect(HomeDockLight.restored == [.init(number: 3)] && dock.dockPorts == [.init(number: 8)]
+                     && dock.mouseColor == original && dock.nightAssertion == 4,
+                     "ending the test powers only the sockets it cut and leaves every other hold")
+
+        // Waking the displays ends the test too. What a routine cuts after
+        // that is the routine's, whenever the question is answered.
+        let woken = Service()
+        cut = nil
+        Task { cut = await woken.testDockLight() }
+        HomeDockLight.answers.signal()
+        woken.turn { cut != nil }
+        woken.restoreLighting()
+        woken.drain()
+        suite.expect(woken.dockPorts.isEmpty && woken.testedPorts.isEmpty, "waking the displays ends a light test")
+        HomeDockLight.restored = []
+        woken.dockPorts = [.init(number: 3)]
+        woken.endDockLightTest()
+        woken.settle()
+        suite.expect(HomeDockLight.restored.isEmpty && woken.dockPorts == [.init(number: 3)],
+                     "answering an ended test leaves the same sockets off for the routine that cut them since")
+        // The answer waits for a routine that is running, and that may end the test as well.
+        let taken = Service()
+        cut = nil
+        Task { cut = await taken.testDockLight() }
+        HomeDockLight.answers.signal()
+        taken.turn { cut != nil }
+        taken.onStep = { _ in
+            taken.endDockLightTest()
+            taken.testedPorts = []
+        }
+        taken.run(first)
+        taken.drain()
+        taken.settle()
+        suite.expect(HomeDockLight.restored.isEmpty && taken.dockPorts == [.init(number: 3)],
+                     "a routine that takes the test's sockets over keeps them off")
+        taken.testedPorts = [.init(number: 3)]
+        taken.onStep = { _ in
+            taken.testedPorts = []
+            taken.routineTask?.cancel()
+        }
+        taken.run(first)
+        taken.drain()
+        suite.expect(HomeDockLight.restored == [.init(number: 3)] && taken.dockPorts.isEmpty,
+                     "and canceling it powers them again")
+
+        let removed = Service()
+        HomeDockLight.restored = []
+        cut = nil
+        Task { cut = await removed.testDockLight() }
+        removed.turn { removed.hardwareTask != nil }
+        AppFeature.available = false
+        HomeDockLight.answers.signal()
+        removed.turn { cut != nil }
+        AppFeature.available = true
+        suite.expect(cut == false && removed.dockPorts.isEmpty && HomeDockLight.restored == [.init(number: 3)],
+                     "turning the feature off while the dock answers powers the sockets again")
     }
 }

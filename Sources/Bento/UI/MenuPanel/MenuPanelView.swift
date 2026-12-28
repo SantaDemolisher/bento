@@ -60,6 +60,8 @@ struct MenuPanelView: View {
     /// Bento: refine — fixed Overview rows for offscreen snapshots, which
     /// must never start live services (or their permission prompts).
     var overviewFixture: [PanelOverviewRow]? = nil
+    /// Bento: compact — fixed tabs for offscreen snapshots of the navigation.
+    var navigationFixture: [PanelSectionID]? = nil
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var updates = UpdateService.shared
     @ObservedObject private var panelFocus = MenuPanelFocus.shared
@@ -85,6 +87,7 @@ struct MenuPanelView: View {
     @AppStorage(DefaultsKey.panelShowWallpaper) private var showWallpaper = true
     @AppStorage(DefaultsKey.panelShowToday) private var showToday = true // Bento: menubar
     @AppStorage(DefaultsKey.panelShowOverview) private var showOverview = true // Bento: refine
+    @AppStorage(DefaultsKey.panelShowWeather) private var showWeather = true // Bento: notes
     @AppStorage(DefaultsKey.panelSectionOrder) private var sectionOrderRaw = ""
     @State private var navigableContentHeight: CGFloat = 0
     @State private var metricContentHeight: CGFloat = 0
@@ -122,7 +125,7 @@ struct MenuPanelView: View {
             }
         }
         // Bento: fixb
-        .environment(\.todayWeatherSurfaceVisible, overviewFixture == nil && (notchSize != nil || panelFocus.popoverIsVisible))
+        .environment(\.weatherSurfaceVisible, overviewFixture == nil && (notchSize != nil || panelFocus.popoverIsVisible))
         .onAppear {
             applyFocus(panelFocus.request)
             KeepAwakeManager.shared.refreshPasswordlessStatus()
@@ -269,7 +272,8 @@ struct MenuPanelView: View {
     }
 
     private var visibleSections: [PanelSectionID] {
-        orderedSections.filter(isSectionVisible)
+        if let navigationFixture { return navigationFixture }
+        return orderedSections.filter(isSectionVisible)
     }
 
     private var activeSection: PanelSectionID {
@@ -307,22 +311,15 @@ struct MenuPanelView: View {
         max(0, navigationHeight(width: width) - 38)
     }
 
-    private func navigationGroups() -> [[PanelSectionID]] {
-        PanelNavigationSupport.groups(visibleSections.map(\.rawValue))
+    private func navigationRows(width: CGFloat) -> [[PanelSectionID]] {
+        PanelNavigationSupport.rows(visibleSections.map(\.rawValue),
+                                    maxColumns: PanelNavigationSupport.columns(width: Double(width - 8)))
             .map { $0.compactMap(PanelSectionID.init(rawValue:)) }
     }
 
-    private func navigationColumns(width: CGFloat) -> Int {
-        PanelNavigationSupport.columns(width: Double(width - 8))
-    }
-
     private func navigationHeight(width: CGFloat) -> CGFloat {
-        let groups = navigationGroups()
-        let rows = PanelNavigationSupport.rowCount(groups.map { $0.map(\.rawValue) },
-                                                   columns: navigationColumns(width: width))
-        let separators = max(0, groups.count - 1)
-        return CGFloat(rows) * PanelMetrics.tabHeight + CGFloat(max(0, rows - 1)) * 2
-            + CGFloat(separators) * 5 + 8
+        let rows = navigationRows(width: width).count
+        return CGFloat(rows) * PanelMetrics.tabHeight + CGFloat(max(0, rows - 1)) * 2 + 8
     }
 
     private var estimatedNavigableContentHeight: CGFloat {
@@ -347,6 +344,7 @@ struct MenuPanelView: View {
         case .today: return 520
         // Bento: refine
         case .overview: return 290
+        case .weather: return 440 // Bento: notes
         }
     }
 
@@ -413,6 +411,8 @@ struct MenuPanelView: View {
             } else if showOverview, notchSize != nil || panelFocus.popoverIsVisible {
                 PanelOverviewSection(collapsible: collapsible)
             }
+        // Bento: notes
+        case .weather: if showWeather { WeatherSection(collapsible: collapsible) }
         }
     }
 
@@ -431,28 +431,19 @@ struct MenuPanelView: View {
     private func isSectionVisible(_ id: PanelSectionID) -> Bool {
         _ = (showKeepAwake, showBrightness, brightnessEnabled, showMixer, showSystem, showNetwork, showWiFi, showBluetooth,
              showDisk, showPower, showFanControl, showFocus, showUtilities, showControls, showToggles, showWallpaper, showHome,
-             showToday, showOverview) // Bento: menubar, refine
+             showToday, showOverview, showWeather) // Bento: menubar, refine, notes
         return PanelLayout.isVisibleInPanel(id)
     }
 
-    // Bento: refine — labeled navigation: every tab shows its name, in
-    // groups (glance · connections · tools · monitor) that keep the saved
-    // order, four to a row, so nobody has to guess what an icon is.
+    // Bento: refine — labeled navigation: every tab shows its name, in group
+    // order (glance · connections · tools · monitor), up to four to a row, so
+    // nobody has to guess what an icon is. Each row fills the width
+    // (`PanelNavigationSupport.rows`).
     private func sectionNavigation(width: CGFloat) -> some View {
-        let groups = navigationGroups()
-        let columns = navigationColumns(width: width)
-        return VStack(spacing: 0) {
-            ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
-                if index > 0 {
-                    Rectangle()
-                        .fill(PanelSurface.border(for: colorScheme))
-                        .frame(height: 0.7)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: columns),
-                          spacing: 2) {
-                    ForEach(group) { id in navigationTab(id) }
+        VStack(spacing: 2) {
+            ForEach(navigationRows(width: width), id: \.self) { row in
+                HStack(spacing: 2) {
+                    ForEach(row) { id in navigationTab(id) }
                 }
             }
         }
@@ -551,10 +542,10 @@ struct MenuPanelView: View {
         CleaningModeManager.shared.activate()
     }
 
-    /// Bento: final — Today and the Overview lead with the date and the
-    /// weather themselves, so the header keeps just the mark there.
+    /// Bento: final — Today, Weather and the Overview lead with the date or
+    /// the weather themselves, so the header keeps just the mark there.
     private var header: some View {
-        MenuPanelHeader(showsGlance: selectedMetric != nil || (activeSection != .today && activeSection != .overview))
+        MenuPanelHeader(showsGlance: selectedMetric != nil || ![.today, .weather, .overview].contains(activeSection))
     }
 
     private var footer: some View {
@@ -1138,6 +1129,7 @@ struct UtilitiesSection: View {
                                         ScratchpadService.shared.show()
                                     }
                                 })
+            .menuBarPinSource(editing ? nil : .scratchpad) // Bento: notes
         case .quickLauncher:
             UtilityActionButton(title: l10n.s.launcherName,
                                 caption: l10n.s.launcherCaption,

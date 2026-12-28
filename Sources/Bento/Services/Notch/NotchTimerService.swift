@@ -42,7 +42,7 @@ final class NotchTimerService: ObservableObject {
     }
 
     @discardableResult
-    func start(mode: NotchTimerMode, minutes: Int, fromLauncher: Bool = false) -> Bool {
+    func start(mode: NotchTimerMode, minutes: Int, seconds: Int? = nil, fromLauncher: Bool = false) -> Bool {
         guard fromLauncher ? AppFeature.commandBar.isAvailable : (!suspended && NotchTimerSupport.isEnabled()) else { return false }
         finishIfDue(at: now)
         // A new launcher timer can dismiss a finished countdown, but a
@@ -52,7 +52,7 @@ final class NotchTimerService: ObservableObject {
         launchedFromCommandBar = fromLauncher
         suspended = false
         alert.stop()
-        session.start(mode: mode, minutes: minutes, now: now, configuration: .load())
+        session.start(mode: mode, minutes: minutes, seconds: seconds, now: now, configuration: .load())
         scheduleCompletion()
         NotchService.shared.reactMascot(.ready)
         return true
