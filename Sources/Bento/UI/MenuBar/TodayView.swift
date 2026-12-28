@@ -64,16 +64,23 @@ struct TodayView: View {
             footer
         }
         .frame(width: width, alignment: .leading)
-        .onAppear {
-            let target = now
-            if nowOverride == nil, calendar.isDate(month, equalTo: target, toGranularity: .month) {
-                calendarService.load(month: target)
-            }
-            month = target
+        .onAppear(perform: showToday)
+        // The panel keeps this view after closing, so reopening it doesn't make it appear.
+        .onReceive(NotificationCenter.default.publisher(for: .menuPanelWillShow)) { _ in
+            if context == .panel, !MenuPanelFocus.shared.isSwitchingMetricAnchor { showToday() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            if selectedDay == nil { showToday() }
         }
         .onChange(of: month) { old, value in
             if nowOverride == nil, !calendar.isDate(old, equalTo: value, toGranularity: .month) { calendarService.load(month: value) }
         }
+    }
+
+    private func showToday() {
+        month = now
+        selectedDay = nil
+        if nowOverride == nil { calendarService.load(month: now) }
     }
 
     // MARK: Header
