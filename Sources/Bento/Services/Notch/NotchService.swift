@@ -941,7 +941,8 @@ final class NotchService: ObservableObject {
         return NotchAgentSupport.contentHeight(NotchAgentSupport.rows(
             NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers, codexAccounts: accounts,
                                     claudeAccount: claudeAccount, snapshot: usage,
-                                    sessions: AgentSessionCenter.shared.rows),
+                                    sessions: AgentSessionCenter.shared.rows,
+                                    reviewHeight: ReviewQueue.shared.card.height),
             width: width))
     }
     var expandedGeometry: NotchGeometry {
@@ -4354,6 +4355,16 @@ final class NotchService: ObservableObject {
                 .removeDuplicates()
                 .dropFirst()
                 .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    guard let self, self.selected == .agents, self.expanded else { return }
+                    self.objectWillChange.send()
+                    self.refreshPresentation()
+                }.store(in: &subscriptions)
+            // Bento: ready-to-check. The list's length sets the page's height.
+            ReviewQueue.shared.objectWillChange
+                .receive(on: DispatchQueue.main)
+                .map { ReviewQueue.shared.card.height }
+                .removeDuplicates()
                 .sink { [weak self] _ in
                     guard let self, self.selected == .agents, self.expanded else { return }
                     self.objectWillChange.send()

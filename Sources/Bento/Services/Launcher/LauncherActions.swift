@@ -67,6 +67,8 @@ final class LauncherQuickLook: NSObject, QLPreviewPanelDataSource {
 enum LauncherRowActions {
     static func actions(for entry: CommandBarEntry) -> [CommandBarService.RowAction] {
         guard let detail = entry.launcher else { return [] }
+        // Bento: ready-to-check
+        if entry.id.hasPrefix(ReviewQueueCommands.rowPrefix) { return ReviewQueueCommands.actions(for: entry.id) }
         let text = FeatureStrings.launcher(L10n.shared.language)
         var actions: [CommandBarService.RowAction] = []
         if let url = detail.url {

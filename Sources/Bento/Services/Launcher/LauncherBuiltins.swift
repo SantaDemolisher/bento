@@ -23,6 +23,7 @@ enum LauncherBuiltins {
         LauncherCommands.register(id: "launcher.system") { systemCommands() }
         // Bento: agent-sessions
         AgentSessionCommands.register()
+        ReviewQueueCommands.register() // Bento: ready-to-check
     }
 
     /// The system commands the original catalog did not have yet.
