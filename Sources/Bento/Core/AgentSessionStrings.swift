@@ -29,7 +29,7 @@ struct AgentSessionStrings {
     let settingsTitle = "Claude Code Sessions"
     let hooks = "Claude Code hooks"
     let settingsNote = "Lets the island list every Claude Code session as it happens: what each one is doing, which ones need you, and a click to jump back to it. Bento adds a small command to Claude Code’s hooks in ~/.claude/settings.json and keeps your own hooks as they are. Without it, sessions still show from their logs, with less detail."
-    let settingsPrivacy = "Everything stays on this Mac. Bento never keeps your prompts; tool inputs are shortened and secrets masked before they reach the island."
+    let settingsPrivacy = "Everything stays on this Mac. Bento never keeps your prompts; tool inputs are shortened and secrets masked before they reach the island. A question you can answer from the island is kept in memory until it’s answered."
     let install = "Install Hooks"
     let reinstall = "Update Hooks"
     let remove = "Remove Hooks"
@@ -51,6 +51,25 @@ struct AgentSessionStrings {
     let unmute = "Unmute"
     let commandJump = "Go to %@"
     let commandShow = "Show Agent Sessions"
+
+    // Bento: answer-agents
+    let answerTitle = "Questions"
+    let answer = "Answer from the island"
+    let answerNote = "When Claude Code asks you a question, its choices show on the island’s AI page, and a click there answers it. The same question stays open in the terminal or app it came from, and the first answer wins. Bento waits up to 10 minutes, then leaves it to the session. Permissions and plans are still answered in the session."
+    let answerNeedsHooks = "One more step: click Update Hooks above, so Claude Code lets a question wait for you here."
+    let commandAnswer = "Answer Agent"
+    let subagent = "Subagent"
+    let nextQuestion = "Show the next waiting question"
+    let previousQuestion = "Previous question"
+    let typeAnswer = "Type an answer"
+    let send = "Send"
+    let next = "Next"
+    let answered = "Answered"
+    let alreadyAnswered = "Already answered"
+    let unconfirmed = "Claude Code didn’t confirm the answer. Check the session."
+
+    func place(_ index: Int, of count: Int) -> String { "\(index) of \(count)" }
+    func questionStep(_ step: Int, of count: Int) -> String { "Question \(step) of \(count)" }
 
     static let enUS = AgentSessionStrings()
 

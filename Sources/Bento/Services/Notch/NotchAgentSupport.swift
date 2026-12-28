@@ -335,7 +335,7 @@ enum NotchAgentSupport {
     static func tiles(cards: [NotchAgentCard], providers: [AgentProvider],
                       codexAccounts: [String] = [], claudeAccount: String? = nil,
                       snapshot: AgentUsageSnapshot = AgentUsageSnapshot(),
-                      sessions: [AgentSessionRow] = [], reviewHeight: CGFloat? = nil) -> [NotchAgentTile] {
+                      sessions: [AgentSessionRow] = [], asking: Bool = false, reviewHeight: CGFloat? = nil) -> [NotchAgentTile] {
         let activityOnly = providers == [.cursor] && !snapshot.days.contains { ($0.byProvider[.cursor]?.tokens.total ?? 0) > 0 }
         let shown = activityOnly ? cards.filter { $0 == .live } : cards
         return shown.flatMap { card -> [NotchAgentTile] in
@@ -357,6 +357,8 @@ enum NotchAgentSupport {
                     return [NotchAgentTile(card: .live, provider: nil, sessionsHeight: AgentSessionLayout.height(listed))]
                 }
                 let working = snapshot.live.contains { providers.contains($0.provider) }
+                // The only session is the one its question's card stands for.
+                if asking, !working { return [] }
                 return [NotchAgentTile(card: .live, provider: nil, idleProviderCount: working ? 0 : providers.count)]
             // Bento: ready-to-check
             case .review: return reviewHeight.map { [NotchAgentTile(card: .review, provider: nil, reviewHeight: $0)] } ?? []
@@ -414,9 +416,10 @@ enum NotchAgentSupport {
         return provider == .claude && age >= AgentClaudeAppUsage.freshness
     }
 
-    static func contentHeight(_ rows: [[NotchAgentTile]]) -> CGFloat {
-        guard !rows.isEmpty else { return 0 }
-        return rows.map(height).reduce(0, +) + spacing * CGFloat(rows.count - 1)
+    /// `lead` is the height of a card above the rows.
+    static func contentHeight(lead: CGFloat? = nil, _ rows: [[NotchAgentTile]]) -> CGFloat {
+        let heights = (lead.map { [$0] } ?? []) + rows.map(height)
+        return heights.reduce(0, +) + spacing * CGFloat(max(0, heights.count - 1))
     }
 }
 

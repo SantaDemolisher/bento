@@ -3248,6 +3248,16 @@ enum NotchAgentTests {
                         && geometry.expandedSize(module: .agents, agentsHeight: 0).height
                         == geometry.headerTopInset + geometry.headerChromeHeight + NotchLayout.emptyHeight,
                      "a short set of cards leaves a short island and a long one scrolls inside the budget")
+        suite.expect(geometry.expandedSize(module: .agents, agentsHeight: 900, agentsLead: geometry.contentBudget + 80).height
+                        == geometry.headerTopInset + geometry.headerChromeHeight + geometry.contentBudget + 80
+                        && geometry.expandedSize(module: .agents, agentsHeight: 96, agentsLead: 60).height
+                        == geometry.expandedSize(module: .agents, agentsHeight: 96).height,
+                     "the island grows past its budget for a whole question, and only for that")
+        suite.expect(NotchAgentSupport.contentHeight(lead: 200, [[trend]]) == 200 + NotchAgentSupport.spacing + NotchAgentSupport.chartHeight
+                        && NotchAgentSupport.contentHeight(lead: 200, []) == 200, "a question's card leads the page")
+        suite.expect(NotchAgentSupport.tiles(cards: [.live], providers: [.claude], asking: true).isEmpty
+                        && NotchAgentSupport.tiles(cards: [.live], providers: [.claude]).count == 1,
+                     "beside the only session's question nothing says that no session runs")
         let strip = geometry.compactAgentGeometry(wing: 72)
         suite.expect(!strip.compactActivityUsesFooter && strip.compactActivityWingWidth == 72,
                      "a working agent stays beside the camera")

@@ -329,7 +329,7 @@ enum SettingsDirectory {
             .init([agentSessions.settingsTitle, agentSessions.install,
                    agentSessions.mutedTitle, agentSessions.alertPermission,
                    agentSessions.alertInput, agentSessions.alertFailed,
-                   agentSessions.sound, "hooks", "sessions"],
+                   agentSessions.sound, agentSessions.answer, "hooks", "sessions", "questions"],
                   feature: .notchAgents, notch: .module(.agents), when: state.on(DefaultsKey.notchAgentsClaude)),
             // Bento: ready-to-check
             .init([reviewQueue.title, reviewQueue.ignoredTitle, "git", "uncommitted", "unpushed", "worktree"],

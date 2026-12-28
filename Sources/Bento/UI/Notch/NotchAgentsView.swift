@@ -50,31 +50,39 @@ struct NotchAgentsView: View {
         return NotchAgentSupport.rows(NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers,
                                                               codexAccounts: codexAccounts.map(\.id),
                                                               claudeAccount: usage.claudeProfile.isDefault ? nil : usage.claudeProfile.id,
-                                                              snapshot: usage.snapshot, sessions: sessions.rows,
+                                                              snapshot: usage.snapshot, sessions: sessions.pageRows,
+                                                              asking: sessions.shownQuestion != nil,
                                                               reviewHeight: review.card.height),
                                       width: size.width)
     }
 
     var body: some View {
+        // Bento: answer-agents
+        let question = sessions.shownQuestion
+        let loading = !usage.snapshot.loaded && codexAccounts.isEmpty
         Group {
-            if !usage.snapshot.loaded && codexAccounts.isEmpty {
+            if loading && question == nil {
                 VStack(spacing: 10) {
                     ProgressView().controlSize(.small)
                     Text(text.loading).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if providers.isEmpty {
+            } else if providers.isEmpty && question == nil {
                 NotchEmptyView(symbol: "sparkles", message: text.empty)
-            } else if rows.isEmpty {
+            } else if rows.isEmpty && question == nil {
                 NotchEmptyView(symbol: "square.grid.2x2", message: text.noCards)
             } else {
-                let rows = rows
+                let rows = loading ? [] : rows
+                let lead = question.map { NotchAgentQuestionCard.height($0, width: size.width) }
                 TimelineView(.periodic(from: .now, by: 15)) { context in
-                    if NotchAgentSupport.contentHeight(rows) > size.height + 0.5 {
-                        ScrollView { grid(rows, now: context.date) }
-                            .scrollIndicators(.automatic)
+                    if NotchAgentSupport.contentHeight(lead: lead, rows) > size.height + 0.5 {
+                        ScrollView { grid(rows, question: question, lead: lead, now: context.date) }
+                            // A bar beside a question would narrow it past the
+                            // height it was given; the fade says there is more.
+                            .scrollIndicators(question == nil ? .automatic : .never)
+                            .notchScrollEdgeFade(length: question == nil ? 0 : 16)
                     } else {
-                        grid(rows, now: context.date)
+                        grid(rows, question: question, lead: lead, now: context.date)
                     }
                 }
                 // The period drives several cards, so it sits in the island's
@@ -105,8 +113,16 @@ struct NotchAgentsView: View {
         }
     }
 
-    private func grid(_ rows: [[NotchAgentTile]], now: Date) -> some View {
+    private func grid(_ rows: [[NotchAgentTile]], question: AgentQuestionRequest?, lead: CGFloat?, now: Date) -> some View {
         VStack(spacing: NotchAgentSupport.spacing) {
+            if let question {
+                let waiting = sessions.questions.waiting
+                NotchAgentQuestionCard(request: question, index: waiting.firstIndex { $0.id == question.id } ?? 0,
+                                       count: waiting.count)
+                    .id(question.id)
+                    .frame(minHeight: lead)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(rows, id: \.first?.id) { row in
                 HStack(spacing: NotchAgentSupport.spacing) {
                     ForEach(row) { tile in card(tile, now: now) }
@@ -132,7 +148,7 @@ struct NotchAgentsView: View {
             NotchAgentSpendCard(snapshot: snapshot, providers: providers, period: shown, text: text)
         case .live:
             if tile.sessionsHeight != nil {
-                NotchAgentSessionsCard(rows: sessions.rows.filter { providers.contains($0.provider) }, title: text.liveCard)
+                NotchAgentSessionsCard(rows: sessions.pageRows.filter { providers.contains($0.provider) }, title: text.liveCard)
             } else {
                 NotchAgentLiveCard(snapshot: snapshot, providers: providers, text: text)
             }
