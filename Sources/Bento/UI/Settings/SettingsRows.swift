@@ -77,24 +77,27 @@ struct SettingsToggle: View {
 }
 
 /// The same switch as a row of a card: icon, title, caption, and the switch at
-/// the trailing edge.
-struct SettingsSwitch: View {
+/// the trailing edge. What it offers while it is on goes under it.
+struct SettingsSwitch<Options: View>: View {
     let symbol: String?
     let title: String
     let badge: String?
     let caption: String?
     let needsAccessibility: Bool
     let changed: () -> Void
+    let options: () -> Options
     @AppStorage private var isOn: Bool
 
     init(symbol: String?, title: String, badge: String? = nil, caption: String? = nil, key: String,
-         needsAccessibility: Bool = false, changed: @escaping () -> Void = {}) {
+         needsAccessibility: Bool = false, changed: @escaping () -> Void = {},
+         @ViewBuilder options: @escaping () -> Options) {
         self.symbol = symbol
         self.title = title
         self.badge = badge
         self.caption = caption
         self.needsAccessibility = needsAccessibility
         self.changed = changed
+        self.options = options
         _isOn = AppStorage(wrappedValue: false, key)
     }
 
@@ -106,7 +109,117 @@ struct SettingsSwitch: View {
             changed()
             if needsAccessibility, on { Permissions.shared.requestAccessibility() }
         }
+        if isOn { options() }
     }
+}
+
+extension SettingsSwitch where Options == EmptyView {
+    init(symbol: String?, title: String, badge: String? = nil, caption: String? = nil, key: String,
+         needsAccessibility: Bool = false, changed: @escaping () -> Void = {}) {
+        self.init(symbol: symbol, title: title, badge: badge, caption: caption, key: key,
+                  needsAccessibility: needsAccessibility, changed: changed) { EmptyView() }
+    }
+}
+
+/// What a page shows for one feature while that feature is installed. Search
+/// and links land on it, wherever the feature says its settings are.
+struct FeatureSection<Content: View>: View {
+    let feature: AppFeature
+    let inForm: Bool
+    let content: () -> Content
+    @ObservedObject private var features = FeatureRuntime.shared
+
+    init(_ feature: AppFeature, inForm: Bool = false, @ViewBuilder content: @escaping () -> Content) {
+        self.feature = feature
+        self.inForm = inForm
+        self.content = content
+    }
+
+    var body: some View {
+        if feature.isAvailable {
+            if let anchor = feature.settingsDestination.sectionAnchor {
+                if inForm {
+                    content().settingsFormSectionAnchor(anchor)
+                } else {
+                    content().settingsSectionAnchor(anchor, cornerRadius: 16)
+                }
+            } else {
+                content()
+            }
+        }
+    }
+}
+
+/// One of a few choices drawn side by side, tinted while it is the one picked.
+struct ChoiceButton<Label: View>: View {
+    enum Look {
+        /// A line of text, or a picture over its name.
+        case chip, card
+    }
+
+    let isSelected: Bool
+    var look = Look.chip
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: look == .chip ? 8 : 12, style: .continuous)
+        let tint = Color.accentColor
+        Button(action: action) {
+            label()
+                .foregroundStyle(isSelected ? tint : .primary)
+                .background(isSelected ? tint.opacity(look == .chip ? 0.12 : 0.10)
+                            : Color.secondary.opacity(look == .chip ? 0.06 : 0.05), in: shape)
+                .overlay {
+                    shape.strokeBorder(isSelected ? tint.opacity(look == .chip ? 0.7 : 0.55) : .clear, lineWidth: 1)
+                }
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// A named slider over whole numbers with its value at the end.
+struct SliderRow: View {
+    let title: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    var step = 1
+    var unit = ""
+
+    init(_ title: String, _ value: Binding<Int>, in range: ClosedRange<Int>, step: Int = 1, unit: String = "") {
+        self.title = title
+        _value = value
+        self.range = range
+        self.step = step
+        self.unit = unit
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title).frame(minWidth: 96, alignment: .leading)
+            Slider(value: $value.double, in: Double(range.lowerBound)...Double(range.upperBound),
+                   step: Double(step)) { Text(title) }
+                .labelsHidden()
+            Text("\(value)\(unit)")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 60, alignment: .trailing)
+        }
+    }
+}
+
+extension Binding where Value == Int {
+    /// For sliders, which only move over floating point numbers.
+    var double: Binding<Double> {
+        Binding<Double>(get: { Double(wrappedValue) }, set: { wrappedValue = Int($0.rounded()) })
+    }
+}
+
+extension View {
+    /// Lines follow-up controls up with the text of the row they belong to.
+    func underRowText() -> some View { padding(.leading, settingsRowTextInset) }
 }
 
 /// A picker over a short list of named values.
@@ -293,6 +406,15 @@ struct HowToRow: View {
             Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
         }
     }
+}
+
+/// The heading over a few controls inside a card.
+struct MinorHeading: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View { Text(text).font(.subheadline.weight(.medium)) }
 }
 
 /// A page's name and one line about it.

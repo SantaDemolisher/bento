@@ -4,7 +4,6 @@ import SwiftUI
 
 struct AutoClickerSettings: View {
     @ObservedObject private var clicker = AutoClickerService.shared
-    @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.autoClickerConfiguration) private var stored = Data()
     @State private var configuration = AutoClickerConfiguration()
 
@@ -17,7 +16,7 @@ struct AutoClickerSettings: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Auto Clicker").font(.headline)
                     Text("Start a timed sequence of clicks at your pointer or a fixed spot.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .captionStyle()
                 }
                 Spacer()
                 AutoClickerRunControls()
@@ -43,7 +42,7 @@ struct AutoClickerSettings: View {
                     }
                 }
                 Text("Set one limit to 0 to use only the other.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .captionStyle()
             }
             .disabled(clicker.state != .idle)
             Divider()
@@ -51,16 +50,10 @@ struct AutoClickerSettings: View {
                                   label: "Start / Stop Shortcut") {
                 clicker.syncWithPreferences()
             }
-            if !permissions.accessibility {
-                PermissionRow(kind: .accessibility)
-            }
-            if clicker.hotkeyReady {
-                Label("Press Esc or \(clicker.shortcutLabel) to stop immediately.", systemImage: "stop.circle")
-                    .font(.callout).foregroundStyle(.secondary)
-            } else {
-                Label("The start and stop shortcut is unavailable. Esc still stops a run.", systemImage: "stop.circle")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
+            NeededPermission(.accessibility, in: .row)
+            Label(clicker.hotkeyReady ? "Press Esc or \(clicker.shortcutLabel) to stop immediately."
+                  : "The start and stop shortcut is unavailable. Esc still stops a run.", systemImage: "stop.circle")
+                .font(.callout).foregroundStyle(.secondary)
         }
         .onChange(of: stored, initial: true) { _, data in
             let decoded = AutoClickerConfiguration.decode(data)
