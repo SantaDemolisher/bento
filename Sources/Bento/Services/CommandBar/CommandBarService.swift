@@ -2527,8 +2527,11 @@ final class CommandBarService: ObservableObject {
         fallbackStart = nil
         intentRowIDs = []
         let bar = FeatureStrings.commandBar(L10n.shared.language)
+        // Bento: reminders — "remind me to …"
+        let reminder = activeCategory == nil && isEnabled(.calendar) && !hiddenCache.contains(ReminderCommands.addRowID)
+            ? ReminderCommands.addEntry(for: trimmed) : nil
         var timer: CommandBarEntry?
-        if (activeCategory == nil || activeCategory == .actions), isEnabled(.actions),
+        if reminder == nil, (activeCategory == nil || activeCategory == .actions), isEnabled(.actions),
            !hiddenCache.contains("action.launcher.timer"),
            let seconds = LauncherTimerQuery.seconds(in: trimmed) {
             let entry = LauncherBuiltins.timerEntry(seconds: seconds, id: "action.launcher.timer.duration", countsUsage: false)
@@ -2767,8 +2770,8 @@ final class CommandBarService: ObservableObject {
         // list of contents is no reason to keep it back, and neither is a row
         // that only comes close: "turn the lights off" is not "light mode".
         var intents: [CommandBarEntry] = []
-        if let timer {
-            intents = [timer]
+        if let lead = reminder ?? timer {
+            intents = [lead]
         } else if result.isEmpty, siteSearch == nil, !candidates.indices.contains(where: { index in
             let (block, row) = places[index]
             guard block < scriptBlocks, !candidates[index].isWeak else { return false }

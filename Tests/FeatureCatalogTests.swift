@@ -707,7 +707,7 @@ enum FeatureCatalogTests {
         suite.expect(AppPermission.allCases.map(\.rawValue) == [
             "accessibility", "screenRecording", "fullDiskAccess", "filesAndFolders", "notifications",
             "automationFinder", "automationPlayback", "audioCapture", "microphone", "camera",
-            "appManagement", "calendar",
+            "appManagement", "calendar", "reminders",
         ], "permission portal contains every supported permission")
         let onboardingViewSource = (try? String(
             contentsOfFile: "Sources/Bento/UI/Onboarding/OnboardingView.swift",

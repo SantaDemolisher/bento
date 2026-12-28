@@ -48,7 +48,8 @@ enum FeatureGroup: String, CaseIterable {
 /// System permissions surfaced by the hub's transparency portal.
 enum AppPermission: String, CaseIterable {
     case accessibility, screenRecording, fullDiskAccess, filesAndFolders, notifications,
-         automationFinder, automationPlayback, audioCapture, microphone, camera, appManagement, calendar
+         automationFinder, automationPlayback, audioCapture, microphone, camera, appManagement, calendar,
+         reminders // Bento: reminders
 }
 
 enum PermissionPollingSupport {
@@ -425,7 +426,7 @@ extension AppFeature {
         // Bento: menubar — Accessibility only to open and move other apps'
         // items; hiding works without it. Calendar for the Today agenda.
         case .menuBarManager: return [.accessibility]
-        case .menuBarClock: return [.calendar]
+        case .menuBarClock: return [.calendar, .reminders]
         }
     }
 
@@ -576,6 +577,8 @@ extension AppFeature {
                 return FocusConfiguration.decode(stringFor(DefaultsKey.focusConfiguration)).showsAgenda
             case (.focus, .notifications):
                 return FocusConfiguration.decode(stringFor(DefaultsKey.focusConfiguration)).eyeBreakMinutes != nil
+            case (.menuBarClock, .reminders): // Bento: reminders
+                return boolFor(DefaultsKey.todayShowsReminders)
             case (.notchCalendar, .calendar):
                 return isAvailable(.notch) && boolFor(DefaultsKey.notchEnabled)
                     && !(stringFor(DefaultsKey.notchHiddenModules) ?? "").split(separator: ",").contains("calendar")
@@ -682,6 +685,7 @@ extension AppPermission {
         case .audioCapture: return "waveform"
         case .microphone: return "mic"
         case .calendar: return "calendar"
+        case .reminders: return "checklist" // Bento: reminders
         case .camera: return "camera"
         case .appManagement: return "app.badge"
         }

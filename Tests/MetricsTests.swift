@@ -312,6 +312,7 @@ struct MetricsTests {
             ("agent-source-app", { AgentSourceAppTests.run(suite) }),
             ("review-queue", { ReviewQueueTests.run(suite) }),
             ("limit-forecast", { LimitForecastTests.run(suite) }),
+            ("reminders", { ReminderTests.run(suite) }),
         ]
         var selected = Set<String>()
         var listOnly = false

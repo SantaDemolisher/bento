@@ -408,6 +408,7 @@ struct MenuBarSettings: View {
             Toggle("ISO 8601 week numbers (week 1 holds the first Thursday)", isOn: $isoWeeks)
                 .disabled(!showWeekNumbers)
             calendarAccessRow
+            ReminderSettingsRows() // Bento: reminders
             VStack(alignment: .leading, spacing: 6) {
                 Text("World clocks")
                 ForEach(ClockCalendarSupport.decodeWorldClocks(worldClocksRaw)) { clock in
