@@ -262,6 +262,7 @@ enum SettingsDirectory {
         let notchCalendar = FeatureStrings.notchCalendar(language)
         let notchAgents = FeatureStrings.notchAgents(language)
         let agentSessions = FeatureStrings.agentSessions(language) // Bento: agent-sessions
+        let reviewQueue = FeatureStrings.reviewQueue(language) // Bento: ready-to-check
         let notchLowBattery = NotchLowBatteryStrings.localized(language)
         var liquidGlass: [String] = []
 #if compiler(>=6.2)
@@ -330,6 +331,9 @@ enum SettingsDirectory {
                    agentSessions.alertInput, agentSessions.alertFailed,
                    agentSessions.sound, "hooks", "sessions"],
                   feature: .notchAgents, notch: .module(.agents), when: state.on(DefaultsKey.notchAgentsClaude)),
+            // Bento: ready-to-check
+            .init([reviewQueue.title, reviewQueue.ignoredTitle, "git", "uncommitted", "unpushed", "worktree"],
+                  feature: .notchAgents, notch: .module(.agents)),
         ] + [AppFeature.screenshot, .screenRecorder, .screenOCR, .colorPicker].map {
             SettingsSearchTerms([notch.captureActivity], feature: $0, notch: .module(.captures))
         }

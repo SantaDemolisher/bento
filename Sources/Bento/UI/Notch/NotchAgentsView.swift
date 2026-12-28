@@ -10,6 +10,7 @@ struct NotchAgentsView: View {
     @ObservedObject private var accounts = CodexProfileLimitsService.shared
     // Bento: agent-sessions
     @ObservedObject private var sessions = AgentSessionCenter.shared
+    @ObservedObject private var review = ReviewQueue.shared // Bento: ready-to-check
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.notchSettingsPreview) private var preview
     @AppStorage(DefaultsKey.notchAgentsPeriod) private var period = AgentPeriod.today.rawValue
@@ -49,7 +50,8 @@ struct NotchAgentsView: View {
         return NotchAgentSupport.rows(NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers,
                                                               codexAccounts: codexAccounts.map(\.id),
                                                               claudeAccount: usage.claudeProfile.isDefault ? nil : usage.claudeProfile.id,
-                                                              snapshot: usage.snapshot, sessions: sessions.rows),
+                                                              snapshot: usage.snapshot, sessions: sessions.rows,
+                                                              reviewHeight: review.card.height),
                                       width: size.width)
     }
 
@@ -144,6 +146,10 @@ struct NotchAgentsView: View {
                                 shares: snapshot.usage(shown).projects, byCost: snapshot.usage(shown).fullyPriced, text: text)
         case .activity:
             NotchAgentActivityCard(snapshot: snapshot, text: text)
+        case .review: // Bento: ready-to-check
+            ReviewQueueCard(content: review.card, checking: review.checking != nil, queue: review)
+                .onAppear { if !preview { review.open() } }
+                .onDisappear { if !preview { review.collapse() } }
         case .resets:
             NotchAgentResetsCard(now: now, text: text, showsDefaultAccount: tile.namesDefaultAccount)
         }
