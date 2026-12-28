@@ -34,6 +34,15 @@ struct WiFiLink: Equatable {
     var networkID: String { [interface, ssid, bssid].compactMap { $0 }.joined(separator: "/") }
 }
 
+/// The last network in use when an action began. Its error is settled once another one is joined; a
+/// failed attempt can leave the Mac off every network, and coming back isn't news.
+struct WiFiErrorNetwork {
+    private var name: String?
+
+    mutating func began(on network: String?) { name = network ?? name }
+    func isSettled(by network: String?) -> Bool { network != nil && network != name }
+}
+
 struct WiFiNearbyNetwork: Identifiable, Equatable {
     enum Security: String { case open = "Open", personal = "Password", system = "System Settings" }
 
@@ -95,8 +104,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
     private var attemptedScan = false
     private var lastScanAt = Date.distantPast
     private var scanSerial = 0
-    /// The network in use when the last action began. Joining another one settles its error.
-    private var errorNetwork: String?
+    private var errorNetwork = WiFiErrorNetwork()
     private var viewers = 0
     private var timer: AnyCancellable?
 
@@ -182,7 +190,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
                     self.history = Array((self.history + [signal]).suffix(60))
                 }
                 if let previous = self.link, current.invalidatesScan(from: previous) { self.invalidateScan() }
-                if let name = current.ssid, name != self.errorNetwork, self.actionError != nil { self.actionError = nil }
+                if self.actionError != nil, self.errorNetwork.isSettled(by: current.ssid) { self.actionError = nil }
                 if self.link != current { self.link = current }
                 if self.viewers > 0, current.powered, names, !self.attemptedScan {
                     self.scan()
@@ -331,7 +339,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
         guard !radioBusy else { return }
         radioActivity = .changing
         actionError = nil
-        errorNetwork = link?.ssid
+        errorNetwork.began(on: link?.ssid)
         radioQueue.async {
             let result = Result { try action(Self.interface()) }
             DispatchQueue.main.async {
