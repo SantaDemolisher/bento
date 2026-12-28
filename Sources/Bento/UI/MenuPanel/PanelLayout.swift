@@ -73,6 +73,10 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// The one name too long for seven tabs across the panel; shrunk to fit,
+    /// it was the odd one out.
+    var tabTitle: String { self == .keepAwake ? "Awake" : navigationTitle }
+
     var symbolName: String {
         switch self {
         case .keepAwake: return "moon.zzz.fill"

@@ -314,6 +314,7 @@ struct MetricsTests {
             ("review-queue", { ReviewQueueTests.run(suite) }),
             ("limit-forecast", { LimitForecastTests.run(suite) }),
             ("reminders", { ReminderTests.run(suite) }),
+            ("screenshot-names", { ScreenshotNamingTests.run(suite) }),
         ]
         var selected = Set<String>()
         var listOnly = false

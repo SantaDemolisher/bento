@@ -20,6 +20,18 @@ struct RecentCaptureEntry: Codable, Equatable, Identifiable {
     let anchorY: Double?
     let anchorWidth: Double?
     let anchorHeight: Double?
+    // Bento: screenshot-names. Optional, so older histories still load.
+    var title: String?
+    var text: String?
+    var savedPath: String?
+
+    /// Whether every word typed is in the capture's name or in its text.
+    func matches(_ query: String) -> Bool {
+        let content = [title, text, recordingURL?.lastPathComponent].compactMap { $0 }.joined(separator: " ")
+        return query.split(separator: " ").allSatisfy {
+            content.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
+    }
 
     var recordingURL: URL? {
         guard let recordingPath else { return nil }

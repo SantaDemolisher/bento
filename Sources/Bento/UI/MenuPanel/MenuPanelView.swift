@@ -474,7 +474,7 @@ struct MenuPanelView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(isActive || notchSize != nil ? AnyShapeStyle(.foreground) : AnyShapeStyle(id.accent))
                     .frame(height: 16)
-                Text(id.navigationTitle)
+                Text(id.tabTitle)
                     .font(.system(size: 9.5, weight: isActive ? .semibold : .medium))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Bento contributors
 
-import Foundation
+import AppKit
 
 /// Bento: refine — panel overview, labeled navigation, the Wi-Fi menu bar
 /// metric, and settings routing from outside the window.
@@ -134,6 +134,13 @@ enum RefineTests {
             }
         }
         suite.expect(PanelNavigationSupport.grid([], maxColumns: 4).rows == 0, "no tabs, no rows")
+        // Seven across, less the 2 pt around each name. A hair over is not seen.
+        let room = (360 - 6 * 2) / 7.0 - 2
+        for id in PanelSectionID.allCases {
+            let font = NSFont.systemFont(ofSize: 9.5, weight: .medium)
+            let width = NSAttributedString(string: id.tabTitle, attributes: [.font: font]).size().width
+            suite.expect(width <= room * 1.03, "\(id.tabTitle) shows at the same size as every other tab")
+        }
 
         typealias Panel = PanelNavigationSupport
         suite.expect(!Panel.showsLiveContent(inIsland: false, popoverVisible: false, switchingAnchor: false)
