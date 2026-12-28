@@ -1741,7 +1741,8 @@ final class NotchService: ObservableObject {
         // The music strip's name, or a song paused from its button, lasts
         // until the pointer leaves, with or without an emphasis to follow.
         let keepsMusicStrip = musicStripNamed || musicStripHeldSong != nil
-        let watching = ((hoverEmphasized || followsClosedHover || keepsMusicStrip) && captureHover == nil
+        // A held banner starts its timer again only once the pointer leaves.
+        let watching = ((hoverEmphasized || followsClosedHover || keepsMusicStrip || inside && holdsNotification) && captureHover == nil
                 || !entered && NotchSupport.closesOnPointerExit(expanded: expanded, peeking: peeking, openedByHover: openedByHover))
             && captureControls == nil && !pinned && !heldDrag && !hiddenUntilHover && !keepsWorkingSurface
             // Once watching, a pointer that leaves and slips back unreported is still seen.
@@ -2454,6 +2455,7 @@ final class NotchService: ObservableObject {
             hoverWork?.cancel(); hoverWork = nil
             inside = true
             holdNotification(id)
+            syncHoverExitMonitoring(entered: true, point: NSEvent.mouseLocation)
         } else {
             scheduleNoticeDismissal(after: incoming.event.duration)
         }

@@ -1857,6 +1857,21 @@ enum NotchHoverTests {
         shown.notice = nil
         expect(shown.hiddenUntilHover, "with the banner gone, the island waits out of sight again")
 
+        // Passed quickly, or up to a display above, the island hears no exit.
+        for arrivesUnderPointer in [false, true] {
+            let brushed = fixture(false)
+            UserDefaults.standard.enabled = false
+            if arrivesUnderPointer { _ = brushed.show(banner()) } else { arrive(brushed); brushed.hover(true) }
+            expect(brushed.noticeWork == nil && NSEvent.global.count == 1 && NSEvent.local.count == 1,
+                   "a held banner follows the pointer")
+            NSEvent.mouseLocation.y += 300
+            NSEvent.global.values.forEach { $0(NSEvent()) }
+            DispatchQueue.main.advance(0.13)
+            DispatchQueue.main.advance(3.1)
+            expect(brushed.notice == nil && NSEvent.global.isEmpty && NSEvent.local.isEmpty,
+                   "a banner the pointer left unreported still ends on its own")
+        }
+
         // The open island says news in its top row, or refuses it so the sender
         // can say it another way.
         let timer = NotchNotice(event: .timer, title: "Done", detail: "", symbol: "timer")
