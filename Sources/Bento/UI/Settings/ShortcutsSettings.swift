@@ -7,207 +7,130 @@ import SwiftUI
 /// feature. It writes the same preferences as each feature page, so there is
 /// still one setting and one registration path for every action.
 struct ShortcutsSettings: View {
-    @ObservedObject private var l10n = L10n.shared
+    /// A feature's rows inside one group. Brightness has a row in two groups,
+    /// and each opens on its own.
+    struct Slot: Hashable {
+        let group: FeatureGroup
+        let feature: AppFeature
+    }
+
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var superKey = SuperKeyService.shared
     @ObservedObject private var router = SettingsRouter.shared
-    @AppStorage(DefaultsKey.keyboardBrightnessShortcutsEnabled) private var keyboardBrightnessShortcutsEnabled = false
-    @AppStorage(DefaultsKey.keepAwakeShortcut) private var keepAwakeShortcut = GlobalShortcut.keepAwakeDefault.storageValue
-    @AppStorage(DefaultsKey.snippetLibraryShortcut) private var snippetLibraryShortcut = GlobalShortcut.snippetLibraryDefault.storageValue
-    /// Keyed by group too: brightness has a row in two groups, and each opens on its own.
-    @State private var expandedFeatures: [FeatureGroup: Set<AppFeature>] = snapshotOpen ? Dictionary(uniqueKeysWithValues: FeatureGroup.allCases.map { ($0, Set(AppFeature.allCases)) }) : [.tools: [.screenshot]]
+    @AppStorage(DefaultsKey.keyboardBrightnessShortcutsEnabled) private var keyboardLightEnabled = false
+    @State private var expanded: Set<Slot> = snapshotOpen
+        ? Set(FeatureGroup.allCases.flatMap { group in AppFeature.allCases.map { Slot(group: group, feature: $0) } })
+        : [Slot(group: .tools, feature: .screenshot)]
     @State private var showsAppShortcuts = false
-
-    private var text: ShortcutSettingsStrings { FeatureStrings.shortcuts(l10n.language) }
-    private var hub: FeatureHubStrings { FeatureStrings.hub(l10n.language) }
-
-    private var availableRoles: [GlobalShortcutRole] {
-        GlobalShortcutRole.availableRoles(isAvailable: { $0.isAvailable }).filter {
-            !$0.isKeyboardBrightness || BrightnessService.keyboardLightIsSupported
-        }
-    }
-
-    private var captureRoles: [GlobalShortcutRole] {
-        GlobalShortcutRole.captureRoles(in: availableRoles)
-    }
-
-    private var visibleGroups: [FeatureGroup] {
-        FeatureGroup.allCases.filter { group in
-            availableRoles.contains { $0.group == group }
-                || (group == .windowsDock && AppFeature.windowLayout.isAvailable)
-        }
-    }
+    private let s = L10n.shared.s
+    private let hub = FeatureStrings.hub(L10n.shared.language)
+    private let commandBar = FeatureStrings.commandBar(L10n.shared.language)
 
     var body: some View {
+        let roles = GlobalShortcutRole.availableRoles(isAvailable: { $0.isAvailable }).filter {
+            !$0.isKeyboardBrightness || BrightnessService.keyboardLightIsSupported
+        }
         Form {
-            Section {
-                Text(l10n.s.shortcutsPageCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            ForEach(visibleGroups, id: \.self) { group in
-                Section(groupTitle(group)) {
-                    ForEach(featuresWithShortcuts(in: group), id: \.self) { feature in
-                        if feature == .screenshot {
-                            captureGroupRows
-                        } else {
-                            featureRows(feature, in: group)
+            Section { Caption(s.shortcutsPageCaption) }
+            ForEach(FeatureGroup.allCases, id: \.self) { group in
+                let shown = AppFeature.allCases.filter { !Self.rows($0, in: group, of: roles).isEmpty }
+                if !shown.isEmpty {
+                    Section(CommandBarCatalog.groupTitle(group, hub: hub)) {
+                        ForEach(shown, id: \.self) { feature in
+                            featureRows(Slot(group: group, feature: feature),
+                                        Self.rows(feature, in: group, of: roles))
                         }
                     }
                 }
             }
-
             if AppFeature.commandBar.isAvailable {
                 Section {
-                    Button {
-                        showsAppShortcuts = true
-                    } label: {
-                        Label(FeatureStrings.commandBar(l10n.language).appCenterTitle,
-                              systemImage: "app.badge")
+                    Button { showsAppShortcuts = true } label: {
+                        Label(commandBar.appCenterTitle, systemImage: "app.badge")
                     }
-                    Text(FeatureStrings.commandBar(l10n.language).appCenterCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(commandBar.appCenterCaption)
                 }
             }
         }
         .formStyle(.grouped)
-        .onAppear { revealKeyboardBrightnessShortcuts() }
+        .onAppear(perform: revealKeyboardBrightnessShortcuts)
         .onChange(of: router.requestID) { _, _ in revealKeyboardBrightnessShortcuts() }
-        .sheet(isPresented: $showsAppShortcuts) {
-            CommandBarAppShortcutsView()
-        }
+        .sheet(isPresented: $showsAppShortcuts) { CommandBarAppShortcutsView() }
     }
 
-    private func featuresWithShortcuts(in group: FeatureGroup) -> [AppFeature] {
-        AppFeature.allCases.filter { feature in
-            // The screenshot slot anchors the combined capture group; the
-            // other capture tools render inside it instead of on their own.
-            if feature == .screenshot { return group == .tools && !captureRoles.isEmpty }
-            if GlobalShortcutRole.captureFeatures.contains(feature) { return false }
-            if feature == .windowLayout {
-                return group == .windowsDock && feature.isAvailable
-            }
-            return availableRoles.contains { $0.feature == feature && $0.group == group }
-        }
-    }
+    enum Row: Hashable {
+        case action(WindowLayoutAction)
+        case role(GlobalShortcutRole)
+        /// Each wheel answers to the shortcut saved in its own profile, and the
+        /// radial menu's role key only seeds the first wheel until one is
+        /// saved. A recorder for that key would then show a combination no
+        /// wheel uses and change nothing, so this row lists what the wheels
+        /// answer to and leaves the change to the Radial menu page.
+        case wheels
 
-    /// One group for every capture tool's shortcut. Rows keep each tool's own
-    /// icon; the group carries the shared page's name and symbol.
-    @ViewBuilder
-    private var captureGroupRows: some View {
-        let roles = captureRoles
-        disclosureHeader(
-            title: FeatureStrings.screenshot(l10n.language).screenCaptureTitle,
-            symbolName: AppFeature.screenshot.symbolName,
-            isActive: featureHasActiveShortcut(.screenshot, roles: roles),
-            count: roles.count,
-            isExpanded: expansionBinding(for: .screenshot, in: .tools))
-        if expandedFeatures[.tools, default: []].contains(.screenshot) {
-            ForEach(roles) { role in
-                roleRow(role, showsFeatureContext: false)
-                    .disclosureIndent()
+        var isActive: Bool {
+            switch self {
+            case .action(let action):
+                return UserDefaults.standard.bool(forKey: DefaultsKey.windowLayoutShortcutsEnabled)
+                    && action.savedShortcut != nil
+            case .role(let role):
+                return role.assignedShortcut() != nil && Self.isOn(role)
+            case .wheels:
+                return !RadialMenuSupport.profileShortcuts().isEmpty && Self.isOn(.radialMenu)
             }
         }
+
+        private static func isOn(_ role: GlobalShortcutRole) -> Bool {
+            role.requiredEnableKeys.allSatisfy { UserDefaults.standard.bool(forKey: $0) }
+        }
+    }
+
+    /// The shortcuts a feature lists in one group. Every capture tool's go
+    /// into the screenshot slot together, the way they share a page.
+    static func rows(_ feature: AppFeature, in group: FeatureGroup, of roles: [GlobalShortcutRole]) -> [Row] {
+        if feature == .screenshot {
+            return group == .tools ? GlobalShortcutRole.captureRoles(in: roles).map(Row.role) : []
+        }
+        if GlobalShortcutRole.captureFeatures.contains(feature) { return [] }
+        let actions = feature == .windowLayout && group == .windowsDock && feature.isAvailable
+            ? WindowLayoutAction.shortcutActions.map(Row.action) : []
+        return actions + roles.filter { $0.feature == feature && $0.group == group }.map { $0 == .radialMenu ? .wheels : .role($0) }
     }
 
     @ViewBuilder
-    private func featureRows(_ feature: AppFeature, in group: FeatureGroup) -> some View {
-        let roles = availableRoles.filter { $0.feature == feature && $0.group == group }
-        let count = feature == .windowLayout
-            ? WindowLayoutAction.shortcutActions.count + roles.count
-            : roles.count
-        if feature == .radialMenu {
-            RadialMenuShortcutsRow(text: text)
-        } else if count > 1 {
-            featureHeader(feature, roles: roles, count: count, in: group)
-            if expandedFeatures[group, default: []].contains(feature) {
-                if feature == .windowLayout {
-                    ForEach(WindowLayoutAction.shortcutActions) { action in
-                        CentralWindowLayoutShortcutRow(
-                            action: action,
-                            shortcutsEnabled: UserDefaults.standard.bool(
-                                forKey: DefaultsKey.windowLayoutShortcutsEnabled),
-                            showsSuperKeyAlternative: superKey.isRunning,
-                            superKeyModifiers: superKey.modifiers,
-                            text: text
-                        )
-                        .disclosureIndent()
-                    }
-                    ForEach(roles) { role in
-                        roleRow(role, showsFeatureContext: false, reservesClearButtonSpace: true)
-                            .disclosureIndent()
-                    }
-                } else {
-                    if feature == .brightness, roles.allSatisfy(\.isKeyboardBrightness) {
-                        KeyboardBrightnessShortcutToggle(isEnabled: $keyboardBrightnessShortcutsEnabled)
-                            .disclosureIndent()
-                    }
-                    if feature == .brightness, !roles.contains(where: \.isKeyboardBrightness) {
+    private func featureRows(_ slot: Slot, _ rows: [Row]) -> some View {
+        let isKeyboardLight = slot == Slot(group: .mouseKeyboard, feature: .brightness)
+        if rows.count > 1 || slot.feature == .screenshot {
+            if isKeyboardLight {
+                header(slot, rows, title: FeatureStrings.brightness(L10n.shared.language).keyboardLight,
+                       symbolName: "keyboard")
+                    .settingsSectionAnchor(.keyboardBrightnessShortcuts)
+            } else {
+                header(slot, rows, title: slot.feature == .screenshot
+                       ? FeatureStrings.screenshot(L10n.shared.language).screenCaptureTitle
+                       : slot.feature.hubTitle(s, hub: hub), symbolName: slot.feature.symbolName)
+            }
+            if expanded.contains(slot) {
+                Group {
+                    if isKeyboardLight {
+                        KeyboardBrightnessShortcutToggle()
+                    } else if slot.feature == .brightness {
                         DisplayBrightnessShortcutControls(showsShortcutRows: false)
-                            .disclosureIndent()
                     }
-                    ForEach(roles) { role in
-                        roleRow(role, showsFeatureContext: false)
-                            .disclosureIndent()
-                    }
+                    ForEach(rows, id: \.self) { row($0, isAlone: false) }
                 }
+                .disclosureIndent()
             }
-        } else if let role = roles.first {
-            roleRow(role)
+        } else if let only = rows.first {
+            row(only, isAlone: true)
         }
     }
 
-    @ViewBuilder
-    private func featureHeader(_ feature: AppFeature, roles: [GlobalShortcutRole],
-                               count: Int, in group: FeatureGroup) -> some View {
-        let header = disclosureHeader(
-            title: featureTitle(feature, roles: roles),
-            symbolName: featureSymbol(feature, roles: roles),
-            isActive: featureHasActiveShortcut(feature, roles: roles),
-            count: count,
-            isExpanded: expansionBinding(for: feature, in: group))
-        if feature == .brightness, roles.allSatisfy(\.isKeyboardBrightness) {
-            header.settingsSectionAnchor(.keyboardBrightnessShortcuts)
-        } else {
-            header
-        }
-    }
-
-    private func revealKeyboardBrightnessShortcuts() {
-        guard router.destination == FeatureSettingsDestination(
-            .shortcuts, sectionAnchor: .keyboardBrightnessShortcuts) else { return }
-        expandedFeatures[.mouseKeyboard, default: []].insert(.brightness)
-    }
-
-    private func featureTitle(_ feature: AppFeature, roles: [GlobalShortcutRole]) -> String {
-        if !roles.isEmpty, roles.allSatisfy(\.isKeyboardBrightness) {
-            return FeatureStrings.brightness(l10n.language).keyboardLight
-        }
-        return feature.hubTitle(l10n.s, hub: hub)
-    }
-
-    private func featureSymbol(_ feature: AppFeature, roles: [GlobalShortcutRole]) -> String {
-        !roles.isEmpty && roles.allSatisfy(\.isKeyboardBrightness)
-            ? "keyboard" : feature.symbolName
-    }
-
-    private func disclosureHeader(title: String,
-                                  symbolName: String,
-                                  isActive: Bool,
-                                  count: Int,
-                                  isExpanded: Binding<Bool>) -> some View {
-        DisclosureHeaderRow(isExpanded: isExpanded) {
-            ShortcutRowLabel(
-                title: title,
-                symbolName: symbolName,
-                contextLabel: nil,
-                statusText: isActive ? text.active : text.inactive,
-                statusIsActive: isActive
-            )
+    private func header(_ slot: Slot, _ rows: [Row], title: String, symbolName: String) -> some View {
+        DisclosureHeaderRow(isExpanded: $expanded.contains(slot)) {
+            ShortcutRowLabel(title: title, symbolName: symbolName, isActive: rows.contains(where: \.isActive))
             Spacer()
-            Text("\(count)")
+            Text("\(rows.count)")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 7)
@@ -216,325 +139,67 @@ struct ShortcutsSettings: View {
         }
     }
 
-    private func roleRow(_ role: GlobalShortcutRole,
-                         showsFeatureContext: Bool = true,
-                         reservesClearButtonSpace: Bool = false) -> some View {
-        let title = role.title(l10n.s)
-        let featureTitle = role.feature.hubTitle(l10n.s, hub: hub)
-        let active = hasAssignedShortcut(role) && role.requiredEnableKeys.allSatisfy {
-            UserDefaults.standard.bool(forKey: $0)
-        }
-        return ShortcutPreferenceRow(
-            role: role,
-            isEnabled: !role.isKeyboardBrightness || keyboardBrightnessShortcutsEnabled,
-            label: title,
-            symbolName: role == .screenshotScrolling ? ScreenCaptureTool.scrolling.systemImageName
-                : role.isKeyboardBrightness ? "keyboard" : role.feature.symbolName,
-            contextLabel: showsFeatureContext && title != featureTitle ? featureTitle : nil,
-            statusText: active ? text.active : text.inactive,
-            statusIsActive: active,
-            showsSuperKeyAlternative: superKey.isRunning,
-            superKeyModifiers: superKey.modifiers,
-            includeInactiveConflicts: true,
-            reservesClearButtonSpace: reservesClearButtonSpace,
-            additionalConflict: { shortcut in
-                guard AppFeature.windowLayout.isAvailable else { return nil }
-                return WindowLayoutService.shared.shortcutConflictTitle(shortcut, excluding: nil)
-            },
-            onChange: {
-                FeatureRuntime.shared.sync(role.availabilityFeatures)
+    /// `isAlone` names the feature too, for a row with no heading above it.
+    @ViewBuilder
+    private func row(_ row: Row, isAlone: Bool) -> some View {
+        let superKeyModifiers = superKey.isRunning ? superKey.modifiers : nil
+        switch row {
+        case .action(let action):
+            ShortcutRecorderRow(.windowLayout(action), superKeyModifiers: superKeyModifiers) {
+                ShortcutRowLabel(title: action.title(FeatureStrings.windowLayout(L10n.shared.language)),
+                                 symbolName: AppFeature.windowLayout.symbolName, isActive: row.isActive)
             }
-        )
-    }
-
-    private func expansionBinding(for feature: AppFeature, in group: FeatureGroup) -> Binding<Bool> {
-        Binding {
-            expandedFeatures[group, default: []].contains(feature)
-        } set: { expanded in
-            if expanded {
-                expandedFeatures[group, default: []].insert(feature)
-            } else {
-                expandedFeatures[group, default: []].remove(feature)
+        case .wheels: wheelsRow
+        case .role(let role):
+            let title = role.title(s)
+            let feature = role.feature.hubTitle(s, hub: hub)
+            ShortcutRecorderRow(.role(role, additionalConflict: WindowLayoutService.shared.shortcutConflictTitle,
+                                      sync: { FeatureRuntime.shared.sync(role.availabilityFeatures) }),
+                                isEnabled: !role.isKeyboardBrightness || keyboardLightEnabled,
+                                superKeyModifiers: superKeyModifiers,
+                                reservesClearButtonSpace: role.feature == .windowLayout) {
+                ShortcutRowLabel(
+                    title: title,
+                    symbolName: role == .screenshotScrolling ? ScreenCaptureTool.scrolling.systemImageName
+                        : role.isKeyboardBrightness ? "keyboard" : role.feature.symbolName,
+                    contextLabel: isAlone && title != feature ? feature : nil,
+                    isActive: row.isActive)
             }
         }
     }
 
-    private func featureHasActiveShortcut(_ feature: AppFeature,
-                                          roles: [GlobalShortcutRole]) -> Bool {
-        if feature == .windowLayout,
-           UserDefaults.standard.bool(forKey: DefaultsKey.windowLayoutShortcutsEnabled),
-           WindowLayoutAction.shortcutActions.contains(where: { $0.savedShortcut != nil }) {
-            return true
-        }
-        return roles.contains { role in
-            hasAssignedShortcut(role)
-                && role.requiredEnableKeys.allSatisfy { UserDefaults.standard.bool(forKey: $0) }
-        }
-    }
-
-    private func hasAssignedShortcut(_ role: GlobalShortcutRole) -> Bool {
-        role.assignedShortcut(storedValue: { key in
-            switch key {
-            case DefaultsKey.keepAwakeShortcut: return keepAwakeShortcut
-            case DefaultsKey.snippetLibraryShortcut: return snippetLibraryShortcut
-            default: return UserDefaults.standard.string(forKey: key)
+    private var wheelsRow: some View {
+        let shortcuts = RadialMenuSupport.profileShortcuts().map(\.displayString)
+        let feature = AppFeature.radialMenu
+        return HStack(alignment: .top, spacing: 8) {
+            ShortcutRowLabel(title: GlobalShortcutRole.radialMenu.title(s), symbolName: feature.symbolName,
+                             isActive: Row.wheels.isActive)
+            Spacer()
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(shortcuts.isEmpty ? s.shortcutNone : shortcuts.joined(separator: "\n"))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+                Button(FeatureStrings.radialMenu(L10n.shared.language).manageButton) {
+                    router.request(feature.settingsDestination, sidebarFeature: feature)
+                }
             }
-        }) != nil
+        }
     }
 
-    private func groupTitle(_ group: FeatureGroup) -> String {
-        switch group {
-        case .windowsDock: return hub.groupWindowsDock
-        case .mouseKeyboard: return hub.groupMouseKeyboard
-        case .clipboardFiles: return hub.groupClipboardFiles
-        case .sound: return hub.groupSound
-        case .energyDisplay: return hub.groupEnergyDisplay
-        case .tools: return hub.groupTools
-        case .dynamicIsland: return FeatureStrings.notch(l10n.language).title
-        case .monitor: return hub.groupMonitor
-        }
+    private func revealKeyboardBrightnessShortcuts() {
+        guard router.destination == FeatureSettingsDestination(
+            .shortcuts, sectionAnchor: .keyboardBrightnessShortcuts) else { return }
+        expanded.insert(Slot(group: .mouseKeyboard, feature: .brightness))
     }
 }
 
 private struct KeyboardBrightnessShortcutToggle: View {
-    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var brightness = BrightnessService.shared
-    @Binding var isEnabled: Bool
+    @AppStorage(DefaultsKey.keyboardBrightnessShortcutsEnabled) private var isOn = false
 
     var body: some View {
-        Toggle(FeatureStrings.brightness(l10n.language).keyboardBrightnessShortcuts,
-               isOn: $isEnabled)
-            .onChange(of: isEnabled) { _, _ in
-                brightness.syncWithPreferences()
-            }
-        if isEnabled, brightness.keyboardBrightnessShortcutRegistrationFailed {
-            Text(l10n.s.shortcutUnavailable)
-                .font(.caption)
-                .foregroundStyle(.orange)
-        }
-    }
-}
-
-/// Each wheel answers to the shortcut saved in its own profile, and the radial
-/// menu's role key only seeds the first wheel until one is saved. A recorder for
-/// that key would then show a combination no wheel uses and change nothing, so
-/// the row lists what the wheels answer to and leaves the change to the Radial
-/// menu page.
-private struct RadialMenuShortcutsRow: View {
-    @ObservedObject private var l10n = L10n.shared
-    let text: ShortcutSettingsStrings
-
-    var body: some View {
-        let role = GlobalShortcutRole.radialMenu
-        let shortcuts = RadialMenuSupport.profileShortcuts()
-        let active = !shortcuts.isEmpty
-            && role.requiredEnableKeys.allSatisfy { UserDefaults.standard.bool(forKey: $0) }
-        HStack(alignment: .top, spacing: 8) {
-            ShortcutRowLabel(title: role.title(l10n.s),
-                             symbolName: role.feature.symbolName,
-                             contextLabel: nil,
-                             statusText: active ? text.active : text.inactive,
-                             statusIsActive: active)
-            Spacer()
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(shortcuts.isEmpty
-                     ? l10n.s.shortcutNone
-                     : shortcuts.map(\.displayString).joined(separator: "\n"))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.trailing)
-                Button(FeatureStrings.radialMenu(l10n.language).manageButton) {
-                    SettingsRouter.shared.request(role.feature.settingsDestination,
-                                                  sidebarFeature: role.feature)
-                }
-            }
-        }
-    }
-}
-
-private struct CentralWindowLayoutShortcutRow: View {
-    @ObservedObject private var l10n = L10n.shared
-    @ObservedObject private var superKey = SuperKeyService.shared
-    let action: WindowLayoutAction
-    let shortcutsEnabled: Bool
-    let showsSuperKeyAlternative: Bool
-    let superKeyModifiers: GlobalShortcutModifiers
-    let text: ShortcutSettingsStrings
-    @AppStorage private var rawValue: String
-    @State private var errorText: String?
-    @State private var isRecording = false
-    @State private var pendingTakeOver: GlobalShortcut?
-
-    init(action: WindowLayoutAction,
-         shortcutsEnabled: Bool,
-         showsSuperKeyAlternative: Bool,
-         superKeyModifiers: GlobalShortcutModifiers,
-         text: ShortcutSettingsStrings) {
-        self.action = action
-        self.shortcutsEnabled = shortcutsEnabled
-        self.showsSuperKeyAlternative = showsSuperKeyAlternative
-        self.superKeyModifiers = superKeyModifiers
-        self.text = text
-        _rawValue = AppStorage(
-            wrappedValue: action.defaultShortcut?.storageValue
-                ?? WindowLayoutAction.clearedShortcutStorageValue,
-            action.shortcutKey
-        )
-    }
-
-    private var windowText: WindowLayoutFeatureStrings {
-        FeatureStrings.windowLayout(l10n.language)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .top, spacing: 8) {
-                ShortcutRowLabel(
-                    title: action.title(windowText),
-                    symbolName: AppFeature.windowLayout.symbolName,
-                    contextLabel: nil,
-                    statusText: isActive ? text.active : text.inactive,
-                    statusIsActive: isActive
-                )
-                Spacer()
-                VStack(alignment: .trailing, spacing: 4) {
-                    HStack(spacing: 8) {
-                        ShortcutRecorderButton(
-                            shortcut: pendingTakeOver ?? shortcut ?? action.defaultShortcut ?? .windowLayoutLeftDefault,
-                            isEnabled: true,
-                            waitingTitle: l10n.s.shortcutPressKeys,
-                            emptyTitle: pendingTakeOver == nil && shortcut == nil ? l10n.s.shortcutNone : nil,
-                            clearAction: clear,
-                            notCapturedAction: { errorText = l10n.s.shortcutNotCaptured },
-                            recordingChanged: { recording in
-                                isRecording = recording
-                                if recording {
-                                    errorText = nil
-                                    pendingTakeOver = nil
-                                }
-                            },
-                            invalidAction: { errorText = l10n.s.shortcutInvalid },
-                            captureAction: save
-                        )
-                        .frame(width: 108)
-                        Button {
-                            clear()
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .symbolRenderingMode(.hierarchical)
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(shortcut == nil)
-                        .help(l10n.s.shortcutClear)
-                        .accessibilityLabel(l10n.s.shortcutClear)
-                        Button(l10n.s.shortcutReset) {
-                            pendingTakeOver = nil
-                            // A default can belong to something else by now, so
-                            // it passes the same checks as a new capture.
-                            if let defaultShortcut = action.defaultShortcut {
-                                save(defaultShortcut)
-                                return
-                            }
-                            rawValue = WindowLayoutAction.clearedShortcutStorageValue
-                            errorText = nil
-                            SystemShortcutTakeover.setTakeOver(action.shortcutKey, false)
-                            WindowLayoutService.shared.syncWithPreferences()
-                        }
-                        .disabled(shortcut == action.defaultShortcut)
-                    }
-                    if let alternative = superKeyAlternative {
-                        Text(String(format: text.superKeyAlternativeFormat, alternative))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel(alternative)
-                    }
-                }
-            }
-            if let errorText {
-                Text(errorText)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            } else if isRecording {
-                Text(ShortcutRecordingCaption.text(l10n.s, canClear: true))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else if let liveClash, pendingTakeOver == nil {
-                Text(liveClash)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
-            if let pendingTakeOver {
-                SystemShortcutTakeOverOffer(
-                    shortcut: pendingTakeOver,
-                    onAccept: {
-                        rawValue = pendingTakeOver.storageValue
-                        SystemShortcutTakeover.setTakeOver(action.shortcutKey, true)
-                        self.pendingTakeOver = nil
-                        WindowLayoutService.shared.syncWithPreferences()
-                    },
-                    onDismiss: {
-                        self.pendingTakeOver = nil
-                        errorText = String(format: l10n.s.shortcutConflictFormat, "macOS")
-                    }
-                )
-            }
-        }
-    }
-
-    private var shortcut: GlobalShortcut? {
-        WindowLayoutAction.resolvedShortcut(storedValue: rawValue,
-                                            defaultShortcut: action.defaultShortcut)
-    }
-
-    private var isActive: Bool {
-        shortcutsEnabled && shortcut != nil
-    }
-
-    /// Another live shortcut on this action's live combination, typically
-    /// after the window shortcuts switch turned this one on.
-    private var liveClash: String? {
-        guard shortcutsEnabled, let shortcut else { return nil }
-        return GlobalShortcutRole.claimConflictMessage(for: shortcut, excluding: .windowLayout(.action(action)),
-                                                       includeInactive: false)
-    }
-
-    private var superKeyAlternative: String? {
-        guard showsSuperKeyAlternative, let shortcut else { return nil }
-        return shortcut.superKeyAlternative(
-            sourceLabel: FeatureStrings.superKey(l10n.language).sourceLabel(superKey.source),
-            superKeyModifiers: superKeyModifiers)
-    }
-
-    private func clear() {
-        rawValue = WindowLayoutAction.clearedShortcutStorageValue
-        errorText = nil
-        pendingTakeOver = nil
-        SystemShortcutTakeover.setTakeOver(action.shortcutKey, false)
-        WindowLayoutService.shared.syncWithPreferences()
-    }
-
-    private func save(_ shortcut: GlobalShortcut) {
-        if let conflict = GlobalShortcutRole.claimConflictMessage(
-            for: shortcut, excluding: .windowLayout(.action(action))) {
-            errorText = conflict
-            return
-        }
-        // The offer is the last word on a combination: every other check has
-        // already passed, so accepting it writes exactly what a save writes.
-        switch SystemShortcutTakeoverSupport.recorderDecision(
-            shortcut: shortcut,
-            conflictsWithMacOS: SystemShortcutTakeover.conflictsWithMacOS(shortcut),
-            takenOver: SystemShortcutTakeover.isTakenOver(action.shortcutKey),
-            current: GlobalShortcut(storageValue: rawValue)) {
-        case .offer:
-            pendingTakeOver = shortcut
-            errorText = nil
-            return
-        case .save(let clearTakeOver):
-            rawValue = shortcut.storageValue
-            errorText = nil
-            if clearTakeOver { SystemShortcutTakeover.setTakeOver(action.shortcutKey, false) }
-        }
-        WindowLayoutService.shared.syncWithPreferences()
+        SettingsToggle(FeatureStrings.brightness(L10n.shared.language).keyboardBrightnessShortcuts,
+                       DefaultsKey.keyboardBrightnessShortcutsEnabled, changed: brightness.syncWithPreferences)
+        if isOn, brightness.keyboardBrightnessShortcutRegistrationFailed { ShortcutUnavailable() }
     }
 }

@@ -59,7 +59,7 @@ struct SettingsToggle: View {
 
     var body: some View {
         if together {
-            VStack(alignment: .leading, spacing: 3) { rows }
+            VStack(alignment: .leading, spacing: 4) { rows }
         } else {
             rows
         }
@@ -459,5 +459,74 @@ struct SettingsPageScroll<Content: View>: View {
                 .frame(maxWidth: .infinity)
                 .padding(22)
         }
+    }
+}
+
+extension Binding {
+    /// Whether an opened row or picked choice is in the set, as a switch.
+    func contains<Element: Hashable>(_ element: Element) -> Binding<Bool> where Value == Set<Element> {
+        Binding<Bool>(get: { wrappedValue.contains(element) }, set: { isIn in
+            if isIn { wrappedValue.insert(element) } else { wrappedValue.remove(element) }
+        })
+    }
+}
+
+extension NSOpenPanel {
+    /// Asks for one folder. Nil when the person changes their mind.
+    static func pickFolder(canCreate: Bool = true) -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = canCreate
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    static func pickApp() -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        NSApp.activate(ignoringOtherApps: true)
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+}
+
+/// Where captures are saved: the Desktop until another folder is chosen, and
+/// again once that folder is gone.
+struct SaveFolderRow: View {
+    let label: String
+    let chooseTitle: String
+    @AppStorage private var folder: String
+
+    init(_ label: String, choose: String, key: String) {
+        self.label = label
+        chooseTitle = choose
+        _folder = AppStorage(wrappedValue: "", key)
+    }
+
+    var body: some View {
+        HStack {
+            Text(label)
+            Spacer()
+            Text(folderName).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            if !folder.isEmpty {
+                Button { folder = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.borderless)
+                .screenshotSafeHelp(L10n.shared.s.shortcutReset)
+            }
+            Button(chooseTitle) { if let url = NSOpenPanel.pickFolder() { folder = url.path } }
+        }
+    }
+
+    private var folderName: String {
+        let manager = FileManager.default
+        let chosen = (folder as NSString).expandingTildeInPath
+        var isDirectory: ObjCBool = false
+        if !folder.isEmpty, manager.fileExists(atPath: chosen, isDirectory: &isDirectory), isDirectory.boolValue {
+            return manager.displayName(atPath: chosen)
+        }
+        let desktop = manager.urls(for: .desktopDirectory, in: .userDomainMask).first
+        return desktop.map { manager.displayName(atPath: $0.path) } ?? "Desktop"
     }
 }

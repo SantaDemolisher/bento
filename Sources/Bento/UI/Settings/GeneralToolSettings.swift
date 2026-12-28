@@ -205,13 +205,7 @@ private struct MusicBlockingSettings: View {
 
     private func chooseReplacement() {
         replacementRejected = false
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = [.applicationBundle]
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = NSOpenPanel.pickApp() else { return }
         // Picking the blocked app itself would start a launch-and-kill loop.
         replacementRejected = Bundle(url: url)?.bundleIdentifier.map(MusicLaunchBlocker.blockedBundleIDs.contains) ?? false
         if !replacementRejected { replacementPath = url.path }

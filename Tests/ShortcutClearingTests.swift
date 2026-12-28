@@ -168,21 +168,35 @@ enum ShortcutClearingTests {
         func reloadSnippets() { reloads += 1 }
         func refreshPanelLayout() {}
     }
-    class RowState {
-        struct English { let s = Strings.enUS }
-        let l10n = English()
+    /// The production row's recording state over a slot in the isolated suite.
+    final class Row {
         let role: GlobalShortcutRole
-        var includeInactiveConflicts = true
         var additionalConflict: (GlobalShortcut) -> String? = { _ in nil }
-        var errorText: String?
-        var pendingTakeOver: GlobalShortcut?
+        var recording = ShortcutRecording()
         var changes = 0
         var rawValue: String {
             get { UserDefaults.standard.string(forKey: role.storageKey) ?? role.defaultShortcut.storageValue }
             set { UserDefaults.standard.set(newValue, forKey: role.storageKey) }
         }
         init(_ role: GlobalShortcutRole) { self.role = role }
-        func onChange() { changes += 1; sync(role) }
+
+        var slot: ShortcutSlot {
+            ShortcutSlot(
+                key: role.storageKey, fallback: role.defaultShortcut, canClear: role.supportsClearing,
+                takesOver: role.supportsTakeOver,
+                assigned: { [role] stored in role.assignedShortcut { _ in stored } },
+                conflict: { [self] shortcut in
+                    GlobalShortcutRole.claimant(
+                        for: shortcut, excluding: .role(role), isOn: { UserDefaults.standard.bool(forKey: $0) },
+                        isAvailable: { $0.isAvailable(in: UserDefaults.standard) }, radialMenuShortcuts: { [] },
+                        storedValue: { UserDefaults.standard.string(forKey: $0) })?.title(Strings.enUS)
+                        ?? additionalConflict(shortcut)
+                },
+                macOSRole: role, liveClash: { nil }, sync: { [self] in changes += 1; ShortcutClearingTests.sync(role) })
+        }
+        func clear() { recording.clear(slot) }
+        func reset() { recording.reset(slot) }
+        func save(_ shortcut: GlobalShortcut) { recording.save(shortcut, in: slot) }
     }
 
     static func sync(_ role: GlobalShortcutRole) {
@@ -279,11 +293,11 @@ enum ShortcutClearingTests {
             // This is the same action wired to X. Clearing must keep the feature on.
             Library.shared.isVisible = true
             let hides = Library.shared.hides
-            row.pendingTakeOver = replacement
-            row.errorText = "old error"
+            row.recording.offered = replacement
+            row.recording.error = "old error"
             row.clear()
             suite.expect(assigned(role) == nil && !isRegistered(role.defaultShortcut)
-                         && row.errorText == nil && row.pendingTakeOver == nil,
+                         && row.recording.error == nil && row.recording.offered == nil,
                          "\(role) X clears the preference, registration and pending row state")
             suite.expect(role.requiredEnableKeys.allSatisfy { defaults.bool(forKey: $0) }
                          && Library.shared.isVisible && Library.shared.hides == hides
@@ -331,13 +345,13 @@ enum ShortcutClearingTests {
                          "another feature can use \(role)'s cleared combination")
             let beforeRejectedReset = row.changes
             row.reset()
-            suite.expect(assigned(role) == nil && row.errorText != nil && row.changes == beforeRejectedReset
+            suite.expect(assigned(role) == nil && row.recording.error != nil && row.changes == beforeRejectedReset
                          && isRegistered(role.defaultShortcut),
                          "\(role) reset rejects an occupied default without changing either binding")
             otherRow.reset()
             row.reset()
             suite.expect(assigned(role) == role.defaultShortcut && isRegistered(role.defaultShortcut)
-                         && row.errorText == nil,
+                         && row.recording.error == nil,
                          "\(role) reset restores a free default")
             row.save(replacement)
             suite.expect(assigned(role) == replacement && isRegistered(replacement)
@@ -345,13 +359,13 @@ enum ShortcutClearingTests {
                          "\(role) replacement releases its previous combination")
             row.additionalConflict = { _ in "window layout" }
             row.reset()
-            suite.expect(assigned(role) == replacement && row.errorText != nil && isRegistered(replacement),
+            suite.expect(assigned(role) == replacement && row.recording.error != nil && isRegistered(replacement),
                          "\(role) reset respects the caller's additional conflict check")
             row.additionalConflict = { _ in nil }
             SymbolicHotKeys.shortcuts = [28: role.defaultShortcut]
             SymbolicHotKeys.enabled = [28: true]
             row.reset()
-            suite.expect(assigned(role) == replacement && row.pendingTakeOver == role.defaultShortcut
+            suite.expect(assigned(role) == replacement && row.recording.offered == role.defaultShortcut
                          && isRegistered(replacement) && SymbolicHotKeys.enabled[28] == true,
                          "\(role) reset offers a macOS takeover without dropping the current binding")
             SymbolicHotKeys.shortcuts = [:]

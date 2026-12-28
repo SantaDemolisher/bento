@@ -143,6 +143,7 @@ extension SnapshotCatalog {
         for tool in ScreenCaptureTool.allCases {
             list += page("capture-\(tool)", 4000) {
                 snapshotTool = tool
+                SettingsRouter.shared.request(tool.settingsDestination)
                 return ScreenCaptureSettings()
             }
         }

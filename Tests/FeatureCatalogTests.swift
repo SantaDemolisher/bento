@@ -8,6 +8,7 @@ import CoreAudio
 import CoreGraphics
 import Darwin
 import Foundation
+import SwiftUI
 import ImageIO
 import VMStatisticsCompat
 
@@ -1882,9 +1883,10 @@ enum FeatureCatalogTests {
                 && GlobalShortcutRole.keyboardBrightnessDecrease.group == .mouseKeyboard
                 && GlobalShortcutRole.keyboardBrightnessIncrease.group == .mouseKeyboard,
                "keyboard brightness stays owned by the brightness service but appears with keyboard controls")
-        let shortcutsPage = ShortcutsPage(state: Expansion())
-        let displayBrightness = shortcutsPage.expansionBinding(for: .brightness, in: .energyDisplay)
-        let keyboardLight = shortcutsPage.expansionBinding(for: .brightness, in: .mouseKeyboard)
+        var opened: Set<ShortcutsSettings.Slot> = []
+        let expanded = Binding(get: { opened }, set: { opened = $0 })
+        let displayBrightness = expanded.contains(.init(group: .energyDisplay, feature: .brightness))
+        let keyboardLight = expanded.contains(.init(group: .mouseKeyboard, feature: .brightness))
         displayBrightness.wrappedValue = true
         suite.expect(displayBrightness.wrappedValue && !keyboardLight.wrappedValue,
                "opening brightness in one shortcut group leaves its row in the other group closed")
@@ -1892,6 +1894,14 @@ enum FeatureCatalogTests {
         displayBrightness.wrappedValue = false
         suite.expect(!displayBrightness.wrappedValue && keyboardLight.wrappedValue,
                "closing brightness in one shortcut group leaves an open row in the other group open")
+        let listed = FeatureGroup.allCases.flatMap { group in
+            AppFeature.allCases.flatMap { ShortcutsSettings.rows($0, in: group, of: GlobalShortcutRole.allCases) }
+        }.filter { if case .action = $0 { return false } else { return true } }
+        let expected = GlobalShortcutRole.allCases.map { role -> ShortcutsSettings.Row in
+            role == .radialMenu ? .wheels : .role(role)
+        }
+        suite.expect(listed.count == expected.count && Set(listed) == Set(expected),
+               "the Keyboard Shortcuts page lists every shortcut once, and the wheels' own instead of the radial role key")
         suite.expect(GlobalShortcutRole.keyboardBrightnessDecrease.requiredEnableKeys
                 == [DefaultsKey.keyboardBrightnessShortcutsEnabled]
                 && GlobalShortcutRole.keyboardBrightnessIncrease.requiredEnableKeys

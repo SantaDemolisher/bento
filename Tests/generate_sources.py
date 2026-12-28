@@ -65,24 +65,6 @@ def main():
                 .replace("AppFeature.textSnippets.isAvailable",
                          "AppFeature.textSnippets.isAvailable(in: UserDefaults.standard)"))
 
-    row_actions = "".join(declaration(shortcut_row, prefix).replace("private func", "func", 1)
-                          for prefix in ["    private func clear()", "    private func reset()",
-                                         "    private func save(_ shortcut:"])
-    if (row_actions.count("excluding: .role(role),") != 1
-            or row_actions.count("includeInactive: includeInactiveConflicts)") != 1
-            or row_actions.count("conflict.title)") != 1):
-        raise ValueError("Expected one injectable role-conflict lookup in the shortcut row")
-    row_actions = row_actions.replace(
-        "excluding: .role(role),",
-        "excluding: .role(role), isOn: { UserDefaults.standard.bool(forKey: $0) }, "
-        "isAvailable: { $0.isAvailable(in: UserDefaults.standard) },")
-    # Device and row names come from app services the suite does not build.
-    row_actions = row_actions.replace("conflict.title)", "conflict.title(l10n.s))")
-    row_actions = row_actions.replace(
-        "includeInactive: includeInactiveConflicts)",
-        "includeInactive: includeInactiveConflicts, "
-        "radialMenuShortcuts: { [] }, "
-        "storedValue: { UserDefaults.standard.string(forKey: $0) })")
     write("ShortcutClearing.swift", "import AppKit\nimport Carbon.HIToolbox\nimport Combine\n"
           + "extension ShortcutClearingTests {\n"
           + shortcut_preferences(declaration("Sources/Bento/Services/HotkeyManager.swift",
@@ -96,8 +78,8 @@ def main():
           + "final class Library: LibraryState {\nstatic let shared = Library()\n"
           + shortcut_preferences(declaration("Sources/Bento/Services/Snippets/SnippetLibraryService.swift",
                                               "    func syncWithPreferences()"))
-          + "}\nfinal class Row: RowState {\n" + row_actions
-          + "}\nenum Backup {\n"
+          + "}\n" + declaration(shortcut_row, "struct ShortcutRecording {")
+          + "enum Backup {\n"
           + declaration("Sources/Bento/Services/SettingsBackup.swift", "    static func apply(settings:")
           + "}\n}\n")
     write("SettingsCommandDispatch.swift", "import Foundation\n"
@@ -1017,12 +999,6 @@ def main():
                                    "    static func plainText("])
           + "}\n}\nextension PastePlainTests.OriginalPasteHost {\n"
           + declaration("Sources/Bento/Services/TransientPaste.swift", "    func pasteCurrentContents(")
-          + "}\n")
-    write("URLCleanerSiteSwitch.swift", "import Foundation\n"
-          + "extension RepositoryFeatureTests.URLCleanerSiteSwitchHost {\n"
-          + "".join(declaration("Sources/Bento/UI/Settings/URLCleanerSettings.swift",
-                                prefix).replace("private ", "", 1)
-                    for prefix in ["    private func addSite(", "    private func setSite(", "    private func remove("])
           + "}\n")
     write("ClipboardSource.swift", "import Foundation\n"
           + "extension ClipboardFeatureTests.SourceHost {\n"
@@ -2232,12 +2208,6 @@ def main():
           + declaration(canvas, "    override func draggingUpdated(").replace("override func", "func", 1)
           + declaration(canvas, "    override func draggingExited(").replace("override func", "func", 1)
           + declaration(canvas, "    override func performDragOperation(").replace("override func", "func", 1)
-          + "}\n}\n")
-    write("ShortcutsExpansion.swift", "import SwiftUI\n\nextension FeatureCatalogTests {\n"
-          + "final class Expansion { var features: [FeatureGroup: Set<AppFeature>] = [:] }\n"
-          + "struct ShortcutsPage {\nlet state: Expansion\n"
-          + "var expandedFeatures: [FeatureGroup: Set<AppFeature>] { get { state.features } nonmutating set { state.features = newValue } }\n"
-          + declaration("Sources/Bento/UI/Settings/ShortcutsSettings.swift", "    private func expansionBinding(").replace("private func", "func", 1)
           + "}\n}\n")
     settings_card = "Sources/Bento/UI/Settings/SettingsCard.swift"
     text_inset = next(line for line in (ROOT / settings_card).read_text().splitlines()
