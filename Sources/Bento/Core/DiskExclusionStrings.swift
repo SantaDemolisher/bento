@@ -4,30 +4,18 @@
 import Foundation
 
 struct DiskExclusionStrings {
-    let listTitle: String
-    let addButton: String
-    let otherDrive: String
-    let removeButton: String
-    let customPlaceholder: String
-    let caption: String
+    let listTitle = "Excluded drives"
+    let addButton = "Add drive…"
+    let otherDrive = "Other drive name…"
+    let removeButton = "Remove"
+    let customPlaceholder = "Drive or volume name"
+    let caption = "Drives in this list are never unmounted when using Eject all disks."
 }
 
 extension FeatureStrings {
-    static func diskExclusions(_ language: AppLanguage) -> DiskExclusionStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func diskExclusions(_ language: AppLanguage) -> DiskExclusionStrings { .enUS }
 }
 
 extension DiskExclusionStrings {
-    static let enUS = DiskExclusionStrings(
-        listTitle: "Excluded drives",
-        addButton: "Add drive…",
-        otherDrive: "Other drive name…",
-        removeButton: "Remove",
-        customPlaceholder: "Drive or volume name",
-        caption: "Drives in this list are never unmounted when using Eject all disks."
-    )
-
+    static let enUS = DiskExclusionStrings()
 }

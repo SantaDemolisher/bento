@@ -4,27 +4,27 @@
 import Foundation
 
 struct SuperKeyStrings {
-    let pageTitle: String
-    let hubDescription: String
-    let enableToggle: String
-    let enableCaption: String
-    let modifierKeysNote: String
-    let sourceKey: String
-    let capsLockKey: String
-    let rightKeyFormat: String
-    let holdHint: String
-    let soloSection: String
-    let soloCaption: String
-    let soloNothing: String
-    let soloCapsLock: String
-    let soloEscape: String
-    let activeNow: String
-    let panelCaptionFormat: String
-    let manageButton: String
-    let soloInputSource: String
-    let mappingForeignMapping: String
-    let mappingSystemRefused: String
-    let keyboardTapRefused: String
+    let pageTitle = "Super key"
+    let hubDescription = "Turns one key into the modifier combination you choose."
+    let enableToggle = "Use this key as the super key"
+    let enableCaption = "Hold it and press any key. Choose one or more modifiers below."
+    let modifierKeysNote = "Keep this key set to its default action in System Settings › Keyboard › Modifier Keys."
+    let sourceKey = "Key to hold"
+    let capsLockKey = "Caps Lock"
+    let rightKeyFormat = "Right %@"
+    let holdHint = "Hold"
+    let soloSection = "A tap on its own"
+    let soloCaption = "What a quick tap does when no other key is pressed."
+    let soloNothing = "Nothing"
+    let soloCapsLock = "Turn capitals on and off"
+    let soloEscape = "Press Escape"
+    let activeNow = "Working now"
+    let panelCaptionFormat = "%1$@ holds %2$@."
+    let manageButton = "Set up…"
+    let soloInputSource = "Switch input source; hold for Caps Lock"
+    let mappingForeignMapping = "Another app’s key mapping uses the selected key. Remove it in that app: quitting it is not enough."
+    let mappingSystemRefused = "macOS refused the key mapping. Reconnect the keyboard or restart the Mac, then switch this on again."
+    let keyboardTapRefused = "macOS would not let Bento watch the keyboard. Turn Bento off and on in System Settings › Privacy & Security › Accessibility, then switch this on again."
 
     /// What to show when the key mapping was refused. Every refusal names one
     /// thing to change; none of them is visible in the key itself.
@@ -38,11 +38,7 @@ struct SuperKeyStrings {
 }
 
 extension FeatureStrings {
-    static func superKey(_ language: AppLanguage) -> SuperKeyStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func superKey(_ language: AppLanguage) -> SuperKeyStrings { .enUS }
 }
 
 extension SuperKeyStrings {
@@ -51,28 +47,5 @@ extension SuperKeyStrings {
         return String(format: rightKeyFormat, symbol)
     }
 
-    static let enUS = SuperKeyStrings(
-        pageTitle: "Super key",
-        hubDescription: "Turns one key into the modifier combination you choose.",
-        enableToggle: "Use this key as the super key",
-        enableCaption: "Hold it and press any key. Choose one or more modifiers below.",
-        modifierKeysNote: "Keep this key set to its default action in System Settings › Keyboard › Modifier Keys.",
-        sourceKey: "Key to hold",
-        capsLockKey: "Caps Lock",
-        rightKeyFormat: "Right %@",
-        holdHint: "Hold",
-        soloSection: "A tap on its own",
-        soloCaption: "What a quick tap does when no other key is pressed.",
-        soloNothing: "Nothing",
-        soloCapsLock: "Turn capitals on and off",
-        soloEscape: "Press Escape",
-        activeNow: "Working now",
-        panelCaptionFormat: "%1$@ holds %2$@.",
-        manageButton: "Set up…",
-        soloInputSource: "Switch input source; hold for Caps Lock",
-        mappingForeignMapping: "Another app’s key mapping uses the selected key. Remove it in that app: quitting it is not enough.",
-        mappingSystemRefused: "macOS refused the key mapping. Reconnect the keyboard or restart the Mac, then switch this on again.",
-        keyboardTapRefused: "macOS would not let Bento watch the keyboard. Turn Bento off and on in System Settings › Privacy & Security › Accessibility, then switch this on again."
-    )
-
+    static let enUS = SuperKeyStrings()
 }

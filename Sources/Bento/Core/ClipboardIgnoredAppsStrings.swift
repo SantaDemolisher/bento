@@ -4,26 +4,16 @@
 import Foundation
 
 struct ClipboardIgnoredAppsStrings {
-    let listTitle: String
-    let addButton: String
-    let removeButton: String
-    let caption: String
+    let listTitle = "Apps to skip"
+    let addButton = "Add an app…"
+    let removeButton = "Remove"
+    let caption = "Nothing you copy in these apps is saved to the history."
 }
 
 extension FeatureStrings {
-    static func clipboardIgnoredApps(_ language: AppLanguage) -> ClipboardIgnoredAppsStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func clipboardIgnoredApps(_ language: AppLanguage) -> ClipboardIgnoredAppsStrings { .enUS }
 }
 
 extension ClipboardIgnoredAppsStrings {
-    static let enUS = ClipboardIgnoredAppsStrings(
-        listTitle: "Apps to skip",
-        addButton: "Add an app…",
-        removeButton: "Remove",
-        caption: "Nothing you copy in these apps is saved to the history."
-    )
-
+    static let enUS = ClipboardIgnoredAppsStrings()
 }

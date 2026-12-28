@@ -5,65 +5,36 @@ import Foundation
 
 /// Wallpaper panel strings.
 struct WallpaperFeatureStrings {
-    let pageTitle: String
-    let hubDescription: String
+    let pageTitle = "Wallpaper"
+    let hubDescription = "Pick a still wallpaper without opening System Settings"
     /// Sentence form for the panel layout list, whose descriptions end in a stop.
-    let panelDescription: String
-    let filterAll: String
-    let filterOwn: String
-    let filterApple: String
-    let applyAllDisplays: String
-    let addImage: String
-    let addFolder: String
-    let removeAdded: String
-    let doneRemoving: String
-    let sourceUnavailable: String
-    let addImagePrompt: String
-    let addFolderPrompt: String
-    let openSystemSettings: String
-    let emptyAll: String
-    let emptyOwn: String
-    let emptyApple: String
-    let downloading: String
-    let downloadFailed: String
-    let applyFailed: String
-    let previousPage: String
-    let nextPage: String
+    let panelDescription = "Pick a still wallpaper without opening System Settings."
+    let filterAll = "All"
+    let filterOwn = "Your pictures"
+    let filterApple = "Apple"
+    let applyAllDisplays = "Show on all Spaces"
+    let addImage = "Add image"
+    let addFolder = "Add folder"
+    let removeAdded = "Remove"
+    let doneRemoving = "Done"
+    let sourceUnavailable = "Unavailable"
+    let addImagePrompt = "Choose images to keep in Bento’s wallpaper list"
+    let addFolderPrompt = "Choose a folder of images to keep in Bento’s wallpaper list"
+    let openSystemSettings = "Open Wallpaper settings"
+    let emptyAll = "No wallpapers found"
+    let emptyOwn = "No pictures added yet"
+    let emptyApple = "No Apple stills found"
+    let downloading = "Downloading…"
+    let downloadFailed = "Could not download the wallpaper"
+    let applyFailed = "Could not set the wallpaper"
+    let previousPage = "Previous"
+    let nextPage = "Next"
 }
 
 extension FeatureStrings {
-    static func wallpaper(_ language: AppLanguage) -> WallpaperFeatureStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func wallpaper(_ language: AppLanguage) -> WallpaperFeatureStrings { .enUS }
 }
 
 extension WallpaperFeatureStrings {
-    static let enUS = WallpaperFeatureStrings(
-        pageTitle: "Wallpaper",
-        hubDescription: "Pick a still wallpaper without opening System Settings",
-        panelDescription: "Pick a still wallpaper without opening System Settings.",
-        filterAll: "All",
-        filterOwn: "Your pictures",
-        filterApple: "Apple",
-        applyAllDisplays: "Show on all Spaces",
-        addImage: "Add image",
-        addFolder: "Add folder",
-        removeAdded: "Remove",
-        doneRemoving: "Done",
-        sourceUnavailable: "Unavailable",
-        addImagePrompt: "Choose images to keep in Bento’s wallpaper list",
-        addFolderPrompt: "Choose a folder of images to keep in Bento’s wallpaper list",
-        openSystemSettings: "Open Wallpaper settings",
-        emptyAll: "No wallpapers found",
-        emptyOwn: "No pictures added yet",
-        emptyApple: "No Apple stills found",
-        downloading: "Downloading…",
-        downloadFailed: "Could not download the wallpaper",
-        applyFailed: "Could not set the wallpaper",
-        previousPage: "Previous",
-        nextPage: "Next"
-    )
-
+    static let enUS = WallpaperFeatureStrings()
 }

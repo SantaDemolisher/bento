@@ -4,222 +4,114 @@
 import Foundation
 
 struct RadialMenuFeatureStrings {
-    let pageTitle: String
-    let hubDescription: String
-    let enableLabel: String
-    let enableCaption: String
-    let positionLabel: String
-    let positionPointer: String
-    let positionCenter: String
-    let tryButton: String
-    let actionsHeader: String
-    let addButton: String
-    let limitCaption: String
-    let emptyCaption: String
-    let backButton: String
-    let editActionsButton: String
-    let nameLabel: String
-    let automaticLabel: String
-    let iconLabel: String
-    let actionLabel: String
-    let kindApp: String
-    let kindFile: String
-    let kindURL: String
-    let kindShortcut: String
-    let kindTool: String
-    let kindMedia: String
-    let kindSubmenu: String
-    let chooseButton: String
-    let urlPlaceholder: String
-    let urlInvalid: String
-    let toolLabel: String
-    let mediaLabel: String
-    let mediaPlayPause: String
-    let mediaPrevious: String
-    let mediaNext: String
-    let mediaNowPlaying: String
-    let mediaNothingPlaying: String
-    let mediaOpenAppFormat: String
-    let submenuCaption: String
-    let saveButton: String
-    let deleteButton: String
-    let permissionCaption: String
-    let manageButton: String
-    let panelCaption: String
-    let mouseTriggerLabel: String
-    let mouseTriggerOff: String
-    let mouseTriggerBack: String
-    let mouseTriggerForward: String
-    let mouseTriggerWarning: String
-    let buttonTestLabel: String
-    let buttonTestWaiting: String
-    let buttonTestSeen: String
-    let buttonTestOther: String
-    let buttonTestBlind: String
-    let buttonTestHint: String
-    let activationModeLabel: String
-    let activationModePressOrHold: String
-    let activationModePress: String
-    let activationModeHold: String
-    let activationModeCaption: String
-    let profilesHeader: String
-    let profilePickerLabel: String
-    let addProfileButton: String
-    let duplicateProfileButton: String
-    let deleteProfileButton: String
-    let deleteProfileConfirmFormat: String
-    let deleteProfileConfirmMessage: String
-    let profileNameLabel: String
-    let profileColorLabel: String
-    let profileShortcutLabel: String
-    let profileMouseTriggerLabel: String
-    let presetGeneral: String
-    let presetMedia: String
-    let presetTools: String
-    let presetWindowLayout: String
-    let presetQuickToggles: String
-    let presetBlank: String
-    let colorAccent: String
-    let colorBlue: String
-    let colorPurple: String
-    let colorPink: String
-    let colorRed: String
-    let colorOrange: String
-    let colorYellow: String
-    let colorGreen: String
-    let colorMint: String
-    let colorCyan: String
-    let colorIndigo: String
-    let colorGraphite: String
-    let fetchFaviconButton: String
-    let fetchFaviconDisclaimer: String
-    let fetchFaviconLoading: String
-    let fetchFaviconSuccess: String
-    let fetchFaviconError: String
-    let mouseTriggerRequirement: String
-    let canvasHint: String
-    let resetActionsButton: String
-    let resetActionsConfirm: String
-    let resetActionsConfirmMessage: String
-    let showListButton: String
-    let hideListButton: String
-    let trackpadTapLabel: String
-    let trackpadTapConflict: String
-    let profileNoTrigger: String
+    let pageTitle = "Radial menu"
+    let hubDescription = "Opens a wheel of your favorite actions around the pointer"
+    let enableLabel = "Use the radial menu"
+    let enableCaption = "Hold the shortcut, point at an action and release. A quick press keeps the wheel open."
+    let positionLabel = "Opens"
+    let positionPointer = "At the pointer"
+    let positionCenter = "At the screen center"
+    let tryButton = "Try it"
+    let actionsHeader = "Actions"
+    let addButton = "Add action"
+    let limitCaption = "A wheel holds up to 12 actions."
+    let emptyCaption = "No actions here yet."
+    let backButton = "Back"
+    let editActionsButton = "Edit actions"
+    let nameLabel = "Name"
+    let automaticLabel = "Automatic"
+    let iconLabel = "Icon"
+    let actionLabel = "Action"
+    let kindApp = "Open an app"
+    let kindFile = "Open a file or folder"
+    let kindURL = "Open a link"
+    let kindShortcut = "Press a shortcut"
+    let kindTool = "Bento tool"
+    let kindMedia = "Media control"
+    let kindSubmenu = "Submenu"
+    let chooseButton = "Choose…"
+    let urlPlaceholder = "example.com"
+    let urlInvalid = "Enter a valid link."
+    let toolLabel = "Tool"
+    let mediaLabel = "Control"
+    let mediaPlayPause = "Play or pause"
+    let mediaPrevious = "Previous track"
+    let mediaNext = "Next track"
+    let mediaNowPlaying = "Now Playing"
+    let mediaNothingPlaying = "Nothing playing"
+    let mediaOpenAppFormat = "Open %@"
+    let submenuCaption = "Opens a second wheel with its own actions."
+    let saveButton = "Save"
+    let deleteButton = "Remove"
+    let permissionCaption = "Key actions and the side mouse button trigger need the Accessibility permission."
+    let manageButton = "Manage the menu"
+    let panelCaption = "Your favorite actions on a wheel"
+    let mouseTriggerLabel = "Mouse button"
+    let mouseTriggerOff = "Off"
+    let mouseTriggerBack = "Back side button"
+    let mouseTriggerForward = "Forward side button"
+    let mouseTriggerWarning = "While this is on, that button no longer goes back or forward in apps. If you navigate with it, leave this off."
+    let buttonTestLabel = "Button test"
+    let buttonTestWaiting = "Press the button now"
+    let buttonTestSeen = "Bento sees this button"
+    let buttonTestOther = "That was a different button"
+    let buttonTestBlind = "Bento cannot watch the mouse right now"
+    let buttonTestHint = "If nothing lights up, macOS is not sending that button to apps. Mice that come with their own software often turn the side buttons into something else. Change it back there, or give the button a key combination and use that combination above."
+    let activationModeLabel = "Opening behavior"
+    let activationModePressOrHold = "Press or hold"
+    let activationModePress = "Press to open"
+    let activationModeHold = "Hold to select"
+    let activationModeCaption = "Press or hold keeps the current adaptive gesture. Press stays open; hold runs the highlighted action on release."
+    let profilesHeader = "Profiles"
+    let profilePickerLabel = "Profile"
+    let addProfileButton = "Add profile"
+    let duplicateProfileButton = "Duplicate profile"
+    let deleteProfileButton = "Delete profile"
+    let deleteProfileConfirmFormat = "Delete “%@”?"
+    let deleteProfileConfirmMessage = "Its actions, shortcut, mouse button and four-finger tap will be removed. This can’t be undone."
+    let profileNameLabel = "Profile name"
+    let profileColorLabel = "Color"
+    let profileShortcutLabel = "Shortcut"
+    let profileMouseTriggerLabel = "Mouse button"
+    let presetGeneral = "General"
+    let presetMedia = "Media"
+    let presetTools = "Tools"
+    let presetWindowLayout = "Window layout"
+    let presetQuickToggles = "Quick toggles"
+    let presetBlank = "Blank"
+    let colorAccent = "Accent"
+    let colorBlue = "Blue"
+    let colorPurple = "Purple"
+    let colorPink = "Pink"
+    let colorRed = "Red"
+    let colorOrange = "Orange"
+    let colorYellow = "Yellow"
+    let colorGreen = "Green"
+    let colorMint = "Mint"
+    let colorCyan = "Cyan"
+    let colorIndigo = "Indigo"
+    let colorGraphite = "Graphite"
+    let fetchFaviconButton = "Fetch Website Icon"
+    let fetchFaviconDisclaimer = "Connects to the website once to download its icon. Saved locally."
+    let fetchFaviconLoading = "Fetching icon…"
+    let fetchFaviconSuccess = "Icon downloaded"
+    let fetchFaviconError = "Could not find a website icon"
+    let mouseTriggerRequirement = "Only extra mouse buttons work here. With a mouse without extra buttons, use the keyboard shortcut above. With a trackpad, you can also use the four-finger tap below."
+    let canvasHint = "Click a button to choose what it starts, or to remove it. Drag a button to move it."
+    let resetActionsButton = "Reset"
+    let resetActionsConfirm = "Reset actions"
+    let resetActionsConfirmMessage = "Restore the default actions for this profile? Custom actions will be replaced."
+    let showListButton = "Show as list"
+    let hideListButton = "Hide list"
+    let trackpadTapLabel = "Open with a four-finger tap"
+    let trackpadTapConflict = "Middle click already uses the four-finger tap, so the tap does not open this wheel."
+    let profileNoTrigger = "Picking a profile here only edits it. Give this one a shortcut, a mouse button or the four-finger tap below to open it."
 }
 
 extension FeatureStrings {
-    static func radialMenu(_ language: AppLanguage) -> RadialMenuFeatureStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func radialMenu(_ language: AppLanguage) -> RadialMenuFeatureStrings { .enUS }
 }
 
 extension RadialMenuFeatureStrings {
-    static let enUS = RadialMenuFeatureStrings(
-        pageTitle: "Radial menu",
-        hubDescription: "Opens a wheel of your favorite actions around the pointer",
-        enableLabel: "Use the radial menu",
-        enableCaption: "Hold the shortcut, point at an action and release. A quick press keeps the wheel open.",
-        positionLabel: "Opens",
-        positionPointer: "At the pointer",
-        positionCenter: "At the screen center",
-        tryButton: "Try it",
-        actionsHeader: "Actions",
-        addButton: "Add action",
-        limitCaption: "A wheel holds up to 12 actions.",
-        emptyCaption: "No actions here yet.",
-        backButton: "Back",
-        editActionsButton: "Edit actions",
-        nameLabel: "Name",
-        automaticLabel: "Automatic",
-        iconLabel: "Icon",
-        actionLabel: "Action",
-        kindApp: "Open an app",
-        kindFile: "Open a file or folder",
-        kindURL: "Open a link",
-        kindShortcut: "Press a shortcut",
-        kindTool: "Bento tool",
-        kindMedia: "Media control",
-        kindSubmenu: "Submenu",
-        chooseButton: "Choose…",
-        urlPlaceholder: "example.com",
-        urlInvalid: "Enter a valid link.",
-        toolLabel: "Tool",
-        mediaLabel: "Control",
-        mediaPlayPause: "Play or pause",
-        mediaPrevious: "Previous track",
-        mediaNext: "Next track",
-        mediaNowPlaying: "Now Playing",
-        mediaNothingPlaying: "Nothing playing",
-        mediaOpenAppFormat: "Open %@",
-        submenuCaption: "Opens a second wheel with its own actions.",
-        saveButton: "Save",
-        deleteButton: "Remove",
-        permissionCaption: "Key actions and the side mouse button trigger need the Accessibility permission.",
-        manageButton: "Manage the menu",
-        panelCaption: "Your favorite actions on a wheel",
-        mouseTriggerLabel: "Mouse button",
-        mouseTriggerOff: "Off",
-        mouseTriggerBack: "Back side button",
-        mouseTriggerForward: "Forward side button",
-        mouseTriggerWarning: "While this is on, that button no longer goes back or forward in apps. If you navigate with it, leave this off.",
-        buttonTestLabel: "Button test",
-        buttonTestWaiting: "Press the button now",
-        buttonTestSeen: "Bento sees this button",
-        buttonTestOther: "That was a different button",
-        buttonTestBlind: "Bento cannot watch the mouse right now",
-        buttonTestHint: "If nothing lights up, macOS is not sending that button to apps. Mice that come with their own software often turn the side buttons into something else. Change it back there, or give the button a key combination and use that combination above.",
-        activationModeLabel: "Opening behavior",
-        activationModePressOrHold: "Press or hold",
-        activationModePress: "Press to open",
-        activationModeHold: "Hold to select",
-        activationModeCaption: "Press or hold keeps the current adaptive gesture. Press stays open; hold runs the highlighted action on release.",
-        profilesHeader: "Profiles",
-        profilePickerLabel: "Profile",
-        addProfileButton: "Add profile",
-        duplicateProfileButton: "Duplicate profile",
-        deleteProfileButton: "Delete profile",
-        deleteProfileConfirmFormat: "Delete “%@”?",
-        deleteProfileConfirmMessage: "Its actions, shortcut, mouse button and four-finger tap will be removed. This can’t be undone.",
-        profileNameLabel: "Profile name",
-        profileColorLabel: "Color",
-        profileShortcutLabel: "Shortcut",
-        profileMouseTriggerLabel: "Mouse button",
-        presetGeneral: "General",
-        presetMedia: "Media",
-        presetTools: "Tools",
-        presetWindowLayout: "Window layout",
-        presetQuickToggles: "Quick toggles",
-        presetBlank: "Blank",
-        colorAccent: "Accent",
-        colorBlue: "Blue",
-        colorPurple: "Purple",
-        colorPink: "Pink",
-        colorRed: "Red",
-        colorOrange: "Orange",
-        colorYellow: "Yellow",
-        colorGreen: "Green",
-        colorMint: "Mint",
-        colorCyan: "Cyan",
-        colorIndigo: "Indigo",
-        colorGraphite: "Graphite",
-        fetchFaviconButton: "Fetch Website Icon",
-        fetchFaviconDisclaimer: "Connects to the website once to download its icon. Saved locally.",
-        fetchFaviconLoading: "Fetching icon…",
-        fetchFaviconSuccess: "Icon downloaded",
-        fetchFaviconError: "Could not find a website icon",
-        mouseTriggerRequirement: "Only extra mouse buttons work here. With a mouse without extra buttons, use the keyboard shortcut above. With a trackpad, you can also use the four-finger tap below.",
-        canvasHint: "Click a button to choose what it starts, or to remove it. Drag a button to move it.",
-        resetActionsButton: "Reset",
-        resetActionsConfirm: "Reset actions",
-        resetActionsConfirmMessage: "Restore the default actions for this profile? Custom actions will be replaced.",
-        showListButton: "Show as list",
-        hideListButton: "Hide list",
-        trackpadTapLabel: "Open with a four-finger tap",
-        trackpadTapConflict: "Middle click already uses the four-finger tap, so the tap does not open this wheel.",
-        profileNoTrigger: "Picking a profile here only edits it. Give this one a shortcut, a mouse button or the four-finger tap below to open it."
-    )
-
+    static let enUS = RadialMenuFeatureStrings()
 }

@@ -4,11 +4,11 @@
 import Foundation
 
 struct ClipboardRetentionStrings {
-    let title: String
-    let forever: String
-    let oneDay: String
-    let daysFormat: String
-    let caption: String
+    let title = "Keep items for"
+    let forever = "Forever"
+    let oneDay = "1 day"
+    let daysFormat = "%d days"
+    let caption = "Older items are removed even below the limit. Pinned items are always kept."
 
     func label(days: Int) -> String {
         switch days {
@@ -20,20 +20,9 @@ struct ClipboardRetentionStrings {
 }
 
 extension FeatureStrings {
-    static func clipboardRetention(_ language: AppLanguage) -> ClipboardRetentionStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func clipboardRetention(_ language: AppLanguage) -> ClipboardRetentionStrings { .enUS }
 }
 
 extension ClipboardRetentionStrings {
-    static let enUS = ClipboardRetentionStrings(
-        title: "Keep items for",
-        forever: "Forever",
-        oneDay: "1 day",
-        daysFormat: "%d days",
-        caption: "Older items are removed even below the limit. Pinned items are always kept."
-    )
-
+    static let enUS = ClipboardRetentionStrings()
 }

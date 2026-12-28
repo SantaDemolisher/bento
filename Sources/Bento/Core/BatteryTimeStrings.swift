@@ -4,24 +4,15 @@
 import Foundation
 
 struct BatteryTimeFeatureStrings {
-    let title: String
-    let systemEstimate: String
-    let calculating: String
+    let title = "Battery time remaining"
+    let systemEstimate = "System estimate"
+    let calculating = "Calculating…"
 }
 
 extension FeatureStrings {
-    static func batteryTime(_ language: AppLanguage) -> BatteryTimeFeatureStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func batteryTime(_ language: AppLanguage) -> BatteryTimeFeatureStrings { .enUS }
 }
 
 extension BatteryTimeFeatureStrings {
-    static let enUS = BatteryTimeFeatureStrings(
-        title: "Battery time remaining",
-        systemEstimate: "System estimate",
-        calculating: "Calculating…"
-    )
-
+    static let enUS = BatteryTimeFeatureStrings()
 }

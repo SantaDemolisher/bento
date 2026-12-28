@@ -7,149 +7,78 @@ import Foundation
 /// FeatureStrings structs: memberwise init in declaration order, one static
 /// per language, all in this file.
 struct SnippetFeatureStrings {
-    let pageTitle: String
-    let hubDescription: String
-    let enable: String
-    let enableCaption: String
-    let addButton: String
-    let newTitle: String
-    let editTitle: String
-    let nameLabel: String
-    let namePlaceholder: String
-    let triggerLabel: String
-    let triggerPlaceholder: String
-    let replacementLabel: String
-    let replacementPlaceholder: String
-    let expansionLabel: String
-    let expansionImmediate: String
-    let expansionDelimiter: String
-    let variablesHint: String
-    let variablesCaption: String
-    let emptyList: String
-    let duplicateTrigger: String
-    let triggerTooShort: String
-    let deleteButton: String
-    let saveButton: String
-    let manageButton: String
-    let ignoreCaseLabel: String
-    let libraryTitle: String
-    let libraryToggle: String
-    let libraryCaption: String
-    let librarySearchPlaceholder: String
-    let libraryNoResults: String
-    let libraryEmpty: String
-    let libraryFooterHint: String
-    let folderLabel: String
-    let folderPlaceholder: String
-    let showInLibraryLabel: String
-    let variablesFormatCaption: String
-    let editorFormatCaption: String
-    let dateTimeInsertButton: String
-    let dateTimeEditButton: String
-    let dateTimeTypeLabel: String
-    let dateTimeKindDate: String
-    let dateTimeKindTime: String
-    let dateTimeKindDateTime: String
-    let dateTimeStyleLabel: String
-    let dateTimeStyleShort: String
-    let dateTimeStyleMedium: String
-    let dateTimeStyleLong: String
-    let dateTimeStyleFull: String
-    let dateTimeStyleISO8601: String
-    let dateTimeStyleCustom: String
-    let dateTimeStyleLocaleNote: String
-    let dateTimeTimezoneLabel: String
-    let dateTimeTimezoneDeviceDefault: String
-    let dateTimeTimezoneValid: String
-    let dateTimeTimezoneInvalid: String
-    let dateTimeTimezoneClear: String
-    let dateTimeTimezoneSearchPlaceholder: String
-    let dateTimePatternLabel: String
-    let dateTimePreviewLabel: String
-    let dateTimeConfirmInsert: String
-    let dateTimeConfirmUpdate: String
-    let soundToggle: String
-    let soundCaption: String
-    let soundPickerLabel: String
-    let soundUnavailable: String
+    let pageTitle = "Text snippets"
+    let hubDescription = "Short triggers expand into full text"
+    let enable = "Expand snippets while typing"
+    let enableCaption = "Type a trigger anywhere and it becomes its text. Everything stays on this Mac."
+    let addButton = "Add snippet"
+    let newTitle = "New snippet"
+    let editTitle = "Edit snippet"
+    let nameLabel = "Name"
+    let namePlaceholder = "Personal email"
+    let triggerLabel = "Trigger"
+    let triggerPlaceholder = ";email"
+    let replacementLabel = "Text"
+    let replacementPlaceholder = "myemail@example.com"
+    let expansionLabel = "Expand"
+    let expansionImmediate = "Right away"
+    let expansionDelimiter = "After space, Tab or Return"
+    let variablesHint = "Variables: {{date}}, {{time}}, {{datetime}}, {{clipboard}}"
+    let variablesCaption = "They become the date, the time and the copied text at the moment of expansion."
+    let emptyList = "No snippets yet. Add the first one."
+    let duplicateTrigger = "Another snippet already uses this trigger."
+    let triggerTooShort = "The trigger needs at least 2 characters."
+    let deleteButton = "Delete"
+    let saveButton = "Save"
+    let manageButton = "Manage snippets"
+    let ignoreCaseLabel = "Ignore capitalization"
+    let libraryTitle = "Quick snippet menu"
+    let libraryToggle = "Open snippets from a menu"
+    let libraryCaption = "The shortcut opens a searchable menu. Picking a snippet types it right where your cursor is."
+    let librarySearchPlaceholder = "Search snippets"
+    let libraryNoResults = "No snippet matches the search."
+    let libraryEmpty = "Nothing to show yet. Add snippets, or turn on “Show in the quick menu” for the ones you use most."
+    let libraryFooterHint = "↩ inserts · esc closes"
+    let folderLabel = "Folder"
+    let folderPlaceholder = "Work"
+    let showInLibraryLabel = "Show in the quick menu"
+    let variablesFormatCaption = "A format after a colon picks how they look, like {{date:yyyy-MM-dd}}. A -tz(...) part sets the timezone, like {{date-tz(America/New_York):yyyy-MM-dd}}."
+    let editorFormatCaption = "A format after a colon picks how they look, like {{date:yyyy-MM-dd}}, or use the date/time button above. A -tz(...) part sets the timezone, like {{date-tz(America/New_York):yyyy-MM-dd}}."
+    let dateTimeInsertButton = "Insert date/time"
+    let dateTimeEditButton = "Edit date/time"
+    let dateTimeTypeLabel = "Type"
+    let dateTimeKindDate = "Date"
+    let dateTimeKindTime = "Time"
+    let dateTimeKindDateTime = "DateTime"
+    let dateTimeStyleLabel = "Style"
+    let dateTimeStyleShort = "Short"
+    let dateTimeStyleMedium = "Medium"
+    let dateTimeStyleLong = "Long"
+    let dateTimeStyleFull = "Full"
+    let dateTimeStyleISO8601 = "ISO 8601"
+    let dateTimeStyleCustom = "Custom"
+    let dateTimeStyleLocaleNote = "A named style saves the format your Mac’s region uses right now."
+    let dateTimeTimezoneLabel = "Timezone"
+    let dateTimeTimezoneDeviceDefault = "Device default"
+    let dateTimeTimezoneValid = "Valid timezone"
+    let dateTimeTimezoneInvalid = "Unrecognized timezone"
+    let dateTimeTimezoneClear = "Clear timezone"
+    let dateTimeTimezoneSearchPlaceholder = "Search timezones"
+    let dateTimePatternLabel = "Pattern"
+    let dateTimePreviewLabel = "Preview"
+    let dateTimeConfirmInsert = "Insert"
+    let dateTimeConfirmUpdate = "Update"
+    let soundToggle = "Play a sound when a typed trigger expands"
+    let soundCaption = "A short system sound plays each time a typed trigger expands."
+    let soundPickerLabel = "Sound"
+    let soundUnavailable = "Sound unavailable"
 }
 
 extension FeatureStrings {
-    static func snippets(_ language: AppLanguage) -> SnippetFeatureStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func snippets(_ language: AppLanguage) -> SnippetFeatureStrings { .enUS }
 }
 
 
 extension SnippetFeatureStrings {
-    static let enUS = SnippetFeatureStrings(
-        pageTitle: "Text snippets",
-        hubDescription: "Short triggers expand into full text",
-        enable: "Expand snippets while typing",
-        enableCaption: "Type a trigger anywhere and it becomes its text. Everything stays on this Mac.",
-        addButton: "Add snippet",
-        newTitle: "New snippet",
-        editTitle: "Edit snippet",
-        nameLabel: "Name",
-        namePlaceholder: "Personal email",
-        triggerLabel: "Trigger",
-        triggerPlaceholder: ";email",
-        replacementLabel: "Text",
-        replacementPlaceholder: "myemail@example.com",
-        expansionLabel: "Expand",
-        expansionImmediate: "Right away",
-        expansionDelimiter: "After space, Tab or Return",
-        variablesHint: "Variables: {{date}}, {{time}}, {{datetime}}, {{clipboard}}",
-        variablesCaption: "They become the date, the time and the copied text at the moment of expansion.",
-        emptyList: "No snippets yet. Add the first one.",
-        duplicateTrigger: "Another snippet already uses this trigger.",
-        triggerTooShort: "The trigger needs at least 2 characters.",
-        deleteButton: "Delete",
-        saveButton: "Save",
-        manageButton: "Manage snippets",
-        ignoreCaseLabel: "Ignore capitalization",
-        libraryTitle: "Quick snippet menu",
-        libraryToggle: "Open snippets from a menu",
-        libraryCaption: "The shortcut opens a searchable menu. Picking a snippet types it right where your cursor is.",
-        librarySearchPlaceholder: "Search snippets",
-        libraryNoResults: "No snippet matches the search.",
-        libraryEmpty: "Nothing to show yet. Add snippets, or turn on “Show in the quick menu” for the ones you use most.",
-        libraryFooterHint: "↩ inserts · esc closes",
-        folderLabel: "Folder",
-        folderPlaceholder: "Work",
-        showInLibraryLabel: "Show in the quick menu",
-        variablesFormatCaption: "A format after a colon picks how they look, like {{date:yyyy-MM-dd}}. A -tz(...) part sets the timezone, like {{date-tz(America/New_York):yyyy-MM-dd}}.",
-        editorFormatCaption: "A format after a colon picks how they look, like {{date:yyyy-MM-dd}}, or use the date/time button above. A -tz(...) part sets the timezone, like {{date-tz(America/New_York):yyyy-MM-dd}}.",
-        dateTimeInsertButton: "Insert date/time",
-        dateTimeEditButton: "Edit date/time",
-        dateTimeTypeLabel: "Type",
-        dateTimeKindDate: "Date",
-        dateTimeKindTime: "Time",
-        dateTimeKindDateTime: "DateTime",
-        dateTimeStyleLabel: "Style",
-        dateTimeStyleShort: "Short",
-        dateTimeStyleMedium: "Medium",
-        dateTimeStyleLong: "Long",
-        dateTimeStyleFull: "Full",
-        dateTimeStyleISO8601: "ISO 8601",
-        dateTimeStyleCustom: "Custom",
-        dateTimeStyleLocaleNote: "A named style saves the format your Mac’s region uses right now.",
-        dateTimeTimezoneLabel: "Timezone",
-        dateTimeTimezoneDeviceDefault: "Device default",
-        dateTimeTimezoneValid: "Valid timezone",
-        dateTimeTimezoneInvalid: "Unrecognized timezone",
-        dateTimeTimezoneClear: "Clear timezone",
-        dateTimeTimezoneSearchPlaceholder: "Search timezones",
-        dateTimePatternLabel: "Pattern",
-        dateTimePreviewLabel: "Preview",
-        dateTimeConfirmInsert: "Insert",
-        dateTimeConfirmUpdate: "Update",
-        soundToggle: "Play a sound when a typed trigger expands",
-        soundCaption: "A short system sound plays each time a typed trigger expands.",
-        soundPickerLabel: "Sound",
-        soundUnavailable: "Sound unavailable"
-    )
-
+    static let enUS = SnippetFeatureStrings()
 }

@@ -699,6 +699,7 @@ if (( TEST )); then
         Sources/Bento/Services/Panel/PanelOverviewSupport.swift
         # Bento: aiusage
         Sources/Bento/Services/AgentUsage/AgentUsageBreakdown.swift
+        Sources/Bento/Services/AgentUsage/AgentUsagePin.swift
         # Bento: pin
         Sources/Bento/Services/MenuBar/MenuBarPinSupport.swift
         Sources/Bento/Services/MenuBar/WeatherPlacement.swift

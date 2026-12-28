@@ -4,35 +4,21 @@
 import Foundation
 
 struct CPUCoreFeatureStrings {
-    let title: String
-    let coreFormat: String
-    let hint: String
-    let superCores: String
-    let performanceCores: String
-    let efficiencyCores: String
-    let apps: String
+    let title = "Logical CPU cores"
+    let coreFormat = "Core %d"
+    let hint = "Each bar is one logical core. Its fill height shows utilization, not remaining performance."
+    let superCores = "Super"
+    let performanceCores = "Performance"
+    let efficiencyCores = "Efficiency"
+    let apps = "Apps using CPU"
     /// Settings switch for the per-core bars under CPU.
-    let perCore: String
+    let perCore = "Per core"
 }
 
 extension FeatureStrings {
-    static func cpuCores(_ language: AppLanguage) -> CPUCoreFeatureStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func cpuCores(_ language: AppLanguage) -> CPUCoreFeatureStrings { .enUS }
 }
 
 extension CPUCoreFeatureStrings {
-    static let enUS = CPUCoreFeatureStrings(
-        title: "Logical CPU cores",
-        coreFormat: "Core %d",
-        hint: "Each bar is one logical core. Its fill height shows utilization, not remaining performance.",
-        superCores: "Super",
-        performanceCores: "Performance",
-        efficiencyCores: "Efficiency",
-        apps: "Apps using CPU",
-        perCore: "Per core"
-    )
-
+    static let enUS = CPUCoreFeatureStrings()
 }

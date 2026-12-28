@@ -43,6 +43,7 @@ struct MenuBarSettings: View {
 
     var body: some View {
         Form {
+            MenuBarOwnItemsSection(items: manager.items)
             if AppFeature.menuBarManager.isAvailable {
                 if MenuBarHidingSupport.isSupported() {
                     hidingSection

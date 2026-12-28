@@ -136,6 +136,8 @@ enum MenuBarUsageBarSupport {
 enum MenuBarSpacingSupport {
     /// Two digits cover idle readings crossing 9%→10% without the bar wobbling.
     static let compactMinimumDigits = 2
+    /// The width compact draws between two blocks, and between the icon and the first.
+    static let compactGap: CGFloat = 3
 
     /// Highest digit count each block has shown this session (main thread only).
     private static var digitHighWater: [String: Int] = [:]

@@ -46,13 +46,12 @@ final class AgentCodexResetService: ObservableObject {
 
     private init() {}
 
-    func refreshIfStale(now: Date = Date()) {
+    func refreshIfStale(now: Date = Date(), idle: Bool = false) {
         // Only the person can sign Codex in or update it, so those wait as long as a reading.
         let settled = failure == nil || failure == .needsSignIn || failure == .outdated
-        let renewed = overview?.limits?.windows.contains { window in
-            window.resetsAt.map { $0 > attempted && $0 <= now } ?? false
-        } ?? false
-        let interval = settled && !renewed ? Self.freshness : Self.retryAfter
+        let renewed = overview?.limits?.renewed(since: attempted, by: now) ?? false
+        let used = AgentUsageService.shared.snapshot.worked(.codex, since: attempted)
+        let interval = settled && !renewed ? (idle && !used ? AgentClaudeServer.idleFreshness : Self.freshness) : Self.retryAfter
         guard now.timeIntervalSince(attempted) >= interval else { return }
         refresh()
     }

@@ -137,6 +137,14 @@ struct MenuBarMetricsPreview: View {
     @ViewBuilder
     private func segmentView(_ segment: MenuBarSegment, stacked: Bool) -> some View {
         switch segment {
+        case let .glue(style):
+            let spacing = MenuBarMetricSpacing.current
+            if spacing == .compact {
+                Color.clear.frame(width: MenuBarSpacingSupport.compactGap, height: 1)
+            } else {
+                Text(MenuBarSpacingSupport.blockGlue(readableStyle: style == .readable, spacing: spacing))
+                    .font(Font(MenuBarRenderer.statusFont(stacked: stacked)))
+            }
         case let .text(string):
             Text(string)
                 .font(.system(size: MenuBarRenderer.statusFontSize(stacked: stacked),

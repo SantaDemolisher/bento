@@ -8,9 +8,5 @@ struct ConnectionPanelStrings {
 }
 
 extension FeatureStrings {
-    static func connectionPanels(_ language: AppLanguage) -> ConnectionPanelStrings {
-        switch language {
-        case .enUS: return .init(wifi: "Wi-Fi", bluetooth: "Bluetooth", sound: "Sound")
-        }
-    }
+    static func connectionPanels(_ language: AppLanguage) -> ConnectionPanelStrings { .init(wifi: "Wi-Fi", bluetooth: "Bluetooth", sound: "Sound") }
 }

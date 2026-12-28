@@ -5,36 +5,21 @@ import Foundation
 
 /// Localized strings for the camera preview mirror.
 struct CameraPreviewFeatureStrings {
-    let pageTitle: String
-    let hubDescription: String
-    let panelCaption: String
-    let openButton: String
-    let cameraMenuLabel: String
-    let deniedMessage: String
-    let noCameraMessage: String
-    let permName: String
-    let permExplain: String
+    let pageTitle = "Camera preview"
+    let hubDescription = "Opens a floating mirror with your camera"
+    let panelCaption = "Check how you look before a call"
+    let openButton = "Open preview"
+    let cameraMenuLabel = "Camera"
+    let deniedMessage = "Camera access for Bento is turned off in System Settings."
+    let noCameraMessage = "No camera detected"
+    let permName = "Camera"
+    let permExplain = "Shows your camera only in the preview window, so you can check how you look before a call. Nothing is recorded or leaves your Mac."
 }
 
 extension FeatureStrings {
-    static func cameraPreview(_ language: AppLanguage) -> CameraPreviewFeatureStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func cameraPreview(_ language: AppLanguage) -> CameraPreviewFeatureStrings { .enUS }
 }
 
 extension CameraPreviewFeatureStrings {
-    static let enUS = CameraPreviewFeatureStrings(
-        pageTitle: "Camera preview",
-        hubDescription: "Opens a floating mirror with your camera",
-        panelCaption: "Check how you look before a call",
-        openButton: "Open preview",
-        cameraMenuLabel: "Camera",
-        deniedMessage: "Camera access for Bento is turned off in System Settings.",
-        noCameraMessage: "No camera detected",
-        permName: "Camera",
-        permExplain: "Shows your camera only in the preview window, so you can check how you look before a call. Nothing is recorded or leaves your Mac."
-    )
-
+    static let enUS = CameraPreviewFeatureStrings()
 }

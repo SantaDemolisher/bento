@@ -36,15 +36,15 @@ enum MenuBarPin: Hashable {
 /// Bento: pin — pure decisions behind drag-to-pin: which panel item maps to which readout, how AI
 /// Usage's single preference merges providers, and where the menu bar is on every display.
 enum MenuBarPinSupport {
-    /// AI Usage pins one status item showing Codex, Claude, or both.
+    /// AI Usage pins one status item showing Codex, Claude, both, or whichever is closest to its limit.
     enum AIUsage: String, CaseIterable {
-        case codex, claude, both
+        case codex, claude, both, closest
 
         var providers: Set<String> {
             switch self {
             case .codex: return ["codex"]
             case .claude: return ["claude"]
-            case .both: return ["codex", "claude"]
+            case .both, .closest: return ["codex", "claude"]
             }
         }
     }
@@ -108,7 +108,10 @@ enum MenuBarPinSupport {
     /// `agentUsage.pin` after pinning `adding`: providers merge, so pinning
     /// Claude while Codex is pinned shows both.
     static func aiUsageValue(current: String, adding: AIUsage) -> String {
-        value(for: providers(current).union(adding.providers))
+        if adding == .closest { return adding.rawValue }
+        // What already covers it, such as the closest one, stays as chosen.
+        if aiUsageIsPinned(current: current, adding) { return current }
+        return value(for: providers(current).union(adding.providers))
     }
 
     /// `agentUsage.pin` after unpinning `removing`.
@@ -136,7 +139,7 @@ enum MenuBarPinSupport {
     }
 
     static func visibleAIUsage(_ pin: AIUsage, enabled: Set<String>) -> AIUsage? {
-        AIUsage(rawValue: value(for: pin.providers.intersection(enabled)))
+        pin.providers.isSubset(of: enabled) ? pin : AIUsage(rawValue: value(for: pin.providers.intersection(enabled)))
     }
 
     // MARK: Persistence

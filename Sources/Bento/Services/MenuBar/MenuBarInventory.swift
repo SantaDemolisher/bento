@@ -201,14 +201,7 @@ enum MenuBarInventory {
     }
 
     private static func extras(of app: NSRunningApplication) -> [MeasuredExtra] {
-        let element = AXUIElementCreateApplication(app.processIdentifier)
-        AXUIElementSetMessagingTimeout(element, 0.15)
-        var extras: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, "AXExtrasMenuBar" as CFString, &extras) == .success,
-              let extras, CFGetTypeID(extras) == AXUIElementGetTypeID() else { return [] }
-        var children: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(extras as! AXUIElement, kAXChildrenAttribute as CFString, &children) == .success,
-              let elements = children as? [AXUIElement] else { return [] }
+        let elements = extraElements(pid: app.processIdentifier, bundleID: app.bundleIdentifier)
         let items = elements.map(accessibilityItem)
         return elements.enumerated().compactMap { index, child in
             frame(of: child).map {
@@ -216,6 +209,29 @@ enum MenuBarInventory {
                               measured: .init(index: index, among: items))
             }
         }
+    }
+
+    /// The app's icons. From a system host, only the ones that open when pressed.
+    private static func extraElements(pid: pid_t, bundleID: String?) -> [AXUIElement] {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.15)
+        var extras: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, "AXExtrasMenuBar" as CFString, &extras) == .success,
+              let extras, CFGetTypeID(extras) == AXUIElementGetTypeID() else { return [] }
+        var children: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(extras as! AXUIElement, kAXChildrenAttribute as CFString, &children) == .success,
+              let elements = children as? [AXUIElement] else { return [] }
+        guard let bundleID, MenuBarLayoutSupport.systemHosts.contains(bundleID) else { return elements }
+        let reader = NotchMenuBarAXReader(primaryTop: 0)
+        let icons = elements.flatMap {
+            MenuBarLayoutSupport.menuBarItems(in: $0, role: { reader.value($0, kAXRoleAttribute) as? String },
+                                              children: { reader.children($0) ?? [] })
+        }.filter { icon in
+            var actions: CFArray?
+            return AXUIElementCopyActionNames(icon, &actions) == .success
+                && (actions as? [String])?.contains(kAXPressAction) == true
+        }
+        return MenuBarLayoutSupport.hostedIndices(icons.map(accessibilityItem), host: bundleID).map { icons[$0] }
     }
 
     /// Every app's extras menu bar items, placed in sections by comparing
@@ -234,14 +250,14 @@ enum MenuBarInventory {
             let section: MenuBarLayoutSupport.Section =
                 alwaysX.map { x < $0 } == true ? .alwaysHidden : (hiddenX.map { x < $0 } == true ? .hidden : .visible)
             let underNotch = notch.map { $0.overlaps(item.frame.minX...max(item.frame.minX, item.frame.maxX)) } ?? false
-            let isControlCenter = item.app.bundleIdentifier == "com.apple.controlcenter"
-            let name = item.title.isEmpty ? (item.app.localizedName ?? "Item") : item.title
-            let owner = isControlCenter ? item.identifier.replacingOccurrences(of: "com.apple.menuextra.", with: "")
+            let isSystem = item.app.bundleIdentifier.map(MenuBarLayoutSupport.systemHosts.contains) ?? false
+            let owner = isSystem ? MenuBarLayoutSupport.module(forIdentifier: item.identifier) ?? item.identifier
                 : (item.app.bundleIdentifier ?? item.app.localizedName ?? "")
             return MenuBarItemInfo(key: "ax:\(item.app.processIdentifier):\(item.index)",
-                                   name: isControlCenter ? name : (item.app.localizedName ?? name),
+                                   name: isSystem ? MenuBarLayoutSupport.hostedName(item.measured.item)
+                                       : (item.app.localizedName ?? (item.title.isEmpty ? "Item" : item.title)),
                                    owner: owner, itemName: item.identifier.isEmpty ? "Item-\(item.index)" : item.identifier,
-                                   isSystemModule: false,
+                                   isSystemModule: isSystem,
                                    position: Double(right - item.frame.maxX),
                                    section: section,
                                    underNotch: underNotch,
@@ -254,16 +270,9 @@ enum MenuBarInventory {
     /// Where one of Bento's own items is, read through Accessibility.
     static func ownItemFrame(named name: String) -> CGRect? {
         guard accessibilityTrusted else { return nil }
-        let app = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
-        var extras: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, "AXExtrasMenuBar" as CFString, &extras) == .success,
-              let extras, CFGetTypeID(extras) == AXUIElementGetTypeID() else { return nil }
-        var children: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(extras as! AXUIElement, kAXChildrenAttribute as CFString, &children) == .success,
-              let elements = children as? [AXUIElement] else { return nil }
         let label = name == hiddenDividerName ? hiddenDividerLabel
             : name == alwaysHiddenDividerName ? alwaysHiddenDividerLabel : "Show hidden menu bar items"
-        for element in elements {
+        for element in extraElements(pid: ProcessInfo.processInfo.processIdentifier, bundleID: nil) {
             let identifier = string(element, "AXIdentifier") ?? ""
             let title = string(element, kAXTitleAttribute) ?? string(element, kAXDescriptionAttribute) ?? ""
             if identifier == name || title == label, let frame = frame(of: element) { return frame }
@@ -293,13 +302,7 @@ enum MenuBarInventory {
     /// or nil unless one clearly matches this item.
     static func element(for item: MenuBarItemInfo) -> AXUIElement? {
         guard accessibilityTrusted, let pid = item.pid else { return nil }
-        let app = AXUIElementCreateApplication(pid)
-        var extras: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, "AXExtrasMenuBar" as CFString, &extras) == .success,
-              let extras, CFGetTypeID(extras) == AXUIElementGetTypeID() else { return nil }
-        var children: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(extras as! AXUIElement, kAXChildrenAttribute as CFString, &children) == .success,
-              let elements = children as? [AXUIElement], !elements.isEmpty else { return nil }
+        let elements = extraElements(pid: pid, bundleID: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier)
         return MenuBarLayoutSupport.accessibilityIndex(
             itemName: item.itemName, owner: item.owner, name: item.name, isSystemModule: item.isSystemModule,
             measured: item.measuredAXItem,

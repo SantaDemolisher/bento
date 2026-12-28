@@ -4,13 +4,13 @@
 import Foundation
 
 struct ConnectedDevicesFeatureStrings {
-    let title: String
-    let hubDescription: String
-    let noDevices: String
-    let unnamedDevice: String
-    let menuBarLabel: String
-    let oneConnected: String
-    let devicesConnectedFormat: String
+    let title = "Connected Devices"
+    let hubDescription = "Count connected external USB peripherals"
+    let noDevices = "No external devices connected"
+    let unnamedDevice = "USB Device"
+    let menuBarLabel = "USB"
+    let oneConnected = "1 device connected"
+    let devicesConnectedFormat = "%d devices connected"
 
     func formattedCount(_ count: Int) -> String {
         if count == 1 {
@@ -21,22 +21,9 @@ struct ConnectedDevicesFeatureStrings {
 }
 
 extension FeatureStrings {
-    static func connectedDevices(_ language: AppLanguage) -> ConnectedDevicesFeatureStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func connectedDevices(_ language: AppLanguage) -> ConnectedDevicesFeatureStrings { .enUS }
 }
 
 private extension ConnectedDevicesFeatureStrings {
-    static let enUS = ConnectedDevicesFeatureStrings(
-        title: "Connected Devices",
-        hubDescription: "Count connected external USB peripherals",
-        noDevices: "No external devices connected",
-        unnamedDevice: "USB Device",
-        menuBarLabel: "USB",
-        oneConnected: "1 device connected",
-        devicesConnectedFormat: "%d devices connected"
-    )
-
+    static let enUS = ConnectedDevicesFeatureStrings()
 }

@@ -4,114 +4,60 @@
 import Foundation
 
 struct FanControlFeatureStrings {
-    let title: String
-    let hubDescription: String
-    let showInPanel: String
-    let settingsCaption: String
-    let fanNameFormat: String
-    let rpmFormat: String
-    let allowControl: String
-    let approvalCaption: String
-    let openSettings: String
-    let noFans: String
-    let unsupported: String
-    let alreadyControlled: String
-    let failed: String
-    let controlStopped: String
-    let applyFailed: String
-    let controlUnconfirmed: String
-    let awaitingSystemControl: String
-    let safetyCaption: String
-    let safetyStopped: String
-    let menuBarTitle: String
-    let systemControl: String
-    let manualControl: String
-    let customCurve: String
-    let mode: String
-    let coolingIntensity: String
-    let currentRPMFormat: String
-    let targetRPMFormat: String
-    let applyManual: String
-    let applyCurve: String
-    let returnToSystem: String
-    let temperatureUnavailable: String
-    let curveUnavailable: String
-    let sensor: String
-    let temperature: String
-    let fanSpeed: String
-    let addPoint: String
-    let addSensor: String
-    let removePoint: String
-    let removeSensor: String
-    let curveGraph: String
-    let averageSoC: String
-    let hottestSoC: String
-    let averageCPU: String
-    let hottestCPU: String
-    let hottestGPU: String
-    let gpuIdle: String
-    let helperUnavailable: String
-    let resumeAfterRestart: String
+    let title = "Fan Control"
+    let hubDescription = "Control fans manually or with temperature curves while seeing live and target RPM"
+    let showInPanel = "Show Fan Control in the panel"
+    let settingsCaption = "Adds manual fan speeds and temperature curves to the menu bar panel."
+    let fanNameFormat = "Fan %d"
+    let rpmFormat = "%d RPM"
+    let allowControl = "Allow fan control"
+    let approvalCaption = "Allow Bento in Login Items to use the protected fan controller."
+    let openSettings = "Open System Settings"
+    let noFans = "This Mac has no controllable fan."
+    let unsupported = "Fan control is not available on this Mac."
+    let alreadyControlled = "Another process is controlling the fans. Return it to system control first."
+    let failed = "The fans returned to system control because the requested control could not be verified."
+    let controlStopped = "The system is controlling the fans. To resume custom control, apply your fan settings."
+    let applyFailed = "The requested fan settings could not be applied. The fans are back under system control."
+    let controlUnconfirmed = "Control unconfirmed"
+    let awaitingSystemControl = "The fan controller has not yet confirmed the return to system control."
+    let safetyCaption = "Control stays active until you return to System. It returns automatically if the app disconnects, the Mac sleeps, sensor readings fail or thermal pressure rises."
+    let safetyStopped = "Returned to system control because fan control was interrupted."
+    let menuBarTitle = "Fan speed"
+    let systemControl = "System"
+    let manualControl = "Manual"
+    let customCurve = "Curve"
+    let mode = "Control mode"
+    let coolingIntensity = "Fan speed"
+    let currentRPMFormat = "Current %d RPM"
+    let targetRPMFormat = "Target %d RPM"
+    let applyManual = "Apply manual control"
+    let applyCurve = "Apply fan curve"
+    let returnToSystem = "Use system control"
+    let temperatureUnavailable = "The selected temperature sensor stopped responding. Fan control returned to System."
+    let curveUnavailable = "A selected temperature sensor is not available on this Mac."
+    let sensor = "Temperature sensor"
+    let temperature = "Temperature"
+    let fanSpeed = "Fan speed"
+    let addPoint = "Add point"
+    let addSensor = "Add sensor"
+    let removePoint = "Remove point"
+    let removeSensor = "Remove sensor"
+    let curveGraph = "Temperature and fan speed curve"
+    let averageSoC = "Average SoC"
+    let hottestSoC = "Hottest SoC"
+    let averageCPU = "Average CPU"
+    let hottestCPU = "Hottest CPU"
+    let hottestGPU = "Hottest GPU"
+    let gpuIdle = "GPU idle"
+    let helperUnavailable = "The protected fan controller is unavailable. Allow Bento in Login Items, then try again."
+    let resumeAfterRestart = "Resume after restart or sleep"
 }
 
 extension FeatureStrings {
-    static func fanControl(_ language: AppLanguage) -> FanControlFeatureStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func fanControl(_ language: AppLanguage) -> FanControlFeatureStrings { .enUS }
 }
 
 extension FanControlFeatureStrings {
-    static let enUS = FanControlFeatureStrings(
-        title: "Fan Control",
-        hubDescription: "Control fans manually or with temperature curves while seeing live and target RPM",
-        showInPanel: "Show Fan Control in the panel",
-        settingsCaption: "Adds manual fan speeds and temperature curves to the menu bar panel.",
-        fanNameFormat: "Fan %d",
-        rpmFormat: "%d RPM",
-        allowControl: "Allow fan control",
-        approvalCaption: "Allow Bento in Login Items to use the protected fan controller.",
-        openSettings: "Open System Settings",
-        noFans: "This Mac has no controllable fan.",
-        unsupported: "Fan control is not available on this Mac.",
-        alreadyControlled: "Another process is controlling the fans. Return it to system control first.",
-        failed: "The fans returned to system control because the requested control could not be verified.",
-        controlStopped: "The system is controlling the fans. To resume custom control, apply your fan settings.",
-        applyFailed: "The requested fan settings could not be applied. The fans are back under system control.",
-        controlUnconfirmed: "Control unconfirmed",
-        awaitingSystemControl: "The fan controller has not yet confirmed the return to system control.",
-        safetyCaption: "Control stays active until you return to System. It returns automatically if the app disconnects, the Mac sleeps, sensor readings fail or thermal pressure rises.",
-        safetyStopped: "Returned to system control because fan control was interrupted.",
-        menuBarTitle: "Fan speed",
-        systemControl: "System",
-        manualControl: "Manual",
-        customCurve: "Curve",
-        mode: "Control mode",
-        coolingIntensity: "Fan speed",
-        currentRPMFormat: "Current %d RPM",
-        targetRPMFormat: "Target %d RPM",
-        applyManual: "Apply manual control",
-        applyCurve: "Apply fan curve",
-        returnToSystem: "Use system control",
-        temperatureUnavailable: "The selected temperature sensor stopped responding. Fan control returned to System.",
-        curveUnavailable: "A selected temperature sensor is not available on this Mac.",
-        sensor: "Temperature sensor",
-        temperature: "Temperature",
-        fanSpeed: "Fan speed",
-        addPoint: "Add point",
-        addSensor: "Add sensor",
-        removePoint: "Remove point",
-        removeSensor: "Remove sensor",
-        curveGraph: "Temperature and fan speed curve",
-        averageSoC: "Average SoC",
-        hottestSoC: "Hottest SoC",
-        averageCPU: "Average CPU",
-        hottestCPU: "Hottest CPU",
-        hottestGPU: "Hottest GPU",
-        gpuIdle: "GPU idle",
-        helperUnavailable: "The protected fan controller is unavailable. Allow Bento in Login Items, then try again.",
-        resumeAfterRestart: "Resume after restart or sleep"
-    )
-
+    static let enUS = FanControlFeatureStrings()
 }

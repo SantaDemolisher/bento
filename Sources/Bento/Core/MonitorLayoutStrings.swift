@@ -12,11 +12,7 @@ struct MonitorLayoutFeatureStrings {
 }
 
 extension FeatureStrings {
-    static func monitorLayout(_ language: AppLanguage) -> MonitorLayoutFeatureStrings {
-        switch language {
-        case .enUS: return .enUS
-        }
-    }
+    static func monitorLayout(_ language: AppLanguage) -> MonitorLayoutFeatureStrings { .enUS }
 }
 
 extension MonitorLayoutFeatureStrings {
