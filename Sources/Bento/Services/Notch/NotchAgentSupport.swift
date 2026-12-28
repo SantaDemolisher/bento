@@ -231,6 +231,13 @@ enum NotchAgentSupport {
         return value.isFinite ? min(100, max(1, value)) : defaultLimitThreshold
     }
 
+    // Bento: limit-forecast
+    /// Whether a limit that won't last earns an early notice: part of the limit warning, on the island only.
+    static func warnsEarly(in defaults: UserDefaults = .standard) -> Bool {
+        isEnabled(in: defaults) && limitThreshold(in: defaults) != nil
+            && (defaults.object(forKey: DefaultsKey.notchAgentsForecastAlert) as? Bool ?? true)
+    }
+
     static func dailyBudget(in defaults: UserDefaults = .standard) -> Double? {
         let value = defaults.double(forKey: DefaultsKey.notchAgentsDailyBudget)
         return value.isFinite && value > 0 ? value : nil

@@ -114,6 +114,9 @@ final class AgentUsageService: ObservableObject {
     // Bento: agent-sessions. Claude Code sessions another app delegated, by
     // session id: their turns belong to the thread that started them.
     private var delegatedSessions: Set<String> = []
+    // Bento: limit-forecast
+    private var limitHistory = AgentLimitHistory()
+    private var limitHistorySaved = Date.distantPast
 
     private init() {}
 
@@ -135,6 +138,7 @@ final class AgentUsageService: ObservableObject {
             session += 1
             cancellation = Cancellation()
             providers = wanted
+            queue.async { [self] in limitHistory = .load(for: Set(wanted)) } // Bento: limit-forecast
             start(session: session, providers: Set(wanted), cancellation: cancellation, claudeProfile: profile)
         } else if paused {
             resume()
@@ -190,6 +194,7 @@ final class AgentUsageService: ObservableObject {
         // A first read still going stops at its next chunk, so the wait below is short.
         if running { cancellation.cancel() }
         settleArchive(keeping: keeps && NotchAgentSupport.monitorsUsage())
+        settleLimitHistory(keeping: keeps && NotchAgentSupport.monitorsUsage()) // Bento: limit-forecast
         guard running else { return }
         running = false
         cancelClaudeLimits()
@@ -716,6 +721,7 @@ final class AgentUsageService: ObservableObject {
         if !delegatedSessions.isEmpty {
             next.live.removeAll { AgentUsageService.isDelegated($0, among: delegatedSessions) }
         }
+        next.forecasts = limitHistory.forecasts(next.limits, now: next.now) // Bento: limit-forecast
         published = next
         checkBudget(next)
         let checked = enabled.contains(.claude) ? claudeAppSamples.last(where: {
@@ -765,6 +771,9 @@ final class AgentUsageService: ObservableObject {
                 guard self.providers.contains(provider), NotchAgentSupport.limitThreshold() != nil else { return }
             case .budgetReached:
                 guard NotchAgentSupport.dailyBudget() != nil else { return }
+            // Bento: limit-forecast
+            case .limitForecast(let provider, _, _):
+                guard self.providers.contains(provider), NotchAgentSupport.warnsEarly() else { return }
             }
             self.events.send(event)
         }
@@ -790,6 +799,38 @@ final class AgentUsageService: ObservableObject {
             report(.limitReset(provider: entry.provider, window: window))
         }
         previousLimits = store.limits
+        checkForecasts() // Bento: limit-forecast
+    }
+
+    // Bento: limit-forecast
+    /// Notes each reading, and says once when a window will run out before it resets. One already past the
+    /// ordinary warning needs no early one, and nothing is said to a locked screen. Runs on `queue`.
+    private func checkForecasts(now: Date = Date()) {
+        var noted = false
+        for limits in store.limits.values where limitHistory.note(limits) { noted = true }
+        var warned = false
+        if NotchAgentSupport.warnsEarly(), let threshold = NotchAgentSupport.limitThreshold() {
+            let forecasts = limitHistory.forecasts(store.limits, now: now)
+            for (provider, limits) in store.limits {
+                for window in limits.windows where window.usedPercent < threshold {
+                    guard let forecast = forecasts[window.id], limitHistory.shouldWarn(window.id, forecast),
+                          !screenAway else { continue }
+                    limitHistory.noteWarning(window.id, forecast, provider: provider)
+                    report(.limitForecast(provider: provider, window: window, forecast: forecast))
+                    warned = true
+                }
+            }
+        }
+        guard warned || noted && now.timeIntervalSince(limitHistorySaved) >= 600 else { return }
+        limitHistorySaved = now
+        limitHistory.save()
+    }
+
+    /// Returns once the file is settled, since quitting ends the process right after. Main thread.
+    private func settleLimitHistory(keeping keeps: Bool) {
+        queue.sync {
+            if !keeps { AgentLimitHistory.remove() } else if readerSession >= 0 { limitHistory.save() }
+        }
     }
 
     /// A warned window that renews brings its agent back: worth a word.
@@ -823,6 +864,8 @@ final class AgentUsageService: ObservableObject {
         if reading.identity != claudeIdentity {
             claudeAccountLimits = nil
             store.clearLimits(.claude)
+            // Bento: limit-forecast. At launch nobody was signed in yet, and saved readings stand.
+            if claudeIdentity != nil { limitHistory.clear(.claude) }
             previousLimits[.claude] = nil
             warned = warned.filter { $0.value.provider != .claude }
         }
