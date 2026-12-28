@@ -91,6 +91,12 @@ enum NotchAgentSupport {
         monitorsFromMenu(in: defaults) || isEnabled(in: defaults)
     }
 
+    /// Whether a question may wait for an answer here: only while the island
+    /// has a page to show it on.
+    static func answersQuestions(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: DefaultsKey.agentSessionsAnswer) && isEnabled(in: defaults)
+    }
+
     /// The AI section is installed, switched on and shown, whether or not the
     /// island itself is.
     static func sectionShows(in defaults: UserDefaults = .standard) -> Bool {
@@ -356,9 +362,10 @@ enum NotchAgentSupport {
                 if !listed.isEmpty {
                     return [NotchAgentTile(card: .live, provider: nil, sessionsHeight: AgentSessionLayout.height(listed))]
                 }
+                // The only session is the one its question's card stands for,
+                // and what the logs still show running is that session's turn.
+                if asking { return [] }
                 let working = snapshot.live.contains { providers.contains($0.provider) }
-                // The only session is the one its question's card stands for.
-                if asking, !working { return [] }
                 return [NotchAgentTile(card: .live, provider: nil, idleProviderCount: working ? 0 : providers.count)]
             // Bento: ready-to-check
             case .review: return reviewHeight.map { [NotchAgentTile(card: .review, provider: nil, reviewHeight: $0)] } ?? []

@@ -34,61 +34,39 @@ struct NotchAgentsView: View {
         return NotchAgentSupport.showsCodexAccounts() ? accounts.states : []
     }
 
-    /// Only agents that left something on this Mac, or whose accounts were
-    /// added, get cards.
-    private var providers: [AgentProvider] {
-        _ = (claude, codex, opencode, copilot, cursor, gemini)
-        // Bento: agent-sessions. A session a hook reported counts too.
-        return sessions.pageProviders(NotchAgentSupport.pageProviders(snapshot: usage.snapshot,
-                                                                      hasCodexAccounts: !codexAccounts.isEmpty,
-                                                                      hasClaudeAccount: !usage.claudeProfile.isDefault))
-    }
-
-    private var rows: [[NotchAgentTile]] {
+    private var page: NotchAgentPage {
         // The strings are read here so a change in Settings redraws the page.
-        _ = (cardOrder, hiddenCards)
-        return NotchAgentSupport.rows(NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers,
-                                                              codexAccounts: codexAccounts.map(\.id),
-                                                              claudeAccount: usage.claudeProfile.isDefault ? nil : usage.claudeProfile.id,
-                                                              snapshot: usage.snapshot, sessions: sessions.pageRows,
-                                                              asking: sessions.shownQuestion != nil,
-                                                              reviewHeight: review.card.height),
-                                      width: size.width)
+        _ = (cardOrder, hiddenCards, claude, codex, opencode, copilot, cursor, gemini)
+        return .current(width: size.width)
     }
 
     var body: some View {
         // Bento: answer-agents
         let question = sessions.shownQuestion
-        let loading = !usage.snapshot.loaded && codexAccounts.isEmpty
+        let page = page
         Group {
-            if loading && question == nil {
+            if page.loading && question == nil {
                 VStack(spacing: 10) {
                     ProgressView().controlSize(.small)
                     Text(text.loading).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if providers.isEmpty && question == nil {
+            } else if page.providers.isEmpty && question == nil {
                 NotchEmptyView(symbol: "sparkles", message: text.empty)
-            } else if rows.isEmpty && question == nil {
+            } else if page.rows.isEmpty && question == nil {
                 NotchEmptyView(symbol: "square.grid.2x2", message: text.noCards)
             } else {
-                let rows = loading ? [] : rows
-                let lead = question.map { NotchAgentQuestionCard.height($0, width: size.width) }
                 TimelineView(.periodic(from: .now, by: 15)) { context in
-                    if NotchAgentSupport.contentHeight(lead: lead, rows) > size.height + 0.5 {
-                        ScrollView { grid(rows, question: question, lead: lead, now: context.date) }
-                            // A bar beside a question would narrow it past the
-                            // height it was given; the fade says there is more.
-                            .scrollIndicators(question == nil ? .automatic : .never)
-                            .notchScrollEdgeFade(length: question == nil ? 0 : 16)
-                    } else {
-                        grid(rows, question: question, lead: lead, now: context.date)
+                    // A bar beside a question would narrow it past the height
+                    // it was given; the fade says there is more.
+                    NotchFittingScroll(fits: (page.height ?? 0) <= size.height + 0.5, fades: question != nil) {
+                        grid(page, question: question, now: context.date)
                     }
                 }
                 // The period drives several cards, so it sits in the island's
                 // top row, beside the camera, while any of them shows.
                 .notchBand(leading: {
-                    if rows.joined().contains(where: { $0.card.followsPeriod }) { periodMenu }
+                    if page.rows.joined().contains(where: { $0.card.followsPeriod }) { periodMenu }
                 })
             }
         }
@@ -113,19 +91,19 @@ struct NotchAgentsView: View {
         }
     }
 
-    private func grid(_ rows: [[NotchAgentTile]], question: AgentQuestionRequest?, lead: CGFloat?, now: Date) -> some View {
+    private func grid(_ page: NotchAgentPage, question: AgentQuestionRequest?, now: Date) -> some View {
         VStack(spacing: NotchAgentSupport.spacing) {
             if let question {
                 let waiting = sessions.questions.waiting
                 NotchAgentQuestionCard(request: question, index: waiting.firstIndex { $0.id == question.id } ?? 0,
                                        count: waiting.count)
                     .id(question.id)
-                    .frame(minHeight: lead)
+                    .frame(minHeight: page.lead)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(rows, id: \.first?.id) { row in
+            ForEach(page.rows, id: \.first?.id) { row in
                 HStack(spacing: NotchAgentSupport.spacing) {
-                    ForEach(row) { tile in card(tile, now: now) }
+                    ForEach(row) { tile in card(tile, providers: page.providers, now: now) }
                 }
                 .frame(height: NotchAgentSupport.height(of: row))
             }
@@ -133,7 +111,7 @@ struct NotchAgentsView: View {
         .frame(maxWidth: .infinity, alignment: .top)
     }
 
-    @ViewBuilder private func card(_ tile: NotchAgentTile, now: Date) -> some View {
+    @ViewBuilder private func card(_ tile: NotchAgentTile, providers: [AgentProvider], now: Date) -> some View {
         let snapshot = usage.snapshot
         let shown = chosenPeriod
         switch tile.card {
