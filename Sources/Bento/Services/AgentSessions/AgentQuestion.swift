@@ -64,8 +64,8 @@ struct AgentQuestionRequest: Identifiable, Equatable {
     var state = State.waiting
 
     /// Nil for anything the island can't show and answer in full: a
-    /// subagent's question, two questions worded the same, or a shape Claude
-    /// Code does not use today.
+    /// subagent's question, choices with previews to compare, two questions
+    /// worded the same, or a shape Claude Code does not use today.
     init?(line: Data, id: Int) {
         guard let event = AgentHookEvent.parse(line), event.kind == .permissionRequest, event.toolName == Self.tool,
               event.agentID == nil,
@@ -76,7 +76,8 @@ struct AgentQuestionRequest: Identifiable, Equatable {
         var questions: [AgentQuestion] = []
         for item in items {
             guard let text = item["question"] as? String, !text.isEmpty,
-                  let options = item["options"] as? [[String: Any]] else { return nil }
+                  let options = item["options"] as? [[String: Any]],
+                  !options.contains(where: { ($0["preview"] as? String)?.isEmpty == false }) else { return nil }
             let read = options.compactMap { option in
                 (option["label"] as? String).map { AgentQuestion.Option(label: $0, detail: option["description"] as? String ?? "") }
             }
@@ -137,7 +138,9 @@ struct AgentQuestionQueue: Equatable {
 
     /// Adds a question. Two in one session can't be told apart by the events
     /// that end them, so both are let go and the normal prompts carry on.
-    mutating func add(_ request: AgentQuestionRequest) -> [Int] {
+    /// One asked while the Mac is locked is let go too.
+    mutating func add(_ request: AgentQuestionRequest, locked: Bool = false) -> [Int] {
+        guard !locked else { return [request.id] }
         let twins = requests.filter { $0.sessionID == request.sessionID && !$0.state.isOutcome }.map(\.id)
         requests.removeAll { $0.sessionID == request.sessionID }
         guard twins.isEmpty else { return twins + [request.id] }

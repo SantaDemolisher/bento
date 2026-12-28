@@ -912,10 +912,7 @@ final class NotchService: ObservableObject {
         let controls = NotchSupport.controls()
         let sliders = controls.filter(\.isLevel).count
         let shortcuts = controls.filter { !$0.isLevel && $0 != .music }.count
-        let agents = module == .agents && !detail && !panel
-        let agentsHeight = agents ? agentsContentHeight(width: geometry.contentWidth) : nil
-        // A whole question, and the top of what follows it.
-        let agentsLead = agents ? questionHeight(width: geometry.contentWidth).map { min($0 + 34, agentsHeight ?? $0) } ?? 0 : 0
+        let agents = module == .agents && !detail && !panel ? NotchAgentPage.current(width: geometry.contentWidth) : nil
         return geometry.expandedSize(module: module, detail: detail, panel: panel, detailHeight: detailHeight,
                                      shortcutCount: shortcuts,
                                      sliderCount: sliders, controlsHaveMusic: controls.contains(.music), musicHasContent: NotchMusicService.shared.playback != nil,
@@ -927,37 +924,9 @@ final class NotchService: ObservableObject {
                                      timerHasSession: NotchTimerService.shared.session.hasSession,
                                      timerMode: NotchTimerService.shared.session.hasSession
                                         ? NotchTimerService.shared.session.mode : NotchTimerSupport.savedMode(),
-                                     agentsHeight: agentsHeight, agentsLead: agentsLead)
+                                     agentsHeight: agents?.height, agentsLead: agents?.shownWhole ?? 0)
     }
 
-    // Bento: answer-agents. A question's card leads the AI page.
-    private func questionHeight(width: CGFloat) -> CGFloat? {
-        AgentSessionCenter.shared.shownQuestion.map { request in
-            MainActor.assumeIsolated { NotchAgentQuestionCard.height(request, width: width) }
-        }
-    }
-
-    /// The AI page is as tall as the cards it shows; nil while the logs are
-    /// first read, when the page fills the island with its progress.
-    private func agentsContentHeight(width: CGFloat) -> CGFloat? {
-        let usage = AgentUsageService.shared.snapshot
-        // Added Codex accounts have cards before, or without, any log.
-        let accounts = NotchAgentSupport.showsCodexAccounts() ? CodexProfileLimitsService.shared.states.map(\.id) : []
-        let claudeProfile = AgentUsageService.shared.claudeProfile
-        let claudeAccount = claudeProfile.isDefault ? nil : claudeProfile.id
-        let lead = questionHeight(width: width)
-        guard usage.loaded || !accounts.isEmpty else { return lead }
-        let providers = AgentSessionCenter.shared.pageProviders(
-            NotchAgentSupport.pageProviders(snapshot: usage, hasCodexAccounts: !accounts.isEmpty,
-                                            hasClaudeAccount: claudeAccount != nil))
-        guard !providers.isEmpty else { return lead ?? 0 }
-        return NotchAgentSupport.contentHeight(lead: lead, NotchAgentSupport.rows(
-            NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers, codexAccounts: accounts,
-                                    claudeAccount: claudeAccount, snapshot: usage,
-                                    sessions: AgentSessionCenter.shared.pageRows, asking: lead != nil,
-                                    reviewHeight: ReviewQueue.shared.card.height),
-            width: width))
-    }
     var expandedGeometry: NotchGeometry {
         var result = geometry
         // Capture editing has a full toolbar whose actions must stay reachable.
@@ -1318,6 +1287,8 @@ final class NotchService: ObservableObject {
         else { AgentUsageService.shared.stop() }
         guard running else { return }
         running = false
+        // Bento: answer-agents. No question waits for an island that is gone.
+        AgentSessionCenter.shared.syncWithPreferences()
         NotchTimerService.shared.stop()
         NotchAccessoryService.shared.stop()
         NotchWatchService.shared.stop()
@@ -4019,6 +3990,8 @@ final class NotchService: ObservableObject {
         let timerCouldRun = session.canRunTimer
         let wasLocked = session.locked
         change(&session)
+        // Bento: answer-agents
+        if session.locked, !wasLocked { AgentSessionCenter.shared.releaseQuestions() }
         // An unlock is someone at the Mac, even when the display's wake is
         // announced after it.
         if session.locked != wasLocked, session.locked ? session.hearsLockChange : session.onConsole,
@@ -4388,12 +4361,15 @@ final class NotchService: ObservableObject {
                     self?.objectWillChange.send()
                     self?.refreshPresentation()
                 }.store(in: &subscriptions)
+            // Bento: answer-agents. So does a question arriving, moving on or ending.
             AgentSessionCenter.shared.$rows
                 .map { AgentSessionLayout.signature($0) }
                 .removeDuplicates()
                 .dropFirst()
+                .map { _ in }
+                .merge(with: AgentSessionCenter.shared.questionLayout)
                 .receive(on: DispatchQueue.main)
-                .sink { [weak self] _ in
+                .sink { [weak self] in
                     guard let self, self.selected == .agents, self.expanded else { return }
                     self.objectWillChange.send()
                     self.refreshPresentation()
@@ -4404,14 +4380,6 @@ final class NotchService: ObservableObject {
                 .map { ReviewQueue.shared.card.height }
                 .removeDuplicates()
                 .sink { [weak self] _ in
-                    guard let self, self.selected == .agents, self.expanded else { return }
-                    self.objectWillChange.send()
-                    self.refreshPresentation()
-                }.store(in: &subscriptions)
-            // Bento: answer-agents. A question arriving, moving on or ending.
-            AgentSessionCenter.shared.questionLayout
-                .receive(on: DispatchQueue.main)
-                .sink { [weak self] in
                     guard let self, self.selected == .agents, self.expanded else { return }
                     self.objectWillChange.send()
                     self.refreshPresentation()

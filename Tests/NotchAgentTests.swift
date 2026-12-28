@@ -3,6 +3,7 @@
 
 import Foundation
 import SQLite3
+import SwiftUI
 
 enum NotchAgentTests {
     static func run(_ suite: TestSuite) {
@@ -3136,6 +3137,22 @@ enum NotchAgentTests {
                         && NotchCompactActivity.agents.module == .agents,
                      "a working agent outranks music but not a download")
 
+        // A question waits here only while a page can show it.
+        suite.expect(!NotchAgentSupport.answersQuestions(in: defaults), "questions stay in the session until asked for here")
+        defaults.set(true, forKey: DefaultsKey.agentSessionsAnswer)
+        suite.expect(!NotchAgentSupport.answersQuestions(in: defaults) && NotchAgentSupport.monitorsUsage(in: defaults),
+                     "with the AI page off no question is held, though usage is still read")
+        defaults.set(true, forKey: DefaultsKey.notchAgentsEnabled)
+        suite.expect(NotchAgentSupport.answersQuestions(in: defaults), "with the page shown it is")
+        defaults.set("agents", forKey: DefaultsKey.notchHiddenModules)
+        suite.expect(!NotchAgentSupport.answersQuestions(in: defaults), "nor with the page hidden")
+        defaults.set("", forKey: DefaultsKey.notchHiddenModules)
+        defaults.set(false, forKey: DefaultsKey.notchEnabled)
+        suite.expect(!NotchAgentSupport.answersQuestions(in: defaults) && NotchAgentSupport.monitorsUsage(in: defaults),
+                     "nor with the island off")
+        defaults.set(true, forKey: DefaultsKey.notchEnabled)
+        defaults.set(false, forKey: DefaultsKey.notchAgentsEnabled)
+
         defaults.set("trend,unknown,trend,spend", forKey: DefaultsKey.notchAgentsCardOrder)
         defaults.set("activity,projects", forKey: DefaultsKey.notchAgentsHiddenCards)
         suite.expect(NotchAgentSupport.cards(in: defaults) == [.trend, .spend, .limits, .live, .review, .models, .resets],
@@ -3255,12 +3272,60 @@ enum NotchAgentTests {
                      "the island grows past its budget for a whole question, and only for that")
         suite.expect(NotchAgentSupport.contentHeight(lead: 200, [[trend]]) == 200 + NotchAgentSupport.spacing + NotchAgentSupport.chartHeight
                         && NotchAgentSupport.contentHeight(lead: 200, []) == 200, "a question's card leads the page")
+        let asking = AgentUsageSnapshot(live: [AgentLiveSession(id: "ask", provider: .claude, started: .distantPast, lastActivity: Date(),
+                                                                model: "claude", project: "App", tokens: AgentTokens(), cost: 0)])
+        let other = AgentSessionRow(id: "b", sessionID: "b", provider: .claude, project: "Other", phase: .working, group: .working,
+                                    line: "", symbol: "ellipsis", since: .distantPast)
+        suite.expect(NotchAgentSupport.tiles(cards: [.live], providers: [.claude], snapshot: asking, asking: true).isEmpty
+                        && NotchAgentSupport.tiles(cards: [.live], providers: [.claude], snapshot: asking, sessions: [other], asking: true)
+                        .map(\.sessionsHeight) == [AgentSessionLayout.height([other])],
+                     "the asking session is not listed again as working; another session still is")
         suite.expect(NotchAgentSupport.tiles(cards: [.live], providers: [.claude], asking: true).isEmpty
                         && NotchAgentSupport.tiles(cards: [.live], providers: [.claude]).count == 1,
                      "beside the only session's question nothing says that no session runs")
+        let page = NotchAgentPage(loading: true, providers: [], rows: [], lead: nil)
+        let asked = NotchAgentPage(loading: false, providers: [.claude], rows: [[trend]], lead: 200)
+        suite.expect(page.height == nil && page.shownWhole == 0, "the page fills the island while the logs are first read")
+        suite.expect(asked.height == 200 + NotchAgentSupport.spacing + NotchAgentSupport.chartHeight && asked.shownWhole == 234
+                        && NotchAgentPage(loading: true, providers: [], rows: [], lead: 200).shownWhole == 200,
+                     "a question shows whole, with the top of what follows it")
+        MainActor.assumeIsolated { fittingScroll(suite) }
         let strip = geometry.compactAgentGeometry(wing: 72)
         suite.expect(!strip.compactActivityUsesFooter && strip.compactActivityWingWidth == 72,
                      "a working agent stays beside the camera")
+    }
+
+    /// A page growing past its room and back keeps its cards, with what they
+    /// opened and the keyboard, instead of making new ones.
+    @MainActor private static func fittingScroll(_ suite: TestSuite) {
+        final class Counts { var appeared = 0, left = 0 }
+        struct Page: View {
+            let height: CGFloat
+            let fades: Bool
+            let counts: Counts
+            var body: some View {
+                NotchFittingScroll(fits: height <= 100, fades: fades) {
+                    Color.clear.frame(height: height)
+                        .onAppear { counts.appeared += 1 }
+                        .onDisappear { counts.left += 1 }
+                }
+                .frame(width: 200, height: 100)
+            }
+        }
+        let counts = Counts()
+        let host = NSHostingView(rootView: Page(height: 60, fades: false, counts: counts))
+        host.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        for (height, fades) in [(60.0, false), (300, false), (300, true), (60, true), (60, false)] {
+            host.rootView = Page(height: height, fades: fades, counts: counts)
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        suite.expect(counts.appeared == 1 && counts.left == 0,
+                     "the page keeps its cards as it starts and stops scrolling: \(counts.appeared), \(counts.left)")
+        window.close()
     }
 
     private static func formatting(_ suite: TestSuite) {

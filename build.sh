@@ -316,7 +316,16 @@ swiftc "${APP_OPTIMIZATION_FLAGS[@]}" "${APP_MODULE_FLAGS[@]}" -incremental -ena
     "${APP_SOURCES[@]}" "${GIF_CODEC_OBJECTS[@]}" -o "build/$EXECUTABLE"
 xcrun dyld_info -imports "build/$EXECUTABLE" | awk -f Tests/AudioTapImports.awk
 
+# Bento: agent-sessions. Plain C, so a hook starts in about a millisecond.
+compile_agent_hook() {
+    echo "▸ Compiling agent hook…"
+    xcrun clang -O2 -Wall -Wextra -Werror -std=c11 -target "$TARGET" -isysroot "$SDK" \
+        Sources/AgentHook/main.c -o "build/$AGENT_HOOK"
+}
+
 if (( TEST )); then
+    # The tests run the real hook.
+    compile_agent_hook
     # The tests see the whole app through @testable: they link the objects just
     # built, all but the entry point, so no source is listed or compiled twice.
     python3 Tests/generate_sources.py
@@ -403,10 +412,7 @@ if ! reusable "build/$NOW_PLAYING_ADAPTER" "${NOW_PLAYING_SOURCES[@]}"; then
     print -r -- "$PART_KEY" > "build/$NOW_PLAYING_ADAPTER.key"
 fi
 
-# Bento: agent-sessions. Plain C, so a hook starts in about a millisecond.
-echo "▸ Compiling agent hook…"
-xcrun clang -O2 -Wall -Wextra -Werror -std=c11 -target "$TARGET" -isysroot "$SDK" \
-    Sources/AgentHook/main.c -o "build/$AGENT_HOOK"
+compile_agent_hook
 
 if ! reusable build/AppIcon.icns Tools/MakeIcon.swift Resources/Brand/*.png; then
     echo "▸ Generating app icon…"

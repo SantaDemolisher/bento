@@ -98,7 +98,7 @@ final class AgentSessionCenter: ObservableObject {
 
     private var tracker = AgentSessionTracker()
     private var server: AgentHookServer?
-    private var lockObserver: NSObjectProtocol?
+    private var holding = false
     private var timer: Timer?
     private var usage: AnyCancellable?
     private var live: [AgentLiveSession] = []
@@ -146,12 +146,12 @@ final class AgentSessionCenter: ObservableObject {
     /// match. Called at start and after Install or Remove.
     func refreshHookStatus() {
         guard let paths else { return }
-        let answers = Self.answersQuestions
+        let answers = UserDefaults.standard.bool(forKey: DefaultsKey.agentSessionsAnswer)
         let status = AgentHookInstaller(paths: paths, answers: answers).status()
         if hookStatus != status { hookStatus = status }
         let listens = running && NotchAgentSupport.providers().contains(.claude) && status != .notInstalled
         if listens { startListening(paths) } else { stopListening() }
-        holdQuestions(listens && answers && status == .installed)
+        holdQuestions(listens && NotchAgentSupport.answersQuestions() && status == .installed)
     }
 
     private func startListening(_ paths: AgentHookPaths) {
@@ -296,8 +296,6 @@ final class AgentSessionCenter: ObservableObject {
 
     // MARK: Questions
 
-    static var answersQuestions: Bool { UserDefaults.standard.bool(forKey: DefaultsKey.agentSessionsAnswer) }
-
     /// The question on screen, and its place among those still waiting.
     var shownQuestion: AgentQuestionRequest? {
         questions.requests.first { $0.id == chosenQuestion } ?? questions.requests.first
@@ -320,20 +318,13 @@ final class AgentSessionCenter: ObservableObject {
     }
 
     private func holdQuestions(_ holds: Bool) {
+        holding = holds
         server?.setHolds(holds)
-        if holds, lockObserver == nil {
-            // What was asked is not kept while the Mac is locked.
-            lockObserver = DistributedNotificationCenter.default().addObserver(
-                forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
-            ) { [weak self] _ in self?.releaseQuestions() }
-        } else if !holds, let observer = lockObserver {
-            DistributedNotificationCenter.default().removeObserver(observer)
-            lockObserver = nil
-            releaseQuestions()
-        }
+        if !holds { releaseQuestions() }
     }
 
-    private func releaseQuestions() {
+    /// What was asked is not kept once held no more, or while the Mac is locked.
+    func releaseQuestions() {
         guard !questions.requests.isEmpty else { return }
         release(questions.removeAll())
     }
@@ -346,8 +337,9 @@ final class AgentSessionCenter: ObservableObject {
 
     private func ask(_ request: AgentQuestionRequest) {
         // Turned off, or the socket closed, since the hook was held.
-        guard lockObserver != nil else { server?.release([request.id]); return }
-        release(questions.add(request))
+        guard holding else { server?.release([request.id]); return }
+        let locked = KeepAwakeAutomationSupport.isScreenLocked(sessionDictionary: CGSessionCopyCurrentDictionary() as? [String: Any])
+        release(questions.add(request, locked: locked))
     }
 
     private func questionClosed(_ id: Int, delivered: Bool) {

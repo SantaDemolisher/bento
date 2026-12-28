@@ -16,7 +16,7 @@ enum AgentQuestionTests {
     static func payload(_ event: String = "PermissionRequest", session: String = "s1", tool: String = AgentQuestionRequest.tool,
                         questions: [[String: Any]]? = nil, extra: [String: Any] = [:]) -> [String: Any] {
         let one: [String: Any] = ["question": "Which color?", "header": "Color", "multiSelect": false,
-                                  "options": [["label": "Red", "description": "Warm"], ["label": "Blue", "description": "Cool", "preview": "~"]]]
+                                  "options": [["label": "Red", "description": "Warm"], ["label": "Blue", "description": "Cool", "preview": ""]]]
         var payload: [String: Any] = ["hook_event_name": event, "session_id": session, "cwd": "/Users/dev/Code/Bento",
                                       "tool_name": tool, "tool_input": ["questions": questions ?? [one], "metadata": ["source": "x"]]]
         payload.merge(extra) { _, new in new }
@@ -52,7 +52,7 @@ enum AgentQuestionTests {
         let sent = input?["questions"] as? [[String: Any]]
         suite.expect(output?["hookEventName"] as? String == "PermissionRequest" && decision?["behavior"] as? String == "allow"
                         && input?["answers"] as? [String: String] == ["Which color?": "Blue"], "the reply answers by question text")
-        suite.expect((sent?[0]["options"] as? [[String: Any]])?[1]["preview"] as? String == "~" && input?["metadata"] != nil
+        suite.expect((sent?[0]["options"] as? [[String: Any]])?[1]["preview"] as? String == "" && sent?[0]["header"] as? String == "Color" && input?["metadata"] != nil
                         && sent?[0]["multiSelect"] as? Bool == false, "the questions go back whole, unshown fields included")
 
         let two: [[String: Any]] = [
@@ -72,6 +72,8 @@ enum AgentQuestionTests {
         func refused(_ payload: [String: Any]) -> Bool { AgentQuestionRequest(line: line(payload), id: 1) == nil }
         suite.expect(refused(payload(tool: "Bash")) && refused(payload("PreToolUse")), "only a question's request is held")
         suite.expect(refused(payload(extra: ["agent_id": "a1"])), "a subagent's question is left to its session")
+        suite.expect(refused(payload(questions: [["question": "Which layout?", "options": [["label": "A", "preview": "[ ]"], ["label": "B"]]]])),
+                     "choices with previews to compare are left to the session, which shows them")
         suite.expect(refused(payload(questions: [two[1], two[1]])), "two questions worded the same can't be answered by text")
         suite.expect(refused(payload(questions: [])) && refused(payload(questions: [["question": "Hm?"]]))
                         && refused(payload(questions: [["question": "Hm?", "options": [["name": "A"]]]])),
@@ -108,6 +110,8 @@ enum AgentQuestionTests {
                      "two in one session can't be told apart, so both are let go")
 
         queue = fresh()
+        suite.expect(queue.add(request(2, session: "s2"), locked: true) == [2] && queue.waiting.map(\.id) == [1],
+                     "a question asked while the Mac is locked is not kept")
         suite.expect(queue.prune(now: Date(timeIntervalSince1970: 699), alive: { _ in true }) == [], "a question waits ten minutes")
         suite.expect(queue.prune(now: Date(timeIntervalSince1970: 700), alive: { _ in true }) == [1] && queue.requests.isEmpty,
                      "and no longer")
@@ -173,7 +177,10 @@ enum AgentQuestionTests {
     /// and that every way out but an answer prints nothing.
     static func waiting(_ suite: TestSuite) {
         let built = URL(fileURLWithPath: "build/bento-agent-hook")
-        guard FileManager.default.isExecutableFile(atPath: built.path) else { return }
+        guard FileManager.default.isExecutableFile(atPath: built.path) else {
+            suite.expect(false, "the hook's helper is built for its tests")
+            return
+        }
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("bento-ask-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: home) }
         let paths = AgentHookPaths(folder: home.appendingPathComponent("AgentHooks"))
