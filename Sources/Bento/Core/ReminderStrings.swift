@@ -18,6 +18,7 @@ struct ReminderStrings {
     let undoHint = "Return brings it back"
     let overdue = "Overdue"
     let noDate = "No date"
+    let passed = "Already passed"
     let today = "Today"
     let tomorrow = "Tomorrow"
     let yesterday = "Yesterday"

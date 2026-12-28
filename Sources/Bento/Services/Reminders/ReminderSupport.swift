@@ -22,6 +22,9 @@ struct ReminderItem: Identifiable, Equatable {
     var repeats = false
     var isDone = false
 
+    /// Moving a repeating one would move every later one with it.
+    var canMove: Bool { !isDone && !repeats }
+
     func isOverdue(at now: Date, calendar: Calendar = .current) -> Bool {
         guard let due, !isDone else { return false }
         return due < (hasTime ? now : calendar.startOfDay(for: now))
@@ -35,6 +38,11 @@ struct ReminderDraft: Equatable {
     var hasTime = false
     /// Nil goes to the list Reminders uses for new ones.
     var list: ReminderList?
+
+    /// "today at 9am" in the afternoon is saved as typed, so the row has to say it won't ring.
+    func hasPassed(at now: Date, calendar: Calendar = .current) -> Bool {
+        due.map { hasTime ? $0 <= now : $0 < calendar.startOfDay(for: now) } ?? false
+    }
 }
 
 /// Where reminders are kept. The app uses EventKit; tests use made-up ones.
@@ -69,14 +77,14 @@ enum ReminderSupport {
     }
 
     static func draft(_ typed: String, now: Date, calendar: Calendar = .current, monthFirst: Bool = true,
-                      lists: [ReminderList]) -> ReminderDraft? {
+                      twelveHour: Bool = true, lists: [ReminderList]) -> ReminderDraft? {
         var words = (request(in: typed) ?? typed).split(separator: " ").map(String.init)
         var list: ReminderList?
         if let tag = words.firstIndex(where: { $0.hasPrefix("#") && self.list(named: $0, in: lists) != nil }) {
             list = self.list(named: words.remove(at: tag), in: lists)
         }
         guard let read = QuickEventParser.parse(words.joined(separator: " "), now: now, calendar: calendar,
-                                                monthFirst: monthFirst, reminder: true) else { return nil }
+                                                monthFirst: monthFirst, twelveHour: twelveHour, reminder: true) else { return nil }
         // "tomorrow to call mom" leaves "to call mom".
         var title = read.title.split(separator: " ")
         if let first = title.first, ["to", "about", "that"].contains(first.lowercased()) { title.removeFirst() }
@@ -117,6 +125,12 @@ enum ReminderSupport {
     static func tomorrowMorning(after now: Date, calendar: Calendar = .current) -> Date {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now.addingTimeInterval(86_400)
         return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
+    }
+
+    /// The same for what is about to be saved.
+    static func when(_ draft: ReminderDraft, now: Date, calendar: Calendar = .current) -> String {
+        (draft.hasPassed(at: now, calendar: calendar) ? ReminderStrings.current.passed + " · " : "")
+            + when(draft.due, hasTime: draft.hasTime, now: now, calendar: calendar)
     }
 
     /// "Today, 5:00 PM", "Fri, Jan 1" or "No date".
