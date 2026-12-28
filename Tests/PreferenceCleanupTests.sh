@@ -19,11 +19,12 @@ sleep() {
 }
 print '{}' > "$cleanup_test_dir/vorss.tests.first.plist"
 print '{}' > "$cleanup_test_dir/metrics-tests.plist"
+print '{}' > "$cleanup_test_dir/metrics-tests.notch.plist"
 print 'preserve' > "$cleanup_test_dir/unrelated.plist"
 discard_test_preferences "$cleanup_test_dir"
 [[ ! -e "$cleanup_test_dir/com.sachinmitra.bento.tests.delayed.plist" ]]
 [[ ! -e "$cleanup_test_dir/vorss.tests.first.plist" ]]
-[[ ! -e "$cleanup_test_dir/metrics-tests.plist" ]]
+[[ ! -e "$cleanup_test_dir/metrics-tests.plist" && ! -e "$cleanup_test_dir/metrics-tests.notch.plist" ]]
 [[ "$(cat "$cleanup_test_dir/unrelated.plist")" == preserve ]]
 
 # A writer that never settles must still fail rather than hiding the problem.

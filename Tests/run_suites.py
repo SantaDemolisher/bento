@@ -24,7 +24,15 @@ SUBSETS = {"notch-music"}
 def run(program, suite):
     """Returns the suite's checks, or None if it failed or ended early, with its output, seconds and whether a retry is fair."""
     start = time.monotonic()
-    done = subprocess.run([program, f"--suite={suite}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    # macOS keeps a program's settings under its name, so each suite runs under one of its own.
+    named = f"{program}.{suite}"
+    if os.path.exists(named):
+        os.unlink(named)
+    os.link(program, named)
+    try:
+        done = subprocess.run([named, f"--suite={suite}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    finally:
+        os.unlink(named)
     output = done.stdout.decode(errors="replace")
     passed = re.search(r"^TESTS OK \((\d+) checks\)$", output, re.M)
     if done.returncode != 0 or not passed:

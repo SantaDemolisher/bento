@@ -267,11 +267,11 @@ discard_test_preferences() {
         for name in "vorss.tests." "com.sachinmitra.bento.tests."; do
             rm -f "$preferences"/$name*.plist(N)
         done
-        rm -f "$preferences/metrics-tests.plist"
+        rm -f "$preferences"/metrics-tests*.plist(N)
         sleep 0.2
         survivors=$(find "$preferences" -maxdepth 1 \
             \( -name "vorss.tests.*.plist" -o -name "com.sachinmitra.bento.tests.*.plist" \
-               -o -name "metrics-tests.plist" \) 2>/dev/null | wc -l | tr -d ' ')
+               -o -name "metrics-tests*.plist" \) 2>/dev/null | wc -l | tr -d ' ')
         if [[ "$survivors" == "0" ]]; then
             quiet_passes=$((quiet_passes + 1))
             if (( quiet_passes == 2 )); then return 0; fi
@@ -344,6 +344,14 @@ if (( TEST )); then
         -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
         "${CORE_AUDIO_TAP_FLAGS[@]}" "${GIF_CODEC_FLAGS[@]}" "${ARCHIVE_COMPAT_FLAGS[@]}" \
         "${TEST_SOURCES[@]}" "${TEST_APP_OBJECTS[@]}" "${GIF_CODEC_OBJECTS[@]}" -o build/metrics-tests
+    # Runs of two checkouts share saved settings by name, so they take turns.
+    zmodload zsh/system
+    test_lock="${TMPDIR:-/tmp}/bento-tests.lock"
+    : >> "$test_lock"
+    zsystem flock -t 0 "$test_lock" 2>/dev/null || {
+        echo "▸ Waiting for another test run on this Mac…"
+        zsystem flock "$test_lock"
+    }
     test_status=0
     if (( ${#TEST_ARGS} == 1 )); then
         ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?

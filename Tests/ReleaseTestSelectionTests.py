@@ -105,8 +105,9 @@ class RunSuitesTests(unittest.TestCase):
     """`once` suites go wrong the first time only."""
     PROGRAM = """#!/bin/sh
 case "$1" in
---list) echo good fails crashes silent fails-once crashes-once;;
+--list) echo good fails crashes silent fails-once crashes-once named;;
 --suite=good) echo 'TESTS OK (5 checks)';;
+--suite=named) case "$0" in *.named) echo 'TESTS OK (3 checks)';; esac;;
 --suite=fails) echo 'TESTS FAILED (1 of 3):'; exit 1;;
 --suite=crashes) echo 'TESTS OK (9 checks)'; kill -SEGV $$;;
 --suite=fails-once) [ -e "$0.failed" ] && echo 'TESTS OK (7 checks)' || { touch "$0.failed"; echo 'TESTS FAILED (1 of 7):'; exit 1; };;
@@ -132,6 +133,10 @@ esac
             self.assertEqual(status, 1, suite)
             self.assertNotIn("TESTS OK (5", output)
         self.assertEqual(self.run_suites()[0], 1)
+
+    def test_each_suite_keeps_its_own_settings(self):
+        # macOS files settings under the running program's name.
+        self.assertEqual(self.run_suites("good", "named")[0], 0)
 
     def test_a_retry_is_said_out_loud_and_never_happens_in_a_release(self):
         status, output = self.run_suites("good", "fails-once")
