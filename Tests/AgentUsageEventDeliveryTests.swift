@@ -13,6 +13,7 @@ enum AgentUsageEventDeliveryTests {
         static func finishMinimum() -> TimeInterval? { minimum }
         static func limitThreshold() -> Double? { threshold }
         static func dailyBudget() -> Double? { budget }
+        static func warnsEarly() -> Bool { threshold != nil }
     }
 
     final class Events {

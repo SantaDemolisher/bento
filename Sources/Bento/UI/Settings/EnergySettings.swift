@@ -137,9 +137,7 @@ struct EnergySettings: View {
 
     private var sessionStatus: String {
         guard awake.isActive else { return s.keepAwakeNormalRules }
-        guard awake.sessionTrigger == .automation else { return s.keepAwakeUntilDisabled }
-        return automationText.activeStatus(for: awake.activeAutomationConditions,
-                                           waitingForPower: awake.waitingForPower)
+        return awake.sessionTrigger == .automation ? awake.automationStatus : s.keepAwakeUntilDisabled
     }
 
     /// Everything else Keep Awake can do, one row each.

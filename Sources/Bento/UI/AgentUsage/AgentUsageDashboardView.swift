@@ -514,6 +514,13 @@ struct AgentUsageDashboardView: View {
             }
             .font(.caption2).foregroundStyle(.secondary)
             .labelStyle(.titleAndIcon)
+            // Bento: limit-forecast. Added Codex accounts are read too rarely for one.
+            if showsOverview || selectedProfile == nil, let forecast = snapshot.forecast(window, at: now) {
+                Text(forecast.sentence(now: now))
+                    .font(.caption)
+                    .foregroundStyle(forecast.runsOut == nil ? Color.secondary : PanelMetricColor.orange(for: colorScheme))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .animation(.snappy, value: fraction)
     }

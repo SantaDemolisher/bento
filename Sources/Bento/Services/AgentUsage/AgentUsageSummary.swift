@@ -121,6 +121,12 @@ struct AgentUsageSnapshot: Equatable {
     /// The enabled Cursor transcript root can exist before the first session.
     var cursorProjectsFound = false
     private(set) var hasUndatedCursorActivity = false
+    // Bento: limit-forecast. By window, only where the readings are sure.
+    var forecasts: [String: AgentLimitForecast] = [:]
+
+    func forecast(_ window: AgentLimitWindow, at now: Date) -> AgentLimitForecast? {
+        forecasts[window.id].flatMap { $0.validUntil > now && !window.hasRenewed(at: now) ? $0 : nil }
+    }
 
     func usage(_ period: AgentPeriod) -> AgentPeriodUsage { periods[period] ?? AgentPeriodUsage() }
     func working(_ provider: AgentProvider) -> [AgentLiveSession] { live.filter { $0.provider == provider } }

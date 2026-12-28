@@ -2912,6 +2912,7 @@ struct KeepAwakeCard: View {
     @AppStorage(DefaultsKey.keepAwakeExternalDisplay) private var keepAwakeExternalDisplay = false
     @AppStorage(DefaultsKey.keepAwakeConnectedToPower) private var keepAwakeConnectedToPower = false
     @AppStorage(DefaultsKey.keepAwakeRunningApps) private var keepAwakeRunningApps = false
+    @AppStorage(DefaultsKey.keepAwakeAgents) private var keepAwakeAgents = false
     @AppStorage(DefaultsKey.keepAwakePauseWhenLocked) private var keepAwakePauseWhenLocked = false
     @AppStorage(DefaultsKey.keepAwakeIconTint) private var keepAwakeIconTint = KeepAwakeIconTint.orange.rawValue
     @AppStorage(DefaultsKey.keepAwakeActiveIcon) private var keepAwakeActiveIcon = KeepAwakeActiveIcon.bento.rawValue
@@ -3128,6 +3129,7 @@ struct KeepAwakeCard: View {
         if !keepAwakeExternalDisplay,
            !keepAwakeConnectedToPower,
            !keepAwakeRunningApps,
+           !keepAwakeAgents,
            !keepAwakePauseWhenLocked {
             Text(automationStrings.automationOff)
                 .font(.system(size: 9.5, weight: .medium))
@@ -3142,6 +3144,9 @@ struct KeepAwakeCard: View {
                 }
                 if keepAwakeRunningApps {
                     automationSystemBadge("app.fill")
+                }
+                if keepAwakeAgents {
+                    automationSystemBadge(KeepAwakeAgents.symbol)
                 }
                 if keepAwakePauseWhenLocked {
                     automationSystemBadge("lock.fill")
@@ -3212,8 +3217,7 @@ struct KeepAwakeCard: View {
         Group {
             if awake.isActive {
                 if awake.sessionTrigger == .automation {
-                    Text(automationStrings.activeStatus(for: awake.activeAutomationConditions,
-                                                        waitingForPower: awake.waitingForPower))
+                    Text(awake.automationStatus)
                 } else if let end = awake.endDate {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
                         Text("\(l10n.s.keepAwakeEndsIn) \(Self.remainingText(until: end))")

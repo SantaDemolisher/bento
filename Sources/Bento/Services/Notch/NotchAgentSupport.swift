@@ -87,8 +87,18 @@ enum NotchAgentSupport {
         AppFeature.agentUsage.isAvailable(in: defaults)
     }
 
-    static func monitorsUsage(in defaults: UserDefaults = .standard) -> Bool {
+    /// Whether something shows usage, so prices and sounds are wanted too.
+    static func showsUsage(in defaults: UserDefaults = .standard) -> Bool {
         monitorsFromMenu(in: defaults) || isEnabled(in: defaults)
+    }
+
+    /// Reading goes on while the island is away: locked, lid closed or off.
+    static func monitorsBehindIsland(in defaults: UserDefaults = .standard) -> Bool {
+        monitorsFromMenu(in: defaults) || !KeepAwakeAgents.tracked(in: defaults).isEmpty
+    }
+
+    static func monitorsUsage(in defaults: UserDefaults = .standard) -> Bool {
+        showsUsage(in: defaults) || monitorsBehindIsland(in: defaults)
     }
 
     /// Whether a question may wait for an answer here: only while the island
@@ -229,6 +239,13 @@ enum NotchAgentSupport {
         guard defaults.object(forKey: DefaultsKey.notchAgentsLimitAlert) as? Bool ?? true else { return nil }
         let value = defaults.object(forKey: DefaultsKey.notchAgentsLimitThreshold) as? Double ?? defaultLimitThreshold
         return value.isFinite ? min(100, max(1, value)) : defaultLimitThreshold
+    }
+
+    // Bento: limit-forecast
+    /// Whether a limit that won't last earns an early notice: part of the limit warning, on the island only.
+    static func warnsEarly(in defaults: UserDefaults = .standard) -> Bool {
+        isEnabled(in: defaults) && limitThreshold(in: defaults) != nil
+            && (defaults.object(forKey: DefaultsKey.notchAgentsForecastAlert) as? Bool ?? true)
     }
 
     static func dailyBudget(in defaults: UserDefaults = .standard) -> Double? {

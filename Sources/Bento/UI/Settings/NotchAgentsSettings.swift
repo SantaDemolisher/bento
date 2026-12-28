@@ -120,6 +120,9 @@ struct NotchAgentsSettingsControls: View {
                     }
                 }
                 .underRowText()
+                SettingsSwitch(symbol: "hourglass", title: text.forecastAlert,
+                               key: DefaultsKey.notchAgentsForecastAlert)
+                    .underRowText()
             }
             SettingsMenuRow(symbol: "dollarsign.circle", title: text.budget, selection: $dailyBudget) {
                 ForEach(NotchAgentSupport.budgets, id: \.self) { value in

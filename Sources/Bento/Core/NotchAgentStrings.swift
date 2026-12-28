@@ -66,6 +66,7 @@ struct NotchAgentStrings {
     let anyLength = "Any length"
     let limitAlert = "Near a plan limit"
     let limitAt = "Warn at"
+    let forecastAlert = "Warn early if it won’t last" // Bento: limit-forecast
     let budget = "Daily API value budget"
     let off = "Off"
     let updatedFormat = "Updated %@"

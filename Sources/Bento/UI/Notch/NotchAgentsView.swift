@@ -203,9 +203,23 @@ private struct NotchAgentLimitReading: View {
     let share: String
     let countdown: String?
     let tint: Color
+    // Bento: limit-forecast. Takes the countdown's place.
+    var warning: String? = nil
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
+            if let warning {
+                HStack(spacing: 5) {
+                    heading.fixedSize()
+                    Label(warning, systemImage: "hourglass")
+                        .labelStyle(NotchAgentInlineLabel())
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(.orange)
+                        .fixedSize()
+                    Spacer(minLength: 2)
+                    reading
+                }
+            }
             HStack(spacing: 5) {
                 heading.fixedSize()
                 if let countdown {
@@ -361,8 +375,8 @@ private struct NotchAgentLimitsCard: View {
         }
     }
 
-    /// A usage-based forecast would read as a promise, so a row says only
-    /// what is left or used, as chosen, and when the window renews.
+    /// What is left or used, as chosen, and when the window renews. A forecast could read as a promise, so
+    /// a row gives one only when its readings are sure the window runs out before then.
     private func row(_ window: AgentLimitWindow) -> some View {
         let pace = AgentLimitSupport.pace(for: window, now: now)
         let tint = agentLimitTint(provider, usedFraction: window.usedFraction)
@@ -371,14 +385,25 @@ private struct NotchAgentLimitsCard: View {
         let reset = AgentLimitSupport.displayedReset(window, now: now).map {
             (window.estimatedResetsAt == nil ? "" : "≈ ") + countdown(to: $0)
         }
+        let forecast = forecast(window)
         return VStack(alignment: .leading, spacing: 2) {
             NotchAgentLimitReading(title: label(window),
                                   share: NotchAgentSupport.limitShare(window, display: display, text: text),
-                                  countdown: reset, tint: tint == provider.tint ? Color.white : tint)
+                                  countdown: reset, tint: tint == provider.tint ? Color.white : tint,
+                                  warning: forecast.flatMap { forecast in
+                                      forecast.runsOut.map { "Out " + forecast.moment($0, now: now, locale: locale) }
+                                  })
             NotchAgentMeter(value: fraction, pace: pace.map { remaining ? 1 - $0.elapsed : $0.elapsed },
                             tint: tint, height: 4)
         }
-        .help(help(window))
+        .help(help(window) + (forecast.map { "\n" + $0.sentence(now: now, locale: locale) } ?? ""))
+    }
+
+    // Bento: limit-forecast. Added Codex accounts are read too rarely for one.
+    private func forecast(_ window: AgentLimitWindow) -> AgentLimitForecast? {
+        guard account == nil || provider == .claude, let forecast = snapshot.forecast(window, at: now),
+              forecast.runsOut != nil else { return nil }
+        return forecast
     }
 
     /// What the window covers: its length, or the model it is kept for.

@@ -370,7 +370,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         isTerminating = true
         CommandBarService.shared.restoreBorrowedInputSource()
         if AppFeature.notch.isAvailable { NotchService.shared.stop(restoreCapture: false) }
-        if AppFeature.agentUsage.isAvailable { AgentUsageService.shared.stop() }
+        if NotchAgentSupport.monitorsBehindIsland() { AgentUsageService.shared.stop() }
         // Quitting properly means the start worked, whenever it happened.
         endStartupWatch()
         if AppFeature.brightness.isAvailable {
@@ -493,6 +493,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 Notifier.post(title: strings.notifySessionEndedTitle, body: strings.notifySessionEndedBody)
             case .battery:
                 Notifier.post(title: strings.notifyBatteryTitle, body: strings.notifyBatteryBody)
+            case .heat:
+                let strings = FeatureStrings.keepAwakeAutomation(L10n.shared.language)
+                Notifier.post(title: strings.heatTitle, body: strings.heatBody)
             default:
                 break
             }

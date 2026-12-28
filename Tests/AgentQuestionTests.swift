@@ -192,7 +192,8 @@ enum AgentQuestionTests {
             var asked: [AgentQuestionRequest] = [], closed: [(Int, Bool)] = [], lines = 0
             func read<T>(_ body: (Log) -> T) -> T { lock.withLock { body(self) } }
         }
-        func until(_ seconds: TimeInterval = 3, _ done: () -> Bool) -> Bool {
+        // Long, because a busy Mac can hold a helper up for seconds; a pass never waits for it.
+        func until(_ seconds: TimeInterval = 30, _ done: () -> Bool) -> Bool {
             let end = Date().addingTimeInterval(seconds)
             while !done() { if Date() > end { return false }; Thread.sleep(forTimeInterval: 0.005) }
             return true
@@ -210,14 +211,15 @@ enum AgentQuestionTests {
             return server
         }
         func helper(_ payload: [String: Any]) -> (process: Process, output: () -> String) {
-            let process = Process(), input = Pipe(), output = Pipe()
+            // From a file, so a busy Mac cannot hold the event itself up.
+            let event = home.appendingPathComponent(UUID().uuidString)
+            try? (try? JSONSerialization.data(withJSONObject: payload))?.write(to: event)
+            let process = Process(), output = Pipe()
             process.executableURL = paths.helper
-            process.standardInput = input
+            process.standardInput = try? FileHandle(forReadingFrom: event)
             process.standardOutput = output
             process.standardError = output
             try? process.run()
-            input.fileHandleForWriting.write((try? JSONSerialization.data(withJSONObject: payload)) ?? Data())
-            try? input.fileHandleForWriting.close()
             return (process, {
                 let printed = output.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
@@ -233,7 +235,11 @@ enum AgentQuestionTests {
         let first = helper(payload(questions: long)), second = helper(payload(session: "s2"))
         suite.expect(until { log.read { $0.asked.count } == 2 } && first.process.isRunning && second.process.isRunning,
                      "two questions wait at once")
-        var asked = log.read { $0.asked }.first { $0.sessionID == "s1" }!
+        guard var asked = log.read({ $0.asked }).first(where: { $0.sessionID == "s1" }),
+              let other = log.read({ $0.asked }).first(where: { $0.sessionID == "s2" }) else {
+            [first, second].forEach { $0.process.terminate() }
+            return hooks.stop()
+        }
         asked.drafts[0].picked = [0]
         let reply = asked.reply(asked.answers!)!
         hooks.answer(asked.id, with: reply)
@@ -242,7 +248,6 @@ enum AgentQuestionTests {
         suite.expect(second.process.isRunning, "the other question still waits")
         hooks.answer(asked.id, with: reply)
         suite.expect(until { log.read { $0.closed.contains { $0 == (asked.id, false) } } }, "a second answer finds the connection gone")
-        let other = log.read { $0.asked }.first { $0.sessionID == "s2" }!
         hooks.release([other.id])
         suite.expect(second.output().isEmpty, "a question let go prints nothing")
 
@@ -304,7 +309,11 @@ enum AgentQuestionTests {
         let silent = helper(payload())
         suite.expect(silent.output().isEmpty && (1.5...3.5).contains(Date().timeIntervalSince(started)),
                      "a stuck Bento is given up on after two seconds")
+        let large: [String: Any] = ["hook_event_name": "PreToolUse", "session_id": "s1", "tool_name": "Write",
+                                    "tool_input": ["content": String(repeating: "x", count: 200_000)]]
+        suite.expect(helper(large).output().isEmpty, "a large event prints nothing")
         stuck.signal()
+        suite.expect(until { log.read { $0.lines } == 2 }, "and is there, whole, once Bento reads again")
         hooks.stop()
         let cut = helper(payload(questions: [["question": String(repeating: "x", count: 300_000), "options": [["label": "A"]]]]))
         suite.expect(cut.output().isEmpty, "a question too long to send whole never waits")

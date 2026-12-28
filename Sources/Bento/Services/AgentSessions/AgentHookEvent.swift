@@ -127,6 +127,8 @@ struct AgentHookEvent: Equatable {
     var summary: String?
     var reason: String?
     var isInterrupt = false
+    /// Work still running on this Mac as the turn ended, by its identifier.
+    var background: [String] = []
     var source: String?
     /// How a question was answered, by its text, to know whose answer won.
     var answers: [String: String]?
@@ -193,6 +195,9 @@ struct AgentHookEvent: Equatable {
         case .notification:
             event.message = text("message").map { AgentRedaction.line($0, limit: 90) }
         case .stop, .subagentStop:
+            event.background = (payload["background_tasks"] as? [[String: Any]] ?? []).filter {
+                $0["type"] as? String != "cloud session" && $0["status"] as? String ?? "running" == "running"
+            }.map { $0["id"] as? String ?? "" }
             event.summary = text("last_assistant_message").map { AgentRedaction.line($0, limit: 120) }
         case .stopFailure:
             event.message = (text("error") ?? text("error_details")).map { AgentRedaction.line($0, limit: 90) }
