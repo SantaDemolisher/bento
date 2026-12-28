@@ -153,6 +153,13 @@ final class NotchStatusItemOwners: @unchecked Sendable {
             }
         }
 
+        func keeping(_ running: Set<pid_t>) -> Discovery {
+            var kept = self
+            kept.owners.removeAll { !running.contains($0) }
+            kept.hosts.formIntersection(running)
+            return kept
+        }
+
         func frames<Item>(windows: [Item], modernBar: CGRect?, extras: (pid_t) -> [Item]?,
                           children: (Item) -> [Item]?, frame: (Item) -> CGRect?, role: (Item) -> String?) -> [CGRect]? {
             var needsHostBar = hasUnresolvedApps
@@ -210,8 +217,9 @@ final class NotchStatusItemOwners: @unchecked Sendable {
             searching = true
             queue.async { [self] in search() }
         }
-        guard running == searchedRunning else { return nil }
-        return discovery
+        // Until the next search an app that just opened is unknown, which is
+        // milder than hiding the island each time one does.
+        return discovery?.keeping(running)
     }
 
     private func search() {

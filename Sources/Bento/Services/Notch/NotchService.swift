@@ -3873,7 +3873,6 @@ final class NotchService: ObservableObject {
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             observe(workspace, name) { [weak self] in
                 guard let self, self.menuSpaceTimer != nil else { return }
-                self.applyMenuSpace(nil)
                 self.invalidateMenuSpace()
             }
         }
