@@ -18,7 +18,7 @@ struct ScreenshotNamingSettings: View {
     var body: some View {
         Section {
             Toggle(text.toggle, isOn: $isOn)
-                .onChange(of: isOn) { _, _ in ScreenshotNamer.shared.prepare() }
+                .onChange(of: isOn) { _, _ in ScreenshotNamer.shared.syncWithPreferences() }
             Text(text.caption)
                 .font(.caption)
                 .foregroundStyle(.secondary)

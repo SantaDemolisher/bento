@@ -687,8 +687,8 @@ final class JunkCleaner: ObservableObject {
               values.isRegularFile == true, values.isSymbolicLink != true,
               let created = values.creationDate,
               isScreenCapture(url),
-              CleanerSupport.screenshotKeepsDefaultName(url.lastPathComponent,
-                                                        created: created) else { return nil }
+              CleanerSupport.screenshotKeepsGivenName(
+                url.lastPathComponent, given: SavedScreenshot.givenName(of: url), created: created) else { return nil }
         let lastUsed = extendedAttribute(CleanerSupport.lastUsedDateAttribute, of: url)
             .flatMap(CleanerSupport.lastUsedDate(fromAttribute:))
         guard CleanerSupport.isForgottenScreenshot(created: created,

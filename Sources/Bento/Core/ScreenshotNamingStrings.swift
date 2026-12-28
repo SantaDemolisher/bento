@@ -5,7 +5,7 @@ import Foundation
 
 struct ScreenshotNamingStrings {
     let toggle = "Name screenshots by what they show"
-    let caption = "A moment after a save, the file gets a name from the words in the picture, with Undo in the notice. It is read on this Mac and nothing is sent anywhere. Recent captures get the same names and can be searched."
+    let caption = "A moment after a save, the file gets a name from the words in the picture, with Undo in the notice. It is read on this Mac and nothing is sent anywhere. Recent captures get the same names and can be searched. A picture that shows a password or a code keeps its dated name."
     let includeDate = "Put the date at the end"
     let includeApp = "Include the app’s name"
     let overPattern = "Also rename files that follow my pattern"
@@ -17,6 +17,9 @@ struct ScreenshotNamingStrings {
     let removeApp = "Remove"
     let undo = "Undo"
     let nameRestored = "Name put back"
+    let useDatedName = "Use Dated Name"
+    let renamedFormat = "Screenshot named %@"
+    let fileMoved = "The file was moved or renamed"
 }
 
 extension FeatureStrings {

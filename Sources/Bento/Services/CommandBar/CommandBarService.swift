@@ -2749,6 +2749,10 @@ final class CommandBarService: ObservableObject {
             }, tier: { candidates[$0].tier })
         }
 
+        ranked = CommandBarFileSearchSupport.screenshotsLast(ranked, id: { index in
+            pool[places[index].0].entries[places[index].1].id
+        }, tier: { candidates[$0].tier }) // Bento: screenshot-names
+
         // A fact about the Mac only shows when it was asked for by name:
         // "st" must not answer "Storage" over what the person meant.
         let firstToken = foldedQuery.split(separator: " ").first.map(String.init) ?? ""
@@ -2892,8 +2896,8 @@ final class CommandBarService: ObservableObject {
     private var intentWords = ""
 
     /// Bento: launcher — deep sources that only count literal matches.
-    private static let literalSources: Set<CommandBarSource> = [
-        .history, .bookmarks, .contacts, .recentDocuments, .calendar, .browserTabs,
+    static let literalSources: Set<CommandBarSource> = [
+        .history, .bookmarks, .contacts, .recentDocuments, .calendar, .browserTabs, .screenHistory,
     ]
 
     /// Bento: launcher — where the fallback rows begin in a typed list, for

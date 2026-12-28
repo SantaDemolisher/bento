@@ -314,6 +314,15 @@ enum CleanerSupport {
     private static let captureCopyIndexPattern = try? NSRegularExpression(
         pattern: #"\s*\(\d+\)$"#)
 
+    /// Holds the name Bento gave a screenshot from what it shows.
+    static let givenNameAttribute = "com.sachinmitra.bento.given-name"
+
+    /// Whether nobody has named the capture: it has its first name, or still
+    /// the one Bento gave it.
+    static func screenshotKeepsGivenName(_ name: String, given: String?, created: Date) -> Bool {
+        given == name || screenshotKeepsDefaultName(name, created: created)
+    }
+
     /// Whether a capture keeps the exact name macOS gave it; any rename,
     /// including "... copy.png", means the user decided about it.
     static func screenshotKeepsDefaultName(_ name: String, created: Date,
