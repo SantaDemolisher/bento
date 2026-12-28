@@ -424,7 +424,8 @@ enum SettingsDirectory {
                 SettingsDirectoryItem(page: .menuBar, title: FeatureStrings.menuBar(language).pageTitle,
                                       icon: "menubar.rectangle",
                                       keywords: ["hide icons", "hidden items", "notch", "chevron", "clock",
-                                                 "calendar", "weather", "world clock", "time zone", "today"]),
+                                                 "calendar", "weather", "world clock", "time zone", "today",
+                                                 EventAlertStrings.current.title]), // Bento: event-alerts
             ]),
             (categories.windowsControls, [
                 SettingsDirectoryItem(page: .mouse, title: s.tabMouse, icon: "computermouse",

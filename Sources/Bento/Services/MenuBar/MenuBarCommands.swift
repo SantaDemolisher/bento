@@ -115,6 +115,7 @@ enum MenuBarCommands {
                     icon: .symbol("cloud.sun"),
                     run: { _ in later { WeatherStatusController.shared.place(.withClock) } }))
             }
+            entries += EventAlertCommands.entries(area: area) // Bento: event-alerts
         }
         // Bento: notes
         if AppFeature.scratchpad.isAvailable {

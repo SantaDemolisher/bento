@@ -1133,6 +1133,13 @@ enum DefaultsKey {
     static let panelShowWeather = "panelShowWeather"
     static let panelTodayShowsWeather = "panelTodayShowsWeather"
     static let scratchpadMenuBarIcon = "scratchpadMenuBarIcon"
+    // Bento: event-alerts
+    static let eventAlertsEnabled = "eventAlertsEnabled"
+    static let eventAlertsLead = "eventAlertsLead" // minutes before the start
+    static let eventAlertsCalendars = "eventAlertsCalendars" // [calendarIdentifier] whose every timed event alerts
+    // Unregistered, so these two stay out of backups: [TodayEvent.alertKey: event end], and a date.
+    static let eventAlertsMarked = "eventAlertsMarked"
+    static let eventAlertsMutedUntil = "eventAlertsMutedUntil"
 }
 
 /// Bump `currentFeatureSet` when first-run feature defaults need a quiet marker.
@@ -2211,6 +2218,10 @@ enum Defaults {
         DefaultsKey.screenshotAutoNameIncludesApp: true,
         DefaultsKey.screenshotAutoNameOverPattern: false,
         DefaultsKey.screenshotAutoNameExcludedApps: [String](),
+        // Bento: event-alerts
+        DefaultsKey.eventAlertsEnabled: false,
+        DefaultsKey.eventAlertsLead: 1,
+        DefaultsKey.eventAlertsCalendars: [String](),
     ]
 
     static func register() {

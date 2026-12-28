@@ -192,6 +192,7 @@ final class FeatureRuntime: ObservableObject {
         .menuBarClock: {
             ClockStatusController.shared.syncWithPreferences()
             WeatherStatusController.shared.syncWithPreferences()
+            EventAlertService.shared.syncWithPreferences() // Bento: event-alerts
         },
         .switcher: {
             WindowUseTracker.shared.syncWithFeatures()

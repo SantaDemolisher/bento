@@ -19,6 +19,10 @@ struct TodayEvent: Identifiable, Equatable, ClockCalendarSupport.AgendaEvent {
     let color: NSColor
     let meeting: ClockCalendarSupport.MeetingLink?
     let calendarItemIdentifier: String
+    // Bento: event-alerts
+    var calendarID = ""
+    /// Stays the same when the event moves; one per occurrence of a repeating event.
+    var alertKey = ""
 }
 
 /// Calendar events for the Today view and the clock dropdown.
@@ -52,6 +56,7 @@ final class TodayCalendarService: ObservableObject {
         store.requestFullAccessToEvents { [weak self] _, _ in
             DispatchQueue.main.async {
                 self?.refreshAccess()
+                Permissions.shared.refresh() // Bento: event-alerts
                 if let range = self?.lastRequest { self?.load(range) }
             }
         }
@@ -81,26 +86,46 @@ final class TodayCalendarService: ObservableObject {
         observeChanges()
         let store = self.store
         DispatchQueue.global(qos: .userInitiated).async {
-            let predicate = store.predicateForEvents(withStart: range.start, end: range.end, calendars: nil)
-            let events = store.events(matching: predicate).compactMap { event -> TodayEvent? in
-                guard event.isShownInBento,
-                      let start = event.startDate, let end = event.endDate else { return nil }
-                let color = event.calendar.cgColor.flatMap { NSColor(cgColor: $0) } ?? .systemBlue
-                return TodayEvent(id: (event.eventIdentifier ?? UUID().uuidString) + "@\(start.timeIntervalSinceReferenceDate)",
-                                  title: event.title?.isEmpty == false ? event.title! : "Untitled",
-                                  start: start, end: end, allDay: event.isAllDay,
-                                  location: event.location ?? "", calendarTitle: event.calendar.title,
-                                  color: color,
-                                  meeting: ClockCalendarSupport.meetingLink(url: event.url?.absoluteString,
-                                                                            location: event.location, notes: event.notes),
-                                  calendarItemIdentifier: event.calendarItemIdentifier)
-            }
-            .sorted { $0.allDay != $1.allDay ? $0.allDay : $0.start < $1.start }
+            let events = Self.events(in: range, store: store)
             DispatchQueue.main.async {
                 guard self.loadGeneration == generation else { return }
                 self.events = events
                 self.loadedRange = range
             }
+        }
+    }
+
+    private static func events(in range: DateInterval, store: EKEventStore) -> [TodayEvent] {
+        let predicate = store.predicateForEvents(withStart: range.start, end: range.end, calendars: nil)
+        return store.events(matching: predicate).compactMap { event -> TodayEvent? in
+            guard event.isShownInBento,
+                  let start = event.startDate, let end = event.endDate else { return nil }
+            let color = event.calendar.cgColor.flatMap { NSColor(cgColor: $0) } ?? .systemBlue
+            return TodayEvent(id: (event.eventIdentifier ?? event.calendarItemIdentifier) + "@\(start.timeIntervalSinceReferenceDate)",
+                              title: event.title?.isEmpty == false ? event.title! : "Untitled",
+                              start: start, end: end, allDay: event.isAllDay,
+                              location: event.location ?? "", calendarTitle: event.calendar.title,
+                              color: color,
+                              meeting: ClockCalendarSupport.meetingLink(url: event.url?.absoluteString,
+                                                                        location: event.location, notes: event.notes),
+                              calendarItemIdentifier: event.calendarItemIdentifier,
+                              calendarID: event.calendar.calendarIdentifier,
+                              alertKey: event.eventIdentifier.map {
+                                  let repeats = event.hasRecurrenceRules || event.isDetached
+                                  return NotchCalendarSupport.countdownKey(
+                                      identifier: $0, occurrence: repeats ? event.occurrenceDate ?? start : nil)
+                              } ?? "")
+        }
+        .sorted { $0.allDay != $1.allDay ? $0.allDay : $0.start < $1.start }
+    }
+
+    /// Bento: event-alerts. One read for the alerts, which keep their own
+    /// watch so that nothing here stays on for them. Nil without access.
+    static func read(_ range: DateInterval, then: @escaping ([TodayEvent]?) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let events = EKEventStore.authorizationStatus(for: .event) == .fullAccess
+                ? events(in: range, store: .bento) : nil
+            DispatchQueue.main.async { then(events) }
         }
     }
 
