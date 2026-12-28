@@ -12,6 +12,7 @@ enum ReviewQueueTests {
     static func run(_ suite: TestSuite) {
         folders(suite)
         savedList(suite)
+        unplugged(suite)
         logs(suite)
         statusParsing(suite)
         comparisons(suite)
@@ -59,6 +60,20 @@ enum ReviewQueueTests {
                      "a week divides recent folders from older ones, without the ignored")
         let copy = (try? JSONEncoder().encode(list)).flatMap { try? JSONDecoder().decode(ReviewCheckoutList.self, from: $0) }
         suite.expect(copy == list, "the list survives being saved")
+    }
+
+    private static func unplugged(_ suite: TestSuite) {
+        var list = ReviewCheckoutList()
+        ["/Volumes/Work/app", "/Volumes/Work/hidden", "/Users/dev/app"].forEach { list.note($0, agent: .claude, at: now) }
+        list.setIgnored(true, root: "/Volumes/Work/hidden")
+        func gone(_ present: Set<String>) -> Set<String> {
+            Set(list.checkouts.map(\.root).filter { !ReviewCheckout.isUnplugged($0, exists: present.contains) })
+        }
+        list.prune(now: now, gone: gone([]))
+        suite.expect(list.checkouts.map(\.root) == ["/Volumes/Work/app", "/Volumes/Work/hidden"] && list.checkouts[1].ignored,
+                     "an unplugged disk keeps its projects and which were ignored")
+        list.prune(now: now, gone: gone(["/Volumes/Work"]))
+        suite.expect(list.checkouts.isEmpty, "a folder missing from a connected disk was removed")
     }
 
     private static func logs(_ suite: TestSuite) {

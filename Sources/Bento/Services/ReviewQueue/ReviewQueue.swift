@@ -91,7 +91,8 @@ final class ReviewQueue: ObservableObject {
             let git = ReviewGit.locate()
             let found = ReviewLogs.checkouts(roots, since: horizon)
             // Looked at here, since a share that stopped answering blocks.
-            let gone = Set((saved + found.map(\.root)).filter { !FileManager.default.fileExists(atPath: $0) })
+            let missing = Set((saved + found.map(\.root)).filter { !FileManager.default.fileExists(atPath: $0) })
+            let gone = missing.filter { !ReviewCheckout.isUnplugged($0) }
             DispatchQueue.main.async {
                 guard let self else { return }
                 found.forEach { self.list.note($0.root, agent: $0.provider, at: $0.seen) }
@@ -100,8 +101,9 @@ final class ReviewQueue: ObservableObject {
                 self.list.prune(now: now, gone: gone)
                 self.save()
                 self.needsGit = git == nil
+                missing.forEach { self.results[$0] = nil }
                 let wanted = self.list.recent(now: now) + (self.showsOlder ? self.list.older(now: now) : [])
-                self.check(wanted.map(\.root), git: git)
+                self.check(wanted.map(\.root).filter { !missing.contains($0) }, git: git)
             }
         }
     }

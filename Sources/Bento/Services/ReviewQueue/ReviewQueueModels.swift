@@ -39,6 +39,12 @@ struct ReviewCheckout: Codable, Equatable {
         return project.isEmpty || project.hasPrefix(".") ? folder : project
     }
 
+    /// On a disk or share that isn't connected now, so not a removed folder.
+    static func isUnplugged(_ root: String, exists: (String) -> Bool = FileManager.default.fileExists(atPath:)) -> Bool {
+        let parts = root.split(separator: "/")
+        return parts.count > 1 && parts[0] == "Volumes" && !exists("/Volumes/" + parts[1])
+    }
+
     /// Folders macOS asks about before an app may read them. Bento checks
     /// them only when the list is opened, never out of the blue.
     static func asksPermission(_ root: String, home: String = NSHomeDirectory()) -> Bool {
