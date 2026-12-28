@@ -328,7 +328,7 @@ enum SettingsDirectory {
             .init([agentSessions.settingsTitle, agentSessions.install,
                    agentSessions.mutedTitle, agentSessions.alertPermission,
                    agentSessions.alertInput, agentSessions.alertFailed,
-                   agentSessions.sound, "hooks", "sessions"],
+                   agentSessions.sound, agentSessions.answer, "hooks", "sessions", "questions"],
                   feature: .notchAgents, notch: .module(.agents), when: state.on(DefaultsKey.notchAgentsClaude)),
         ] + [AppFeature.screenshot, .screenRecorder, .screenOCR, .colorPicker].map {
             SettingsSearchTerms([notch.captureActivity], feature: $0, notch: .module(.captures))

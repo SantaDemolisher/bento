@@ -13,6 +13,7 @@ struct AgentSessionSettings: View {
     @AppStorage(DefaultsKey.agentSessionsAlertInput) private var alertInput = true
     @AppStorage(DefaultsKey.agentSessionsAlertFailed) private var alertFailed = true
     @AppStorage(DefaultsKey.agentSessionsSound) private var sound = false
+    @AppStorage(DefaultsKey.agentSessionsAnswer) private var answer = false
     @State private var muted: [String] = []
     @State private var working = false
     @State private var failure: String?
@@ -49,6 +50,17 @@ struct AgentSessionSettings: View {
             }
 
             if status != .notInstalled {
+                // Bento: answer-agents
+                Text(text.answerTitle).font(.subheadline.weight(.medium)).padding(.top, 4)
+                switchRow("text.bubble", text.answer, isOn: $answer)
+                Text(text.answerNote).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if answer, status == .outdated {
+                    Label(text.answerNeedsHooks, systemImage: "arrow.triangle.2.circlepath")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text(text.alertsTitle).font(.subheadline.weight(.medium)).padding(.top, 4)
                 switchRow("hand.raised", text.alertPermission, isOn: $alertPermission)
                 switchRow("questionmark.bubble", text.alertInput, isOn: $alertInput)
@@ -60,6 +72,10 @@ struct AgentSessionSettings: View {
             }
         }
         .toggleStyle(.switch)
+        .onChange(of: answer) {
+            // Off lets go of every waiting question at once.
+            if previewStatus == nil { center.refreshHookStatus() }
+        }
         .onAppear {
             guard previewStatus == nil else { return }
             center.refreshHookStatus()
@@ -68,7 +84,7 @@ struct AgentSessionSettings: View {
         }
     }
 
-    private var installer: AgentHookInstaller? { center.paths.map { AgentHookInstaller(paths: $0) } }
+    private var installer: AgentHookInstaller? { center.paths.map { AgentHookInstaller(paths: $0, answers: answer) } }
 
     private var hooksRow: some View {
         HStack(spacing: 12) {
