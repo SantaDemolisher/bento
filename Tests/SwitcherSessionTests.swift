@@ -31,6 +31,8 @@ enum SwitcherSessionTests {
         arrowChecks(suite)
         typingAfterFlickChecks(suite)
         panelSizeChecks(suite)
+        confirmationChecks(suite)
+        guardChecks(suite)
     }
 
     /// Editor (10) has windows 1 and 2, Browser (20) has 3 and 4, Mail (30) has 5. Window 1 is in front.
@@ -939,6 +941,56 @@ enum SwitcherSessionTests {
             rig.key(kVK_ANSI_S, "s")
             suite.expect(rig.panel.size.height == before.height + rig.switcher.searchTopInset && rig.switcher.searchTopInset > 0,
                          "a pinned search field gets room of its own")
+        }
+    }
+
+    /// With Quit Protection on, Q and W act only on their second press.
+    private static func confirmationChecks(_ suite: TestSuite) {
+        let cases: [(name: String, action: SwitcherLetterAction, item: String, wait: TimeInterval, confirms: Bool)] = [
+            ("the same press again", .quitApp, "a", 0.3, true), ("a press that came too late", .quitApp, "a", 0.6, false),
+            ("another item", .quitApp, "b", 0.1, false), ("the other letter", .closeWindow, "a", 0.1, false),
+        ]
+        for (name, action, item, wait, confirms) in cases {
+            SwitcherDesktop.use { desktop in
+                var asked: [String] = []
+                let confirmation = SwitcherLetterConfirmation { shortcut, bundle in
+                    asked.append("\(shortcut == .quit ? "quit" : "close") \(bundle ?? "")")
+                    return bundle == "free" ? nil : .init(intervalMilliseconds: 500, showsFeedback: false)
+                }
+                func press(_ action: SwitcherLetterAction, _ item: String, _ bundle: String = "app") -> Bool {
+                    confirmation.confirms(action, itemID: item, bundleIdentifier: bundle, screen: { nil })
+                }
+                suite.expect(press(.quitApp, "a", "free") && !press(.quitApp, "a"), "\(name): only a protected app asks twice")
+                desktop.advance(by: wait)
+                suite.expect(press(action, item) == confirms, "\(name) \(confirms ? "confirms" : "starts over")")
+                suite.expect(asked == ["quit free", "quit app", action == .quitApp ? "quit app" : "close app"],
+                             "\(name): each letter follows its own rule")
+                suite.expect(press(action, item) != confirms, "\(name): one confirmation serves one press")
+                confirmation.cancel()
+                _ = press(.quitApp, "a")
+                confirmation.cancel()
+                suite.expect(!press(.quitApp, "a"), "\(name): moving the selection forgets the first press")
+            }
+        }
+    }
+
+    private static func guardChecks(_ suite: TestSuite) {
+        rig { rig in
+            let keys = rig.secureInput
+            keys.register([.switcherDefault, .switcherWindowDefault])
+            suite.expect(keys.guardActions(for: .switcherDefault) && rig.hotKeys.guardsQuit, "a session guards Q")
+            let live = rig.hotKeys.live.count
+            suite.expect(keys.guardActions(for: .switcherWindowDefault) && rig.hotKeys.live.count == live,
+                         "a second shortcut with the same modifiers needs no more guards")
+            keys.releaseActions()
+            suite.expect(rig.hotKeys.live.count == 2 && keys.guardActions(for: .switcherDefault) && rig.hotKeys.guardsQuit,
+                         "the next session guards Q again")
+            keys.register([.switcherDefault])
+            suite.expect(rig.hotKeys.live.count == 1 && keys.shortcuts == [.switcherDefault],
+                         "registering again replaces the shortcuts and their guards")
+            keys.unregister()
+            suite.expect(rig.hotKeys.live.isEmpty && !keys.guardActions(for: .switcherDefault),
+                         "without stand-ins there is nothing to guard")
         }
     }
 }

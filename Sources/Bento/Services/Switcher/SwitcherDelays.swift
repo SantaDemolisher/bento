@@ -30,14 +30,20 @@ final class SwitcherDelay {
 final class SwitcherLetterConfirmation {
     private var pending: (action: SwitcherLetterAction, itemID: String)?
     private let expiry = SwitcherDelay()
+    private let protection: Protection
+
+    typealias Protection = (QuitProtectionShortcut, String?) -> QuitProtectionService.SelectionConfirmation?
+
+    init(protection: @escaping Protection = {
+        QuitProtectionService.shared.selectionConfirmation(for: $0, bundleIdentifier: $1)
+    }) { self.protection = protection }
 
     /// Whether the press may act: right away without protection, else when it
     /// repeats the last one on the same item in time.
     func confirms(_ action: SwitcherLetterAction, itemID: String, bundleIdentifier: String?,
                   screen: () -> NSScreen?) -> Bool {
         let shortcut: QuitProtectionShortcut = action == .quitApp ? .quit : .close
-        guard let confirmation = QuitProtectionService.shared.selectionConfirmation(
-            for: shortcut, bundleIdentifier: bundleIdentifier) else { return true }
+        guard let confirmation = protection(shortcut, bundleIdentifier) else { return true }
         let previous = pending
         cancel()
         if let previous, previous == (action, itemID) { return true }
