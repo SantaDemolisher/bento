@@ -34,7 +34,7 @@ struct CutPasteSettings: View {
             if AppFeature.finderRename.isAvailable {
                 Section(renameText.hubTitle) {
                     ShortcutToggle(renameText.enableLabel, DefaultsKey.finderRenameEnabled, role: .finderRename,
-                                   label: renameText.shortcutLabel, caption: renameText.caption,
+                                   label: renameText.shortcutLabel, caption: renameText.caption, alignment: .center,
                                    failed: false, sync: FinderRenameService.shared.syncWithPreferences)
                 }
                 .settingsFormSectionAnchor(.finderRename)

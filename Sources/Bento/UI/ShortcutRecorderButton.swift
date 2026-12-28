@@ -484,12 +484,13 @@ struct ShortcutPreferenceRow: View {
     var isEnabled = true
     var label: String?
     var symbolName: String?
+    var alignment: VerticalAlignment = .top
     var additionalConflict: (GlobalShortcut) -> String? = { _ in nil }
     let onChange: () -> Void
 
     var body: some View {
         ShortcutRecorderRow(.role(role, additionalConflict: additionalConflict, sync: onChange),
-                            isEnabled: isEnabled) {
+                            isEnabled: isEnabled, alignment: alignment) {
             HStack(alignment: .top, spacing: 7) {
                 if let symbolName {
                     Image(systemName: symbolName).foregroundStyle(Color.accentColor).frame(width: 18)

@@ -311,19 +311,21 @@ struct ShortcutToggle: View {
     var caption: String?
     /// Whether the feature the shortcut opens is on.
     var available = true
+    let alignment: VerticalAlignment
     let failed: Bool
     let sync: () -> Void
     private let key: String
     @AppStorage private var isOn: Bool
 
     init(_ title: String, _ key: String, role: GlobalShortcutRole, label: String? = nil, caption: String? = nil,
-         available: Bool = true, failed: Bool, sync: @escaping () -> Void) {
+         available: Bool = true, alignment: VerticalAlignment = .top, failed: Bool, sync: @escaping () -> Void) {
         self.title = title
         self.key = key
         self.role = role
         self.label = label
         self.caption = caption
         self.available = available
+        self.alignment = alignment
         self.failed = failed
         self.sync = sync
         _isOn = AppStorage(wrappedValue: false, key)
@@ -331,7 +333,7 @@ struct ShortcutToggle: View {
 
     var body: some View {
         SettingsToggle(title, key, caption: caption, changed: sync)
-        ShortcutPreferenceRow(role: role, isEnabled: available && isOn, label: label, onChange: sync)
+        ShortcutPreferenceRow(role: role, isEnabled: available && isOn, label: label, alignment: alignment, onChange: sync)
         if available, isOn, failed { ShortcutUnavailable() }
     }
 }

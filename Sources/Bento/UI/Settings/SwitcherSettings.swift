@@ -228,7 +228,7 @@ struct SwitcherSettings: View {
                     .frame(height: 64)
                     .background(Color.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 Text(title).font(.system(size: 12, weight: .semibold))
-                Caption(caption, .secondary).multilineTextAlignment(.leading)
+                Caption(caption).multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .padding(10)
