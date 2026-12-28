@@ -228,11 +228,17 @@ enum QuickEventParser {
         if let pick = best(candidates(clockRules, in: text), beside: matches("[" + dateGap + nightGap + "]", in: text).map(\.range), in: text)?.pick {
             guard let clock = pick.meaning else { return nil }
             start = clock
+            // "the 7pm show" goes by its time, so that stays in the title too.
+            let isName = find(#"\bthe\s+$"#, in: String(text[..<pick.range.lowerBound])) != nil
+                && find(#"^\s*[a-z]"#, in: String(text[pick.range.upperBound...])) != nil
+            let whole = text
             text.replaceSubrange(pick.range, with: timeGap)
             if let offset = take(#"(?<!\bfor\s)\b"# + count + #"(\s+and\s+a\s+half)?\s+(hours?|hrs?|minutes?|mins?)\s+(before|to|after|past)\s+(?:the\s+)?"# + timeGap,
                                  from: &text, leaving: timeGap) {
                 shift = Int((value(offset[1]) + (offset[2].isEmpty ? 0 : 0.5)) * (offset[3].hasPrefix("h") ? 60 : 1))
                     * (["before", "to"].contains(offset[4]) ? -1 : 1)
+            } else if isName {
+                text = whole
             }
         }
         let finish = start?.finish
@@ -363,6 +369,14 @@ enum QuickEventParser {
         func amount(_ groups: [String], _: String) -> Reading<Day> {
             Int(exactly: value(groups[1])).flatMap { move(today, $0, groups[2], calendar) }.map { .means(Day(date: $0)) } ?? .other
         }
+        func nth(_ number: String, staysInTitle: Bool = false) -> Reading<Day> {
+            guard let day = Int(number), (1...31).contains(day) else { return .mistyped }
+            func next(after date: Date) -> Date? {
+                calendar.nextDate(after: date, matching: DateComponents(day: day, hour: 0), matchingPolicy: .strict)
+            }
+            guard let first = next(after: today.addingTimeInterval(-1)) else { return .mistyped }
+            return .means(Day(date: first, next: next(after: first), staysInTitle: staysInTitle))
+        }
         let notThe = reminder ? #"(?<!\bthe\s)"# : ""
         let fraction = reminder ? #"(?!(?:1/[234]|[23]/[34])\s+(?:of|an?|cups?|gallons?|pounds?|lbs?|teaspoons?|tablespoons?|tsp|tbsp|pints?|quarts?|lit(?:er|re)s?|ounces?|oz|inch(?:es)?|miles?|pills?|tablets?|capsules?|doses?|dozen|hours?|days?|pages?|bags?|bottles?|sticks?|scoops?|price|off|marathon)\b)(?<!\b(?:take|give|eat|drink|add|use|cut)\s)"# : ""
         // "sun cream" and "dr. sun" are no Sunday, but "sun at 5" is.
@@ -391,15 +405,9 @@ enum QuickEventParser {
              { groups, _ in date(groups[2], groups[1], groups[3]) }),
             (#"\b(?:"# + by + #"\s+)?"# + month + #"\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b"# + year, { groups, _ in date(groups[1], groups[2], groups[3]) }),
             // "on the 31st", but not "on the 3rd floor".
-            (#"(?:\b(?:on|by)\s+(?:the\s+)?|(?<=day\s)the\s+|(?<=[ap]m\s)the\s+|\bthe\s+(?=\w+\s+(?:at\s+)?\d))(\d{1,2})(?:st|nd|rd|th)\b"# + afterNth, { groups, _ in
-                guard let day = Int(groups[1]), (1...31).contains(day) else { return .mistyped }
-                func next(after date: Date) -> Date? {
-                    calendar.nextDate(after: date, matching: DateComponents(day: day, hour: 0), matchingPolicy: .strict)
-                }
-                guard let first = next(after: today.addingTimeInterval(-1)) else { return .mistyped }
-                return .means(Day(date: first, next: next(after: first)))
-            }),
-            // Bento can't repeat it, so the words stay to say it should be.
+            (#"(?:\b(?:on|by)\s+(?:the\s+)?|(?<=day\s)the\s+|(?<=[ap]m\s)the\s+|\bthe\s+(?=\w+\s+(?:at\s+)?\d))(\d{1,2})(?:st|nd|rd|th)\b"# + afterNth, { groups, _ in nth(groups[1]) }),
+            // Bento can't repeat these, so the words stay to say it should be.
+            (#"\bon\s+the\s+(\d{1,2})(?:st|nd|rd|th)\s+of\s+(?:every|each|the)\s+month\b"#, { groups, _ in nth(groups[1], staysInTitle: true) }),
             (#"\bevery\s+"# + weekday + end, { groups, _ in
                 var day = weekdayAhead(groups[1], next: false)
                 day.isWeekday = false
