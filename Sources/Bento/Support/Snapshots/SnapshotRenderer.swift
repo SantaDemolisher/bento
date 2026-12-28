@@ -35,6 +35,7 @@ enum SnapshotCatalog {
             // Bento: island
             + island
             + islandDrag
+            + islandBar
             + fable
             + quickControls
             // Bento: compact

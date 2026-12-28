@@ -316,6 +316,7 @@ if (( TEST )); then
         Sources/Bento/Services/Focus/FocusHardBlockSupport.swift
         Sources/Bento/Services/Notch/NotchTimerSupport.swift
         Sources/Bento/Services/Notch/NotchAppFullscreen.swift
+        Sources/Bento/Services/Notch/NotchSurroundings.swift
         Sources/Bento/Services/Notch/NotchTimerAlert.swift
         Sources/Bento/UI/Notch/NotchIslandAlert.swift
         Sources/Bento/Services/Notch/NotchAccessorySupport.swift

@@ -107,6 +107,7 @@ enum NotchPresentationRefreshContract {
         var missionControlMouseEvents = false
         var desktopReadings = 0
         var mouseEventsBeforeHide: Bool?
+        var passesMouseThrough = false
         var hidesWhenSettled = false
         var restoringFromMissionControl = false
         var fadeCompletion: (() -> Void)?
@@ -287,6 +288,7 @@ enum NotchPresentationRefreshContract {
         func syncHiddenHoverMonitoring() {}
         func schedulePointerFollow() {}
         func syncMirrors() {}
+        func syncRestingLook(animated: Bool) {}
         var mirrorHeldForArrival: CGDirectDisplayID?
         func finishMusicDeparture() {
             musicDepartureWork?.cancel(); musicDepartureWork = nil

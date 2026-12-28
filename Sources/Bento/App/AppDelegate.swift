@@ -162,6 +162,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         PanelLayout.resetCollapsedSectionsOnce(for: "2.15.1")
 
         statusController = StatusItemController()
+        NotchService.shared.readsDarkMenuBar = { [weak self] in
+            guard let item = self?.statusController.statusItem, item.isVisible, let button = item.button else { return nil }
+            return button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        }
         statusController.onLeftClick = { [weak self] target, button in
             self?.captureStatusClick()
             self?.openFromMenuBar(target, anchoredTo: button)
