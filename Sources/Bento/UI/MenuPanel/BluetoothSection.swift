@@ -75,7 +75,7 @@ struct BluetoothSection: View {
                     .disabled(bluetooth.authorization != .allowedAlways || bluetooth.powered == nil
                               || bluetooth.changingPower || bluetooth.busyDevice != nil)
             }
-            if let error = bluetooth.error {
+            if let error = bluetooth.error?.message {
                 Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
             }
         }
