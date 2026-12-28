@@ -952,10 +952,10 @@ enum NotchDestinationContract {
         service.updateSession { $0.locked = true }
         service.updateSession { $0.displaysSleeping = false }
         service.updateSession { $0.sleeping = false }
-        suite.expect(!timer.running && timer.syncs == 0 && service.presentationSyncs == 0,
-               "display and system wake cannot resume an alarm or presentation while the session is locked")
+        suite.expect(timer.running && timer.syncs == 1 && service.presentationSyncs == 0 && !service.session.canPresent,
+               "waking to a locked screen resumes the timer and nothing on screen")
         service.updateSession { $0.locked = false }
-        suite.expect(timer.running && timer.syncs == 1 && service.presentationSyncs == 1,
+        suite.expect(timer.running && timer.syncs == 2 && service.presentationSyncs == 1,
                "unlocking after every sleep condition clears resumes through the normal presentation path once")
 
         service.updateSession { $0.displaysSleeping = true }
@@ -963,7 +963,7 @@ enum NotchDestinationContract {
         suite.expect(!timer.running && timer.suspensions == 2,
                "switching users suspends an alarm even when the display is already asleep")
         service.updateSession { $0.onConsole = true }
-        suite.expect(timer.running && timer.syncs == 2 && service.presentationSyncs == 1 && !service.session.canPresent,
+        suite.expect(timer.running && timer.syncs == 3 && service.presentationSyncs == 1 && !service.session.canPresent,
                "returning to the same awake session resumes only the timer while its display remains asleep")
         service.updateSession { $0.displaysSleeping = false }
         suite.expect(timer.running && service.presentationSyncs == 2,

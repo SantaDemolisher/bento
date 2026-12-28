@@ -1074,6 +1074,7 @@ enum DefaultsKey {
     static let todayShowsWeather = "todayShowsWeather"
     static let weatherUsesCurrentLocation = "weatherUsesCurrentLocation"
     static let weatherLocation = "weatherLocation"                     // Data: WeatherLocation JSON
+    static let weatherLocationGuessedZone = "weatherLocationGuessedZone" // time zone whose city stands in; "" = chosen
     static let weatherUnit = "weatherUnit"                             // "auto" | "celsius" | "fahrenheit"
     static let weatherCache = "weatherCache"                           // Data: WeatherSnapshot JSON (machine state)
     static let panelShowToday = "panelShowToday"

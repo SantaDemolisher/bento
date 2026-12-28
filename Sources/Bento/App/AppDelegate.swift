@@ -1361,6 +1361,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         endPopoverDriftCorrection()
         PanelInteractionState.shared.viewKeepsPopoverOpen = false
         PanelInteractionState.shared.isPresentingPopoverModal = false
+        PanelInteractionState.shared.joiningWiFi = false
         popoverIsClosing = false
         popoverCloseIsAppRequested = false
         let closeReason = popoverCloseReason

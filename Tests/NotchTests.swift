@@ -3439,6 +3439,7 @@ enum NotchTests {
         session.sleeping = true
         session.sleeping = false
         suite.expect(!session.canPresent, "wake cannot reveal content over a locked screen")
+        suite.expect(session.canRunTimer, "a timer still ends and rings while the awake Mac is locked")
         session.locked = false
         session.displaysSleeping = true
         suite.expect(!session.canPresent, "unlock alone cannot revive sleeping displays")

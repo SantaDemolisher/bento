@@ -128,6 +128,7 @@ final class NotchTimerService: ObservableObject {
     }
 
     private func finishIfDue(at time: TimeInterval) {
+        let endedAgo = time - (session.deadline ?? time)
         guard session.finishIfDue(at: time) else { return }
         alert.stop()
         // The notice takes the strip it watched from.
@@ -135,13 +136,17 @@ final class NotchTimerService: ObservableObject {
         let text = FeatureStrings.notchActivities(L10n.shared.language)
         let reaction = NotchMascotSupport.timerReaction(finishing: session.phase)
         let title = session.cycleFinished ? text.pomodoroFinished : text.finished
-        if !NotchService.shared.show(NotchNotice(event: .timer, title: title,
-                detail: text.phase(session.phase), symbol: "timer", mascot: reaction)), runsWithoutIsland {
-            QuickToolHUD.show(icon: "timer", message: title)
+        let detail = text.phase(session.phase)
+        let notch = NotchService.shared
+        let onPage = notch.expanded && notch.selected == .timer
+        if !notch.show(NotchNotice(event: .timer, title: title, detail: detail, symbol: "timer", mascot: reaction)) {
+            if runsWithoutIsland { QuickToolHUD.show(icon: "timer", message: title) }
+            // Behind a lock screen, say, the island cannot tell.
+            else if !onPage, NotchSupport.routes(.timer) { Notifier.post(title: title, body: detail) }
         }
         // It takes the news in the notice, or where it is when the notice cannot show.
         NotchService.shared.reactMascot(reaction)
-        alert.start(enabled: NotchTimerSupport.isSoundEnabled())
+        alert.start(enabled: NotchTimerSupport.isSoundEnabled(), endedAgo: endedAgo)
     }
 
     private func scheduleCompletion() {

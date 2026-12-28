@@ -155,6 +155,13 @@ struct MenuPanelView: View {
         }
     }
 
+    /// The popover keeps its host after closing, and nothing in it disappears by itself. Whatever
+    /// reads sensors or services is taken out then, which ends its readings.
+    private var showsLiveContent: Bool {
+        PanelNavigationSupport.showsLiveContent(inIsland: notchSize != nil, popoverVisible: panelFocus.popoverIsVisible,
+                                                switchingAnchor: panelFocus.isSwitchingMetricAnchor)
+    }
+
     private var monitorNeeds: SystemMonitorPanelNeeds {
         if let selectedMetric {
             return selectedMetric.monitorNeeds
@@ -197,22 +204,24 @@ struct MenuPanelView: View {
     /// host already supplies the title and material; one native scroll view
     /// keeps long sections usable without nesting two scroll regions.
     private func embeddedPanel(size: CGSize) -> some View {
-        VStack(spacing: 12) {
+        let topRowHeight = selectedMetric == nil ? navigationHeight(width: size.width) : 38
+        return VStack(spacing: 12) {
             Group {
                 if let selectedMetric { metricNavigationHeader(selectedMetric) }
                 else { sectionNavigation(width: size.width) }
             }
-            .frame(height: 38 + extraTabRowsHeight(width: size.width)) // Bento: menubar
+            .frame(height: topRowHeight)
             OverlayScrollView(measuredHeight: $navigableContentHeight) {
                 Group {
                     if let selectedMetric { MetricDetailView(kind: selectedMetric) }
                     else { section(for: activeSection, collapsible: false) }
                 }
                 .frame(width: size.width)
+                .background(ScrollTopReset(page: selectedMetric.map(AnyHashable.init) ?? AnyHashable(activeSection)))
                 .environment(\.notchPresentation, true)
                 .environment(\.colorScheme, .dark)
             }
-            .frame(width: size.width, height: max(0, size.height - 96 - extraTabRowsHeight(width: size.width)))
+            .frame(width: size.width, height: max(0, size.height - 58 - topRowHeight))
             footer
         }
         .frame(width: size.width, height: size.height, alignment: .top)
@@ -230,13 +239,14 @@ struct MenuPanelView: View {
                     section(for: activeSection, collapsible: false)
                 }
                 .frame(width: PanelMetrics.contentWidth)
+                .background(ScrollTopReset(page: activeSection))
             }
             .frame(width: PanelMetrics.contentWidth, height: navigableScrollHeight)
 
             footer
         }
         .padding(12)
-        .frame(width: PanelMetrics.panelWidth, height: navigablePanelHeight)
+        .frame(width: PanelMetrics.panelWidth, height: navigablePanelHeight, alignment: .top)
         .panelGlassSurface()
     }
 
@@ -249,8 +259,9 @@ struct MenuPanelView: View {
             if let selectedMetric {
                 metricNavigationHeader(selectedMetric)
                 OverlayScrollView(measuredHeight: $metricContentHeight) {
-                    MetricDetailView(kind: selectedMetric)
+                    Group { if showsLiveContent { MetricDetailView(kind: selectedMetric) } }
                         .frame(width: PanelMetrics.contentWidth)
+                        .background(ScrollTopReset(page: selectedMetric))
                 }
                 .frame(width: PanelMetrics.contentWidth, height: metricScrollHeight)
             }
@@ -258,7 +269,7 @@ struct MenuPanelView: View {
             footer
         }
         .padding(12)
-        .frame(width: PanelMetrics.panelWidth, height: metricPanelHeight)
+        .frame(width: PanelMetrics.panelWidth, height: metricPanelHeight, alignment: .top)
         .panelGlassSurface()
     }
 
@@ -291,24 +302,24 @@ struct MenuPanelView: View {
 
     private var metricScrollHeight: CGFloat {
         let measured = metricContentHeight == 0 ? estimatedMetricContentHeight : metricContentHeight
-        return min(measured, max(80, maxHeight - navigableChromeHeight))
+        return min(measured, max(80, maxHeight - metricChromeHeight))
     }
 
     private var metricPanelHeight: CGFloat {
-        min(maxHeight, max(220, metricScrollHeight + navigableChromeHeight))
+        min(maxHeight, max(220, metricScrollHeight + metricChromeHeight))
     }
 
     private var navigableChromeHeight: CGFloat {
-        let bannerHeight = updates.state.showsMenuPanelBanner
-            ? (max(updateBannerHeight, 48) + 12)
-            : 0
-        return 180 + bannerHeight + extraTabRowsHeight(width: PanelMetrics.contentWidth)
+        PanelMetrics.chromeHeight + bannerHeight + navigationHeight(width: PanelMetrics.contentWidth)
     }
 
-    /// Bento: refine — height the labeled navigation adds past the one
-    /// 38 pt strip the chrome estimate always counted.
-    private func extraTabRowsHeight(width: CGFloat) -> CGFloat {
-        max(0, navigationHeight(width: width) - 38)
+    /// A metric page has one row with a back button where the tabs would be.
+    private var metricChromeHeight: CGFloat {
+        PanelMetrics.chromeHeight + bannerHeight + 24
+    }
+
+    private var bannerHeight: CGFloat {
+        updates.state.showsMenuPanelBanner ? max(updateBannerHeight, 48) + 12 : 0
     }
 
     private func navigationGrid(width: CGFloat) -> (tabs: [PanelSectionID], columns: Int, rows: Int) {
@@ -369,32 +380,30 @@ struct MenuPanelView: View {
         case .home: HomeSection(collapsible: collapsible)
         case .brightness: if showBrightness { BrightnessSection(collapsible: collapsible) }
         case .wifi:
-            if showWiFi, notchSize != nil || panelFocus.popoverIsVisible {
+            if showWiFi, showsLiveContent {
                 WiFiSection(collapsible: collapsible)
             }
         case .bluetooth:
-            if showBluetooth, notchSize != nil || panelFocus.popoverIsVisible {
+            if showBluetooth, showsLiveContent {
                 BluetoothSection(collapsible: collapsible)
             }
         case .mixer:
-            if showMixer, notchSize != nil || panelFocus.popoverIsVisible {
+            if showMixer, showsLiveContent {
                 mixerOrPrioritySection(collapsible: collapsible)
             }
         case .system:
-            if showSystem {
+            if showSystem, showsLiveContent {
                 SystemSection(collapsible: collapsible) {
                     focusedSection = nil
                     selectedMetric = .connectedDevices
                 }
             }
-        case .network: if showNetwork { NetworkSection(collapsible: collapsible) }
-        case .disk: if showDisk { DiskSection(collapsible: collapsible) }
-        case .power: if showPower { PowerSection(collapsible: collapsible) }
+        case .network: if showNetwork, showsLiveContent { NetworkSection(collapsible: collapsible) }
+        case .disk: if showDisk, showsLiveContent { DiskSection(collapsible: collapsible) }
+        case .power: if showPower, showsLiveContent { PowerSection(collapsible: collapsible) }
         case .focus: FocusPanel(collapsible: collapsible)
         case .fanControl:
-            // The popover retains its host after closing; detach the curve editor
-            // so cooling heartbeats cannot keep laying out an unseen panel.
-            if showFanControl, notchSize != nil || panelFocus.popoverIsVisible {
+            if showFanControl, showsLiveContent {
                 FanControlSection(collapsible: collapsible)
             }
         case .utilities: UtilitiesSection(collapsible: collapsible, startCleaning: startCleaning)
@@ -403,12 +412,11 @@ struct MenuPanelView: View {
         case .wallpaper: if showWallpaper { WallpaperSection(collapsible: collapsible) }
         // Bento: menubar
         case .today: if showToday { TodaySection(collapsible: collapsible) }
-        // Bento: refine — like Wi-Fi and Bluetooth, it watches services only
-        // while the popover (or the island) shows it.
+        // Bento: refine
         case .overview:
             if let overviewFixture {
                 PanelOverviewSection(collapsible: collapsible, model: PanelOverviewModel(fixedRows: overviewFixture))
-            } else if showOverview, notchSize != nil || panelFocus.popoverIsVisible {
+            } else if showOverview, showsLiveContent {
                 PanelOverviewSection(collapsible: collapsible)
             }
         // Bento: notes
@@ -819,6 +827,7 @@ struct UtilitiesSection: View {
                 }
             }
         }
+        .background(ScrollTopReset(page: hostedSettingsPage))
         .onChange(of: hostedUtilityKeepsPopoverOpen) { _, keepsOpen in
             PanelInteractionState.shared.viewKeepsPopoverOpen = keepsOpen
         }
@@ -2728,6 +2737,24 @@ private struct OverlayScrollView<Content: View>: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
     final class Coordinator { var host: HeightReportingHostingView<Content>? }
+}
+
+/// Behind the content of a scroll view that outlives it: a different page starts at its top.
+private struct ScrollTopReset: NSViewRepresentable {
+    let page: AnyHashable
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        guard context.coordinator.page != page else { return }
+        context.coordinator.page = page
+        guard let scroll = view.enclosingScrollView else { return }
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    final class Coordinator { var page: AnyHashable? }
 }
 
 /// An `NSHostingView` that fires `onLayout` after each AppKit layout pass. The

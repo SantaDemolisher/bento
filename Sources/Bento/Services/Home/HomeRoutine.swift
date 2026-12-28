@@ -283,3 +283,25 @@ struct HomeDevicePresence: Equatable, Sendable {
         }
     }
 }
+
+/// How the last routine went. A failure stays, with its time, until the next run: for one that ran
+/// overnight this is its only record. Anything else is news for a minute.
+struct HomeRoutineStatus {
+    let text: String
+    var failed = false
+    var date = Date()
+
+    func line(now: Date) -> String? {
+        guard failed else { return now.timeIntervalSince(date) < 60 ? text : nil }
+        let time = DateFormatter()
+        time.dateStyle = .medium
+        time.timeStyle = .short
+        time.doesRelativeDateFormatting = true
+        return text + "\n" + time.string(from: date)
+    }
+
+    /// What the Home tab says, the bridge first: it explains a switch that just flipped back.
+    static func lines(hue: String?, routine: HomeRoutineStatus?, now: Date) -> [String] {
+        [hue, routine?.line(now: now)].compactMap { $0 }
+    }
+}

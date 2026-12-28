@@ -5,9 +5,10 @@ import AppKit
 import Combine
 import CoreLocation
 import EventKit
+import Network
 
 /// One event as the Today view shows it. Display values only.
-struct TodayEvent: Identifiable, Equatable {
+struct TodayEvent: Identifiable, Equatable, ClockCalendarSupport.AgendaEvent {
     let id: String
     let title: String
     let start: Date
@@ -82,8 +83,7 @@ final class TodayCalendarService: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async {
             let predicate = store.predicateForEvents(withStart: range.start, end: range.end, calendars: nil)
             let events = store.events(matching: predicate).compactMap { event -> TodayEvent? in
-                guard event.status != .canceled,
-                      event.attendees?.contains(where: { $0.isCurrentUser && $0.participantStatus == .declined }) != true,
+                guard event.isShownInBento,
                       let start = event.startDate, let end = event.endDate else { return nil }
                 let color = event.calendar.cgColor.flatMap { NSColor(cgColor: $0) } ?? .systemBlue
                 return TodayEvent(id: (event.eventIdentifier ?? UUID().uuidString) + "@\(start.timeIntervalSinceReferenceDate)",
@@ -116,11 +116,6 @@ final class TodayCalendarService: ObservableObject {
     func events(on day: Date, calendar: Calendar = .current) -> [TodayEvent] {
         guard let interval = calendar.dateInterval(of: .day, for: day) else { return [] }
         return events.filter { $0.start < interval.end && $0.end > interval.start }
-    }
-
-    /// The rest of today and the next days, up to `limit`.
-    func upcoming(now: Date = Date(), limit: Int = 6) -> [TodayEvent] {
-        Array(events.filter { $0.end > now }.sorted { $0.start < $1.start }.prefix(limit))
     }
 
     /// Saves a quick event to the default calendar. Returns an error text.
@@ -170,6 +165,9 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     @Published private(set) var searchResults: [WeatherLocation] = []
 
     private var lastFailure: Date?
+    /// How long `lastFailure` holds off the next request.
+    private var retryDelay = WeatherSupport.retryAfterFailure
+    private var network: NWPathMonitor?
     private var inFlight: URLSessionDataTask?
     private var searchGeneration = 0
     private var searchTask: URLSessionDataTask?
@@ -217,7 +215,19 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         return try? JSONDecoder().decode(WeatherLocation.self, from: data)
     }
 
+    /// The time zone whose city stands in, or nil once a city was chosen.
+    private var guessedZone: String? {
+        let defaults = UserDefaults.standard
+        if defaults.string(forKey: DefaultsKey.weatherLocationGuessedZone) == nil, let savedLocation {
+            defaults.set(WeatherSupport.looksGuessed(savedLocation, timeZone: timeZone) ? timeZone : "",
+                         forKey: DefaultsKey.weatherLocationGuessedZone)
+        }
+        let zone = defaults.string(forKey: DefaultsKey.weatherLocationGuessedZone) ?? ""
+        return zone.isEmpty ? nil : zone
+    }
+
     func setLocation(_ location: WeatherLocation) {
+        UserDefaults.standard.set("", forKey: DefaultsKey.weatherLocationGuessedZone)
         if let data = try? JSONEncoder().encode(location) {
             UserDefaults.standard.set(data, forKey: DefaultsKey.weatherLocation)
         }
@@ -264,10 +274,16 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
                 timer.tolerance = 120
                 RunLoop.main.add(timer, forMode: .common)
                 self.timer = timer
+                let network = NWPathMonitor()
+                network.pathUpdateHandler = { [weak self] in if $0.status == .satisfied { self?.networkReturned() } }
+                network.start(queue: .main)
+                self.network = network
             }
         } else {
             timer?.invalidate()
             timer = nil
+            network?.cancel()
+            network = nil
             inFlight?.cancel()
             inFlight = nil
             forceNextFetch = false
@@ -280,6 +296,12 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         }
     }
 
+    private func networkReturned() {
+        guard lastFailure != nil, retryDelay == WeatherSupport.retryWhenOffline else { return }
+        lastFailure = nil
+        refresh()
+    }
+
     func refresh(force: Bool = false) {
         guard isWanted else { return }
         if UserDefaults.standard.bool(forKey: DefaultsKey.weatherUsesCurrentLocation) {
@@ -289,7 +311,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
             requestCurrentLocation()
             return
         }
-        guard let location = savedLocation else {
+        guard let location = savedLocation, (guessedZone ?? timeZone) == timeZone else {
             guessLocationFromTimeZone(force: force)
             return
         }
@@ -301,7 +323,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         let now = Date()
         let verdict = WeatherSupport.verdict(for: snapshot, location: location, fahrenheit: fahrenheit, now: now)
         guard force || verdict != .fresh else { return }
-        guard force || WeatherSupport.mayRequest(lastFailure: lastFailure, now: now) else { return }
+        guard force || WeatherSupport.mayRequest(lastFailure: lastFailure, retryDelay: retryDelay, now: now) else { return }
         if let running = inFlight {
             // A new city or unit forces a refresh; the old answer must not land.
             guard force else { return }
@@ -328,6 +350,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
                     }
                 } else {
                     self.lastFailure = Date()
+                    self.retryDelay = WeatherSupport.retryDelay(after: error)
                     self.status = .failed(error?.localizedDescription ?? "Open-Meteo did not answer.")
                 }
             }
@@ -336,11 +359,14 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         task.resume()
     }
 
+    private var timeZone: String { TimeZone.current.identifier }
+
     /// Until a city is chosen, the time zone's city stands in (New York for
-    /// America/New_York), so weather works with zero setup.
+    /// America/New_York), so weather works with zero setup and follows a trip.
     private func guessLocationFromTimeZone(force: Bool) {
-        guard inFlight == nil, force || WeatherSupport.mayRequest(lastFailure: lastFailure, now: Date()) else { return }
-        let city = ClockCalendarSupport.cityName(TimeZone.current.identifier)
+        let zone = timeZone
+        guard inFlight == nil, force || WeatherSupport.mayRequest(lastFailure: lastFailure, retryDelay: retryDelay, now: Date()) else { return }
+        let city = ClockCalendarSupport.cityName(zone)
         guard let url = WeatherSupport.geocodingURL(for: city) else {
             status = .needsLocation
             return
@@ -348,20 +374,29 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         status = .loading
         requestGeneration += 1
         let generation = requestGeneration
-        let task = session.dataTask(with: url) { [weak self] data, _, _ in
+        let task = session.dataTask(with: url) { [weak self] data, _, error in
             let first = data.map(WeatherSupport.decodeGeocoding)?.first
             DispatchQueue.main.async {
                 guard let self, self.requestGeneration == generation else { return }
                 self.inFlight = nil
-                guard self.isWanted, self.savedLocation == nil,
+                let saved = self.savedLocation
+                guard self.isWanted, saved == nil || self.guessedZone != nil,
                       !UserDefaults.standard.bool(forKey: DefaultsKey.weatherUsesCurrentLocation) else { return }
                 guard let first else {
+                    // The last city still has a forecast.
+                    if let saved {
+                        self.status = .idle
+                        self.fetch(saved, force: force)
+                        return
+                    }
                     self.lastFailure = Date()
+                    self.retryDelay = WeatherSupport.retryDelay(after: error)
                     self.status = .needsLocation
                     return
                 }
                 if let encoded = try? JSONEncoder().encode(first) {
                     UserDefaults.standard.set(encoded, forKey: DefaultsKey.weatherLocation)
+                    UserDefaults.standard.set(zone, forKey: DefaultsKey.weatherLocationGuessedZone)
                 }
                 self.lastFailure = nil
                 self.fetch(first, force: false)
@@ -395,6 +430,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
 
     func useCurrentLocation() {
         UserDefaults.standard.set(true, forKey: DefaultsKey.weatherUsesCurrentLocation)
+        UserDefaults.standard.set("", forKey: DefaultsKey.weatherLocationGuessedZone)
         requestGeneration += 1
         inFlight?.cancel()
         inFlight = nil

@@ -15,7 +15,7 @@ final class BluetoothPanelService: NSObject, ObservableObject, CBCentralManagerD
     @Published private(set) var loaded = false
     @Published private(set) var busyDevice: String?
     @Published private(set) var changingPower = false
-    @Published private(set) var error: String?
+    @Published private(set) var error: BluetoothPanelError?
 
     private let radioQueue = DispatchQueue(label: "com.sachinmitra.bento.bluetooth.panel", qos: .userInitiated)
     private let connectionMonitor = NotchAccessoryConnectionMonitor()
@@ -52,7 +52,11 @@ final class BluetoothPanelService: NSObject, ObservableObject, CBCentralManagerD
 
     func end() {
         viewers = max(0, viewers - 1)
-        if viewers == 0 { timer = nil; updateBatteryDemand() }
+        if viewers == 0 {
+            timer = nil
+            error = nil // It was on screen until now.
+            updateBatteryDemand()
+        }
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
@@ -132,7 +136,8 @@ final class BluetoothPanelService: NSObject, ObservableObject, CBCentralManagerD
                 guard self.authorization == .allowedAlways else { return }
                 self.apply(snapshot)
                 if self.powered != on {
-                    self.error = "macOS did not change Bluetooth power. Try Bluetooth Settings."
+                    self.error = .init(message: "macOS did not change Bluetooth power. Try Bluetooth Settings.",
+                                       wanted: on)
                 }
             }
         }
@@ -146,11 +151,13 @@ final class BluetoothPanelService: NSObject, ObservableObject, CBCentralManagerD
         radioQueue.async {
             let all = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []
             let message: String?
+            var wanted = requestedConnection ?? true
             if BluetoothSleepService.controllerIsPowered == false {
                 message = "Bluetooth is off."
             } else if let device = all.first(where: { $0.addressString == id }) {
                 let connected = device.isConnected()
                 let connect = requestedConnection ?? !connected
+                wanted = connect
                 if connect == connected {
                     message = nil
                 } else {
@@ -163,12 +170,13 @@ final class BluetoothPanelService: NSObject, ObservableObject, CBCentralManagerD
             } else {
                 message = "This device is no longer paired."
             }
+            let failure = message.map { BluetoothPanelError(message: $0, deviceID: id, wanted: wanted) }
             let snapshot = Self.read()
             DispatchQueue.main.async {
                 self.busyDevice = nil
                 guard self.authorization == .allowedAlways else { return }
                 self.apply(snapshot)
-                self.error = message
+                self.error = failure
                 if message != nil, self.viewers == 0 {
                     QuickToolHUD.show(icon: "exclamationmark.circle", message: message ?? "")
                 }
@@ -209,6 +217,7 @@ final class BluetoothPanelService: NSObject, ObservableObject, CBCentralManagerD
                 SystemMonitor.shared.requestBluetoothBatteryRefresh()
             }
         }
+        if error?.stillApplies(powered: powered, devices: devices) == false { error = nil }
         if !loaded { loaded = true }
     }
 

@@ -207,8 +207,9 @@ enum MenuPanelRecoveryTests {
         var viewKeepsPopoverOpen = false
         var isPresentingPopoverModal = false
         var anchorScreen: NSScreen?
+        var joiningWiFi = false
         var preventsPopoverDismissal: Bool {
-            viewKeepsPopoverOpen || isPresentingPopoverModal
+            viewKeepsPopoverOpen || isPresentingPopoverModal || joiningWiFi
         }
     }
     enum StatusItemAnchorSupport {
@@ -561,6 +562,7 @@ enum MenuPanelRecoveryTests {
             var completions = 0
             var completedBeforeReopen = false
             PanelInteractionState.shared.viewKeepsPopoverOpen = true
+            PanelInteractionState.shared.joiningWiFi = true
             PanelInteractionState.shared.isPresentingPopoverModal = true
             host.closePopoverNow(animated: false, reason: .action, completion: {
                 completions += 1
@@ -736,6 +738,11 @@ enum MenuPanelRecoveryTests {
             expect(!host.shouldDismissPopover(forLocalEvent: overlapEvent),
                    "modal presentation keeps panel open even when Settings window overlaps")
             PanelInteractionState.shared.isPresentingPopoverModal = false
+
+            PanelInteractionState.shared.joiningWiFi = true
+            expect(!host.shouldDismissPopover(forLocalEvent: overlapEvent),
+                   "joining a Wi-Fi network keeps the panel and its password field open")
+            PanelInteractionState.shared.joiningWiFi = false
 
             let popoverEvent = event(window: 71)!
             expect(!host.shouldDismissPopover(forLocalEvent: popoverEvent),

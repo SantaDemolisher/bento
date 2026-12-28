@@ -46,7 +46,7 @@ enum HomeRoutineLifecycleTests {
         var restoreAfterRoutine = false
         var canRestoreDuringStep = false
         var runningID: UUID?
-        var status: String?
+        var status: HomeRoutineStatus?
         var hueNeedsPairing = false
         var lightingHeld = false
         var nightAssertion = 0
@@ -61,7 +61,10 @@ enum HomeRoutineLifecycleTests {
         var onStep: ((HomeRoutine.Step) -> Void)?
         var stepError: Error?
         var announced: [String] = []
-        func announce(_ failure: String) { announced.append(failure) }
+        var announcementTime: Duration = .milliseconds(1)
+        /// Steps and announcements in the order they happened.
+        var events: [String] = []
+        func announce(_ failure: String) { announced.append(failure); events.append("announce") }
         func save(_ items: [HomeRoutine]) {
             routines = items
             reschedule()
@@ -70,6 +73,7 @@ enum HomeRoutineLifecycleTests {
         func removeClockObservers() {}
         func perform(_ step: HomeRoutine.Step) async throws {
             actions.append(step.action)
+            events.append(step.action.rawValue)
             onStep?(step)
             if let stepError { throw stepError }
         }
@@ -155,6 +159,33 @@ enum HomeRoutineLifecycleTests {
         suite.expect(button.announced.count == 1 && button.announced[0].contains("Install Spotify"),
                      "a menu bar button says why it could not play")
 
+        let night = Service()
+        let lightsOut = HomeRoutine(title: "Lights Out", steps: [.new(.wait), .new(.sleepDisplays)])
+        night.routines = [lightsOut]
+        night.onStep = { night.stepError = $0.action == .wait ? NSError(domain: "home", code: 2) : nil }
+        night.runSaved(lightsOut, announcing: true)
+        night.drain()
+        suite.expect(night.events == ["wait", "announce", "sleepDisplays"],
+                     "a failure is shown once, before the routine turns the displays off")
+        night.events = []
+        night.onStep = { _ in night.stepError = nil }
+        night.announcementTime = .seconds(60)
+        night.runSaved(lightsOut, announcing: true)
+        night.drain()
+        suite.expect(night.events == ["wait", "sleepDisplays"], "with nothing to say, the displays turn off at once")
+
+        let ran = Date()
+        let done = HomeRoutineStatus(text: "Lights Out completed.", date: ran)
+        let failure = HomeRoutineStatus(text: "Fireplace · No bridge", failed: true, date: ran)
+        suite.expect(HomeRoutineStatus.lines(hue: "No bridge", routine: done, now: ran) == ["No bridge", done.text],
+                     "a light that didn't answer is explained before the last routine's result")
+        suite.expect(HomeRoutineStatus.lines(hue: nil, routine: done, now: ran.addingTimeInterval(61)).isEmpty,
+                     "a routine that worked is news for a minute")
+        let kept = HomeRoutineStatus.lines(hue: nil, routine: failure, now: ran.addingTimeInterval(8 * 3600)).first ?? ""
+        suite.expect(kept.hasPrefix(failure.text) && kept.contains(ran.formatted(date: .omitted, time: .shortened)),
+                     "a failure is still there in the morning, with its time")
+        suite.expect(button.status?.failed == true, "a run with a failed step is kept as a failure")
+
         let confirmation = Service()
         confirmation.runSaved(first)
         suite.expect(confirmation.routineTask == nil, "a launcher row cannot run a deleted routine")
@@ -221,7 +252,7 @@ enum HomeRoutineLifecycleTests {
         Task { again = await dock.testDockLight() }
         dock.turn { again != nil }
         dock.run(first)
-        suite.expect(again == false && cut == nil && dock.routineTask == nil && dock.status?.contains("already running") == true,
+        suite.expect(again == false && cut == nil && dock.routineTask == nil && dock.status?.text.contains("already running") == true,
                      "nothing else uses the dock while a light test waits for it")
         HomeDockLight.answers.signal()
         dock.turn { cut != nil }
