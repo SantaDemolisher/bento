@@ -680,6 +680,7 @@ if (( TEST )); then
         Sources/Bento/Services/MenuBar/MenuBarLayoutSupport.swift
         Sources/Bento/Services/MenuBar/MenuBarRevealPolicy.swift
         Sources/Bento/Services/MenuBar/ClockCalendarSupport.swift
+        Sources/Bento/Services/MenuBar/CalendarEventVisibility.swift
         Sources/Bento/Services/Setup/SetupChecklistSupport.swift
         Sources/Bento/Services/MenuBar/QuickEventParser.swift
         Sources/Bento/Services/MenuBar/WeatherSupport.swift

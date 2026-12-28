@@ -82,8 +82,7 @@ final class TodayCalendarService: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async {
             let predicate = store.predicateForEvents(withStart: range.start, end: range.end, calendars: nil)
             let events = store.events(matching: predicate).compactMap { event -> TodayEvent? in
-                guard event.status != .canceled,
-                      event.attendees?.contains(where: { $0.isCurrentUser && $0.participantStatus == .declined }) != true,
+                guard event.isShownInBento,
                       let start = event.startDate, let end = event.endDate else { return nil }
                 let color = event.calendar.cgColor.flatMap { NSColor(cgColor: $0) } ?? .systemBlue
                 return TodayEvent(id: (event.eventIdentifier ?? UUID().uuidString) + "@\(start.timeIntervalSinceReferenceDate)",

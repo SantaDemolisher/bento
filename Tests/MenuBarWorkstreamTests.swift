@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Bento contributors
 
 import AppKit
+import EventKit
 import Foundation
 
 /// ws/menubar: menu bar layout parsing, the reveal state machine, notch
@@ -16,6 +17,7 @@ enum MenuBarWorkstreamTests {
         revealTimers(suite)
         clock(suite)
         agenda(suite)
+        calendarVisibility(suite)
         quickEvents(suite)
         weather(suite)
         MenuBarWeatherRequestTests.run(suite)
@@ -89,6 +91,17 @@ enum MenuBarWorkstreamTests {
         suite.expect(!time(overnight).hasPrefix(weekday(day(-1))) && time(allDay(1, 1)) == "Tomorrow All day"
                      && time(allDay(2, 2)) == weekday(day(2)) + " All day" && time(meeting) == time(meeting, namesDay: false),
                      "only an event still to come on another day names its day")
+    }
+
+    private static func calendarVisibility(_ suite: TestSuite) {
+        let shown = CalendarEventVisibility.isShown
+        suite.expect(!shown(.canceled, nil) && !shown(.confirmed, .declined), "canceled and declined meetings stay out")
+        suite.expect(shown(.confirmed, .accepted) && shown(.tentative, .tentative) && shown(.none, nil),
+                     "events accepted, undecided or without invitations are listed")
+        for reader in ["Launcher/LauncherBuiltins", "Notch/NotchCalendarService", "MenuBar/TodayServices"] {
+            let source = (try? String(contentsOfFile: "Sources/Bento/Services/\(reader).swift", encoding: .utf8)) ?? ""
+            suite.expect(source.contains("isShownInBento"), "\(reader) uses the shared rule")
+        }
     }
 
     private static func accessibilityMatching(_ suite: TestSuite) {

@@ -255,7 +255,7 @@ enum LauncherSchedule {
         guard let end = Calendar.current.date(byAdding: .day, value: days, to: start) else { return [] }
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
         return store.events(matching: predicate)
-            .filter { $0.endDate > Date() }
+            .filter { $0.endDate > Date() && $0.isShownInBento }
             .sorted { $0.startDate < $1.startDate }
     }
 
