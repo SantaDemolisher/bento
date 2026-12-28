@@ -122,7 +122,8 @@ final class ReminderService: ObservableObject {
         replace(next)
         change({ try $0.setDone(item.id, next.isDone) }) { [self] error in
             saving.remove(item.id)
-            if error == nil { ticked[item.id] = next.isDone ? next : nil } else { replace(item) }
+            // After a refusal the next answer shows it as it was.
+            if error == nil { ticked[item.id] = next.isDone ? next : nil }
             then(error)
         }
     }

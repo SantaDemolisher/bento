@@ -109,7 +109,7 @@ enum ReminderTests {
         for search in ["dentist tue 3pm", "reminders", "todoist", "todo", "remind", "remind mechanic", "essay friday"] {
             suite.expect(row(search) == nil, "“\(search)” stays a search")
         }
-        suite.expect(row("remind me in 20 minutes") == nil && row("remind me in half an hour") == nil, "a reminder of nothing is still a timer")
+        suite.expect(row("remind me in 20 minutes") == nil && row("remind me in 90 seconds") == nil, "a reminder of nothing is still a timer")
         suite.expect(row("remind me to go in 5 minutes")?.title == "go" && row("remind me to go in 5 minutes", .denied) == nil,
                      "something to do makes it a reminder, once Bento may add one")
         suite.expect(row("remind me to call", .notDetermined)?.launcher?.primaryActionTitle == ReminderStrings.current.allow
@@ -136,7 +136,10 @@ enum ReminderTests {
     private static func service(_ suite: TestSuite) {
         let store = Store()
         var on = true
-        let service = ReminderService(store: store, isOn: { on }, inBackground: { $0() }, onMain: { $0() })
+        var waits = false
+        var waiting: [() -> Void] = []
+        let service = ReminderService(store: store, isOn: { on }, inBackground: { if waits { waiting.append($0) } else { $0() } },
+                                      onMain: { $0() })
         let viewer = UUID()
         store.open = [ReminderItem(id: "a", title: "a", due: at(0)), ReminderItem(id: "r", title: "r", due: at(0), repeats: true)]
         func item(_ id: String) -> ReminderItem? { service.items.first { $0.id == id } }
@@ -161,9 +164,13 @@ enum ReminderTests {
         store.holds = true
         store.onChange?()
         store.holds = false
+        waits = true
         service.toggle(item("a")!) { problem = $0 }
         store.held.forEach { $0() }
         suite.expect(item("a")?.isDone == true, "an answer from before the tick doesn't undo it")
+        waits = false
+        waiting.forEach { $0() }
+        suite.expect(item("a")?.isDone == true, "it stays ticked once saved")
         service.setVisible(false, viewer: viewer)
         service.setVisible(true, viewer: viewer)
         suite.expect(item("a") == nil, "ticked ones are gone at the next opening")
