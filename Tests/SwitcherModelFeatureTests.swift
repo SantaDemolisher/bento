@@ -2999,7 +2999,7 @@ enum SwitcherModelFeatureTests {
         suite.expect(registeredDefaults[DefaultsKey.menuBarWiFi] as? Bool == false,
                "the menu bar Wi-Fi glyph is opt-in")
         for (onboarded, hides, saved, expected): (Bool, Bool, Bool?, Bool) in [
-            (false, false, nil, false), (true, false, nil, true), (true, true, nil, false), (true, false, false, false),
+            (false, false, nil, false), (true, false, nil, true), (true, true, nil, true), (true, false, false, false),
             (false, false, true, true)] {
             let domain = "com.sachinmitra.bento.tests.menuBarWiFi"
             let wifi = UserDefaults(suiteName: domain)!

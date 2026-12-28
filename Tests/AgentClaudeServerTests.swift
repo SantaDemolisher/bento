@@ -6,7 +6,8 @@ import Foundation
 enum AgentClaudeServerTests {
     enum NotchAgentSupport {
         static let defaultLimitThreshold = 80.0
-        static func limitThreshold() -> Double? { defaultLimitThreshold }
+        static var threshold: Double? = defaultLimitThreshold
+        static func limitThreshold() -> Double? { threshold }
         /// Whether anything but the page's Limits card uses the limits.
         static var used = true
         static var enabled = true
@@ -28,6 +29,8 @@ enum AgentClaudeServerTests {
         var claudeAccountAttempted = Date.distantPast
         var claudeAccountFailure: AgentClaudeServer.Failure?
         var claudeAccountUnreachable = 0
+        var claudeReading: AgentLimits?
+        var claudeRising = false
         var home = FileManager.default.temporaryDirectory
         var enabled: Set<AgentProvider> = [.claude]
         var claudeOrganization: String? = "account"
@@ -369,8 +372,67 @@ enum AgentClaudeServerTests {
         suite.expect(wait() == -1, "nothing asks while the display sleeps or the Mac is locked")
         host.screenAway = false
         suite.expect(host.claudeLimitsDue(at: now + 3_600, pageShows: false), "and the first tick back asks once")
+        resets(suite)
+        nearLimits(suite)
         host.dashboardVisible = true
         suite.expect(wait() == 60, "the standalone Claude quota view refreshes without the island")
+    }
+
+    private static let checked = Date(timeIntervalSince1970: 3_000_000)
+
+    private static func limits(_ used: Double, weekly: Double = 5, resets: TimeInterval = 9_000) -> AgentLimits {
+        AgentLimits(provider: .claude, windows: [
+            AgentLimitWindow(id: "claude.fh", kind: .session, minutes: 300, scope: nil, usedPercent: used,
+                             resetsAt: checked + resets),
+            AgentLimitWindow(id: "claude.sd", kind: .weekly, minutes: 10_080, scope: nil, usedPercent: weekly,
+                             resetsAt: checked + 500_000),
+        ], observedAt: checked, source: .account)
+    }
+
+    /// Idle, pinned and last asked at `checked`, after `readings` in turn.
+    private static func idleHost(_ readings: [AgentLimits]) -> Host {
+        let host = Host()
+        host.dashboardPinned = true
+        host.claudeAccountAttempted = checked
+        readings.forEach(host.noteClaudeReading)
+        host.snapshot.limits[.claude] = readings.last
+        return host
+    }
+
+    private static func wait(_ host: Host) -> TimeInterval {
+        (1...60).map { TimeInterval($0) * 60 }.first { host.claudeLimitsDue(at: checked + $0, pageShows: false) } ?? -1
+    }
+
+    private static func resets(_ suite: TestSuite) {
+        // By the time a check is allowed, the snapshot has already dropped the window.
+        for resets in [-20.0, 120] {
+            let host = idleHost([limits(10, resets: resets), limits(10, resets: resets)])
+            host.snapshot.limits[.claude] = limits(10, resets: resets).unexpired(at: checked + 121)
+            suite.expect(wait(host) == 300, "a session that reset \(Int(resets)) s after the last check is read again in minutes")
+        }
+        let away = idleHost([limits(10, resets: 120), limits(10, resets: 120)])
+        away.snapshot.limits[.claude] = limits(10, resets: 120).unexpired(at: checked + 121)
+        away.screenAway = true
+        suite.expect(wait(away) == -1, "a reset wakes nothing while the screen is away")
+        away.screenAway = false
+        suite.expect(away.claudeLimitsDue(at: checked + 600, pageShows: false), "and is read on return")
+    }
+
+    private static func nearLimits(_ suite: TestSuite) {
+        defer { (NotchAgentSupport.enabled, NotchAgentSupport.threshold) = (false, 80) }
+        NotchAgentSupport.enabled = true
+        func settled(_ used: Double, weekly: Double = 5) -> TimeInterval {
+            wait(idleHost([limits(used, weekly: weekly), limits(used, weekly: weekly)]))
+        }
+        suite.expect(settled(60) == 300 && settled(30) == 300 && settled(5, weekly: 75) == 300,
+                     "a limit that could soon warn is asked for every five minutes")
+        suite.expect(settled(10) == 1_800 && settled(95) == 1_800 && settled(10, weekly: 50) == 1_800,
+                     "one far from its warning, or past it, is not")
+        NotchAgentSupport.threshold = nil
+        suite.expect(settled(60) == 1_800, "nor is any with alerts off")
+        suite.expect(wait(idleHost([limits(10), limits(14)])) == 300, "a reading that rises without Claude here is followed")
+        suite.expect(wait(idleHost([limits(10), limits(14), limits(14)])) == 1_800, "until it stands still")
+        suite.expect(wait(idleHost([limits(90, resets: -60), limits(4)])) == 300, "use after a reset counts as a rise")
     }
 
     /// Where people install Claude Code, each in a home of its own, with

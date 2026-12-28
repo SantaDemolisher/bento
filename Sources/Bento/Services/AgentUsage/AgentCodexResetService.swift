@@ -18,7 +18,13 @@ final class AgentCodexResetService: ObservableObject {
     }
 
     @Published private(set) var summary: AgentCodexResetSummary?
-    @Published private(set) var overview: AgentCodexAccountOverview?
+    @Published private(set) var overview: AgentCodexAccountOverview? {
+        didSet {
+            // One answer is stored twice, which is not a second reading.
+            guard overview?.limits != oldValue?.limits else { return }
+            rising = overview?.limits.flatMap { new in oldValue?.limits.map(new.rose(since:)) } ?? false
+        }
+    }
     @Published private(set) var failure: AgentCodexServer.Failure?
     @Published private(set) var checking = false
     @Published private(set) var redeeming = false
@@ -33,6 +39,8 @@ final class AgentCodexResetService: ObservableObject {
 
     private let queue = DispatchQueue(label: "com.sachinmitra.bento.codex-resets", qos: .userInitiated)
     private var attempted = Date.distantPast
+    /// The last answer showed more use than the one before, here or elsewhere.
+    private var rising = false
     /// A login shell's PATH, asked only when the person looks again for a missing Codex.
     private var shellPath: String?
     /// One use of a reset, kept until the server answers it, so trying the
@@ -51,7 +59,11 @@ final class AgentCodexResetService: ObservableObject {
         let settled = failure == nil || failure == .needsSignIn || failure == .outdated
         let renewed = overview?.limits?.renewed(since: attempted, by: now) ?? false
         let used = AgentUsageService.shared.snapshot.worked(.codex, since: attempted)
-        let interval = settled && !renewed ? (idle && !used ? AgentClaudeServer.idleFreshness : Self.freshness) : Self.retryAfter
+        let nearsWarning = NotchAgentSupport.isEnabled() && NotchAgentSupport.limitThreshold().map {
+            overview?.limits?.nearsWarning(at: $0) == true
+        } == true
+        let rare = idle && !used && !rising && !nearsWarning
+        let interval = settled && !renewed ? (rare ? AgentClaudeServer.idleFreshness : Self.freshness) : Self.retryAfter
         guard now.timeIntervalSince(attempted) >= interval else { return }
         refresh()
     }

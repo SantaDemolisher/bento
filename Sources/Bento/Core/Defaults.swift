@@ -2303,11 +2303,10 @@ enum Defaults {
     }
 
     /// The Wi-Fi glyph used to be on without being asked for. Bars that show it
-    /// keep it, unless Bento was told to leave the bar; new installs start without.
+    /// keep it; new installs start without.
     static func settleMenuBarWiFi(in defaults: UserDefaults) {
         guard defaults.object(forKey: DefaultsKey.menuBarWiFi) == nil else { return }
-        defaults.set(defaults.bool(forKey: DefaultsKey.hasOnboarded)
-                        && !defaults.bool(forKey: DefaultsKey.notchHidesMenuBarIcon), forKey: DefaultsKey.menuBarWiFi)
+        defaults.set(defaults.bool(forKey: DefaultsKey.hasOnboarded), forKey: DefaultsKey.menuBarWiFi)
     }
 
     /// Linear scrolling reached development builds installed, before new
