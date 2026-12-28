@@ -182,6 +182,14 @@ struct SettingsChoiceRow<Value: Hashable, Options: View>: View {
     }
 }
 
+extension SettingsChoiceRow where Options == ForEach<[(label: String, value: Value)], Value, AnyView> {
+    init(symbol: String?, title: String, selection: Binding<Value>, choices: [(label: String, value: Value)]) {
+        self.init(symbol: symbol, title: title, selection: selection) {
+            ForEach(choices, id: \.value) { AnyView(Text($0.label).tag($0.value)) }
+        }
+    }
+}
+
 /// A row whose choice is a menu: beside the title while the row fits on one
 /// line, under the title otherwise, lined up with its text, or with its icon
 /// when the menu is wider than the text leaves room for. A menu kept beside a
