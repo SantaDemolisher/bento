@@ -25,7 +25,7 @@ enum NotchDestinationContract {
     final class Workspace { var frontmostApplication: RunningApplication? }
     struct RunningApplication { let processIdentifier: Int32 }
     final class Host { func containsHover(_ point: CGPoint) -> Bool { false } }
-    enum NSEvent { static let mouseLocation = CGPoint.zero }
+    enum NSEvent { static var mouseLocation = CGPoint(x: 10, y: 10) }
     final class AppDelegate { func closePopover(preservingNotch: Bool) {} }
     final class Application {
         let delegate: AnyObject? = nil
@@ -107,6 +107,8 @@ enum NotchDestinationContract {
         var selectedMetric: MetricDetailKind?
         var expanded = false
         var showsKeyboardFocus = false
+        var followsPointer = false
+        var geometry = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 0, cameraWidth: 0)
         var showingAppPanel = false
         var showingSections = false
         var showingCommandBar = false
@@ -295,6 +297,20 @@ enum NotchDestinationContract {
             suite.expect(press(service) && service.expanded && service.selected == module,
                          "once the capture controls end, the \(name) shortcut opens its page")
         }
+        let away = CGPoint(x: 2000, y: 10), here = NotchDestinationContract.NSEvent.mouseLocation
+        defer { NotchDestinationContract.NSEvent.mouseLocation = here }
+        for (name, module, press) in shortcuts {
+            let service = Service()
+            NotchDestinationContract.NSEvent.mouseLocation = away
+            suite.expect(!press(service) && !service.expanded,
+                         "the \(name) shortcut leaves the display in use to its own window")
+            service.followsPointer = true
+            suite.expect(press(service) && service.expanded && service.selected == module,
+                         "an island that follows the pointer answers the \(name) shortcut")
+            service.followsPointer = false
+            suite.expect(press(service) && !service.expanded, "an open \(name) page closes from any display")
+        }
+        NotchDestinationContract.NSEvent.mouseLocation = here
         let page = Service()
         page.captureControls = NSObject()
         page.open(.music)

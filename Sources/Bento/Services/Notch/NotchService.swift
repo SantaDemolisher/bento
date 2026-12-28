@@ -1590,7 +1590,7 @@ final class NotchService: ObservableObject {
 
     @discardableResult
     func showClipboard(toggle: Bool = false) -> Bool {
-        guard acceptsUserInteraction, NotchSupport.routesClipboardWindow() else { return false }
+        guard acceptsUserInteraction, NotchSupport.routesClipboardWindow(), answersPointer(.clipboard) else { return false }
         if toggle, expanded, selected == .clipboard, !showingAppPanel, !showingSections, !showingCommandBar { collapse() }
         else { open(.clipboard) }
         return true
@@ -1983,12 +1983,12 @@ final class NotchService: ObservableObject {
     /// The pad lives in the island when its page is on; otherwise the
     /// shortcut opens the floating pad as it always did.
     func openScratchpad() {
-        if !showScratchpad() { perform { ScratchpadService.shared.show() } }
+        if !showScratchpad(anywhere: true) { perform { ScratchpadService.shared.show() } }
     }
 
     @discardableResult
-    func showScratchpad(toggle: Bool = false) -> Bool {
-        guard NotchSupport.routesScratchpad(), acceptsUserInteraction else { return false }
+    func showScratchpad(toggle: Bool = false, anywhere: Bool = false) -> Bool {
+        guard NotchSupport.routesScratchpad(), acceptsUserInteraction, anywhere || answersPointer(.scratchpad) else { return false }
         // Without a regular window to take the keyboard back, resignPanelKey()
         // leaves AppKit keeping the island as its key window while the panel's
         // own flag is clear.
@@ -1996,6 +1996,12 @@ final class NotchService: ObservableObject {
            selectedMetric == nil, let panel, panel.isKeyWindow || NSApp.keyWindow === panel { collapse() }
         else { open(.scratchpad) }
         return true
+    }
+
+    /// A shortcut pressed on another display opens its own window there,
+    /// unless the island already shows the page or follows the pointer.
+    private func answersPointer(_ module: NotchModule) -> Bool {
+        followsPointer || (expanded && selected == module) || NSMouseInRect(NSEvent.mouseLocation, geometry.screen, false)
     }
 
     func openAppPanel() {
@@ -2027,14 +2033,14 @@ final class NotchService: ObservableObject {
     }
 
     func openQuickPanel(toggle: Bool = false) -> Bool {
-        guard NotchSupport.routesQuickPanel(), acceptsUserInteraction else { return false }
+        guard NotchSupport.routesQuickPanel(), acceptsUserInteraction, answersPointer(.tools) else { return false }
         if toggle, expanded, selected == .tools, !showingSections, !showingCommandBar { collapse() }
         else { open(.tools) }
         return true
     }
 
     func openShelf(toggle: Bool = false) -> Bool {
-        guard NotchSupport.routesShelf(), acceptsUserInteraction else { return false }
+        guard NotchSupport.routesShelf(), acceptsUserInteraction, answersPointer(.files) else { return false }
         if toggle, expanded, selected == .files, !showingSections, !showingCommandBar { collapse() }
         else { open(.files) }
         return true
