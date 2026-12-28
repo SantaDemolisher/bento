@@ -577,6 +577,7 @@ final class WindowLayoutService: ObservableObject {
                           windowKey: WindowLayoutWindowKey,
                           cyclePress: WindowLayoutAction? = nil) -> Bool {
         let windowID = windowKey.windowID
+        DeskService.shared.personMoved(windowID) // Bento: desks
         cancelSettle(for: windowID)
         assistiveModeSuspensions.removeValue(forKey: windowID)?.resume()
         assistiveModeSuspensions[windowID] = EnhancedUserInterfaceSuspension.suspend(forAppOf: window)
@@ -2306,6 +2307,7 @@ final class WindowLayoutService: ObservableObject {
             endGestureAssistiveMode()
             // The last frame write has landed, so a snap cannot be undone by it.
             if let finished {
+                DispatchQueue.main.async { DeskService.shared.personMoved(AXWindowResolver.windowID(for: finished.window)) } // Bento: desks
                 forwardToEdgeSnap(finished, .up(location: event.location, time: Self.seconds(of: event)))
             }
             return nil
@@ -3196,5 +3198,140 @@ private final class WindowEdgeSnapPreviewView: NSView {
         layer.backgroundColor = accent.withAlphaComponent(0.16).cgColor
         layer.borderColor = accent.withAlphaComponent(0.88).cgColor
         layer.borderWidth = 2
+    }
+}
+
+// MARK: - Bento: desks
+
+/// What became of one window in a batch.
+struct DeskPlaced: Equatable {
+    enum Outcome { case landed, refused, left }
+
+    /// The window as it was before.
+    let window: DeskWindow
+    var frame: CGRect
+    var outcome: Outcome
+    var appName = ""
+}
+
+/// Many windows at once. Each app has its own place in the queue, short waits
+/// and a time limit, so a stuck one costs the others nothing.
+extension WindowLayoutService {
+    private static let batch: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 12
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+    private static let batchWait: Float = 0.25
+
+    /// Every ordinary window in view, except Bento's and the ignored apps'.
+    /// Full screen, minimized and hidden ones, and those on other Spaces, are not in view.
+    func readWindows(_ completion: @escaping ([DeskWindow]) -> Void) {
+        let inView = Dictionary(DeskService.windowList(.optionOnScreenOnly).map { ($0.id, $0.frame) },
+                                uniquingKeysWith: { first, _ in first })
+        let ids = Set(inView.keys)
+        let apps = NSWorkspace.shared.runningApplications.filter {
+            $0.activationPolicy == .regular && !$0.isHidden && $0.processIdentifier != getpid()
+                && !WindowLayoutIgnoredApps.shared.contains(bundleID: $0.bundleIdentifier, executablePath: $0.executableURL?.path)
+        }
+        inBatch(apps, { app -> [DeskWindow] in
+            guard let identity = app.deskIdentity else { return [] }
+            var found: [DeskWindow] = []
+            let deadline = ProcessInfo.processInfo.systemUptime + 2
+            for window in self.batchWindows(of: app.processIdentifier) where ProcessInfo.processInfo.systemUptime < deadline {
+                guard let target = self.target(from: window, app: app, onScreenWindowIDs: ids, capability: .position),
+                      // Drawn smaller than it is, a window waits in Stage Manager's strip.
+                      let shown = inView[target.windowID], abs(shown.width - target.frame.size.width) < 20 else { continue }
+                found.append(DeskWindow(key: target.key, app: identity,
+                                        title: self.stringAttribute(window, kAXTitleAttribute as String) ?? "",
+                                        frame: CGRect(origin: target.frame.origin, size: target.frame.size)))
+            }
+            return found
+        }, completion)
+    }
+
+    /// Moves each window that is still where `moves` says it was. `leave` is
+    /// asked before every write. Focus and the order of windows stay as they are.
+    func place(_ moves: [DeskMove], undoing: Bool, leave: @escaping (CGWindowID) -> Bool,
+               completion: @escaping ([DeskPlaced]) -> Void) {
+        for move in moves {
+            let key = move.window.key
+            cancelSettle(for: key.windowID)
+            assistiveModeSuspensions.removeValue(forKey: key.windowID)?.resume()
+            lastActions[key] = nil
+            settledFrames[key] = nil
+            restoreFrames[key] = nil
+        }
+        let groups = Array(Dictionary(grouping: moves, by: \.window.key.processID))
+        inBatch(groups, { self.place($0.value, in: $0.key, leave: leave) }) { [self] placed in
+            for result in placed where result.outcome == .landed {
+                if undoing {
+                    frameHistory.discardLatest(for: result.window.key)
+                } else {
+                    let frame = result.window.frame
+                    frameHistory.record(WindowLayoutFrame(origin: frame.origin, size: frame.size), for: result.window.key)
+                }
+            }
+            completion(placed)
+        }
+    }
+
+    private func place(_ moves: [DeskMove], in pid: pid_t, leave: (CGWindowID) -> Bool) -> [DeskPlaced] {
+        let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? ""
+        let elements = Dictionary(batchWindows(of: pid).compactMap { window in
+            AXWindowResolver.windowID(for: window).map { ($0, window) }
+        }, uniquingKeysWith: { first, _ in first })
+        // Without an answer the window was neither moved nor refused.
+        var results = moves.map { DeskPlaced(window: $0.window, frame: $0.window.frame, outcome: .refused, appName: name) }
+        let deadline = ProcessInfo.processInfo.systemUptime + 4
+        var suspension: EnhancedUserInterfaceSuspension?
+        defer { suspension?.resume() }
+        var waiting = moves.indices.filter { elements[moves[$0].window.key.windowID] != nil }
+        for round in 0..<4 where !waiting.isEmpty {
+            if round > 0 { Thread.sleep(forTimeInterval: 0.15) }
+            waiting = waiting.filter { index in
+                let move = moves[index], id = move.window.key.windowID, element = elements[id]!
+                guard ProcessInfo.processInfo.systemUptime < deadline, let now = frame(of: element) else { return round < 3 }
+                let frame = CGRect(origin: now.origin, size: now.size)
+                results[index].frame = frame
+                if leave(id) || round == 0 && !DeskRules.isClose(frame, move.window.frame) {
+                    results[index].outcome = .left
+                    return false
+                }
+                if DeskRules.isClose(frame, move.target) || round == 3 && DeskRules.landed(frame, at: move.target) {
+                    results[index].outcome = .landed
+                    return false
+                }
+                guard round < 3 else { return false }
+                if suspension == nil { suspension = .suspend(forAppOf: element) }
+                applyFrame(WindowLayoutFrame(origin: move.target.origin, size: move.target.size), on: element)
+                return true
+            }
+        }
+        return results
+    }
+
+    private func batchWindows(of pid: pid_t) -> [AXUIElement] {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, Self.batchWait)
+        let windows = windowsAttribute(app) ?? []
+        for window in windows { AXUIElementSetMessagingTimeout(window, Self.batchWait) }
+        return windows
+    }
+
+    private func inBatch<Item, Result>(_ items: [Item], _ work: @escaping (Item) -> [Result],
+                                       _ completion: @escaping ([Result]) -> Void) {
+        let group = DispatchGroup(), lock = NSLock()
+        var results: [Result] = []
+        for item in items {
+            group.enter()
+            Self.batch.addOperation {
+                let found = work(item)
+                lock.withLock { results += found }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) { completion(results) }
     }
 }

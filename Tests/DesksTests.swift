@@ -248,3 +248,219 @@ enum DesksTests {
         suite.expect(save([window(1, "web", "Mail", 700)], alive: [1, 2], running: ["web"], &held)[1] == 700 && held.isEmpty,
                      "until the person does")
     }
+
+    // MARK: Privacy and names
+
+    private static func storage(_ suite: TestSuite) {
+        suite.expect(Defaults.registeredDefaults[DefaultsKey.desksRemember] as? Bool == false, "remembering is off until asked for")
+        suite.expect(DeskCommands.name(in: "save desk  School  work") == "School work", "the name is the rest of the words")
+        suite.expect(DeskCommands.name(in: "Save Desk") == nil && DeskCommands.name(in: "save desktop picture now") == nil, "no name, no row")
+        let text = DeskStrings()
+        suite.expect(text.restored(9, name: nil, refused: []) == "9 windows put back", "notice")
+        suite.expect(text.restored(1, name: "School", refused: ["Preview", "Preview"])
+            == "School: 1 window put back. 2 windows wouldn’t move (Preview)", "notice with refusals")
+        suite.expect(text.restored(0, name: nil, refused: []) == "Every window is already in place", "nothing to do")
+        suite.expect(text.restored(0, name: nil, refused: ["Preview"]) == "1 window wouldn’t move (Preview)", "only refusals")
+    }
+
+    // MARK: The service, on a Mac made of variables
+
+    private final class FakeMac {
+        var displays = dock, windows: [DeskWindow] = [], time: TimeInterval = 0
+        var stubborn: Set<CGWindowID> = [], away = false, notices: [String] = [], undo: (() -> Void)?
+        var hidden: [DeskWindow] = []
+        var beforePlacing: (() -> Void)?
+        var trusted = true, available = true, reads = 0
+        let defaults = UserDefaults(suiteName: "desks-\(UUID())")!
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("desks-\(UUID())/desks.json")
+        lazy var service = DeskService(outside: outside)
+
+        private var outside: DeskService.Outside {
+            var outside = DeskService.Outside()
+            outside.defaults = defaults
+            outside.file = file
+            outside.isAvailable = { [unowned self] in available }
+            outside.isTrusted = { [unowned self] in trusted }
+            outside.isAway = { [unowned self] in away }
+            outside.isDragging = { false }
+            outside.now = { [unowned self] in time }
+            outside.displays = { [unowned self] in displays }
+            outside.inView = { [unowned self] in windows.map { ($0.key.windowID, $0.frame) } }
+            outside.alive = { [unowned self] in Set((windows + hidden).map(\.key.windowID)) }
+            outside.running = { [unowned self] in Set((windows + hidden).map(\.app)) }
+            outside.read = { [unowned self] done in reads += 1; done(windows) }
+            outside.place = { [unowned self] moves, _, leave, done in
+                beforePlacing?()
+                done(moves.map { move in
+                    let index = windows.firstIndex { $0.key == move.window.key }!, id = move.window.key.windowID
+                    if leave(id) || windows[index].frame != move.window.frame {
+                        return DeskPlaced(window: move.window, frame: windows[index].frame, outcome: .left)
+                    }
+                    if stubborn.contains(id) { return DeskPlaced(window: move.window, frame: windows[index].frame, outcome: .refused, appName: "Stuck") }
+                    windows[index].frame = move.target
+                    return DeskPlaced(window: move.window, frame: move.target, outcome: .landed)
+                })
+            }
+            outside.notify = { [unowned self] message, undo in notices.append(message); self.undo = undo }
+            return outside
+        }
+
+        func wait(_ seconds: TimeInterval) { time += seconds; service.check() }
+        func saveNow() { time += 301; service.save() }
+        func change(to displays: [DeskDisplay], scrambling: Bool = true) {
+            self.displays = displays
+            if scrambling { for index in windows.indices { windows[index].frame = CGRect(x: 5, y: 30, width: 700, height: 500) } }
+            service.note(.displays(displays))
+        }
+        func start() {
+            defaults.set(true, forKey: DefaultsKey.desksRemember)
+            service.syncWithPreferences()
+            wait(5)
+            saveNow()
+        }
+        var places: [CGFloat] { windows.map(\.frame.minX) }
+        func remembered(_ displays: [DeskDisplay]) -> [CGFloat]? {
+            service.saved.remembered.last { DeskRules.sameSetup($0.displays, displays) }?.windows.map(\.frame.minX)
+        }
+    }
+
+    private static func service(_ suite: TestSuite) {
+        func mac() -> FakeMac {
+            let mac = FakeMac()
+            mac.windows = [window(1, "web", "Secret plan", 100), window(2, "notes", "List", 2700)]
+            mac.start()
+            return mac
+        }
+        // The owner's case: unplugged, then the two displays return eight seconds apart.
+        var m = mac()
+        suite.expect(m.remembered(dock) == [100, 2700], "windows are remembered")
+        m.change(to: [])
+        m.saveNow()
+        m.wait(60)
+        m.change(to: [big])
+        m.wait(8)
+        m.saveNow()
+        suite.expect(m.remembered(dock) == [100, 2700] && m.remembered([big]) == nil, "nothing scrambled is saved on the way")
+        m.change(to: dock)
+        m.wait(4)
+        suite.expect(m.places == [5, 5] && m.notices.isEmpty, "nothing moves until macOS is done")
+        m.wait(1)
+        suite.expect(m.places == [100, 2700] && m.notices == ["2 windows put back"], "one restore, one notice")
+        m.wait(60)
+        suite.expect(m.notices.count == 1, "and only one")
+        m.undo?()
+        suite.expect(m.places == [5, 5], "Undo puts everything back")
+
+        m = mac()
+        m.change(to: [big])
+        m.wait(5)
+        m.saveNow()
+        m.windows[0].frame.origin.x = 40
+        m.saveNow()
+        suite.expect(m.remembered([big]) == [40, 5] && m.remembered(dock) == [100, 2700], "each setup has its own memory")
+
+        m = mac()
+        m.change(to: [big])
+        m.change(to: dock)
+        m.wait(2)
+        m.service.clicked(isDown: true, at: CGPoint(x: 10, y: 35))
+        m.windows[0].frame.origin.x = 555
+        m.service.clicked(isDown: false, at: .zero)
+        m.wait(5)
+        suite.expect(m.places == [555, 2700], "a window moved while things settle is the person's")
+        m.saveNow()
+        suite.expect(m.remembered(dock)?.sorted() == [555, 2700], "and stays where they put it")
+
+        m = mac()
+        m.stubborn = [2]
+        m.change(to: [laptop])
+        m.change(to: dock)
+        m.wait(5)
+        suite.expect(m.notices == ["1 window put back. 1 window wouldn’t move (Stuck)"], "one that refuses is named")
+        m.saveNow()
+        suite.expect(m.remembered(dock)?.sorted() == [100, 2700], "and its good place is not lost")
+
+        m = mac()
+        m.change(to: [laptop])
+        m.change(to: dock)
+        m.hidden = [m.windows.removeLast()]
+        m.wait(5)
+        m.windows += m.hidden
+        m.saveNow()
+        suite.expect(m.remembered(dock)?.sorted() == [100, 2700], "a window first seen later, still scrambled, keeps its good place")
+
+        m = mac()
+        m.change(to: [laptop])
+        m.change(to: dock)
+        m.beforePlacing = { [unowned m] in m.beforePlacing = nil; m.change(to: [big]) }
+        m.wait(5)
+        suite.expect(m.notices.isEmpty && m.remembered(dock) == [100, 2700], "displays changing in the middle stops it, and nothing is saved")
+        m.change(to: dock)
+        m.wait(5)
+        suite.expect(m.places == [100, 2700], "the next quiet moment puts them back")
+
+        m = mac()
+        m.windows[0].frame.origin.x = 333
+        m.service.note(.sleep(.computer))
+        m.windows[1].frame.origin.x = 0
+        m.service.note(.wake(.computer))
+        m.wait(5)
+        suite.expect(m.places == [333, 2700], "a move made just before sleep still counts, macOS's during sleep does not")
+
+        m = mac()
+        m.service.note(.away)
+        m.away = true
+        m.windows[0].frame.origin.x = 0
+        m.wait(60)
+        suite.expect(m.remembered(dock) == [100, 2700], "nothing is saved while locked")
+        m.away = false
+        m.service.note(.away)
+        m.wait(5)
+        suite.expect(m.places == [0, 2700] && m.notices.isEmpty, "unlocking alone moves nothing")
+
+        // Off means off, and titles go with it.
+        m = mac()
+        m.service.saveDesk(named: "School")
+        m.service.finishWriting()
+        let onDisk = { (try? String(contentsOf: m.file, encoding: .utf8)) ?? "" }
+        suite.expect(onDisk().contains("Secret plan") && m.service.isRunning && !m.service.observers.isEmpty, "saved privately while on")
+        let mode = (try? FileManager.default.attributesOfItem(atPath: m.file.path))?[.posixPermissions] as? Int
+        suite.expect(mode == 0o600, "only this user can read it")
+        m.trusted = false
+        m.service.syncWithPreferences()
+        suite.expect(!m.service.isRunning && m.remembered(dock) != nil, "without Accessibility nothing is watched, and nothing is lost")
+        m.trusted = true
+        m.defaults.set(false, forKey: DefaultsKey.desksRemember)
+        m.service.syncWithPreferences()
+        let reads = m.reads
+        m.saveNow()
+        m.change(to: [laptop])
+        m.wait(60)
+        suite.expect(!m.service.isRunning && m.service.observers.isEmpty && m.reads == reads, "off means no watching")
+        suite.expect(m.service.saved.remembered.isEmpty && m.service.saved.desks.count == 1, "off deletes what was remembered, not desks")
+        m.available = false
+        m.service.syncWithPreferences()
+        m.service.finishWriting()
+        suite.expect(!onDisk().contains("Secret plan") && onDisk().contains("School"), "with Window Layout off, no titles are left at all")
+
+        // Named desks work with remembering off.
+        m = FakeMac()
+        m.windows = [window(1, "web", "Mail", 2700)]
+        m.service.saveDesk(named: " School ")
+        m.windows[0].frame.origin.x = 0
+        m.service.open(m.service.saved.desks[0])
+        suite.expect(m.places == [2700] && m.notices.last == "School: 1 window put back", "a desk opens")
+        m.windows[0].frame.origin.x = 100
+        m.service.saveDesk(named: "school")
+        suite.expect(m.service.saved.desks.count == 1 && m.service.saved.desks[0].windows[0].frame.minX == 100, "the same name updates it")
+        m.service.saveDesk(named: "Coding")
+        let ids = m.service.saved.desks.map(\.id)
+        suite.expect(!m.service.rename(ids[1], to: "SCHOOL") && m.service.rename(ids[1], to: "Work"), "two desks can't share a name")
+        m.service.finishWriting()
+        let reopened = FakeMac()
+        try? FileManager.default.createDirectory(at: reopened.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.copyItem(at: m.file, to: reopened.file)
+        reopened.service.syncWithPreferences()
+        suite.expect(reopened.service.saved == m.service.saved, "desks survive a restart")
+    }
+}

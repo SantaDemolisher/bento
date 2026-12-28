@@ -32,6 +32,7 @@ struct PanelWindowLayoutView: View {
         VStack(alignment: .leading, spacing: 10) {
             header
             intro
+            DeskPanelCard() // Bento: desks
             actionGroup(title: text.halves, actions: [.leftHalf, .rightHalf, .topHalf, .bottomHalf, .centerHalf])
             actionGroup(title: text.thirds, actions: [
                 .leftThird, .centerThird, .rightThird, .leftTwoThirds, .rightTwoThirds, .centerTwoThirds,

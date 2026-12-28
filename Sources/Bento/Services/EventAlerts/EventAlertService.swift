@@ -235,7 +235,7 @@ final class EventAlertService: ObservableObject {
 
     // MARK: The Mac
 
-    private static func isLockedOrSwitchedAway() -> Bool {
+    static func isLockedOrSwitchedAway() -> Bool {
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return true }
         return session["CGSSessionScreenIsLocked"] as? Bool == true || !SessionActivitySupport.isOnConsole(session)
     }
