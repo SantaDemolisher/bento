@@ -170,6 +170,7 @@ enum WindowServerCaptureContract {
     }
 
     static func run(_ suite: TestSuite) {
+        runPanelUpdates(suite)
         let finished = DispatchSemaphore(value: 0)
 
         // Every rejection must release the queue, and a successful capture
@@ -276,6 +277,75 @@ enum WindowServerCaptureContract {
 
     /// The app's own queue asks tccd first, and the switcher captures only
     /// while someone can see its thumbnails.
+    /// A panel's thumbnails: published in batches, and never after the panel closed.
+    private static func runPanelUpdates(_ suite: TestSuite) {
+        let items = (1...4).map { id in
+            SwitcherItem.window(id: CGWindowID(id), title: "", appName: "App", pid: 10, isOnScreen: false,
+                                isMinimized: true, frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        }
+        SwitcherDesktop.use { desktop in
+            var arrive: (CGWindowID, CGImage) -> Void = { _, _ in }
+            var tasks: [Task<Void, Never>] = []
+            let updates = SwitcherPreviewUpdates { _, onUpdate in
+                arrive = onUpdate
+                tasks.append(Task {})
+                return tasks.last
+            }
+            var listed: Set<CGWindowID> = [1, 2, 3], published: [Set<CGWindowID>] = []
+            func start() {
+                updates.start(for: items, isListed: { listed.contains($0) }, deliver: { published.append(Set($0.keys)) })
+            }
+            start()
+            for id in 1...4 { arrive(CGWindowID(id), Fake.image) }
+            suite.expect(published.isEmpty, "thumbnails wait for each other")
+            listed.remove(3)
+            desktop.advance(by: 0.05)
+            suite.expect(published == [[1, 2]], "one batch publishes them, without the windows that left the panel")
+            arrive(1, Fake.image)
+            updates.cancel()
+            desktop.advance(by: 1)
+            suite.expect(published.count == 1 && tasks[0].isCancelled, "a closed panel publishes and captures nothing more")
+            start()
+            start()
+            suite.expect(tasks[1].isCancelled && !tasks[2].isCancelled, "a new request replaces the last")
+            arrive(2, Fake.image)
+            desktop.advance(by: 1)
+            suite.expect(published == [[1, 2], [2]], "a reopened panel starts without the old thumbnails")
+        }
+
+        func spin(until condition: () -> Bool) -> Bool {
+            let deadline = Date().addingTimeInterval(5)
+            while !condition() {
+                guard Date() < deadline else { return false }
+                RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
+            }
+            return true
+        }
+        func finish(_ tasks: Task<Void, Never>?...) -> Bool {
+            let done = Fake.Flag()
+            Task.detached {
+                for case let task? in tasks { await task.value }
+                done.set()
+            }
+            return spin { done.isSet }
+        }
+        Fake.reset(holding: [1])
+        let provider = Provider.shared
+        var delivered: [CGWindowID] = []
+        func refresh(_ items: [SwitcherItem]) -> Task<Void, Never>? {
+            provider.refreshPreviews(for: items, excludedAppsKey: "") { id, _ in delivered.append(id) }
+        }
+        let closed = refresh(Array(items.prefix(2)))
+        suite.expect(spin { Fake.entered.wait(timeout: .now()) == .success }, "the first capture reaches the window server")
+        closed?.cancel()
+        let open = refresh([items[2], items[3], items[2]])
+        Fake.release.signal()
+        suite.expect(finish(closed, open) && Fake.lock.withLock { Fake.calls == [1, 3, 4] && Fake.maximumInFlight == 1 },
+                     "one capture runs at a time, once per window, and none for a panel that closed: \(Fake.calls)")
+        suite.expect(delivered == [3, 4] && Set(provider.cache.keys) == [3, 4],
+                     "only the open panel's thumbnails are delivered and kept")
+    }
+
     private static func runProductionWiring(_ suite: TestSuite) {
         suite.expect(WindowServerCaptureQueue.screenRecordingCheck != nil,
                      "TCCAccessPreflight resolves from TCC.framework, so each capture turn can ask tccd first")

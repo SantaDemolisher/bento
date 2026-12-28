@@ -22,6 +22,9 @@ enum SwitcherSessionTests {
         endingChecks(suite)
         announcedWindowChecks(suite)
         emptyListChecks(suite)
+        otherDesktopChecks(suite)
+        recordingChecks(suite)
+        ownWindowChecks(suite)
     }
 
     /// Editor (10) has windows 1 and 2, Browser (20) has 3 and 4, Mail (30) has 5. Window 1 is in front.
@@ -523,6 +526,10 @@ enum SwitcherSessionTests {
                 rig.openWindow(6)
                 rig.observe(6)
             }, { _ in }, [1, 6], [3, 6]),
+            ("a new window the window server saw take focus", { rig in
+                rig.openWindow(6)
+                rig.inventory.receive(.focused(6))
+            }, { _ in }, [1, 6], [3, 6]),
             ("a panel that is no window to switch to", { rig in
                 rig.openWindow(6) { $0.subrole = kAXFloatingWindowSubrole }
                 rig.inventory.receive(.changed(6))
@@ -605,6 +612,86 @@ enum SwitcherSessionTests {
                              arrives ? "a scan finds the window that opened just before the shortcut"
                                  : "a shortcut with nothing to switch to gives the keyboard back")
                 rig.release()
+            }
+        }
+    }
+
+    /// Current-desktop mode still lists fullscreen windows elsewhere, but steps to an app's window here.
+    private static func otherDesktopChecks(_ suite: TestSuite) {
+        for currentOnly in [true, false] {
+            rig([DefaultsKey.switcherIconRowMode: true, DefaultsKey.switcherCurrentSpaceOnly: currentOnly], { desktop in
+                desktop.fullscreenSpaces = [2]
+                desktop[3].isFullscreen = true
+                desktop[3].spaces = [2]
+                desktop[3].isOnScreen = false
+            }) { rig in
+                rig.tracker.recordSwitch(to: 3, pid: 20, from: 1, focusPID: nil, sourceRequest: nil)
+                rig.tracker.recordSwitch(to: 1, pid: 10, from: 3, focusPID: nil, sourceRequest: nil)
+                rig.inventory.receive(.changed(3))
+                rig.desktop.advance(by: 1)
+                rig.open(.switcherDefault)
+                let browser: CGWindowID = currentOnly ? 4 : 3
+                var visited = [rig.selected]
+                for _ in 0..<3 {
+                    rig.press(.switcherDefault)
+                    visited.append(rig.selected)
+                }
+                suite.expect(ids(rig).contains(3) && visited == [browser, 5, 1, browser],
+                             "current desktop only \(currentOnly): the icon row opens on and steps to window \(browser): \(visited)")
+            }
+        }
+    }
+
+    private static func recordingChecks(_ suite: TestSuite) {
+        rig([DefaultsKey.switcherTakeOverSystemShortcuts: true], { $0.isSecureInput = true }) { rig in
+            rig.switcher.updateSecureInputHotKeys()
+            suite.expect(!rig.hotKeys.live.isEmpty,
+                         "hotkeys stand in for the shortcuts under secure input")
+            rig.switcher.setCapturingShortcut(true)
+            suite.expect(rig.hotKeys.live.isEmpty, "recording a shortcut releases the stand-ins")
+            rig.switcher.updateSecureInputHotKeys()
+            suite.expect(rig.hotKeys.live.isEmpty && !rig.switcher.coversSecureInput, "and keeps them away")
+            rig.switcher.setCapturingShortcut(false)
+            rig.switcher.updateSecureInputHotKeys()
+            suite.expect(!rig.hotKeys.live.isEmpty && rig.switcher.coversSecureInput, "they return once the recording ends")
+        }
+    }
+
+    // MARK: - Bento's own windows
+
+    private final class OwnWindow: NSWindow {
+        var isShown = true
+        var isInDock = false
+        var canBeKey = true
+        override var isVisible: Bool { isShown }
+        override var isMiniaturized: Bool { isInDock }
+        override var canBecomeKey: Bool { canBeKey }
+        override var windowNumber: Int { 900 }
+    }
+
+    /// The window server does not announce that a window of our own moved to another screen.
+    private static func ownWindowChecks(_ suite: TestSuite) {
+        let cases: [(name: String, style: NSWindow.StyleMask, change: (OwnWindow) -> Void, isSwitchable: Bool,
+                     refreshes: Bool)] = [
+            ("a titled window", [.titled], { _ in }, true, true),
+            ("a window in the Dock", [.titled], { ($0.isShown, $0.isInDock) = (false, true) }, true, true),
+            ("a closed window", [.titled], { $0.isShown = false }, false, false),
+            ("a window without a title bar", [.borderless], { _ in }, false, false),
+            ("a window that never takes the keyboard", [.titled], { $0.canBeKey = false }, false, false),
+            ("a floating window", [.titled], { $0.level = .floating }, true, false),
+        ]
+        for (name, style, change, isSwitchable, refreshes) in cases {
+            rig { rig in
+                let window = OwnWindow(contentRect: .zero, styleMask: style, backing: .buffered, defer: true)
+                window.isReleasedWhenClosed = false
+                change(window)
+                suite.expect((WindowEnumerator.ownWindowID(for: window) != nil) == isSwitchable,
+                             "\(name) \(isSwitchable ? "can" : "cannot") be switched to")
+                rig.desktop.advance(by: 5)
+                rig.inventory.ownWindowChangedScreen(window)
+                suite.expect(rig.desktop.hasPendingWork == refreshes,
+                             "\(name) that changes screens \(refreshes ? "is" : "is not") looked up again")
+                rig.desktop.advance(by: 5)
             }
         }
     }

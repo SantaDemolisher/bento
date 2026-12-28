@@ -61,8 +61,7 @@ final class WindowPreviewProvider {
 
         var seen = Set<CGWindowID>()
         let targets: [PreviewTarget] = items.compactMap { item in
-            guard let id = item.previewWindowID, !seen.contains(id) else { return nil }
-            seen.insert(id)
+            guard let id = item.previewWindowID, seen.insert(id).inserted else { return nil }
             return PreviewTarget(id: id,
                                  pid: item.windowOwnerPID,
                                  title: item.title,

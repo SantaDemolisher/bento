@@ -400,7 +400,7 @@ final class AppSwitcher: ObservableObject {
         if enabled, secureInputHotKeys.isEmpty, !routing({ $0.isCapturing }) { restoreNativeKeys() }
     }
 
-    private func updateSecureInputHotKeys() {
+    func updateSecureInputHotKeys() {
         let route = routing { $0 }
         // No Carbon stand-in either while a game owns the display: macOS's
         // switcher answers ⌘Tab there, as it does without any stand-in.

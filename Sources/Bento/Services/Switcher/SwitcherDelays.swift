@@ -60,14 +60,20 @@ final class SwitcherPreviewUpdates {
     private var capture: Task<Void, Never>?
     private var updates: [CGWindowID: CGImage] = [:]
     private let batch = SwitcherDelay()
+    private let refresh: Refresh
+
+    typealias Refresh = ([SwitcherItem], @escaping (CGWindowID, CGImage) -> Void) -> Task<Void, Never>?
+
+    init(refresh: @escaping Refresh = { items, onUpdate in
+        WindowPreviewProvider.shared.refreshPreviews(
+            for: items, maxPixelSize: 640 * PreviewSizing.switcherScale,
+            excludedAppsKey: DefaultsKey.switcherPreviewExcludedApps, onUpdate: onUpdate)
+    }) { self.refresh = refresh }
 
     func start(for items: [SwitcherItem], isListed: @escaping (CGWindowID) -> Bool,
                deliver: @escaping ([CGWindowID: CGImage]) -> Void) {
         capture?.cancel()
-        capture = WindowPreviewProvider.shared.refreshPreviews(
-            for: items, maxPixelSize: 640 * PreviewSizing.switcherScale,
-            excludedAppsKey: DefaultsKey.switcherPreviewExcludedApps
-        ) { [weak self] windowID, image in
+        capture = refresh(items) { [weak self] windowID, image in
             guard let self, isListed(windowID) else { return }
             updates[windowID] = image
             guard !batch.isPending else { return }
