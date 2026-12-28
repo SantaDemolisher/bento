@@ -64,6 +64,8 @@ final class AgentUsageService: ObservableObject {
     private var claudeAccountAttempted = Date.distantPast
     /// Unanswered Claude Code checks in a row, reset once the Mac is back online.
     private var claudeAccountUnreachable = 0
+    /// The last answer in full. The snapshot drops a window once it resets.
+    private var claudeReading: AgentLimits?
     /// Whether the Mac has a network, as the reading queue last heard.
     private var online = true
     /// The AI page is on the island, which asks Claude Code more often.
@@ -191,6 +193,7 @@ final class AgentUsageService: ObservableObject {
         claudeAccountAttempted = .distantPast
         claudeAccountFailure = nil
         claudeAccountUnreachable = 0
+        claudeReading = nil
         online = true
         paused = false
         session += 1
@@ -891,6 +894,7 @@ final class AgentUsageService: ObservableObject {
                 case .failure(let failure): self.noteClaudeCheck(failure)
                 case .success(let summary):
                     self.noteClaudeCheck(nil)
+                    self.noteClaudeReading(summary.limits)
                     self.queue.async {
                         guard self.readerSession == session, self.enabled.contains(.claude) else { return }
                         self.readClaudePlan()
@@ -922,7 +926,8 @@ final class AgentUsageService: ObservableObject {
               pageVisible || pageShows || !screenAway else { return false }
         // The reading moves with Claude's own work, or when a window renews.
         let used = snapshot.worked(.claude, since: claudeAccountAttempted)
-            || snapshot.limits[.claude]?.renewed(since: claudeAccountAttempted, by: now) == true
+            // An answer just after a reset can still be Claude Code's saved copy from before it.
+            || claudeReading?.renewed(since: claudeAccountAttempted - AgentClaudeServer.reuse, by: now) == true
         return now.timeIntervalSince(claudeAccountAttempted) >= AgentClaudeServer.interval(
             after: claudeAccountFailure, repeated: claudeAccountUnreachable,
             pageVisible: pageVisible || dashboardVisible, idle: !used)
@@ -932,6 +937,11 @@ final class AgentUsageService: ObservableObject {
     private func noteClaudeCheck(_ failure: AgentClaudeServer.Failure?) {
         claudeAccountFailure = failure
         claudeAccountUnreachable = failure == .unreachable ? claudeAccountUnreachable + 1 : 0
+    }
+
+    /// Main thread.
+    private func noteClaudeReading(_ limits: AgentLimits) {
+        claudeReading = limits
     }
 
     /// Back online, checks start from the shortest wait. Main thread.
