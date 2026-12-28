@@ -88,6 +88,8 @@ final class SwitcherDesktop {
     var isSecureInput = false
     /// Requests and Accessibility writes the desktop turns down, by log line.
     var refuses: (String) -> Bool = { _ in false }
+    /// Whether an app says when a window it was asked to restore has left the Dock.
+    var announcesRestores = true
     /// Runs after each change, with its log line.
     var onChange: (String) -> Void = { _ in }
     /// Runs with each Accessibility read, for an app that is slow or changes meanwhile.
@@ -302,6 +304,7 @@ final class SwitcherDesktop {
                 else { apps[pid]?.focused = windows[index].id }
             }
         case (.window(let index), kAXMinimizedAttribute): windows[index].isMinimized = value as? Bool ?? false
+            if !windows[index].isMinimized, announcesRestores { notify(kAXWindowDeminiaturizedNotification, from: element) }
         case (.window(let index), "AXFullScreen"): windows[index].isFullscreen = value as? Bool ?? false
         case (.window(let index), kAXPositionAttribute):
             AXValueGetValue(value as! AXValue, .cgPoint, &windows[index].frame.origin)

@@ -93,7 +93,7 @@ final class AppSwitcher: ObservableObject {
     private var tap: SwitcherEventTap?
     private(set) var inventory: SwitcherWindowInventory?
     private var panel: SwitcherPanel?
-    private let secureInputHotKeys = SwitcherSecureInputHotKeys()
+    private let secureInputHotKeys: SwitcherSecureInputHotKeys
     private var secureInputRegistrationFailed = false
     private lazy var secureInputWatch = SecureInputWatch { [weak self] in self?.secureInputChanged($0) }
     private lazy var fullscreenWatch = SwitcherExclusiveFullscreenWatch { [weak self] in self?.setYieldsToFullscreen($0) }
@@ -119,12 +119,14 @@ final class AppSwitcher: ObservableObject {
     var scrollNavigationActive: Bool { routing { $0.hasInteractiveSession && !$0.isCapturing && !$0.isRecoveringTap } }
 
     private init() {
+        secureInputHotKeys = SwitcherSecureInputHotKeys()
         SessionActivity.shared.onChange { [weak self] _ in self?.syncWithPreferences() }
         secureInputHotKeys.onPress = { [weak self] in self?.replaySecureInputPress($0) }
     }
 
     /// A switcher over a given inventory, without a tap or a panel.
-    init(testing inventory: SwitcherWindowInventory, shortcuts: SwitcherShortcuts = .init()) {
+    init(testing inventory: SwitcherWindowInventory, shortcuts: SwitcherShortcuts, hotKeys: SwitcherSecureInputHotKeys) {
+        secureInputHotKeys = hotKeys
         adopt(inventory)
         routing {
             $0.shortcuts = shortcuts

@@ -12,11 +12,26 @@ final class SwitcherSecureInputHotKeys {
     private static let triggerSignature: OSType = 0x5655_5357
     private static let actionSignature: OSType = 0x5655_5341
 
+    /// Adds and removes one system-wide hotkey; tests keep theirs in memory.
+    struct Registrar {
+        var add: (GlobalShortcut, EventHotKeyID) -> EventHotKeyRef? = { shortcut, id in
+            var ref: EventHotKeyRef?
+            let status = RegisterEventHotKey(shortcut.carbonKeyCode, shortcut.carbonModifiers, id,
+                                             GetEventDispatcherTarget(), 0, &ref)
+            return status == noErr ? ref : nil
+        }
+        var remove: (EventHotKeyRef) -> Void = { UnregisterEventHotKey($0) }
+        var listen: (SwitcherSecureInputHotKeys) -> Bool = { $0.installHandler() }
+    }
+
+    private let registrar: Registrar
     var onPress: ((GlobalShortcut) -> Void)?
     private var triggers: Registrations = [:]
     private var actions: [GlobalShortcut: EventHotKeyRef] = [:]
     private var guardedModifiers: Set<GlobalShortcutModifiers> = []
     private var handler: EventHandlerRef?
+
+    init(registrar: Registrar = Registrar()) { self.registrar = registrar }
 
     var isEmpty: Bool { triggers.isEmpty }
     var shortcuts: Set<GlobalShortcut> { Set(triggers.values.map(\.shortcut)) }
@@ -24,12 +39,12 @@ final class SwitcherSecureInputHotKeys {
     /// Registers every shortcut or none.
     func register(_ shortcuts: [GlobalShortcut]) {
         unregister()
-        if installHandler() { triggers = Self.register(shortcuts, signature: Self.triggerSignature) ?? [:] }
+        if registrar.listen(self) { triggers = register(shortcuts, signature: Self.triggerSignature) ?? [:] }
     }
 
     func unregister() {
         releaseActions()
-        for (ref, _) in triggers.values { UnregisterEventHotKey(ref) }
+        for (ref, _) in triggers.values { registrar.remove(ref) }
         triggers = [:]
     }
 
@@ -40,27 +55,23 @@ final class SwitcherSecureInputHotKeys {
         // A queued trigger can replace an opening after its modifier is
         // released. Keep both chords protected until all ownership ends.
         let wanted = SwitcherShortcuts.secureInputActions(for: shortcut, excluding: shortcuts.union(actions.keys))
-        guard !isEmpty, let added = Self.register(wanted, signature: Self.actionSignature,
-                                                  firstID: UInt32(actions.count + 1)) else { return false }
+        guard !isEmpty, let added = register(wanted, signature: Self.actionSignature,
+                                             firstID: UInt32(actions.count + 1)) else { return false }
         for (ref, shortcut) in added.values { actions[shortcut] = ref }
         guardedModifiers.insert(shortcut.modifiers)
         return true
     }
 
     func releaseActions() {
-        for ref in actions.values { UnregisterEventHotKey(ref) }
+        for ref in actions.values { registrar.remove(ref) }
         actions = [:]
         guardedModifiers = []
     }
 
-    private static func register(_ shortcuts: [GlobalShortcut], signature: OSType, firstID: UInt32 = 1) -> Registrations? {
-        SwitcherShortcuts.registerAll(shortcuts, register: { shortcut, id in
-            var ref: EventHotKeyRef?
-            let status = RegisterEventHotKey(shortcut.carbonKeyCode, shortcut.carbonModifiers,
-                                             EventHotKeyID(signature: signature, id: firstID + id - 1),
-                                             GetEventDispatcherTarget(), 0, &ref)
-            return status == noErr ? ref : nil
-        }, unregister: { _ = UnregisterEventHotKey($0) })
+    private func register(_ shortcuts: [GlobalShortcut], signature: OSType, firstID: UInt32 = 1) -> Registrations? {
+        SwitcherShortcuts.registerAll(shortcuts, register: { [registrar] shortcut, id in
+            registrar.add(shortcut, EventHotKeyID(signature: signature, id: firstID + id - 1))
+        }, unregister: registrar.remove)
     }
 
     private func installHandler() -> Bool {
