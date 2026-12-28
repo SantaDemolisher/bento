@@ -4094,7 +4094,8 @@ final class NotchService: ObservableObject {
               windowHost?.contains(NSEvent.mouseLocation) != true,
               !mirrors.values.contains(where: { $0.model.shown && $0.host.contains(NSEvent.mouseLocation) }),
               (NSApp.delegate as? AppDelegate)?.isOverStatusItem(NSEvent.mouseLocation) != true,
-              !AssistiveKeyboard.ownsCocoaPoint(NSEvent.mouseLocation) else { return }
+              !AssistiveKeyboard.ownsCocoaPoint(NSEvent.mouseLocation),
+              !(panel?.isKeyWindow == true && TextInputWindows.ownsCocoaPoint(NSEvent.mouseLocation)) else { return }
         if showsCapturePreview { captureDismiss?() } else { collapse() }
     }
 

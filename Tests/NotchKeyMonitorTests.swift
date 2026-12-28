@@ -34,7 +34,7 @@ enum NotchKeyMonitorTests {
             return 1
         }
     }
-    final class Panel { var firstResponder: AnyObject? }
+    final class Panel { var firstResponder: AnyObject?; let isKeyWindow = true }
     final class NSTextView {
         let isFieldEditor: Bool
         let delegate: AnyObject? = nil
@@ -56,6 +56,7 @@ enum NotchKeyMonitorTests {
     struct Application { let delegate: AnyObject? = nil }
     static let NSApp = Application()
     enum AssistiveKeyboard { static func ownsCocoaPoint(_ point: CGPoint) -> Bool { false } }
+    typealias TextInputWindows = AssistiveKeyboard
     /// What each Escape did: the gallery toggled, Tools took it or the island closed.
     static var actions: [String] = []
     final class Launcher {

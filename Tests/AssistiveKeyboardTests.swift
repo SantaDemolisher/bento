@@ -57,6 +57,14 @@ static func run(_ suite: TestSuite) {
            "an unavailable window list does not claim a keyboard click")
     windows = [[kCGWindowOwnerPID as String: pid_t(200)]]
     suite.expect(!click(), "missing bounds cannot identify the clicked keyboard")
+    func types(_ windows: [[String: Any]]) -> Bool {
+        TextInputWindows.ownsPoint(point, windows: windows) {
+            [500: "/System/Library/Input Methods/CharacterPalette.app", 501: "/Library/Input Methods/Kana.app"][$0]
+                ?? "/Applications/Notes.app"
+        }
+    }
+    suite.expect(types([window(500)]) && types([window(501), window(300)]), "a click on the emoji picker or a candidate types")
+    suite.expect(!types([window(300), window(500)]) && !types([]), "a click on an app in front of it does not")
     windows = [window(200, bounds: CGRect(x: -500, y: -600, width: 400, height: 300))]
     suite.expect(click(CGPoint(x: -400, y: -500)), "keyboard coordinates can be negative on another display")
 }

@@ -16,6 +16,11 @@ enum NotchClickElsewhereTests {
         static var active = false
         static func ownsCocoaPoint(_ point: CGPoint) -> Bool { active }
     }
+    enum TextInputWindows {
+        static var active = false
+        static func ownsCocoaPoint(_ point: CGPoint) -> Bool { active }
+    }
+    struct Panel { var isKeyWindow = true }
     final class Host {
         var underPointer = false
         func contains(_ point: CGPoint) -> Bool { underPointer }
@@ -28,6 +33,7 @@ enum NotchClickElsewhereTests {
         var mirrors: [Int: Mirror] = [:]
         var keepsSurfaceOnClick = false, showsCapturePreview = false
         var windowHost: Host? = Host()
+        var panel: Panel? = Panel()
         var collapses = 0, dismissals = 0
         lazy var captureDismiss: (() -> Void)? = { [unowned self] in self.dismissals += 1 }
         func collapse() { collapses += 1 }
@@ -42,6 +48,10 @@ enum NotchClickElsewhereTests {
         }
         let plain = clicked()
         suite.expect(plain.collapses == 1 && plain.dismissals == 0, "a click elsewhere collapses the island")
+        TextInputWindows.active = true
+        suite.expect(clicked().collapses == 0, "choosing an emoji or a candidate keeps the island being typed in")
+        suite.expect(clicked { $0.panel?.isKeyWindow = false }.collapses == 1, "one chosen for another app is a click elsewhere")
+        TextInputWindows.active = false
         let preview = clicked { $0.showsCapturePreview = true }
         suite.expect(preview.dismissals == 1 && preview.collapses == 0,
                      "a click elsewhere hands a screenshot preview to its controller instead of collapsing")
