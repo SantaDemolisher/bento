@@ -53,7 +53,7 @@ enum ScreenshotTitle {
     private static let codeWord = patterns(["(?i)" + code])
     /// Neither a year nor a price.
     private static let codeNumber = patterns([
-        #"(?<![\d$€£¥]|[$€£¥] )(?!(?:19|20)\d\d(?!\d))(?:\d{4,8}|\d{3}[ \-\u2010-\u2015]\d{3}|\d\d(?:[ \-]\d\d){2,3})(?!\d| ?[€£¥])"#])
+        #"(?<![\d$€£¥]|[$€£¥] )(?!(?:19|20)\d\d(?!\d))(?:\d{4,8}|\d{3}[ \-\u2010-\u2015]\d{3}|\d\d?(?:[ \-]\d\d?){2,3})(?!\d| ?[€£¥])"#])
     /// Capitals with digits, which 4 or more characters make a code.
     private static let codeLetters = patterns([#"\b(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{4,}\b"#])
     /// Letters and digits in one word. "1990s" and "1080p" are ordinary.
