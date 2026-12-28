@@ -573,6 +573,31 @@ enum SwitcherSessionTests {
                 }
             }
         }
+        for (layout, shortcut, _) in layouts.prefix(2) {
+            rig { rig in
+                announce(rig)
+                rig.open(shortcut)
+                suite.expect(ids(rig).contains(6), "\(layout): a press does not sit out the delay that groups background scans")
+            }
+        }
+        SwitcherRig.use({ desktop in
+            desktop.addApp(10, "Editor", windows: [1])
+            desktop.addApp(20, "Browser", windows: [3])
+            desktop.frontmost = 10
+        }) { rig in
+            rig.desktop.heldLanes = [.discovery]
+            rig.openWindow(6)
+            rig.inventory.receive(.focused(6))
+            func source(_ pid: pid_t, _ id: CGWindowID) -> CGWindowID? {
+                rig.inventory.remembered.items.first { $0.windowID == id }.flatMap {
+                    rig.inventory.groupedSource(frontmostPID: pid, representative: $0)?.observedWindowID
+                }
+            }
+            suite.expect(source(10, 1) == 6 && source(20, 3) == nil,
+                         "a new window that took focus is where its own app is left from, and no other")
+            rig.observe(1)
+            suite.expect(source(10, 1) == nil, "until the app is seen in another of its windows")
+        }
         rig([DefaultsKey.switcherIconRowMode: true]) { rig in
             rig.openWindow(6)
             rig.inventory.receive(.focused(6))
@@ -1023,6 +1048,14 @@ enum SwitcherSessionTests {
                 rig.desktop.addApp(40, "Notes", windows: [7])
                 rig.inventory.invalidate(pid: 40)
             }, 0.2, [1, 2, 3, 4, 5, 7]),
+            ("an announced window of an app behind", { rig in
+                rig.openWindow(7, owner: 20, behind: true)
+                rig.inventory.receive(.changed(7))
+            }, 0.2, [1, 2, 3, 4, 5, 7]),
+            ("a window of an app that came forward", { rig in
+                rig.openWindow(7, owner: 20)
+                rig.inventory.appActivated(20)
+            }, 0.2, [1, 2, 3, 4, 5, 7]),
             ("a window opened during a scan", { rig in
                 scanned(rig)
                 rig.desktop.addApp(40, "Notes", windows: [7])
@@ -1039,6 +1072,28 @@ enum SwitcherSessionTests {
                 suite.expect(rig.tracker.windows.allSatisfy(listed.contains), "\(name): the use order names only open windows")
                 rig.desktop.advance(by: 1)
                 suite.expect(rig.inventory.knownWindowIDs == listed && !rig.desktop.hasPendingWork, "\(name): and stays so")
+            }
+        }
+        rig { rig in
+            rig.inventory.receive(.focused(3))
+            suite.expect(rig.tracker.windows.first == 1, "a window behind that takes focus in its app is not the one in use")
+            rig.inventory.receive(.focused(2))
+            suite.expect(rig.tracker.windows.first == 2, "one of the front app's is")
+        }
+        rig([DefaultsKey.switcherAppRules: ["com.example.mail": "hidden"]]) { rig in
+            rig.inventory.invalidate(pid: 10)
+            rig.desktop.advance(by: 1)
+            show(rig)
+            suite.expect(!ids(rig).isEmpty && !ids(rig).contains(5), "a scan of one app keeps the rules of the others")
+        }
+        // A press can beat even the announcement of the only window.
+        for (name, opens) in [("no window", false), ("a window nobody announced", true)] {
+            rig([:], { $0.windows = [] }) { rig in
+                if opens { rig.openWindow(6) }
+                rig.press(.switcherDefault)
+                rig.desktop.advance(by: 1)
+                suite.expect(ids(rig) == (opens ? [6] : []) && rig.ownsKeyboard == opens && !rig.desktop.hasPendingWork,
+                             "an empty list is looked up once more: \(name), got \(ids(rig))")
             }
         }
         rig { rig in

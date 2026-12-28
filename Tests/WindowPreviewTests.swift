@@ -74,7 +74,7 @@ enum WindowPreviewTests {
     }
 
     @discardableResult
-    private static func spin(for seconds: TimeInterval = 5, until condition: () -> Bool) -> Bool {
+    static func spin(for seconds: TimeInterval = 5, until condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(seconds)
         while !condition() {
             guard Date() < deadline else { return false }
@@ -124,8 +124,8 @@ enum WindowPreviewTests {
         rig.share(2, frame: whole, image(640, 320))
         rig.share(4, frame: CGRect(x: 0, y: 0, width: 1, height: 1), image(300, 100))
         suite.expect(rig.refresh([1, 2, 3, 4, 1]) == ["1", "2", "3", "4", "2 at 640x320", "4 at 640x427"],
-                     "each window is captured once; a clipped or missing capture is asked for again, at its real shape: "
-                         + "\(rig.asked)")
+                     "each window is captured once; a clipped or missing capture is asked for again, at its real "
+                         + "shape: \(rig.asked)")
         suite.expect(rig.delivered == [1, 3, 2, 4], "every thumbnail is delivered as it is kept: \(rig.delivered)")
         suite.expect(rig.size(1) == CGSize(width: 640, height: 426) && rig.size(3) == CGSize(width: 640, height: 71)
                         && rig.size(4) == CGSize(width: 300, height: 100),
@@ -140,6 +140,22 @@ enum WindowPreviewTests {
         rig.refresh([1])
         suite.expect(rig.size(2) == nil && rig.size(3) != nil,
                      "a refresh forgets closed windows and keeps those it was not asked for")
+        rig.direct[1] = image(900, 600, gray: 0.9)
+        rig.refresh([1])
+        suite.expect(rig.provider.cachedPreview(for: 1).map(brightness) ?? 0 > 200,
+                     "and replaces a thumbnail that is out of date")
+
+        // Room for 48: the one shown last stays, though it was captured first.
+        let many = (100..<149).map { CGWindowID($0) }
+        rig.desktop.addApp(40, "Crowd", windows: many)
+        rig.desktop.windows.removeAll { $0.owner != 40 }
+        for id in many { rig.direct[id] = image(90, 60) }
+        rig.refresh(Array(many.dropLast()))
+        _ = rig.provider.cachedPreview(for: 100)
+        rig.refresh([148])
+        rig.refresh([148])
+        suite.expect(many.filter { rig.size($0) == nil } == [101],
+                     "past the limit the thumbnail not used for longest goes: \(many.filter { rig.size($0) == nil })")
     }
 
     private static func stripChecks(_ suite: TestSuite, _ rig: Rig) {
@@ -187,7 +203,8 @@ enum WindowPreviewTests {
         let cases: [(name: String, windows: [Window], chosen: CGWindowID?)] = [
             ("its own id before a title", [(8, 10, "Editor 1", near), (1, 10, "", far)], 1),
             ("its title before its place", [(8, 10, "", near), (9, 10, " Editor 1\n", far)], 9),
-            ("the closest place", [(7, 10, "a", far), (8, 10, "b", near.offsetBy(dx: 30, dy: 0)), (9, 10, "c", near)], 9),
+            ("the closest place", [(7, 10, "a", far), (8, 10, "b", near.offsetBy(dx: 30, dy: 0)), (9, 10, "c", near)],
+             9),
             ("the only window of its app", [(8, 10, "", far), (9, 20, "Editor 1", near)], 8),
             ("nothing when its app's windows are all elsewhere", [(8, 10, "", far), (9, 10, "", far)], nil),
             ("nothing of another app", [(9, 20, "Editor 1", near)], nil),
@@ -199,8 +216,8 @@ enum WindowPreviewTests {
                 rig.share(window.id, pid: window.pid, title: window.title, frame: window.frame, image(90, 60))
             }
             let expected = ["1"] + (entry.chosen.map { ["\($0) at 640x427"] } ?? [])
-            suite.expect(rig.refresh([1]) == expected, "a window the list knows by another id is matched by \(entry.name): "
-                            + "\(rig.asked)")
+            suite.expect(rig.refresh([1]) == expected, "a window the list knows by another id is matched by "
+                            + "\(entry.name): \(rig.asked)")
         }
         desktop[1].title = " "
         rig.shareable = []
@@ -226,7 +243,8 @@ enum WindowPreviewTests {
         }
         rig.desktop.addApp(30, "Front")
         rig.desktop.frontmost = 30
-        for (id, path, dock, switcher) in [("com.example.vault", nil, true, false), ("com.example.game", nil, false, true),
+        for (id, path, dock, switcher) in [("com.example.vault", nil, true, false),
+                                           ("com.example.game", nil, false, true),
                                            (nil, java, false, true), ("net.java.openjdk.cmd", java, false, true),
                                            ("com.example.other", nil, false, false)]
             as [(String?, String?, Bool, Bool)] {
@@ -263,14 +281,14 @@ enum WindowPreviewTests {
 
     private static func warmingChecks(_ suite: TestSuite, _ rig: Rig) {
         let desktop = rig.desktop
-        rig.direct = [1: image(1800, 1200), 2: image(1800, 100), 3: image(900, 600), 4: image(900, 600), 5: image(900, 600)]
-        /// Lets a warm-up run its course; it may also have been left out.
-        func settle(expecting count: Int) {
-            spin(for: count == 0 ? 0.15 : 5) {
+        rig.direct = [1: image(1800, 1200), 2: image(1800, 100)]
+        for id in 3...5 { rig.direct[CGWindowID(id)] = image(900, 600) }
+        /// Lets a warm-up run its course, or gives one that should not happen some time.
+        func settle(until isDone: (() -> Bool)? = nil) {
+            spin(for: isDone == nil ? 0.15 : 5) {
                 desktop.settle()
-                return count > 0 && rig.asked.count >= count
+                return isDone?() ?? false
             }
-            spin(for: 0.05) { false }
         }
         desktop.activate(20)
         rig.provider.startWarming()
@@ -278,10 +296,10 @@ enum WindowPreviewTests {
         desktop.advance(by: 0.5)
         desktop.activate(10)
         desktop.advance(by: 0.8)
-        settle(expecting: 0)
+        settle()
         suite.expect(rig.asked.isEmpty, "an app that came forward is left to settle first")
         desktop.advance(by: 0.1)
-        settle(expecting: 4)
+        settle { rig.size(4) != nil }
         suite.expect(rig.asked == [1, 2, 3, 4].map { "\($0) only if free" },
                      "only the last app's windows are captured, giving way to other captures: \(rig.asked)")
         suite.expect(rig.size(1) == CGSize(width: 640, height: 426) && rig.size(2) == nil && rig.size(4) != nil,
@@ -291,7 +309,7 @@ enum WindowPreviewTests {
         rig.forgetAsked()
         desktop.activate(20)
         desktop.advance(by: 0.9)
-        settle(expecting: 1)
+        settle { rig.size(5) != nil && rig.size(3) == nil }
         suite.expect(rig.asked == ["5 only if free"] && rig.size(3) == nil && rig.size(1) != nil,
                      "a warm-up forgets closed windows and keeps other apps' thumbnails")
 
@@ -307,7 +325,7 @@ enum WindowPreviewTests {
             desktop.advance(by: 0.5)
             change()
             desktop.advance(by: 0.5)
-            settle(expecting: 0)
+            settle()
             suite.expect(rig.asked.isEmpty, "nothing is warmed \(name)")
             restore()
         }

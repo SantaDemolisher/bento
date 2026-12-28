@@ -130,7 +130,7 @@ final class WindowUseTracker {
 
     func start() {
         guard watcher == nil else { return }
-        startRecording(frontmostPID: NSWorkspace.shared.frontmostApplication?.processIdentifier)
+        startRecording(frontmostPID: DesktopPort.current.frontmostPID())
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(workspaceChanged(_:)),
                            name: NSWorkspace.didActivateApplicationNotification, object: nil)

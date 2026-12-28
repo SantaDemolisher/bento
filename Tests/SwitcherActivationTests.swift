@@ -365,7 +365,7 @@ enum SwitcherActivationTests {
     /// The Dock animation lasts a while, and the system promotes a window of its own choice during it.
     private static func minimizePromotionChecks(_ suite: TestSuite) {
         let returned = prepared(1, 10) + ["front 1", "press 1"]
-        let minimize = "AXPressed", focus = kAXFocusedWindowChangedNotification
+        let minimize = "AXPressed", focus = kAXFocusedWindowChangedNotification, done = kAXWindowMiniaturizedNotification
         func minimized(_ desktop: SwitcherDesktop) { desktop[3].isMinimized = true }
         /// The system shows window 2, the target's sibling, instead.
         func promoted(_ desktop: SwitcherDesktop) { desktop.apps[20]?.focused = 2 }
@@ -379,6 +379,8 @@ enum SwitcherActivationTests {
              [(minimize, { _ in }), (focus, { minimized($0); $0.frontmost = 30 })], 0, true),
             ("the system shows another app meanwhile",
              [(minimize, { _ in }), ("", { minimized($0); $0.activate(30) })], 1, true),
+            ("the focus moves once it is minimized", [(done, minimized), (focus, promoted)], 2, false),
+            ("it is minimized twice", [(done, minimized), (done, { _ in })], 1, true),
             ("another app comes forward", [("", { $0.activate(30) })], 0, false),
             ("another process of the target's app comes forward", [("", { $0.activate(21) })], 0, true),
             ("Bento comes forward", [("", { $0.activate(WindowActivator.ownPID) })], 0, true),
@@ -393,11 +395,12 @@ enum SwitcherActivationTests {
                 desktop.apps[20]?.focused = 3
                 desktop.clearLog()
                 // The source never comes forward by itself here, so each request shows.
-                desktop.refuses = { $0.hasPrefix("front") }
+                desktop.refuses = { $0.hasPrefix("front") || $0.hasPrefix("activate") }
                 for (notification, change) in test.steps {
                     change(desktop)
                     guard !notification.isEmpty else { continue }
-                    let source = notification == minimize ? desktop.button(3) : AXUIElementCreateApplication(20)
+                    let source = [minimize: desktop.button(3), done: desktop.element(3)][notification]
+                        ?? AXUIElementCreateApplication(20)
                     desktop.notify(notification, from: source)
                     desktop.settle()
                 }
@@ -406,7 +409,7 @@ enum SwitcherActivationTests {
                              "minimizing after a switch, \(test.name): asked \(asked) times, "
                                  + "\(desktop.isObservingActivations ? "still" : "no longer") watching")
                 desktop.advance(by: 2)
-                if test.steps.first?.notification == minimize {
+                if [minimize, done].contains(test.steps[0].notification) {
                     suite.expect(!desktop.isObservingActivations, "\(test.name): the watch ends with the animation")
                 }
             }

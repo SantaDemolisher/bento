@@ -11,7 +11,7 @@ final class SwitcherWindowInventory {
         let request: WindowFocusHistory.Request
         let representative: SwitcherItem
         fileprivate(set) var confirmed: SwitcherItem?
-        fileprivate var observedWindowID: CGWindowID?
+        fileprivate(set) var observedWindowID: CGWindowID?
         fileprivate var discoveries: [UUID: CGWindowID]
         /// Whether an announced window may still turn out to be the source.
         var awaitsDiscovery: Bool { !discoveries.isEmpty }

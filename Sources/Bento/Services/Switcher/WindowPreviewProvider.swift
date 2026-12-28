@@ -103,7 +103,8 @@ final class WindowPreviewProvider {
                 // listed entry: a stale or placeholder size with a different
                 // shape would leave the window scaled into a corner of the
                 // buffer with padding around it, which reads as a thin card.
-                let size = window.frame.width > 1 && window.frame.height > 1 ? window.frame.size : target.item.frame.size
+                let hasShape = window.frame.width > 1 && window.frame.height > 1
+                let size = hasShape ? window.frame.size : target.item.frame.size
                 let scale = min(1, maxPixelSize / max(size.width, size.height, 1))
                 if let image = await window.capture(max(1, Int((size.width * scale).rounded())),
                                                     max(1, Int((size.height * scale).rounded()))) {

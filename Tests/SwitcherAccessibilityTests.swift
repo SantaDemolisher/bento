@@ -14,6 +14,53 @@ enum SwitcherAccessibilityTests {
         answerChecks(suite)
         partialAnswerChecks(suite)
         windowKindChecks(suite)
+        focusWatcherChecks(suite)
+    }
+
+    /// The real watcher, on its own thread, asking a simulated app.
+    private static func focusWatcherChecks(_ suite: TestSuite) {
+        let changed = kAXFocusedWindowChangedNotification
+        SwitcherDesktop.use { desktop in
+            desktop.addApp(10, "Editor", windows: [1, 2])
+            desktop.addApp(20, "Browser", windows: [3, 4])
+            desktop.frontmost = 10
+            desktop.apps[10]?.focused = 1
+            desktop.apps[20]?.error = .cannotComplete
+            let tracker = WindowUseTracker.shared
+            func uses(_ id: CGWindowID) -> Bool {
+                WindowPreviewTests.spin { tracker.frontAppFocus(for: desktop.frontmost!).windowID == id }
+            }
+            /// Long enough for the watcher to have done what it should not.
+            func isLeftAlone(_ id: CGWindowID?) -> Bool {
+                WindowPreviewTests.spin(for: 0.3) { false }
+                return tracker.frontAppFocus(for: desktop.frontmost!).windowID == id
+            }
+            tracker.start()
+            suite.expect(uses(1), "the window in use when Bento starts is asked for")
+            desktop.apps[10]?.focused = 2
+            desktop.notify(changed, from: AXUIElementCreateApplication(10))
+            suite.expect(uses(2), "a focus change is followed")
+
+            desktop.frontmost = 20
+            tracker.activated(20)
+            suite.expect(isLeftAlone(nil), "an app that is still launching has no window in use")
+            desktop.apps[20]?.focused = 3
+            desktop.apps[20]?.error = .success
+            suite.expect(uses(3), "and is asked again until it answers")
+            desktop.apps[20]?.focused = 4
+            desktop.notify(changed, from: AXUIElementCreateApplication(10))
+            suite.expect(isLeftAlone(3), "the app left behind is no longer listened to")
+            desktop.notify(changed, from: AXUIElementCreateApplication(20))
+            suite.expect(uses(4), "the one in front is")
+
+            tracker.stop()
+            suite.expect(tracker.windows.isEmpty && isLeftAlone(nil), "with its features off nothing is remembered")
+            desktop.apps[20]?.focused = 3
+            tracker.start()
+            suite.expect(uses(3), "and turning one on starts over")
+            tracker.stop()
+            WindowPreviewTests.spin(for: 0.1) { false }
+        }
     }
 
     /// The window server names a window in the first four bytes of what it sends.
