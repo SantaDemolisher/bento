@@ -290,6 +290,7 @@ final class HomeRoutineService: ObservableObject {
             var previous = self.heldDevices
             let tested = self.testedPorts // Bento: cues
             var failures: [String] = []
+            var announced = false
             self.runningID = routine.id
             for step in routine.steps {
                 guard !Task.isCancelled, AppFeature.homeRoutines.isAvailable else { break }
@@ -299,6 +300,12 @@ final class HomeRoutineService: ObservableObject {
                     await self.bounceTask?.value
                     previous.galaxy = previous.galaxy && self.galaxyLevel != nil
                     if Task.isCancelled { break }
+                }
+                if step.action == .sleepDisplays, announcing, !announced, let first = failures.first {
+                    // On a dark display nobody would see it.
+                    announced = true
+                    self.announce(first)
+                    do { try await Task.sleep(for: self.announcementTime) } catch { break }
                 }
                 self.canRestoreDuringStep = !step.action.changesDeviceLighting
                 let generation = self.restoreGeneration
@@ -326,12 +333,14 @@ final class HomeRoutineService: ObservableObject {
             } else {
                 self.status = failures.isEmpty ? .init(text: "\(routine.title) completed.")
                     : .init(text: failures.joined(separator: "\n"), failed: true)
-                if announcing, let first = failures.first { self.announce(first) } // Bento: cues
+                if announcing, !announced, let first = failures.first { self.announce(first) } // Bento: cues
             }
         }
     }
 
     func cancel() { routineTask?.cancel() }
+
+    private let announcementTime: Duration = .seconds(4)
 
     // Bento: cues
     private func announce(_ failure: String) {
