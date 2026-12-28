@@ -664,7 +664,7 @@ MUTATIONS = [
     ("switcher loses replacement identity", "switcher", "Sources/Bento/UI/Switcher/SwitcherView.swift",
      "Contents(target: target, items: items)",
      "Contents(target: target, items: [])",
-     "a search that keeps the entry but moves it"),
+     "the whole list again"),
     ("secure input still takes ⌘Tab over", "switcher-model", "Sources/Bento/Services/Switcher/SwitcherShortcuts.swift",
      "takeOverSystemShortcuts, !secureInputEnabled, ",
      "takeOverSystemShortcuts, ",
