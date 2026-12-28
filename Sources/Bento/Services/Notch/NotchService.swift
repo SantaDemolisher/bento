@@ -133,6 +133,8 @@ final class NotchService: ObservableObject {
     @Published private(set) var peeking = false
     @Published private(set) var dragPlaceholder = false
     private var waitingForFileDragEntry = false
+    /// The open page a passing drag covered with Files, to go back to unless it drops.
+    private var pageBeforeDrop: (module: NotchModule, metric: MetricDetailKind?, appPanel: Bool, sections: Bool, byHover: Bool)?
     weak var directMediaDropWorkspace: MediaWorkspaceSelection?
     @Published private(set) var choosingFileDropDestination = false
     @Published private(set) var targetsMediaDrop = false
@@ -2357,6 +2359,7 @@ final class NotchService: ObservableObject {
         choosingFileDropDestination = NotchFileToolsService.shared.mediaDropContent(for: pasteboard) != nil
         targetsMediaDrop = false
         if expanded {
+            if pageBeforeDrop == nil { pageBeforeDrop = (selected, selectedMetric, showingAppPanel, showingSections, openedByHover) }
             open(.files, takeFocus: false)
         } else if choosingFileDropDestination || NotchSupport.revealsShelfDrag() {
             dragPlaceholder = true
@@ -2379,6 +2382,21 @@ final class NotchService: ObservableObject {
         if dragPlaceholder { dragPlaceholder = false }
         if choosingFileDropDestination { choosingFileDropDestination = false }
         if targetsMediaDrop { targetsMediaDrop = false }
+        let page = pageBeforeDrop
+        pageBeforeDrop = nil
+        if let page, expanded {
+            openedByHover = page.byHover
+            if page.module != .files || page.metric != nil || page.appPanel || page.sections {
+                mutatePresentation(transitionContent: .replace) {
+                    selected = page.module
+                    selectedMetric = page.metric
+                    showingAppPanel = page.appPanel
+                    showingSections = page.sections
+                }
+                syncVisibleConsumers()
+                return
+            }
+        }
         if changed, acceptsUserInteraction { refreshPresentation(animated: expanded) }
     }
 
@@ -2398,7 +2416,10 @@ final class NotchService: ObservableObject {
             heldDrag = false
             dragPlaceholder = false
             if !optimize { NotchFileToolsService.shared.hideMedia() }
-            open(.files)
+            // The page confirms the drop and leaves the keyboard where the file
+            // came from, unless a click had opened the island or its tool needs it.
+            open(.files, takeFocus: optimize || pageBeforeDrop?.byHover == false)
+            pageBeforeDrop = nil
             // A little hop for the file it watched come in, once the island rests again.
             reactMascot(.celebrate, patience: 30)
         }
