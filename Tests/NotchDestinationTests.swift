@@ -277,6 +277,7 @@ enum NotchDestinationContract {
         lockScreenContracts(defaults: defaults, suite: suite)
         shortcutContracts(defaults: defaults, suite: suite)
         captureControlsContracts(suite)
+        NotchHandoverTests.run(suite)
     }
 
     /// The capture controls cover the open page and hold collapsing off.

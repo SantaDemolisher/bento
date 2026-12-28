@@ -1234,7 +1234,10 @@ final class ClipboardHistoryService: ObservableObject {
 
     func toggleHistoryWindow() {
         guard AppFeature.clipboardHistory.isAvailable else { return }
-        if NotchSupport.routesClipboardWindow(), NotchService.shared.showClipboard(toggle: true) { return }
+        if NotchSupport.routesClipboardWindow(), NotchService.shared.showClipboard(toggle: true) {
+            if panel?.isVisible == true { hideHistoryWindow() }
+            return
+        }
         if panel?.isVisible == true {
             hideHistoryWindow()
         } else {
@@ -1244,7 +1247,10 @@ final class ClipboardHistoryService: ObservableObject {
 
     func showHistoryWindow(preferNotch: Bool = true) {
         guard AppFeature.clipboardHistory.isAvailable else { return }
-        if preferNotch, NotchSupport.routesClipboardWindow(), NotchService.shared.showClipboard() { return }
+        if preferNotch, NotchSupport.routesClipboardWindow(), NotchService.shared.showClipboard() {
+            if panel?.isVisible == true { hideHistoryWindow() }
+            return
+        }
         let panel = ensurePanel()
         rememberPasteTarget()
         refreshQuickLayout()
