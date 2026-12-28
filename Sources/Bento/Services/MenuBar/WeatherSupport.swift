@@ -67,6 +67,8 @@ enum WeatherSupport {
     static let usableFor: TimeInterval = 6 * 60 * 60
     /// After a failed request, wait at least this long before the next try.
     static let retryAfterFailure: TimeInterval = 10 * 60
+    /// The same when there was no connection, as in the first seconds after waking.
+    static let retryWhenOffline: TimeInterval = 15
 
     /// Coordinates are rounded to ~1 km before they leave the Mac.
     static func rounded(_ value: Double) -> Double {
@@ -224,9 +226,17 @@ enum WeatherSupport {
         return age < usableFor ? .stale : .missing
     }
 
-    static func mayRequest(lastFailure: Date?, now: Date) -> Bool {
+    static func retryDelay(after error: Error?) -> TimeInterval {
+        switch (error as? URLError)?.code {
+        case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+             .timedOut: return retryWhenOffline
+        default: return retryAfterFailure
+        }
+    }
+
+    static func mayRequest(lastFailure: Date?, retryDelay: TimeInterval, now: Date) -> Bool {
         guard let lastFailure else { return true }
-        return now.timeIntervalSince(lastFailure) >= retryAfterFailure
+        return now.timeIntervalSince(lastFailure) >= retryDelay
     }
 
     /// The next 12 hours from now, for the hourly strip.

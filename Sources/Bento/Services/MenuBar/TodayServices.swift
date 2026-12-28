@@ -5,6 +5,7 @@ import AppKit
 import Combine
 import CoreLocation
 import EventKit
+import Network
 
 /// One event as the Today view shows it. Display values only.
 struct TodayEvent: Identifiable, Equatable, ClockCalendarSupport.AgendaEvent {
@@ -164,6 +165,9 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     @Published private(set) var searchResults: [WeatherLocation] = []
 
     private var lastFailure: Date?
+    /// How long `lastFailure` holds off the next request.
+    private var retryDelay = WeatherSupport.retryAfterFailure
+    private var network: NWPathMonitor?
     private var inFlight: URLSessionDataTask?
     private var searchGeneration = 0
     private var searchTask: URLSessionDataTask?
@@ -258,10 +262,16 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
                 timer.tolerance = 120
                 RunLoop.main.add(timer, forMode: .common)
                 self.timer = timer
+                let network = NWPathMonitor()
+                network.pathUpdateHandler = { [weak self] in if $0.status == .satisfied { self?.networkReturned() } }
+                network.start(queue: .main)
+                self.network = network
             }
         } else {
             timer?.invalidate()
             timer = nil
+            network?.cancel()
+            network = nil
             inFlight?.cancel()
             inFlight = nil
             forceNextFetch = false
@@ -272,6 +282,12 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
             geocoder?.cancelGeocode()
             geocoder = nil
         }
+    }
+
+    private func networkReturned() {
+        guard lastFailure != nil, retryDelay == WeatherSupport.retryWhenOffline else { return }
+        lastFailure = nil
+        refresh()
     }
 
     func refresh(force: Bool = false) {
@@ -295,7 +311,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         let now = Date()
         let verdict = WeatherSupport.verdict(for: snapshot, location: location, fahrenheit: fahrenheit, now: now)
         guard force || verdict != .fresh else { return }
-        guard force || WeatherSupport.mayRequest(lastFailure: lastFailure, now: now) else { return }
+        guard force || WeatherSupport.mayRequest(lastFailure: lastFailure, retryDelay: retryDelay, now: now) else { return }
         if let running = inFlight {
             // A new city or unit forces a refresh; the old answer must not land.
             guard force else { return }
@@ -322,6 +338,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
                     }
                 } else {
                     self.lastFailure = Date()
+                    self.retryDelay = WeatherSupport.retryDelay(after: error)
                     self.status = .failed(error?.localizedDescription ?? "Open-Meteo did not answer.")
                 }
             }
@@ -333,7 +350,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     /// Until a city is chosen, the time zone's city stands in (New York for
     /// America/New_York), so weather works with zero setup.
     private func guessLocationFromTimeZone(force: Bool) {
-        guard inFlight == nil, force || WeatherSupport.mayRequest(lastFailure: lastFailure, now: Date()) else { return }
+        guard inFlight == nil, force || WeatherSupport.mayRequest(lastFailure: lastFailure, retryDelay: retryDelay, now: Date()) else { return }
         let city = ClockCalendarSupport.cityName(TimeZone.current.identifier)
         guard let url = WeatherSupport.geocodingURL(for: city) else {
             status = .needsLocation
@@ -342,7 +359,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         status = .loading
         requestGeneration += 1
         let generation = requestGeneration
-        let task = session.dataTask(with: url) { [weak self] data, _, _ in
+        let task = session.dataTask(with: url) { [weak self] data, _, error in
             let first = data.map(WeatherSupport.decodeGeocoding)?.first
             DispatchQueue.main.async {
                 guard let self, self.requestGeneration == generation else { return }
@@ -351,6 +368,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
                       !UserDefaults.standard.bool(forKey: DefaultsKey.weatherUsesCurrentLocation) else { return }
                 guard let first else {
                     self.lastFailure = Date()
+                    self.retryDelay = WeatherSupport.retryDelay(after: error)
                     self.status = .needsLocation
                     return
                 }

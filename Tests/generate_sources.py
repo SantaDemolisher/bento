@@ -714,6 +714,8 @@ def main():
     write("MenuBarWeatherRequests.swift", "import Foundation\nextension MenuBarWeatherRequestTests.Weather {\n"
           + declaration(today, "    var isWanted: Bool")
           + declaration(today, "    func search(_ query:")
+          + declaration(today, "    func refresh(force:")
+          + declaration(today, "    private func networkReturned()").replace("private func", "func", 1)
           + declaration(today, "    private func guessLocationFromTimeZone(").replace("private func", "func", 1)
           + "}\n")
     write("SurfaceDropdown.swift", "extension RefineTests.DropdownPresenter {\n"

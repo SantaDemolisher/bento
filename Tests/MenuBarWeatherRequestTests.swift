@@ -13,9 +13,9 @@ enum MenuBarWeatherRequestTests {
         init(_ completion: @escaping (Data?, URLResponse?, Error?) -> Void) { self.completion = completion }
         func resume() {}
         func cancel() {}
-        func finish(city: String?) {
+        func finish(city: String?, error: Error? = nil) {
             let data = city.map { Data(#"{"results":[{"name":"\#($0)","latitude":1,"longitude":2}]}"#.utf8) }
-            completion(data, nil, nil)
+            completion(data, nil, error)
         }
     }
 
@@ -45,6 +45,9 @@ enum MenuBarWeatherRequestTests {
         var inFlight: Request?
         var requestGeneration = 0
         var lastFailure: Date?
+        var retryDelay = WeatherSupport.retryAfterFailure
+        func requestCurrentLocation() {}
+        var forceNextFetch = false
         enum AppFeature {
             static var menuBarClock: AppFeature { .clock }
             case clock
@@ -105,6 +108,14 @@ enum MenuBarWeatherRequestTests {
         automatic.lastFailure = Date().addingTimeInterval(-WeatherSupport.retryAfterFailure - 1)
         automatic.guessLocationFromTimeZone(force: false)
         suite.expect(automatic.session.tasks.count == 2, "a transient failure can recover without restarting Bento")
+        automatic.session.tasks.last?.finish(city: nil)
+        automatic.networkReturned()
+        suite.expect(automatic.session.tasks.count == 2, "a server that failed isn't asked again because the network changed")
+        automatic.lastFailure = nil
+        automatic.guessLocationFromTimeZone(force: false)
+        automatic.session.tasks.last?.finish(city: nil, error: URLError(.notConnectedToInternet))
+        automatic.networkReturned()
+        suite.expect(automatic.session.tasks.count == 4, "weather that failed without a connection comes back with it")
         automatic.viewers.remove(panel)
         automatic.session.tasks.last?.finish(city: "New York")
         suite.expect(automatic.forecasts.isEmpty && Weather.UserDefaults.standard.data(forKey: DefaultsKey.weatherLocation) == nil,

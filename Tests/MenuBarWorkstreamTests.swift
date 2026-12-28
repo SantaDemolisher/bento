@@ -709,8 +709,14 @@ enum MenuBarWorkstreamTests {
             suite.expect(WeatherSupport.upcomingHours(snapshot, now: now).count == 2, "upcoming hours")
         }
         suite.expect(WeatherSupport.verdict(for: nil, location: location, fahrenheit: false, now: now) == .missing, "no cache")
-        suite.expect(!WeatherSupport.mayRequest(lastFailure: now, now: now.addingTimeInterval(60)), "back off after a failure")
-        suite.expect(WeatherSupport.mayRequest(lastFailure: now, now: now.addingTimeInterval(700)), "then try again")
+        func mayRequest(after error: Error?, _ seconds: TimeInterval) -> Bool {
+            WeatherSupport.mayRequest(lastFailure: now, retryDelay: WeatherSupport.retryDelay(after: error),
+                                      now: now.addingTimeInterval(seconds))
+        }
+        suite.expect(!mayRequest(after: nil, 60) && mayRequest(after: nil, 700), "a failing server is left alone for ten minutes")
+        suite.expect(!mayRequest(after: URLError(.notConnectedToInternet), 5)
+                     && mayRequest(after: URLError(.notConnectedToInternet), 20) && !mayRequest(after: URLError(.badServerResponse), 60),
+                     "no connection only waits a moment")
         suite.expect(WeatherSupport.symbolName(code: 0, isDay: false) == "moon.stars.fill", "clear night")
         suite.expect(WeatherSupport.symbolName(code: 95, isDay: true) == "cloud.bolt.rain.fill", "storms")
         suite.expect(WeatherSupport.description(code: 63) == "Rain", "descriptions")
