@@ -75,12 +75,21 @@ enum ShelfDropRoutingContract {
             return geometry.collapsed
         }
         var opened: [NotchModule] = []
+        var focused: [Bool] = []
+        var selected = NotchModule.controls, selectedMetric: Int?
+        var showingAppPanel = false, showingSections = false, openedByHover = false
+        var pageBeforeDrop: (module: NotchModule, metric: Int?, appPanel: Bool, sections: Bool, byHover: Bool)?
+        func mutatePresentation(transitionContent: NotchHoverTests.NotchContentTransition, _ change: () -> Void) { change() }
+        func syncVisibleConsumers() {}
         var reactions: [NotchMascotReaction] = []
         func refreshPresentation(animated: Bool = true) {}
         func reactMascot(_ reaction: NotchMascotReaction, patience: TimeInterval = 8) { reactions.append(reaction) }
         func open(_ module: NotchModule, pinned: Bool = false, takeFocus: Bool = true) {
             expanded = true
             opened.append(module)
+            focused.append(takeFocus)
+            selected = module; selectedMetric = nil; showingAppPanel = false; showingSections = false
+            openedByHover = !takeFocus
             if pinned { self.pinned = true }
         }
     }
@@ -111,6 +120,26 @@ enum ShelfDropRoutingTests {
     static func run(_ suite: TestSuite) {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
+        for (wasOpen, byHover) in [(false, false), (true, false), (true, true)] {
+            Context.AppFeature.shelf.isAvailable = true
+            Context.UserDefaults.standard.enabled = true
+            Context.ShelfService.shared = Context.ShelfService()
+            let notch = Context.Notch()
+            notch.expanded = wasOpen
+            notch.selected = .calendar
+            notch.openedByHover = byHover
+            notch.beginFileDrop(board)
+            notch.endFileDrop()
+            suite.expect(notch.selected == .calendar && notch.openedByHover == byHover,
+                         "a drag that only crosses the island leaves the page and how it closes as they were")
+            notch.beginFileDrop(board)
+            suite.expect(notch.accept(board) && notch.selected == .files && notch.focused.last == (wasOpen && !byHover),
+                         "a drop shows Files without taking the keyboard from the app it came from")
+            Context.ShelfService.shared.accepts = false
+            notch.selected = .calendar
+            notch.beginFileDrop(board)
+            suite.expect(!notch.accept(board) && notch.selected == .calendar, "a refused drop goes back to the page too")
+        }
         for promised in [false, true] {
             for accepted in [false, true] {
                 Context.AppFeature.shelf.isAvailable = true

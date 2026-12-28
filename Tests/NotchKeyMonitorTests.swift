@@ -34,7 +34,7 @@ enum NotchKeyMonitorTests {
             return 1
         }
     }
-    final class Panel { var firstResponder: AnyObject? }
+    final class Panel { var firstResponder: AnyObject?; let isKeyWindow = true }
     final class NSTextView {
         let isFieldEditor: Bool
         let delegate: AnyObject? = nil
@@ -56,6 +56,7 @@ enum NotchKeyMonitorTests {
     struct Application { let delegate: AnyObject? = nil }
     static let NSApp = Application()
     enum AssistiveKeyboard { static func ownsCocoaPoint(_ point: CGPoint) -> Bool { false } }
+    typealias TextInputWindows = AssistiveKeyboard
     /// What each Escape did: the gallery toggled, Tools took it or the island closed.
     static var actions: [String] = []
     final class Launcher {
@@ -84,7 +85,7 @@ enum NotchKeyMonitorTests {
         var selected = NotchModule.controls
         var showingAppPanel = false
         var showingSections = false
-        var showingCommandBar = false
+        var showingCommandBar = false, bentoIsInFront = false
         var geometry = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1470, height: 956),
                                      safeAreaTop: 32, cameraWidth: 180)
         var fullWidthRow = false
@@ -111,6 +112,27 @@ enum NotchKeyMonitorTests {
         }
         let service = Service()
         service.installEventMonitors()
+        func command(_ key: String, _ modifiers: NSEvent.ModifierFlags = .command) -> (consumed: Bool, actions: [String]) {
+            actions = []
+            defer { actions = [] }
+            let passed = NSEvent.handler?(NSEvent(window: service.panel, keyCode: 0, modifierFlags: modifiers,
+                                                  charactersIgnoringModifiers: key))
+            return (passed == nil, actions)
+        }
+        for commandBar in [false, true] {
+            service.showingCommandBar = commandBar
+            for key in ["q", "h"] {
+                suite.expect(command(key) == (true, ["collapse"]),
+                             "quitting or hiding with another app in front closes the island instead of Bento")
+                suite.expect(!command(key, [.command, .option]).consumed, "other combinations pass through")
+                service.bentoIsInFront = true
+                suite.expect(command(key) == (false, []), "with a Bento window in front, its own menu keeps the key")
+                service.bentoIsInFront = false
+            }
+        }
+        service.showingCommandBar = false
+        suite.expect(command("w") == (true, ["collapse"]), "Command-W closes the island")
+        service.showsKeyboardFocus = false
         let click = NSEvent(type: .leftMouseDown, window: service.panel, keyCode: 0)
         _ = NSEvent.handler?(click)
         _ = NSEvent.handler?(NSEvent(window: Panel(), keyCode: 48))

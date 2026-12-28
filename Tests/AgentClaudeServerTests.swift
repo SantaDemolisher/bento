@@ -20,6 +20,9 @@ enum AgentClaudeServerTests {
         var online = true
         var providers: [AgentProvider] = [.claude]
         var dashboardVisible = false
+        var dashboardPinned = false
+        var screenAway = false
+        var snapshot = AgentUsageSnapshot()
         var pageVisible = false
         var claudeAccountRequest: AgentClaudeServer.Request?
         var claudeAccountAttempted = Date.distantPast
@@ -356,6 +359,16 @@ enum AgentClaudeServerTests {
         NotchAgentSupport.used = true
         suite.expect(!host.claudeLimitsDue(at: now + 86_400, pageShows: false),
                      "an inactive island cannot cause Claude account requests")
+        host.pageVisible = false
+        host.dashboardPinned = true
+        host.claudeAccountAttempted = now
+        suite.expect(wait() == 1_800, "a pinned reading is rarely asked for while Claude is idle")
+        host.snapshot.lastActivity[.claude] = now + 1
+        suite.expect(wait() == 300, "and every five minutes while Claude works, with the dropdown closed")
+        host.screenAway = true
+        suite.expect(wait() == -1, "nothing asks while the display sleeps or the Mac is locked")
+        host.screenAway = false
+        suite.expect(host.claudeLimitsDue(at: now + 3_600, pageShows: false), "and the first tick back asks once")
         host.dashboardVisible = true
         suite.expect(wait() == 60, "the standalone Claude quota view refreshes without the island")
     }

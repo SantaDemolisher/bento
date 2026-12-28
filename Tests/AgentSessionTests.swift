@@ -349,6 +349,26 @@ enum AgentSessionTests {
         suite.expect(check.quietSessions(now: Date(timeIntervalSince1970: 25)).isEmpty, "a checked session waits for the next check")
         check.noteQuietCheck(mainID, at: Date(timeIntervalSince1970: 40), interrupted: true)
         suite.expect(check.sessions[mainID]?.phase == .interrupted, "an interruption found in the transcript ends the turn")
+
+        // Turning a permission or a question down stops the turn with no hook.
+        for request in ["permission-request", "ask-user-question"] {
+            var declined = AgentSessionTracker()
+            _ = event("user-prompt-submit", at: 0).map { declined.apply($0) }
+            _ = event(request, at: 1).map { declined.apply($0) }
+            suite.expect(declined.sessions[mainID]?.phase.needsYou == true, "precondition: the session waits")
+            let later = Date(timeIntervalSince1970: 21)
+            suite.expect(declined.quietSessions(now: later).count == 1, "a quiet wait is checked for an interruption")
+            declined.noteQuietCheck(mainID, at: later, interrupted: false)
+            suite.expect(declined.sessions[mainID]?.phase.needsYou == true, "a request still open keeps waiting")
+            declined.noteQuietCheck(mainID, at: later, interrupted: true)
+            suite.expect(declined.sessions[mainID]?.phase == .interrupted, "a request turned down stops waiting")
+        }
+        var idle = AgentSessionTracker()
+        _ = event("user-prompt-submit", at: 0).map { idle.apply($0) }
+        _ = event("permission-request", at: 1).map { idle.apply($0) }
+        let alert = event("notification-idle", at: 90).flatMap { idle.apply($0) }
+        suite.expect(alert == nil && idle.sessions[mainID]?.phase == .ready,
+                     "Claude back at its prompt ends a permission wait without an alert")
     }
 
     // MARK: Merging

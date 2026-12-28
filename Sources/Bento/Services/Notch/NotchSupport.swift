@@ -875,6 +875,21 @@ struct NotchActivitySelection {
     }
 }
 
+/// The badge that says sessions wait on the person, beside the agents' marks.
+enum NotchAgentNeedsYou {
+    /// The room the number of sessions takes beside the marks, spacing included.
+    static let countWidth: CGFloat = 16
+    static let padding: CGFloat = 6
+    static let spacing: CGFloat = 3
+    static func symbolSize(height: CGFloat) -> CGFloat { max(8, height * 0.62) }
+    static func textSize(height: CGFloat) -> CGFloat { max(9, height * 0.72) }
+
+    static func badgeWidth(count: Int, height: CGFloat) -> CGFloat {
+        padding * 2 + NotchKeepAwakeSupport.symbolWidth("hand.raised.fill", size: symbolSize(height: height)) + spacing
+            + NotchCapsuleLayout.width("\(count)", font: .monospacedDigitSystemFont(ofSize: textSize(height: height), weight: .bold))
+    }
+}
+
 /// A floating capsule has no camera inside it, so its closed content runs in
 /// one row from end to end, and the capsule is as wide as that row needs:
 /// never shorter than the bare capsule, never wider than its kind allows or
@@ -1093,10 +1108,14 @@ enum NotchCapsuleLayout {
         return surface(content: cup + spacing + right, maximum: Maximum.activity, geometry: geometry)
     }
 
-    /// Working agents' marks and the reading the person chose.
-    static func agentSurface(reading: String, working: Int, geometry: NotchGeometry) -> CGSize {
-        let content = agentMarksWidth(working: working) + spacing
-            + width(NotchAgentSupport.readingShape(reading), font: readingFont)
+    /// Working agents' marks, how many sessions run when that is more, and
+    /// the reading the person chose or how many sessions wait on them.
+    static func agentSurface(reading: String, working: Int, sessions: Int = 0, needsYou: Int = 0,
+                             geometry: NotchGeometry) -> CGSize {
+        let content = agentMarksWidth(working: working)
+            + (sessions > max(1, working) ? NotchAgentNeedsYou.countWidth : 0) + spacing
+            + (needsYou > 0 ? NotchAgentNeedsYou.badgeWidth(count: needsYou, height: levelFont.pointSize)
+                : width(NotchAgentSupport.readingShape(reading), font: readingFont))
         return surface(content: content, maximum: Maximum.activity, geometry: geometry)
     }
 
@@ -1537,6 +1556,8 @@ enum NotchEvent: String, CaseIterable {
         case .capture: return DefaultsKey.notchCapture
         }
     }
+
+    var isLevel: Bool { self == .volume || self == .brightness || self == .keyboardLight }
 
     var priority: Int {
         switch self {
@@ -2000,6 +2021,21 @@ enum NotchSupport {
     static func routesScratchpad(in defaults: UserDefaults = .standard) -> Bool {
         isEnabled(in: defaults) && (defaults.object(forKey: DefaultsKey.notchScratchpad) as? Bool ?? true)
             && modules(in: defaults).contains(.scratchpad)
+    }
+
+    /// What the open island's top row says over its page: levels, and news
+    /// the page itself does not show. `page` is nil for a detail or the gallery.
+    static func openIslandDraws(_ event: NotchEvent, on page: NotchModule?) -> Bool {
+        switch event {
+        case .agents: return page != .agents
+        case .timer: return page != .timer
+        case .watch: return page != .watch
+        default: return event == .battery || event.isLevel
+        }
+    }
+
+    static func crossedLowBattery(from before: Int?, to next: Int?) -> Bool {
+        (next ?? 100) <= 20 && (before ?? 0) > 20
     }
 
     /// A notice the pointer holds open is being read.

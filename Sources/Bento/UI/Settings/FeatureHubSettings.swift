@@ -1336,7 +1336,7 @@ extension AppFeature {
         case .connectedDevices: return FeatureStrings.connectedDevices(L10n.shared.language).hubDescription
         case .fanControl: return FeatureStrings.fanControl(L10n.shared.language).hubDescription
         // Bento: menubar
-        case .menuBarManager: return FeatureStrings.menuBar(L10n.shared.language).managerHubDescription
+        case .menuBarManager: return FeatureStrings.menuBar(L10n.shared.language).managerDescription()
         case .menuBarClock: return FeatureStrings.menuBar(L10n.shared.language).clockHubDescription
         }
     }

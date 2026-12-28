@@ -158,7 +158,7 @@ enum NotchPresentationRefreshContract {
     }
     class State: ObservableObject {
         var noticeFitsInPlace = false
-        var activitySelection = NotchActivitySelection()
+        var activitySelection = NotchActivitySelection(), selectionSettlesAt: TimeInterval = 0
         var compactActivities: [NotchCompactActivity] = []
         func compactCompanions(of primary: NotchCompactActivity) -> [NotchCompactActivity] { [] }
         var showsCompactActivityPicker = false
@@ -284,6 +284,7 @@ enum NotchPresentationRefreshContract {
         var musicStripToggles = 0
         @discardableResult func toggleMusicStripSong() -> Bool { musicStripToggles += 1; return true }
         func syncHiddenHoverMonitoring() {}
+        func settleHover() {}
         func schedulePointerFollow() {}
         func syncMirrors() {}
         var mirrorHeldForArrival: CGDirectDisplayID?
@@ -513,6 +514,12 @@ enum NotchPresentationRefreshContract {
         suite.expect(picker.activitySelection.current(available: picker.compactActivities) == .music,
                      "the chosen activity comes back instead of the timer")
         picker.compactActivities = []
+        // Back from the lock screen, before the player has answered.
+        picker.selectionSettlesAt = .infinity
+        picker.refreshPresentation(animated: false)
+        suite.expect(picker.activitySelection.preferred == .music,
+                     "an island that just came back keeps the choice until its activities have reported")
+        picker.selectionSettlesAt = 0
         picker.refreshPresentation(animated: false)
         suite.expect(picker.activitySelection.preferred == nil,
                      "production refresh forgets the choice once nothing is left to show")

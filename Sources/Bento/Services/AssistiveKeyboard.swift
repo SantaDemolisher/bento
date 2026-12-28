@@ -29,7 +29,7 @@ enum AssistiveKeyboard {
     /// Also used once at startup to pay the first AppKit lookup before input.
     static var isRunning: Bool { currentPID() != nil }
 
-    private static func onScreenWindows() -> [[String: Any]]? {
+    fileprivate static func onScreenWindows() -> [[String: Any]]? {
         CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
         ) as? [[String: Any]]
@@ -57,7 +57,10 @@ enum AssistiveKeyboard {
                           keyboardPID: () -> pid_t?,
                           windows: () -> [[String: Any]]?) -> Bool {
         guard let pid = keyboardPID(), let windows = windows() else { return false }
+        return owner(of: point, in: windows) == pid
+    }
 
+    fileprivate static func owner(of point: CGPoint, in windows: [[String: Any]]) -> pid_t? {
         // Front to back: the first window that could have taken the click is
         // the one that did.
         for window in windows {
@@ -71,7 +74,6 @@ enum AssistiveKeyboard {
             // windows, but it is not enough on its own — see below.
             if let alpha = window[kCGWindowAlpha as String] as? CGFloat, alpha <= 0 { continue }
             let owner = window[kCGWindowOwnerPID as String] as? pid_t
-            if owner == pid { return true }
             // Our own windows never block the answer. Several are click-through
             // (`ignoresMouseEvents`), and `CGWindowListCopyWindowInfo` cannot
             // report that; they also leave `alphaValue` alone, so they arrive
@@ -87,9 +89,9 @@ enum AssistiveKeyboard {
             // negative that disables the feature outright. The rarer and milder
             // of the two.
             if owner == ProcessInfo.processInfo.processIdentifier { continue }
-            return false
+            return owner
         }
-        return false
+        return nil
     }
 
     /// True when `point` lands on the Accessibility Keyboard's own panel.
@@ -100,7 +102,24 @@ enum AssistiveKeyboard {
     /// stays correct on a multi-display setup where no single screen height
     /// would do.
     static func ownsCocoaPoint(_ point: NSPoint) -> Bool {
-        guard let primary = NSScreen.screens.first else { return false }
-        return ownsPoint(CGPoint(x: point.x, y: primary.frame.maxY - point.y))
+        flipped(point).map(ownsPoint) ?? false
+    }
+
+    fileprivate static func flipped(_ point: NSPoint) -> CGPoint? {
+        NSScreen.screens.first.map { CGPoint(x: point.x, y: $0.frame.maxY - point.y) }
+    }
+}
+
+/// The other panels macOS types with: the emoji picker, held accents and an
+/// input method's candidates. A click there is meant for the field in use.
+enum TextInputWindows {
+    static func ownsCocoaPoint(_ point: NSPoint) -> Bool {
+        guard let point = AssistiveKeyboard.flipped(point), let windows = AssistiveKeyboard.onScreenWindows() else { return false }
+        return ownsPoint(point, windows: windows) { NSRunningApplication(processIdentifier: $0)?.bundleURL?.path }
+    }
+
+    static func ownsPoint(_ point: CGPoint, windows: [[String: Any]], bundlePath: (pid_t) -> String?) -> Bool {
+        guard let path = AssistiveKeyboard.owner(of: point, in: windows).flatMap(bundlePath) else { return false }
+        return ["/System", "", NSHomeDirectory()].contains { path.hasPrefix($0 + "/Library/Input Methods/") }
     }
 }

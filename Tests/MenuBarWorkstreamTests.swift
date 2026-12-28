@@ -11,6 +11,7 @@ enum MenuBarWorkstreamTests {
         setupChecklist(suite)
         layout(suite)
         accessibilityMatching(suite)
+        hostedIcons(suite)
         reveal(suite)
         revealTimers(suite)
         clock(suite)
@@ -18,6 +19,34 @@ enum MenuBarWorkstreamTests {
         weather(suite)
         MenuBarWeatherRequestTests.run(suite)
         WeatherPlacementTests.run(suite) // Bento: notes
+    }
+
+    /// Apple's icons as macOS 27's MenuBarAgent holds them, on two displays.
+    private static func hostedIcons(_ suite: TestSuite) {
+        struct Node { var role = "AXGroup", id = "", title = "", children: [Node] = [] }
+        func icon(_ id: String, _ title: String = "") -> Node { Node(role: "AXMenuBarItem", id: id, title: title) }
+        let bar = Node(children: [
+            Node(children: [icon("com.apple.menuextra.clock", "Mon 28 Dec 05:00")]),
+            Node(children: [icon("com.apple.menuextra.wifi"), Node(role: "AXImage", id: "location.fill")]),
+            icon("com.example.app.item", "Example"), icon("", "Unnamed"),
+        ])
+        let host = MenuBarLayoutSupport.agentHost
+        let icons = [bar, bar].flatMap { MenuBarLayoutSupport.menuBarItems(in: $0, role: \.role, children: \.children) }
+            .map { MenuBarLayoutSupport.AccessibilityItem(identifier: $0.id, title: $0.title) }
+        let listed = MenuBarLayoutSupport.hostedIndices(icons, host: host)
+        suite.expect(listed == [0, 1] && listed.map { MenuBarLayoutSupport.hostedName(icons[$0]) } == ["Clock", "Wi-Fi"],
+                     "Apple's icons are found inside their groups, once each and by their own names")
+        suite.expect(MenuBarLayoutSupport.module(forIdentifier: "com.apple.menuextra.WiFi") == "WiFi"
+                     && MenuBarLayoutSupport.module(forIdentifier: "com.apple.menuextra.controlcenter")
+                        .map(MenuBarLayoutSupport.displayName(forModule:)) == "Control Center"
+                     && MenuBarLayoutSupport.hostedName(.init(identifier: "com.apple.menuextra.TimeMachine", title: "")) == "Time Machine"
+                     && MenuBarLayoutSupport.module(forIdentifier: "com.example.wifi") == nil,
+                     "an icon's identifier names it in either case")
+        let strings = MenuBarFeatureStrings.english
+        suite.expect(strings.managerDescription(canHide: true).contains("chevron")
+                     && !strings.managerDescription(canHide: false).contains("chevron")
+                     && !strings.managerDescription(canHide: false).contains("Hide"),
+                     "where macOS won't let Bento hide icons, the feature doesn't promise it")
     }
 
     private static func accessibilityMatching(_ suite: TestSuite) {

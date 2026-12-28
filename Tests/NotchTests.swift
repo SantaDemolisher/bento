@@ -1203,6 +1203,10 @@ enum NotchTests {
         suite.expect(discovery.owners == [fastPID, hostPID] && discovery.hosts == [hostPID],
                      "a timeout on first discovery leaves the owner unknown and out of the per-measurement probes")
 
+        let remaining = discovery.keeping([hostPID, 40])
+        suite.expect(remaining.owners == [hostPID] && remaining.hosts == [hostPID],
+                     "an app that opens or quits leaves the other owners known until the next search")
+
         let screen = CGRect(x: 0, y: 0, width: 1470, height: 956)
         let bar = CGRect(x: 0, y: 924, width: 1470, height: 32)
         let menu = CGRect(x: 0, y: 924, width: 300, height: 32)

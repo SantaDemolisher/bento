@@ -208,6 +208,8 @@ final class AgentSessionCenter: ObservableObject {
                 let interrupted = AgentTranscriptTail.read(path).map(AgentTranscriptTail.endsInterrupted) ?? false
                 guard interrupted else { return }
                 DispatchQueue.main.async {
+                    // Anything heard since is newer than what was read.
+                    guard self?.tracker.sessions[session.id]?.lastEvent == session.lastEvent else { return }
                     self?.tracker.noteQuietCheck(session.id, at: Date(), interrupted: true)
                     self?.rebuild()
                 }

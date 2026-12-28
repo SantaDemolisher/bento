@@ -464,24 +464,35 @@ struct NotchCapsuleAgentStrip: View {
         let working = working(live)
         NotchCapsuleRow(size: size, geometry: displayGeometry ?? service.geometry) {
             HStack(spacing: CapsuleLayout.spacing) {
-                NotchCapsuleAgentMarks(marks: working)
-                NotchAgentReadoutTimeline(readout: NotchAgentReadout(rawValue: readout) ?? .elapsed) { date in
-                    let text = reading(at: date, live: live)
-                    Text(text)
-                        .font(Font(CapsuleLayout.readingFont as CTFont))
-                        .foregroundStyle(working.first?.provider.tint ?? .white)
-                        .lineLimit(1).fixedSize()
-                        // A reading that gains a digit, like an hour passing,
-                        // widens the capsule; the service measures the same.
-                        .onChange(of: NotchAgentSupport.readingShape(text)) { _, _ in
-                            DispatchQueue.main.async { service.refreshPresentation() }
-                        }
+                HStack(spacing: 3) {
+                    NotchCapsuleAgentMarks(marks: working)
+                    if sessions.strip.sessions > max(1, working.count) {
+                        NotchAgentSessionCount(count: sessions.strip.sessions)
+                    }
+                }
+                if sessions.strip.needsYou > 0 {
+                    NotchAgentNeedsYouBadge(count: sessions.strip.needsYou, height: CapsuleLayout.levelFont.pointSize)
+                } else {
+                    NotchAgentReadoutTimeline(readout: NotchAgentReadout(rawValue: readout) ?? .elapsed) { date in
+                        let text = reading(at: date, live: live)
+                        Text(text)
+                            .font(Font(CapsuleLayout.readingFont as CTFont))
+                            .foregroundStyle(working.first?.provider.tint ?? .white)
+                            .lineLimit(1).fixedSize()
+                            // A reading that gains a digit, like an hour passing,
+                            // widens the capsule; the service measures the same.
+                            .onChange(of: NotchAgentSupport.readingShape(text)) { _, _ in
+                                DispatchQueue.main.async { service.refreshPresentation() }
+                            }
+                    }
                 }
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(working.map(\.displayName).joined(separator: ", "))
-        .accessibilityValue(reading(at: Date(), live: live))
+        .accessibilityValue(sessions.strip.needsYou > 0
+            ? AgentSessionStrings.language(l10n.language).needsYou + " \(sessions.strip.needsYou)"
+            : reading(at: Date(), live: live))
         .accessibilityHint(FeatureStrings.notch(l10n.language).open)
     }
 

@@ -12,6 +12,16 @@ enum MenuBarCommands {
         let manager = MenuBarManager.shared
 
         if AppFeature.menuBarManager.isAvailable {
+            entries.append(CommandBarEntry(
+                id: "menubar.own",
+                title: "Tidy My Menu Bar",
+                subtitle: area,
+                keywords: "menu bar bento icons remove unpin declutter clean narrow",
+                icon: .symbol("menubar.rectangle"),
+                run: { _ in later {
+                    SettingsRouter.shared.request(AppFeature.menuBarManager.settingsDestination)
+                    appDelegate()?.openSettingsWindow()
+                } }))
             if manager.isRunning {
                 entries.append(CommandBarEntry(
                     id: "menubar.toggleHidden",
