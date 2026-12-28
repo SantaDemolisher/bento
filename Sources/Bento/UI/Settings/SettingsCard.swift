@@ -66,10 +66,7 @@ struct SettingsRow<Accessory: View>: View {
                     }
                 }
                 if let caption {
-                    Text(caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Caption(caption)
                 }
             }
             Spacer(minLength: 12)
@@ -125,19 +122,13 @@ struct SettingsFeatureSwitchRow: View {
             .opacity(usable ? 1 : 0.45)
             if !installed {
                 HStack(spacing: 10) {
-                    Text(feature.enableReason(l10n))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Caption(feature.enableReason(l10n))
                     Button(FeatureStrings.notchEditor(l10n.language).openFeatures) { feature.showInFeatures() }
                         .controlSize(.small)
                 }
                 .padding(.leading, settingsRowTextInset)
             } else if !usable, let caption {
-                Text(caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Caption(caption)
                     .padding(.leading, settingsRowTextInset)
             }
         }

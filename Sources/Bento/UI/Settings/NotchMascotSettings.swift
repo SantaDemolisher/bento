@@ -328,9 +328,7 @@ private struct NotchMascotStageCard: View {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: visit == nil)
             // Said here rather than as a tooltip, which came up over the
             // companion just as a resting pointer pets it.
-            Label(text.previewHint + " " + text.petTip, systemImage: "hand.point.up.left")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Label(text.previewHint + " " + text.petTip, systemImage: "hand.point.up.left").captionStyle()
                 .fixedSize(horizontal: false, vertical: true)
                 // Asleep while it is switched off, it answers none of this,
                 // so the tip dims with the moments.

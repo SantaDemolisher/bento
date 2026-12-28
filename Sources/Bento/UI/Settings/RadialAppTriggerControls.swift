@@ -70,9 +70,7 @@ struct RadialAppleScriptEditor: View {
                 .frame(minHeight: 110)
                 .accessibilityLabel("AppleScript source")
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
-            Text("Scripts that control other apps may ask for Automation permission.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Caption("Scripts that control other apps may ask for Automation permission.")
         }
     }
 }

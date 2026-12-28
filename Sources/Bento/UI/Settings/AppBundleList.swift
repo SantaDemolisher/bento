@@ -155,9 +155,7 @@ struct AppRows<Accessory: View>: View {
             // that differs.
             VStack(alignment: .leading, spacing: 1) {
                 Text(InstalledApps.name(for: bundleID)).lineLimit(1)
-                Text(location)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(location).captionStyle()
                     .lineLimit(1)
                     .truncationMode(.head)
             }

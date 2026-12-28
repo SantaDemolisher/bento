@@ -264,9 +264,7 @@ struct NotchAgentsSettingsControls: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(provider.displayName)
-                Text(roots[provider] == true ? text.found : text.notFound)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(roots[provider] == true ? text.found : text.notFound)
             }
             Spacer(minLength: 12)
             // One agent stays on; turning the section off stops all.

@@ -481,9 +481,7 @@ struct SetupChecklistSettings: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(steps.isEmpty ? "Nothing left to set up" : "Done — every step is ticked")
                         .font(.headline)
-                    Text("New permissions show up here when a feature needs one.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption("New permissions show up here when a feature needs one.")
                 }
                 Spacer(minLength: 0)
             }
@@ -551,10 +549,7 @@ struct SetupChecklistSettings: View {
                 Text(step.title)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(step.isDone ? .secondary : .primary)
-                Text(step.isDone ? "Done" : step.detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Caption(step.isDone ? "Done" : step.detail)
             }
             Spacer(minLength: 10)
             if step.isDone {
@@ -614,10 +609,7 @@ struct SetupChecklistSettings: View {
             PanelIconChip(symbol: symbol, tint: tint, size: 26)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                Text(caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Caption(caption)
             }
             Spacer(minLength: 12)
             accessory()
@@ -735,10 +727,7 @@ struct SetupChecklistSettings: View {
     }
 
     private func footnote(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        Caption(text)
     }
 }
 

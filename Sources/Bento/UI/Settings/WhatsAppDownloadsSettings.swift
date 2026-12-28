@@ -105,9 +105,7 @@ struct WhatsAppDownloadsSettings: View {
                 Image(systemName: "folder")
                     .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(text.folder)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(text.folder)
                     Text(manager.downloadsURL?.path.replacingOccurrences(
                         of: NSHomeDirectory(), with: "~") ?? "~/Downloads")
                         .font(.system(.caption, design: .monospaced))
@@ -127,14 +125,10 @@ struct WhatsAppDownloadsSettings: View {
     private var accessRow: some View {
         switch manager.accessStatus {
         case .available:
-            Label(text.accessReady, systemImage: "checkmark.circle.fill")
-                .font(.caption)
-                .foregroundStyle(.green)
+            Label(text.accessReady, systemImage: "checkmark.circle.fill").captionStyle(.green)
         case .denied:
             HStack(alignment: .firstTextBaseline) {
-                Label(text.accessDenied, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                Label(text.accessDenied, systemImage: "exclamationmark.triangle.fill").captionStyle(.orange)
                 Spacer()
                 Button(FeatureStrings.hub(l10n.language).openSystemSettings) {
                     permissions.openFilesAndFoldersSettings()
@@ -149,9 +143,7 @@ struct WhatsAppDownloadsSettings: View {
     private var automationSection: some View {
         Section {
             Toggle(text.automatic, isOn: automaticBinding)
-            Text(text.automaticCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Caption(text.automaticCaption)
             Picker(text.retention, selection: $retentionDays) {
                 ForEach(WhatsAppDownloadSupport.allowedRetentionDays, id: \.self) { days in
                     Text(String(format: text.daysFormat, days)).tag(days)
@@ -161,18 +153,14 @@ struct WhatsAppDownloadsSettings: View {
                 retentionDays = WhatsAppDownloadSupport.sanitizedRetentionDays(value)
                 refreshResultsIfVisible()
             }
-            Text(text.retentionCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Caption(text.retentionCaption)
             Toggle(l10n.s.cleanerScheduleNotifyToggle, isOn: $notify)
                 .onChange(of: notify) { _, enabled in
                     if enabled { Notifier.requestPermission() }
                 }
             if notify, permissions.notifications == .denied {
                 HStack {
-                    Text(l10n.s.cleanerNotifDenied)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    Caption(l10n.s.cleanerNotifDenied, .orange)
                     Spacer()
                     Button(l10n.s.cleanerNotifOpenSettings) {
                         permissions.openNotificationSettings()
@@ -220,9 +208,7 @@ struct WhatsAppDownloadsSettings: View {
                     .foregroundStyle(.orange)
                     .background(Capsule().fill(Color.orange.opacity(0.14)))
             }
-            Text(organizerText.description)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Caption(organizerText.description)
             Toggle(organizerText.enabled, isOn: $organizerEnabled)
                 .onChange(of: organizerEnabled) { _, enabled in
                     if enabled {
@@ -234,9 +220,7 @@ struct WhatsAppDownloadsSettings: View {
                 .disabled(organizer.isBusy)
 
             if organizerEnabled {
-                Text(organizerText.enabledCaption)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                Caption(organizerText.enabledCaption, .orange)
                 organizerDestinationRow
 
                 Picker(organizerText.organization, selection: $organizerLayout) {
@@ -309,9 +293,7 @@ struct WhatsAppDownloadsSettings: View {
 
     private var organizerDestinationRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(organizerText.destination)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Caption(organizerText.destination)
             HStack {
                 Image(systemName: "folder.fill")
                     .foregroundStyle(.secondary)
@@ -347,17 +329,13 @@ struct WhatsAppDownloadsSettings: View {
     private var organizerStatus: some View {
         switch organizer.phase {
         case .organizing, .undoing:
-            Text(organizerText.working)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Caption(organizerText.working)
         case let .done(moved, duplicates, failed):
             Text(String(format: organizerText.resultFormat, moved, duplicates, failed))
                 .font(.caption)
                 .foregroundStyle(failed == 0 ? Color.green : Color.orange)
         case .failed:
-            Text(String(format: organizerText.resultFormat, 0, 0, 1))
-                .font(.caption)
-                .foregroundStyle(.orange)
+            Caption(String(format: organizerText.resultFormat, 0, 0, 1), .orange)
         case .idle, .waiting:
             if organizerLastRun > 0 {
                 Text(String(format: organizerText.lastRunFormat,
@@ -366,9 +344,7 @@ struct WhatsAppDownloadsSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Text(organizerText.neverRun)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(organizerText.neverRun)
             }
         }
     }
@@ -468,9 +444,7 @@ struct WhatsAppDownloadsSettings: View {
     @ViewBuilder
     private var manualSection: some View {
         Section {
-            Text(text.manualIntro)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Caption(text.manualIntro)
             HStack {
                 Button {
                     manager.scan()
@@ -482,9 +456,7 @@ struct WhatsAppDownloadsSettings: View {
                 if manager.phase == .scanning {
                     ProgressView()
                         .controlSize(.small)
-                    Text(l10n.s.cleanerScanning)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(l10n.s.cleanerScanning)
                 }
             }
 
@@ -504,9 +476,7 @@ struct WhatsAppDownloadsSettings: View {
             case let .done(moved, bytes, failed):
                 cleanupResult(moved: moved, bytes: bytes, failed: failed)
             case .failed:
-                Text(text.scanFailed)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                Caption(text.scanFailed, .orange)
             }
         } header: {
             Text(l10n.s.urlCleanerManualTitle)
@@ -627,14 +597,10 @@ struct WhatsAppDownloadsSettings: View {
                             lastCount, byteString(Int64(lastBytes)), lastFailed))
                     .font(.caption)
             } else {
-                Text(text.neverRun)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.neverRun)
             }
             if automatic, let next = scheduler.nextFire {
-                Text(String(format: text.nextRunFormat, Self.activityDate.string(from: next)))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(String(format: text.nextRunFormat, Self.activityDate.string(from: next)))
             }
         }
     }
@@ -645,9 +611,7 @@ struct WhatsAppDownloadsSettings: View {
                   systemImage: "hand.raised.fill")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text(text.trashNote)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Caption(text.trashNote)
         }
     }
 

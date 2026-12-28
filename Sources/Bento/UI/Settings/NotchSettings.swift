@@ -523,10 +523,7 @@ struct NotchSettings: View {
                         Text(size.compact).tag(NotchClipboardCardSize.compact)
                         Text(size.comfortable).tag(NotchClipboardCardSize.comfortable)
                     }
-                    Text(size.hint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Caption(size.hint)
                         .padding(.leading, settingsRowTextInset)
                 }
             }
@@ -673,9 +670,7 @@ struct NotchSettings: View {
                     }
                     .padding(.leading, settingsRowTextInset)
                     if notch.shortcutRegistrationFailed {
-                        Text(l10n.s.shortcutUnavailable)
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+                        Text(l10n.s.shortcutUnavailable).captionStyle(.orange)
                             .padding(.leading, settingsRowTextInset)
                     }
                 }

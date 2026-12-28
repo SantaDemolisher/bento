@@ -89,18 +89,14 @@ struct DateVariableBuilder: View {
             // that pattern is what gets saved, so say so: the labels on
             // their own read as if the token would follow the language.
             if TextSnippetSupport.DateVariableStyle.localeDependent.contains(style) {
-                Text(text.dateTimeStyleLocaleNote)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.dateTimeStyleLocaleNote)
             }
 
             // Offered for every type, Date included: the calendar date
             // itself differs across zones, and the captions teach the
             // -tz(...) syntax with a date example.
             VStack(alignment: .leading, spacing: 4) {
-                Text(text.dateTimeTimezoneLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.dateTimeTimezoneLabel)
                 if let timeZoneIdentifier {
                     HStack {
                         Text(timeZoneIdentifier)
@@ -164,18 +160,14 @@ struct DateVariableBuilder: View {
 
             if style == .custom {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(text.dateTimePatternLabel)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(text.dateTimePatternLabel)
                     TextField(text.dateTimePatternLabel, text: $customPattern)
                         .font(.body.monospaced())
                 }
             }
 
             HStack(alignment: .firstTextBaseline) {
-                Text(text.dateTimePreviewLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.dateTimePreviewLabel)
                 Spacer()
                 Text(previewText)
                     .font(.body.monospaced())

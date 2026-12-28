@@ -34,7 +34,6 @@ struct ChargingSettings: View {
 }
 
 struct ChargingPolicySettings: View {
-    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.temperatureUnit) private var temperatureUnitRaw = TemperatureUnit.localeDefault().rawValue
     private var temperatureUnit: TemperatureUnit { TemperatureUnit(rawValue: temperatureUnitRaw) ?? .localeDefault() }
     let status: ChargeControlStatus
@@ -44,7 +43,7 @@ struct ChargingPolicySettings: View {
     var lastCalibration: Date?
 
     var body: some View {
-        let strings = ChargingSettingsStrings.localized(l10n.language)
+        let strings = ChargingSettingsStrings.localized(L10n.shared.language)
         VStack(alignment: .leading, spacing: 14) {
             SettingsCard(title: strings.charging) {
                 SettingsRow(symbol: "battery.75percent", title: strings.manageCharging,
@@ -71,9 +70,7 @@ struct ChargingPolicySettings: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else if preferences.limit < 50 {
-                    Label("A low limit leaves less reserve when you unplug.", systemImage: "info.circle")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Label("A low limit leaves less reserve when you unplug.", systemImage: "info.circle").captionStyle()
                 }
                 Toggle("Discharge to the limit when connected above it", isOn: $preferences.automaticDischarge)
                     .disabled(!status.canDischarge)
@@ -158,7 +155,6 @@ struct ChargingPolicySettings: View {
 }
 
 struct ChargeScheduleSettings: View {
-    @ObservedObject private var l10n = L10n.shared
     let tasks: [ScheduledTask]
     let log: [ScheduleLogEntry]
     let catchUp: Bool
@@ -168,7 +164,7 @@ struct ChargeScheduleSettings: View {
     let remove: (UUID) -> Void
 
     var body: some View {
-        let strings = ChargingSettingsStrings.localized(l10n.language)
+        let strings = ChargingSettingsStrings.localized(L10n.shared.language)
         SettingsCard(title: strings.schedule) {
             if tasks.isEmpty {
                 Text("Schedule a top-up, charge limit, calibration or power mode while Bento is running.")

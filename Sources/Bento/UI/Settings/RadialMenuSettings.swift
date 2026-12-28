@@ -65,13 +65,9 @@ struct RadialMenuSettings: View {
         Form {
             Section {
                 Toggle(text.enableLabel, isOn: $enabled)
-                Text(text.hubDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.hubDescription)
                 if service.registrationFailed {
-                    Text(l10n.s.shortcutInvalid)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    Caption(l10n.s.shortcutInvalid, .orange)
                 }
                 Picker(text.activationModeLabel, selection: $activationModeRaw) {
                     Text(text.activationModePressOrHold)
@@ -82,9 +78,7 @@ struct RadialMenuSettings: View {
                         .tag(RadialMenuActivationMode.hold.rawValue)
                 }
                 .disabled(!enabled)
-                Text(text.activationModeCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.activationModeCaption)
                 Picker(text.positionLabel, selection: $atPointer) {
                     Text(text.positionPointer).tag(true)
                     Text(text.positionCenter).tag(false)
@@ -111,9 +105,7 @@ struct RadialMenuSettings: View {
             Section {
                 profileManagementRow
                 if enabled, !RadialMenuSupport.hasTrigger(selectedProfile) {
-                    Text(text.profileNoTrigger)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(text.profileNoTrigger)
                 }
                 profileConfigurationRows
             } header: {
@@ -161,9 +153,7 @@ struct RadialMenuSettings: View {
                         .foregroundStyle(Color.accentColor)
                     }
                     if level.isEmpty {
-                        Text(text.emptyCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Caption(text.emptyCaption)
                     }
                     ForEach(level) { item in
                         RadialItemRow(item: item,
@@ -180,9 +170,7 @@ struct RadialMenuSettings: View {
             } header: {
                 Text(text.actionsHeader)
             } footer: {
-                Text(level.count >= RadialMenuSupport.maxItemsPerWheel ? text.limitCaption : text.hubDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(level.count >= RadialMenuSupport.maxItemsPerWheel ? text.limitCaption : text.hubDescription)
             }
         }
         .formStyle(.grouped)
@@ -386,9 +374,7 @@ struct RadialMenuSettings: View {
             if let button = RadialMenuMouseTrigger.sanitized(profile.mouseButton).buttonNumber,
                button == MouseButtonShortcutSupport.backButtonNumber
                 || button == MouseButtonShortcutSupport.forwardButtonNumber {
-                Text(text.mouseTriggerWarning)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.mouseTriggerWarning)
             }
             buttonTestRow(for: profile.mouseButton)
         }
@@ -410,9 +396,7 @@ struct RadialMenuSettings: View {
             radialMenuWantsTap: true,
             middleClickTapFingers: AppFeature.middleClick.isAvailable && middleClickEnabled
                 ? middleClickTapFingers : 0) == 0 {
-            Text(text.trackpadTapConflict)
-                .font(.caption)
-                .foregroundStyle(.orange)
+            Caption(text.trackpadTapConflict, .orange)
         }
     }
 
@@ -577,9 +561,7 @@ struct RadialMenuSettings: View {
                 Text(state.message)
                     .foregroundStyle(.secondary)
             }
-            Text(text.buttonTestHint)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Caption(text.buttonTestHint)
         }
         .onAppear { RadialMenuService.shared.setReportingMouseButtons(true) }
         .onDisappear { RadialMenuService.shared.setReportingMouseButtons(false) }
@@ -673,9 +655,7 @@ private struct ProfileShortcutRow: View {
                 .frame(width: 130)
             }
             if let message {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                Caption(message, .orange)
             }
         }
     }
@@ -717,9 +697,7 @@ private struct RadialItemRow: View {
                     badge
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.displayName(text))
-                        Text(kindLabel)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Caption(kindLabel)
                     }
                     Spacer()
                 }
@@ -907,9 +885,7 @@ struct RadialItemEditor: View {
             .formStyle(.columns)
 
             if urlIsInvalid, !item.payload.isEmpty {
-                Text(text.urlInvalid)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                Caption(text.urlInvalid, .orange)
             }
             if item.kind == .shortcut, let shortcutMessage {
                 Text(shortcutMessage.text)
@@ -919,9 +895,7 @@ struct RadialItemEditor: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if item.kind == .submenu {
-                Text(text.submenuCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.submenuCaption)
                 if let openChildren {
                     Button {
                         dismiss()
@@ -1022,25 +996,19 @@ struct RadialItemEditor: View {
                             HStack(spacing: 4) {
                                 Image(systemName: "checkmark.circle.fill")
                                     .foregroundStyle(.green)
-                                Text(text.fetchFaviconSuccess)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                Caption(text.fetchFaviconSuccess)
                             }
                         case .error:
                             HStack(spacing: 4) {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .foregroundStyle(.orange)
-                                Text(text.fetchFaviconError)
-                                    .font(.caption)
-                                    .foregroundStyle(.orange)
+                                Caption(text.fetchFaviconError, .orange)
                             }
                         }
                     }
                 }
 
-                Text(text.fetchFaviconDisclaimer)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.fetchFaviconDisclaimer)
             }
         case .appleScript:
             RadialAppleScriptEditor(source: $item.payload)

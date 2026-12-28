@@ -82,9 +82,7 @@ struct CommandBarSettings: View {
                 // Settings has already hidden it, so the two can never be on
                 // screen with a stale value between them.
                 Toggle(text.compactModeToggle, isOn: $compactMode)
-                Text(text.compactModeCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.compactModeCaption)
                 if CommandBarPreferences.isEnabled(.emoji, disabledRaw: disabledSources) {
                     Picker(text.emojiSkinToneLabel, selection: $emojiSkinTone) {
                         ForEach(CommandBarEmoji.SkinTone.allCases) { tone in
@@ -92,9 +90,7 @@ struct CommandBarSettings: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    Text(text.emojiSkinToneCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(text.emojiSkinToneCaption)
                 }
                 // Not the shared "Global shortcut" label the other feature
                 // pages use: this page already has an "open the bar" button at
@@ -107,14 +103,10 @@ struct CommandBarSettings: View {
                     CommandBarService.shared.syncWithPreferences()
                 }
                 if shortcutEnabled, service.shortcutRegistrationFailed {
-                    Text(l10n.s.shortcutUnavailable)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    Caption(l10n.s.shortcutUnavailable, .orange)
                 }
                 if shortcutEnabled, CommandBarSpotlightShortcut.isConfigured, !permissions.accessibility {
-                    Text("Allow Accessibility so ⌘Space opens only Command Bar.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption("Allow Accessibility so ⌘Space opens only Command Bar.")
                     Button(l10n.s.permissionOpenSettings) { permissions.openAccessibilitySettings() }
                 }
                 if secureInput.holder != .off {
@@ -129,9 +121,7 @@ struct CommandBarSettings: View {
                     // the toggle on every open, so there is no live state to
                     // sync.
                     Toggle(text.asciiLayoutToggle, isOn: $asciiLayoutEnabled)
-                    Text(text.asciiLayoutCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(text.asciiLayoutCaption)
                 }
             } header: {
                 Text(text.pageTitle)
@@ -143,9 +133,7 @@ struct CommandBarSettings: View {
                 } label: {
                     Label(text.appCenterTitle, systemImage: "app.badge")
                 }
-                Text(text.appCenterCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.appCenterCaption)
             }
 
             Section {
@@ -158,21 +146,14 @@ struct CommandBarSettings: View {
             } header: {
                 Text(text.sourcesTitle)
             } footer: {
-                Text(text.sourcesCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.sourcesCaption)
             }
 
             Section {
-                Text(text.filesCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.filesCaption)
                 if fileScopes.contains("~/Downloads"), CommandBarPreferences.isEnabled(.files, disabledRaw: disabledSources) {
                     HStack(spacing: 10) {
-                        Text(text.downloadsAccess)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Caption(text.downloadsAccess)
                         Spacer()
                         Button(FeatureStrings.hub(l10n.language).permFilesAndFolders + "…") {
                             permissions.openFilesAndFoldersSettings()
@@ -181,9 +162,7 @@ struct CommandBarSettings: View {
                     }
                 }
                 if fileScopes.isEmpty {
-                    Text(text.filesEmpty)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(text.filesEmpty)
                 }
                 ForEach(fileScopes, id: \.self) { scope in
                     HStack(spacing: 8) {
@@ -212,9 +191,7 @@ struct CommandBarSettings: View {
                 }
                 if showsFileOptions {
                     Group {
-                        Text(text.filesIgnoreCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Caption(text.filesIgnoreCaption)
                         ForEach(fileIgnores, id: \.self) { pattern in
                             HStack(spacing: 8) {
                                 Image(systemName: "eye.slash")
@@ -248,9 +225,7 @@ struct CommandBarSettings: View {
 
             Section {
                 if links.isEmpty {
-                    Text(text.linksEmpty)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(text.linksEmpty)
                 }
                 ForEach(links) { link in
                     HStack(spacing: 8) {
@@ -285,9 +260,7 @@ struct CommandBarSettings: View {
 
             Section {
                 if boundRows.isEmpty {
-                    Text(text.rowShortcutsEmpty)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(text.rowShortcutsEmpty)
                 }
                 ForEach(boundRows, id: \.key) { entry in
                     HStack {
@@ -302,9 +275,7 @@ struct CommandBarSettings: View {
                         // A combination another app already holds never fires,
                         // and a row showing a dead key is worse than no key.
                         if service.refusedRowShortcutKeys.contains(entry.key) {
-                            Text(l10n.s.shortcutUnavailable)
-                                .font(.caption)
-                                .foregroundStyle(.orange)
+                            Caption(l10n.s.shortcutUnavailable, .orange)
                         }
                         Button(text.removeButton) { removeRowShortcut(entry.key) }
                             .buttonStyle(.bordered)
@@ -317,9 +288,7 @@ struct CommandBarSettings: View {
 
             Section {
                 if named.isEmpty {
-                    Text(text.namedEmpty)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(text.namedEmpty)
                 }
                 ForEach(named, id: \.key) { entry in
                     HStack {
@@ -347,9 +316,7 @@ struct CommandBarSettings: View {
 
             Section {
                 if pinned.isEmpty {
-                    Text(text.pinnedEmpty)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(text.pinnedEmpty)
                 }
                 ForEach(pinned, id: \.key) { entry in
                     HStack {
@@ -368,9 +335,7 @@ struct CommandBarSettings: View {
 
             Section {
                 if hidden.isEmpty {
-                    Text(text.hiddenEmpty)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(text.hiddenEmpty)
                 }
                 ForEach(hidden, id: \.key) { entry in
                     HStack {
@@ -608,17 +573,13 @@ struct CommandBarLinkEditor: View {
             .labelsHidden()
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(common.nameLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(common.nameLabel)
                 TextField("", text: $draft.name)
                     .textFieldStyle(.roundedBorder)
             }
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(text.linkDestinationLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(text.linkDestinationLabel)
                 HStack(spacing: 6) {
                     TextField("", text: $draft.destination)
                         .textFieldStyle(.roundedBorder)
@@ -633,9 +594,7 @@ struct CommandBarLinkEditor: View {
 
             if draft.kind != .script {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(text.linkPlaceholdersHint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(text.linkPlaceholdersHint)
                     HStack(spacing: 6) {
                         ForEach(CommandBarLinkPlaceholder.allCases) { placeholder in
                             Button {
@@ -659,9 +618,7 @@ struct CommandBarLinkEditor: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(text.scriptHint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Caption(text.scriptHint)
                     Toggle(text.scriptRunsWithoutArgument, isOn: $draft.runsWithoutArgument)
                         .font(.caption)
                     Toggle(text.scriptRunsDirectly, isOn: $draft.runsDirectly)

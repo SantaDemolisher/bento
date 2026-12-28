@@ -7,22 +7,24 @@ import SwiftUI
 /// wrong with it.
 struct Caption: View {
     let text: String
-    var color: Color?
+    let style: AnyShapeStyle
 
-    init(_ text: String, _ color: Color? = nil) {
+    init(_ text: String) { self.init(text, Color.secondary) }
+
+    init(_ text: String, _ style: some ShapeStyle) {
         self.text = text
-        self.color = color
+        self.style = AnyShapeStyle(style)
     }
 
     var body: some View {
-        Text(text).captionStyle(color).fixedSize(horizontal: false, vertical: true)
+        Text(text).captionStyle(style).fixedSize(horizontal: false, vertical: true)
     }
 }
 
 extension View {
-    func captionStyle(_ color: Color? = nil) -> some View {
-        font(.caption).foregroundStyle(color.map(AnyShapeStyle.init) ?? AnyShapeStyle(.secondary))
-    }
+    func captionStyle() -> some View { captionStyle(Color.secondary) }
+
+    func captionStyle(_ style: some ShapeStyle) -> some View { font(.caption).foregroundStyle(style) }
 }
 
 /// The green line that says a feature is running right now.

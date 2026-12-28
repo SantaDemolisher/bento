@@ -89,9 +89,7 @@ struct DisplayExtrasControls: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Keep this resolution?", systemImage: "clock")
                 .font(.headline)
-            Text("The previous resolution returns after 15 seconds.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Caption("The previous resolution returns after 15 seconds.")
             HStack {
                 Button("Revert") { modeService.revert() }
                 Button("Keep") { modeService.keep() }

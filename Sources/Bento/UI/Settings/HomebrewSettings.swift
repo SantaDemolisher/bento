@@ -189,9 +189,7 @@ struct HomebrewSettings: View {
             HStack(spacing: 5) {
                 ProgressView()
                     .controlSize(.mini)
-                Text(l10n.s.homebrewUpdates)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(l10n.s.homebrewUpdates)
             }
         } else if homebrew.outdatedCount > 0 {
             HStack(spacing: 8) {
@@ -218,10 +216,7 @@ struct HomebrewSettings: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(l10n.s.homebrewShellSetupTitle)
                     .font(.system(size: 12, weight: .semibold))
-                Text(homebrew.didOpenShellConfig ? l10n.s.homebrewShellSetupOpened : l10n.s.homebrewShellSetupBody)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Caption(homebrew.didOpenShellConfig ? l10n.s.homebrewShellSetupOpened : l10n.s.homebrewShellSetupBody)
             }
             Spacer(minLength: 0)
             Button {
@@ -378,9 +373,7 @@ struct HomebrewSettings: View {
         HStack(spacing: 8) {
             ProgressView()
                 .controlSize(.small)
-            Text(text)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Caption(text)
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 5)
@@ -388,10 +381,7 @@ struct HomebrewSettings: View {
     }
 
     private func packageMessage(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        Caption(text)
             .padding(.horizontal, 6)
             .padding(.vertical, 5)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -520,9 +510,7 @@ struct HomebrewSettings: View {
                         HomebrewTrustCard(tap: tap)
                     }
                     if let error = homebrew.errorMessage, !error.isEmpty {
-                        Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+                        Label(error, systemImage: "exclamationmark.triangle.fill").captionStyle(.orange)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -635,13 +623,9 @@ struct HomebrewSettings: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 360)
-            Text("Its installer comes from raw.githubusercontent.com.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Caption("Its installer comes from raw.githubusercontent.com.")
             if let error = homebrew.errorMessage, !error.isEmpty {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                Label(error, systemImage: "exclamationmark.triangle.fill").captionStyle(.orange)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 360)
             }

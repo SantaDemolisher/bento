@@ -33,15 +33,10 @@ struct AgentSessionSettings: View {
                 .fixedSize(horizontal: false, vertical: true)
             hooksRow
             if let failure {
-                Label(failure, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                Label(failure, systemImage: "exclamationmark.triangle.fill").captionStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(text.settingsPrivacy + " " + text.backupNote)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Caption(text.settingsPrivacy + " " + text.backupNote)
             if let backup {
                 Button(backup.lastPathComponent) { NSWorkspace.shared.activateFileViewerSelecting([backup]) }
                     .buttonStyle(.link)
@@ -176,9 +171,7 @@ struct AgentSessionSettings: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text((entry as NSString).lastPathComponent)
                 if entry.hasPrefix("/") {
-                    Text((entry as NSString).abbreviatingWithTildeInPath)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text((entry as NSString).abbreviatingWithTildeInPath).captionStyle()
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }

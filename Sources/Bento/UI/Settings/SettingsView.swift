@@ -674,9 +674,7 @@ struct UpdatesView: View {
             }
 
             if let lastChecked = updates.lastChecked {
-                Text("\(l10n.s.updateLastChecked) \(Self.format(lastChecked))")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                Text("\(l10n.s.updateLastChecked) \(Self.format(lastChecked))").captionStyle(.tertiary)
             }
         }
     }
@@ -807,9 +805,7 @@ struct ReleaseNotesSettings: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(l10n.s.obWhatsNewTitle)
                     .font(.title2.bold())
-                Text(versionLine)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Caption(versionLine)
             }
             .padding(.horizontal, 24)
             .padding(.top, 24)
@@ -941,9 +937,7 @@ private struct SettingsCaptionText: View {
     }
 
     var body: some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
+        Text(text).captionStyle()
             .lineLimit(nil)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -1096,10 +1090,7 @@ struct SecureInputRow: View {
                 Text(l10n.s.secureInputTitle)
                 Spacer()
             }
-            Text(caption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Caption(caption)
             action()
         }
     }

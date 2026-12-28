@@ -27,10 +27,7 @@ struct AdvancedSettings: View {
     var body: some View {
         Form {
             Section(backup.title) {
-                Text(backup.description)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Caption(backup.description)
                 FlowLayoutLite(spacing: 10) {
                     Button {
                         importFailed = false
@@ -65,22 +62,15 @@ struct AdvancedSettings: View {
                         Text(backup.exported).font(.caption).foregroundStyle(.green)
                     }
                 } else if exported == false {
-                    Text(backup.exportFailed)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    Caption(backup.exportFailed, .orange)
                 }
                 if importFailed {
-                    Text(backup.invalidFile)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    Caption(backup.invalidFile, .orange)
                 }
             }
 
             Section(l10n.s.advancedResetSection) {
-                Text(l10n.s.advancedResetDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Caption(l10n.s.advancedResetDescription)
                 Button(role: .destructive) {
                     showClearConfirm = true
                 } label: {
@@ -93,17 +83,12 @@ struct AdvancedSettings: View {
                         Text(l10n.s.advancedCleared).font(.caption).foregroundStyle(.green)
                     }
                 } else if cleared == false {
-                    Text(l10n.s.advancedClearFailed)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    Caption(l10n.s.advancedClearFailed, .orange)
                 }
             }
 
             Section(l10n.s.advancedUninstallSection) {
-                Text(l10n.s.advancedUninstallDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Caption(l10n.s.advancedUninstallDescription)
                 Button(role: .destructive) {
                     showUninstallConfirm = true
                 } label: {
