@@ -39,7 +39,7 @@ enum OverlayPanelTests {
             "Sources/Bento/Services/Snippets/SnippetLibraryService.swift",
             "Sources/Bento/Services/Clipboard/ClipboardHistoryService.swift",
             "Sources/Bento/Services/CommandBar/CommandBarService.swift",
-            "Sources/Bento/Services/Switcher/AppSwitcher.swift",
+            "Sources/Bento/Services/Switcher/SwitcherPanel.swift",
             "Sources/Bento/Services/RadialMenu/RadialMenuService.swift",
             "Sources/Bento/Services/RadialMenu/RadialNowPlayingService.swift",
             "Sources/Bento/Services/DockPreview/DockPreviewService.swift",
