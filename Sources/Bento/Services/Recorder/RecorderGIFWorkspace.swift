@@ -8,12 +8,9 @@ import Foundation
 final class RecorderGIFWorkspace {
     /// A process without a bundle, such as the test binary, keeps its scratch
     /// under its own name instead of in the app's folder.
-    static var root: URL {
-        FileManager.default.temporaryDirectory
-            .appendingPathComponent(Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName,
-                                    isDirectory: true)
-            .appendingPathComponent("GIF Exports", isDirectory: true)
-    }
+    static var root = FileManager.default.temporaryDirectory
+        .appendingPathComponent(Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName, isDirectory: true)
+        .appendingPathComponent("GIF Exports", isDirectory: true)
 
     let folder: URL
     var fileURL: URL { folder.appendingPathComponent("animation.gif") }

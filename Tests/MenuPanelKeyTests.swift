@@ -38,6 +38,7 @@ enum MenuPanelKeyTests {
     final class PanelInteractionState {
         static let shared = PanelInteractionState()
         var viewKeepsPopoverOpen = false
+        var cancelInlineForm: (() -> Void)?
     }
     struct Application { var keyWindow: NSWindow? }
     static let NSApp = Application()
@@ -81,6 +82,13 @@ enum MenuPanelKeyTests {
         suite.expect(host.handlePopoverKeyDown(escape) != nil && host.popover.isShown && host.closeReasons.isEmpty,
                      "a composing input method keeps Esc in a panel field such as the Homebrew search")
         field.composing = false
+        var canceled = 0
+        PanelInteractionState.shared.cancelInlineForm = {
+            canceled += 1
+            PanelInteractionState.shared.cancelInlineForm = nil
+        }
+        suite.expect(host.handlePopoverKeyDown(escape) == nil && canceled == 1 && host.popover.isShown,
+                     "Esc in a form inside the panel, such as a Wi-Fi password, cancels the form first")
         suite.expect(host.handlePopoverKeyDown(escape) == nil && !host.popover.isShown
                      && host.closeReasons == [.escape],
                      "Esc closes the panel once composition ends")

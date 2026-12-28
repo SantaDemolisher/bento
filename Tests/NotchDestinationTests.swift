@@ -137,6 +137,7 @@ enum NotchDestinationContract {
         var presentationTearDowns = 0
         var captureControlsCancel: (() -> Void)?
         var captureClose: (() -> Void)?
+        var captureFallback: (() -> Void)?
         func mutatePresentation(transitionContent: NotchContentTransition, _ change: () -> Void) { change() }
         func installEventMonitors() {}
         func syncVisibleConsumers() { requestedDetail = selectedMetric }
@@ -277,6 +278,16 @@ enum NotchDestinationContract {
         lockScreenContracts(defaults: defaults, suite: suite)
         shortcutContracts(defaults: defaults, suite: suite)
         captureControlsContracts(suite)
+        let page = Service()
+        page.open(.timer)
+        var shown = [page.isShowing(.timer), !page.isShowing(.files)]
+        page.showingSections = true; shown.append(!page.isShowing(.timer)); page.showingSections = false
+        page.showingCommandBar = true; shown.append(!page.isShowing(.timer)); page.showingCommandBar = false
+        page.showingAppPanel = true; shown.append(!page.isShowing(.timer)); page.showingAppPanel = false
+        page.selectedMetric = .cpu; shown.append(!page.isShowing(.timer)); page.selectedMetric = nil
+        page.expanded = false; shown.append(!page.isShowing(.timer))
+        suite.expect(!shown.contains(false), "a section's page is showing only with nothing over it: \(shown)")
+        NotchHandoverTests.run(suite)
     }
 
     /// The capture controls cover the open page and hold collapsing off.
@@ -422,6 +433,20 @@ enum NotchDestinationContract {
         panel.stepBack()
         suite.expect(panel.expanded && panel.selected == .controls && !panel.showingAppPanel,
                      "Escape steps back from the app panel opened inside the island")
+
+        let form = Service()
+        form.open(.music)
+        form.open(.controls, appPanel: true)
+        var canceled = 0
+        PanelInteractionState.shared.cancelInlineForm = {
+            canceled += 1
+            PanelInteractionState.shared.cancelInlineForm = nil
+        }
+        defer { PanelInteractionState.shared.cancelInlineForm = nil }
+        form.stepBack()
+        suite.expect(canceled == 1 && form.showingAppPanel, "Escape cancels a form inside the app panel first")
+        form.stepBack()
+        suite.expect(canceled == 1 && !form.showingAppPanel, "then steps back as before")
 
         // Closing passes for any page, so these first check a detail is open.
         for appPanel in [false, true] {
@@ -924,6 +949,16 @@ enum NotchDestinationContract {
     }
 
     private static func sessionContracts(_ suite: TestSuite) {
+        // The lid closes over the chosen display while the Mac stays in use.
+        for onConsole in [true, false] {
+            let away = Service()
+            away.session.onConsole = onConsole
+            NotchTimerService.shared = Timer()
+            away.withdrawFromMissingScreen()
+            suite.expect(away.presentationTearDowns == 1 && NotchTimerService.shared.running == onConsole
+                            && NotchTimerService.shared.suspensions == (onConsole ? 0 : 1),
+                         "a timer outlives its display while this user is at the Mac, and stays quiet in another's session")
+        }
         let service = Service()
         NotchTimerService.shared = Timer()
         let timer = NotchTimerService.shared
@@ -952,10 +987,10 @@ enum NotchDestinationContract {
         service.updateSession { $0.locked = true }
         service.updateSession { $0.displaysSleeping = false }
         service.updateSession { $0.sleeping = false }
-        suite.expect(!timer.running && timer.syncs == 0 && service.presentationSyncs == 0,
-               "display and system wake cannot resume an alarm or presentation while the session is locked")
+        suite.expect(timer.running && timer.syncs == 1 && service.presentationSyncs == 0 && !service.session.canPresent,
+               "waking to a locked screen resumes the timer and nothing on screen")
         service.updateSession { $0.locked = false }
-        suite.expect(timer.running && timer.syncs == 1 && service.presentationSyncs == 1,
+        suite.expect(timer.running && timer.syncs == 2 && service.presentationSyncs == 1,
                "unlocking after every sleep condition clears resumes through the normal presentation path once")
 
         service.updateSession { $0.displaysSleeping = true }
@@ -963,7 +998,7 @@ enum NotchDestinationContract {
         suite.expect(!timer.running && timer.suspensions == 2,
                "switching users suspends an alarm even when the display is already asleep")
         service.updateSession { $0.onConsole = true }
-        suite.expect(timer.running && timer.syncs == 2 && service.presentationSyncs == 1 && !service.session.canPresent,
+        suite.expect(timer.running && timer.syncs == 3 && service.presentationSyncs == 1 && !service.session.canPresent,
                "returning to the same awake session resumes only the timer while its display remains asleep")
         service.updateSession { $0.displaysSleeping = false }
         suite.expect(timer.running && service.presentationSyncs == 2,

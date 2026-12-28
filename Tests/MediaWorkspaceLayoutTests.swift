@@ -42,6 +42,7 @@ enum MediaWorkspaceLayoutTests {
 
     final class PanelBudget: ObservableObject {
         @Published var height: CGFloat = 600
+        @Published var page = "first tab"
     }
 
     final class Selection {
@@ -212,6 +213,20 @@ enum MediaWorkspaceLayoutTests {
                     && abs(scroll.contentView.bounds.height - min(height + 98, budget.height)) <= 1
                     && overflows(scroll) == (height == 1200)
             }, "the floating menu follows media content height \(height), capped only by the available space")
+        }
+
+        if let scroll = scrollViews(in: floatingHost).first {
+            scroll.contentView.scroll(to: CGPoint(x: 0, y: 250))
+            floatingFixture.height = 1300
+            suite.expect(settle {
+                floatingHost.layoutSubtreeIfNeeded()
+                return abs((scroll.documentView?.fittingSize.height ?? 0) - 1398) <= 1
+            } && scroll.contentView.bounds.minY == 250, "new readings leave a scrolled tab where it is")
+            budget.page = "second tab"
+            suite.expect(settle {
+                floatingHost.layoutSubtreeIfNeeded()
+                return scroll.contentView.bounds.minY == 0
+            }, "another tab opens at its top")
         }
 
         // Quick Launcher supplies a SwiftUI ScrollView rather than the menu's

@@ -1074,6 +1074,7 @@ enum DefaultsKey {
     static let todayShowsWeather = "todayShowsWeather"
     static let weatherUsesCurrentLocation = "weatherUsesCurrentLocation"
     static let weatherLocation = "weatherLocation"                     // Data: WeatherLocation JSON
+    static let weatherLocationGuessedZone = "weatherLocationGuessedZone" // time zone whose city stands in; "" = chosen
     static let weatherUnit = "weatherUnit"                             // "auto" | "celsius" | "fahrenheit"
     static let weatherCache = "weatherCache"                           // Data: WeatherSnapshot JSON (machine state)
     static let panelShowToday = "panelShowToday"
@@ -1109,6 +1110,8 @@ enum DefaultsKey {
     static let agentSessionsSound = "agentSessions.sound"
     /// Project folders (or names) whose sessions make no alerts.
     static let agentSessionsMuted = "agentSessions.muted"
+    /// Whether Claude Code's questions can be answered on the island.
+    static let agentSessionsAnswer = "agentSessions.answer"
     // Bento: section-pins — panel tabs pinned as their own menu bar icons,
     // in bar order (`PanelSectionID` raw values).
     static let menuBarPinnedSections = "menuBarPinnedSections"
@@ -2179,6 +2182,7 @@ enum Defaults {
         DefaultsKey.agentSessionsAlertFailed: true,
         DefaultsKey.agentSessionsSound: false,
         DefaultsKey.agentSessionsMuted: [String](),
+        DefaultsKey.agentSessionsAnswer: false,
         // Bento: section-pins
         DefaultsKey.menuBarPinnedSections: [String](),
         // Bento: notes
@@ -2303,11 +2307,10 @@ enum Defaults {
     }
 
     /// The Wi-Fi glyph used to be on without being asked for. Bars that show it
-    /// keep it, unless Bento was told to leave the bar; new installs start without.
+    /// keep it; new installs start without.
     static func settleMenuBarWiFi(in defaults: UserDefaults) {
         guard defaults.object(forKey: DefaultsKey.menuBarWiFi) == nil else { return }
-        defaults.set(defaults.bool(forKey: DefaultsKey.hasOnboarded)
-                        && !defaults.bool(forKey: DefaultsKey.notchHidesMenuBarIcon), forKey: DefaultsKey.menuBarWiFi)
+        defaults.set(defaults.bool(forKey: DefaultsKey.hasOnboarded), forKey: DefaultsKey.menuBarWiFi)
     }
 
     /// Linear scrolling reached development builds installed, before new

@@ -19,6 +19,11 @@ enum NetworkFeatureTests {
                      && !first.invalidatesScan(from: first),
                      "switching networks or turning off Wi-Fi invalidates the previous scan")
         let ssid = Data("Studio".utf8)
+        var error = WiFiErrorNetwork()
+        error.began(on: "Studio")
+        error.began(on: nil)
+        suite.expect(!error.isSettled(by: "Studio") && !error.isSettled(by: nil) && error.isSettled(by: "Guest"),
+                     "a failed join is explained after the Mac returns to its old network, until it joins another")
         let personal = WiFiNearbyNetwork.security { $0 == .wpaPersonalMixed }
         suite.expect(personal == .personal && WiFiNearbyNetwork.key(ssid: ssid, security: .open)
                      != WiFiNearbyNetwork.key(ssid: ssid, security: personal),

@@ -23,6 +23,7 @@ enum LauncherBuiltins {
         LauncherCommands.register(id: "launcher.system") { systemCommands() }
         // Bento: agent-sessions
         AgentSessionCommands.register()
+        ReviewQueueCommands.register() // Bento: ready-to-check
     }
 
     /// The system commands the original catalog did not have yet.
@@ -89,8 +90,8 @@ enum LauncherBuiltins {
     private static func timerControls() -> [CommandBarEntry] {
         let timer = NotchTimerService.shared
         let session = timer.session
-        guard session.hasSession, !session.isFocusOwned, session.mode != .pomodoro else { return [] }
-        let name = session.countsUp ? "Stopwatch" : "Timer"
+        guard session.hasLauncherControls else { return [] }
+        let name = session.countsUp ? "Stopwatch" : session.mode == .pomodoro ? "Pomodoro" : "Timer"
         let prefix = "action.launcher.\(name.lowercased())"
         let symbol = session.countsUp ? "stopwatch" : "timer"
         var rows = [CommandBarEntry(id: "\(prefix).status", title: "Show \(name) Status",
@@ -105,6 +106,11 @@ enum LauncherBuiltins {
                                         title: "\(session.isPaused ? "Resume" : "Pause") \(name)",
                                         subtitle: name, icon: .symbol(session.isPaused ? "play" : "pause"),
                                         run: { _ in timer.pauseOrResume() }))
+        }
+        if session.canStartNext {
+            let phase = FeatureStrings.notchActivities(.enUS).phase(session.nextPhase)
+            rows.append(CommandBarEntry(id: "\(prefix).next", title: "Start \(phase)", subtitle: name,
+                                        icon: .symbol("play"), run: { _ in timer.startNext() }))
         }
         let verb = session.completed ? "Dismiss" : session.countsUp ? "Reset" : "Stop"
         rows.append(CommandBarEntry(id: "\(prefix).\(verb.lowercased())", title: "\(verb) \(name)",
@@ -255,7 +261,7 @@ enum LauncherSchedule {
         guard let end = Calendar.current.date(byAdding: .day, value: days, to: start) else { return [] }
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
         return store.events(matching: predicate)
-            .filter { $0.endDate > Date() }
+            .filter { $0.endDate > Date() && $0.isShownInBento }
             .sorted { $0.startDate < $1.startDate }
     }
 

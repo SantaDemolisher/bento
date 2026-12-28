@@ -101,5 +101,46 @@ class ReleaseTests(unittest.TestCase):
                 self.assertIn("Resources/Info.plist", diff("base", "HEAD"))
 
 
+class RunSuitesTests(unittest.TestCase):
+    """`once` suites go wrong the first time only."""
+    PROGRAM = """#!/bin/sh
+case "$1" in
+--list) echo good fails crashes silent fails-once crashes-once;;
+--suite=good) echo 'TESTS OK (5 checks)';;
+--suite=fails) echo 'TESTS FAILED (1 of 3):'; exit 1;;
+--suite=crashes) echo 'TESTS OK (9 checks)'; kill -SEGV $$;;
+--suite=fails-once) [ -e "$0.failed" ] && echo 'TESTS OK (7 checks)' || { touch "$0.failed"; echo 'TESTS FAILED (1 of 7):'; exit 1; };;
+--suite=crashes-once) [ -e "$0.crashed" ] && echo 'TESTS OK (7 checks)' || { touch "$0.crashed"; kill -SEGV $$; };;
+esac
+"""
+
+    def run_suites(self, *suites, **env):
+        with tempfile.TemporaryDirectory() as directory:
+            program = Path(directory, "program")
+            program.write_text(self.PROGRAM)
+            program.chmod(0o755)
+            # Apple's own Python is the oldest one a release may meet.
+            done = subprocess.run(["/usr/bin/python3", str(ROOT / "Tests/run_suites.py"), str(program),
+                                   *("--suite=" + suite for suite in suites)], env={**os.environ, **env},
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        return done.returncode, done.stdout
+
+    def test_only_a_clean_run_passes(self):
+        self.assertEqual(self.run_suites("good")[0], 0)
+        for suite in ("fails", "crashes", "silent", "crashes-once", "unknown"):
+            status, output = self.run_suites("good", suite)
+            self.assertEqual(status, 1, suite)
+            self.assertNotIn("TESTS OK (5", output)
+        self.assertEqual(self.run_suites()[0], 1)
+
+    def test_a_retry_is_said_out_loud_and_never_happens_in_a_release(self):
+        status, output = self.run_suites("good", "fails-once")
+        self.assertEqual(status, 0)
+        self.assertIn("TESTS RETRIED: fails-once", output)
+        self.assertIn("TESTS OK (12 checks)", output)
+        self.assertEqual(self.run_suites("good", "fails-once", BENTO_TEST_RETRY="0")[0], 1)
+        self.assertIn("export BENTO_TEST_RETRY=0", (ROOT / "Tools/release.sh").read_text())
+
+
 if __name__ == "__main__":
     unittest.main()

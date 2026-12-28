@@ -36,6 +36,7 @@ enum AgentSessionTests {
         transcriptTail(suite)
         layout(suite)
         AgentHookInstallerTests.run(suite)
+        AgentQuestionTests.run(suite)
         AgentJumpTests.run(suite)
     }
 
@@ -502,6 +503,16 @@ enum AgentSessionTests {
         {"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}
         """
         suite.expect(AgentTranscriptTail.endsInterrupted(Data(interrupted.utf8)), "an interruption note ends the transcript")
+        // A subagent can ask after the main turn was stopped, so only a note
+        // written since the request says it was turned down.
+        let asked = Date(timeIntervalSince1970: 1796237880)
+        for (seconds, turnedDown) in [(-60.0, false), (5, true)] {
+            let time = asked.addingTimeInterval(seconds).ISO8601Format()
+            let note = Data(#"{"type":"user","timestamp":"\#(time)","message":{"content":"[Request interrupted by user]"}}"#.utf8)
+            suite.expect(AgentTranscriptTail.endsInterrupted(note, after: asked) == turnedDown && AgentTranscriptTail.endsInterrupted(note),
+                         "a request outlives an interruption older than it")
+        }
+        suite.expect(!AgentTranscriptTail.endsInterrupted(Data(interrupted.utf8), after: asked), "a note with no time is not newer")
         let normal = """
         {"type":"user","message":{"role":"user","content":"Fix it"}}
         {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Fixed the crash in NotchView.\\nMore."}]}}

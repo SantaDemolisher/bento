@@ -49,7 +49,9 @@ struct AgentHookPaths: Equatable {
 }
 
 /// Accepts the helper's lines on a Unix socket only this account can open,
-/// and hands each complete line to `onLine` on its own queue.
+/// and hands each complete line to `onLine` on its own queue. A question's
+/// connection can be kept open for the person's answer: `onQuestion` says
+/// whether to, and `onClosed` reports when that connection is over.
 final class AgentHookServer {
     private let paths: AgentHookPaths
     private let queue = DispatchQueue(label: "com.sachinmitra.bento.agent-hooks", qos: .utility)
@@ -57,6 +59,16 @@ final class AgentHookServer {
     private var listener: Int32 = -1
     private var acceptSource: DispatchSourceRead?
     private var connections: [Int32: (source: DispatchSourceRead, buffer: Data, opened: Date)] = [:]
+    /// Connections kept for an answer, by the identifier given to `onQuestion`.
+    private var held: [Int32: Int] = [:]
+    private var lastHeld = 0
+    private var holds = false
+    /// Called on the server's queue, before the line reaches `onLine`.
+    var onQuestion: ((Data, Int) -> Bool)?
+    /// True when Claude Code was handed the answer.
+    var onClosed: ((Int, Bool) -> Void)?
+    private static let questionEnd = Data(#","waits":true}"#.utf8) + [UInt8(ascii: "\n")]
+    static let maxHeld = 16
     private static let connectionLimit = 2 * 1024 * 1024
     private static let maxConnections = 64
 
@@ -122,6 +134,7 @@ final class AgentHookServer {
             close(fd)
         }
         connections.removeAll()
+        held.removeAll()
         if listener >= 0 {
             close(listener)
             listener = -1
@@ -147,7 +160,7 @@ final class AgentHookServer {
     }
 
     private func closeOldest() {
-        guard let oldest = connections.min(by: { $0.value.opened < $1.value.opened })?.key else { return }
+        guard let oldest = connections.filter({ held[$0.key] == nil }).min(by: { $0.value.opened < $1.value.opened })?.key else { return }
         finish(oldest, deliver: false)
     }
 
@@ -156,18 +169,89 @@ final class AgentHookServer {
         while true {
             let count = chunk.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, $0.count) }
             if count > 0 {
+                if let id = held[fd] {
+                    // All a waiting helper ever says is that it printed the answer.
+                    finish(fd, deliver: false)
+                    onClosed?(id, chunk[0] == UInt8(ascii: "K"))
+                    return
+                }
                 connections[fd]?.buffer.append(contentsOf: chunk[0..<count])
                 if (connections[fd]?.buffer.count ?? 0) > Self.connectionLimit { finish(fd, deliver: false); return }
                 continue
             }
-            if count < 0 && (errno == EAGAIN || errno == EINTR) { return }
-            finish(fd, deliver: true)
+            if count < 0 && errno == EINTR { continue }
+            if count < 0 && errno == EAGAIN {
+                if connections[fd]?.buffer.suffix(Self.questionEnd.count) == Self.questionEnd { hold(fd) }
+                return
+            }
+            let id = held[fd]
+            finish(fd, deliver: id == nil)
+            if let id { onClosed?(id, false) }
             return
         }
     }
 
+    // MARK: Questions
+
+    /// Keeps a question's connection when Bento will show it; otherwise the
+    /// helper is let go at once, like any other event's.
+    private func hold(_ fd: Int32) {
+        guard held[fd] == nil, let line = connections[fd]?.buffer.dropLast() else { return }
+        lastHeld += 1
+        let id = lastHeld
+        guard holds, held.count < Self.maxHeld, onQuestion?(Data(line), id) == true else { finish(fd, deliver: true); return }
+        held[fd] = id
+        connections[fd]?.buffer = Data()
+        onLine(Data(line))
+        if !write(Data("W".utf8), to: fd) {
+            finish(fd, deliver: false)
+            onClosed?(id, false)
+        }
+    }
+
+    /// Whether questions are held at all; turning it off lets go of any.
+    func setHolds(_ holds: Bool) {
+        queue.async { [self] in
+            self.holds = holds
+            if !holds { held.keys.forEach { finish($0, deliver: false) } }
+        }
+    }
+
+    /// Sends the answer. `onClosed` says how it went, also when the
+    /// connection is already gone.
+    func answer(_ id: Int, with reply: Data) {
+        queue.async { [self] in
+            guard let fd = held.first(where: { $0.value == id })?.key else { onClosed?(id, false); return }
+            // The helper prints only a whole line, so a write cut short is
+            // the same as no answer.
+            guard !write(reply + [UInt8(ascii: "\n")], to: fd) else { return }
+            finish(fd, deliver: false)
+            onClosed?(id, false)
+        }
+    }
+
+    /// Lets waiting helpers go without an answer; they exit silently.
+    func release(_ ids: [Int]) {
+        queue.async { [self] in
+            for (fd, id) in held where ids.contains(id) { finish(fd, deliver: false) }
+        }
+    }
+
+    private func write(_ data: Data, to fd: Int32) -> Bool {
+        var rest = data[...]
+        while !rest.isEmpty {
+            let count = rest.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
+            if count > 0 { rest = rest.dropFirst(count); continue }
+            if count < 0 && errno == EINTR { continue }
+            var ready = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+            guard count < 0, errno == EAGAIN, poll(&ready, 1, 500) > 0 else { return false }
+        }
+        return true
+    }
+
     private func finish(_ fd: Int32, deliver: Bool) {
         guard let connection = connections.removeValue(forKey: fd) else { return }
+        held[fd] = nil
         connection.source.cancel()
         close(fd)
         guard deliver else { return }

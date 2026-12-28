@@ -10,7 +10,10 @@ enum NotchClickElsewhereTests {
         var overStatusItem = false
         func isOverStatusItem(_ point: CGPoint) -> Bool { overStatusItem }
     }
-    enum NSApp { static var delegate: Any? = AppDelegate() }
+    enum NSApp {
+        static var delegate: Any? = AppDelegate()
+        static let modalWindow: NSWindow? = nil
+    }
     static var statusItem: AppDelegate? { NSApp.delegate as? AppDelegate }
     enum AssistiveKeyboard {
         static var active = false
@@ -38,8 +41,26 @@ enum NotchClickElsewhereTests {
         lazy var captureDismiss: (() -> Void)? = { [unowned self] in self.dismissals += 1 }
         func collapse() { collapses += 1 }
     }
+    enum NotchLyricsService { static let shared = (isImporting: false, ()) }
+    enum WallpaperService { static let shared = (isChoosingSource: false, ()) }
+    enum CameraPreviewService { static let shared = (keepsNotchPermissionPrompt: false, ()) }
+    class SurfaceState {
+        var pinned = false, trackingMenu = false, fileInteractionActive = false
+        var panel: NSWindow?
+        var expanded = true, showingAppPanel = true, showingSections = false
+        var selected = NotchModule.controls
+    }
 
     static func run(_ suite: TestSuite) {
+        let surface = WorkingSurface()
+        let interaction = PanelInteractionState.shared
+        defer { interaction.joiningWiFi = false }
+        suite.expect(!surface.keepsSurfaceOnClick, "the app panel in the island closes on a click elsewhere")
+        interaction.joiningWiFi = true
+        suite.expect(surface.keepsSurfaceOnClick, "fetching a Wi-Fi password from another app keeps it open")
+        surface.showingAppPanel = false
+        suite.expect(!surface.keepsSurfaceOnClick, "but not an island page that isn't the panel")
+
         func clicked(_ change: (Service) -> Void = { _ in }) -> Service {
             let service = Service()
             change(service)

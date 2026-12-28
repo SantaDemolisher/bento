@@ -18,6 +18,16 @@ enum AgentSessionCommands {
                                     icon: .symbol("sparkles.rectangle.stack")) { _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { NotchService.shared.open(.agents) }
         }]
+        if let question = AgentSessionCenter.shared.questions.waiting.first {
+            rows.insert(CommandBarEntry(id: "action.agentSessions.answer", title: text.commandAnswer,
+                                        subtitle: question.project + " · " + AgentRedaction.line(question.question.text, limit: 80),
+                                        keywords: "claude code question reply waiting agent island",
+                                        icon: .symbol("questionmark.bubble.fill")) { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    if AgentSessionCenter.shared.showQuestion(sessionID: nil) { NotchService.shared.open(.agents) }
+                }
+            }, at: 0)
+        }
         for row in AgentSessionCenter.shared.rows where row.canJump {
             rows.append(CommandBarEntry(id: "action.agentSessions.jump.\(row.id)",
                                         title: String(format: text.commandJump, row.project),

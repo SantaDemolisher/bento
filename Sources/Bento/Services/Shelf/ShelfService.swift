@@ -2362,7 +2362,10 @@ final class ShelfService: ObservableObject {
     // MARK: - Panel
 
     func toggle() {
-        if NotchService.shared.openShelf(toggle: true) { return }
+        if NotchService.shared.openShelf(toggle: true) {
+            if isVisible { hide() }
+            return
+        }
         isVisible ? hide() : summon()
     }
 
@@ -2433,7 +2436,10 @@ final class ShelfService: ObservableObject {
     func summon() {
         guard AppFeature.shelf.isAvailable,
               UserDefaults.standard.bool(forKey: DefaultsKey.shelfEnabled) else { return }
-        if NotchService.shared.openShelf() { return }
+        if NotchService.shared.openShelf() {
+            if isVisible { hide() }
+            return
+        }
         let panel = ensurePanel()
         cancelAutoHide()
         position(panel)

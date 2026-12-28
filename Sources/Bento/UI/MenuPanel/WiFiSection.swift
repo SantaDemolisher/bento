@@ -17,6 +17,7 @@ struct WiFiSection: View {
     @State private var showAllNetworks = false
     @State private var joiningOther = false
     @State private var otherName = ""
+    @FocusState private var formFocused: Bool
 
     let collapsible: Bool
 
@@ -54,12 +55,23 @@ struct WiFiSection: View {
         .onDisappear {
             if interactive { wifi.end() }
             diagnostics.reset()
+            if !settingsMode {
+                PanelInteractionState.shared.joiningWiFi = false
+                PanelInteractionState.shared.cancelInlineForm = nil
+            }
         }
         .onChange(of: wifi.link?.networkID) { _, _ in diagnostics.reset() }
-        .popover(item: $networkToJoin, arrowEdge: .trailing) { network in
-            passwordForm(network)
+        // Copying the password from another app, or answering macOS's prompt, keeps the panel open.
+        .onChange(of: wifi.changing || showsForm, initial: true) { _, joining in
+            if !settingsMode { PanelInteractionState.shared.joiningWiFi = joining }
+        }
+        .onChange(of: showsForm, initial: true) { _, shown in
+            guard !settingsMode else { return }
+            PanelInteractionState.shared.cancelInlineForm = shown ? { networkToJoin = nil; joiningOther = false } : nil
         }
     }
+
+    private var showsForm: Bool { wifi.link?.powered == true && (networkToJoin != nil || joiningOther) }
 
     private var connectionCard: some View {
         let state = WiFiSignalSupport.state(powered: wifi.link?.powered ?? false, rssi: wifi.link?.signal?.rssi)
@@ -230,40 +242,12 @@ struct WiFiSection: View {
             }
             hotspotRow
             Divider()
-            if !wifi.canSeeNames {
-                Text("Allow Location access to see network names and join nearby Wi-Fi.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Location Settings…") {
-                    openSettings("settings.PrivacySecurity.extension?Privacy_LocationServices")
-                }
-            } else if let error = wifi.scanError {
-                Text(error).font(.caption).foregroundStyle(.orange)
-            } else if networks.isEmpty {
-                Text(wifi.scanning ? "Looking for networks…" : "No nearby networks found")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            VStack(spacing: 0) {
-                ForEach(shown) { network in networkRow(network) }
-            }
-            .animation(.easeOut(duration: 0.2), value: showAllNetworks)
-            if networks.count > Self.nearbyFolded {
-                Button {
-                    showAllNetworks.toggle()
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(showAllNetworks ? "Show fewer" : "Show all \(networks.count)")
-                        Image(systemName: showAllNetworks ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 8.5, weight: .bold))
-                    }
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(PanelSectionID.wifi.accent)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 22)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(showAllNetworks ? "Show fewer networks" : "Show all \(networks.count) networks")
+            if let networkToJoin {
+                passwordForm(networkToJoin)
+            } else if joiningOther {
+                otherNetworkForm()
+            } else {
+                networkList(networks, shown: shown)
             }
             Divider()
             HStack {
@@ -275,9 +259,8 @@ struct WiFiSection: View {
                     }
                     .buttonStyle(.link)
                     .font(.system(size: 11))
-                    .disabled(wifi.radioBusy)
+                    .disabled(wifi.radioBusy || joiningOther || networkToJoin != nil)
                     .help("Join a network that hides its name")
-                    .popover(isPresented: $joiningOther, arrowEdge: .trailing) { otherNetworkForm() }
                 }
                 Spacer()
                 MacSettingsLink(title: "Wi-Fi Settings…", page: .wifi,
@@ -286,6 +269,45 @@ struct WiFiSection: View {
         }
         .controlSize(.small)
         .panelCard()
+    }
+
+    @ViewBuilder
+    private func networkList(_ networks: [WiFiNearbyNetwork], shown: [WiFiNearbyNetwork]) -> some View {
+        if !wifi.canSeeNames {
+            Text("Allow Location access to see network names and join nearby Wi-Fi.")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Location Settings…") {
+                openSettings("settings.PrivacySecurity.extension?Privacy_LocationServices")
+            }
+        } else if let error = wifi.scanError {
+            Text(error).font(.caption).foregroundStyle(.orange)
+        } else if networks.isEmpty {
+            Text(wifi.scanning ? "Looking for networks…" : "No nearby networks found")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+        VStack(spacing: 0) {
+            ForEach(shown) { network in networkRow(network) }
+        }
+        .animation(.easeOut(duration: 0.2), value: showAllNetworks)
+        if networks.count > Self.nearbyFolded {
+            Button {
+                showAllNetworks.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Text(showAllNetworks ? "Show fewer" : "Show all \(networks.count)")
+                    Image(systemName: showAllNetworks ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 8.5, weight: .bold))
+                }
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(PanelSectionID.wifi.accent)
+                .frame(maxWidth: .infinity)
+                .frame(height: 22)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(showAllNetworks ? "Show fewer networks" : "Show all \(networks.count) networks")
+        }
     }
 
     /// Only macOS can find an iPhone or iPad whose hotspot is idle and turn it
@@ -356,10 +378,10 @@ struct WiFiSection: View {
         networkToJoin = network
     }
 
-    func passwordForm(_ network: WiFiNearbyNetwork) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Join \(network.name)").font(.headline)
-            SecureField("Wi-Fi password", text: $password)
+    private func passwordForm(_ network: WiFiNearbyNetwork) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Join \(network.name)").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+            SecureField("Wi-Fi password", text: $password).focused($formFocused)
             HStack {
                 Spacer()
                 Button("Cancel") { networkToJoin = nil; password = "" }
@@ -373,16 +395,17 @@ struct WiFiSection: View {
                 .disabled(password.isEmpty || wifi.radioBusy)
             }
         }
+        .textFieldStyle(.roundedBorder)
+        .padding(.vertical, 4)
+        .onAppear { formFocused = true }
         .onDisappear { password = "" }
-        .padding(14)
-        .frame(width: 250)
     }
 
-    func otherNetworkForm() -> some View {
+    private func otherNetworkForm() -> some View {
         let name = otherName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("Join Other Network").font(.headline)
-            TextField("Network name", text: $otherName)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Join Other Network").font(.system(size: 12, weight: .semibold))
+            TextField("Network name", text: $otherName).focused($formFocused)
             SecureField("Password, if it has one", text: $password)
             HStack {
                 Spacer()
@@ -396,9 +419,10 @@ struct WiFiSection: View {
                 .disabled(name.isEmpty || wifi.radioBusy)
             }
         }
+        .textFieldStyle(.roundedBorder)
+        .padding(.vertical, 4)
+        .onAppear { formFocused = true }
         .onDisappear { password = "" }
-        .padding(14)
-        .frame(width: 250)
     }
 
     private func toolsCard(_ link: WiFiLink) -> some View {

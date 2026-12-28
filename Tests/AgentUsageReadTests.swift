@@ -42,7 +42,8 @@ enum AgentUsageReadTests {
     }
 
     enum AgentUsageArchive {
-        static func load() -> AgentUsageReadProductionArchive.Contents? { nil }
+        static var stored: AgentUsageReadProductionArchive.Contents?
+        static func load() -> AgentUsageReadProductionArchive.Contents? { stored }
         static func resume(_ contents: AgentUsageReadProductionArchive.Contents, logs: Set<String>, since horizon: Date,
                            cursorRoot: URL?, shouldContinue: () -> Bool) -> AgentUsageReadProductionArchive.Resumed? {
             AgentUsageReadProductionArchive.resume(contents, logs: logs, since: horizon, cursorRoot: cursorRoot,
@@ -112,6 +113,7 @@ enum AgentUsageReadTests {
         let now = Date()
         let timestamp = now.timeIntervalSince1970
         geminiWatcher(suite, folder: folder, timestamp: timestamp)
+        switchedAgents(suite, folder: folder.appending(path: "home"), timestamp: timestamp)
         let cases: [(AgentProvider, [String])] = [
             (.claude, [
                 #"{"type":"user","timestamp":\#(timestamp),"sessionId":"s","message":{"content":"work"}}"#,
@@ -242,6 +244,41 @@ enum AgentUsageReadTests {
         watcher.filesChanged([], rescan: true)
         suite.expect(Set(watcher.cursors.keys) == [real.path] && watcher.store.records.count == 1,
                      "Copilot rescans use the same path boundary and do not duplicate live activity")
+    }
+
+    /// Turning an agent off or on keeps what the others gave.
+    private static func switchedAgents(_ suite: TestSuite, folder: URL, timestamp: TimeInterval) {
+        defer { AgentUsageArchive.stored = nil; AgentLogReader.beforeLine = nil }
+        let logs = [
+            ".claude/projects/web/s.jsonl": #"{"type":"assistant","timestamp":\#(timestamp),"sessionId":"s","requestId":"r","message":{"id":"m","model":"claude-opus-5-5","stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":2}}}"#,
+            ".codex/sessions/rollout-a.jsonl": #"{"type":"token_usage_record","timestamp":\#(timestamp),"payload":{"response_id":"r","usage":{"input_tokens":10,"output_tokens":5}}}"# + "\n"
+                + #"{"type":"event_msg","timestamp":\#(timestamp),"payload":{"type":"token_count","rate_limits":{"plan_type":"pro","primary":{"used_percent":42,"window_minutes":300}}}}"#
+        ]
+        for (path, text) in logs {
+            let file = folder.appending(path: path)
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data((text + "\n").utf8).write(to: file)
+        }
+        var linesRead = 0
+        AgentLogReader.beforeLine = { linesRead += 1 }
+        func start(_ providers: Set<AgentProvider>) -> (host: Host, lines: Int) {
+            let host = Host()
+            host.home = folder
+            linesRead = 0
+            host.start(session: 1, providers: providers, cancellation: Cancellation())
+            AgentUsageArchive.stored = .init(providers: providers, store: host.store.saved, cursors: host.cursors.values.map(\.saved))
+            return (host, linesRead)
+        }
+        let both = start([.claude, .codex])
+        let off = start([.claude])
+        suite.expect(both.lines == 3 && both.host.store.records.count == 2 && both.host.store.codexPlan == "pro"
+                        && off.lines == 0 && off.host.store.records.map(\.provider) == [.claude]
+                        && off.host.store.limits.isEmpty && off.host.store.codexPlan == nil && off.host.savedMark == nil,
+                     "an agent turned off leaves with its limits and plan, and the other's history is not read again")
+        let on = start([.claude, .codex])
+        suite.expect(on.lines == 2 && on.host.store.saved.limits == both.host.store.saved.limits
+                        && Set(on.host.store.records.map(\.provider)) == [.claude, .codex] && on.host.store.codexPlan == "pro",
+                     "an agent turned on again reads only its own logs")
     }
 
     private static func geminiWatcher(_ suite: TestSuite, folder: URL, timestamp: TimeInterval) {

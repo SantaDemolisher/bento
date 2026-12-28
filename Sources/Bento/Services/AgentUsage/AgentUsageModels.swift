@@ -159,6 +159,19 @@ struct AgentLimits: Equatable {
         return reading.windows.isEmpty ? nil : reading
     }
 
+    /// Whether a warning at `threshold` could be near. Sessions fill fast, longer windows slowly.
+    func nearsWarning(at threshold: Double) -> Bool {
+        windows.contains { $0.usedPercent < threshold && $0.usedPercent >= threshold - ($0.kind == .session ? 50 : 10) }
+    }
+
+    /// Whether more was used than in `previous`, counting a window that reset since from zero.
+    func rose(since previous: Self) -> Bool {
+        windows.contains { window in
+            let before = previous.windows.first { $0.id == window.id && !$0.hasRenewed(at: observedAt) }
+            return window.usedPercent > before?.usedPercent ?? 0
+        }
+    }
+
     /// Whether a window started over between `date` and `now`.
     func renewed(since date: Date, by now: Date) -> Bool {
         windows.contains { window in window.resetsAt.map { $0 > date && $0 <= now } ?? false }

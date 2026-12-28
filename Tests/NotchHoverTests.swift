@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import AppKit
+import SwiftUI
 
 /// Exercises the production hover handler with a controlled clock and pointer.
 enum NotchHoverTests {
@@ -65,6 +66,14 @@ enum NotchHoverTests {
         }
     }
     enum NotchContentTransition { case none, reveal, dismiss, depart, replace }
+    enum AgentSessionCenter {
+        static var shared = Center()
+        struct Center {
+            var phases: [String: AgentSessionPhase] = [:]
+            func jump(sessionID: String) {}
+            func session(_ id: String?) -> (phase: AgentSessionPhase, id: String)? { id.flatMap { id in phases[id].map { ($0, id) } } }
+        }
+    }
     enum NotchMusicService {
         static let shared = Reader()
         final class Reader {
@@ -92,7 +101,7 @@ enum NotchHoverTests {
         func schedulePointerFollow() {}
         var hiddenInFullscreen = false
         var fullscreenCompact: Bool { hiddenInFullscreen && !expanded && !peeking }
-        var showsSystemFeedback = true, routesNotices = true
+        var showsSystemFeedback = true, acceptsSystemFeedback = true, routesNotices = true
         /// Hidden until hover and set to show activity, as Settings has it.
         var hiddenShowsActivity = false
         var running = true, suspended = false, inside = false, hoverEmphasized = false
@@ -101,7 +110,8 @@ enum NotchHoverTests {
         var captureControls: Bool?, notice: NotchNotice?
         var noticeExpanded = false
         var noticeWork: DispatchWorkItem?
-        var waitingNotices: [(notice: NotchNotice, until: TimeInterval)] = []
+        var waitingNotices: [(notice: NotchNotice, phase: AgentSessionPhase?, until: TimeInterval)] = []
+        var noticeShownAt: TimeInterval = 0
         var departingNotice: NotchNotice?
         var departureWork: DispatchWorkItem?
         var trackWork: DispatchWorkItem?
@@ -181,6 +191,7 @@ enum NotchHoverTests {
             hoverState.open(); hoverWork?.cancel(); hoverWork = nil
             updateBounds()
         }
+        func open(_ module: NotchModule) { open(module, takeFocus: true) }
         func mutatePresentation(transitionContent: NotchContentTransition, _ change: () -> Void) {
             change(); settleHover(); updateBounds()
         }
@@ -321,6 +332,50 @@ enum NotchHoverTests {
                 }
             }
         }
+        // A notice takes the chooser's place; a pointer resting on the strip
+        // gets it back after the usual rest, one that has left never does.
+        for (arrivesDuringNotice, leaves) in [(false, false), (true, false), (false, true)] {
+            let resumed = fixture()
+            resumed.compactActivity = .agents
+            resumed.compactActivities = [.agents, .music]
+            resumed.updateBounds()
+            NSEvent.mouseLocation.y -= 4
+            if !arrivesDuringNotice {
+                resumed.hover(true)
+                DispatchQueue.main.advance(0.26)
+                suite.expect(resumed.showsCompactActivityPicker, "precondition: the chooser is open")
+            }
+            suite.expect(resumed.show(volume), "a level shows over the chooser")
+            if arrivesDuringNotice { resumed.hover(true) }
+            NSEvent.mouseLocation.x += 2
+            if leaves { leave(resumed) } else { resumed.hover(false) }
+            DispatchQueue.main.advance(1.61)
+            suite.expect(resumed.notice == nil && !resumed.showsCompactActivityPicker,
+                         "the chooser does not spring back as the notice ends")
+            DispatchQueue.main.advance(0.26)
+            suite.expect(resumed.showsCompactActivityPicker == !leaves,
+                         "a pointer resting on the strip gets the chooser back after a notice, one that left does not")
+        }
+        // A click on an agent's alert goes to its session, so the pointer it
+        // leaves on the island asks for nothing until it comes back.
+        let jumped = fixture()
+        jumped.compactActivity = .agents
+        jumped.compactActivities = [.agents, .music]
+        jumped.updateBounds()
+        NSEvent.mouseLocation.y -= 4
+        let place = NSEvent.mouseLocation
+        let alert = NotchNotice(event: .agents, title: "Claude finished", detail: "", symbol: "sparkle", agentSessionID: "a")
+        suite.expect(jumped.show(alert), "an agent's alert shows")
+        jumped.hover(true)
+        jumped.activateNotice(alert)
+        DispatchQueue.main.advance(0.3)
+        suite.expect(jumped.notice == nil && !jumped.showsCompactActivityPicker,
+                     "a click on an agent's alert leaves no chooser under the pointer")
+        leave(jumped)
+        NSEvent.mouseLocation = place
+        jumped.hover(true)
+        DispatchQueue.main.advance(0.26)
+        suite.expect(jumped.showsCompactActivityPicker, "coming back after the click offers the choice again")
         // A notice narrower than the pointer's place leaves the pointer behind.
         let shrinking = fixture()
         shrinking.compactActivity = .agents
@@ -1896,12 +1951,30 @@ enum NotchHoverTests {
             expect((busy.notice == news) == follows, "agent and battery news follows the level, while it is fresh")
         }
 
+        // A session answered while its alert waits has nothing left to say.
+        defer { AgentSessionCenter.shared = .init() }
+        for (later, follows) in [(AgentSessionPhase.waitingPermission, true), (.working, false), (nil, false)] {
+            let answered = fixture(false)
+            AgentSessionCenter.shared.phases = ["a": .waitingPermission]
+            var alert = agent
+            alert.agentSessionID = "a"
+            let first = NotchNotice(event: .agents, title: "Earlier", detail: "", symbol: "sparkle", agentSessionID: "a")
+            expect(answered.show(volume) && !answered.show(first) && !answered.show(alert) && answered.waitingNotices.count == 1,
+                   "a session's newer alert takes the place of the one waiting")
+            AgentSessionCenter.shared.phases["a"] = later
+            DispatchQueue.main.advance(1.61)
+            DispatchQueue.main.advance(0.21)
+            expect((answered.notice == alert) == follows && (follows || answered.notice == nil),
+                   "an alert that waited shows only while its session still needs what it says")
+        }
+
         // The open island says news in its top row, or refuses it so the sender
         // can say it another way.
         let timer = NotchNotice(event: .timer, title: "Done", detail: "", symbol: "timer")
         let opened = fixture(false)
         opened.open(nil, takeFocus: true)
-        expect(opened.show(timer) && opened.notice == timer, "a timer that ends is news on another page")
+        expect(opened.show(timer) && opened.notice == timer && ProcessInfo.processInfo.systemUptime - opened.noticeShownAt < 60,
+               "a timer that ends is news on another page, and when it appeared is known")
         opened.notice = nil
         opened.selected = .timer
         expect(!opened.show(timer) && opened.notice == nil && opened.show(volume),
@@ -1916,6 +1989,16 @@ enum NotchHoverTests {
         }
         expect(!NotchSupport.openIslandDraws(.agents, on: .agents) && !NotchSupport.openIslandDraws(.clipboard, on: .files),
                "a page never repeats its own news, and passing notices stay with the closed island")
+
+        for event in [NotchEvent.agents, .timer, .watch, .battery, .volume] {
+            func side(wraps: Bool = false, homeRow: Bool = false, navigates: Bool = false) -> HorizontalEdge {
+                NotchSupport.feedbackSide(event, wraps: wraps, homeRow: homeRow, navigates: navigates)
+            }
+            expect(side(navigates: true) == (event == .volume ? .leading : .trailing),
+                   "news never covers Back or the section search")
+            expect(side() == .leading && side(wraps: true) == .trailing && side(homeRow: true) == .trailing,
+                   "elsewhere a reading keeps the side it had")
+        }
 
         // Notification replacement and preference changes run the production handlers.
         let exitRace = fixture(false)

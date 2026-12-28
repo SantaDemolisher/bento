@@ -27,6 +27,7 @@ indirect enum OrderedJSON: Equatable {
 
     var members: [Member]? { if case .object(let members) = self { return members }; return nil }
     var elements: [OrderedJSON]? { if case .array(let elements) = self { return elements }; return nil }
+    var intValue: Int? { if case .number(let value) = self { return Int(value) }; return nil }
     var stringValue: String? { if case .string(let value) = self { return value }; return nil }
 
     /// Sets `key`, keeping its place when present, else adding it last.

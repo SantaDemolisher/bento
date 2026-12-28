@@ -121,8 +121,8 @@ def feature_suites(file):
 # The release always exercises the updater and the repository contracts, including
 # resource references, the shipped changelog and upstream separation.
 BASELINE = {"repository", "updates"}
-RELEASE_TOOLS = {"Tools/release.sh", "Tools/release_tests.py", "Tests/ReleaseTestSelectionTests.py"}
-SHARED = {RUNNER, "Tests/generate_sources.py", "Tests/ChargePolicyAssertions.swift",
+RELEASE_TOOLS = {"Tools/release.sh", "Tools/release_tests.py", "Tests/ReleaseTestSelectionTests.py", "Tests/run_suites.py"}
+SHARED = {RUNNER, "Tests/run_suites.py", "Tests/generate_sources.py", "Tests/ChargePolicyAssertions.swift",
           "Tests/mutation_checks.py", "build.sh", "Package.swift"}
 EXTRAS = {
     "Tests/PreferenceCleanupTests.sh": ["Tests/PreferenceCleanupTests.sh"],

@@ -147,6 +147,7 @@ struct NotchAgentStrings {
         case .projects: return projectsCard
         case .activity: return activityCard
         case .resets: return resetsCard
+        case .review: return ReviewQueueStrings.enUS.title // Bento: ready-to-check
         }
     }
 

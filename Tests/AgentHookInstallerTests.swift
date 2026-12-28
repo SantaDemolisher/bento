@@ -187,7 +187,7 @@ enum AgentHookInstallerTests {
         suite.expect((try? missing.install()) == nil && (try? String(contentsOf: dotfiles, encoding: .utf8)) == "{}",
                      "with no helper to copy, the settings are left alone")
 
-        // The real helper, if built, delivers to a socket and spools without one.
+        // The real helper delivers to a socket and spools without one.
         helperDelivery(suite, home: home)
     }
 
@@ -195,7 +195,10 @@ enum AgentHookInstallerTests {
     /// folder: once with nobody listening (spool), once with a server.
     static func helperDelivery(_ suite: TestSuite, home: URL) {
         let built = URL(fileURLWithPath: "build/bento-agent-hook")
-        guard FileManager.default.isExecutableFile(atPath: built.path) else { return }
+        guard FileManager.default.isExecutableFile(atPath: built.path) else {
+            suite.expect(false, "the hook's helper is built for its tests")
+            return
+        }
         let folder = home.appendingPathComponent("helper-run/AgentHooks")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let helper = folder.appendingPathComponent(AgentHookPaths.helperName)

@@ -64,16 +64,23 @@ struct TodayView: View {
             footer
         }
         .frame(width: width, alignment: .leading)
-        .onAppear {
-            let target = now
-            if nowOverride == nil, calendar.isDate(month, equalTo: target, toGranularity: .month) {
-                calendarService.load(month: target)
-            }
-            month = target
+        .onAppear(perform: showToday)
+        // The panel keeps this view after closing, so reopening it doesn't make it appear.
+        .onReceive(NotificationCenter.default.publisher(for: .menuPanelWillShow)) { _ in
+            if context == .panel, !MenuPanelFocus.shared.isSwitchingMetricAnchor { showToday() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            if selectedDay == nil { showToday() }
         }
         .onChange(of: month) { old, value in
             if nowOverride == nil, !calendar.isDate(old, equalTo: value, toGranularity: .month) { calendarService.load(month: value) }
         }
+    }
+
+    private func showToday() {
+        month = now
+        selectedDay = nil
+        if nowOverride == nil { calendarService.load(month: now) }
     }
 
     // MARK: Header
@@ -242,16 +249,23 @@ struct TodayView: View {
     // MARK: Agenda
 
     private var agendaTitle: String {
-        guard let selectedDay, !calendar.isDate(selectedDay, inSameDayAs: now) else { return "Up next" }
+        guard let selectedDay else { return "Up next" }
         return selectedDay.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
     }
 
+    /// Several all-day events in one row, which opens today's full list.
+    private static let allDayRow = "all-day"
+
     private var agendaEvents: [TodayEvent] {
-        if let selectedDay, !calendar.isDate(selectedDay, inSameDayAs: now) {
+        if let selectedDay {
             guard let interval = calendar.dateInterval(of: .day, for: selectedDay) else { return [] }
             return allEvents.filter { $0.start < interval.end && $0.end > interval.start }
         }
-        return Array(allEvents.filter { $0.end > now }.sorted { $0.start < $1.start }.prefix(4))
+        let (next, allDay) = ClockCalendarSupport.upNext(allEvents, now: now)
+        guard let first = allDay.first, allDay.count > 1 else { return next + allDay }
+        return next + [TodayEvent(id: Self.allDayRow, title: "\(allDay.count) all-day events", start: first.start,
+                                  end: now, allDay: true, location: allDay.map(\.title).joined(separator: ", "),
+                                  calendarTitle: "", color: first.color, meeting: nil, calendarItemIdentifier: "")]
     }
 
     private var agendaCard: some View {
@@ -322,8 +336,10 @@ struct TodayView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .lineLimit(1)
                 HStack(spacing: 5) {
-                    Text(timeText(event))
-                        .monospacedDigit()
+                    if event.id != Self.allDayRow {
+                        Text(ClockCalendarSupport.agendaTime(event, now: now, namesDay: selectedDay == nil))
+                            .monospacedDigit()
+                    }
                     if let soon = ClockCalendarSupport.startsInText(start: event.start, end: event.end, now: now), !event.allDay {
                         Text(soon)
                             .foregroundStyle(soon == "now" ? Color.green : Color.orange)
@@ -356,16 +372,9 @@ struct TodayView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { calendarService.openInCalendar(event) }
-    }
-
-    private func timeText(_ event: TodayEvent) -> String {
-        let sameDay = calendar.isDate(event.start, inSameDayAs: now)
-        let dayPrefix = sameDay || selectedDay != nil ? ""
-            : calendar.isDateInTomorrow(event.start) ? "Tomorrow " : event.start.formatted(.dateTime.weekday(.abbreviated)) + " "
-        if event.allDay { return dayPrefix + "All day" }
-        return dayPrefix + event.start.formatted(date: .omitted, time: .shortened)
-            + "–" + event.end.formatted(date: .omitted, time: .shortened)
+        .onTapGesture(count: 2) {
+            if event.id == Self.allDayRow { selectedDay = now } else { calendarService.openInCalendar(event) }
+        }
     }
 
     private var quickDraft: QuickEventDraft? {
@@ -389,8 +398,14 @@ struct TodayView: View {
                     .font(.system(size: 11.5))
                     .focused($quickFocused)
                     .onSubmit(saveQuickEvent)
-                    .onChange(of: quickText) { _, _ in
+                    .onChange(of: quickText) { _, text in
                         quickError = nil
+                        // Saving empties the field too.
+                        if !text.isEmpty { quickSaved = false }
+                    }
+                    .task(id: quickSaved) {
+                        guard quickSaved else { return }
+                        try? await Task.sleep(for: .seconds(2))
                         quickSaved = false
                     }
             }

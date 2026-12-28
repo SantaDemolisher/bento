@@ -16,8 +16,7 @@ actor NotchCalendarReader {
         if calendars?.isEmpty == true { return [] }
         let predicate = store.predicateForEvents(withStart: interval.start, end: interval.end, calendars: calendars)
         return store.events(matching: predicate).compactMap { event in
-            guard event.status != .canceled,
-                  event.attendees?.contains(where: { $0.isCurrentUser && $0.participantStatus == .declined }) != true,
+            guard event.isShownInBento,
                   let identifier = event.eventIdentifier,
                   let start = event.startDate, let end = event.endDate else { return nil }
             let recurring = event.hasRecurrenceRules || event.isDetached

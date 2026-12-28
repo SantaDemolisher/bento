@@ -9,9 +9,18 @@
 //
 // Rules this file keeps, because a hook runs inside someone's agent session:
 //   * exit 0 every time, whatever happens;
-//   * never write to stdout or stderr (stdout would change what Claude does);
-//   * finish in a few milliseconds and never wait long on Bento;
+//   * never write to stderr, and to stdout only the one case below (stdout
+//     changes what Claude does);
+//   * finish in a few milliseconds and never wait long on Bento, but for the
+//     same case;
 //   * plain libc only, so it starts as fast as a process can.
+//
+// The one case is a question: Claude Code asks the person something with
+// AskUserQuestion, and Bento may answer it. Claude Code's own prompt stays up
+// meanwhile and the first answer wins. The helper waits only once Bento says,
+// within two seconds, that it holds the question; otherwise, and whenever
+// Bento lets go, quits, takes too long or sends anything but one whole reply
+// line, it exits having printed nothing and the normal prompt carries on.
 
 #include <dirent.h>
 #include <errno.h>
@@ -45,6 +54,10 @@
 #define SPOOL_LIMIT (512 * 1024)
 #define SEND_BUDGET_MS 40
 #define CHAIN_LIMIT 10
+/// The longest a held question waits, and the longest the reply may be.
+#define HOLD_LIMIT_S 2
+#define ANSWER_LIMIT_S (10 * 60)
+#define REPLY_LIMIT (1024 * 1024)
 
 /// Only these variables leave the process: enough to find the session's
 /// window again, nothing personal.
@@ -132,6 +145,8 @@ static const char *const kSpoolFields[] = {
 /// escape by escape, so a brace inside one never changes the depth.
 typedef struct {
     int depth, in_string, escaped, expect_key, mode, wanted, over, fields;
+    /// Which of a question's two marks were seen: the event and the tool.
+    int permission, question;
     char key[48];
     size_t key_length;
     char value[FIELD_LIMIT];
@@ -145,9 +160,16 @@ static void scanner_keep(Scanner *s, char c) {
     if (s->value_length < sizeof s->value) s->value[s->value_length++] = c; else s->over = 1;
 }
 
+static int scanner_is(const Scanner *s, const char *key, const char *value) {
+    return strlen(key) == s->key_length && memcmp(key, s->key, s->key_length) == 0
+        && strlen(value) == s->value_length && memcmp(value, s->value, s->value_length) == 0;
+}
+
 static void scanner_finish(Scanner *s) {
     s->mode = SCAN_NONE;
     if (!s->wanted || s->over || s->value_length == 0) return;
+    if (scanner_is(s, "hook_event_name", "\"PermissionRequest\"")) s->permission = 1;
+    if (scanner_is(s, "tool_name", "\"AskUserQuestion\"")) s->question = 1;
     buffer_append(&s->summary, s->fields++ ? "," : "{", 1);
     buffer_string(&s->summary, s->key, s->key_length);
     buffer_append(&s->summary, ":", 1);
@@ -373,8 +395,9 @@ static long elapsed_ms(const struct timeval *start) {
 }
 
 /// 1 once the whole line reached Bento; 0 when nobody listens; -1 when
-/// Bento listens but did not take the line in time.
-static int send_line(int folder, const Buffer *line, const struct timeval *start) {
+/// Bento listens but did not take the line in time. With `kept`, a sent
+/// line's connection stays open there for the answer.
+static int send_line(int folder, const Buffer *line, const struct timeval *start, int *kept) {
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0) return 0;
     int on = 1;
@@ -409,8 +432,45 @@ static int send_line(int folder, const Buffer *line, const struct timeval *start
         }
         sent += (size_t)count;
     }
-    close(fd);
+    if (kept) *kept = fd; else close(fd);
     return 1;
+}
+
+static void set_timer(int seconds, int milliseconds) {
+    struct itimerval limit = {{0, 0}, {seconds, milliseconds * 1000}};
+    setitimer(ITIMER_REAL, &limit, NULL);
+}
+
+/// Waits on Bento for the person's answer and prints it. Bento first sends
+/// 'W' to say it holds the question, which a busy Mac may delay a little. The
+/// reply is one JSON line, printed only when all of it arrived, and 'K' tells
+/// Bento it was. Every other end of the connection prints nothing.
+static void await_answer(int fd, int output) {
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
+    char held = 0;
+    set_timer(HOLD_LIMIT_S, 0);
+    if (read(fd, &held, 1) != 1 || held != 'W') return;
+    set_timer(ANSWER_LIMIT_S, 0);
+    Buffer reply = {0};
+    char chunk[16384];
+    while (reply.length == 0 || reply.data[reply.length - 1] != '\n') {
+        ssize_t count = read(fd, chunk, sizeof chunk);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return;
+        buffer_append(&reply, chunk, (size_t)count);
+        if (reply.failed || reply.length > REPLY_LIMIT) return;
+    }
+    if (reply.length < 3 || reply.data[0] != '{' || reply.data[reply.length - 2] != '}') return;
+    // Claude Code reads this at once; one that does not is not waited on.
+    set_timer(2, 0);
+    for (size_t sent = 0; sent < reply.length;) {
+        ssize_t count = write(output, reply.data + sent, reply.length - sent);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return;
+        sent += (size_t)count;
+    }
+    ssize_t ignored = write(fd, "K", 1);
+    (void)ignored;
 }
 
 /// Keeps the newest events while Bento is away: past the limit, the spool
@@ -429,7 +489,8 @@ static void spool_line(int folder, const Buffer *line) {
     close(fd);
 }
 
-/// The longest a session ever waits on this helper, from start to exit.
+/// The longest a session ever waits on this helper, from start to exit,
+/// unless Bento holds a question.
 #define RUN_LIMIT_MS 150
 
 static void on_alarm(int signal) {
@@ -444,11 +505,13 @@ int main(int argc, char **argv) {
     gettimeofday(&start, NULL);
     // Whatever happens below, from reading stdin to the spool, the session
     // never waits longer than RUN_LIMIT_MS: the timer ends the helper with 0.
+    // Claude Code ends a waiting one with SIGTERM when the turn is stopped.
     signal(SIGALRM, on_alarm);
+    signal(SIGTERM, on_alarm);
     signal(SIGPIPE, SIG_IGN);
-    struct itimerval limit = {{0, 0}, {0, RUN_LIMIT_MS * 1000}};
-    setitimer(ITIMER_REAL, &limit, NULL);
-    // Nothing is ever printed: close both outputs.
+    set_timer(0, RUN_LIMIT_MS);
+    // Nothing is printed but a question's answer, on this copy of stdout.
+    int output = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
     int null = open("/dev/null", O_WRONLY | O_CLOEXEC);
     if (null >= 0) {
         dup2(null, STDOUT_FILENO);
@@ -501,7 +564,9 @@ int main(int argc, char **argv) {
     size_t head = line.length;
     int object = looks_like_object(&payload);
 
+    int asks = 0;
     if (payload.length <= PAYLOAD_LIMIT && object) {
+        asks = output >= 0 && scanner.permission && scanner.question;
         buffer_text(&line, ",\"payload\":");
         append_payload_inline(&line, &payload);
     } else if (scanner.fields && !scanner.summary.failed) {
@@ -515,10 +580,14 @@ int main(int argc, char **argv) {
         buffer_text(&line, ",\"payload_prefix\":");
         buffer_string(&line, payload.data, cut);
     }
-    buffer_text(&line, "}\n");
+    // Last, so Bento knows a waiting line without reading it.
+    buffer_text(&line, asks ? ",\"waits\":true}\n" : "}\n");
     if (line.failed) return 0;
 
-    if (send_line(folder, &line, &start) != 0 || !scanner.fields || scanner.summary.failed) return 0;
+    int connection = -1;
+    int sent = send_line(folder, &line, &start, asks ? &connection : NULL);
+    if (connection >= 0) await_answer(connection, output);
+    if (sent != 0 || !scanner.fields || scanner.summary.failed) return 0;
     // Bento is away: spool only where the session stands.
     line.length = head;
     buffer_text(&line, ",\"payload\":");

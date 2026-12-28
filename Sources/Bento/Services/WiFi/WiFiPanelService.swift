@@ -34,6 +34,15 @@ struct WiFiLink: Equatable {
     var networkID: String { [interface, ssid, bssid].compactMap { $0 }.joined(separator: "/") }
 }
 
+/// The last network in use when an action began. Its error is settled once another one is joined; a
+/// failed attempt can leave the Mac off every network, and coming back isn't news.
+struct WiFiErrorNetwork {
+    private var name: String?
+
+    mutating func began(on network: String?) { name = network ?? name }
+    func isSettled(by network: String?) -> Bool { network != nil && network != name }
+}
+
 struct WiFiNearbyNetwork: Identifiable, Equatable {
     enum Security: String { case open = "Open", personal = "Password", system = "System Settings" }
 
@@ -95,6 +104,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
     private var attemptedScan = false
     private var lastScanAt = Date.distantPast
     private var scanSerial = 0
+    private var errorNetwork = WiFiErrorNetwork()
     private var viewers = 0
     private var timer: AnyCancellable?
 
@@ -124,7 +134,10 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
 
     func end() {
         viewers = max(0, viewers - 1)
-        if viewers == 0 { timer = nil }
+        if viewers == 0 {
+            timer = nil
+            actionError = nil // It was on screen until now.
+        }
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
@@ -177,6 +190,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
                     self.history = Array((self.history + [signal]).suffix(60))
                 }
                 if let previous = self.link, current.invalidatesScan(from: previous) { self.invalidateScan() }
+                if self.actionError != nil, self.errorNetwork.isSettled(by: current.ssid) { self.actionError = nil }
                 if self.link != current { self.link = current }
                 if self.viewers > 0, current.powered, names, !self.attemptedScan {
                     self.scan()
@@ -273,7 +287,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
     func join(_ network: WiFiNearbyNetwork, password: String? = nil, promptForPassword: (() -> Void)? = nil) {
         guard canSeeNames, link?.powered == true else { return }
         perform(onError: { error in
-            if let promptForPassword, case WiFiError.passwordRequired = error {
+            if let promptForPassword, self.viewers > 0, case WiFiError.passwordRequired = error {
                 promptForPassword()
                 return true
             }
@@ -325,6 +339,7 @@ final class WiFiPanelService: NSObject, ObservableObject, CLLocationManagerDeleg
         guard !radioBusy else { return }
         radioActivity = .changing
         actionError = nil
+        errorNetwork.began(on: link?.ssid)
         radioQueue.async {
             let result = Result { try action(Self.interface()) }
             DispatchQueue.main.async {

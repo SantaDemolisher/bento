@@ -50,6 +50,7 @@ restore_plist() { git checkout -- "$PLIST" 2>/dev/null || true; }
 trap restore_plist ERR
 
 echo "▸ Testing…"
+export BENTO_TEST_RETRY=0
 LOG="$(mktemp)"
 if ! python3 Tools/release_tests.py "v$current" "${test_options[@]}" --run 2>&1 \
     | tee "$LOG" | awk '/^(Full Swift suite:|Release tests:|TESTS OK)/ { print; fflush() }'; then

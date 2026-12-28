@@ -31,6 +31,13 @@ private struct HomePanelRoutines: View {
     private var snapshot: HueSnapshot? { fixture ?? service.snapshot }
 
     var body: some View {
+        // Every minute, so a finished routine's line goes away and a failure's time stays right.
+        TimelineView(.everyMinute) { _ in content }
+            .font(.callout)
+            .task { if fixture == nil { await service.refreshLights() } }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 10) {
             // Bento: polish — empty: one sentence and one button, like every
             // other tab. Otherwise the settings link sits under the list.
@@ -85,7 +92,7 @@ private struct HomePanelRoutines: View {
                 Button("Restore Device Lighting") { service.restoreLighting() }
                     .controlSize(.small)
             }
-            if let status = service.status ?? service.hueStatus {
+            ForEach(HomeRoutineStatus.lines(hue: service.hueStatus, routine: service.status, now: Date()), id: \.self) { status in
                 Label(status, systemImage: "info.circle")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
@@ -113,8 +120,6 @@ private struct HomePanelRoutines: View {
                 }
             }
         }
-        .font(.callout)
-        .task { if fixture == nil { await service.refreshLights() } }
     }
 
     private func openSettings() {

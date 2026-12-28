@@ -171,7 +171,7 @@ enum NotchLevelTrackingTests {
             suite.expectClose(slider.doubleValue, expected, "\(name): \(action) follows the pointer", tol: tolerance)
             suite.expectClose(state.value, expected, "\(name): \(action) updates the binding", tol: tolerance)
             suite.expect(state.edits == [true, false] && state.commits.count == 1 && !state.wroteOutsideEdit,
-                         "\(name): \(action) has one complete edit, got \(state.edits) and \(state.commits)")
+                         "\(name): \(action) has one complete edit, got \(state.edits) and \(state.commits), real buttons down \(NSEvent.pressedMouseButtons)")
             if let committed = state.commits.first {
                 suite.expectClose(committed, expected, "\(name): \(action) commits the final value", tol: tolerance)
             }
