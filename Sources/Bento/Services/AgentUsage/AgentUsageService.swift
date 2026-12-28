@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Vorssaint
 
 import Combine
+import CoreGraphics
 import Foundation
 import Network
 
@@ -68,6 +69,8 @@ final class AgentUsageService: ObservableObject {
     /// The AI page is on the island, which asks Claude Code more often.
     private var pageVisible = false
     private var dashboardVisible = false
+    /// The menu bar item shows Claude's reading, which is no page being looked at.
+    private var dashboardPinned = false
 
     // Confined to `queue`.
     private var readerSession = -1
@@ -257,10 +260,19 @@ final class AgentUsageService: ObservableObject {
         pageVisible = false
     }
 
-    func dashboardVisibilityChanged(_ visible: Bool) {
+    func dashboardVisibilityChanged(_ visible: Bool, pinned: Bool) {
+        let shown = visible && !dashboardVisible
         dashboardVisible = visible
-        if visible { pageDidAppear(preview: true) }
+        dashboardPinned = pinned
+        if shown { pageDidAppear(preview: true) } else if pinned { refreshClaudeLimits() }
     }
+
+    /// Nobody can see a reading: the display sleeps or the Mac is locked.
+    static var screenIsAway: Bool {
+        CGDisplayIsAsleep(CGMainDisplayID()) != 0
+            || KeepAwakeAutomationSupport.isScreenLocked(sessionDictionary: CGSessionCopyCurrentDictionary() as? [String: Any])
+    }
+    private var screenAway: Bool { Self.screenIsAway }
 
     /// A deliberate retry after choosing or signing in to an account.
     func checkClaudeAccount() {
@@ -853,7 +865,7 @@ final class AgentUsageService: ObservableObject {
         }
     }
 
-    // Main thread. Every minute only while the page shows; failures still back off.
+    // Main thread. Every minute only while the page shows, rarely while Claude is idle; failures still back off.
     func refreshClaudeLimits(now: Date = Date(), pageShows: Bool = false) {
         guard claudeLimitsDue(at: now, pageShows: pageShows) else { return }
         claudeAccountAttempted = now
@@ -905,10 +917,15 @@ final class AgentUsageService: ObservableObject {
     /// Only while on, awake, online, idle and something uses the limits. Main thread.
     private func claudeLimitsDue(at now: Date, pageShows: Bool) -> Bool {
         guard running, !paused, online, providers.contains(.claude), claudeAccountRequest == nil,
-              (dashboardVisible || (NotchAgentSupport.isEnabled()
-                  && NotchAgentSupport.limitsInUse(pageShown: pageVisible || pageShows))) else { return false }
+              (dashboardVisible || dashboardPinned || (NotchAgentSupport.isEnabled()
+                  && NotchAgentSupport.limitsInUse(pageShown: pageVisible || pageShows))),
+              pageVisible || pageShows || !screenAway else { return false }
+        // The reading moves with Claude's own work, or when a window renews.
+        let used = snapshot.worked(.claude, since: claudeAccountAttempted)
+            || snapshot.limits[.claude]?.renewed(since: claudeAccountAttempted, by: now) == true
         return now.timeIntervalSince(claudeAccountAttempted) >= AgentClaudeServer.interval(
-            after: claudeAccountFailure, repeated: claudeAccountUnreachable, pageVisible: pageVisible || dashboardVisible)
+            after: claudeAccountFailure, repeated: claudeAccountUnreachable,
+            pageVisible: pageVisible || dashboardVisible, idle: !used)
     }
 
     /// Main thread.

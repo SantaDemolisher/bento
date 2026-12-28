@@ -49,7 +49,7 @@ final class AgentUsageDashboard: ObservableObject {
         return surface
     }()
     private var windowVisible = false
-    private var showsClaudeQuotas = false
+    private var claudeQuotas = (visible: false, pinned: false)
     private var pinnedProviders: [AgentProvider] = []
     private var item: NSStatusItem?
     private var quotaSubscription: AnyCancellable?
@@ -88,10 +88,10 @@ final class AgentUsageDashboard: ObservableObject {
         let pin = Pin(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.agentUsagePin) ?? "") ?? .off
         providers = NotchAgentSupport.usageProviders()
         let pinned = pin.providers.filter(providers.contains)
-        let showsClaude = (windowVisible && providers.contains(.claude)) || pinned.contains(.claude)
-        if showsClaudeQuotas != showsClaude {
-            showsClaudeQuotas = showsClaude
-            AgentUsageService.shared.dashboardVisibilityChanged(showsClaude)
+        let claude = (visible: windowVisible && providers.contains(.claude), pinned: pinned.contains(.claude))
+        if claudeQuotas != claude {
+            claudeQuotas = claude
+            AgentUsageService.shared.dashboardVisibilityChanged(claude.visible, pinned: claude.pinned)
         }
         CodexProfileLimitsService.shared.dashboardVisibilityChanged(windowVisible && providers.contains(.codex))
         syncMenuItem(with: pinned)
@@ -133,8 +133,9 @@ final class AgentUsageDashboard: ObservableObject {
     }
 
     private func refreshIfStale() {
-        if (windowVisible && providers.contains(.codex)) || pinnedProviders.contains(.codex) {
-            AgentCodexResetService.shared.refreshIfStale()
+        let codexVisible = windowVisible && providers.contains(.codex)
+        if (codexVisible || pinnedProviders.contains(.codex)), !AgentUsageService.screenIsAway {
+            AgentCodexResetService.shared.refreshIfStale(idle: !codexVisible)
         }
         if windowVisible { refreshStatus() }
     }
@@ -231,8 +232,8 @@ final class AgentUsageDashboard: ObservableObject {
 
     private func deactivate() {
         windowVisible = false
-        showsClaudeQuotas = false
-        AgentUsageService.shared.dashboardVisibilityChanged(false)
+        claudeQuotas = (false, false)
+        AgentUsageService.shared.dashboardVisibilityChanged(false, pinned: false)
         CodexProfileLimitsService.shared.dashboardVisibilityChanged(false)
         pinnedProviders = []
         removeMenuItem()
