@@ -33,6 +33,7 @@ enum MenuBarClickTests {
         focusRequests(suite)
         drawnTitles(suite, defaults: defaults)
         combinedTemperatures(suite, defaults: defaults)
+        compactIsNarrower(suite)
         gapsAndEdges(suite)
         stackedLines(suite)
         topPadding(suite)
@@ -140,13 +141,37 @@ enum MenuBarClickTests {
     /// The main item's title as `performRefresh` puts it together.
     private static func title(_ metrics: [MenuBarMetric], snapshot: SystemSnapshot = snapshot(),
                               countdown: String? = nil, glyphHidden: Bool = false) -> NSAttributedString {
-        let full = NSMutableAttributedString(string: glyphHidden ? "" : " ")
-        if let countdown { full.append(MenuBarClickSupport.countdown(countdown)) }
         let readings = MenuBarRenderer.attributed(for: snapshot, metrics: metrics,
                                                   allowStacked: countdown == nil, linePrefix: " ")
+        let full = NSMutableAttributedString()
+        if !glyphHidden {
+            full.append(readings.string.contains("\n") ? NSAttributedString(string: " ") : MenuBarRenderer.gap())
+        }
+        if let countdown { full.append(MenuBarClickSupport.countdown(countdown)) }
         if countdown != nil, readings.length > 0 { full.append(NSAttributedString(string: "  ")) }
         full.append(readings)
         return styled(full)
+    }
+
+    /// Battery and Wi-Fi as the bar draws them, in points.
+    private static func compactIsNarrower(_ suite: TestSuite) {
+        let before = spacing
+        defer { spacing = before }
+        func width(_ choice: MenuBarMetricSpacing, _ percent: Int, _ metrics: [MenuBarMetric] = [.battery, .wifi]) -> CGFloat {
+            spacing = choice
+            var snapshot = snapshot()
+            snapshot.power?.chargePercent = percent
+            return title(metrics, snapshot: snapshot).size().width
+        }
+        // Standard first, then compact, so a shared cache entry would show.
+        let standard = width(.standard, 90), compact = width(.compact, 90)
+        print("menu bar title, battery 90% and Wi-Fi: standard \(standard) pt, compact \(compact) pt")
+        suite.expect(compact <= standard - 10, "compact is clearly narrower than standard")
+        suite.expect(width(.compact, 90, [.battery]) <= width(.compact, 100, [.battery]) - 7
+                        && width(.compact, 9, [.battery]) == width(.compact, 90, [.battery]),
+                     "compact reserves two digits for the battery")
+        suite.expect(width(.standard, 90) == width(.standard, 100) && width(.standard, 90) == standard,
+                     "standard keeps its width at every charge")
     }
 
     private static func styled(_ title: NSMutableAttributedString) -> NSAttributedString {

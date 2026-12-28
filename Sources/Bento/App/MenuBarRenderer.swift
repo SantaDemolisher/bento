@@ -216,6 +216,8 @@ enum MenuBarLabelStyle: String, CaseIterable {
 /// pressure dot, which carries a green/yellow/red color.
 enum MenuBarSegment {
     case text(String)
+    /// The gap between two blocks.
+    case glue(MenuBarBlockStyle)
     case symbol(String)
     case largeSymbol(String)
     case metricBlock(label: String, value: String, minimumValue: String, style: MenuBarBlockStyle,
@@ -602,8 +604,7 @@ enum MenuBarRenderer {
         }
         if let temperature {
             if !segments.isEmpty {
-                segments.append(.text(MenuBarSpacingSupport.blockGlue(readableStyle: style == .readable,
-                                                                      spacing: MenuBarMetricSpacing.current)))
+                segments.append(.glue(style))
             }
             segments.append(.metricBlock(label: temperatureLabel(label),
                                          value: temperature,
@@ -616,15 +617,22 @@ enum MenuBarRenderer {
 
     private static func blockJoined(_ groups: [[MenuBarSegment]], owners: [MenuBarMetric],
                                     style: MenuBarBlockStyle) -> [MenuBarSegment] {
-        let glue = MenuBarSpacingSupport.blockGlue(readableStyle: style == .readable,
-                                                   spacing: MenuBarMetricSpacing.current)
         var segments: [MenuBarSegment] = []
         for (group, owner) in zip(groups, owners) {
-            if !segments.isEmpty { segments.append(.text(glue)) }
+            if !segments.isEmpty { segments.append(.glue(style)) }
             segments.append(.metricStart(owner))
             segments.append(contentsOf: group)
         }
         return segments
+    }
+
+    /// A gap in the status font. Compact kerns it, because a hair space is as wide as a space there.
+    static func gap(readableStyle: Bool = false) -> NSAttributedString {
+        let spacing = MenuBarMetricSpacing.current
+        let glue = MenuBarSpacingSupport.blockGlue(readableStyle: readableStyle, spacing: spacing)
+        guard spacing == .compact else { return NSAttributedString(string: glue) }
+        let drawn = (glue as NSString).size(withAttributes: [.font: statusFont(stacked: false)]).width
+        return NSAttributedString(string: glue, attributes: [.kern: MenuBarSpacingSupport.compactGap - drawn])
     }
 
     /// The attributed string for the status item; only alert dots get fixed colors.
@@ -644,6 +652,9 @@ enum MenuBarRenderer {
             case let .text(string):
                 let rendered = string == "\n" && !linePrefix.isEmpty ? "\n" + linePrefix : string
                 result.append(NSAttributedString(string: rendered))
+                continue
+            case let .glue(style):
+                result.append(gap(readableStyle: style == .readable))
                 continue
             case let .symbol(name):
                 result.append(symbolAttachment(named: name, stacked: stacked))
@@ -1032,7 +1043,12 @@ enum MenuBarRenderer {
                                           warning: BatteryWarning,
                                           style: MenuBarBlockStyle) -> NSImage {
         let clampedPercent = max(0, min(100, percent))
-        let cacheKey = "battery|\(clampedPercent)|\(isCharging)|\(externalConnected)|\(warning)|\(style)" as NSString
+        let value = "\(clampedPercent)%"
+        // Compact keeps two digits, so only reaching or leaving 100% moves the bar.
+        let reserve = MenuBarMetricSpacing.current == .compact
+            ? MenuBarSpacingSupport.digitMatchedReserve(for: value, minimumDigits: MenuBarSpacingSupport.compactMinimumDigits)
+            : "100%"
+        let cacheKey = "battery|\(clampedPercent)|\(reserve)|\(isCharging)|\(externalConnected)|\(warning)|\(style)" as NSString
         if let cached = blockImageCache.object(forKey: cacheKey) { return cached }
 
         let symbolName = BatteryPowerSupport.menuBarSymbol(percent: percent,
@@ -1042,10 +1058,9 @@ enum MenuBarRenderer {
         let symbolPointSize: CGFloat = style == .readable ? 17.0 : 15.5
         let valueFont = NSFont.monospacedDigitSystemFont(ofSize: style == .readable ? 13.0 : 12.0,
                                                          weight: .semibold)
-        let value = "\(clampedPercent)%"
         let sizingValueAttrs: [NSAttributedString.Key: Any] = [.font: valueFont]
         let valueSize = (value as NSString).size(withAttributes: sizingValueAttrs)
-        let reservedValueSize = max(valueSize.width, ("100%" as NSString).size(withAttributes: sizingValueAttrs).width)
+        let reservedValueSize = max(valueSize.width, (reserve as NSString).size(withAttributes: sizingValueAttrs).width)
         let symbolWidth: CGFloat = style == .readable ? 20 : 18
         let gap: CGFloat = style == .readable ? 5 : 4
         let height: CGFloat = style == .readable ? 22 : 20
