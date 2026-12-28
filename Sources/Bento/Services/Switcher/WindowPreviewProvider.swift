@@ -311,7 +311,8 @@ final class WindowPreviewProvider {
     }
 
     /// Redraws a capture into a bitmap this process owns, downscaling to
-    /// `maxPixelSize` when the source is larger.
+    /// `maxPixelSize` when the source is larger. Core Animation shares pixels laid out as
+    /// the display's own; anything else it converts and keeps a second copy of.
     private static func bitmapCopy(_ image: CGImage,
                                    maxPixelSize: CGFloat = .greatestFiniteMagnitude) -> CGImage {
         let width = CGFloat(image.width)
@@ -324,8 +325,9 @@ final class WindowPreviewProvider {
                                       height: scaledHeight,
                                       bitsPerComponent: 8,
                                       bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                                      space: CGDisplayCopyColorSpace(CGMainDisplayID()),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                                          | CGBitmapInfo.byteOrder32Little.rawValue)
         else { return image }
         context.interpolationQuality = scale < 1 ? .high : .default
         context.draw(image, in: CGRect(x: 0, y: 0, width: CGFloat(scaledWidth), height: CGFloat(scaledHeight)))
