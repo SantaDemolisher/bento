@@ -37,7 +37,7 @@ enum KeepAwakeAgents {
         let children = sessions.filter {
             $0.isDelegate && $0.phase == .working && AgentSessionList.parent(of: $0, among: sessions, live: live) == nil
         }
-        let background = sessions.filter { $0.phase == .finished && !$0.closed && $0.backgroundUntil != nil }
+        let background = sessions.filter { $0.phase == .finished && !$0.closed && $0.hasBackgroundWork }
         return (rows.filter { $0.group == .working }.map { AgentWork(provider: $0.provider, project: $0.project, since: $0.since) }
             + (children + background).map { AgentWork(provider: $0.provider, project: $0.project, since: $0.turnStarted ?? $0.phaseSince) })
             .filter { followed.contains($0.provider) }

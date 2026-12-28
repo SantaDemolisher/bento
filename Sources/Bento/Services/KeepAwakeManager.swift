@@ -522,7 +522,10 @@ final class KeepAwakeManager: ObservableObject {
 
         if automationStop != nil {
             if sessionTrigger == .automation { deactivate(reason: .manual) }
-            guard automationStop?.isOver(satisfied: satisfied, agentsGrace: agentsGrace) == true else { return }
+            let withoutAgents = KeepAwakeAutomationSupport.conditionsSatisfied(
+                matching: matches.subtracting([.agents]), enabled: enabled, requireAll: requireAll)
+            guard automationStop?.isOver(satisfied: satisfied, withoutAgents: withoutAgents, agentsGrace: agentsGrace) == true
+            else { return }
             automationStop = nil
             guard satisfied else { return }
         }

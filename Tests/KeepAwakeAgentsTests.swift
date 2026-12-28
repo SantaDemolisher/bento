@@ -76,13 +76,16 @@ enum KeepAwakeAgentsTests {
         suite.expect(working(session(["user-prompt-submit", "ask-user-question"]), at: 3).isEmpty,
                      "a question waiting for an answer does not count")
 
-        func stopped(_ tasks: [[String: Any]], then more: [String] = []) -> AgentSessionTracker {
-            var tracker = thinking
+        func stop(_ tasks: [[String: Any]], at seconds: TimeInterval) -> AgentHookEvent? {
             var payload = AgentSessionTests.payload("stop")
             payload["background_tasks"] = tasks
             var context = AgentHookContext()
             context.env["CLAUDE_PID"] = "4242"
-            _ = AgentHookEvent.event(payload, time: Date(timeIntervalSince1970: 60), context: context).map { tracker.apply($0) }
+            return AgentHookEvent.event(payload, time: Date(timeIntervalSince1970: seconds), context: context)
+        }
+        func stopped(_ tasks: [[String: Any]], then more: [String] = []) -> AgentSessionTracker {
+            var tracker = thinking
+            _ = stop(tasks, at: 60).map { tracker.apply($0) }
             for name in more { _ = AgentSessionTests.event(name, at: 61).map { tracker.apply($0) } }
             return tracker
         }
@@ -90,6 +93,12 @@ enum KeepAwakeAgentsTests {
         let left = stopped([shell])
         suite.expect(pruned(left, at: 61 + 44 * 60).count == 1 && pruned(left, at: 60 + 45 * 60).isEmpty,
                      "a command a finished turn left running counts for 45 minutes")
+        var server = left
+        for minute in [20, 40, 60] {
+            _ = AgentSessionTests.event("user-prompt-submit", at: TimeInterval(minute * 60)).map { server.apply($0) }
+            _ = stop([shell], at: TimeInterval(minute * 60 + 1)).map { server.apply($0) }
+        }
+        suite.expect(pruned(server, at: 61 * 60).isEmpty, "a server left on for many turns counts only from the first")
         suite.expect(left.sessions.values.allSatisfy { $0.phase == .finished }, "the turn itself is still shown as finished")
         suite.expect(pruned(left, at: 70, alive: false).isEmpty && working(stopped([shell], then: ["session-end"]), at: 62).isEmpty,
                      "work left running ends with its session")
@@ -106,7 +115,10 @@ enum KeepAwakeAgentsTests {
             tracker.apply(start)
             return tracker
         }
-        suite.expect(compacted(after: ["user-prompt-submit", "stop"]).sessions.values.first?.phase == .finished
+        let idle = compacted(after: ["user-prompt-submit", "stop"]).sessions.values.first
+        suite.expect(idle?.phaseSince == Date(timeIntervalSince1970: 1) && idle?.lastOutcome == idle?.phaseSince,
+                     "and its last turn as old as it was")
+        suite.expect(idle?.phase == .finished
                         && compacted(after: ["session-start"]).sessions.values.first?.phase == .ready,
                      "compacting between turns leaves the session where it stood")
         suite.expect(compacted(after: ["user-prompt-submit"]).sessions.values.first?.phase == .working
@@ -233,6 +245,28 @@ enum KeepAwakeAgentsTests {
         off.automationStop?.idleSince = .now - .seconds(360)
         off.evaluateAutomation()
         suite.expect(off.isActive && off.automationStop == nil, "work begun after a real pause does")
+
+        let desks = agentSession()
+        desks.enabledConditions = [.agents, .power]
+        desks.matchingConditions = [.agents, .power]
+        desks.toggle()
+        for matching: Set<KeepAwakeAutomationCondition> in [[.power], [.agents, .power], [.power]] {
+            desks.matchingConditions = matching
+            desks.evaluateAutomation()
+        }
+        suite.expect(!desks.isActive, "power that never left does not turn it on again")
+        desks.requireAll = true
+        for matching: Set<KeepAwakeAutomationCondition> in [[.power], [.agents, .power]] {
+            desks.matchingConditions = matching
+            desks.evaluateAutomation()
+        }
+        suite.expect(!desks.isActive, "nor does a question answered while All also asks for power")
+        desks.requireAll = false
+        for matching: Set<KeepAwakeAutomationCondition> in [[], [.power]] {
+            desks.matchingConditions = matching
+            desks.evaluateAutomation()
+        }
+        suite.expect(desks.isActive, "plugging in again does")
 
         let waiting = agentSession()
         waiting.matchingConditions = []
