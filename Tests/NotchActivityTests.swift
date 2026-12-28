@@ -236,6 +236,19 @@ enum NotchActivityTests {
         let cancelledSounds = sounds
         settle()
         suite.expect(sounds == cancelledSounds, "dismissal prevents delayed playback")
+
+        alert.start(enabled: true, endedAgo: 3600)
+        alert.start(enabled: true)
+        suite.expect(sounds == cancelledSounds, "a timer that ended an hour ago, asleep, doesn't ring on wake")
+        alert.stop()
+        elapsed = .zero
+        alert.start(enabled: true, endedAgo: 60)
+        suite.expect(sounds == cancelledSounds + 1, "one that ended a minute ago does")
+        alert.suspend()
+        elapsed = .seconds(241)
+        alert.start(enabled: true)
+        suite.expect(sounds == cancelledSounds + 1, "for the four minutes it has left")
+        alert.stop()
     }
 
     private static func timerContracts(_ suite: TestSuite) {

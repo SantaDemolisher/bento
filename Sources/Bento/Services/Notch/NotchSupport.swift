@@ -2726,8 +2726,9 @@ struct NotchSessionState {
     /// Only the lock screen gives way to a screen saver, which it would
     /// otherwise float over; the island keeps its own rules.
     var screenSaverRunning = false
-    var canRunTimer: Bool { !locked && !sleeping && onConsole }
-    var canPresent: Bool { canRunTimer && !displaysSleeping }
+    /// A locked screen hides the island; it doesn't stop a timer's sound.
+    var canRunTimer: Bool { !sleeping && onConsole }
+    var canPresent: Bool { !locked && canRunTimer && !displaysSleeping }
     /// The lock screen itself is on screen, awake and in front of this user.
     var showsLockScreen: Bool { locked && !sleeping && onConsole && !displaysSleeping && !screenSaverRunning }
     /// Someone is at the Mac to hear it lock or unlock, rather than closing
