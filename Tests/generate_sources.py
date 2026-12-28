@@ -2370,6 +2370,7 @@ def main():
     write("MediaWorkspaceLayout.swift", "import AppKit\nimport SwiftUI\nimport UniformTypeIdentifiers\n"
           + declaration(menu_panel, "private struct OverlayScrollView<")
           + declaration(menu_panel, "private final class HeightReportingHostingView<")
+          + declaration(menu_panel, "private struct ScrollTopReset:")
           + "extension MediaWorkspaceLayoutTests {\n"
           + "struct Workspace: View {\nlet compact = true\n@ObservedObject var fixture: Fixture\n"
           + "let onContentHeightChange: ((CGFloat) -> Void)?\n"
@@ -2389,7 +2390,7 @@ def main():
           + "var body: some View {\nOverlayScrollView(measuredHeight: $navigableContentHeight) {\n"
           + "VStack(spacing: 8) {\nColor.clear.frame(height: 24)\n"
           + "Workspace(fixture: fixture, onContentHeightChange: nil, scrollsContent: false)\n"
-          + "}.frame(width: 308)\n}.frame(width: 308, height: navigableScrollHeight)\n}\n"
+          + "}.frame(width: 308).background(ScrollTopReset(page: budget.page))\n}.frame(width: 308, height: navigableScrollHeight)\n}\n"
           + declaration(menu_panel, "    private var navigableScrollHeight:")
           + "}\nstruct Input: View {\nlet acceptsDirectDrops: Bool\nvar fixture = DropFixture()\n@State var isDropTargeted = false\n"
           + "var inputSelector: some View { Color.clear.frame(width: 300, height: 70) }\n"

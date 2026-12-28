@@ -209,6 +209,7 @@ struct MenuPanelView: View {
                     else { section(for: activeSection, collapsible: false) }
                 }
                 .frame(width: size.width)
+                .background(ScrollTopReset(page: selectedMetric.map(AnyHashable.init) ?? AnyHashable(activeSection)))
                 .environment(\.notchPresentation, true)
                 .environment(\.colorScheme, .dark)
             }
@@ -230,6 +231,7 @@ struct MenuPanelView: View {
                     section(for: activeSection, collapsible: false)
                 }
                 .frame(width: PanelMetrics.contentWidth)
+                .background(ScrollTopReset(page: activeSection))
             }
             .frame(width: PanelMetrics.contentWidth, height: navigableScrollHeight)
 
@@ -251,6 +253,7 @@ struct MenuPanelView: View {
                 OverlayScrollView(measuredHeight: $metricContentHeight) {
                     MetricDetailView(kind: selectedMetric)
                         .frame(width: PanelMetrics.contentWidth)
+                        .background(ScrollTopReset(page: selectedMetric))
                 }
                 .frame(width: PanelMetrics.contentWidth, height: metricScrollHeight)
             }
@@ -819,6 +822,7 @@ struct UtilitiesSection: View {
                 }
             }
         }
+        .background(ScrollTopReset(page: hostedSettingsPage))
         .onChange(of: hostedUtilityKeepsPopoverOpen) { _, keepsOpen in
             PanelInteractionState.shared.viewKeepsPopoverOpen = keepsOpen
         }
@@ -2728,6 +2732,24 @@ private struct OverlayScrollView<Content: View>: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
     final class Coordinator { var host: HeightReportingHostingView<Content>? }
+}
+
+/// Behind the content of a scroll view that outlives it: a different page starts at its top.
+private struct ScrollTopReset: NSViewRepresentable {
+    let page: AnyHashable
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        guard context.coordinator.page != page else { return }
+        context.coordinator.page = page
+        guard let scroll = view.enclosingScrollView else { return }
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    final class Coordinator { var page: AnyHashable? }
 }
 
 /// An `NSHostingView` that fires `onLayout` after each AppKit layout pass. The
