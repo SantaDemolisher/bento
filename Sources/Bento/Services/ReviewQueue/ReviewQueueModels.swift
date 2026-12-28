@@ -74,8 +74,8 @@ struct ReviewCheckoutList: Codable, Equatable {
 
     /// Removed folders and long-quiet ones leave; an ignored one stays
     /// ignored for as long as its folder exists.
-    mutating func prune(now: Date, exists: (String) -> Bool) {
-        checkouts.removeAll { !exists($0.root) || (!$0.ignored && now.timeIntervalSince($0.seen) > Self.retention) }
+    mutating func prune(now: Date, gone: Set<String>) {
+        checkouts.removeAll { gone.contains($0.root) || (!$0.ignored && now.timeIntervalSince($0.seen) > Self.retention) }
     }
 
     func recent(now: Date) -> [ReviewCheckout] {

@@ -53,7 +53,7 @@ enum ReviewQueueTests {
         list.note("/ancient", agent: .claude, at: now.addingTimeInterval(-90 * 86_400))
         list.note("/gone", agent: .claude, at: now)
         list.setIgnored(true, root: "/hidden")
-        list.prune(now: now) { $0 != "/gone" }
+        list.prune(now: now, gone: ["/gone"])
         suite.expect(list.checkouts.map(\.root) == ["/a", "/old", "/hidden"], "removed and long-quiet folders leave, ignored ones stay")
         suite.expect(list.recent(now: now).map(\.root) == ["/a"] && list.older(now: now).map(\.root) == ["/old"],
                      "a week divides recent folders from older ones, without the ignored")

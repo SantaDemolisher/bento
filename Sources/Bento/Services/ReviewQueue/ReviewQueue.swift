@@ -86,15 +86,18 @@ final class ReviewQueue: ObservableObject {
         let horizon = list.swept ?? now.addingTimeInterval(-ReviewCheckoutList.firstSweep)
         let roots = AgentLogRoot.all(claudeProfile: AgentUsageService.shared.claudeProfile,
                                      providers: ReviewLogs.providers.intersection(NotchAgentSupport.providers()))
+        let saved = list.checkouts.map(\.root)
         io.async { [weak self] in
             let git = ReviewGit.locate()
             let found = ReviewLogs.checkouts(roots, since: horizon)
+            // Looked at here, since a share that stopped answering blocks.
+            let gone = Set((saved + found.map(\.root)).filter { !FileManager.default.fileExists(atPath: $0) })
             DispatchQueue.main.async {
                 guard let self else { return }
                 found.forEach { self.list.note($0.root, agent: $0.provider, at: $0.seen) }
                 // A log can still be written while it is looked through.
                 self.list.swept = now.addingTimeInterval(-60)
-                self.list.prune(now: now, exists: FileManager.default.fileExists(atPath:))
+                self.list.prune(now: now, gone: gone)
                 self.save()
                 self.needsGit = git == nil
                 let wanted = self.list.recent(now: now) + (self.showsOlder ? self.list.older(now: now) : [])
