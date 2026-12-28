@@ -1105,11 +1105,13 @@ final class NotchService: ObservableObject {
             return layout.downloadSurface(name: download?.name ?? FeatureStrings.notchFiles(language).downloadsTitle,
                                           hasProgress: download?.fraction != nil, geometry: geometry, language: language)
         case .agents:
+            let sessions = AgentSessionCenter.shared.strip
             let reading = NotchAgentSupport.stripReading(AgentUsageService.shared.snapshot, readout: NotchAgentSupport.readout(),
                                                          display: NotchAgentSupport.limitDisplay(),
                                                          focus: NotchAgentSupport.limitFocus(), now: Date(),
-                                                         sessionsSince: AgentSessionCenter.shared.strip.earliest)
-            return layout.agentSurface(reading: reading, working: working, geometry: geometry)
+                                                         sessionsSince: sessions.earliest)
+            return layout.agentSurface(reading: reading, working: working, sessions: sessions.sessions,
+                                       needsYou: sessions.needsYou, geometry: geometry)
         case .calendar:
             guard let countdown = NotchCalendarService.shared.countdown else { return geometry.restingSize(showsContent: false) }
             if let companion {
@@ -4311,7 +4313,7 @@ final class NotchService: ObservableObject {
             // Bento: agent-sessions. Sessions starting, ending or waiting on
             // the person change the strip; the list's shape, the page.
             AgentSessionCenter.shared.$strip
-                .map { ($0.providers, $0.isEmpty, $0.needsYou > 0) }
+                .map { ($0.providers, $0.sessions, $0.needsYou > 0) }
                 .removeDuplicates(by: ==)
                 .dropFirst()
                 .receive(on: DispatchQueue.main)

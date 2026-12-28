@@ -53,7 +53,7 @@ struct NotchAgentStrip: View {
                         HStack(spacing: 3) {
                             NotchAgentGlyphRow(marks: working, height: geometry.compactActivityContentHeight,
                                               availableWidth: geometry.compactActivityWingWidth - iconInset
-                                                - (counted ? NotchAgentSessionCount.width : 0))
+                                                - (counted ? NotchAgentNeedsYou.countWidth : 0))
                             if counted { NotchAgentSessionCount(count: sessions.strip.sessions) }
                         }
                     }
@@ -120,8 +120,6 @@ struct NotchAgentStrip: View {
 /// How many sessions run, on the corner of the agents' marks.
 struct NotchAgentSessionCount: View {
     let count: Int
-    /// The room the count takes beside the marks, spacing included.
-    static let width: CGFloat = 16
 
     var body: some View {
         Text("\(count)")
@@ -141,14 +139,14 @@ struct NotchAgentNeedsYouBadge: View {
     let height: CGFloat
 
     var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: NotchAgentNeedsYou.spacing) {
             Image(systemName: "hand.raised.fill")
-                .font(.system(size: max(8, height * 0.62), weight: .semibold))
+                .font(.system(size: NotchAgentNeedsYou.symbolSize(height: height), weight: .semibold))
             Text("\(count)")
-                .font(.system(size: max(9, height * 0.72), weight: .bold).monospacedDigit())
+                .font(.system(size: NotchAgentNeedsYou.textSize(height: height), weight: .bold).monospacedDigit())
         }
         .foregroundStyle(.black)
-        .padding(.horizontal, 6)
+        .padding(.horizontal, NotchAgentNeedsYou.padding)
         .frame(height: max(14, height + 2))
         .background(Color.orange, in: Capsule(style: .continuous))
         .accessibilityHidden(true)
