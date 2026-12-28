@@ -66,6 +66,7 @@ final class SwitcherDesktop {
         var isMinimized = false
         var isFullscreen = false
         var axTitle: String?
+        var axFrame: CGRect?
         /// Whether its minimize button is enabled; nil without a button.
         var minimizeButton: Bool? = true
         var idError = AXError.success
@@ -84,6 +85,7 @@ final class SwitcherDesktop {
     var pointer = CGPoint(x: 50, y: 50)
     var held: CGEventFlags = []
     var spaceShortcutsAreOn = true
+    var isSecureInput = false
     /// Requests and Accessibility writes the desktop turns down, by log line.
     var refuses: (String) -> Bool = { _ in false }
     /// Runs after each change, with its log line.
@@ -248,7 +250,8 @@ final class SwitcherDesktop {
 
     private func attribute(_ name: String, of window: Window) -> (error: AXError, value: CFTypeRef?) {
         if let error = window.errors[name] { return (error, nil) }
-        var origin = window.frame.origin, size = window.frame.size
+        let frame = window.axFrame ?? window.frame
+        var origin = frame.origin, size = frame.size
         let value: CFTypeRef?
         switch name {
         case kAXRoleAttribute: value = window.role as CFString?
@@ -504,7 +507,7 @@ final class SwitcherDesktop {
             guard accepts(line) else { return }
             onChange(line)
         }
-        port.isSecureInput = { false }
+        port.isSecureInput = { [unowned self] in isSecureInput }
         port.heldModifiers = { [unowned self] in held }
         port.run = { [unowned self] lane, work in enqueue(clock, lane, work) }
         port.after = { [unowned self] delay, work in enqueue(clock + delay, .main, work) }

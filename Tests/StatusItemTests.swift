@@ -131,7 +131,7 @@ enum StatusItemTests {
         typealias Anchor = StatusItemAnchorSupport
         for (click, middle, width, drift) in [(1135, 1452, 38, -317), (1452, 1135, 38, 317), (1150, 1144, 38, nil),
                                               (1186, 1144, 38, nil), (1188, 1144, 38, 44), (1240, 1144, 197, nil)]
-            as [(CGFloat, CGFloat, CGFloat, CGFloat?)] {
+            as [(Double, Double, Double, Double?)] {
             suite.expect(Anchor.anchorDriftX(clickX: click, reportedMidX: middle, buttonWidth: width) == drift,
                          "a click at \(click) on a \(width) pt item at \(middle) moves the panel only past the edge's "
                              + "slack")

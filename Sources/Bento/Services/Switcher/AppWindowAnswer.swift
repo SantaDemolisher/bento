@@ -215,7 +215,8 @@ struct AppWindowAnswer {
             guard error == .success else { return error }
             guard let value = values[name].map({ $0 as CFTypeRef }), CFGetTypeID(value) != CFNullGetTypeID()
             else { return .noValue }
-            return Self.unwrap(value, as: .axError, AXError.failure)
+            var failure = AXError.failure
+            return Self.unwrap(value, as: .axError, into: &failure) ? failure : nil
         }
 
         var isMinimized: Bool { self[kAXMinimizedAttribute] as? Bool ?? false }
@@ -223,16 +224,15 @@ struct AppWindowAnswer {
             self["AXFullScreen"] as? Bool ?? false || self[kAXSubroleAttribute] as? String == "AXFullScreenWindow"
         }
         var frame: CGRect? {
-            guard let origin = Self.unwrap(self[kAXPositionAttribute] as CFTypeRef?, as: .cgPoint, CGPoint.zero),
-                  let size = Self.unwrap(self[kAXSizeAttribute] as CFTypeRef?, as: .cgSize, CGSize.zero) else { return nil }
+            var origin = CGPoint.zero, size = CGSize.zero
+            guard Self.unwrap(self[kAXPositionAttribute], as: .cgPoint, into: &origin),
+                  Self.unwrap(self[kAXSizeAttribute], as: .cgSize, into: &size) else { return nil }
             return CGRect(origin: origin, size: size)
         }
 
-        private static func unwrap<Value>(_ value: CFTypeRef?, as type: AXValueType, _ empty: Value) -> Value? {
-            guard let value, CFGetTypeID(value) == AXValueGetTypeID(), AXValueGetType(value as! AXValue) == type
-            else { return nil }
-            var result = empty
-            return AXValueGetValue(value as! AXValue, type, &result) ? result : nil
+        private static func unwrap(_ value: Any?, as type: AXValueType, into result: UnsafeMutableRawPointer) -> Bool {
+            guard let value = value as CFTypeRef?, CFGetTypeID(value) == AXValueGetTypeID() else { return false }
+            return AXValueGetValue(value as! AXValue, type, result)
         }
     }
 }

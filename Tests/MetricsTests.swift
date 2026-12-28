@@ -264,6 +264,7 @@ struct MetricsTests {
             ("spaces-order", { SpacesOrderTests.run(suite) }),
             ("switcher", {
                 SwitcherAccessibilityTests.run(suite)
+                SwitcherWindowListTests.run(suite)
                 WindowServerCaptureContract.run(suite)
             }),
             ("keep-awake", {

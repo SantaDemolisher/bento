@@ -271,6 +271,7 @@ enum SwitcherShortcutTests {
         _ = flicks.observe([])
         suite.expect(claim(&flicks, tab, opensWindows: true)?.generation == nil && flicks.starts.count == 2,
                      "a second flick waits behind the first")
+        _ = flicks.observe([])
         let opened = flicks.openSession(generation: 1, heldModifiers: { [] }, opensWindows: { _ in true })
         suite.expect(opened?.commitWhenReady == true && flicks.quickCommit == 1 && !flicks.hasInteractiveSession
                         && flicks.ownsKeyboard,

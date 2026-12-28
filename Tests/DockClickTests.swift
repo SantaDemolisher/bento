@@ -64,7 +64,7 @@ enum DockClickTests {
                                         ownsMinimize: click.owned) == action, "Dock click: \(name)")
         }
         for (captured, minimized, holds) in [([7, 8], [8, 9], true), ([7, 8], [9], false), ([], [9], false)]
-            as [(Set<CGWindowID>, Set<CGWindowID>, Bool)] {
+            as [([CGWindowID], Set<CGWindowID>, Bool)] {
             suite.expect(Support.capturedMinimizeStillHolds(captured: captured, stillMinimized: minimized) == holds,
                          "a minimize of \(captured) \(holds ? "holds" : "is stale") with \(minimized) still down")
         }

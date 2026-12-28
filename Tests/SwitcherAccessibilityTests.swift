@@ -20,7 +20,7 @@ enum SwitcherAccessibilityTests {
     private static func resolverChecks(_ suite: TestSuite) {
         typealias Change = (SwitcherDesktop) -> Void
         func published(_ ids: CGWindowID...) -> Change {
-            { desktop in desktop.windows.indices.forEach { desktop.windows[$0].isPublished = ids.contains(desktop.windows[$0].id) } }
+            { desktop in desktop.windows.forEach { desktop[$0.id].isPublished = ids.contains($0.id) } }
         }
         // 77 is wanted, 88 is its sibling, and 78 is an element that answers with 77's id or misbehaves.
         let cases: [(name: String, change: Change, found: Bool)] = [
@@ -111,7 +111,7 @@ enum SwitcherAccessibilityTests {
     private static func remoteLookupChecks(_ suite: TestSuite) {
         func scan(_ remote: [UInt64: CGWindowID], for ids: Set<CGWindowID> = [77], budget: TimeInterval = 0.15,
                   isCancelled: @escaping (SwitcherDesktop) -> Bool = { _ in false },
-                  _ change: (SwitcherDesktop) -> Void = { _ in },
+                  change: (SwitcherDesktop) -> Void = { _ in },
                   _ check: (SwitcherDesktop, Set<CGWindowID>) -> Bool, _ name: String) {
             SwitcherDesktop.use { desktop in
                 desktop.addApp(10, "Editor", windows: [77, 78, 88])
@@ -133,25 +133,25 @@ enum SwitcherAccessibilityTests {
              "one scan finds every wanted window of an app and ignores id zero")
         scan([:], { $1.isEmpty && $0.tokens.count == limit },
              "a window that is not there ends the scan at its element limit")
-        scan([0: 88, 1: 77], { $0[88].role = kAXButtonRole }, { $1 == [77] && !$0.reads.contains("AXRole of 88") },
+        scan([0: 88, 1: 77], change: { $0[88].role = kAXButtonRole }, { $1 == [77] && !$0.reads.contains("AXRole of 88") },
              "a role is only asked of an element with a wanted id")
-        scan([0: 77], { $0[77].role = kAXButtonRole }, { $1.isEmpty && $0.tokens.count == limit },
+        scan([0: 77], change: { $0[77].role = kAXButtonRole }, { $1.isEmpty && $0.tokens.count == limit },
              "a child with the window's id does not end the scan")
-        scan([0: 77, 1: 88, 2: 78], for: [77, 88, 78], { $0[88].idError = .cannotComplete },
+        scan([0: 77, 1: 88, 2: 78], for: [77, 88, 78], change: { $0[88].idError = .cannotComplete },
              { $1.isEmpty && $0.tokens.count == 2 && !$0.reads.contains("AXRole of 88") },
              "an id that times out ends the scan and drops earlier matches of the stalled app")
-        scan([0: 77, 1: 88, 2: 78], for: [77, 88, 78], { $0[88].errors[kAXRoleAttribute] = .cannotComplete },
+        scan([0: 77, 1: 88, 2: 78], for: [77, 88, 78], change: { $0[88].errors[kAXRoleAttribute] = .cannotComplete },
              { $1.isEmpty && $0.tokens.count == 2 }, "a role that times out ends the scan the same way")
-        scan([0: 88, 1: 77], { desktop in desktop.refuses = { $0 == "timeout of 88" } },
+        scan([0: 88, 1: 77], change: { desktop in desktop.refuses = { $0 == "timeout of 88" } },
              { $1 == [77] && !$0.reads.contains("id of 88") },
-                 "an element that refuses a timeout is never asked anything")
+             "an element that refuses a timeout is never asked anything")
         scan(Dictionary(uniqueKeysWithValues: (0..<32).map { ($0, 88) }), budget: 0.125,
-             { desktop in desktop.onRead = { _ in desktop.clock += 0.05 } },
+             change: { desktop in desktop.onRead = { _ in desktop.clock += 0.05 } },
              { $1.isEmpty && $0.tokens.count == 3 && abs(($0.timeouts.last?.seconds ?? 0) - 0.025) < 0.001 },
              "slow answers end the scan at its budget, and the last request gets only what is left of it")
-        scan([0: 77], budget: 0.05, { desktop in desktop.onRead = { _ in desktop.clock += 0.05 } },
+        scan([0: 77], budget: 0.05, change: { desktop in desktop.onRead = { _ in desktop.clock += 0.05 } },
              { $1.isEmpty && !$0.reads.contains("AXRole of 77") },
-                 "an id that arrives at the deadline starts no role request")
+             "an id that arrives at the deadline starts no role request")
         scan([0: 77, 1: 88], isCancelled: { !$0.reads.isEmpty }, { $1.isEmpty && $0.reads == ["id of 77"] },
              "a cancelled scan asks nothing more")
         for (ids, pid, budget) in [(Set<CGWindowID>(), pid_t(10), 0.15), ([0], 10, 0.15), ([77], 0, 0.15),

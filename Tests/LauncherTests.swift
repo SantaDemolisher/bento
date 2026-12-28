@@ -45,8 +45,8 @@ enum LauncherTests {
                      "row capture accepts exactly combinations that survive storage, including plain F2")
         let fnTab = LiveSystemShortcut(id: SwitcherNativeSymbolicHotKey.commandTab.rawValue,
                                        shortcut: .switcherDefault, enabled: true, requiresFunctionKey: true)
-        suite.expect(SwitcherSupport.nativeHotkeyIDs(takeOverSystemShortcuts: true, secureInputEnabled: false,
-                     appsShortcut: .switcherDefault, windowShortcut: .switcherWindowDefault, liveEntries: [fnTab]).isEmpty,
+        suite.expect(SwitcherShortcuts(apps: .switcherDefault, windows: .switcherWindowDefault)
+                     .hotkeysToSuppress(takeOverSystemShortcuts: true, secureInputEnabled: false, liveEntries: [fnTab]).isEmpty,
                      "switcher takeover leaves a Globe-modified native Tab binding alone")
         suite.expect(SystemShortcutTakeoverSupport.ids(matching: space, in: [spotlight, globe]) == [64],
                      "taking over Command-Space leaves Globe-Command-Space alone")

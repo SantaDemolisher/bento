@@ -164,7 +164,7 @@ enum RegisteredDefaultsTests {
         let backup = SettingsBackupSupport.payload(appVersion: "test") { settings[$0] }
         let decoded = (try? JSONSerialization.data(withJSONObject: backup))
             .flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
-        return decoded.flatMap(SettingsBackupSupport.sanitizedSettings) ?? [:]
+        return decoded.flatMap { SettingsBackupSupport.sanitizedSettings(from: $0) } ?? [:]
     }
 
     private static func backupChecks(_ suite: TestSuite) {
@@ -173,16 +173,27 @@ enum RegisteredDefaultsTests {
             Key.switcherShowShortcutHints, Key.switcherAppearanceDelay, Key.switcherMaxColumns,
             Key.switcherInstantSelection, Key.switcherIgnoreHoverSelection, Key.switcherSearchPinEnabled,
             Key.switcherMinimizedPlacement, Key.switcherTreatHiddenAppsLikeMinimized,
-            Key.switcherShowFullscreenWindows, Key.switcherScreenPlacement, Key.switcherCurrentDisplayOnly,
+            Key.switcherTakeOverSystemShortcuts, Key.switcherScreenPlacement, Key.switcherCurrentDisplayOnly,
             Key.shelfClearOnClose, Key.shelfShortcutAddsFinderSelection, Key.monitorSysConnectedDevices,
             Key.monitorSysCPUCores, Key.systemShortcutTakeOverKeys, Key.minimalWindowPreviews,
             Key.monitorPwrTemperature, Key.monitorSysBattery, Key.notchScratchpadControlHidden,
         ] {
             suite.expect(exported.contains(key), "\(key) travels in a settings backup")
         }
+        for key in [Key.switcherNativeHotkeysSuppressed, Key.systemShortcutsSuppressed] {
+            suite.expect(!exported.contains(key) && Defaults.registeredDefaults[key] == nil,
+                         "the crash marker \(key) stays on this Mac")
+        }
+        for value in ["true", 1, [true]] as [Any] {
+            suite.expect(!SettingsBackupSupport.valueLooksRight(Key.switcherIgnoreHoverSelection, value),
+                         "a backup cannot switch hover selection off with \(value)")
+        }
+        suite.expect(SettingsBackupSupport.keysToClear(whenImporting: [:]).contains(Key.switcherIgnoreHoverSelection),
+                     "a backup from before the choice existed restores its default")
         for enabled in [false, true] {
             let settings: [String: Any] = [
                 Key.dockPreviewCurrentSpaceOnly: enabled, Key.switcherCurrentSpaceOnly: !enabled,
+                Key.switcherInstantSelection: enabled, Key.switcherIgnoreHoverSelection: enabled,
                 Key.brightnessControlEnabled: enabled, Key.brightnessKeysEnabled: enabled,
                     Key.brightnessOSDEnabled: enabled,
                 Key.displayBrightnessShortcutsEnabled: enabled, Key.keyboardBrightnessShortcutsEnabled: enabled,

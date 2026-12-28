@@ -48,8 +48,8 @@ enum SystemShortcutTakeoverTests {
                                        enabled: true),
                     LiveSystemShortcut(id: 30, shortcut: combination, enabled: true),
                     LiveSystemShortcut(id: 64, shortcut: spotlight, enabled: false)]
-        for (shortcut, ids) in [(combination, [30]), (spotlight, [64]),
-                                (.screenshotDefault, [])] as [(GlobalShortcut, Set<Int32>)] {
+        let claims: [(GlobalShortcut, Set<Int32>)] = [(combination, [30]), (spotlight, [64]), (.screenshotDefault, [])]
+        for (shortcut, ids) in claims {
             suite.expect(Support.ids(matching: shortcut, in: live) == ids,
                          "a claim maps to exactly the live ids \(ids)")
         }
@@ -126,7 +126,7 @@ enum SystemShortcutTakeoverTests {
             (area, true, false, .screenshotDefault, .offer), (area, true, true, area, .save(clearTakeOver: false)),
             (spotlight, true, true, area, .offer), (area, true, true, nil, .offer),
             (.screenshotDefault, false, true, area, .save(clearTakeOver: true)),
-        ] as [(GlobalShortcut, Bool, Bool, GlobalShortcut?, SystemShortcutRecorderDecision)] {
+        ] as [(GlobalShortcut, Bool, Bool, GlobalShortcut?, RecorderTakeOverDecision)] {
             suite.expect(Support.recorderDecision(shortcut: shortcut, conflictsWithMacOS: conflicts, takenOver: taken,
                                                   current: current)
                             == decision,

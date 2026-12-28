@@ -427,7 +427,7 @@ final class SwitcherWindowInventory {
         refreshInFlight = true
         var snapshot = WindowEnumerator.snapshot(includingRunningApps: false)
         let isCancelled: () -> Bool = { [weak self] in self?.hasStopped ?? true }
-        DesktopPort.current.run(.inventory) {
+        DesktopPort.current.run(.inventory) { [weak self] in
             guard !isCancelled() else { return }
             snapshot.runningApps = DesktopPort.current.runningApps()
             let result = Self.scan(pids, snapshot: snapshot, isCancelled: isCancelled)

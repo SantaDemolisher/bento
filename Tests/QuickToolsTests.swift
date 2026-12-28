@@ -145,10 +145,10 @@ enum QuickToolsTests {
                                                         ("C", 3, true, false),
                                                     (nil, 3, true, false), ("V", nil, true, false),
                                                         ("V", 3, false, false)]
-            as [(String?, Int?, Bool, Bool)] {
+            as [(String?, UInt32?, Bool, Bool)] {
             suite.expect(Tools.isMatchStyleEquivalent(commandCharacter: character, modifierMask: mask,
                                                       isEnabled: enabled) == matches,
-                         "\(character ?? "no key") with mask \(mask ?? -1), enabled \(enabled), pastes matching "
+                         "\(character ?? "no key") with mask \(mask.map(String.init) ?? "none"), enabled \(enabled), pastes matching "
                              + "style: \(matches)")
         }
     }
