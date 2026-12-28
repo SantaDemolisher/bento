@@ -1103,10 +1103,7 @@ def main():
     write("CommandBarCatalogSearch.swift", "import AppKit\n"
           + declaration("Sources/Bento/Services/CommandBar/CommandBarCatalog.swift",
                         "struct CommandBarEntry:")
-          + "enum CommandBarCatalogSearch {\n"
-          + declaration("Sources/Bento/Services/CommandBar/CommandBarCatalog.swift",
-                        "    static func includingEnglishNames(")
-          + "}\n")
+)
     write("CommandBarCopyAnswer.swift", "import AppKit\n"
           + "extension CommandBarFeatureTests.CopyAnswerHost {\n"
           + declaration("Sources/Bento/Services/CommandBar/CommandBarCatalog.swift",
