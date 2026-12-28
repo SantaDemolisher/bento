@@ -34,18 +34,13 @@ struct ReviewQueueStrings {
         count == 0 ? "Checking…" : count == 1 ? "Checking 1 folder…" : "Checking \(count) folders…"
     }
     func showAll(_ count: Int) -> String { "Show All \(count)" }
+    func more(_ count: Int) -> String { count == 1 ? "Check 1 More Folder" : "Check \(count) More Folders" }
     func older(_ count: Int) -> String { count == 1 ? "Check 1 Older Folder" : "Check \(count) Older Folders" }
     func openIn(_ app: String) -> String { "Open in \(app)" }
 
     /// "6 files changed · 3 commits not pushed"
     func summary(_ row: ReviewRow) -> String {
-        if let problem = row.problem {
-            switch problem {
-            case .noAccess: return noAccess
-            case .slow: return slow
-            case .failed: return failed
-            }
-        }
+        if let problem = row.problem { return problem == .noAccess ? noAccess : problem == .slow ? slow : failed }
         var parts: [String] = []
         if row.files > 0 { parts.append(row.files == 1 ? "1 file changed" : "\(row.files) files changed") }
         if row.commits > 0 {
@@ -54,8 +49,4 @@ struct ReviewQueueStrings {
         }
         return parts.joined(separator: " · ")
     }
-}
-
-extension FeatureStrings {
-    static func reviewQueue(_ language: AppLanguage) -> ReviewQueueStrings { ReviewQueueStrings.language(language) }
 }

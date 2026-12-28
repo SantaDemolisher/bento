@@ -104,6 +104,11 @@ enum NotchAgentSupport {
             && NotchSupport.modules(in: defaults).contains(.agents)
     }
 
+    /// Ready to Check runs while its card is on the AI page.
+    static func reviewShows(in defaults: UserDefaults = .standard) -> Bool {
+        sectionShows(in: defaults) && !hiddenCards(in: defaults).contains(.review)
+    }
+
     static func providers(in defaults: UserDefaults = .standard) -> [AgentProvider] {
         AgentProvider.allCases.filter {
             defaults.object(forKey: key(for: $0)) as? Bool ?? true

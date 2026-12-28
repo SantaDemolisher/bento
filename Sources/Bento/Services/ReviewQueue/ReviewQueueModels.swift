@@ -4,14 +4,18 @@
 import CoreGraphics
 import Foundation
 
-/// A checkout an agent worked in. Only these four facts are kept.
+/// How a launcher row for a checkout is named. It holds the folder's path,
+/// so such a row takes no pin, name or shortcut, which a backup would carry.
+let reviewRowPrefix = "action.readyToCheck.folder."
+
+/// A checkout an agent worked in. Only these facts are kept.
 struct ReviewCheckout: Codable, Equatable {
     let root: String
-    var agent: String
+    var agent: AgentProvider
     var seen: Date
     var ignored = false
-
-    var provider: AgentProvider { AgentProvider(rawValue: agent) ?? .claude }
+    /// It asks for permission, and was read once the person opened the list.
+    var allowed: Bool?
 
     /// The checkout holding `path`: the nearest folder with a `.git`, which is
     /// a file in a linked worktree. Never the home folder or one above it,
@@ -27,24 +31,42 @@ struct ReviewCheckout: Codable, Equatable {
         return nil
     }
 
-    /// The project's name. A linked worktree's `.git` file points into the
-    /// main checkout, whose name says more than the worktree's folder.
-    static func project(root: String, gitFile: String?) -> String {
-        let folder = (root as NSString).lastPathComponent
-        guard let gitFile, let range = gitFile.range(of: "/worktrees/", options: .backwards) else { return folder }
-        var main = gitFile[..<range.lowerBound].replacingOccurrences(of: "gitdir: ", with: "")
-        if main.hasSuffix("/.git") { main.removeLast(5) }
-        let name = ((main as NSString).lastPathComponent as NSString)
-        let project = name.pathExtension == "git" ? name.deletingPathExtension : name as String
-        return project.isEmpty || project.hasPrefix(".") ? folder : project
+    /// The repository's own folder, which a linked worktree's `.git` file
+    /// ("gitdir: /Code/App/.git/worktrees/fix") names, and shares.
+    static func repository(root: String, gitFile: String?) -> String {
+        guard let gitFile, let end = gitFile.range(of: "/worktrees/", options: .backwards)?.lowerBound else { return root + "/.git" }
+        let path = gitFile[..<end].replacingOccurrences(of: "gitdir: ", with: "")
+        return path.hasPrefix("/") ? path : root + "/" + path
     }
 
-    /// Folders macOS asks about before an app may read them. Bento checks
-    /// them only when the list is opened, never out of the blue.
-    static func asksPermission(_ root: String, home: String = NSHomeDirectory()) -> Bool {
-        root.hasPrefix("/Volumes/") || ["Desktop", "Documents", "Downloads", "Library/Mobile Documents", "Library/CloudStorage"]
-            .contains { (root + "/").hasPrefix("\(home)/\($0)/") }
+    /// The project's name: the main checkout's says more than a worktree's.
+    static func project(root: String, repository: String) -> String {
+        let main = (repository.hasSuffix("/.git") ? String(repository.dropLast(5)) : repository) as NSString
+        let name = main.pathExtension == "git" ? (main.lastPathComponent as NSString).deletingPathExtension : main.lastPathComponent
+        return name.hasPrefix(".") ? (root as NSString).lastPathComponent : name
     }
+
+    /// On a disk or share that isn't connected now, so not a removed folder.
+    static func isUnplugged(_ root: String, exists: (String) -> Bool = FileManager.default.fileExists(atPath:)) -> Bool {
+        let parts = root.split(separator: "/")
+        return parts.count > 1 && parts[0] == "Volumes" && !exists("/Volumes/" + parts[1])
+    }
+
+    /// Whether macOS may ask before Bento reads this checkout: it, where a
+    /// link to it leads, or a worktree's main checkout is in a guarded place.
+    /// Such a one is read only when the person asks, never out of the blue.
+    static func asksPermission(_ root: String, home: String = NSHomeDirectory()) -> Bool {
+        func guarded(_ path: String) -> Bool {
+            path.hasPrefix("/Volumes/") || ["Desktop", "Documents", "Downloads", "Library/Mobile Documents", "Library/CloudStorage"]
+                .contains { (path + "/").hasPrefix("\(home)/\($0)/") }
+        }
+        if guarded(root) || guarded(AgentLogRoot.canonical(URL(fileURLWithPath: root)).path) { return true }
+        let gitFile = try? String(contentsOfFile: root + "/.git", encoding: .utf8)
+        return guarded((repository(root: root, gitFile: gitFile) as NSString).standardizingPath)
+    }
+
+    /// `asking` holds the checkouts macOS may ask about.
+    func mayBeRead(asked: Bool, asking: Set<String>) -> Bool { asked || allowed == true || !asking.contains(root) }
 }
 
 /// Every checkout known, as saved in Bento's private folder.
@@ -52,6 +74,8 @@ struct ReviewCheckoutList: Codable, Equatable {
     var checkouts: [ReviewCheckout] = []
     /// Logs changed before this have been looked through.
     var swept: Date?
+    /// The log folders that covers.
+    var sweptRoots: Set<String>?
 
     static let recent: TimeInterval = 7 * 86_400
     static let retention: TimeInterval = 60 * 86_400
@@ -59,31 +83,36 @@ struct ReviewCheckoutList: Codable, Equatable {
 
     mutating func note(_ root: String, agent: AgentProvider, at date: Date) {
         guard let index = checkouts.firstIndex(where: { $0.root == root }) else {
-            checkouts.append(ReviewCheckout(root: root, agent: agent.rawValue, seen: date))
+            checkouts.append(ReviewCheckout(root: root, agent: agent, seen: date))
             return
         }
         guard date > checkouts[index].seen else { return }
         checkouts[index].seen = date
-        checkouts[index].agent = agent.rawValue
+        checkouts[index].agent = agent
     }
 
-    mutating func setIgnored(_ ignored: Bool, root: String) {
-        guard let index = checkouts.firstIndex(where: { $0.root == root }) else { return }
-        checkouts[index].ignored = ignored
+    mutating func set<Value>(_ fact: WritableKeyPath<ReviewCheckout, Value>, to value: Value, root: String) {
+        if let index = checkouts.firstIndex(where: { $0.root == root }) { checkouts[index][keyPath: fact] = value }
     }
 
     /// Removed folders and long-quiet ones leave; an ignored one stays
     /// ignored for as long as its folder exists.
-    mutating func prune(now: Date, exists: (String) -> Bool) {
-        checkouts.removeAll { !exists($0.root) || (!$0.ignored && now.timeIntervalSince($0.seen) > Self.retention) }
+    mutating func prune(now: Date, gone: Set<String>) {
+        checkouts.removeAll { gone.contains($0.root) || (!$0.ignored && now.timeIntervalSince($0.seen) > Self.retention) }
     }
 
-    func recent(now: Date) -> [ReviewCheckout] {
-        checkouts.filter { !$0.ignored && now.timeIntervalSince($0.seen) <= Self.recent }
+    /// Those last worked in by an agent that is on, from the last week or before it.
+    func recent(now: Date, providers: [AgentProvider] = AgentProvider.allCases, older: Bool = false) -> [ReviewCheckout] {
+        checkouts.filter {
+            !$0.ignored && providers.contains($0.agent) && (now.timeIntervalSince($0.seen) > Self.recent) == older
+        }
     }
 
-    func older(now: Date) -> [ReviewCheckout] {
-        checkouts.filter { !$0.ignored && now.timeIntervalSince($0.seen) > Self.recent }
+    /// How far back to read logs: all the way when one of `roots` is new, as
+    /// after an agent was turned on.
+    func horizon(for roots: Set<String>, now: Date) -> Date {
+        guard let swept, let sweptRoots, roots.isSubset(of: sweptRoots) else { return now.addingTimeInterval(-Self.firstSweep) }
+        return swept
     }
 }
 
@@ -105,8 +134,8 @@ struct ReviewResult: Equatable {
     /// The repository a checkout shares with its worktrees, and its commit.
     var repository = ""
     var head = ""
-    /// Nothing changed here, and another listed checkout has every commit.
-    var covered = false
+    /// The checkouts that have every commit of this one, which has no changes.
+    var coveredBy: Set<String> = []
 
     /// Agents make many worktrees off one another, for a review or a helper.
     /// `independent` gives the commits no other one contains; a clean checkout
@@ -115,49 +144,37 @@ struct ReviewResult: Equatable {
         let unpushed = results.filter { $0.value.commits > 0 && $0.value.problem == nil }
         for (_, group) in Dictionary(grouping: unpushed, by: \.value.repository) where group.count > 1 {
             // Ones with changes first, then those on a branch: they stay.
-            let ordered = group.sorted {
-                let left = ($0.value.files == 0, $0.value.detached), right = ($1.value.files == 0, $1.value.detached)
-                if left.0 != right.0 { return right.0 }
-                if left.1 != right.1 { return right.1 }
-                return $0.key < $1.key
-            }
+            let ordered = group.map { (rank: ($0.value.files == 0 ? 2 : 0) + ($0.value.detached ? 1 : 0), key: $0.key, value: $0.value) }
+                .sorted { ($0.rank, $0.key) < ($1.rank, $1.key) }
             guard let tips = independent(ordered[0].key, Array(Set(ordered.map(\.value.head))).sorted()) else { continue }
             var open = Set(tips)
-            for (root, result) in ordered {
-                let own = open.remove(result.head) != nil
-                results[root]?.covered = result.files == 0 && !own
-            }
+            let shown = Set(ordered.filter { open.remove($0.value.head) != nil || $0.value.files > 0 }.map(\.key))
+            for (root, _) in group { results[root]?.coveredBy = shown.contains(root) ? [] : shown }
         }
     }
 }
 
+@dynamicMemberLookup
 struct ReviewRow: Identifiable, Equatable {
     let root: String
-    var project: String
     var provider: AgentProvider
-    var branch: String?
-    var linked = false
-    var files = 0
-    var commits = 0
-    var notOn: String?
+    var result: ReviewResult
     var changed: Date
     var working = false
     var sessionID: String?
-    var problem: ReviewProblem?
     var id: String { root }
+    subscript<Value>(dynamicMember fact: KeyPath<ReviewResult, Value>) -> Value { result[keyPath: fact] }
 
     /// Newest first. Clean checkouts and ones not checked yet have no row.
     static func rows(_ checkouts: [ReviewCheckout], results: [String: ReviewResult], working: Set<String> = [],
                      sessions: [String: String] = [:]) -> [ReviewRow] {
-        checkouts.compactMap { checkout -> ReviewRow? in
+        let listed = Set(checkouts.map(\.root))
+        return checkouts.compactMap { checkout -> ReviewRow? in
             guard let result = results[checkout.root],
                   result.files > 0 || result.commits > 0 || result.problem != nil,
-                  !result.covered || working.contains(checkout.root) else { return nil }
-            return ReviewRow(root: checkout.root, project: result.project, provider: checkout.provider,
-                             branch: result.branch, linked: result.linked, files: result.files, commits: result.commits,
-                             notOn: result.notOn, changed: result.changed ?? checkout.seen,
-                             working: working.contains(checkout.root), sessionID: sessions[checkout.root],
-                             problem: result.problem)
+                  result.coveredBy.isEmpty || !result.coveredBy.isSubset(of: listed) || working.contains(checkout.root) else { return nil }
+            return ReviewRow(root: checkout.root, provider: checkout.agent, result: result, changed: result.changed ?? checkout.seen,
+                             working: working.contains(checkout.root), sessionID: sessions[checkout.root])
         }
         .sorted { $0.changed != $1.changed ? $0.changed > $1.changed : $0.root < $1.root }
     }
@@ -167,7 +184,7 @@ struct ReviewRow: Identifiable, Equatable {
 /// page before drawing it.
 struct ReviewCardContent: Equatable {
     enum Message: Equatable { case checking(Int), caughtUp, needsGit }
-    enum Footer: Equatable { case showAll(Int), older(Int), showLess }
+    enum Footer: Equatable { case showAll(Int), more(Int), older(Int), showLess }
 
     var rows: [ReviewRow] = []
     var total = 0
@@ -179,16 +196,19 @@ struct ReviewCardContent: Equatable {
     static let rowSpacing: CGFloat = 2
     static let lineHeight: CGFloat = 22
 
-    init(all: [ReviewRow], older: Int, expanded: Bool, showsOlder: Bool, checking: Int?, needsGit: Bool) {
+    /// `skipped` counts checkouts left for when the person asks.
+    init(all: [ReviewRow], skipped: Int = 0, older: Int, expanded: Bool, showsOlder: Bool, checking: Int?, needsGit: Bool) {
         total = all.count
         guard !needsGit else {
             message = .needsGit
             return
         }
         rows = expanded ? all : Array(all.prefix(Self.limit))
-        if rows.isEmpty { message = checking.map { .checking($0) } ?? .caughtUp }
+        if rows.isEmpty { message = checking.map { .checking($0) } ?? (skipped > 0 ? nil : .caughtUp) }
         if !expanded, all.count > Self.limit {
             footer = .showAll(all.count)
+        } else if skipped > 0 {
+            footer = .more(skipped)
         } else if older > 0, !showsOlder {
             footer = checking == nil || !rows.isEmpty ? .older(older) : nil
         } else if expanded, all.count > Self.limit {
@@ -208,17 +228,9 @@ struct ReviewSession: Equatable {
     let provider: AgentProvider
     /// The session's folder, or its log when only the log is known.
     let path: String
-    let isLog: Bool
+    var isLog = false
     let active: Bool
-    let sessionID: String?
-
-    init(provider: AgentProvider, path: String, isLog: Bool = false, active: Bool, sessionID: String? = nil) {
-        self.provider = provider
-        self.path = path
-        self.isLog = isLog
-        self.active = active
-        self.sessionID = sessionID
-    }
+    var sessionID: String?
 
     static func sessions(_ rows: [AgentSessionRow]) -> [String: ReviewSession] {
         Dictionary(rows.compactMap { row -> (String, ReviewSession)? in

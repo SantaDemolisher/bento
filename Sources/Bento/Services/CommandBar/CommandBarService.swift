@@ -3154,10 +3154,13 @@ final class CommandBarService: ObservableObject {
                 })
             }
         }
-        actions.append(RowAction(id: "hide", title: bar.actionHide, symbolName: "eye.slash") { [weak self] in
-            self?.toggleHidden(entry)
-            self?.leaveActions()
-        })
+        // Bento: ready-to-check. Its rows have Ignore This Folder instead.
+        if !entry.id.hasPrefix(reviewRowPrefix) {
+            actions.append(RowAction(id: "hide", title: bar.actionHide, symbolName: "eye.slash") { [weak self] in
+                self?.toggleHidden(entry)
+                self?.leaveActions()
+            })
+        }
         if entry.countsUsage {
             actions.append(RowAction(id: "forget",
                                      title: bar.actionForget,
