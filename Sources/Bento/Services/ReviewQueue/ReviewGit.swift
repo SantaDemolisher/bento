@@ -57,7 +57,7 @@ struct ReviewStatus: Equatable {
 }
 
 /// Reads checkouts with git and never changes one: no locks, no index
-/// refresh, no hooks, file monitor, network fetch or prompt.
+/// refresh, no hooks, filters, file monitor, network fetch or prompt.
 struct ReviewGit {
     let path: String
     var timeout: TimeInterval = 8
@@ -85,11 +85,34 @@ struct ReviewGit {
     static let statusCommand = ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all",
                                 "--ignore-submodules=dirty"]
 
+    /// Lists every filter the repository or the person has set up; runs none.
+    static let filtersCommand = ["config", "-z", "--name-only", "--get-regexp", "^filter\\..*\\.(clean|process|required)$"]
+
+    /// The environment with those filters switched off. Status would run them
+    /// on files with a new date, and one like Git LFS writes inside .git. The
+    /// cost is that such a file can count as changed when it is not.
+    static func withoutFilters(_ keys: Data) -> [String: String] {
+        let names = Set(keys.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }.compactMap { key -> String? in
+            guard key.hasPrefix("filter."), let end = key.lastIndex(of: ".") else { return nil }
+            return String(key[..<end])
+        })
+        var environment = environment
+        for (index, name) in names.enumerated() {
+            for (offset, setting) in [("clean", ""), ("process", ""), ("required", "false")].enumerated() {
+                environment["GIT_CONFIG_KEY_\(index * 3 + offset)"] = name + "." + setting.0
+                environment["GIT_CONFIG_VALUE_\(index * 3 + offset)"] = setting.1
+            }
+        }
+        environment["GIT_CONFIG_COUNT"] = String(names.count * 3)
+        return environment
+    }
+
     func check(_ root: String) -> ReviewResult {
         let deadline = Date().addingTimeInterval(timeout)
+        var environment = Self.environment
         func git(_ command: [String], bytes: Int = 64 * 1024) -> BoundedProcessRunner.Result {
             BoundedProcessRunner.run(path, Self.arguments(root, command), timeout: max(0.1, deadline.timeIntervalSinceNow),
-                                     maxOutputBytes: bytes, environment: Self.environment)
+                                     maxOutputBytes: bytes, environment: environment)
         }
         let gitFile = try? String(contentsOfFile: root + "/.git", encoding: .utf8)
         var result = ReviewResult(project: ReviewCheckout.project(root: root, gitFile: gitFile),
@@ -105,6 +128,10 @@ struct ReviewGit {
             return result
         }
 
+        // 1 means there are none. A list cut short could leave one switched on.
+        let filters = git(Self.filtersCommand)
+        guard filters.status == 0 || filters.status == 1, filters.output.count < 64 * 1024 else { return failed(filters) }
+        environment = Self.withoutFilters(filters.output)
         let read = git(Self.statusCommand, bytes: 4 * 1024 * 1024)
         guard read.status == 0, let status = ReviewStatus.parse(read.output) else { return failed(read) }
         result.branch = status.branch ?? (status.hasCommits ? String(status.commit.prefix(7)) : nil)

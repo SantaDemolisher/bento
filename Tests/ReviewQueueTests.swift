@@ -19,6 +19,7 @@ enum ReviewQueueTests {
         card(suite)
         covered(suite)
         realRepositories(suite)
+        filters(suite)
     }
 
     private static func folders(_ suite: TestSuite) {
@@ -164,6 +165,60 @@ enum ReviewQueueTests {
                      "one an agent is working in still shows")
         ReviewResult.markCovered(&results) { _, _ in nil }
         suite.expect(results["/tip"]?.covered == false, "when git can't say, nothing more is hidden")
+    }
+
+    /// A repository's own filter programs, set in its config or in a file that
+    /// config includes, never run, and nothing in the repository changes.
+    private static func filters(_ suite: TestSuite) {
+        guard let path = ReviewGit.locate() else { return suite.expect(false, "git is needed for this test") }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bento-filters-\(UUID().uuidString)")
+        let repo = folder.appendingPathComponent("App").path, ran = folder.appendingPathComponent("ran").path
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try? FileManager.default.createDirectory(atPath: repo, withIntermediateDirectories: true)
+        func git(_ arguments: String..., mayFail: Bool = false) {
+            let result = BoundedProcessRunner.run(path, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                                                         "-c", "commit.gpgsign=false"] + arguments, timeout: 20, maxOutputBytes: 4096,
+                                                  environment: ["HOME": folder.path, "PATH": "/usr/bin:/bin"])
+            suite.expect(mayFail || result.status == 0, "git \(arguments): \(String(decoding: result.output, as: UTF8.self))")
+        }
+        func write(_ path: String, _ text: String) { try? Data(text.utf8).write(to: URL(fileURLWithPath: path)) }
+        /// Gives the tracked files a new date with the same text.
+        func touch(_ seconds: Double) {
+            for name in ["a.clean", "a.process", "a.odd"] {
+                try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(seconds)], ofItemAtPath: repo + "/" + name)
+            }
+        }
+        func contents() -> [String: Data] {
+            let names = FileManager.default.enumerator(atPath: repo)?.compactMap { $0 as? String } ?? []
+            return Dictionary(uniqueKeysWithValues: names.map { ($0, FileManager.default.contents(atPath: repo + "/" + $0) ?? Data()) })
+        }
+        func programsRun() -> Set<String> {
+            Set((try? String(contentsOfFile: ran, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? [])
+        }
+        git("init", "-q", "-b", "main")
+        for name in ["a.clean", "a.process", "a.odd"] { write(repo + "/" + name, "text") }
+        write(repo + "/.gitattributes", "*.clean filter=one\n*.process filter=two\n*.odd filter=o=d.d\n")
+        git("add", ".")
+        git("commit", "-qm", "one")
+        let script = folder.appendingPathComponent("filter.sh").path
+        write(script, "#!/bin/sh\necho $1 >> '\(ran)'\ntouch .git/left-behind\n[ $1 = process ] && exit 1\ncat\n")
+        chmod(script, 0o755)
+        git("config", "filter.one.clean", script + " clean")
+        git("config", "filter.one.required", "true")
+        git("config", "filter.o=d.d.clean", script + " odd")
+        write(folder.path + "/included", "[filter \"two\"]\n\tprocess = \(script) process\n")
+        git("config", "include.path", folder.path + "/included")
+
+        touch(-500)
+        git("status", "--porcelain", mayFail: true)
+        suite.expect(programsRun() == ["clean", "process", "odd"], "plain git does run all three: \(programsRun())")
+        try? FileManager.default.removeItem(atPath: ran)
+        touch(-400)
+        let before = contents()
+        let result = ReviewGit(path: path, timeout: 20).check(repo)
+        suite.expect(result.problem == nil && result.branch == "main" && result.files == 0, "the repository is still read: \(result)")
+        suite.expect(programsRun().isEmpty, "no filter program runs: \(programsRun())")
+        suite.expect(contents() == before, "a check leaves every file, .git included, as it was")
     }
 
     /// Real git, in a folder of its own.
