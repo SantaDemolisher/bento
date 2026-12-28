@@ -10,6 +10,7 @@ enum PinTests {
     static func run(_ suite: TestSuite) {
         mapping(suite)
         aiUsage(suite)
+        closest(suite)
         store(suite)
         dropZone(suite)
         temperatureUnits(suite)
@@ -67,6 +68,37 @@ enum PinTests {
                      && !MenuBarPinSupport.aiUsageIsPinned(current: "codex", .both)
                      && !MenuBarPinSupport.aiUsageIsPinned(current: "off", .codex),
                      "AI Usage is pinned only when all its providers are")
+    }
+
+    /// "Closest to Its Limit": which provider shows, and how the pins treat it.
+    private static func closest(_ suite: TestSuite) {
+        let both: [AgentProvider] = [.codex, .claude]
+        suite.expect(AgentUsagePin.closest(both, used: [.codex: 0.09, .claude: 0.77]) == .claude
+                     && AgentUsagePin.closest(both, used: [.codex: 0.09]) == .codex
+                     && AgentUsagePin.closest(both, used: [.claude: 0]) == .claude
+                     && AgentUsagePin.closest(both, used: [:]) == .codex
+                     && AgentUsagePin.closest(both, used: [.codex: 0.5, .claude: 0.5]) == .codex,
+                     "the provider with the least left shows, one always does, and a tie doesn't flip")
+        suite.expect(MenuBarPinSupport.aiUsageIsPinned(current: "closest", .both)
+                     && MenuBarPinSupport.aiUsageValue(current: "closest", removing: .both) == "off"
+                     && MenuBarPinSupport.aiUsageValue(current: "closest", adding: .both) == "closest"
+                     && MenuBarPinSupport.aiUsageValue(current: "off", adding: .closest) == "closest"
+                     && MenuBarPinSupport.visibleAIUsage(.closest, enabled: ["codex", "claude"]) == .closest
+                     && MenuBarPinSupport.visibleAIUsage(.closest, enabled: ["claude"]) == .claude,
+                     "the closest one counts as both pinned, and unpinning turns it off")
+        func menu(_ pin: AgentUsagePin, _ enabled: [AgentProvider]) -> [String] {
+            AgentUsagePin.menu(pin: pin, enabled: enabled).map { ($0.isCurrent ? "✓" : "") + $0.pin.rawValue }
+        }
+        suite.expect(menu(.both, both) == ["✓both", "codex", "claude", "closest"]
+                     && menu(.closest, both) == ["both", "codex", "claude", "✓closest"]
+                     && menu(.both, [.claude, .gemini]) == ["✓claude"],
+                     "the item's menu ticks what shows and leaves out providers that are off")
+        func shown(_ limits: Set<AgentProvider>, _ seen: Set<AgentProvider>) -> [AgentProvider] {
+            AgentUsagePin.shownProviders(pinned: both, hasLimit: limits, seen: seen)
+        }
+        suite.expect(shown([.claude], [.claude]) == [.claude] && shown([], []) == [.codex]
+                     && shown([.claude], both.reduce(into: []) { $0.insert($1) }) == both,
+                     "a provider never used here takes no room; one whose reading expired keeps its dash")
     }
 
     private static func store(_ suite: TestSuite) {
