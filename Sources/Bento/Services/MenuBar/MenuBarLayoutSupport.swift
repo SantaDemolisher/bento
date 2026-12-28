@@ -237,6 +237,52 @@ enum MenuBarLayoutSupport {
 
     // MARK: Names
 
+    /// Who shows Apple's own icons: MenuBarAgent since macOS 27, Control Center before that.
+    static let agentHost = "com.apple.MenuBarAgent"
+    static let systemHosts: Set<String> = [agentHost, "com.apple.controlcenter"]
+
+    /// The icons inside one child of a system host, which macOS 27 wraps in unnamed groups.
+    static func menuBarItems<Node>(in node: Node, depth: Int = 0, role: (Node) -> String?,
+                                   children: (Node) -> [Node]) -> [Node] {
+        let own = role(node)
+        if own == "AXMenuBarItem" { return [node] }
+        guard own != "AXImage", depth < 3 else { return [] }
+        return children(node).flatMap { menuBarItems(in: $0, depth: depth + 1, role: role, children: children) }
+    }
+
+    /// Which of a system host's icons to list: each once, though every display has its own copy, and
+    /// none without a name. Other apps' icons are listed under their own app.
+    static func hostedIndices(_ items: [AccessibilityItem], host: String) -> [Int] {
+        var seen = Set<String>()
+        return items.indices.filter { index in
+            let id = items[index].identifier.lowercased()
+            if id.isEmpty { return host != agentHost && !items[index].title.isEmpty }
+            return (host != agentHost || id.hasPrefix("com.apple.")) && seen.insert(id).inserted
+        }
+    }
+
+    /// The Control Center module an icon's identifier stands for. macOS 27 writes them in lowercase.
+    static func module(forIdentifier identifier: String) -> String? {
+        let prefix = "com.apple.menuextra."
+        guard identifier.lowercased().hasPrefix(prefix) else { return nil }
+        let name = identifier.dropFirst(prefix.count).lowercased().filter { $0.isLetter }
+        switch name {
+        case "controlcenter": return "BentoBox"
+        case "focusmode", "focus": return "FocusModes"
+        default:
+            return ["WiFi", "Battery", "Sound", "Bluetooth", "NowPlaying", "ScreenMirroring", "Display", "Clock",
+                    "AudioVideoModule", "FaceTime", "Shortcuts", "KeyboardBrightness", "AccessibilityShortcuts",
+                    "UserSwitcher", "Weather", "TimeMachine"].first { $0.lowercased() == name }
+        }
+    }
+
+    /// What to call a system host's icon. The clock's own title is the time.
+    static func hostedName(_ item: AccessibilityItem) -> String {
+        if let module = module(forIdentifier: item.identifier) { return displayName(forModule: module) }
+        if !item.title.isEmpty { return item.title }
+        return splitCamelCase(item.identifier.components(separatedBy: ".").last ?? item.identifier)
+    }
+
     /// Friendly names for Control Center modules and Apple's own extras.
     static func displayName(forModule module: String) -> String {
         switch module {
