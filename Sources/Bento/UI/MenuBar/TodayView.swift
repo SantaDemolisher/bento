@@ -364,6 +364,7 @@ struct TodayView: View {
                 .foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
+            EventAlertBell(event: event, now: now) // Bento: event-alerts
             if let meeting = event.meeting {
                 Button {
                     NSWorkspace.shared.open(meeting.url)
@@ -386,6 +387,7 @@ struct TodayView: View {
         .onTapGesture(count: 2) {
             if event.id == Self.allDayRow { selectedDay = now } else { calendarService.openInCalendar(event) }
         }
+        .contextMenu { EventAlertMenuItem(event: event, now: now) } // Bento: event-alerts
     }
 
     // Bento: reminders

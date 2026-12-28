@@ -49,6 +49,7 @@ struct NotchCalendarSelection: View {
             NotchCalendarSupport.setCalendar(identifier, shown: shown)
             excluded = NotchCalendarSupport.excludedCalendars()
             NotchCalendarService.shared.syncWithPreferences()
+            EventAlertService.shared.syncWithPreferences() // Bento: event-alerts
         })
     }
 }

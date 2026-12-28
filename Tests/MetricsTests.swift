@@ -315,6 +315,7 @@ struct MetricsTests {
             ("limit-forecast", { LimitForecastTests.run(suite) }),
             ("reminders", { ReminderTests.run(suite) }),
             ("screenshot-names", { ScreenshotNamingTests.run(suite) }),
+            ("event-alerts", { EventAlertTests.run(suite) }), // Bento: event-alerts
         ]
         var selected = Set<String>()
         var listOnly = false
