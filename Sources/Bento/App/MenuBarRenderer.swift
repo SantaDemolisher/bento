@@ -100,6 +100,12 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
         return Defaults.sanitizedMenuBarMetricOrder(raw).compactMap(MenuBarMetric.init(rawValue:))
     }
 
+    /// The readings that keep the main item in the bar after "Hide the menu bar icon".
+    static func keepingItem(in defaults: UserDefaults) -> [MenuBarMetric] {
+        defaults.bool(forKey: DefaultsKey.notchHidesMenuBarIcon) && !defaults.bool(forKey: DefaultsKey.menuBarSeparateMetrics)
+            ? enabled(in: defaults) : []
+    }
+
     static func setOrder(_ order: [MenuBarMetric], in defaults: UserDefaults = .standard) {
         let raw = order.map(\.rawValue).joined(separator: ",")
         defaults.set(raw, forKey: DefaultsKey.menuBarMetricOrder)

@@ -34,6 +34,7 @@ enum MenuBarClickTests {
         drawnTitles(suite, defaults: defaults)
         combinedTemperatures(suite, defaults: defaults)
         compactIsNarrower(suite)
+        readingsKeepingTheItem(suite, defaults: defaults)
         gapsAndEdges(suite)
         stackedLines(suite)
         topPadding(suite)
@@ -172,6 +173,19 @@ enum MenuBarClickTests {
                      "compact reserves two digits for the battery")
         suite.expect(width(.standard, 90) == width(.standard, 100) && width(.standard, 90) == standard,
                      "standard keeps its width at every charge")
+    }
+
+    private static func readingsKeepingTheItem(_ suite: TestSuite, defaults: UserDefaults) {
+        let keys = [DefaultsKey.menuBarBattery, DefaultsKey.menuBarWiFi, DefaultsKey.notchHidesMenuBarIcon]
+        defer { keys.forEach(defaults.removeObject(forKey:)) }
+        for metric in MenuBarMetric.allCases { defaults.set(true, forKey: metric.feature.availabilityKey) }
+        defaults.set(true, forKey: DefaultsKey.menuBarBattery)
+        defaults.set(true, forKey: DefaultsKey.menuBarWiFi)
+        suite.expect(MenuBarMetric.keepingItem(in: defaults).isEmpty, "nothing to say until the icon is hidden")
+        defaults.set(true, forKey: DefaultsKey.notchHidesMenuBarIcon)
+        suite.expect(MenuBarMetric.keepingItem(in: defaults) == [.battery, .wifi], "the readings that keep Bento in the bar are named")
+        for metric in MenuBarMetric.keepingItem(in: defaults) { defaults.set(false, forKey: metric.defaultsKey) }
+        suite.expect(MenuBarMetric.keepingItem(in: defaults).isEmpty, "and removing them leaves none")
     }
 
     private static func styled(_ title: NSMutableAttributedString) -> NSAttributedString {
