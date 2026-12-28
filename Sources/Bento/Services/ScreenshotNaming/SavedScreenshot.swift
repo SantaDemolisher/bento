@@ -61,10 +61,21 @@ final class SavedScreenshot: @unchecked Sendable {
 
     /// The name Bento gave the file, written on the file itself. It tells a
     /// name the person chose from one they never saw.
-    static func givenName(of url: URL) -> String? {
+    static func givenName(of url: URL) -> String? { mark(on: url)?.first.map(String.init) }
+
+    /// Whether the file can be the capture first saved under that name. A
+    /// later capture can have been given the same name in its place.
+    static func belongs(_ url: URL, to original: String?) -> Bool {
+        guard let original, let mark = mark(on: url) else { return true }
+        return mark.last.map(String.init) == original
+    }
+
+    /// The given name and the first one, divided by the one character no
+    /// file name has.
+    private static func mark(on url: URL) -> [Substring]? {
         var bytes = [UInt8](repeating: 0, count: 1024)
         let length = getxattr(url.path, CleanerSupport.givenNameAttribute, &bytes, bytes.count, 0, XATTR_NOFOLLOW)
-        return length > 0 ? String(decoding: bytes.prefix(length), as: UTF8.self) : nil
+        return length > 0 ? String(decoding: bytes.prefix(length), as: UTF8.self).split(separator: "/") : nil
     }
 
     func discard() {
@@ -78,6 +89,7 @@ final class SavedScreenshot: @unchecked Sendable {
         let (source, isGone) = lock.withLock { (current, discarded) }
         let isSame = identity != nil && Identity(source) == identity
         let isRestoring = name == original.lastPathComponent && Self.givenName(of: source) == source.lastPathComponent
+            && Self.belongs(source, to: name)
         guard !isGone, isSame || isRestoring, !isInUse(source) else { return false }
         let folder = source.deletingLastPathComponent()
         // A name taken between the check and the move is refused by the move,
@@ -94,7 +106,7 @@ final class SavedScreenshot: @unchecked Sendable {
             if renamex_np(source.path, target.path, UInt32(RENAME_EXCL)) == 0
                 || (errno == ENOTSUP && (try? FileManager.default.moveItem(at: source, to: target)) != nil) {
                 lock.withLock { current = target }
-                let given = Array(free.utf8)
+                let given = Array("\(free)/\(original.lastPathComponent)".utf8)
                 if name == original.lastPathComponent {
                     removexattr(target.path, CleanerSupport.givenNameAttribute, XATTR_NOFOLLOW)
                 } else {

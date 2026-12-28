@@ -13,6 +13,7 @@ final class ScreenshotNamer {
         let title: String?
         let app: String?
         /// The words in the picture without private details, for searching.
+        /// Empty when it mentions passwords or codes.
         let text: String
     }
 
@@ -118,7 +119,12 @@ final class ScreenshotNamer {
     func remembered(_ entry: RecentCaptureEntry) -> Capture? {
         guard Self.isEnabled(), let title = entry.title else { return nil }
         let found = Suggestion(title: title, app: nil, text: entry.text ?? "")
-        return Capture(id: entry.id, date: entry.createdAt, area: .zero, surroundings: Task { [] }, suggestion: Task { found })
+        // What was around it is gone. A nameless window stands in for it, so an
+        // edited one is read again without the menu bar.
+        let area = CGRect(x: entry.anchorX ?? 0, y: entry.anchorY ?? 0, width: entry.anchorWidth ?? 0, height: entry.anchorHeight ?? 0)
+        let around = ScreenshotSurroundings(windows: [.init(app: "", bundleID: "", titles: [], frame: .zero, layer: 0)],
+                                            menuBars: ScreenshotSurroundings.currentMenuBars())
+        return Capture(id: entry.id, date: entry.createdAt, area: area, surroundings: Task { [around] }, suggestion: Task { found })
     }
 
     private func suggest(for image: CGImage, area: CGRect,
@@ -147,13 +153,13 @@ final class ScreenshotNamer {
                            })
         async -> Suggestion? {
         guard !ScreenshotTitle.showsSecret(blocks) else { return nil }
-        let text = blocks.map { ScreenshotTitle.redacted($0.text) }.filter { !$0.isEmpty }.joined(separator: "\n")
+        let text = ScreenshotTitle.searchable(blocks)
         let pick = ScreenshotTitle.prominent(in: blocks)
         var title = pick?.title
-        if let pick, !pick.isHeading,
+        if let pick, !pick.isHeading, !text.isEmpty,
            // The model can need several seconds to load.
            let answer = (await value(of: Task { await askModel(text) }, within: 10) ?? nil).flatMap(ScreenshotTitle.cleaned),
-           ScreenshotTitle.isGrounded(answer, in: text) {
+           ScreenshotTitle.isGrounded(answer, in: text), ScreenshotTitle.plainLines(in: blocks)(answer) {
             title = answer
         }
         return Suggestion(title: title, app: app, text: String(text.prefix(4000)))
@@ -161,13 +167,19 @@ final class ScreenshotNamer {
 
     /// Renames a saved file once its name is known. An edited picture is read
     /// again as it was saved, so nothing blurred or cropped away can name it.
+    /// One that was refused stays refused: the crop may have cut off the sign.
     func rename(_ saved: SavedScreenshot, from capture: Capture?, edited image: CGImage? = nil) {
         guard let capture, Self.renamesFiles() else { return }
         let suggestion = image.map { suggest(for: $0, area: capture.area, surroundings: capture.surroundings) }
             ?? capture.suggestion
         saved.naming = Task { @MainActor in
             guard let found = await Self.value(of: suggestion, within: Self.patience) ?? nil,
-                  let title = found.title, Self.renamesFiles() else { return }
+                  await Self.value(of: capture.suggestion, within: Self.patience) ?? nil != nil,
+                  let title = found.title, Self.renamesFiles() else {
+                // The dated name gives nothing away, so the file can be shown.
+                if Self.isEnabled() { RecentCaptureService.shared.update(id: capture.id) { $0.savedPath = saved.url.path } }
+                return
+            }
             let defaults = UserDefaults.standard
             let name = ScreenshotTitle.fileName(
                 title: title,
@@ -202,12 +214,13 @@ final class ScreenshotNamer {
             entry.savedPath.map { SavedScreenshot(url: URL(fileURLWithPath: $0), original: entry.originalName) }
         }
         guard let saved = renamed[id] ?? stored else { return }
+        let name = saved.url.lastPathComponent
         Task { @MainActor in
             guard await saved.restoreName() else {
                 QuickToolHUD.show(icon: "folder.badge.questionmark", message: strings.fileMoved)
                 return
             }
-            if let item = saved.shelfItem { ShelfService.shared.renameGeneratedItem(item, to: saved.url.lastPathComponent) }
+            ShelfService.shared.renameGeneratedItem(saved.shelfItem, from: name, to: saved.url.lastPathComponent)
             RecentCaptureService.shared.update(id: id) {
                 $0.title = nil
                 $0.originalName = nil
@@ -219,9 +232,13 @@ final class ScreenshotNamer {
 
     /// Shows the saved file, or says that it is gone and stops offering it.
     func showInFinder(_ id: UUID, path: String) {
+        let url = URL(fileURLWithPath: path)
+        let original = RecentCaptureService.shared.entries.first { $0.id == id }?.originalName
         Task { @MainActor in
-            if await Task.detached(operation: { FileManager.default.fileExists(atPath: path) }).value {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            if await Task.detached(operation: {
+                FileManager.default.fileExists(atPath: path) && SavedScreenshot.belongs(url, to: original)
+            }).value {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
             } else {
                 QuickToolHUD.show(icon: "folder.badge.questionmark", message: strings.fileMoved)
                 RecentCaptureService.shared.update(id: id) {
