@@ -74,6 +74,7 @@ extension KeepAwakeLidSleepContract {
         static let sleepStateQueue = DispatchQueue.native
         static var sleepStateProbeSuspensions = 0
         static var probeWrites: [Bool] = []
+        static var isOffLimits = false
         static func pmsetDisableSleepOnQueue(_ on: Bool) -> Bool {
             probeWrites.append(on)
             if configured { disabled = on }
@@ -125,8 +126,10 @@ extension KeepAwakeLidSleepContract {
     enum Shell {
         static var status: Int32 = 0
         static var output: String?
+        static var commands: [String] = []
         static func run(_ executable: String, _ arguments: [String]) -> (status: Int32, output: String) {
-            (status, output ?? "SleepDisabled \(Sudoers.disabled ? 1 : 0)")
+            commands.append(([executable] + arguments).joined(separator: " "))
+            return (status, output ?? "SleepDisabled \(Sudoers.disabled ? 1 : 0)")
         }
     }
     static var onSleep: (() -> Void)?
@@ -597,6 +600,15 @@ enum KeepAwakeClamshellTests {
         C.AdminShell.answer(true); C.drain()
         expect(C.Sudoers.isConfigured() && C.Sudoers.probeWrites.last == false && !C.Sudoers.disabled,
                "probes resume only after authorization finishes and then observe the restored state")
+
+        C.Shell.commands = []
+        C.Sudoers.isOffLimits = true
+        expect(!C.Sudoers.shippedSleepWrite(true) && !C.Sudoers.shippedSleepWrite(false) && C.Shell.commands.isEmpty,
+               "a run that only draws or measures never writes the sleep setting")
+        C.Sudoers.isOffLimits = false
+        expect(C.Sudoers.shippedSleepWrite(true)
+               && C.Shell.commands == ["/usr/bin/sudo -n /usr/bin/pmset disablesleep 1"],
+               "the app itself writes it without asking for a password")
 
         _ = C.reset(); C.Sudoers.disabled = true
         var mayPrompt = true

@@ -131,6 +131,9 @@ enum Sudoers {
     // Authorization runs outside this queue so quitting never waits for a
     // password prompt. Probes must not reapply a stale state during that off.
     private static var sleepStateProbeSuspensions = 0
+    /// Set by the modes that only draw or measure. Even checking the rule
+    /// writes the sleep setting, which the Bento in use may be changing.
+    static var isOffLimits = false
 
     /// Vorssaint's rule has the name and contents Bento 3.5.0 used, so every
     /// change to the rule files checks for that app first.
@@ -234,7 +237,7 @@ enum Sudoers {
     }
 
     private static func pmsetDisableSleepOnQueue(_ on: Bool) -> Bool {
-        Shell.run("/usr/bin/sudo", ["-n", "/usr/bin/pmset", "disablesleep", on ? "1" : "0"]).status == 0
+        !isOffLimits && Shell.run("/usr/bin/sudo", ["-n", "/usr/bin/pmset", "disablesleep", on ? "1" : "0"]).status == 0
     }
 }
 
