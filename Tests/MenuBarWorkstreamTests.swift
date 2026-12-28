@@ -15,6 +15,7 @@ enum MenuBarWorkstreamTests {
         reveal(suite)
         revealTimers(suite)
         clock(suite)
+        agenda(suite)
         quickEvents(suite)
         weather(suite)
         MenuBarWeatherRequestTests.run(suite)
@@ -47,6 +48,47 @@ enum MenuBarWorkstreamTests {
                      && !strings.managerDescription(canHide: false).contains("chevron")
                      && !strings.managerDescription(canHide: false).contains("Hide"),
                      "where macOS won't let Bento hide icons, the feature doesn't promise it")
+    }
+
+    private struct AgendaEvent: ClockCalendarSupport.AgendaEvent {
+        let start: Date, end: Date
+        var allDay = false
+    }
+
+    private static func agenda(_ suite: TestSuite) {
+        let calendar = Calendar.current
+        // A Monday at 2 PM.
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 28, hour: 14))!
+        func day(_ offset: Int, _ hour: Int = 0) -> Date {
+            calendar.date(byAdding: .hour, value: hour, to: calendar.date(byAdding: .day, value: offset,
+                                                                         to: calendar.startOfDay(for: now))!)!
+        }
+        func allDay(_ first: Int, _ last: Int) -> AgendaEvent {
+            AgendaEvent(start: day(first), end: day(last + 1).addingTimeInterval(-1), allDay: true)
+        }
+        let meeting = AgendaEvent(start: day(0, 15), end: day(0, 16))
+        let trips = [allDay(-6, 6), allDay(0, 0), allDay(-1, 0), allDay(0, 1)]
+        let crowded = ClockCalendarSupport.upNext(trips + [meeting, allDay(1, 1)], now: now)
+        suite.expect(crowded.next.map(\.start) == [meeting.start, day(1)] && crowded.allDay.count == 4,
+                     "all-day events under way share one row, so this afternoon's meeting stays in Up next")
+        let later = (1...6).map { AgendaEvent(start: day($0, 9), end: day($0, 10)) }
+        suite.expect(ClockCalendarSupport.upNext(later, now: now).next.count == 4
+                     && ClockCalendarSupport.upNext(later + [allDay(0, 0)], now: now).next.count == 3
+                     && ClockCalendarSupport.upNext([AgendaEvent(start: day(0, 9), end: day(0, 10))], now: now).next.isEmpty,
+                     "Up next holds four rows in all, and nothing that has ended")
+        func time(_ event: AgendaEvent, namesDay: Bool = true) -> String {
+            ClockCalendarSupport.agendaTime(event, now: now, namesDay: namesDay)
+        }
+        let weekday = { (date: Date) in date.formatted(.dateTime.weekday(.abbreviated)) }
+        suite.expect(time(allDay(-6, 6)) == "Until " + weekday(day(6)) && time(allDay(0, 0)) == "All day"
+                     && time(allDay(-6, 0)) == "All day" && time(allDay(-6, 6), namesDay: false) == "All day",
+                     "a break that began last week says when it ends, not the weekday it began")
+        suite.expect(time(allDay(-1, 9)) == "Until " + day(9).formatted(.dateTime.month(.abbreviated).day()),
+                     "an end more than a week away is a date, since its weekday would read as this week's")
+        let overnight = AgendaEvent(start: day(-1, 22), end: day(0, 15))
+        suite.expect(!time(overnight).hasPrefix(weekday(day(-1))) && time(allDay(1, 1)) == "Tomorrow All day"
+                     && time(allDay(2, 2)) == weekday(day(2)) + " All day" && time(meeting) == time(meeting, namesDay: false),
+                     "only an event still to come on another day names its day")
     }
 
     private static func accessibilityMatching(_ suite: TestSuite) {

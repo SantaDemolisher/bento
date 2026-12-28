@@ -242,16 +242,23 @@ struct TodayView: View {
     // MARK: Agenda
 
     private var agendaTitle: String {
-        guard let selectedDay, !calendar.isDate(selectedDay, inSameDayAs: now) else { return "Up next" }
+        guard let selectedDay else { return "Up next" }
         return selectedDay.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
     }
 
+    /// Several all-day events in one row, which opens today's full list.
+    private static let allDayRow = "all-day"
+
     private var agendaEvents: [TodayEvent] {
-        if let selectedDay, !calendar.isDate(selectedDay, inSameDayAs: now) {
+        if let selectedDay {
             guard let interval = calendar.dateInterval(of: .day, for: selectedDay) else { return [] }
             return allEvents.filter { $0.start < interval.end && $0.end > interval.start }
         }
-        return Array(allEvents.filter { $0.end > now }.sorted { $0.start < $1.start }.prefix(4))
+        let (next, allDay) = ClockCalendarSupport.upNext(allEvents, now: now)
+        guard let first = allDay.first, allDay.count > 1 else { return next + allDay }
+        return next + [TodayEvent(id: Self.allDayRow, title: "\(allDay.count) all-day events", start: first.start,
+                                  end: now, allDay: true, location: allDay.map(\.title).joined(separator: ", "),
+                                  calendarTitle: "", color: first.color, meeting: nil, calendarItemIdentifier: "")]
     }
 
     private var agendaCard: some View {
@@ -322,8 +329,10 @@ struct TodayView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .lineLimit(1)
                 HStack(spacing: 5) {
-                    Text(timeText(event))
-                        .monospacedDigit()
+                    if event.id != Self.allDayRow {
+                        Text(ClockCalendarSupport.agendaTime(event, now: now, namesDay: selectedDay == nil))
+                            .monospacedDigit()
+                    }
                     if let soon = ClockCalendarSupport.startsInText(start: event.start, end: event.end, now: now), !event.allDay {
                         Text(soon)
                             .foregroundStyle(soon == "now" ? Color.green : Color.orange)
@@ -356,16 +365,9 @@ struct TodayView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { calendarService.openInCalendar(event) }
-    }
-
-    private func timeText(_ event: TodayEvent) -> String {
-        let sameDay = calendar.isDate(event.start, inSameDayAs: now)
-        let dayPrefix = sameDay || selectedDay != nil ? ""
-            : calendar.isDateInTomorrow(event.start) ? "Tomorrow " : event.start.formatted(.dateTime.weekday(.abbreviated)) + " "
-        if event.allDay { return dayPrefix + "All day" }
-        return dayPrefix + event.start.formatted(date: .omitted, time: .shortened)
-            + "–" + event.end.formatted(date: .omitted, time: .shortened)
+        .onTapGesture(count: 2) {
+            if event.id == Self.allDayRow { selectedDay = now } else { calendarService.openInCalendar(event) }
+        }
     }
 
     private var quickDraft: QuickEventDraft? {

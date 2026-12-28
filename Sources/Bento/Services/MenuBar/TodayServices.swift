@@ -7,7 +7,7 @@ import CoreLocation
 import EventKit
 
 /// One event as the Today view shows it. Display values only.
-struct TodayEvent: Identifiable, Equatable {
+struct TodayEvent: Identifiable, Equatable, ClockCalendarSupport.AgendaEvent {
     let id: String
     let title: String
     let start: Date
@@ -116,11 +116,6 @@ final class TodayCalendarService: ObservableObject {
     func events(on day: Date, calendar: Calendar = .current) -> [TodayEvent] {
         guard let interval = calendar.dateInterval(of: .day, for: day) else { return [] }
         return events.filter { $0.start < interval.end && $0.end > interval.start }
-    }
-
-    /// The rest of today and the next days, up to `limit`.
-    func upcoming(now: Date = Date(), limit: Int = 6) -> [TodayEvent] {
-        Array(events.filter { $0.end > now }.sorted { $0.start < $1.start }.prefix(limit))
     }
 
     /// Saves a quick event to the default calendar. Returns an error text.
