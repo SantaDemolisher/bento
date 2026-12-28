@@ -76,6 +76,10 @@ enum NotchHandoverTests {
         func captureIfChanged() {}
     }
 
+    enum WindowPreviewProvider {
+        static var inView = true
+        static func screenIsInView() -> Bool { inView }
+    }
     enum QuickToolHUD {
         static var messages = 0
         static func show(icon: String, message: String) { messages += 1 }
@@ -133,6 +137,7 @@ enum NotchHandoverTests {
             ("Focus", true, 1, { $0.startFocus(pomodoro: false, minutes: 25) }),
             ("a resumed block", true, 0, { $0.startFocus(pomodoro: false, minutes: 1, lockedSeconds: 60, resuming: true) }),
             ("a countdown without timer notices", false, 0, { $0.start(mode: .timer, minutes: 5) }),
+            ("a command-bar timer", false, 1, { $0.start(mode: .timer, minutes: 5, fromLauncher: true) }),
         ]
         NotchService.shared = Island()
         for (name, notices, requests, start) in starts {
@@ -145,7 +150,9 @@ enum NotchHandoverTests {
 
         // The Timer page shows the end itself; anything over it, or no island, leaves the message to say it.
         for (page, draws, unseen) in [(NotchModule.timer, false, 0), (nil, false, 1), (nil, true, 0)] {
-            for (fromCommandBar, notices) in [(true, true), (true, false), (false, true), (false, false)] {
+            for (fromCommandBar, notices, inView) in [(true, true, true), (true, false, true), (true, false, false),
+                                                      (false, true, true), (false, true, false), (false, false, false)] {
+                WindowPreviewProvider.inView = inView
                 let island = Island()
                 island.page = page
                 island.draws = draws
@@ -156,8 +163,8 @@ enum NotchHandoverTests {
                 timer.runsWithoutIsland = fromCommandBar
                 timer.session.start(mode: .timer, minutes: 1, now: 0)
                 timer.finishIfDue(at: 61)
-                suite.expect(timer.session.completed && QuickToolHUD.messages == (fromCommandBar ? unseen : 0)
-                                && Notifier.posts == (!fromCommandBar && notices ? unseen : 0),
+                suite.expect(timer.session.completed && QuickToolHUD.messages == (fromCommandBar && inView ? unseen : 0)
+                                && Notifier.posts == ((fromCommandBar ? !inView : notices) ? unseen : 0),
                              "a timer announces its end once, and not where its page already shows it")
             }
         }

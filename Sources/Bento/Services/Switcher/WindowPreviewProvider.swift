@@ -480,7 +480,7 @@ final class WindowPreviewProvider {
 
     /// Apps still become active with the displays off, as when a script
     /// launches one, so the switcher asks before capturing.
-    private static func screenIsInView() -> Bool {
+    static func screenIsInView() -> Bool {
         SwitcherSupport.screenIsInView(session: CGSessionCopyCurrentDictionary() as? [String: Any],
                                        displaysAsleep: CGDisplayIsAsleep(CGMainDisplayID()) != 0)
     }

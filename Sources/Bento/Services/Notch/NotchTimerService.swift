@@ -61,7 +61,7 @@ final class NotchTimerService: ObservableObject {
 
     /// The end falls back to a notification where the island cannot show it.
     private func askToNotify() {
-        if session.mode != .stopwatch, NotchSupport.routes(.timer) { Notifier.requestPermission() }
+        if session.mode != .stopwatch, runsWithoutIsland || NotchSupport.routes(.timer) { Notifier.requestPermission() }
     }
 
     /// `resuming` picks up a block already under way, as at launch, which asks for nothing.
@@ -148,9 +148,9 @@ final class NotchTimerService: ObservableObject {
         let notch = NotchService.shared
         if !notch.show(NotchNotice(event: .timer, title: title, detail: detail, symbol: "timer", mascot: reaction)),
            !notch.isShowing(.timer) {
-            if runsWithoutIsland { QuickToolHUD.show(icon: "timer", message: title) }
-            // Behind a lock screen, say, the island cannot tell.
-            else if NotchSupport.routes(.timer) { Notifier.post(title: title, body: detail) }
+            if runsWithoutIsland, WindowPreviewProvider.screenIsInView() { QuickToolHUD.show(icon: "timer", message: title) }
+            // Behind a lock screen, say, neither can tell.
+            else if runsWithoutIsland || NotchSupport.routes(.timer) { Notifier.post(title: title, body: detail) }
         }
         // It takes the news in the notice, or where it is when the notice cannot show.
         NotchService.shared.reactMascot(reaction)
