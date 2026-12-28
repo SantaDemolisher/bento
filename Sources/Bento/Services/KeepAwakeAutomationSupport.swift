@@ -42,6 +42,25 @@ struct KeepAwakeGrace {
     }
 }
 
+/// A session ended by hand or by heat while its rules still asked for one, so
+/// they may not start it again until they have let go. Power, displays and apps
+/// do when they no longer hold. Agents pause for every question, so theirs also
+/// waits out the grace time.
+struct KeepAwakeStop {
+    let agents: Bool
+    var idleSince: ContinuousClock.Instant?
+
+    mutating func isOver(satisfied: Bool, agentsGrace: Int, now: ContinuousClock.Instant = .now) -> Bool {
+        guard agents else { return !satisfied }
+        guard satisfied else {
+            idleSince = idleSince ?? now
+            return false
+        }
+        defer { idleSince = nil }
+        return idleSince.map { now - $0 >= .seconds(agentsGrace) } ?? false
+    }
+}
+
 enum KeepAwakeAutomationSupport {
     private static let screenLockedKey = "CGSSessionScreenIsLocked"
 

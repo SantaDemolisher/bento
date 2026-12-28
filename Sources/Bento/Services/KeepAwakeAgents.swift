@@ -28,7 +28,8 @@ enum KeepAwakeAgents {
     }
 
     /// Muted projects count, since muting only silences their alerts. So does a
-    /// delegated session whose thread is unknown, which the list leaves out.
+    /// delegated session whose thread is unknown, which the list leaves out,
+    /// and a finished turn waiting for a command it left running.
     static func working(rows: [AgentSessionRow], sessions: [AgentSession], live: [AgentLiveSession],
                         in defaults: UserDefaults = .standard) -> [AgentWork] {
         let followed = tracked(in: defaults)
@@ -36,8 +37,9 @@ enum KeepAwakeAgents {
         let children = sessions.filter {
             $0.isDelegate && $0.phase == .working && AgentSessionList.parent(of: $0, among: sessions, live: live) == nil
         }
+        let background = sessions.filter { $0.phase == .finished && !$0.closed && $0.backgroundUntil != nil }
         return (rows.filter { $0.group == .working }.map { AgentWork(provider: $0.provider, project: $0.project, since: $0.since) }
-            + children.map { AgentWork(provider: $0.provider, project: $0.project, since: $0.turnStarted ?? $0.phaseSince) })
+            + (children + background).map { AgentWork(provider: $0.provider, project: $0.project, since: $0.turnStarted ?? $0.phaseSince) })
             .filter { followed.contains($0.provider) }
             .sorted { ($0.since, $0.project) < ($1.since, $1.project) }
     }

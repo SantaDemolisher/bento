@@ -76,6 +76,53 @@ enum KeepAwakeAgentsTests {
         suite.expect(working(session(["user-prompt-submit", "ask-user-question"]), at: 3).isEmpty,
                      "a question waiting for an answer does not count")
 
+        func stopped(_ tasks: [[String: Any]], then more: [String] = []) -> AgentSessionTracker {
+            var tracker = thinking
+            var payload = AgentSessionTests.payload("stop")
+            payload["background_tasks"] = tasks
+            var context = AgentHookContext()
+            context.env["CLAUDE_PID"] = "4242"
+            _ = AgentHookEvent.event(payload, time: Date(timeIntervalSince1970: 60), context: context).map { tracker.apply($0) }
+            for name in more { _ = AgentSessionTests.event(name, at: 61).map { tracker.apply($0) } }
+            return tracker
+        }
+        let shell: [String: Any] = ["id": "task-001", "type": "shell", "status": "running", "command": "swift build"]
+        let left = stopped([shell])
+        suite.expect(pruned(left, at: 61 + 44 * 60).count == 1 && pruned(left, at: 60 + 45 * 60).isEmpty,
+                     "a command a finished turn left running counts for 45 minutes")
+        suite.expect(left.sessions.values.allSatisfy { $0.phase == .finished }, "the turn itself is still shown as finished")
+        suite.expect(pruned(left, at: 70, alive: false).isEmpty && working(stopped([shell], then: ["session-end"]), at: 62).isEmpty,
+                     "work left running ends with its session")
+        suite.expect(working(stopped([shell], then: ["stop"]), at: 62).isEmpty && working(stopped([]), at: 61).isEmpty
+                        && working(stopped([["type": "cloud session", "status": "running"], ["type": "shell", "status": "completed"]]), at: 61).isEmpty,
+                     "only work still running on this Mac counts")
+
+        func compacted(after names: [String], then more: [String] = []) -> AgentSessionTracker {
+            var tracker = session(names + ["pre-compact"])
+            suite.expect(tracker.sessions.values.first?.phase == .working, "compacting shows as work")
+            for name in more { _ = AgentSessionTests.event(name, at: 8).map { tracker.apply($0) } }
+            var start = AgentSessionTests.event("session-start", at: 9)!
+            start.source = "compact"
+            tracker.apply(start)
+            return tracker
+        }
+        suite.expect(compacted(after: ["user-prompt-submit", "stop"]).sessions.values.first?.phase == .finished
+                        && compacted(after: ["session-start"]).sessions.values.first?.phase == .ready,
+                     "compacting between turns leaves the session where it stood")
+        suite.expect(compacted(after: ["user-prompt-submit"]).sessions.values.first?.phase == .working
+                        && compacted(after: ["session-start"], then: ["user-prompt-submit"]).sessions.values.first?.phase == .working,
+                     "compacting inside a turn is still that turn")
+
+        func replayed(_ names: [String], alive: Bool) -> Bool {
+            var tracker = AgentSessionTracker()
+            tracker.replay(names.enumerated().compactMap { AgentSessionTests.event($1, at: TimeInterval($0)) },
+                           now: Date(timeIntervalSince1970: 60)) { _ in alive }
+            return !working(tracker, at: 60).isEmpty
+        }
+        suite.expect(replayed(["user-prompt-submit"], alive: true) && !replayed(["user-prompt-submit"], alive: false)
+                        && !replayed(["user-prompt-submit", "stop"], alive: true),
+                     "of what was saved while Bento was away, only a turn still running counts")
+
         func turn(_ provider: AgentProvider) -> AgentLiveSession {
             AgentLiveSession(id: "/logs/\(provider.rawValue).jsonl", provider: provider, started: Date(timeIntervalSince1970: 0),
                              lastActivity: Date(timeIntervalSince1970: 0), model: "", project: "bento", tokens: AgentTokens(), cost: 0)
@@ -165,6 +212,35 @@ enum KeepAwakeAgentsTests {
         C.ProcessInfo.processInfo.thermalState = .nominal
         hot.evaluateAutomation()
         suite.expect(!hot.isActive, "agents still working do not start it again once the Mac has cooled")
+
+        let desk = agentSession()
+        C.externalDisplay = true
+        C.SystemInfo.battery = (isOnBattery: false, percent: 80)
+        C.ProcessInfo.processInfo.thermalState = .serious
+        desk.checkBattery()
+        suite.expect(desk.isActive, "heat ends nothing on a docked Mac, which macOS keeps on anyway")
+        C.SystemInfo.battery = (isOnBattery: true, percent: 80)
+        desk.checkBattery()
+        suite.expect(!desk.isActive, "unplugged from the desk, it does")
+
+        let off = agentSession()
+        off.toggle()
+        off.matchingConditions = []
+        off.evaluateAutomation()
+        off.matchingConditions = [.agents]
+        off.evaluateAutomation()
+        suite.expect(!off.isActive && off.automationStop != nil, "turned off by hand, a question answered does not turn it on again")
+        off.automationStop?.idleSince = .now - .seconds(360)
+        off.evaluateAutomation()
+        suite.expect(off.isActive && off.automationStop == nil, "work begun after a real pause does")
+
+        let waiting = agentSession()
+        waiting.matchingConditions = []
+        waiting.evaluateAutomation()
+        waiting.toggle()
+        waiting.matchingConditions = [.agents]
+        waiting.evaluateAutomation()
+        suite.expect(!waiting.isActive, "turned off just after a turn, the next one does not turn it on again")
 
         let manual = C.reset()
         manual.activate(minutes: 60)

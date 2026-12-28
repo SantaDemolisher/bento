@@ -73,6 +73,10 @@ struct AgentSession: Identifiable, Equatable {
     /// The session's process is gone but its last turn still shows, as a
     /// recent finish, failure or interruption.
     var closed = false
+    /// Until when work a finished turn left running still counts.
+    var backgroundUntil: Date?
+    /// Where the session stood before compacting between two turns.
+    var compactedFrom: AgentSessionPhase?
 
     init(id: String, at time: Date) {
         self.id = id
@@ -156,6 +160,7 @@ struct AgentSessionTracker: Equatable {
             return nil
         }
         if event.kind != .sessionEnd { session.closed = false }
+        if ![.preCompact, .postCompact, .sessionStart, .notification].contains(event.kind) { session.compactedFrom = nil }
         let before = session.phase
         var change: AgentSessionChange?
         func move(_ phase: AgentSessionPhase) {
@@ -174,7 +179,12 @@ struct AgentSessionTracker: Equatable {
         switch event.kind {
         case .sessionStart:
             // A compaction or resume inside a turn starts the session again.
-            if session.phase == .ended || (event.source != "compact" && session.phase != .working) {
+            if event.source == "compact", let phase = session.compactedFrom {
+                session.compactedFrom = nil
+                session.action = nil
+                session.turnStarted = nil
+                move(phase)
+            } else if session.phase == .ended || (event.source != "compact" && session.phase != .working) {
                 move(.ready)
                 session.action = nil
                 session.detail = nil
@@ -262,6 +272,7 @@ struct AgentSessionTracker: Equatable {
             session.tool = nil
             session.detail = event.summary
             session.subagents.removeAll()
+            session.backgroundUntil = event.leavesWork ? event.time.addingTimeInterval(Self.staleTool) : nil
             move(.finished)
             if before != .finished {
                 change = .finished(session, duration: event.time.timeIntervalSince(session.turnStarted ?? session.started))
@@ -284,7 +295,8 @@ struct AgentSessionTracker: Equatable {
         case .preCompact:
             session.action = .compacting
             if !session.phase.needsYou && session.phase != .working {
-                beginTurnIfNeeded()
+                session.compactedFrom = session.phase == .ended ? .ready : session.phase
+                session.turnStarted = event.time
                 move(.working)
             }
         case .postCompact:
@@ -299,6 +311,12 @@ struct AgentSessionTracker: Equatable {
         }
         sessions[session.id] = session
         return change
+    }
+
+    /// Takes in what was saved while Bento was away, and drops what has ended since.
+    mutating func replay(_ events: [AgentHookEvent], now: Date, alive: (Int32) -> Bool) {
+        events.forEach { apply($0) }
+        prune(now: now, alive: alive)
     }
 
     private static func notification(_ event: AgentHookEvent, session: inout AgentSession,
@@ -368,6 +386,10 @@ struct AgentSessionTracker: Equatable {
     mutating func prune(now: Date, alive: (Int32) -> Bool) {
         for (id, var session) in sessions {
             let silent = now.timeIntervalSince(session.lastEvent)
+            if let until = session.backgroundUntil, until <= now {
+                session.backgroundUntil = nil
+                sessions[id] = session
+            }
             if session.phase == .ended {
                 if now.timeIntervalSince(session.phaseSince) > Self.endedRetention { sessions[id] = nil }
                 continue

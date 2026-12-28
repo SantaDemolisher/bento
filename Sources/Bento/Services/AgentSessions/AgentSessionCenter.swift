@@ -162,7 +162,7 @@ final class AgentSessionCenter: ObservableObject {
         AgentHookInstaller(paths: paths).refreshHelper()
         let server = AgentHookServer(paths: paths) { [weak self] line in
             guard let event = AgentHookEvent.parse(line) else { return }
-            DispatchQueue.main.async { self?.apply(event, alerting: true) }
+            DispatchQueue.main.async { self?.apply(event) }
         }
         server.onQuestion = { [weak self] line, id in
             guard let request = AgentQuestionRequest(line: line, id: id) else { return false }
@@ -181,8 +181,12 @@ final class AgentSessionCenter: ObservableObject {
                 .filter { $0.time > horizon }.sorted { $0.time < $1.time }
             guard !events.isEmpty else { return }
             DispatchQueue.main.async {
-                // Old news makes no alert; only where each session stands.
-                events.forEach { self?.apply($0, alerting: false) }
+                // Old news makes no alert; only where each session stands now.
+                guard let self, self.running else { return }
+                events.forEach { self.release(self.questions.apply($0)) }
+                self.tracker.replay(events, now: Date(), alive: Self.processIsAlive)
+                self.rebuild()
+                self.scheduleTimer()
             }
         }
     }
@@ -196,13 +200,13 @@ final class AgentSessionCenter: ObservableObject {
 
     // MARK: Events
 
-    private func apply(_ event: AgentHookEvent, alerting: Bool) {
+    private func apply(_ event: AgentHookEvent) {
         guard running else { return }
         release(questions.apply(event))
         let change = tracker.apply(event)
         rebuild()
         scheduleTimer()
-        guard alerting, let change else { return }
+        guard let change else { return }
         let preferences = AgentSessionAlertPreferences.current()
         guard preferences.alerts(change) else { return }
         if NotchAgentSupport.showsUsage(), preferences.playsSound(change) { NSSound(named: "Glass")?.play() }

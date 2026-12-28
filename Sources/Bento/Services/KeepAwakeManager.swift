@@ -78,7 +78,7 @@ final class KeepAwakeManager: ObservableObject {
     private var lastExternalDisplayConnected: Bool?
     private var screenLocked = false
     private var sessionPausedForScreenLock = false
-    private var automationSuppressedUntilConditionsClear = false
+    private var automationStop: KeepAwakeStop?
     private var recoveryCompleted = false
     private var launchActivationPending = true
     private var isTerminating = false
@@ -144,7 +144,7 @@ final class KeepAwakeManager: ObservableObject {
         if isActive {
             // Stopping a session the automation still wants keeps it stopped
             // until its conditions clear.
-            automationSuppressedUntilConditionsClear = automationConditionsHold()
+            holdAutomation()
             deactivate(reason: .manual)
         } else {
             startLastPick()
@@ -172,7 +172,7 @@ final class KeepAwakeManager: ObservableObject {
 
     /// A deliberate automation change lets the automation act again after a manual stop.
     func automationPreferencesDidChange() {
-        automationSuppressedUntilConditionsClear = false
+        automationStop = nil
         syncWithPreferences()
     }
 
@@ -227,7 +227,7 @@ final class KeepAwakeManager: ObservableObject {
     private func activate(end: Date?, trigger: SessionTrigger, minutes: Int? = nil) {
         guard !isTerminating, AppFeature.keepAwake.isAvailable else { return }
         if trigger != .automation {
-            automationSuppressedUntilConditionsClear = false
+            automationStop = nil
             activeAutomationConditions.removeAll()
         }
         clearGrace()
@@ -350,10 +350,11 @@ final class KeepAwakeManager: ObservableObject {
         if runningAppBundleIDs != selectedApps { runningAppBundleIDs = selectedApps }
         syncScreenLockMonitoring()
         setScreenMonitoringEnabled(available && defaults.bool(forKey: DefaultsKey.keepAwakeExternalDisplay))
-        setPowerMonitoringEnabled(available && defaults.bool(forKey: DefaultsKey.keepAwakeConnectedToPower))
         setRunningAppsMonitoringEnabled(available && defaults.bool(forKey: DefaultsKey.keepAwakeRunningApps)
                                         && !runningAppBundleIDs.isEmpty)
         setMonitoredAgents(KeepAwakeAgents.tracked())
+        // Any rule may wait out a low battery, so each hears of the charger.
+        setPowerMonitoringEnabled(available && !currentEnabledAutomationConditions().isEmpty)
         evaluateAutomation()
     }
 
@@ -519,10 +520,11 @@ final class KeepAwakeManager: ObservableObject {
         let satisfied = KeepAwakeAutomationSupport.conditionsSatisfied(
             matching: matches, enabled: enabled, requireAll: requireAll)
 
-        if automationSuppressedUntilConditionsClear {
-            if !satisfied { automationSuppressedUntilConditionsClear = false }
+        if automationStop != nil {
             if sessionTrigger == .automation { deactivate(reason: .manual) }
-            return
+            guard automationStop?.isOver(satisfied: satisfied, agentsGrace: agentsGrace) == true else { return }
+            automationStop = nil
+            guard satisfied else { return }
         }
 
         let available = AppFeature.keepAwake.isAvailable
@@ -560,6 +562,16 @@ final class KeepAwakeManager: ObservableObject {
             UserDefaults.standard.integer(forKey: DefaultsKey.keepAwakePowerDisconnectDelay))
     }
 
+    private var agentsGrace: Int {
+        KeepAwakeAgents.sanitizedGrace(UserDefaults.standard.integer(forKey: DefaultsKey.keepAwakeAgentsGrace)) * 60
+    }
+
+    /// Ending a session its rules still ask for keeps them from starting it again.
+    private func holdAutomation() {
+        let holds = automationConditionsHold(), waits = waitingFor.contains(.agents)
+        automationStop = holds || waits ? KeepAwakeStop(agents: waits || !workingAgents.isEmpty, idleSince: holds ? nil : .now) : nil
+    }
+
     /// The matches an automatic session runs on: Power and agents still count
     /// until their grace time runs out.
     private func activeAutomationMatches(_ matches: Set<KeepAwakeAutomationCondition>,
@@ -567,8 +579,7 @@ final class KeepAwakeManager: ObservableObject {
         -> Set<KeepAwakeAutomationCondition> {
         let deadlines = grace.deadlines(
             enabled: enabled, previous: activeAutomationConditions, matching: matches,
-            seconds: [.power: powerDisconnectDelay, .agents: KeepAwakeAgents.sanitizedGrace(
-                UserDefaults.standard.integer(forKey: DefaultsKey.keepAwakeAgentsGrace)) * 60])
+            seconds: [.power: powerDisconnectDelay, .agents: agentsGrace])
         let deadline = deadlines.values.min()
         activeAutomationConditions = matches
         if graceEvaluation?.deadline != deadline {
@@ -649,7 +660,7 @@ final class KeepAwakeManager: ObservableObject {
     private func continueAutomaticallyAfterTimerIfNeeded() -> Bool {
         guard sessionTrigger == .manual || sessionTrigger == .launch,
               AppFeature.keepAwake.isAvailable,
-              !automationSuppressedUntilConditionsClear,
+              automationStop == nil,
               batteryProtectionPercent() == nil else { return false }
         let enabled = currentEnabledAutomationConditions()
         let matches = currentMatchingAutomationConditions(enabled: enabled)
@@ -1009,10 +1020,12 @@ final class KeepAwakeManager: ObservableObject {
     private func checkBattery() {
         guard isActive else { return }
         // Every closed-lid session, however it started. A rule that still holds
-        // must not start it again as soon as the Mac has cooled in a bag.
+        // must not start it again as soon as the Mac has cooled in a bag. A
+        // docked Mac is on a desk, and macOS keeps it on either way.
         if clamshellActive, BrightnessService.lidClosed() == true,
-           FanControlResumePolicy.defersResume(thermalState: ProcessInfo.processInfo.thermalState) {
-            automationSuppressedUntilConditionsClear = automationConditionsHold()
+           FanControlResumePolicy.defersResume(thermalState: ProcessInfo.processInfo.thermalState),
+           !(Self.hasExternalDisplay() == true && SystemInfo.batterySnapshot()?.isOnBattery == false) {
+            holdAutomation()
             deactivate(reason: .heat)
         } else if batteryProtectionPercent() != nil {
             deactivate(reason: .battery)

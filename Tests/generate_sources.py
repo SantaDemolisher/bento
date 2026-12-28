@@ -3005,6 +3005,8 @@ def main():
         "    private func scheduleAutomationEvaluation(",
         "    private func evaluateAutomation(",
         "    private var powerDisconnectDelay:",
+        "    private var agentsGrace:",
+        "    private func holdAutomation(",
         "    private func activeAutomationMatches(",
         "    private func clearGrace(",
         "    private func noteSleepRestored(",
@@ -3054,7 +3056,7 @@ def main():
           + "var lidSleepRetry: (attempts: Int, work: DispatchWorkItem)?\n"
           + "var clamshellSetupInProgress = false\nvar clamshellSetupFailed = false\nvar passwordlessClamshell = true\n"
           + "var recoveryCompleted = false\nvar launchActivationPending = true\nvar screenLocked = false\nvar assertionsHeld = false\n"
-          + "var assertionReleases = 0\nvar automationSuppressedUntilConditionsClear = false\n"
+          + "var assertionReleases = 0\nvar automationStop: KeepAwakeStop?\n"
           + "var grace = KeepAwakeGrace()\nlet lidGuard = ClosedLidGuard()\n"
           + "var graceEvaluation: (deadline: ContinuousClock.Instant, task: Task<Void, Never>)?\n"
           + "var endTimer: Timer?\nvar batteryTimer: Timer?\nvar endDate: Date?\nvar sessionTrigger: SessionTrigger?\nvar sessionMinutes: Int?\n"
@@ -3074,6 +3076,7 @@ def main():
           + "static var bentoDischarge = false\n"
           + "static func bentoDischargeOnAdapter() -> Bool { bentoDischarge }\n"
           + "func observeChargeState(_ enabled: Bool) {}\n"
+          + "static func hasExternalDisplay() -> Bool? { externalDisplay }\n"
           + "var onSessionEnded: ((EndReason) -> Void)?\n"
           + "var lidDimmingNotificationPort: IONotificationPortRef?\nvar lidDimmingNotification: io_object_t = 0\n"
           + "var lidClosedForDimming: Bool?\nvar savedDisplayBrightness: Double?\n"
@@ -3099,7 +3102,7 @@ def main():
           + "}\n")
     write("KeepAwakeTimerHandoff.swift", "import Foundation\n\nextension KeepAwakeTimerHandoffContract {\n"
           + "final class Service {\nvar sessionTrigger = SessionTrigger.manual\n"
-          + "var automationSuppressedUntilConditionsClear = false\n"
+          + "var automationStop: KeepAwakeStop?\n"
           + "var activeAutomationConditions: Set<KeepAwakeAutomationCondition> = []\n"
           + "var enabled: Set<KeepAwakeAutomationCondition> = []\n"
           + "var matching: Set<KeepAwakeAutomationCondition> = []\n"
