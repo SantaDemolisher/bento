@@ -12,10 +12,9 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
   `com.sachinmitra.bento.dev.<ws>`. Clean build ≈ 90 s.
 - Health check: `./build/BentoDeveloper --selftest` must print `SELFTEST OK`.
 - Tests: `./build.sh --test`, one suite with `./build.sh --test-suite=NAME`,
-  list with `./build.sh --list-tests`. The test executable compiles an explicit
-  source list in `build.sh` (search `Sources/Bento/Core/Defaults.swift` there);
-  add new pure-logic sources and new test files to it. Tests passing does not
-  prove the app builds: build the app too.
+  list with `./build.sh --list-tests`. Tests link the real app module
+  (`@testable`), so new sources and test files are picked up on their own.
+  `-enable-testing` stays off in release builds.
 - Add no new compiler warnings (a few pre-existing test warnings are known).
 - Look at what you built. The Mac is locked overnight, so screenshots come back
   black; render views offscreen instead: list your views in
@@ -99,7 +98,7 @@ standalone app it replaces"; the launcher (`CommandBar`) aims past Raycast.
   state is excluded explicitly.
 - Shared files many workstreams touch (FeatureCatalog, Defaults, SettingsView,
   SettingsDirectory, MenuPanelView, PanelLayout, FeatureHubSettings,
-  CommandBarCatalog, build.sh test list): append your additions at the end of each
+  CommandBarCatalog): append your additions at the end of each
   list or switch, under a `// Bento: <ws>` comment, and keep those edits minimal so
   branches merge cleanly. Put everything else in new files under your own folders.
 - Design language: reuse `UI/Theme.swift`, `SettingsCard`, `SharedUI.swift`, the
