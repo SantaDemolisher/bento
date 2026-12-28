@@ -232,6 +232,14 @@ enum WeatherSupport {
         location.timeZone == timeZone && location.name.hasPrefix(ClockCalendarSupport.cityName(timeZone))
     }
 
+    /// The time zone's own city among the places that share its name: St. John's in Newfoundland isn't
+    /// St Johns in Australia. An older zone name ("Asia/Calcutta") matches by its clock instead.
+    static func guess(from places: [WeatherLocation], timeZone: String, now: Date = Date()) -> WeatherLocation? {
+        let offset = TimeZone(identifier: timeZone)?.secondsFromGMT(for: now)
+        return places.first { $0.timeZone == timeZone }
+            ?? places.first { offset != nil && $0.timeZone.flatMap(TimeZone.init(identifier:))?.secondsFromGMT(for: now) == offset }
+    }
+
     static func retryDelay(after error: Error?) -> TimeInterval {
         switch (error as? URLError)?.code {
         case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
