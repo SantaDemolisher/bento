@@ -27,6 +27,10 @@ enum SwitcherSessionTests {
         ownWindowChecks(suite)
         tapChecks(suite)
         carbonPressChecks(suite)
+        takeoverChecks(suite)
+        arrowChecks(suite)
+        typingAfterFlickChecks(suite)
+        panelSizeChecks(suite)
     }
 
     /// Editor (10) has windows 1 and 2, Browser (20) has 3 and 4, Mail (30) has 5. Window 1 is in front.
@@ -810,6 +814,131 @@ enum SwitcherSessionTests {
                 rig.escape()
                 rig.system.taps.forEach { $0.stop() }
             }
+        }
+    }
+
+    /// macOS's own Command-Tab is off exactly while something of ours answers it.
+    private static func takeoverChecks(_ suite: TestSuite) {
+        let secure: Step = { rig in
+            rig.desktop.isSecureInput = true
+            rig.switcher.secureInputChanged(true)
+        }
+        let cases: [(name: String, steps: Step, native: Set<Int32>, carbon: Bool, taps: Bool)] = [
+            ("a running switcher", { _ in }, [1, 2], false, true),
+            ("secure input", secure, [1, 2], true, true),
+            ("secure input that ended", { rig in
+                secure(rig)
+                rig.desktop.isSecureInput = false
+                rig.switcher.secureInputChanged(false)
+            }, [1, 2], false, true),
+            ("secure input where Carbon refuses", { rig in
+                rig.hotKeys.refuses = { _ in true }
+                secure(rig)
+            }, [], false, true),
+            ("secure input that refused once and asks again", { rig in
+                rig.hotKeys.refuses = { _ in true }
+                secure(rig)
+                rig.hotKeys.refuses = { _ in false }
+                rig.switcher.secureInputChanged(true)
+            }, [1, 2], true, true),
+            ("recording under secure input", { rig in
+                secure(rig)
+                rig.switcher.setCapturingShortcut(true)
+            }, [1, 2], false, false),
+            ("secure input that starts while recording", { rig in
+                rig.switcher.setCapturingShortcut(true)
+                secure(rig)
+            }, [1, 2], false, false),
+            ("a game that owns the display", { $0.switcher.setYieldsToFullscreen(true) }, [], false, false),
+            ("a game under secure input", { rig in
+                secure(rig)
+                rig.switcher.setYieldsToFullscreen(true)
+            }, [], false, false),
+            ("a game that ended", { rig in
+                rig.switcher.setYieldsToFullscreen(true)
+                rig.switcher.setYieldsToFullscreen(false)
+            }, [1, 2], false, true),
+            ("a takeover switched off", { rig in
+                rig.desktop.defaults.set(false, forKey: DefaultsKey.switcherTakeOverSystemShortcuts)
+                rig.switcher.syncWithPreferences()
+            }, [], false, true),
+        ]
+        for (name, steps, native, carbon, taps) in cases {
+            rig([DefaultsKey.switcherSimpleMode: true, DefaultsKey.switcherTakeOverSystemShortcuts: true]) { rig in
+                rig.secureInput.unregister()
+                rig.turnOn()
+                show(rig)
+                steps(rig)
+                suite.expect(rig.system.takenOver.last == native, "\(name): macOS gives up \(native.sorted())")
+                suite.expect(!rig.hotKeys.live.isEmpty == carbon && rig.switcher.coversSecureInput == carbon,
+                             "\(name): Carbon \(carbon ? "stands" : "does not stand") in")
+                suite.expect(!rig.listed.isEmpty == (name == "a running switcher" || name == "a takeover switched off"),
+                             "\(name): the open panel \(rig.listed.isEmpty ? "closed" : "stayed")")
+                rig.escape()
+                suite.expect(rig.press(.switcherDefault) == taps, "\(name): the tap \(taps ? "takes" : "leaves") the shortcut")
+                rig.escape()
+                rig.desktop.defaults.set(false, forKey: DefaultsKey.switcherEnabled)
+                rig.switcher.syncWithPreferences()
+                suite.expect(rig.system.takenOver.last == [] && rig.hotKeys.live.isEmpty, "\(name): switching off gives all back")
+            }
+        }
+    }
+
+    private static func arrowChecks(_ suite: TestSuite) {
+        let layouts: [(String, [String: Any], start: Int, down: CGWindowID, back: CGWindowID)] = [
+            ("grid", [DefaultsKey.switcherMaxColumns: 2], 1, 4, 2),
+            ("icon row", [DefaultsKey.switcherIconRowMode: true], 2, 4, 3),
+            ("wrapped icon row", [DefaultsKey.switcherIconRowMode: true, DefaultsKey.switcherMaxColumns: 2], 0, 5, 1),
+        ]
+        for (name, settings, start, down, back) in layouts {
+            rig(settings) { rig in
+                show(rig)
+                rig.switcher.select(index: start)
+                rig.key(kVK_DownArrow)
+                suite.expect(rig.selected == down, "\(name): down leads to \(down), got \(rig.selected ?? 0)")
+                rig.key(kVK_UpArrow)
+                suite.expect(rig.selected == back, "\(name): and up to \(back), got \(rig.selected ?? 0)")
+            }
+        }
+    }
+
+    /// The next key can arrive while the chosen window is still coming forward.
+    private static func typingAfterFlickChecks(_ suite: TestSuite) {
+        for (name, focused, target, passes) in [("focused window", 2, 10, true), ("focused window of an unnamed target", 2, 0, true),
+                                                ("window whose focus nobody saw", nil, 10, false),
+                                                ("app that shows another window", 1, 10, false),
+                                                ("event for another app", 2, 20, false)] as [(String, CGWindowID?, pid_t, Bool)] {
+            rig { rig in
+                var passed: Bool?
+                rig.desktop.onChange = { [unowned rig] line in
+                    guard line == "front 2", passed == nil else { return }
+                    if let focused { rig.observe(focused) }
+                    passed = !rig.key(kVK_ANSI_X, "x", flags: [], target: target)
+                }
+                rig.flick(.switcherDefault)
+                suite.expect(passed == passes, "a key typed during the switch \(passes ? "reaches" : "is kept from") the \(name)")
+            }
+        }
+    }
+
+    private static func panelSizeChecks(_ suite: TestSuite) {
+        for (name, step) in [("a search", { $0.key(kVK_ANSI_M, "mail") }), ("a window that closed", { rig in
+            w(rig)
+            rig.desktop.advance(by: 1)
+        }), ("an app that quit", { $0.switcher.appTerminated(20) })] as [(String, Step)] {
+            rig([DefaultsKey.switcherMaxColumns: 10], obey) { rig in
+                show(rig)
+                let before = rig.panel.size
+                step(rig)
+                suite.expect(before.width > 0 && rig.panel.size.width < before.width, "the panel shrinks after \(name)")
+            }
+        }
+        rig([DefaultsKey.switcherSearchPinEnabled: true]) { rig in
+            show(rig)
+            let before = rig.panel.size
+            rig.key(kVK_ANSI_S, "s")
+            suite.expect(rig.panel.size.height == before.height + rig.switcher.searchTopInset && rig.switcher.searchTopInset > 0,
+                         "a pinned search field gets room of its own")
         }
     }
 }

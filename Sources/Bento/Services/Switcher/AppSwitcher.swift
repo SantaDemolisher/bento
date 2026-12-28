@@ -278,7 +278,7 @@ final class AppSwitcher: ObservableObject {
         setYieldsToFullscreen(false)
     }
 
-    private func setYieldsToFullscreen(_ yields: Bool) {
+    func setYieldsToFullscreen(_ yields: Bool) {
         guard routing({ route in
             guard route.yieldsToFullscreen != yields else { return false }
             route.yieldsToFullscreen = yields
@@ -352,10 +352,11 @@ final class AppSwitcher: ObservableObject {
 
     // MARK: - macOS's own shortcuts
 
-    private static func nativeKeys(for shortcuts: SwitcherShortcuts, secureInput: Bool, fullscreen: Bool = false) -> Set<Int32> {
+    private static func nativeKeys(for shortcuts: SwitcherShortcuts, secureInput: Bool, fullscreen: Bool = false,
+                                   system: SwitcherSystem = SwitcherSystem()) -> Set<Int32> {
         shortcuts.hotkeysToSuppress(
             takeOverSystemShortcuts: SwitcherPreferences.current.takesOverSystemShortcuts, secureInputEnabled: secureInput,
-            exclusiveFullscreen: fullscreen, liveEntries: SymbolicHotKeys.entries(for: SwitcherNativeSymbolicHotKey.ids) ?? [])
+            exclusiveFullscreen: fullscreen, liveEntries: system.nativeShortcuts())
     }
 
     /// What the switcher will ask to keep switched off once it is running,
@@ -378,7 +379,7 @@ final class AppSwitcher: ObservableObject {
         // input. Keep native keys out of its way while Carbon yields.
         let secureInput = DesktopPort.current.isSecureInput() && secureInputHotKeys.isEmpty && !route.isCapturing
         system.takeOverNativeKeys(
-            Self.nativeKeys(for: route.shortcuts, secureInput: secureInput, fullscreen: route.yieldsToFullscreen))
+            Self.nativeKeys(for: route.shortcuts, secureInput: secureInput, fullscreen: route.yieldsToFullscreen, system: system))
     }
 
     private func restoreNativeKeys() {
@@ -392,7 +393,7 @@ final class AppSwitcher: ObservableObject {
 
     // MARK: - Secure input
 
-    private func secureInputChanged(_ enabled: Bool) {
+    func secureInputChanged(_ enabled: Bool) {
         secureInputRegistrationFailed = false
         if enabled {
             routing { $0.dropStarts() }
@@ -834,8 +835,6 @@ final class AppSwitcher: ObservableObject {
         session = Session(items: items, windowServerSnapshot: list.activationSnapshot, scope: start.scope,
                           shortcut: start.shortcut, source: source, sourceWindowID: source?.windowID,
                           shiftIsHeld: start.reversed && start.shortcut.shiftIsNavigationModifier)
-        searchQuery = ""
-        isSearchPinned = false
         SwitcherAppIconCache.beginSession()
         windows = items
         if let source, start.scope == .allApps, !preferences.usesIndividualWindows(in: start.scope) {

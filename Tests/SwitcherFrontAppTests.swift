@@ -82,6 +82,10 @@ final class SwitcherRig {
             makeTap: { [system] _, onStart in
                 system.taps.append(Tap(onStart: onStart))
                 return system.taps.last!
+            }, nativeShortcuts: {
+                [LiveSystemShortcut(id: 1, shortcut: .switcherDefault, enabled: true),
+                 LiveSystemShortcut(id: 2, shortcut: .init(keyCode: Int64(kVK_Tab), modifiers: [.command, .shift]),
+                                    enabled: true)]
             }, takeOverNativeKeys: { [system] in system.takenOver.append($0) }), shortcuts: shortcuts, hotKeys: secureInput)
         secureInput.register(shortcuts.secureInputHotKeys)
         tracker.startRecording(frontmostPID: desktop.frontmost)

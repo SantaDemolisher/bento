@@ -18,6 +18,7 @@ struct SwitcherSystem {
     var makeTap: (_ route: @escaping Route, _ onStart: @escaping (Bool) -> Void) -> SwitcherTap = {
         SwitcherEventTap(route: $0, onStart: $1)
     }
+    var nativeShortcuts: () -> [LiveSystemShortcut] = { SymbolicHotKeys.entries(for: SwitcherNativeSymbolicHotKey.ids) ?? [] }
     var takeOverNativeKeys: (Set<Int32>) -> Void = {
         SystemShortcutTakeover.setWanted($0, for: SystemShortcutTakeover.switcherSource)
     }
