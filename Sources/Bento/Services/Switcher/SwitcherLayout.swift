@@ -43,7 +43,8 @@ struct SwitcherGrid: Equatable {
         func length(_ count: Int, _ card: CGFloat) -> CGFloat {
             CGFloat(count) * card + CGFloat(count - 1) * spacing + padding * 2
         }
-        let columns = columnCount(itemCount: count, fitByWidth: fitting(screenVisibleFrame.width * 0.92, SwitcherGridCard.width),
+        let columns = columnCount(itemCount: count, fitByWidth: fitting(screenVisibleFrame.width * 0.92,
+                                                                        SwitcherGridCard.width),
                                   userMax: maxColumns)
         let rows = max(1, (count + columns - 1) / columns)
         let visibleRows = min(rows, fitting(screenVisibleFrame.height * 0.85 - searchTopInset, SwitcherGridCard.height))

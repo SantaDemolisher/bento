@@ -39,7 +39,8 @@ struct SwitcherRoute {
     /// Follows the held modifiers of the newest press. True when a replayed
     /// press was released, which ends it.
     mutating func observe(_ flags: CGEventFlags) -> Bool {
-        guard let last = starts.indices.last, !starts[last].shortcut.requiredModifiersHeld(in: flags) else { return false }
+        guard let last = starts.indices.last, !starts[last].shortcut.requiredModifiersHeld(in: flags)
+        else { return false }
         if starts[last].cancelsReleasedReplay {
             // The next typed key is invisible to the tap after modifier-up.
             abandon()

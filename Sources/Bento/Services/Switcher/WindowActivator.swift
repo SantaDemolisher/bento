@@ -68,7 +68,9 @@ enum WindowActivator {
         var knownWindowIDs: Set<CGWindowID> = []
         if retry || crossesFullscreen {
             let remembered = startedMinimized || crossesFullscreen ? nil : windowServerSnapshot.flatMap { snapshot in
-                SpaceWindowBridge.allWindowIDs().flatMap { snapshot.activationWindowIDs(for: target, currentWindowIDs: $0) }
+                SpaceWindowBridge.allWindowIDs().flatMap {
+                    snapshot.activationWindowIDs(for: target, currentWindowIDs: $0)
+                }
             }
             knownWindowIDs = remembered ?? windowIDs(ownerPID: target.ownerPID)
         }
@@ -143,7 +145,8 @@ enum WindowActivator {
 
     /// Focus pass run by SpaceHop once the target window's Space became
     /// visible and Accessibility can finally describe the window.
-    static func focusAfterSpaceHop(_ target: Target, retry: WindowFocusRetry, writeGuard: SwitcherActivationWriteGuard) {
+    static func focusAfterSpaceHop(_ target: Target, retry: WindowFocusRetry,
+                                   writeGuard: SwitcherActivationWriteGuard) {
         let generation = activationGeneration(for: target.appPID)
         let isCurrent = { isCurrentActivation(generation) && writeGuard.isActive }
         guard isCurrent() else { return }
@@ -259,9 +262,12 @@ enum WindowActivator {
                     AXObserverRemoveNotification(observer, window, kAXWindowDeminiaturizedNotification as CFString)
                 }
             }
-            guard isCurrent(), window.axSet(kAXMinimizedAttribute, kCFBooleanFalse), observer != nil else { return false }
+            guard isCurrent(), window.axSet(kAXMinimizedAttribute, kCFBooleanFalse), observer != nil
+            else { return false }
             let deadline = port.uptime() + 0.5
-            while !isBack.pointee, isCurrent(), port.uptime() < deadline { CFRunLoopRunInMode(.defaultMode, 0.01, true) }
+            while !isBack.pointee, isCurrent(), port.uptime() < deadline {
+                CFRunLoopRunInMode(.defaultMode, 0.01, true)
+            }
             return isBack.pointee
         }
     }
@@ -282,7 +288,9 @@ enum WindowActivator {
         // Do not pull the source back over an already-active target.
         let frontmost = DesktopPort.current.frontmostPID()
         let targetIsFrontmost = frontmost == target.appPID || frontmost == target.ownerPID
-        if targetIsFrontmost, isVisiblyFocused(target, window: targetWindow), isCurrent() { return sourceIsMinimized != nil }
+        if targetIsFrontmost, isVisiblyFocused(target, window: targetWindow), isCurrent() {
+            return sourceIsMinimized != nil
+        }
         let sourceIsReady = targetIsFrontmost || sourceWindow.axPerform(kAXRaiseAction)
         let answers = apply([.raise, .mainWindow, .focusedWindow, .main, .focused], to: targetWindow, in: targetApp,
                             while: isCurrent)

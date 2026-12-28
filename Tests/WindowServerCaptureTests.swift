@@ -260,7 +260,8 @@ enum WindowServerCaptureContract {
             }
             var listed: Set<CGWindowID> = [1, 2, 3], published: [Set<CGWindowID>] = []
             func start() {
-                updates.start(for: items, isListed: { listed.contains($0) }, deliver: { published.append(Set($0.keys)) })
+                updates.start(for: items, isListed: { listed.contains($0) },
+                              deliver: { published.append(Set($0.keys)) })
             }
             start()
             for id in 1...4 { arrive(CGWindowID(id), Fake.image) }
@@ -271,7 +272,8 @@ enum WindowServerCaptureContract {
             arrive(1, Fake.image)
             updates.cancel()
             desktop.advance(by: 1)
-            suite.expect(published.count == 1 && tasks[0].isCancelled, "a closed panel publishes and captures nothing more")
+            suite.expect(published.count == 1 && tasks[0].isCancelled,
+                         "a closed panel publishes and captures nothing more")
             start()
             start()
             suite.expect(tasks[1].isCancelled && !tasks[2].isCancelled, "a new request replaces the last")
@@ -300,11 +302,14 @@ enum WindowServerCaptureContract {
             desktop.addApp(10, "App", windows: [1, 2, 3, 4])
             Fake.reset(holding: [1])
             let provider = WindowPreviewProvider(port: PreviewCapturePort(
-                mayCapture: { true }, capture: { await Provider.captureViaWindowServer($0, waitingForOtherCaptures: $1) },
+                mayCapture: { true },
+                capture: { await Provider.captureViaWindowServer($0, waitingForOtherCaptures: $1) },
                 shareableWindows: { [] }))
             var delivered: [CGWindowID] = []
             func refresh(_ items: [SwitcherItem]) -> Task<Void, Never>? {
-                provider.refreshPreviews(for: items, maxPixelSize: 640, excludedAppsKey: "") { id, _ in delivered.append(id) }
+                provider.refreshPreviews(for: items, maxPixelSize: 640, excludedAppsKey: "") { id, _ in
+                    delivered.append(id)
+                }
             }
             let closed = refresh(Array(items.prefix(2)))
             suite.expect(spin { Fake.entered.wait(timeout: .now()) == .success },

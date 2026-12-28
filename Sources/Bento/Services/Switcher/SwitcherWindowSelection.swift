@@ -60,7 +60,8 @@ enum SwitcherWindowSelection {
         var list = arrange(session, frontToBack: session.compactMap(\.windowID), scope: scope,
                            groupByApp: scope == .allApps && preferences.mergesWindowsByApp,
                            displayScope: displayScope) { items in
-            SwitcherSupport.sessionSourceItem(frontmostPID: frontmostPID, focusedWindowID: focusedWindowID, items: items)
+            SwitcherSupport.sessionSourceItem(frontmostPID: frontmostPID, focusedWindowID: focusedWindowID,
+                                              items: items)
         }
         list.activationSnapshot = remembered.activationSnapshot
         return list
@@ -108,7 +109,9 @@ enum SwitcherWindowSelection {
             // many windows must never push another app off the list entirely
             // (issue #172). A session with one app spends every slot on it.
             var kept = scope == .frontmostApp ? Array(entries.prefix(maximumCount))
-                : SwitcherSupport.visibleSelectionIndices(appPIDs: entries.map(\.pid), limit: maximumCount).map { entries[$0] }
+                : SwitcherSupport.visibleSelectionIndices(appPIDs: entries.map(\.pid), limit: maximumCount).map {
+                    entries[$0]
+                }
             // Asking for the desktop app alone names one entry, so that entry must
             // not vanish just because the list happens to be full.
             if preferences.windowlessApps == .finder, !kept.contains(where: \.isAppEntry),

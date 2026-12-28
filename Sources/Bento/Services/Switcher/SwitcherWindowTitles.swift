@@ -69,7 +69,9 @@ final class SwitcherWindowTitles {
             guard !isCancelled() else { return false }
             element.axTimeout(0.1)
             var error = port.observe(observer, element, kAXTitleChangedNotification, context)
-            if error == .cannotComplete, !isCancelled() { error = port.observe(observer, element, kAXTitleChangedNotification, context) }
+            if error == .cannotComplete, !isCancelled() {
+                error = port.observe(observer, element, kAXTitleChangedNotification, context)
+            }
             return error == .success || error == .notificationAlreadyRegistered
         }.keys))
     }

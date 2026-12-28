@@ -92,7 +92,8 @@ enum WindowEnumerator {
         }
 
         func pid(for helper: AppSnapshot) -> pid_t? {
-            guard let path = helper.bundlePath.map({ URL(fileURLWithPath: $0).standardizedFileURL.path }) else { return nil }
+            guard let path = helper.bundlePath.map({ URL(fileURLWithPath: $0).standardizedFileURL.path })
+            else { return nil }
             return hosts.filter { path.hasPrefix($0.prefix) }.max { $0.prefix.count < $1.prefix.count }?.pid
         }
     }

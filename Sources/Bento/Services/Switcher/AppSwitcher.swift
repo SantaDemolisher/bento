@@ -18,7 +18,9 @@ final class AppSwitcher: ObservableObject {
             guard oldValue != selectedIndex else { return }
             letterConfirmation.cancel()
             if !windows.isEmpty { layOutIconRow() }
-            if sessionActive, preferences.simpleMode, !usesWindowRow { resizePanel(animated: !preferences.selectsInstantly) }
+            if sessionActive, preferences.simpleMode, !usesWindowRow {
+                resizePanel(animated: !preferences.selectsInstantly)
+            }
         }
     }
     @Published private(set) var grid = SwitcherGrid()
@@ -88,7 +90,9 @@ final class AppSwitcher: ObservableObject {
 
     private let routeLock = NSLock()
     private var route = SwitcherRoute()
-    private func routing<Result>(_ body: (inout SwitcherRoute) -> Result) -> Result { routeLock.withLock { body(&route) } }
+    private func routing<Result>(_ body: (inout SwitcherRoute) -> Result) -> Result {
+        routeLock.withLock { body(&route) }
+    }
 
     private let system: SwitcherSystem
     private var tap: SwitcherTap?
@@ -97,7 +101,9 @@ final class AppSwitcher: ObservableObject {
     private let secureInputHotKeys: SwitcherSecureInputHotKeys
     private var secureInputRegistrationFailed = false
     private lazy var secureInputWatch = SecureInputWatch { [weak self] in self?.secureInputChanged($0) }
-    private lazy var fullscreenWatch = SwitcherExclusiveFullscreenWatch { [weak self] in self?.setYieldsToFullscreen($0) }
+    private lazy var fullscreenWatch = SwitcherExclusiveFullscreenWatch { [weak self] in
+        self?.setYieldsToFullscreen($0)
+    }
     /// Alive only while the tap needs layout labels off main.
     private var keyboardLayoutObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
@@ -355,7 +361,8 @@ final class AppSwitcher: ObservableObject {
     private static func nativeKeys(for shortcuts: SwitcherShortcuts, secureInput: Bool, fullscreen: Bool = false,
                                    system: SwitcherSystem = SwitcherSystem()) -> Set<Int32> {
         shortcuts.hotkeysToSuppress(
-            takeOverSystemShortcuts: SwitcherPreferences.current.takesOverSystemShortcuts, secureInputEnabled: secureInput,
+            takeOverSystemShortcuts: SwitcherPreferences.current.takesOverSystemShortcuts,
+            secureInputEnabled: secureInput,
             exclusiveFullscreen: fullscreen, liveEntries: system.nativeShortcuts())
     }
 
@@ -379,7 +386,8 @@ final class AppSwitcher: ObservableObject {
         // input. Keep native keys out of its way while Carbon yields.
         let secureInput = DesktopPort.current.isSecureInput() && secureInputHotKeys.isEmpty && !route.isCapturing
         system.takeOverNativeKeys(
-            Self.nativeKeys(for: route.shortcuts, secureInput: secureInput, fullscreen: route.yieldsToFullscreen, system: system))
+            Self.nativeKeys(for: route.shortcuts, secureInput: secureInput, fullscreen: route.yieldsToFullscreen,
+                            system: system))
     }
 
     private func restoreNativeKeys() {
@@ -409,7 +417,8 @@ final class AppSwitcher: ObservableObject {
         // No Carbon stand-in either while a game owns the display: macOS's
         // switcher answers ⌘Tab there, as it does without any stand-in.
         guard route.canStart, !route.isCapturing, !route.yieldsToFullscreen, preferences.takesOverSystemShortcuts,
-              DesktopPort.current.isSecureInput(), !secureInputRegistrationFailed else { return unregisterSecureInputHotKeys() }
+              DesktopPort.current.isSecureInput(), !secureInputRegistrationFailed
+        else { return unregisterSecureInputHotKeys() }
         let shortcuts = route.shortcuts.secureInputHotKeys
         guard secureInputHotKeys.isEmpty || secureInputHotKeys.shortcuts != Set(shortcuts) else { return }
         if !secureInputHotKeys.isEmpty {
@@ -458,7 +467,8 @@ final class AppSwitcher: ObservableObject {
             return (route.replays.enqueue(shortcut: owner), [owner, match.shortcut])
         }) else { return }
         let isCurrent = { [weak self] in self?.routing { $0.replays.contains(press.replay) } == true }
-        guard press.shortcuts.allSatisfy(guardSecureInputActions), isCurrent() else { return releaseSecureInputIfIdle() }
+        guard press.shortcuts.allSatisfy(guardSecureInputActions), isCurrent()
+        else { return releaseSecureInputIfIdle() }
         tap.perform { [weak self] in
             if DesktopPort.current.isSecureInput(), isCurrent() { _ = self?.route(.keyDown, event, isReplay: true) }
             self?.routing { $0.replays.finish(press.replay) }
@@ -565,7 +575,8 @@ final class AppSwitcher: ObservableObject {
             }
             return stepBackOnShift(event.flags, with: shortcut) ? nil : pass
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-            swallowingMiddleMouseUp = type == .otherMouseDown && event.getIntegerValueField(.mouseEventButtonNumber) == 2
+            swallowingMiddleMouseUp = type == .otherMouseDown
+                && event.getIntegerValueField(.mouseEventButtonNumber) == 2
                 && closeHoveredWindow()
             if swallowingMiddleMouseUp { return nil }
             dismissForClickOutside(event)
@@ -623,7 +634,8 @@ final class AppSwitcher: ObservableObject {
             if isReversed, consumesShiftChord() { return }
             advanceSelection(by: isReversed ? -1 : 1, wrapping: !isRepeat)
         }
-        let namesWindow = shortcuts.windows.matches(event: event, allowingExtraShift: true, tolerating: shortcut.modifiers)
+        let namesWindow = shortcuts.windows.matches(event: event, allowingExtraShift: true,
+                                                    tolerating: shortcut.modifiers)
         if shortcut.matches(event: event, allowingExtraShift: true) {
             step(with: shortcut)
         } else if session.scope != .allApps,
@@ -683,7 +695,8 @@ final class AppSwitcher: ObservableObject {
 
     /// The tap returns before main adopts the remembered list.
     private func beginSession(_ generation: UInt64) {
-        guard let start = routing({ $0.quickCommit == generation ? nil : $0.firstStart }), start.generation == generation
+        guard let start = routing({ $0.quickCommit == generation ? nil : $0.firstStart }),
+              start.generation == generation
         else { return }
         guard let inventory, AccessibilityPort.current.isGranted(), AccessibilityPort.current.isTrusted(),
               tap?.isInstalled ?? true else { return discard(generation) }
@@ -705,7 +718,9 @@ final class AppSwitcher: ObservableObject {
         guard guardSecureInputActions(for: start.shortcut) else { return discard(generation) }
         if isFrontAppSession {
             if start.isSecureInputReplay,
-               !start.shortcut.requiredModifiersHeld(in: DesktopPort.current.heldModifiers()) { return discard(generation) }
+               !start.shortcut.requiredModifiersHeld(in: DesktopPort.current.heldModifiers()) {
+                return discard(generation)
+            }
             if !origin.readingFrontApp { readFrontAppWindows(origin, inventory: inventory) }
             return
         }
@@ -714,7 +729,8 @@ final class AppSwitcher: ObservableObject {
         let opensWindows = preferences.usesIndividualWindows(in: start.scope)
         if let announced = origin.announcedWindows {
             guard opensWindows, !currentSpaceOnly || announced.spaceRevision == inventory.spaceRevision,
-                  announced.focusedWindowID.map(inventory.knownWindowIDs.contains) != false else { return discard(generation) }
+                  announced.focusedWindowID.map(inventory.knownWindowIDs.contains) != false
+            else { return discard(generation) }
         } else if opensWindows, inventory.afterAnnouncedWindows(
             frontmostPID: origin.pid, isPending: { [weak self] in self?.isPending(generation) == true },
             resume: { [weak self] in self?.confirmAnnouncedWindows(origin, needsFocus: $0) }) {
@@ -728,7 +744,8 @@ final class AppSwitcher: ObservableObject {
             }) { discard(generation) }
             return
         }
-        openSession(generation, list: selection.list, frontmostPID: origin.pid, focusedWindowID: selection.focusedWindowID)
+        openSession(generation, list: selection.list, frontmostPID: origin.pid,
+                    focusedWindowID: selection.focusedWindowID)
     }
 
     /// Creation and ordering notifications alone cannot tell whether the new window took focus.
@@ -741,7 +758,8 @@ final class AppSwitcher: ObservableObject {
             guard let self, let inventory, isPending(origin.generation) else { return }
             let latest = needsFocus ? tracker.frontAppFocus(for: origin.pid).latest : nil
             guard DesktopPort.current.frontmostPID() == origin.pid,
-                  latest?.confirmation == observation || latest?.windowID == focus else { return discard(origin.generation) }
+                  latest?.confirmation == observation || latest?.windowID == focus
+            else { return discard(origin.generation) }
             // An unlisted inspector can hold AX focus. Only a listed window can be the switcher's source.
             self.origin?.announcedWindows?.focusedWindowID = focus.flatMap {
                 known.contains($0) || inventory.knownWindowIDs.contains($0) ? $0 : nil
@@ -802,12 +820,14 @@ final class AppSwitcher: ObservableObject {
                     guard currentSpaceOnly else { return true }
                     // A late notification can describe the Space already sampled at the key press.
                     let current = SpaceWindowBridge.topology()?.visibleSpaces
-                    let sameOrigin = visibleSpaces.map { $0 == current } ?? (spaceRevision == self.inventory?.spaceRevision)
+                    let sameOrigin = visibleSpaces.map { $0 == current }
+                        ?? (spaceRevision == self.inventory?.spaceRevision)
                     return sameOrigin && (selection.list.capturedVisibleSpaces.map { $0 == current } ?? true)
                 }
                 guard environmentStillCurrent(), selection.focusStillCurrent() else { return discard(generation) }
                 self.origin?.environmentStillCurrent = environmentStillCurrent
-                openSession(generation, list: selection.list, frontmostPID: selection.list.items.first?.pid ?? origin.pid,
+                openSession(generation, list: selection.list,
+                            frontmostPID: selection.list.items.first?.pid ?? origin.pid,
                             focusedWindowID: selection.focusedWindowID, focusStillCurrent: selection.focusStillCurrent)
             }
         }
@@ -889,7 +909,8 @@ final class AppSwitcher: ObservableObject {
         let steps = stepsByApp ? appGroups(items: windows) : nil
         let position = SwitcherSupport.initialSelectionPosition(
             pids: steps?.map(\.pid) ?? windows.map(\.pid), hasForegroundEntry: listsSource,
-            frontmostPID: session.scope == .allApps ? SwitcherSupport.appPID(forFrontmost: frontmostPID, items: windows) : nil,
+            frontmostPID: session.scope == .allApps
+                ? SwitcherSupport.appPID(forFrontmost: frontmostPID, items: windows) : nil,
             reversed: reversed)
         // The icon row lands on the chosen group's representative window.
         return steps?[position].representativeIndex ?? position
@@ -935,7 +956,8 @@ final class AppSwitcher: ObservableObject {
     func hoverSelectIconRow(index: Int) {
         hoverSelect(index: index)
         guard session.hoverAnchor == nil else { return }
-        guard let icon = icon(forSelection: index), iconRowPager.stepped(hovering: icon) != nil else { return cancelEdgeHover() }
+        guard let icon = icon(forSelection: index), iconRowPager.stepped(hovering: icon) != nil
+        else { return cancelEdgeHover() }
         guard edgeHoverIcon != icon else { return }
         edgeHoverIcon = icon
         edgeHover.run(after: SwitcherIconPager.hoverInterval) { [weak self] in self?.pageIconRow() }
@@ -987,7 +1009,8 @@ final class AppSwitcher: ObservableObject {
     /// other row, so there they walk the selected app's windows.
     private func moveSelection(down: Bool) {
         if !preferences.usesIconRow {
-            selectedIndex = SwitcherGrid.index(selectedIndex, of: windows.count, columns: grid.columns, movingDown: down)
+            selectedIndex = SwitcherGrid.index(selectedIndex, of: windows.count, columns: grid.columns,
+                                               movingDown: down)
         } else if !iconRowLayout.isWrapped {
             advanceWindowInSelectedApp(by: down ? 1 : -1)
         } else if let next = SwitcherSupport.iconRowSelectionIndex(
@@ -1073,7 +1096,8 @@ final class AppSwitcher: ObservableObject {
             // Closing can finish after Escape and another shortcut press.
             guard let self, isCurrent(generation) else { return }
             guard session.items.contains(where: { $0.id == item.id }) else { return keep([item.id]) }
-            if WindowEnumerator.listWindows(for: item.pid, maximumCount: 64).contains(where: { $0.windowID == windowID }) {
+            let listed = WindowEnumerator.listWindows(for: item.pid, maximumCount: 64)
+            if listed.contains(where: { $0.windowID == windowID }) {
                 checkClosed(item, windowID: windowID, after: delays.dropFirst(), generation: generation)
             } else {
                 if session.source?.id == item.id { session.sourceWindowID = nil }
@@ -1169,7 +1193,9 @@ final class AppSwitcher: ObservableObject {
         let known = inventory?.remembered.items ?? []
         let available = isFrontAppSession ? windows : windows.filter { SwitcherWindowSelection.contains($0, in: known) }
         let gone = Set(windows.map(\.id)).subtracting(available.map(\.id))
-        let selection = SwitcherSupport.selectionIndex(selectedIndex, in: windows.map(\.id), without: gone).map { available[$0] }
+        let selection = SwitcherSupport.selectionIndex(selectedIndex, in: windows.map(\.id), without: gone).map {
+            available[$0]
+        }
         let (source, sourceRequest) = commitSource(for: selection)
         // The app that held the keyboard can be the source even without a listed window.
         let frontmostPID = origin?.pid
@@ -1192,7 +1218,8 @@ final class AppSwitcher: ObservableObject {
         guard let quickCommit, let next = routing({ $0.finishQuickCommit(quickCommit) }) else { return }
         guard let selection else { return discard(next.generation) }
         // The physical focus notification can lag behind our own activation.
-        origin = SessionOrigin(generation: next.generation, pid: selection.pid, displayScope: SwitcherPanel.displayScope,
+        origin = SessionOrigin(generation: next.generation, pid: selection.pid,
+                               displayScope: SwitcherPanel.displayScope,
                                announcedWindows: .init(spaceRevision: inventory?.spaceRevision ?? 0, waiting: false,
                                                        focusedWindowID: selection.windowID))
         DesktopPort.current.run(.main) { [weak self] in self?.beginSession(next.generation) }
@@ -1201,7 +1228,8 @@ final class AppSwitcher: ObservableObject {
     /// Where the switch leaves from: the session's source, unless it closed
     /// meanwhile or the inventory found the window that really was in front.
     private func commitSource(for selection: SwitcherItem?)
-        -> (source: (previousWindowID: CGWindowID?, activation: WindowActivator.Source?), request: WindowFocusHistory.Request?) {
+        -> (source: (previousWindowID: CGWindowID?, activation: WindowActivator.Source?),
+            request: WindowFocusHistory.Request?) {
         var source = session.source
         var previousWindowID = session.sourceWindowID
         var request: WindowFocusHistory.Request?
@@ -1269,7 +1297,8 @@ final class AppSwitcher: ObservableObject {
         // Closing a window or quitting an app drops its thumbnail, and a capture
         // that arrived just before must not put it back.
         previewUpdates.start(for: items, isListed: { [weak self] windowID in
-            self?.isCurrent(generation) == true && self?.session.items.contains { $0.previewWindowID == windowID } == true
+            guard let self, isCurrent(generation) else { return false }
+            return session.items.contains { $0.previewWindowID == windowID }
         }, deliver: { [weak self] in self?.previews.merge($0) { _, new in new } })
     }
 
@@ -1296,7 +1325,8 @@ final class AppSwitcher: ObservableObject {
 
     var searchTopInset: CGFloat {
         SwitcherSearchLayout.topInset(query: searchQuery, isPinned: isSearchPinned,
-                                      contentPadding: showsIconRow ? SwitcherIconRowLayout.padding : SwitcherGrid.padding)
+                                      contentPadding: showsIconRow ? SwitcherIconRowLayout.padding
+                                          : SwitcherGrid.padding)
     }
 
     private var placementScreen: NSScreen? {
@@ -1349,7 +1379,8 @@ private extension CGEvent {
     var printableText: String? {
         var length = 0
         var characters = [UniChar](repeating: 0, count: 16)
-        keyboardGetUnicodeString(maxStringLength: characters.count, actualStringLength: &length, unicodeString: &characters)
+        keyboardGetUnicodeString(maxStringLength: characters.count, actualStringLength: &length,
+                                 unicodeString: &characters)
         guard length > 0 else { return nil }
         let unprintable = CharacterSet.controlCharacters.union(.newlines)
         return String(String.UnicodeScalarView(

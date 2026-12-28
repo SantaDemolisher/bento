@@ -208,7 +208,8 @@ struct DesktopPort {
     private static let createWindowList:
         (@convention(c) (UInt32, CGWindowID) -> Unmanaged<CFArray>?)? = load("CGWindowListCreate")
     private static let windowIsOrderedIn:
-        (@convention(c) (Connection, CGWindowID, UnsafeMutablePointer<UInt8>) -> CGError)? = load("CGSWindowIsOrderedIn")
+        (@convention(c) (Connection, CGWindowID, UnsafeMutablePointer<UInt8>) -> CGError)?
+            = load("CGSWindowIsOrderedIn")
     private static let copySpacesForWindows:
         (@convention(c) (Connection, Int32, CFArray) -> Unmanaged<CFArray>?)? = load("CGSCopySpacesForWindows")
     private static let copyManagedDisplaySpaces:
@@ -216,7 +217,8 @@ struct DesktopPort {
     private static let moveWindowsToManagedSpace:
         (@convention(c) (Connection, CFArray, UInt64) -> Void)? = load("CGSMoveWindowsToManagedSpace")
     private static let getWindowTags:
-        (@convention(c) (Connection, CGWindowID, UnsafeMutablePointer<UInt32>, Int) -> CGError)? = load("CGSGetWindowTags")
+        (@convention(c) (Connection, CGWindowID, UnsafeMutablePointer<UInt32>, Int) -> CGError)?
+            = load("CGSGetWindowTags")
     private static let processForPID:
         (@convention(c) (pid_t, UnsafeMutablePointer<ProcessSerialNumber>) -> OSStatus)? = load("GetProcessForPID")
     private static let setFrontProcess:

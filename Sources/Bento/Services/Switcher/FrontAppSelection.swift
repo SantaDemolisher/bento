@@ -106,11 +106,14 @@ struct FrontAppSelection {
                 previousCandidates.contains(id) || !capturedIDs.contains(id) ? id : nil
             } ?? observed.observedWindows.first(where: previousCandidates.contains)
             if previousID == nil, top == sourceID,
-               let next = stack.dropFirst().first(where: { !visibleIDs.contains($0) || previousCandidates.contains($0) }) {
+               let next = stack.dropFirst().first(where: {
+                    !visibleIDs.contains($0) || previousCandidates.contains($0)
+                }) {
                 previousID = next
                 if knownWindowIDs.contains(sourceID), !knownWindowIDs.contains(next) {
                     // A new background window need not displace the already known previous window.
-                    previousID = tracker.windows.first(where: previousCandidates.intersection(knownWindowIDs).contains) ?? next
+                    previousID = tracker.windows.first(where: previousCandidates.intersection(knownWindowIDs).contains)
+                        ?? next
                 }
             }
             if let previousID, let previous = choices.first(where: { $0.windowID == previousID }) {

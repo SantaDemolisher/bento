@@ -222,14 +222,16 @@ enum SwitcherModelTests {
             UserDefaults.standard.set(size, forKey: DefaultsKey.switcherPreviewSize)
             let chrome = SwitcherGridCard.height - SwitcherGridCard.thumbnailHeight
             suite.expectClose(chrome,
-                              SwitcherGridCard.padding * 2 + SwitcherGridCard.titleSpacing + SwitcherGridCard.titleHeight,
+                              SwitcherGridCard.padding * 2 + SwitcherGridCard.titleSpacing
+                               + SwitcherGridCard.titleHeight,
                               "at \(size) a grid card spends the same on its two lines of text")
             suite.expect(SwitcherGridCard.titleHeight >= 31
                             && SwitcherGridCard.fallbackIconSize < SwitcherGridCard.thumbnailHeight,
                          "at \(size) the title fits and the stand-in icon stays inside its thumbnail (#793)")
             suite.expect(Row.appEntryIconSize < Row.previewCardHeight && Row.scale <= 1.15,
                          "at \(size) the icon row stays compact")
-            let tile = Row.selectedIconSize + Row.iconTileSpacing + Row.iconTitleHeight + Row.iconTileVerticalPadding * 2
+            let tile = Row.selectedIconSize + Row.iconTileSpacing + Row.iconTitleHeight
+            + Row.iconTileVerticalPadding * 2
             suite.expectClose(Row.rowHeight - tile, Row.iconTileVerticalMargin * 2,
                               "at \(size) the selection outline fits its row")
             cards.append(SwitcherGridCard.height / PreviewSizing.switcherScale)

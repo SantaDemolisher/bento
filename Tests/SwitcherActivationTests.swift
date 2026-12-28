@@ -37,13 +37,17 @@ enum SwitcherActivationTests {
 
     private static func item(_ desktop: SwitcherDesktop, _ id: CGWindowID, host: pid_t? = nil) -> SwitcherItem {
         let window = desktop[id]
-        return .window(id: id, title: window.title, appName: "App", pid: host ?? window.owner, windowOwnerPID: window.owner,
-                       isOnScreen: window.isOnScreen, isMinimized: window.isMinimized, isFullscreen: window.isFullscreen,
+        return .window(id: id, title: window.title, appName: "App", pid: host ?? window.owner,
+                       windowOwnerPID: window.owner,
+                       isOnScreen: window.isOnScreen, isMinimized: window.isMinimized,
+                       isFullscreen: window.isFullscreen,
                        frame: window.frame)
     }
 
     /// What was asked for, without the observers.
-    private static func requests(_ desktop: SwitcherDesktop) -> [String] { desktop.log.filter { !$0.hasPrefix("observe") } }
+    private static func requests(_ desktop: SwitcherDesktop) -> [String] {
+        desktop.log.filter { !$0.hasPrefix("observe") }
+    }
 
     private static func prepared(_ id: CGWindowID, _ pid: pid_t = 20) -> [String] {
         ["AXMainWindow=\(id) of app \(pid)", "AXFocusedWindow=\(id) of app \(pid)", "AXMain=true of \(id)",
@@ -62,7 +66,8 @@ enum SwitcherActivationTests {
         let fallback = ["activate 20"]
         let cases: [(name: String, change: Change, log: [String])] = [
             ("a window comes forward alone", { _ in }, prepared(3) + front + focused(3)),
-            ("a refused front request", { $0.refuses = { $0 == "front 3" } }, prepared(3) + ["front 3"] + fallback + focused(3)),
+            ("a refused front request", { $0.refuses = { $0 == "front 3" } },
+             prepared(3) + ["front 3"] + fallback + focused(3)),
             ("a refused press", { $0.refuses = { $0 == "press 3" } }, prepared(3) + front + fallback + focused(3)),
             ("no way to send events", { _ in DesktopPort.current.post = nil }, prepared(3) + fallback + focused(3)),
             ("no front request", { _ in DesktopPort.current.setFront = nil }, prepared(3) + fallback + focused(3)),
@@ -70,10 +75,15 @@ enum SwitcherActivationTests {
              prepared(3) + fallback + focused(3)),
             ("a window Accessibility lost", { $0[3].isPublished = false }, front + fallback),
             ("a refused raise", { $0.refuses = { $0 == "AXRaise 3" } }, prepared(3) + front + focused(3) + fallback),
-            ("a hidden app is shown first", { $0.apps[20]?.isHidden = true }, ["unhide 20"] + prepared(3) + front + focused(3)),
-            ("Wine captures the mouse, so it gets no press", { $0.apps[20]?.executablePath = "/opt/wine/bin/wine64-preloader" },
+            ("a hidden app is shown first", { $0.apps[20]?.isHidden = true },
+             ["unhide 20"] + prepared(3) + front + focused(3)),
+            ("Wine captures the mouse, so it gets no press",
+             { $0.apps[20]?.executablePath = "/opt/wine/bin/wine64-preloader" },
              prepared(3) + ["front 3"] + focused(3)),
-            ("Wine known by its process name alone", { $0.apps[20]?.name = "wine64-preloader"; DesktopPort.current.post = nil },
+            ("Wine known by its process name alone", {
+                $0.apps[20]?.name = "wine64-preloader"
+                DesktopPort.current.post = nil
+            },
              prepared(3) + ["front 3"] + focused(3)),
             ("a refused Wine request", {
                 $0.apps[20]?.executablePath = "/opt/wine/bin/wine64-preloader"
@@ -136,7 +146,8 @@ enum SwitcherActivationTests {
         // Leaving fullscreen can swallow the activation of a whole app.
         for (name, during, repeats) in [("while the source is still in front", { $0.frontmost = 10 }, 3),
                                         ("until the user moves on", { $0.activate(30) }, 0),
-                                        ("until a newer switch", { _ in WindowActivator.supersedePendingActivations(for: 10) }, 0)]
+                                        ("until a newer switch",
+                                         { _ in WindowActivator.supersedePendingActivations(for: 10) }, 0)]
             as [(String, Change, Int)] {
             desktop({ $0.addApp(30, "Notes") }) { desktop in
                 desktop.refuses = { $0.hasPrefix("activate 20") }
@@ -154,7 +165,8 @@ enum SwitcherActivationTests {
 
     // MARK: - Moving on
 
-    private static func key(from pid: pid_t = 999, after delay: TimeInterval = 1, type: CGEventType = .keyDown) -> NSEvent {
+    private static func key(from pid: pid_t = 999, after delay: TimeInterval = 1,
+                            type: CGEventType = .keyDown) -> NSEvent {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)!
         event.type = type
         event.setIntegerValueField(.eventSourceUnixProcessID, value: Int64(pid))
@@ -164,7 +176,8 @@ enum SwitcherActivationTests {
 
     private static func supersedingChecks(_ suite: TestSuite) {
         // Whatever the pass is doing, the write in progress is the last one.
-        let steps = ["AXMinimized of 3", "AXMainWindow=3 of app 20", "AXFocusedWindow=3 of app 20", "AXRaise 3", "AXMain=true of 3"]
+        let steps = ["AXMinimized of 3", "AXMainWindow=3 of app 20", "AXFocusedWindow=3 of app 20", "AXRaise 3",
+                     "AXMain=true of 3"]
         for step in steps {
             for (name, moveOn) in [("a newer switch", { _ in WindowActivator.supersedePendingActivations(for: 10) }),
                                    ("a key press", { $0.send(key()) })] as [(String, Change)] {
@@ -182,7 +195,8 @@ enum SwitcherActivationTests {
             }
         }
         for (name, event, ends) in [("typing", key(), true), ("the event that chose the window", key(after: -1), false),
-                                    ("Bento's own travel keys", key(from: getpid()), false)] as [(String, NSEvent, Bool)] {
+                                    ("Bento's own travel keys", key(from: getpid()), false)] as [(String, NSEvent,
+                                                                                                  Bool)] {
             desktop { desktop in
                 WindowActivator.activate(item(desktop, 3))
                 desktop.clearLog()
@@ -219,7 +233,8 @@ enum SwitcherActivationTests {
                 desktop { desktop in
                     desktop.addApp(30, "Notes")
                     desktop.windows.append(.init(id: 5, owner: 20, layer: 3, subrole: kAXFloatingWindowSubrole))
-                    let snapshot = remembers ? SwitcherWindowServerSnapshot(DesktopPort.current.windows(.optionAll)) : nil
+                    let snapshot = remembers
+                    ? SwitcherWindowServerSnapshot(DesktopPort.current.windows(.optionAll)) : nil
                     WindowActivator.activate(item(desktop, 3), source: editor, windowServerSnapshot: snapshot)
                     desktop.settle()
                     test.change(desktop)
@@ -245,7 +260,8 @@ enum SwitcherActivationTests {
             let stoodDown = requests(desktop)
             desktop.frontmost = 10
             desktop.advance(by: 1)
-            suite.expect(stoodDown.isEmpty && requests(desktop).isEmpty, "a late answer cannot bring back a window the user left")
+            suite.expect(stoodDown.isEmpty && requests(desktop).isEmpty,
+                         "a late answer cannot bring back a window the user left")
         }
         // Fullscreen animates, so its passes run at three times and never stop at the first success.
         desktop { desktop in
@@ -274,7 +290,8 @@ enum SwitcherActivationTests {
             desktop.onChange = { [unowned desktop] in if $0 == "front 3" { desktop.apps[20]?.focused = 3 } }
             WindowActivator.activate(item(desktop, 3), retry: false)
             desktop.settle()
-            suite.expect(requests(desktop).last == "AXMinimized=false of 3", "a window that returns with the keyboard is left alone")
+            suite.expect(requests(desktop).last == "AXMinimized=false of 3",
+                         "a window that returns with the keyboard is left alone")
         }
         desktop { desktop in
             desktop[3].isMinimized = true
@@ -291,8 +308,10 @@ enum SwitcherActivationTests {
 
     private static func sourceChecks(_ suite: TestSuite) {
         let cases: [(name: String, change: Change, source: WindowActivator.Source, log: [String], staged: Bool)] = [
-            ("the source goes behind the target", { _ in }, editor, ["AXRaise 1", "AXRaise 3"] + prepared(3).dropLast(), true),
-            ("a target already in front is not covered", { $0.frontmost = 20 }, editor, ["AXRaise 3"] + prepared(3).dropLast(), true),
+            ("the source goes behind the target", { _ in }, editor, ["AXRaise 1", "AXRaise 3"] + prepared(3).dropLast(),
+             true),
+            ("a target already in front is not covered", { $0.frontmost = 20 }, editor,
+             ["AXRaise 3"] + prepared(3).dropLast(), true),
             ("a target with the keyboard needs nothing", {
                 $0.frontmost = 20
                 $0.apps[20]?.focused = 3
@@ -304,7 +323,8 @@ enum SwitcherActivationTests {
             ("a source without a window", { _ in }, .init(pid: 10), [], false),
             ("a source of the same app", { _ in }, .init(pid: 20, windowID: 2), [], false),
             ("a minimized source", { $0[1].isMinimized = true }, editor, [], false),
-            ("a source that cannot be found", { $0[1].isPublished = false; $0.apps[10]?.focused = nil }, editor, [], false),
+            ("a source that cannot be found", { $0[1].isPublished = false; $0.apps[10]?.focused = nil }, editor, [],
+             false),
             ("a target that cannot be found", { $0[3].isPublished = false }, editor, [], false),
             ("a source that refuses", { $0.refuses = { $0 == "AXRaise 1" } }, editor,
              ["AXRaise 1", "AXRaise 3"] + prepared(3).dropLast(), false),
@@ -312,7 +332,10 @@ enum SwitcherActivationTests {
         for test in cases {
             desktop(test.change) { desktop in
                 desktop.remoteElements = [0: 1, 1: 3]
-                let staged = WindowActivator.stageSource(test.source, behind: .init(windowID: 3, appPID: 20, ownerPID: 20)) { true }
+                let target = WindowActivator.Target(windowID: 3, appPID: 20, ownerPID: 20)
+                let staged = WindowActivator.stageSource(test.source, behind: target) {
+                    true
+                }
                 suite.expect(desktop.log == test.log && staged == test.staged && desktop.tokens.isEmpty,
                              "\(test.name): \(desktop.log), staged \(staged)")
             }
@@ -323,7 +346,8 @@ enum SwitcherActivationTests {
             WindowActivator.supersedePendingActivations(for: 10)
             desktop.clearLog()
             desktop.settle()
-            suite.expect(desktop.log.isEmpty && desktop.reads.isEmpty, "a newer switch cancels staging before it asks anything")
+            suite.expect(desktop.log.isEmpty && desktop.reads.isEmpty,
+                         "a newer switch cancels staging before it asks anything")
         }
     }
 
@@ -365,7 +389,8 @@ enum SwitcherActivationTests {
     /// The Dock animation lasts a while, and the system promotes a window of its own choice during it.
     private static func minimizePromotionChecks(_ suite: TestSuite) {
         let returned = prepared(1, 10) + ["front 1", "press 1"]
-        let minimize = "AXPressed", focus = kAXFocusedWindowChangedNotification, done = kAXWindowMiniaturizedNotification
+        let minimize = "AXPressed", focus = kAXFocusedWindowChangedNotification, done
+            = kAXWindowMiniaturizedNotification
         func minimized(_ desktop: SwitcherDesktop) { desktop[3].isMinimized = true }
         /// The system shows window 2, the target's sibling, instead.
         func promoted(_ desktop: SwitcherDesktop) { desktop.apps[20]?.focused = 2 }
@@ -443,7 +468,8 @@ enum SwitcherActivationTests {
             }
         }
         desktop { desktop in
-            suite.expect(WindowActivator.windowMinimizedState(windowID: 3, pid: 20) == false, "a window answers for itself")
+            suite.expect(WindowActivator.windowMinimizedState(windowID: 3, pid: 20) == false,
+                         "a window answers for itself")
             desktop[3].errors[kAXMinimizedAttribute] = .cannotComplete
             suite.expect(WindowActivator.windowMinimizedState(windowID: 3, pid: 20) == nil
                             && WindowActivator.windowMinimizedState(windowID: 8, pid: 20) == nil,
@@ -458,10 +484,12 @@ enum SwitcherActivationTests {
             ("minimize", { _ in }, true, ["AXMinimized=true of 3"], true),
             ("already minimized", { $0[3].isMinimized = true }, true, [], true),
             ("restore", { $0[3].isMinimized = true }, false, ["AXMinimized=false of 3"], true),
-            ("a refused restore", { $0[3].isMinimized = true; $0.refuses = { $0.hasPrefix("AX") } }, false, ["AXMinimized=false of 3"], false),
+            ("a refused restore", { $0[3].isMinimized = true; $0.refuses = { $0.hasPrefix("AX") } }, false,
+             ["AXMinimized=false of 3"], false),
             ("a refused minimize", { $0.refuses = { $0.hasPrefix("AXMin") } }, true,
              ["AXMinimized=true of 3", "AXPress button 3"], true),
-            ("a refused minimize without a working button", { $0.refuses = { $0.hasPrefix("AX") }; $0[3].minimizeButton = false }, true,
+            ("a refused minimize without a working button",
+             { $0.refuses = { $0.hasPrefix("AX") }; $0[3].minimizeButton = false }, true,
              ["AXMinimized=true of 3"], false),
         ] as [(String, Change, Bool, [String], Bool)] {
             desktop(change) { desktop in
@@ -475,7 +503,8 @@ enum SwitcherActivationTests {
 
     private static func hopChecks(_ suite: TestSuite) {
         for (name, change, pid, log, succeeded) in [
-            ("a parked window travels alone", { $0[3].isPublished = false; $0.remoteElements = [4: 3] }, 20, prepared(3), true),
+            ("a parked window travels alone", { $0[3].isPublished = false; $0.remoteElements = [4: 3] }, 20,
+             prepared(3), true),
             ("a refused raise is reported", { $0.refuses = { $0 == "AXRaise 3" } }, 20, prepared(3), false),
             ("a window that cannot be found", { $0[3].isPublished = false; $0.remoteElements = [:] }, 20, [], false),
             ("without Accessibility", { $0.isTrusted = false }, 20, [], false),
@@ -493,7 +522,8 @@ enum SwitcherActivationTests {
     /// Focus follows the mouse: the keyboard moves, the stacking order stays.
     private static func focusWithoutRaiseChecks(_ suite: TestSuite) {
         let same: CGWindowID? = 2
-        let cases: [(name: String, focused: CGWindowID?, change: Change, early: [String], late: [String], result: Bool)] = [
+        let cases: [(name: String, focused: CGWindowID?, change: Change, early: [String], late: [String], result: Bool)]
+            = [
             ("another app", nil, { _ in }, ["make 3 key", "focus 3"], [], true),
             ("the same app", same, { _ in }, ["unfocus 2"], ["make 3 key", "focus 3"], true),
             ("no way to send events", same, { _ in DesktopPort.current.post = nil }, [], [], false),
@@ -501,8 +531,10 @@ enum SwitcherActivationTests {
             ("a refused release", same, { $0.refuses = { $0 == "unfocus 2" } }, ["unfocus 2"], [], false),
             ("a refused activation", nil, { $0.refuses = { $0 == "make 3 key" } }, ["make 3 key", "focus 3"], [], true),
             ("no activation request", nil, { _ in DesktopPort.current.setFront = nil }, ["focus 3"], [], true),
-            ("a refused focus", same, { $0.refuses = { $0 == "focus 3" } }, ["unfocus 2"], ["make 3 key", "focus 3", "focus 2"], false),
-            ("a refused focus after the app moved on", same, { $0.refuses = { $0 == "focus 3" }; $0.apps[20]?.focused = 5 },
+            ("a refused focus", same, { $0.refuses = { $0 == "focus 3" } }, ["unfocus 2"],
+             ["make 3 key", "focus 3", "focus 2"], false),
+            ("a refused focus after the app moved on", same,
+             { $0.refuses = { $0 == "focus 3" }; $0.apps[20]?.focused = 5 },
              ["unfocus 2"], ["make 3 key", "focus 3"], false),
         ]
         for test in cases {
@@ -512,11 +544,14 @@ enum SwitcherActivationTests {
                 test.change(desktop)
             }) { desktop in
                 var result: Bool?
-                SpaceWindowBridge.focusWithoutRaise(3, ownerPID: 20, replacing: test.focused, while: { true }) { result = $0 }
+                SpaceWindowBridge.focusWithoutRaise(3, ownerPID: 20, replacing: test.focused, while: { true }) {
+                    result = $0
+                }
                 let early = desktop.log
                 desktop.advance(by: 0.1)
                 suite.expect(early == test.early && desktop.log == test.early + test.late && result == test.result,
-                             "focus without raising, \(test.name): \(desktop.log), \(result.map(String.init) ?? "no answer")")
+                             "focus without raising, \(test.name): \(desktop.log), "
+                                 + "\(result.map(String.init) ?? "no answer")")
             }
         }
         for startsCurrent in [false, true] {
@@ -527,7 +562,8 @@ enum SwitcherActivationTests {
                 isCurrent = false
                 desktop.advance(by: 0.1)
                 suite.expect(desktop.log == (startsCurrent ? ["unfocus 2", "focus 2"] : []) && result == false,
-                             "a hover that ended \(startsCurrent ? "meanwhile gives the keyboard back" : "before does nothing")")
+                             "a hover that ended "
+                                 + "\(startsCurrent ? "meanwhile gives the keyboard back" : "before does nothing")")
             }
         }
     }

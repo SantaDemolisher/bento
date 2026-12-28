@@ -199,7 +199,8 @@ enum SwitcherAccessibilityTests {
              "one scan finds every wanted window of an app and ignores id zero")
         scan([:], { $1.isEmpty && $0.tokens.count == limit },
              "a window that is not there ends the scan at its element limit")
-        scan([0: 88, 1: 77], change: { $0[88].role = kAXButtonRole }, { $1 == [77] && !$0.reads.contains("AXRole of 88") },
+        scan([0: 88, 1: 77], change: { $0[88].role = kAXButtonRole },
+             { $1 == [77] && !$0.reads.contains("AXRole of 88") },
              "a role is only asked of an element with a wanted id")
         scan([0: 77], change: { $0[77].role = kAXButtonRole }, { $1.isEmpty && $0.tokens.count == limit },
              "a child with the window's id does not end the scan")

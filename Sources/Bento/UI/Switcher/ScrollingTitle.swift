@@ -24,7 +24,8 @@ struct ScrollingTitle: View {
         return (text as NSString).size(withAttributes: [.font: font]).width
     }
 
-    static func moves(_ text: String, weight: Font.Weight, width: CGFloat, isHovered: Bool, reduceMotion: Bool) -> Bool {
+    static func moves(_ text: String, weight: Font.Weight, width: CGFloat, isHovered: Bool,
+                      reduceMotion: Bool) -> Bool {
         isHovered && !reduceMotion && width > 0 && lineWidth(text, weight: weight) > width
     }
 

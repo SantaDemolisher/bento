@@ -77,9 +77,12 @@ final class SwitcherWindowEvents {
     func start(handler: @escaping (Event) -> Void) -> Bool {
         self.handler = handler
         lock.withLock { session = UUID() }
-        guard DesktopPort.connection != 0, let registerNotification, requestWindowNotifications != nil else { return false }
+        guard DesktopPort.connection != 0, let registerNotification, requestWindowNotifications != nil
+        else { return false }
         for notification in Notification.allCases where !registered.contains(notification) {
-            if registerNotification(DesktopPort.connection, Self.notificationCallback, notification.rawValue, nil) == .success {
+            let result = registerNotification(DesktopPort.connection, Self.notificationCallback,
+                                              notification.rawValue, nil)
+            if result == .success {
                 registered.insert(notification)
             }
         }

@@ -141,10 +141,12 @@ enum SwitcherSessionTests {
             rig([DefaultsKey.switcherIgnoreHoverSelection: true]) { rig in
                 show(rig)
                 before(rig)
-                suite.expect(middleClick(rig) == kept, "a middle click \(name) \(kept[0] ? "is" : "is not") the switcher's")
+                suite.expect(middleClick(rig) == kept,
+                             "a middle click \(name) \(kept[0] ? "is" : "is not") the switcher's")
                 suite.expect(rig.desktop.log.contains("AXPress button 4") == closes,
                              "a middle click \(name) \(closes ? "closes" : "leaves") the window")
-                suite.expect(!rig.listed.isEmpty == stays, "a middle click \(name) \(stays ? "keeps" : "ends") the session")
+                suite.expect(!rig.listed.isEmpty == stays,
+                             "a middle click \(name) \(stays ? "keeps" : "ends") the session")
                 suite.expect(!rig.click(.otherMouseUp, .center), "a later release belongs to the app: \(name)")
             }
         }
@@ -153,7 +155,8 @@ enum SwitcherSessionTests {
                 show(rig)
                 rig.panel.isUnderPointer = under
                 suite.expect(!rig.click() && !rig.listed.isEmpty == listed && rig.panel.isVisible == listed,
-                             "a click \(under ? "inside" : "outside") the panel passes on, and ends only an outside one")
+                             "a click \(under ? "inside" : "outside") the panel passes on, and ends only an outside "
+                                 + "one")
             }
         }
         rig { rig in
@@ -168,7 +171,8 @@ enum SwitcherSessionTests {
         let many: (SwitcherDesktop) -> Void = { desktop in
             for pid in 100..<pid_t(200) { desktop.addApp(pid, "App\(pid)", windows: [CGWindowID(pid)]) }
         }
-        let settings: [String: Any] = [DefaultsKey.switcherIconRowMode: true, DefaultsKey.switcherIgnoreHoverSelection: true,
+        let settings: [String: Any] = [DefaultsKey.switcherIconRowMode: true,
+                                       DefaultsKey.switcherIgnoreHoverSelection: true,
                                        DefaultsKey.switcherMergeTabs: true]
         /// Rests the pointer on the last visible icon and reports the entry it is.
         func rest(_ rig: SwitcherRig) -> Int {
@@ -186,14 +190,16 @@ enum SwitcherSessionTests {
             rig.desktop.pointer.x += 10
             let edge = rest(rig), selected = rig.selected
             rig.desktop.advance(by: SwitcherIconPager.hoverInterval - 0.01)
-            suite.expect(rig.switcher.iconRowPager.first == 0 && rig.selected == selected, "the edge waits before it scrolls")
+            suite.expect(rig.switcher.iconRowPager.first == 0 && rig.selected == selected,
+                         "the edge waits before it scrolls")
             rig.switcher.hoverSelectIconRow(index: edge)
             rig.desktop.advance(by: 0.02)
             suite.expect(rig.switcher.iconRowPager.first == 1 && rig.selected != selected,
                          "the edge reveals and selects one more icon, however often the pointer reports it")
             rig.switcher.hoverSelectIconRowEnded(index: edge)
             rig.desktop.advance(by: SwitcherIconPager.repeatInterval)
-            suite.expect(rig.switcher.iconRowPager.first == 2, "leaving the icon that moved away keeps the row scrolling")
+            suite.expect(rig.switcher.iconRowPager.first == 2,
+                         "leaving the icon that moved away keeps the row scrolling")
             rig.switcher.hoverSelectIconRowEnded(index: rig.switcher.selectedIndex)
             rig.desktop.advance(by: 2)
             suite.expect(rig.switcher.iconRowPager.first == 2, "leaving the edge stops it")
@@ -376,7 +382,8 @@ enum SwitcherSessionTests {
                 steps(rig)
                 rig.desktop.advance(by: 3)
                 suite.expect(ids(rig) == end.listed && rig.selected == end.selected && rig.fronted == end.fronted,
-                             "closing \(name): listed \(ids(rig)), selected \(rig.selected ?? 0), fronted \(rig.fronted)")
+                             "closing \(name): listed \(ids(rig)), selected \(rig.selected ?? 0), fronted "
+                                 + "\(rig.fronted)")
             }
         }
         rig { rig in
@@ -430,7 +437,8 @@ enum SwitcherSessionTests {
     }
 
     private static func quitChecks(_ suite: TestSuite) {
-        let cases: [(name: String, change: (SwitcherDesktop) -> Void, steps: Step, log: [String], listed: [CGWindowID])] = [
+        let cases: [(name: String, change: (SwitcherDesktop) -> Void, steps: Step, log: [String], listed: [CGWindowID])]
+            = [
             ("an app that quits", { desktop in
                 desktop.refuses = { [unowned desktop] in
                     if $0 == "quit 10" { desktop.apps[10] = nil }
@@ -484,7 +492,8 @@ enum SwitcherSessionTests {
             rig.desktop.windows.removeAll { $0.id == 2 }
             rig.inventory.receive(.destroyed(2))
             rig.desktop.settle()
-            suite.expect(ids(rig) == [1, 2, 3, 4, 5] && rig.selected == 2, "the list holds still while the shortcut is held")
+            suite.expect(ids(rig) == [1, 2, 3, 4, 5] && rig.selected == 2,
+                         "the list holds still while the shortcut is held")
             rig.release()
             rig.desktop.settle()
             suite.expect(rig.fronted == [3], "a window that vanished meanwhile gives way to the next one")
@@ -577,7 +586,8 @@ enum SwitcherSessionTests {
             rig { rig in
                 announce(rig)
                 rig.open(shortcut)
-                suite.expect(ids(rig).contains(6), "\(layout): a press does not sit out the delay that groups background scans")
+                suite.expect(ids(rig).contains(6),
+                             "\(layout): a press does not sit out the delay that groups background scans")
             }
         }
         SwitcherRig.use({ desktop in
@@ -640,7 +650,8 @@ enum SwitcherSessionTests {
                 rig.desktop.heldLanes = [.discovery, .frontApp]
                 rig.release()
                 rig.desktop.settle()
-                suite.expect(rig.fronted == [2] && !rig.desktop.reads.dropFirst(reads).contains { $0.hasPrefix("AXFocusedWindow of") },
+                suite.expect(rig.fronted == [2]
+                                && !rig.desktop.reads.dropFirst(reads).contains { $0.hasPrefix("AXFocusedWindow of") },
                              "\(layout): with nothing new the switch neither waits nor asks the app for its focus")
             }
         }
@@ -682,7 +693,8 @@ enum SwitcherSessionTests {
                     visited.append(rig.selected)
                 }
                 suite.expect(ids(rig).contains(3) && visited == [browser, 5, 1, browser],
-                             "current desktop only \(currentOnly): the icon row opens on and steps to window \(browser): \(visited)")
+                             "current desktop only \(currentOnly): the icon row opens on and steps to window "
+                                 + "\(browser): \(visited)")
             }
         }
     }
@@ -698,7 +710,8 @@ enum SwitcherSessionTests {
             suite.expect(rig.hotKeys.live.isEmpty && !rig.switcher.coversSecureInput, "and keeps them away")
             rig.switcher.setCapturingShortcut(false)
             rig.switcher.updateSecureInputHotKeys()
-            suite.expect(!rig.hotKeys.live.isEmpty && rig.switcher.coversSecureInput, "they return once the recording ends")
+            suite.expect(!rig.hotKeys.live.isEmpty && rig.switcher.coversSecureInput,
+                         "they return once the recording ends")
         }
     }
 
@@ -801,7 +814,8 @@ enum SwitcherSessionTests {
             show(rig)
             timeOut(rig)
             rig.desktop.settle()
-            suite.expect(rig.system.taps.count == 2 && !rig.system.taps[0].isInstalled && rig.system.takenOver.last == [],
+            suite.expect(rig.system.taps.count == 2 && !rig.system.taps[0].isInstalled
+                         && rig.system.takenOver.last == [],
                          "a dead tap is replaced after macOS got its shortcuts back")
             rig.system.taps[1].onStart(true)
             suite.expect(rig.press(.switcherDefault), "and the new one takes the shortcut")
@@ -826,9 +840,12 @@ enum SwitcherSessionTests {
 
     /// Under secure input Carbon hears the shortcut in place of the tap.
     private static func carbonPressChecks(_ suite: TestSuite) {
-        for (name, change, opens) in [("held", { _ in }, true), ("without secure input", { $0.desktop.isSecureInput = false }, false),
-                                      ("while a shortcut is recorded", { $0.switcher.setCapturingShortcut(true) }, false),
-                                      ("with a dead tap", { $0.system.taps[0].stop() }, false)] as [(String, Step, Bool)] {
+        for (name, change, opens) in [("held", { _ in }, true),
+                                      ("without secure input", { $0.desktop.isSecureInput = false }, false),
+                                      ("while a shortcut is recorded", { $0.switcher.setCapturingShortcut(true) },
+                                       false),
+                                      ("with a dead tap", { $0.system.taps[0].stop() }, false)] as [(String, Step,
+                                                                                                     Bool)] {
             rig([DefaultsKey.switcherSimpleMode: true]) { rig in
                 rig.turnOn()
                 rig.secureInput.register(SwitcherShortcuts().secureInputHotKeys)
@@ -903,11 +920,13 @@ enum SwitcherSessionTests {
                 suite.expect(!rig.listed.isEmpty == (name == "a running switcher" || name == "a takeover switched off"),
                              "\(name): the open panel \(rig.listed.isEmpty ? "closed" : "stayed")")
                 rig.escape()
-                suite.expect(rig.press(.switcherDefault) == taps, "\(name): the tap \(taps ? "takes" : "leaves") the shortcut")
+                suite.expect(rig.press(.switcherDefault) == taps,
+                             "\(name): the tap \(taps ? "takes" : "leaves") the shortcut")
                 rig.escape()
                 rig.desktop.defaults.set(false, forKey: DefaultsKey.switcherEnabled)
                 rig.switcher.syncWithPreferences()
-                suite.expect(rig.system.takenOver.last == [] && rig.hotKeys.live.isEmpty, "\(name): switching off gives all back")
+                suite.expect(rig.system.takenOver.last == [] && rig.hotKeys.live.isEmpty,
+                             "\(name): switching off gives all back")
             }
         }
     }
@@ -932,10 +951,12 @@ enum SwitcherSessionTests {
 
     /// The next key can arrive while the chosen window is still coming forward.
     private static func typingAfterFlickChecks(_ suite: TestSuite) {
-        for (name, focused, target, passes) in [("focused window", 2, 10, true), ("focused window of an unnamed target", 2, 0, true),
+        for (name, focused, target, passes) in [("focused window", 2, 10, true),
+                                                ("focused window of an unnamed target", 2, 0, true),
                                                 ("window whose focus nobody saw", nil, 10, false),
                                                 ("app that shows another window", 1, 10, false),
-                                                ("event for another app", 2, 20, false)] as [(String, CGWindowID?, pid_t, Bool)] {
+                                                ("event for another app", 2, 20, false)] as [(String, CGWindowID?,
+                                                                                              pid_t, Bool)] {
             rig { rig in
                 var passed: Bool?
                 rig.desktop.onChange = { [unowned rig] line in
@@ -944,7 +965,8 @@ enum SwitcherSessionTests {
                     passed = !rig.key(kVK_ANSI_X, "x", flags: [], target: target)
                 }
                 rig.flick(.switcherDefault)
-                suite.expect(passed == passes, "a key typed during the switch \(passes ? "reaches" : "is kept from") the \(name)")
+                suite.expect(passed == passes,
+                             "a key typed during the switch \(passes ? "reaches" : "is kept from") the \(name)")
             }
         }
     }
@@ -965,7 +987,8 @@ enum SwitcherSessionTests {
             show(rig)
             let before = rig.panel.size
             rig.key(kVK_ANSI_S, "s")
-            suite.expect(rig.panel.size.height == before.height + rig.switcher.searchTopInset && rig.switcher.searchTopInset > 0,
+            suite.expect(rig.panel.size.height == before.height + rig.switcher.searchTopInset
+                         && rig.switcher.searchTopInset > 0,
                          "a pinned search field gets room of its own")
         }
     }
@@ -973,7 +996,8 @@ enum SwitcherSessionTests {
     /// With Quit Protection on, Q and W act only on their second press.
     private static func confirmationChecks(_ suite: TestSuite) {
         let cases: [(name: String, action: SwitcherLetterAction, item: String, wait: TimeInterval, confirms: Bool)] = [
-            ("the same press again", .quitApp, "a", 0.3, true), ("a press that came too late", .quitApp, "a", 0.6, false),
+            ("the same press again", .quitApp, "a", 0.3, true), ("a press that came too late", .quitApp, "a", 0.6,
+                                                                 false),
             ("another item", .quitApp, "b", 0.1, false), ("the other letter", .closeWindow, "a", 0.1, false),
         ]
         for (name, action, item, wait, confirms) in cases {
@@ -986,7 +1010,8 @@ enum SwitcherSessionTests {
                 func press(_ action: SwitcherLetterAction, _ item: String, _ bundle: String = "app") -> Bool {
                     confirmation.confirms(action, itemID: item, bundleIdentifier: bundle, screen: { nil })
                 }
-                suite.expect(press(.quitApp, "a", "free") && !press(.quitApp, "a"), "\(name): only a protected app asks twice")
+                suite.expect(press(.quitApp, "a", "free") && !press(.quitApp, "a"),
+                             "\(name): only a protected app asks twice")
                 desktop.advance(by: wait)
                 suite.expect(press(action, item) == confirms, "\(name) \(confirms ? "confirms" : "starts over")")
                 suite.expect(asked == ["quit free", "quit app", action == .quitApp ? "quit app" : "close app"],
@@ -1009,7 +1034,8 @@ enum SwitcherSessionTests {
             suite.expect(keys.guardActions(for: .switcherWindowDefault) && rig.hotKeys.live.count == live,
                          "a second shortcut with the same modifiers needs no more guards")
             keys.releaseActions()
-            suite.expect(rig.hotKeys.live.count == 2 && keys.guardActions(for: .switcherDefault) && rig.hotKeys.guardsQuit,
+            suite.expect(rig.hotKeys.live.count == 2 && keys.guardActions(for: .switcherDefault)
+                         && rig.hotKeys.guardsQuit,
                          "the next session guards Q again")
             keys.register([.switcherDefault])
             suite.expect(rig.hotKeys.live.count == 1 && keys.shortcuts == [.switcherDefault],
@@ -1068,15 +1094,19 @@ enum SwitcherSessionTests {
                 change(rig)
                 rig.desktop.heldLanes = []
                 rig.desktop.advance(by: wait)
-                suite.expect(rig.inventory.knownWindowIDs == listed, "\(name): \(rig.inventory.knownWindowIDs.sorted())")
-                suite.expect(rig.tracker.windows.allSatisfy(listed.contains), "\(name): the use order names only open windows")
+                suite.expect(rig.inventory.knownWindowIDs == listed,
+                             "\(name): \(rig.inventory.knownWindowIDs.sorted())")
+                suite.expect(rig.tracker.windows.allSatisfy(listed.contains),
+                             "\(name): the use order names only open windows")
                 rig.desktop.advance(by: 1)
-                suite.expect(rig.inventory.knownWindowIDs == listed && !rig.desktop.hasPendingWork, "\(name): and stays so")
+                suite.expect(rig.inventory.knownWindowIDs == listed && !rig.desktop.hasPendingWork,
+                             "\(name): and stays so")
             }
         }
         rig { rig in
             rig.inventory.receive(.focused(3))
-            suite.expect(rig.tracker.windows.first == 1, "a window behind that takes focus in its app is not the one in use")
+            suite.expect(rig.tracker.windows.first == 1,
+                         "a window behind that takes focus in its app is not the one in use")
             rig.inventory.receive(.focused(2))
             suite.expect(rig.tracker.windows.first == 2, "one of the front app's is")
         }
@@ -1104,7 +1134,8 @@ enum SwitcherSessionTests {
             for _ in 0..<5 { rig.inventory.receive(.changed(5)) }
             rig.desktop.advance(by: 1)
             let asked = rig.desktop.reads.dropFirst(reads).filter { $0.hasPrefix("AXWindows of") }
-            suite.expect(asked == ["AXWindows of app 30"], "a burst of changes asks only the changed app, once: \(asked)")
+            suite.expect(asked == ["AXWindows of app 30"],
+                         "a burst of changes asks only the changed app, once: \(asked)")
             suite.expect(rig.inventory.knownWindowIDs == [1, 2, 3, 4, 5], "and keeps every other app's windows")
         }
         rig { rig in
@@ -1118,7 +1149,8 @@ enum SwitcherSessionTests {
             suite.expect(!inventory.readyForSession(currentSpaceOnly: true) && inventory.spaceRevision == revision + 1,
                          "a shortcut notices the new Space before its notification")
             inventory.checkSpaces(notified: true)
-            suite.expect(inventory.spaceRevision == revision + 1, "the notification that follows is not a second change")
+            suite.expect(inventory.spaceRevision == revision + 1,
+                         "the notification that follows is not a second change")
             var published = 0
             inventory.onReady = { _ in published += 1 }
             rig.desktop.heldLanes = []

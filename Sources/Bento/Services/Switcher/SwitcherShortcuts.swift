@@ -169,7 +169,8 @@ struct SwitcherShortcuts: Equatable {
                 return label == "q" || label == "w"
             }
             actionKeysByLayout[layout] = keys
-            shortcuts += keys.map { GlobalShortcut(keyCode: $0, modifiers: modifiers) }.filter { !registered.contains($0) }
+            shortcuts += keys.map { GlobalShortcut(keyCode: $0, modifiers: modifiers) }
+                .filter { !registered.contains($0) }
         }
         return shortcuts
     }

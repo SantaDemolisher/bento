@@ -314,8 +314,10 @@ final class WindowWalk {
         var titles: [CGWindowID: String] = [:]
         let remaining = titleDeadline - AccessibilityPort.current.uptime()
         if remaining > 0 {
-            let parked = Set(rows.filter { $0.ownerPID == ownerPID && $0.layer == 0 }.compactMap(\.id).filter(isOnHiddenSpace))
-            for (id, element) in AXWindowResolver.elementsOnHiddenSpace(windowIDs: parked, pid: ownerPID, budget: remaining,
+            let parked = Set(rows.filter { $0.ownerPID == ownerPID && $0.layer == 0 }.compactMap(\.id)
+                .filter(isOnHiddenSpace))
+            for (id, element) in AXWindowResolver.elementsOnHiddenSpace(windowIDs: parked, pid: ownerPID,
+                                                                        budget: remaining,
                                                                         isCancelled: isCancelled) {
                 guard !isCancelled() else { break }
                 if AXWindowResolver.prepareForRequest(element, deadline: titleDeadline) {

@@ -18,7 +18,8 @@ enum AXWindowResolver {
     /// Resolves the Accessibility element representing `windowID` within
     /// `axApp`. Passing `pid` also searches the app's unpublished windows.
     static func element(for windowID: CGWindowID, in axApp: AXUIElement, pid: pid_t? = nil) -> AXUIElement? {
-        guard windowID != 0, let owner = axApp.axPID, isAnotherApp(owner), pid == nil || pid == owner else { return nil }
+        guard windowID != 0, let owner = axApp.axPID, isAnotherApp(owner), pid == nil || pid == owner
+        else { return nil }
         // A child reports its containing window's id too, so the role decides.
         func isTarget(_ candidate: AXUIElement) -> Bool {
             candidate.axTimeout(0.35) && self.windowID(for: candidate) == windowID && candidate.axRole == kAXWindowRole

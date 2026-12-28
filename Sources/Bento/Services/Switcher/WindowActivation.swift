@@ -25,7 +25,8 @@ final class SwitcherActivationWriteGuard {
             // Ignore the event that selected the window and our own activation
             // or Space-travel events.
             guard event.timestamp > startedAt, let cgEvent = event.cgEvent,
-                  cgEvent.getIntegerValueField(.eventSourceUnixProcessID) != Int64(WindowActivator.ownPID) else { return }
+                  cgEvent.getIntegerValueField(.eventSourceUnixProcessID) != Int64(WindowActivator.ownPID)
+            else { return }
             self?.invalidate()
         }
     }
@@ -190,7 +191,9 @@ final class WindowActivation {
                         guard self.continues(reading, frontmost: frontmost) else { return }
                         self.bringForward()
                         // A staged source is in front again only when the user went back to it.
-                        if !self.sourceIsStaged || frontmost == nil || frontmost == self.source?.pid { self.stageSource() }
+                        if !self.sourceIsStaged || frontmost == nil || frontmost == self.source?.pid {
+                            self.stageSource()
+                        }
                         self.scheduleRetry(delays.dropFirst(), from: start)
                     }
                 }
@@ -212,7 +215,9 @@ final class WindowActivation {
                     reading.focusedWindowID = WindowActivator.focusedWindowID(for: self.target.ownerPID)
                     self.run(.main) {
                         let now = DesktopPort.current.frontmostPID()
-                        if self.continues(reading, frontmost: frontmost, frontmostAfterReading: now) { proceed(reading) }
+                        if self.continues(reading, frontmost: frontmost, frontmostAfterReading: now) {
+                            proceed(reading)
+                        }
                     }
                 }
             }
@@ -221,7 +226,8 @@ final class WindowActivation {
 
     private func continues(_ reading: WindowFocusRetry.Reading, frontmost: pid_t?,
                            frontmostAfterReading: pid_t?? = nil) -> Bool {
-        let mayContinue = retry.shouldContinue(reading, frontmost: frontmost, frontmostAfterReading: frontmostAfterReading)
+        let mayContinue = retry.shouldContinue(reading, frontmost: frontmost,
+                                               frontmostAfterReading: frontmostAfterReading)
             && DesktopPort.current.app(target.appPID) != nil
         if !mayContinue { writeGuard.invalidate() }
         return mayContinue

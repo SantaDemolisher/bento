@@ -148,7 +148,9 @@ final class WindowClose {
             let canReveal = canRevealRemainingWindow()
             // End first: cancelling the old hop must not cancel the new hop,
             // and completion may supersede this request.
-            if end(success: true), canReveal, canRevealRemainingWindow() { WindowActivator.activate(item, retry: false) }
+            if end(success: true), canReveal, canRevealRemainingWindow() {
+                WindowActivator.activate(item, retry: false)
+            }
         }
     }
 
@@ -175,7 +177,8 @@ extension WindowActivator {
         let request = WindowClose.requests
         WindowClose.pending?.end(success: false)
         // Cancellation calls completion, which can start a newer request.
-        guard WindowClose.requests == request, WindowClose.pending == nil, let windowID = item.windowID else { return completion(false) }
+        guard WindowClose.requests == request, WindowClose.pending == nil, let windowID = item.windowID
+        else { return completion(false) }
         let desktop = DesktopPort.current
         var reveals: WindowClose.Obstacles = []
         if item.isAppHidden || desktop.app(item.pid)?.isHidden == true { reveals.insert(.hiddenApp) }

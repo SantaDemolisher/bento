@@ -177,7 +177,9 @@ enum SpaceWindowBridge {
         var record = eventRecord(for: windowID)
         record[0x3a] = 0x10
         // Window-relative location, far past the bottom-right of any window.
-        withUnsafeBytes(of: CGPoint(x: 300_000, y: 300_000)) { record.replaceSubrange(0x20..<0x20 + $0.count, with: $0) }
+        withUnsafeBytes(of: CGPoint(x: 300_000, y: 300_000)) {
+            record.replaceSubrange(0x20..<0x20 + $0.count, with: $0)
+        }
         record[0x08] = 0x01 // left mouse down alone makes the window key
         return desktop.post?(psn, record) == true
     }

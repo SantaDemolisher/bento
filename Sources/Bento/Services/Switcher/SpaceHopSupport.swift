@@ -53,7 +53,8 @@ enum SpaceHopSupport {
     /// Translates the modifier mask reported for a system Spaces shortcut into
     /// event flags for replaying it.
     static func eventFlags(fromCarbonModifiers modifiers: UInt32) -> CGEventFlags {
-        let masks: [(UInt32, CGEventFlags)] = [(0x20000, .maskShift), (0x40000, .maskControl), (0x80000, .maskAlternate),
+        let masks: [(UInt32, CGEventFlags)] = [(0x20000, .maskShift), (0x40000, .maskControl),
+                                               (0x80000, .maskAlternate),
                                                (0x100000, .maskCommand), (0x800000, .maskSecondaryFn)]
         return CGEventFlags(masks.filter { modifiers & $0.0 != 0 }.map(\.1))
     }

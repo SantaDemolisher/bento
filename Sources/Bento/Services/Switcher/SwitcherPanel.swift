@@ -58,7 +58,8 @@ final class SwitcherPanel: SwitcherSurface {
     func hide() { panel.orderOut(nil) }
 
     private static func frame(_ size: CGSize, on screen: CGRect) -> NSRect {
-        NSRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2, width: size.width, height: size.height)
+        NSRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2, width: size.width,
+               height: size.height)
     }
 
     /// The screen a session opens on. `source` is the window that was in front.

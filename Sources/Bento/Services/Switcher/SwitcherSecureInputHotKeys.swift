@@ -83,7 +83,8 @@ final class SwitcherSecureInputHotKeys {
             GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
                               MemoryLayout<EventHotKeyID>.size, nil, &id)
             if id.signature == SwitcherSecureInputHotKeys.actionSignature { return noErr }
-            guard id.signature == SwitcherSecureInputHotKeys.triggerSignature else { return OSStatus(eventNotHandledErr) }
+            guard id.signature == SwitcherSecureInputHotKeys.triggerSignature
+            else { return OSStatus(eventNotHandledErr) }
             let hotKeys = Unmanaged<SwitcherSecureInputHotKeys>.fromOpaque(userData).takeUnretainedValue()
             if let shortcut = hotKeys.triggers[id.id]?.shortcut { hotKeys.onPress?(shortcut) }
             return noErr

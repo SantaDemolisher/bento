@@ -112,7 +112,8 @@ struct WindowFocusHistory {
             let sameWindow = lastFocus?.windowID == window
             let previous = sameWindow ? lastFocus?.previousWindowID : lastFocus?.windowID
             lastFocus = Observation(windowID: window, previousWindowID: previous,
-                                    confirmation: revision, wasObserved: true, switchedAt: sameWindow ? lastFocus?.switchedAt : nil)
+                                    confirmation: revision, wasObserved: true, switchedAt: sameWindow
+                                        ? lastFocus?.switchedAt : nil)
             return true
         }
         // Keep the activation identity after its first answer, so an in-flight
@@ -252,6 +253,7 @@ enum WindowUseOrder {
     static func reconciled<ID: Hashable>(_ history: [ID], existing: Set<ID>, frontToBack: [ID],
                                          limit: Int = limit) -> [ID] {
         var known = Set<ID>()
-        return Array((history + frontToBack).filter { existing.contains($0) && known.insert($0).inserted }.prefix(limit))
+        let ordered = (history + frontToBack).filter { existing.contains($0) && known.insert($0).inserted }
+        return Array(ordered.prefix(limit))
     }
 }

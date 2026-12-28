@@ -126,7 +126,8 @@ final class SwitcherWindowInventory {
 
     private var hasStopped: Bool { lock.withLock { isStopped } }
 
-    private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ handler: @escaping (Notification) -> Void) {
+    private func observe(_ center: NotificationCenter, _ name: Notification.Name,
+                         _ handler: @escaping (Notification) -> Void) {
         observers.append((center, center.addObserver(forName: name, object: nil, queue: .main, using: handler)))
     }
 
@@ -248,7 +249,8 @@ final class SwitcherWindowInventory {
         if let observed = focus.latest, observed.wasObserved, !knownWindowIDs.contains(observed.windowID),
            pendingWindowIDs[observed.windowID] == nil, !discoveriesForRefresh.values.contains(observed.windowID) {
             // An excluded inspector can remain focused across shortcut presses.
-            let probe = FocusProbe(frontmostPID: frontmostPID, confirmation: observed.confirmation, spaceRevision: spaceRevision)
+            let probe = FocusProbe(frontmostPID: frontmostPID, confirmation: observed.confirmation,
+                                   spaceRevision: spaceRevision)
             if lastFocusProbe != probe {
                 lastFocusProbe = probe
                 discoveriesForRefresh[UUID()] = observed.windowID
@@ -453,10 +455,12 @@ final class SwitcherWindowInventory {
 
     private static func scan(_ pids: Set<pid_t>?, snapshot: WindowEnumerator.Snapshot,
                              isCancelled: @escaping () -> Bool) -> WindowEnumerator.WindowList {
-        guard let pids else { return WindowEnumerator.rememberSwitcherWindows(snapshot: snapshot, isCancelled: isCancelled) }
+        guard let pids
+        else { return WindowEnumerator.rememberSwitcherWindows(snapshot: snapshot, isCancelled: isCancelled) }
         var combined = WindowEnumerator.WindowList()
         for pid in pids where !isCancelled() {
-            let part = WindowEnumerator.rememberSwitcherWindows(snapshot: snapshot, filterPID: pid, isCancelled: isCancelled)
+            let part = WindowEnumerator.rememberSwitcherWindows(snapshot: snapshot, filterPID: pid,
+                                                                isCancelled: isCancelled)
             combined.items += part.items.filter { $0.pid == pid }
             combined.bundleIdentifiers.merge(part.bundleIdentifiers) { _, new in new }
             combined.nativeFullscreenWindowIDs.formUnion(part.nativeFullscreenWindowIDs)
@@ -479,10 +483,15 @@ final class SwitcherWindowInventory {
             let retained = remembered.items.filter { !pids.contains($0.pid) }
             let retainedIDs = Set(retained.compactMap(\.windowID))
             updated.items = retained + updated.items
-            updated.bundleIdentifiers = remembered.bundleIdentifiers.merging(updated.bundleIdentifiers) { _, new in new }
+            updated.bundleIdentifiers = remembered.bundleIdentifiers.merging(updated.bundleIdentifiers) { _, new in
+                new
+            }
             updated.observedWindowIDs.formUnion(retainedIDs)
             updated.nativeFullscreenWindowIDs.formUnion(remembered.nativeFullscreenWindowIDs.intersection(retainedIDs))
-            updated.accessibilityElements.merge(remembered.accessibilityElements.filter { retainedIDs.contains($0.key) }) { new, _ in new }
+            updated.accessibilityElements.merge(
+                remembered.accessibilityElements.filter { retainedIDs.contains($0.key) }) { new, _ in
+                new
+            }
         }
         let currentIDs = Set(updated.items.compactMap(\.windowID))
         updated.accessibilityElements = updated.accessibilityElements.filter { currentIDs.contains($0.key) }
@@ -490,13 +499,15 @@ final class SwitcherWindowInventory {
         for (pid, source) in groupedSources {
             source.confirm(in: refreshedItems, axFocus: updated.focusedWindowIDsByOwner[pid], tickets: discoveries)
             if let observed = source.observedWindowID, pids?.contains(source.request.pid) != false,
-               result.observedWindowIDs.contains(observed) || discoveries.contains(where: { source.discoveries[$0] == observed }) {
+               result.observedWindowIDs.contains(observed)
+                || discoveries.contains(where: { source.discoveries[$0] == observed }) {
                 source.observedWindowID = nil
             }
         }
         remembered = updated
         if listens {
-            let isWatching = SwitcherWindowEvents.shared.watch(updated.observedWindowIDs.subtracting(destroyedDuringRefresh))
+            let isWatching = SwitcherWindowEvents.shared.watch(
+                updated.observedWindowIDs.subtracting(destroyedDuringRefresh))
             setFallbackPolling(!observesWindowEvents || !isWatching)
         }
         titles.update(updated.accessibilityElements)

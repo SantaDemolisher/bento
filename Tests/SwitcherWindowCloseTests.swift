@@ -19,14 +19,17 @@ enum SwitcherWindowCloseTests {
 
     private static func item(_ desktop: SwitcherDesktop, _ id: CGWindowID, host: pid_t? = nil) -> SwitcherItem {
         let window = desktop[id]
-        return .window(id: id, title: window.title, appName: "App", pid: host ?? window.owner, windowOwnerPID: window.owner,
+        return .window(id: id, title: window.title, appName: "App", pid: host ?? window.owner,
+                       windowOwnerPID: window.owner,
                        isOnScreen: window.isOnScreen, isAppHidden: desktop.apps[window.owner]?.isHidden ?? false,
                        isMinimized: window.isMinimized, isFullscreen: window.isFullscreen, frame: window.frame)
     }
 
     /// The presses, reveals and hides, without the focus pass of an activation.
     private static func steps(_ desktop: SwitcherDesktop) -> [String] {
-        desktop.log.filter { line in ["AXPress", "AXFullScreen", "hide", "unhide", "front"].contains { line.hasPrefix($0) } }
+        desktop.log.filter { line in
+            ["AXPress", "AXFullScreen", "hide", "unhide", "front"].contains { line.hasPrefix($0) }
+        }
     }
 
     // MARK: - Closing
@@ -87,7 +90,8 @@ enum SwitcherWindowCloseTests {
                 let now = answers.first
                 desktop.advance(by: 5)
                 suite.expect(steps(desktop) == test.log && now == test.now && answers == [test.later],
-                             "closing \(test.name): \(steps(desktop)), \(now.map(String.init) ?? "waiting"), \(answers)")
+                             "closing \(test.name): \(steps(desktop)), \(now.map(String.init) ?? "waiting"), "
+                                 + "\(answers)")
                 suite.expect(WindowClose.pending == nil && !desktop.isObservingActivations,
                              "closing \(test.name) leaves nothing waiting")
             }
@@ -130,7 +134,8 @@ enum SwitcherWindowCloseTests {
             suite.expect(answers == ["first false"], "a new close ends the one before")
             desktop.windows.removeAll { $0.id == 2 }
             desktop.advance(by: 5)
-            suite.expect(answers == ["first false", "second true"] && steps(desktop) == ["AXPress button 3", "AXPress button 2"]
+            suite.expect(answers == ["first false", "second true"]
+                         && steps(desktop) == ["AXPress button 3", "AXPress button 2"]
                             && !desktop.isObservingActivations,
                          "and only the new one finishes: \(answers), \(steps(desktop))")
         }
@@ -148,7 +153,8 @@ enum SwitcherWindowCloseTests {
                 desktop.advance(by: 5)
                 suite.expect(answers == ["first true", "second true"] && !steps(desktop).contains("front 3")
                                 && steps(desktop).filter { $0 == "AXPress button 2" }.count == 1,
-                             "a close started by a completion, finishing at once \(finishesAtOnce), keeps the first window away: "
+                             "a close started by a completion, finishing at once \(finishesAtOnce), keeps the first "
+                                 + "window away: "
                                  + "\(answers), \(steps(desktop))")
             }
         }
@@ -183,7 +189,8 @@ enum SwitcherWindowCloseTests {
         let steps: Change = { desktop in
             desktop.onChange = { [unowned desktop] in
                 guard $0.hasPrefix("press right") || $0.hasPrefix("press left") else { return }
-                desktop.displays[0].current = $0 == "press right" ? desktop.displays[0].current + 1 : desktop.displays[0].current - 1
+                desktop.displays[0].current = $0 == "press right"
+                    ? desktop.displays[0].current + 1 : desktop.displays[0].current - 1
             }
         }
         let alone = "activate 20", all = "activate 20 with all windows"
@@ -197,7 +204,8 @@ enum SwitcherWindowCloseTests {
                 desktop[2].isOnScreen = false
                 travels(to: 3, on: all)(desktop)
             }, [all], true),
-            ("an app that is here too needs the arrow keys", steps, ["front 3", alone, "press right", "press right"], true),
+            ("an app that is here too needs the arrow keys", steps, ["front 3", alone, "press right", "press right"],
+             true),
             ("landing short goes on with the arrow keys", { desktop in
                 desktop.remoteElements = [0: 3]
                 desktop.onChange = { [unowned desktop] in
@@ -245,7 +253,8 @@ enum SwitcherWindowCloseTests {
                 suite.expect(Array(trip(desktop).prefix(test.log.count)) == test.log,
                              "\(test.name): \(trip(desktop))")
                 suite.expect((desktop.displays[0].current == 3) == test.arrives
-                                && desktop.log.contains("AXMainWindow=3 of app 20") == (test.arrives || test.log.contains("AXRaise 3")),
+                                && desktop.log.contains("AXMainWindow=3 of app 20")
+                                == (test.arrives || test.log.contains("AXRaise 3")),
                              "\(test.name): the window gets the keyboard on arrival, \(test.arrives)")
                 suite.expect(!desktop.hasPendingWork, "\(test.name): the trip is over")
             }
@@ -262,7 +271,8 @@ enum SwitcherWindowCloseTests {
                 WindowActivator.activate(item(desktop, 3), retry: false)
                 desktop.advance(by: 0.01)
                 let presses = desktop.log.filter { $0.hasPrefix("pointer") || $0 == "press right" }
-                suite.expect(presses == ["pointer to 2880,540", "press right"], "the pointer goes to the target's display: \(presses)")
+                suite.expect(presses == ["pointer to 2880,540", "press right"],
+                             "the pointer goes to the target's display: \(presses)")
                 if movesPointer { desktop.pointer = CGPoint(x: 9, y: 9) }
                 desktop.advance(by: 3)
                 suite.expect(desktop.pointer == (movesPointer ? CGPoint(x: 9, y: 9) : CGPoint(x: 50, y: 50)),
@@ -287,7 +297,8 @@ enum SwitcherWindowCloseTests {
 
     private static func titleChecks(_ suite: TestSuite) {
         let title = kAXTitleChangedNotification
-        func watch(_ change: Change = { _ in }, _ body: (SwitcherDesktop, SwitcherWindowTitles, () -> [pid_t]) -> Void) {
+        func watch(_ change: Change = { _ in },
+                   _ body: (SwitcherDesktop, SwitcherWindowTitles, () -> [pid_t]) -> Void) {
             SwitcherActivationTests.desktop(change) { desktop in
                 let titles = SwitcherWindowTitles()
                 var changed: [pid_t] = []
@@ -310,7 +321,8 @@ enum SwitcherWindowCloseTests {
             titles.update(elements(desktop, 1, 2, 3))
             titles.refreshUnobserved(in: [item(desktop, 1), item(desktop, 3)])
             desktop.settle()
-            suite.expect(desktop.log.isEmpty && changed().isEmpty, "the same windows keep their watch without another request")
+            suite.expect(desktop.log.isEmpty && changed().isEmpty,
+                         "the same windows keep their watch without another request")
             titles.update(elements(desktop, 1, 3))
             desktop.settle()
             suite.expect(changed().isEmpty, "a window less needs no reread")
@@ -320,7 +332,8 @@ enum SwitcherWindowCloseTests {
             desktop.notify(title, from: desktop.element(3))
             suite.expect(changed().isEmpty, "a stopped watch says nothing")
         }
-        for (name, failures, tries, covered) in [("once", 1, 2, true), ("for good", 9, 2, false)] as [(String, Int, Int, Bool)] {
+        for (name, failures, tries, covered) in [("once", 1, 2, true), ("for good", 9, 2, false)] as [(String, Int, Int,
+                                                                                                       Bool)] {
             watch({ desktop in
                 var left = failures
                 desktop.refuses = { line in
@@ -331,12 +344,14 @@ enum SwitcherWindowCloseTests {
             }) { desktop, titles, changed in
                 titles.update(elements(desktop, 2, 3))
                 desktop.settle()
-                suite.expect(desktop.log.filter { $0 == "observe AXTitleChanged of 3" }.count == tries && changed() == [20],
+                suite.expect(desktop.log.filter { $0 == "observe AXTitleChanged of 3" }.count == tries
+                             && changed() == [20],
                              "a window that fails \(name) is tried \(tries) times and does not reread in a loop")
                 desktop.notify(title, from: desktop.element(2))
                 suite.expect(changed() == [20], "its sibling's watch works though one failed \(name)")
                 titles.refreshUnobserved(in: [item(desktop, 3)])
-                suite.expect(changed() == (covered ? [] : [20]), "each shortcut rereads only what no watch covers, failing \(name)")
+                suite.expect(changed() == (covered ? [] : [20]),
+                             "each shortcut rereads only what no watch covers, failing \(name)")
             }
             var left = failures, made = 0
             watch({ _ in
@@ -349,7 +364,8 @@ enum SwitcherWindowCloseTests {
             }) { desktop, titles, changed in
                 titles.update(elements(desktop, 3))
                 desktop.settle()
-                suite.expect(made == tries && changed() == (covered ? [20] : []), "an observer that fails \(name) is made \(tries) times")
+                suite.expect(made == tries && changed() == (covered ? [20] : []),
+                             "an observer that fails \(name) is made \(tries) times")
             }
         }
         watch { desktop, titles, changed in
@@ -375,34 +391,42 @@ enum SwitcherWindowCloseTests {
 
     private static func exclusiveFullscreenChecks(_ suite: TestSuite) {
         typealias Watch = SwitcherExclusiveFullscreenWatch
-        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982), second = CGRect(x: 1512, y: 0, width: 1920, height: 1080)
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982), second = CGRect(x: 1512, y: 0, width: 1920,
+                                                                                   height: 1080)
         let shield = 2_147_483_628, panel = NSWindow.Level.statusBar.rawValue
         let cases: [(name: String, owner: pid_t, layer: Int, bounds: CGRect, alpha: Double, covers: Bool)] = [
             ("a game at the shielding level", 5, shield, screen, 1, true),
             ("the panel's own level, a point off at each edge", 5, panel, screen.insetBy(dx: 1, dy: 1), 1, true),
-            ("a second display alone", 5, shield, second, 1, true), ("an ordinary fullscreen window", 5, 0, screen, 1, false),
+            ("a second display alone", 5, shield, second, 1, true), ("an ordinary fullscreen window", 5, 0, screen, 1,
+                                                                     false),
             ("a level below the panel", 5, panel - 1, screen, 1, false),
             ("a tooltip", 5, shield, CGRect(x: 0, y: 0, width: 300, height: 40), 1, false),
             ("another app's window", 6, shield, screen, 1, false), ("an invisible window", 5, shield, screen, 0, false),
         ]
         for test in cases {
-            let windows = [NotchAppFullscreen.WindowInfo(number: 1, ownerPID: test.owner, layer: test.layer, alpha: test.alpha,
+            let windows = [NotchAppFullscreen.WindowInfo(number: 1, ownerPID: test.owner, layer: test.layer,
+                                                         alpha: test.alpha,
                                                          bounds: test.bounds)]
-            suite.expect(Watch.raisesFullscreen(windows: windows, frontmostPID: 5, ownPID: 1, displays: [screen, second]) == test.covers,
+            suite.expect(Watch.raisesFullscreen(windows: windows, frontmostPID: 5, ownPID: 1,
+                                                displays: [screen, second]) == test.covers,
                          "\(test.name) hands Command-Tab back: \(test.covers)")
-            suite.expect(Watch.raisesFullscreen(windows: windows, frontmostPID: 5, ownPID: 5, displays: [screen]) == false,
+            suite.expect(Watch.raisesFullscreen(windows: windows, frontmostPID: 5, ownPID: 5,
+                                                displays: [screen]) == false,
                          "Bento's own \(test.name) never does")
         }
         for (windows, pid, displays) in [(nil, 5, [screen]), ([], nil, [screen]), ([], 5, []), ([], 5, [.infinite]),
-                                         ([], 5, [screen, .zero])] as [([NotchAppFullscreen.WindowInfo]?, pid_t?, [CGRect])] {
-            suite.expect(Watch.raisesFullscreen(windows: windows, frontmostPID: pid, ownPID: 1, displays: displays) == nil,
+                                         ([], 5, [screen, .zero])] as [([NotchAppFullscreen.WindowInfo]?, pid_t?,
+                                                                        [CGRect])] {
+            suite.expect(Watch.raisesFullscreen(windows: windows, frontmostPID: pid, ownPID: 1,
+                                                displays: displays) == nil,
                          "an incomplete answer decides nothing")
         }
 
         var frontmost: pid_t? = 5
         var reads: [(pid: pid_t, answer: (Bool?) -> Void)] = []
         var seen: [Bool] = []
-        let watch = Watch(frontmostPID: { frontmost }, read: { reads.append(($0, $1)) }, onObservation: { seen.append($0) })
+        let watch = Watch(frontmostPID: { frontmost }, read: { reads.append(($0, $1)) },
+                          onObservation: { seen.append($0) })
         watch.refresh()
         suite.expect(reads.isEmpty, "a watch that never started reads nothing")
         watch.start()
@@ -411,7 +435,8 @@ enum SwitcherWindowCloseTests {
         reads.removeFirst().answer(true)
         watch.refresh()
         reads.removeFirst().answer(nil)
-        suite.expect(seen == [true] && reads.isEmpty, "a poll notices a game, and an unclear answer keeps the last decision")
+        suite.expect(seen == [true] && reads.isEmpty,
+                     "a poll notices a game, and an unclear answer keeps the last decision")
         frontmost = nil
         watch.refresh()
         suite.expect(reads.isEmpty, "without a front app nothing is read")
@@ -422,7 +447,8 @@ enum SwitcherWindowCloseTests {
         suite.expect(seen == [true] && reads.map(\.pid) == [6], "a late answer about another app starts a fresh read")
         for _ in 0..<3 { watch.refresh(environmentChanged: true) }
         reads.removeFirst().answer(true)
-        suite.expect(seen == [true] && reads.map(\.pid) == [6], "a burst of changes asks once more, even for the same app")
+        suite.expect(seen == [true] && reads.map(\.pid) == [6],
+                     "a burst of changes asks once more, even for the same app")
         reads.removeFirst().answer(false)
         suite.expect(seen == [true, false], "and only the new answer counts")
         watch.refresh()

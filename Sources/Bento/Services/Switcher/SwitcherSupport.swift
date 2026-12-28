@@ -187,7 +187,8 @@ enum SwitcherSupport {
         var represented = Set(appPIDs.prefix(2))
         let firstOfApps = appPIDs.indices.dropFirst(2).filter { represented.insert(appPIDs[$0]).inserted }
         var chosen: Set<Int> = []
-        for index in Array(appPIDs.indices.prefix(2)) + firstOfApps + Array(appPIDs.indices) where chosen.count < limit {
+        for index in Array(appPIDs.indices.prefix(2)) + firstOfApps + Array(appPIDs.indices)
+        where chosen.count < limit {
             chosen.insert(index)
         }
         return chosen.sorted()
@@ -275,7 +276,8 @@ enum SwitcherSupport {
         guard items.indices.contains(selectedIndex) else { return nil }
         let icons = windowRow ? Array(items.indices)
             : appGroups(items: items, currentSpaceOnly: currentSpaceOnly).map(\.representativeIndex)
-        guard let icon = windowRow ? selectedIndex : icons.firstIndex(where: { items[$0].pid == items[selectedIndex].pid })
+        guard let icon = windowRow ? selectedIndex
+                : icons.firstIndex(where: { items[$0].pid == items[selectedIndex].pid })
         else { return nil }
         let target = SwitcherGrid.index(icon, of: icons.count, columns: columns, movingDown: movingDown)
         return target == icon ? nil : icons[target]

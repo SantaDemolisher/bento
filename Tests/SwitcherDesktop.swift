@@ -110,7 +110,8 @@ final class SwitcherDesktop {
     /// Runs `body` with every port of the switcher answered by a new desktop.
     static func use<Result>(_ body: (SwitcherDesktop) -> Result) -> Result {
         let desktop = SwitcherDesktop()
-        let saved = (AccessibilityPort.current, DesktopPort.current, SwitcherPreferences.current, WindowUseTracker.shared,
+        let saved = (AccessibilityPort.current, DesktopPort.current, SwitcherPreferences.current,
+                     WindowUseTracker.shared,
                      SwitcherActivationWriteGuard.monitorInput)
         AccessibilityPort.current = desktop.accessibility
         DesktopPort.current = desktop.port
@@ -276,7 +277,8 @@ final class SwitcherDesktop {
         switch resolve(element) {
         case .window(let index): return attribute(name, of: windows[index])
         case .button(let index):
-            return name == kAXEnabledAttribute ? (.success, (windows[index].minimizeButton ?? true) as CFBoolean) : (.noValue, nil)
+            return name == kAXEnabledAttribute
+                ? (.success, (windows[index].minimizeButton ?? true) as CFBoolean) : (.noValue, nil)
         case .app(let pid):
             guard let app = apps[pid] else { return (.invalidUIElement, nil) }
             guard app.error == .success else { return (app.error, nil) }
@@ -305,7 +307,9 @@ final class SwitcherDesktop {
                 else { apps[pid]?.focused = windows[index].id }
             }
         case (.window(let index), kAXMinimizedAttribute): windows[index].isMinimized = value as? Bool ?? false
-            if !windows[index].isMinimized, announcesRestores { notify(kAXWindowDeminiaturizedNotification, from: element) }
+            if !windows[index].isMinimized, announcesRestores {
+                notify(kAXWindowDeminiaturizedNotification, from: element)
+            }
         case (.window(let index), "AXFullScreen"): windows[index].isFullscreen = value as? Bool ?? false
         case (.window(let index), kAXPositionAttribute):
             AXValueGetValue(value as! AXValue, .cgPoint, &windows[index].frame.origin)
@@ -371,7 +375,8 @@ final class SwitcherDesktop {
         }
         port.makeObserver = { [unowned self] _, callback in
             var observer: AXObserver?
-            guard AXObserverCreate(getpid(), callback, &observer) == .success, let observer else { return (.failure, nil) }
+            guard AXObserverCreate(getpid(), callback, &observer) == .success, let observer
+            else { return (.failure, nil) }
             callbacks[ObjectIdentifier(observer)] = callback
             return (.success, observer)
         }
@@ -421,8 +426,11 @@ final class SwitcherDesktop {
     private var port: DesktopPort {
         var port = DesktopPort()
         port.windowList = { [unowned self] options, id in
-            if options.contains(.optionIncludingWindow) { return windows.filter { $0.id == id && $0.isInServer }.map(row) }
-            return windows.filter { $0.isInServer && ($0.isOnScreen || !options.contains(.optionOnScreenOnly)) }.map(row)
+            if options.contains(.optionIncludingWindow) {
+                return windows.filter { $0.id == id && $0.isInServer }.map(row)
+            }
+            return windows.filter { $0.isInServer && ($0.isOnScreen || !options.contains(.optionOnScreenOnly)) }
+                .map(row)
         }
         port.windowIDs = { [unowned self] in
             var ids = windows.filter(\.isInServer).map { UnsafeRawPointer(bitPattern: UInt($0.id)) }

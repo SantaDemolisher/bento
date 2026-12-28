@@ -60,7 +60,8 @@ final class WindowUseTracker {
                       sourceRequest: WindowFocusHistory.Request? = nil) {
         lock.withLock {
             guard recording else { return }
-            focusHistory.switched(to: windowID, pid: pid, previous: previous, focusPID: focusPID, sourceRequest: sourceRequest)
+            focusHistory.switched(to: windowID, pid: pid, previous: previous, focusPID: focusPID,
+                                  sourceRequest: sourceRequest)
             for used in [previous, windowID].compactMap({ $0 }) {
                 windowHistory = WindowUseOrder.promoting(used, in: windowHistory)
             }
@@ -68,7 +69,8 @@ final class WindowUseTracker {
     }
 
     /// A grouped switch can commit before the source app's new window is listed.
-    func confirmSwitchSource(_ window: CGWindowID, replacing previous: CGWindowID, for request: WindowFocusHistory.Request) {
+    func confirmSwitchSource(_ window: CGWindowID, replacing previous: CGWindowID,
+                             for request: WindowFocusHistory.Request) {
         lock.withLock {
             guard recording, window != previous, let anchor = windowHistory.firstIndex(of: previous),
                   focusHistory.focus(window, for: request) else { return }

@@ -155,7 +155,8 @@ struct AppWindowAnswer {
         if attributes.timedOut(kAXSubroleAttribute) { return .unanswered }
         let subrole = attributes[kAXSubroleAttribute] as? String
         if subrole == kAXStandardWindowSubrole
-            || SwitcherSupport.isSupportedMediaFloatingWindow(bundleIdentifier: app.bundleIdentifier, subrole: subrole) {
+            || SwitcherSupport.isSupportedMediaFloatingWindow(bundleIdentifier: app.bundleIdentifier,
+                                                              subrole: subrole) {
             return .userFacing
         }
         if attributes.timedOut(kAXRoleAttribute) { return .unanswered }

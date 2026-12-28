@@ -22,7 +22,8 @@ struct SwitcherPreferences {
         defaults.bool(forKey: DefaultsKey.switcherTreatHiddenAppsLikeMinimized)
     }
     var minimizedPlacement: WindowSwitchMinimizedPlacement {
-        defaults.string(forKey: DefaultsKey.switcherMinimizedPlacement).flatMap(WindowSwitchMinimizedPlacement.init) ?? .normal
+        defaults.string(forKey: DefaultsKey.switcherMinimizedPlacement).flatMap(WindowSwitchMinimizedPlacement.init)
+            ?? .normal
     }
     var windowlessApps: SwitcherWindowlessApps {
         .mode(storedValue: defaults.string(forKey: DefaultsKey.switcherWindowlessApps),
@@ -35,7 +36,8 @@ struct SwitcherPreferences {
     // MARK: Panel
 
     var appearanceDelayMilliseconds: Int {
-        SwitcherSupport.sanitizedAppearanceDelay(milliseconds: defaults.integer(forKey: DefaultsKey.switcherAppearanceDelay))
+        SwitcherSupport.sanitizedAppearanceDelay(
+            milliseconds: defaults.integer(forKey: DefaultsKey.switcherAppearanceDelay))
     }
     var selectsInstantly: Bool { defaults.bool(forKey: DefaultsKey.switcherInstantSelection) }
     var ignoresHover: Bool { defaults.bool(forKey: DefaultsKey.switcherIgnoreHoverSelection) }
