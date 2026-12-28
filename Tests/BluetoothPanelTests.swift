@@ -33,6 +33,13 @@ enum BluetoothPanelTests {
                                          symbol: "airpodspro", connected: true)
         suite.expect(other.battery(in: batteries) == nil,
                      "a battery reading with a different Bluetooth address cannot match by name")
+        let failed = BluetoothPanelError(message: "Couldn’t connect", deviceID: paired.id, wanted: true)
+        suite.expect(failed.stillApplies(powered: true, devices: [disconnected, other])
+                     && !failed.stillApplies(powered: true, devices: [paired, other]),
+                     "a failed connection is explained until that device connects")
+        let power = BluetoothPanelError(message: "No change", wanted: false)
+        suite.expect(power.stillApplies(powered: true, devices: []) && !power.stillApplies(powered: false, devices: []),
+                     "a power switch that didn't work is explained until it does")
         guard let reading else { return }
         let homonym = PeripheralBatteryDevice(id: "Bluetooth:" + other.id, name: reading.name,
                                                percent: 15, kind: .audio)

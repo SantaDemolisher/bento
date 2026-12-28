@@ -107,7 +107,7 @@ enum AgentHookKind: Equatable {
 
 /// One hook event, reduced on arrival to what the island shows. A prompt's
 /// text is never read, a tool's input becomes a short redacted summary, and
-/// nothing else of the payload is kept.
+/// nothing else of the payload is kept but how a question was answered.
 struct AgentHookEvent: Equatable {
     let kind: AgentHookKind
     let sessionID: String
@@ -128,6 +128,8 @@ struct AgentHookEvent: Equatable {
     var reason: String?
     var isInterrupt = false
     var source: String?
+    /// How a question was answered, by its text, to know whose answer won.
+    var answers: [String: String]?
     var context = AgentHookContext()
 
     /// The line the helper sent, or nil for anything else. A payload too big
@@ -183,6 +185,9 @@ struct AgentHookEvent: Equatable {
         if let tool = event.toolName {
             event.action = AgentSessionAction.tool(tool, input: payload["tool_input"] as? [String: Any] ?? [:],
                                                    cwd: event.cwd)
+        }
+        if event.kind == .postToolUse, event.toolName == AgentQuestionRequest.tool {
+            event.answers = (payload["tool_input"] as? [String: Any])?["answers"] as? [String: String]
         }
         switch event.kind {
         case .notification:

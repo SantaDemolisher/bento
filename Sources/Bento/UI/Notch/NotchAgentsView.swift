@@ -10,6 +10,7 @@ struct NotchAgentsView: View {
     @ObservedObject private var accounts = CodexProfileLimitsService.shared
     // Bento: agent-sessions
     @ObservedObject private var sessions = AgentSessionCenter.shared
+    @ObservedObject private var review = ReviewQueue.shared // Bento: ready-to-check
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.notchSettingsPreview) private var preview
     @AppStorage(DefaultsKey.notchAgentsPeriod) private var period = AgentPeriod.today.rawValue
@@ -33,52 +34,39 @@ struct NotchAgentsView: View {
         return NotchAgentSupport.showsCodexAccounts() ? accounts.states : []
     }
 
-    /// Only agents that left something on this Mac, or whose accounts were
-    /// added, get cards.
-    private var providers: [AgentProvider] {
-        _ = (claude, codex, opencode, copilot, cursor, gemini)
-        // Bento: agent-sessions. A session a hook reported counts too.
-        return sessions.pageProviders(NotchAgentSupport.pageProviders(snapshot: usage.snapshot,
-                                                                      hasCodexAccounts: !codexAccounts.isEmpty,
-                                                                      hasClaudeAccount: !usage.claudeProfile.isDefault))
-    }
-
-    private var rows: [[NotchAgentTile]] {
+    private var page: NotchAgentPage {
         // The strings are read here so a change in Settings redraws the page.
-        _ = (cardOrder, hiddenCards)
-        return NotchAgentSupport.rows(NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers,
-                                                              codexAccounts: codexAccounts.map(\.id),
-                                                              claudeAccount: usage.claudeProfile.isDefault ? nil : usage.claudeProfile.id,
-                                                              snapshot: usage.snapshot, sessions: sessions.rows),
-                                      width: size.width)
+        _ = (cardOrder, hiddenCards, claude, codex, opencode, copilot, cursor, gemini)
+        return .current(width: size.width)
     }
 
     var body: some View {
+        // Bento: answer-agents
+        let question = sessions.shownQuestion
+        let page = page
         Group {
-            if !usage.snapshot.loaded && codexAccounts.isEmpty {
+            if page.loading && question == nil {
                 VStack(spacing: 10) {
                     ProgressView().controlSize(.small)
                     Text(text.loading).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if providers.isEmpty {
+            } else if page.providers.isEmpty && question == nil {
                 NotchEmptyView(symbol: "sparkles", message: text.empty)
-            } else if rows.isEmpty {
+            } else if page.rows.isEmpty && question == nil {
                 NotchEmptyView(symbol: "square.grid.2x2", message: text.noCards)
             } else {
-                let rows = rows
                 TimelineView(.periodic(from: .now, by: 15)) { context in
-                    if NotchAgentSupport.contentHeight(rows) > size.height + 0.5 {
-                        ScrollView { grid(rows, now: context.date) }
-                            .scrollIndicators(.automatic)
-                    } else {
-                        grid(rows, now: context.date)
+                    // A bar beside a question would narrow it past the height
+                    // it was given; the fade says there is more.
+                    NotchFittingScroll(fits: (page.height ?? 0) <= size.height + 0.5, fades: question != nil) {
+                        grid(page, question: question, now: context.date)
                     }
                 }
                 // The period drives several cards, so it sits in the island's
                 // top row, beside the camera, while any of them shows.
                 .notchBand(leading: {
-                    if rows.joined().contains(where: { $0.card.followsPeriod }) { periodMenu }
+                    if page.rows.joined().contains(where: { $0.card.followsPeriod }) { periodMenu }
                 })
             }
         }
@@ -103,11 +91,19 @@ struct NotchAgentsView: View {
         }
     }
 
-    private func grid(_ rows: [[NotchAgentTile]], now: Date) -> some View {
+    private func grid(_ page: NotchAgentPage, question: AgentQuestionRequest?, now: Date) -> some View {
         VStack(spacing: NotchAgentSupport.spacing) {
-            ForEach(rows, id: \.first?.id) { row in
+            if let question {
+                let waiting = sessions.questions.waiting
+                NotchAgentQuestionCard(request: question, index: waiting.firstIndex { $0.id == question.id } ?? 0,
+                                       count: waiting.count)
+                    .id(question.id)
+                    .frame(minHeight: page.lead)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(page.rows, id: \.first?.id) { row in
                 HStack(spacing: NotchAgentSupport.spacing) {
-                    ForEach(row) { tile in card(tile, now: now) }
+                    ForEach(row) { tile in card(tile, providers: page.providers, now: now) }
                 }
                 .frame(height: NotchAgentSupport.height(of: row))
             }
@@ -115,7 +111,7 @@ struct NotchAgentsView: View {
         .frame(maxWidth: .infinity, alignment: .top)
     }
 
-    @ViewBuilder private func card(_ tile: NotchAgentTile, now: Date) -> some View {
+    @ViewBuilder private func card(_ tile: NotchAgentTile, providers: [AgentProvider], now: Date) -> some View {
         let snapshot = usage.snapshot
         let shown = chosenPeriod
         switch tile.card {
@@ -130,7 +126,7 @@ struct NotchAgentsView: View {
             NotchAgentSpendCard(snapshot: snapshot, providers: providers, period: shown, text: text)
         case .live:
             if tile.sessionsHeight != nil {
-                NotchAgentSessionsCard(rows: sessions.rows.filter { providers.contains($0.provider) }, title: text.liveCard)
+                NotchAgentSessionsCard(rows: sessions.pageRows.filter { providers.contains($0.provider) }, title: text.liveCard)
             } else {
                 NotchAgentLiveCard(snapshot: snapshot, providers: providers, text: text)
             }
@@ -144,6 +140,10 @@ struct NotchAgentsView: View {
                                 shares: snapshot.usage(shown).projects, byCost: snapshot.usage(shown).fullyPriced, text: text)
         case .activity:
             NotchAgentActivityCard(snapshot: snapshot, text: text)
+        case .review: // Bento: ready-to-check
+            ReviewQueueCard(content: review.card, checking: review.checking != nil)
+                .onAppear { if !preview { review.open() } }
+                .onDisappear { if !preview { review.collapse() } }
         case .resets:
             NotchAgentResetsCard(now: now, text: text, showsDefaultAccount: tile.namesDefaultAccount)
         }

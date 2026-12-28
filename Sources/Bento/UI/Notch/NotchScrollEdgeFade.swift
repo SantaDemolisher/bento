@@ -24,7 +24,8 @@ struct NotchScrollEdgeFade: ViewModifier {
                     beyondStart = edges.start
                     beyondEnd = edges.end
                 }
-                .mask { fadeMask }
+                // With nothing to fade, a card lifting under the pointer keeps its edges.
+                .mask { fadeMask.padding(length > 0 ? 0 : -8) }
         } else {
             content
         }
@@ -54,6 +55,24 @@ struct NotchScrollEdgeFade: ViewModifier {
         return LinearGradient(colors: [.black, .clear], startPoint: from, endPoint: to)
             .frame(width: vertical ? nil : length, height: vertical ? length : nil)
             .blendMode(.destinationOut)
+    }
+}
+
+/// A page that scrolls only when it is taller than its room. One scroll view
+/// throughout: a page that swapped it in and out would rebuild every card,
+/// closing what was opened and taking the keyboard from what is typed.
+struct NotchFittingScroll<Content: View>: View {
+    let fits: Bool
+    /// Fades the edges in place of a scroll bar.
+    var fades = false
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView { content }
+            .scrollDisabled(fits)
+            .scrollClipDisabled(fits)
+            .scrollIndicators(fits || fades ? .never : .automatic)
+            .notchScrollEdgeFade(length: fades && !fits ? 16 : 0)
     }
 }
 

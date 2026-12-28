@@ -208,6 +208,11 @@ enum PanelNavigationSupport {
         }
     }
 
+    /// Moving between menu bar items closes and reopens the popover, which must not reset it.
+    static func showsLiveContent(inIsland: Bool, popoverVisible: Bool, switchingAnchor: Bool) -> Bool {
+        inIsland || popoverVisible || switchingAnchor
+    }
+
     /// `ordered` raw values in the person's order → rows of raw values.
     static func groups(_ ordered: [String]) -> [[String]] {
         var buckets: [Group: [String]] = [:]

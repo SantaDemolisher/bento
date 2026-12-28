@@ -663,6 +663,10 @@ def main():
     write("MenuBarWeatherRequests.swift", "import Foundation\nextension MenuBarWeatherRequestTests.Weather {\n"
           + declaration(today, "    var isWanted: Bool")
           + declaration(today, "    func search(_ query:")
+          + declaration(today, "    func refresh(force:")
+          + declaration(today, "    private var guessedZone:")
+          + declaration(today, "    func setLocation(")
+          + declaration(today, "    private func networkReturned()").replace("private func", "func", 1)
           + declaration(today, "    private func guessLocationFromTimeZone(").replace("private func", "func", 1)
           + "}\n")
     write("SurfaceDropdown.swift", "extension RefineTests.DropdownPresenter {\n"
@@ -1330,6 +1334,7 @@ def main():
           + "extension MixerUniversalRoutingContract.Mixer {\n"
           + "".join(declaration(mixer, prefix).replace("private ", "", 1) for prefix in [
               "    private var universalOutputDeviceUID:",
+              "    struct KnownProcesses {",
               "    private static func processRows(", "    func setVolume(", "    private func persistVolume(",
               "    private static func applyingUniversalOutputRoute(",
               "    private static func coalescingAppsWithDuplicateIDs(",
@@ -1867,6 +1872,7 @@ def main():
               "    private func syncNoticeWithPreferences(",
               "    private func releaseNotification(", "    private func scheduleNoticeDismissal(",
               "    private func dismissNotice(", "    private func endDeparture(", "    private var noticeCanPresent:",
+              "    var stripNotice:", "    func activateNotice(", "    private func settleNotificationHover(",
               "    private func showWaitingNotice(", "    private func syncHiddenHoverMonitoring(", "    private func removeHiddenHoverMonitors(",
               "    private func scheduleTrackNotice(", "    private func releaseTrackHold(",
               "    private func holdEndingTrack(", "    func musicStripAnswers(", "    func hoverMusicStrip(",
@@ -1876,6 +1882,7 @@ def main():
               "    private func endMusicStripSong(", "    private func musicStripHolds(",
               "    func musicStripStandIn("])
           .replace("NotchSupport.routes(notice.event)", "routesNotices")
+          .replace("NotchSupport.routes(selectedNotice.event)", "self.routesNotices")
           .replace("NotchSupport.hiddenShowsActivity()", "hiddenShowsActivity")
           .replace("NotchSupport.closeDelay()", "NotchSupport.sanitizedCloseDelay(UserDefaults.standard.closeDelay)")
           .replace("    var showsCompactActivityPicker", "    override var showsCompactActivityPicker")
@@ -1931,8 +1938,25 @@ def main():
           .replace("NotchSupport.routes(selectedNotice.event)", "self.routesNotices")
           .replace("AgentSessionCenter.shared.jump(sessionID: session)", "_ = session")
           + "}\n}\n")
+    launcher = "Sources/Bento/Services/QuickTools/QuickLauncherService.swift"
+    write("NotchHandover.swift", "import AppKit\nextension NotchHandoverTests {\nfinal class Shelf: Window {\n"
+          + declaration(shelf, "    func toggle()") + declaration(shelf, "    func summon()")
+          + "}\nfinal class QuickPanel: Window {\n"
+          + "".join(declaration(launcher, prefix) for prefix in [
+              "    func toggle()", "    func show()", "    func hide()", "    private func closePanel()"])
+              .replace("    func hide()", "    override func hide()")
+          + "}\nfinal class Clipboard: Window {\n"
+          + declaration(clipboard, "    func toggleHistoryWindow()")
+          + declaration(clipboard, "    func showHistoryWindow(")
+          + "}\nfinal class Timer: TimerState {\n"
+          + "".join(declaration("Sources/Bento/Services/Notch/NotchTimerService.swift", prefix).replace("    private ", "    ", 1)
+                    for prefix in ["    private func finishIfDue(", "    func start(", "    func startFocus(",
+                                   "    private func askToNotify("])
+          + "}\n}\n")
     write("NotchClickElsewhere.swift", "import AppKit\nextension NotchClickElsewhereTests {\nfinal class Service: State {\n"
           + declaration(notch, "    private func clickedElsewhere(").replace("    private ", "    ", 1)
+          + "}\nfinal class WorkingSurface: SurfaceState {\n"
+          + declaration(notch, "    private var keepsSurfaceOnClick:").replace("    private ", "    ", 1)
           + "}\n}\n")
     write("NotchScreenRefresh.swift", "import Foundation\n\nextension NotchScreenRefreshContract {\nfinal class Service: State {\n"
           + declaration(notch, "    private func schedulePreferenceSync()").replace("private func", "func", 1)
@@ -2155,6 +2179,7 @@ def main():
           + declaration(notch, "    func openFromMenuBar(")
               .replace("NotchSupport.modules()", "NotchSupport.modules(in: ReviewDefaults.current)")
           + declaration(notch, "    func showMetric(")
+          + declaration(notch, "    func isShowing(")
           + declaration(notch, "    var reopeningDestination:")
               .replace("UserDefaults.standard", "ReviewDefaults.current!")
           + declaration(notch, "    func openActivity(")
@@ -2164,6 +2189,8 @@ def main():
           + declaration(notch, "    private func updateSession(").replace("private func", "func", 1)
               .replace("AppFeature.mixer.isAvailable", "AppFeature.mixer.isAvailable(in: ReviewDefaults.current)")
               .replace("NotchLockScreenSupport.playsSounds()", "NotchLockScreenSupport.playsSounds(in: ReviewDefaults.current)")
+          + declaration(notch, "    private func withdrawFromMissingScreen(").replace("private func", "func", 1)
+              .replace("AppFeature.mixer.isAvailable", "AppFeature.mixer.isAvailable(in: ReviewDefaults.current)")
           # The press handler the initializer installs, run on demand.
           + declaration(notch, "    private init() {").replace("    private init()", "    func installHotkey()", 1)
           + declaration(notch, "    func toggleFromShortcut()") + toggle[0]
@@ -2294,6 +2321,7 @@ def main():
     write("MediaWorkspaceLayout.swift", "import AppKit\nimport SwiftUI\nimport UniformTypeIdentifiers\n"
           + declaration(menu_panel, "private struct OverlayScrollView<")
           + declaration(menu_panel, "private final class HeightReportingHostingView<")
+          + declaration(menu_panel, "private struct ScrollTopReset:")
           + "extension MediaWorkspaceLayoutTests {\n"
           + "struct Workspace: View {\nlet compact = true\n@ObservedObject var fixture: Fixture\n"
           + "let onContentHeightChange: ((CGFloat) -> Void)?\n"
@@ -2313,7 +2341,7 @@ def main():
           + "var body: some View {\nOverlayScrollView(measuredHeight: $navigableContentHeight) {\n"
           + "VStack(spacing: 8) {\nColor.clear.frame(height: 24)\n"
           + "Workspace(fixture: fixture, onContentHeightChange: nil, scrollsContent: false)\n"
-          + "}.frame(width: 308)\n}.frame(width: 308, height: navigableScrollHeight)\n}\n"
+          + "}.frame(width: 308).background(ScrollTopReset(page: budget.page))\n}.frame(width: 308, height: navigableScrollHeight)\n}\n"
           + declaration(menu_panel, "    private var navigableScrollHeight:")
           + "}\nstruct Input: View {\nlet acceptsDirectDrops: Bool\nvar fixture = DropFixture()\n@State var isDropTargeted = false\n"
           + "var inputSelector: some View { Color.clear.frame(width: 300, height: 70) }\n"
@@ -3248,6 +3276,15 @@ def main():
                         "    private var progressMark:").replace("private var", "var", 1)
           + declaration("Sources/Bento/Services/AgentUsage/AgentUsageService.swift",
                         "    private func saveProgress(").replace("private func", "func", 1)
+          + declaration("Sources/Bento/Services/AgentUsage/AgentUsageService.swift",
+                        "    private func saveIfDue(").replace("private func", "func", 1)
+          + "}\n}\n")
+
+    battery = "Sources/Bento/Services/Power/BatteryHistoryStore.swift"
+    write("BatteryHistoryStorage.swift", "import Foundation\n" + declaration(battery, "struct BatteryHistoryPoint:")
+          + "extension BatteryHistoryStorageTests {\nfinal class Host: Fixture {\n"
+          + "".join(declaration(battery, prefix).replace("private func", "func", 1)
+                    for prefix in ["    private func append(", "    static func decode(", "    private func load("])
           + "}\n}\n")
 
     write("AgentUsageArchiveSettle.swift", "import Foundation\n"
@@ -3273,7 +3310,7 @@ def main():
                     .replace("private func", "func", 1)
                     for prefix in ["    private func readClaudePlan(", "    private func readClaudeApp(", "    private func checkLimits(",
                                    "    private func reportRenewals(", "    private func claudeLimitsDue(",
-                                   "    private func noteClaudeCheck(", "    private func networkChanged("])
+                                   "    private func noteClaudeCheck(", "    private func noteClaudeReading(", "    private func networkChanged("])
           + "}\n}\n")
 
     write("AgentUsagePolling.swift", "import Foundation\n"

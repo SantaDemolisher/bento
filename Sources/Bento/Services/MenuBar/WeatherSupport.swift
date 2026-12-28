@@ -67,6 +67,8 @@ enum WeatherSupport {
     static let usableFor: TimeInterval = 6 * 60 * 60
     /// After a failed request, wait at least this long before the next try.
     static let retryAfterFailure: TimeInterval = 10 * 60
+    /// The same when there was no connection, as in the first seconds after waking.
+    static let retryWhenOffline: TimeInterval = 15
 
     /// Coordinates are rounded to ~1 km before they leave the Mac.
     static func rounded(_ value: Double) -> Double {
@@ -224,9 +226,31 @@ enum WeatherSupport {
         return age < usableFor ? .stale : .missing
     }
 
-    static func mayRequest(lastFailure: Date?, now: Date) -> Bool {
+    /// Whether a city saved before Bento told guesses from choices is the time zone's own. Counted as a
+    /// choice when it isn't where the Mac is now.
+    static func looksGuessed(_ location: WeatherLocation, timeZone: String) -> Bool {
+        location.timeZone == timeZone && location.name.hasPrefix(ClockCalendarSupport.cityName(timeZone))
+    }
+
+    /// The time zone's own city among the places that share its name: St. John's in Newfoundland isn't
+    /// St Johns in Australia. An older zone name ("Asia/Calcutta") matches by its clock instead.
+    static func guess(from places: [WeatherLocation], timeZone: String, now: Date = Date()) -> WeatherLocation? {
+        let offset = TimeZone(identifier: timeZone)?.secondsFromGMT(for: now)
+        return places.first { $0.timeZone == timeZone }
+            ?? places.first { offset != nil && $0.timeZone.flatMap(TimeZone.init(identifier:))?.secondsFromGMT(for: now) == offset }
+    }
+
+    static func retryDelay(after error: Error?) -> TimeInterval {
+        switch (error as? URLError)?.code {
+        case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+             .timedOut: return retryWhenOffline
+        default: return retryAfterFailure
+        }
+    }
+
+    static func mayRequest(lastFailure: Date?, retryDelay: TimeInterval, now: Date) -> Bool {
         guard let lastFailure else { return true }
-        return now.timeIntervalSince(lastFailure) >= retryAfterFailure
+        return now.timeIntervalSince(lastFailure) >= retryDelay
     }
 
     /// The next 12 hours from now, for the hourly strip.

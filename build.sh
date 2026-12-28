@@ -316,7 +316,16 @@ swiftc "${APP_OPTIMIZATION_FLAGS[@]}" "${APP_MODULE_FLAGS[@]}" -incremental -ena
     "${APP_SOURCES[@]}" "${GIF_CODEC_OBJECTS[@]}" -o "build/$EXECUTABLE"
 xcrun dyld_info -imports "build/$EXECUTABLE" | awk -f Tests/AudioTapImports.awk
 
+# Bento: agent-sessions. Plain C, so a hook starts in about a millisecond.
+compile_agent_hook() {
+    echo "▸ Compiling agent hook…"
+    xcrun clang -O2 -Wall -Wextra -Werror -std=c11 -target "$TARGET" -isysroot "$SDK" \
+        Sources/AgentHook/main.c -o "build/$AGENT_HOOK"
+}
+
 if (( TEST )); then
+    # The tests run the real hook.
+    compile_agent_hook
     # The tests see the whole app through @testable: they link the objects just
     # built, all but the entry point, so no source is listed or compiled twice.
     python3 Tests/generate_sources.py
@@ -336,7 +345,11 @@ if (( TEST )); then
         "${CORE_AUDIO_TAP_FLAGS[@]}" "${GIF_CODEC_FLAGS[@]}" "${ARCHIVE_COMPAT_FLAGS[@]}" \
         "${TEST_SOURCES[@]}" "${TEST_APP_OBJECTS[@]}" "${GIF_CODEC_OBJECTS[@]}" -o build/metrics-tests
     test_status=0
-    ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
+    if (( ${#TEST_ARGS} == 1 )); then
+        ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
+    else
+        python3 Tests/run_suites.py build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
+    fi
     if (( ${#TEST_ARGS} == 0 )); then
         ./Tests/PreferenceCleanupTests.sh || test_status=1
         ./Tests/DeveloperInstallIsolationTests.sh || test_status=1
@@ -345,47 +358,69 @@ if (( TEST )); then
     exit $test_status
 fi
 
-echo "▸ Compiling protected SMC helper…"
-swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
-    Sources/Bento/Services/FanControl/FanControlSupport.swift \
-    Sources/Bento/Services/FanControl/FanControlXPC.swift \
-    Sources/Bento/Services/SystemMonitor/SMCClient.swift \
-    Sources/Bento/Services/Metrics/TemperatureSensorSelector.swift \
-    Sources/Bento/Services/FanControl/FanControlHardware.swift \
-    Sources/Bento/Services/Power/ExternalSMCController.swift \
-    Sources/Bento/Services/Power/PowerControlIPC.swift \
-    Sources/Bento/Services/Power/BatteryTelemetry.swift \
-    Sources/FanControlHelper/MacOSChargeLimit.swift \
-    Sources/FanControlHelper/PowerHardware.swift \
-    Sources/FanControlHelper/PowerControlTransaction.swift \
-    Sources/FanControlHelper/PowerControlLease.swift \
-    Sources/FanControlHelper/PowerControlEndpoint.swift \
-    Sources/Bento/Services/Focus/FocusRules.swift \
-    Sources/Bento/Services/Focus/FocusHardBlockSupport.swift \
-    Sources/FanControlHelper/FocusHostsController.swift \
-    Sources/FanControlHelper/main.swift \
-    -o "build/$FAN_HELPER_ID"
+# Developer builds keep a finished part while nothing it is made from has changed.
+# Releases make every part again.
+reusable() {
+    local output="$1"; shift
+    PART_KEY="$({ print -r -- "$TARGET $SDK ${BUILD_VARIANT_FLAGS[*]}"; swiftc --version; cat build.sh "$@"; } 2>/dev/null | /usr/bin/shasum -a 256)"
+    if (( DEV )) && [[ -s "$output" && "$(cat "$output.key" 2>/dev/null)" == "$PART_KEY" ]]; then
+        echo "▸ Reusing ${output:t}"
+        return 0
+    fi
+    rm -f "$output.key"
+    return 1
+}
+
+FAN_HELPER_SOURCES=(
+    Sources/Bento/Services/FanControl/FanControlSupport.swift
+    Sources/Bento/Services/FanControl/FanControlXPC.swift
+    Sources/Bento/Services/SystemMonitor/SMCClient.swift
+    Sources/Bento/Services/Metrics/TemperatureSensorSelector.swift
+    Sources/Bento/Services/FanControl/FanControlHardware.swift
+    Sources/Bento/Services/Power/ExternalSMCController.swift
+    Sources/Bento/Services/Power/PowerControlIPC.swift
+    Sources/Bento/Services/Power/BatteryTelemetry.swift
+    Sources/FanControlHelper/MacOSChargeLimit.swift
+    Sources/FanControlHelper/PowerHardware.swift
+    Sources/FanControlHelper/PowerControlTransaction.swift
+    Sources/FanControlHelper/PowerControlLease.swift
+    Sources/FanControlHelper/PowerControlEndpoint.swift
+    Sources/Bento/Services/Focus/FocusRules.swift
+    Sources/Bento/Services/Focus/FocusHardBlockSupport.swift
+    Sources/FanControlHelper/FocusHostsController.swift
+    Sources/FanControlHelper/main.swift
+)
+if ! reusable "build/$FAN_HELPER_ID" "${FAN_HELPER_SOURCES[@]}"; then
+    echo "▸ Compiling protected SMC helper…"
+    swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${BUILD_VARIANT_FLAGS[@]}" \
+        "${FAN_HELPER_SOURCES[@]}" -o "build/$FAN_HELPER_ID"
+    print -r -- "$PART_KEY" > "build/$FAN_HELPER_ID.key"
+fi
 "build/$FAN_HELPER_ID" --selftest
 
-echo "▸ Compiling Now Playing adapter…"
-swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" -emit-library \
-    -module-name BentoNowPlaying \
-    Sources/NowPlayingAdapter/NowPlayingAdapter.swift \
-    Sources/NowPlayingAdapter/NowPlayingQueue.swift \
-    Sources/NowPlayingAdapter/NowPlayingSelection.swift \
-    Sources/Bento/Services/Notch/NotchPlaybackSource.swift \
-    Sources/Bento/Services/Notch/NotchPlaybackCommand.swift \
-    -o "build/$NOW_PLAYING_ADAPTER"
+NOW_PLAYING_SOURCES=(
+    Sources/NowPlayingAdapter/NowPlayingAdapter.swift
+    Sources/NowPlayingAdapter/NowPlayingQueue.swift
+    Sources/NowPlayingAdapter/NowPlayingSelection.swift
+    Sources/Bento/Services/Notch/NotchPlaybackSource.swift
+    Sources/Bento/Services/Notch/NotchPlaybackCommand.swift
+)
+if ! reusable "build/$NOW_PLAYING_ADAPTER" "${NOW_PLAYING_SOURCES[@]}"; then
+    echo "▸ Compiling Now Playing adapter…"
+    swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" -emit-library \
+        -module-name BentoNowPlaying "${NOW_PLAYING_SOURCES[@]}" -o "build/$NOW_PLAYING_ADAPTER"
+    print -r -- "$PART_KEY" > "build/$NOW_PLAYING_ADAPTER.key"
+fi
 
-# Bento: agent-sessions. Plain C, so a hook starts in about a millisecond.
-echo "▸ Compiling agent hook…"
-xcrun clang -O2 -Wall -Wextra -Werror -std=c11 -target "$TARGET" -isysroot "$SDK" \
-    Sources/AgentHook/main.c -o "build/$AGENT_HOOK"
+compile_agent_hook
 
-echo "▸ Generating app icon…"
-# Use the same pinned SDK as the app build: the default MacOSX.sdk may be 27,
-# whose Command Line Tools copy is missing Foundation headers MakeIcon needs.
-swift -sdk "$SDK" Tools/MakeIcon.swift build/AppIcon.iconset
+if ! reusable build/AppIcon.icns Tools/MakeIcon.swift Resources/Brand/*.png; then
+    echo "▸ Generating app icon…"
+    # Use the same pinned SDK as the app build: the default MacOSX.sdk may be 27,
+    # whose Command Line Tools copy is missing Foundation headers MakeIcon needs.
+    swift -sdk "$SDK" Tools/MakeIcon.swift build/AppIcon.iconset
+    print -r -- "$PART_KEY" > build/AppIcon.icns.key
+fi
 xattr -c -r build/AppIcon.iconset build/AppIcon.icns build/MenuBarIcon.png build/MenuBarIcon@2x.png build/BrandMark.png 2>/dev/null || true
 ACTOOL_BIN="$(xcrun --find actool 2>/dev/null || true)"
 rm -f build/Assets.car
@@ -468,6 +503,16 @@ if (( DEV )); then
     /usr/libexec/PlistBuddy -c "Add :BentoBuildCommit string '$SHA · $(date '+%Y-%m-%d %H:%M')'" "$STAGE/Contents/Info.plist"
     echo "  stamped dev build: $SHA"
 fi
+# Saved AI usage history stays good while the code that reads logs is the same, comments aside.
+USAGE_READER="$(
+    export LC_ALL=C
+    cd Sources/Bento/Services/AgentUsage
+    cat AgentLog*.swift AgentOpenCodeReader.swift AgentUsage{Archive,Models,Store}.swift Harness/*.swift \
+        | grep -vE '^ *(//|$)' | /usr/bin/shasum -a 256 | cut -c1-16
+)"
+# 3.7.1 counts exactly as this code does, so its history is kept under its own stamp.
+[[ "$USAGE_READER" == 5050e5240cf3903f ]] && USAGE_READER="3.7.1-131"
+/usr/libexec/PlistBuddy -c "Add :BentoUsageReader string '$USAGE_READER'" "$STAGE/Contents/Info.plist"
 FAN_HELPER_VERSION="$(
     export LC_ALL=C
     /usr/bin/shasum -a 256 \

@@ -48,6 +48,8 @@ enum MixerUniversalRoutingContract {
         typealias L10n = MixerUniversalRoutingContract.L10n
         typealias AirPlayRouteManager = AirPlay
         typealias UserDefaults = Preferences
+        static var owners: [AudioObjectID: pid_t] = [:]
+        static var lookups = 0
         static var deviceLists: [AudioObjectID: [AudioObjectID]] = [:]
         static var reads: [(AudioObjectID, AudioObjectPropertySelector, AudioObjectPropertyScope)] = []
         static var writes: [(AudioObjectID, AudioObjectPropertySelector)] = []
@@ -114,10 +116,13 @@ enum MixerUniversalRoutingContract {
         defer { mixer.volumes = [:] }
         let levels = ["com.valvesoftware.steam": 0.25, "org.example.devicehub": 0.5,
                       "com.example.gloomhaven": 0.75]
-        func discover() -> [MixerApp] {
-            let request = Mixer.RefreshRequest(savedVolumes: mixer.savedVolumes())
-            let rows = Mixer.processRows(for: [101, 102, 103, 104], request: request,
-                                         availableUIDs: [], defaultUID: nil)
+        Mixer.owners = [101: 14271, 102: 2836, 103: 44794, 104: 20000]
+        var known = Mixer.KnownProcesses()
+        func discover(_ objects: [AudioObjectID] = [101, 102, 103, 104], regularApps: [pid_t] = [1]) -> [MixerApp] {
+            let request = Mixer.RefreshRequest(savedVolumes: mixer.savedVolumes(), regularApps: regularApps)
+            Mixer.lookups = 0
+            let rows = Mixer.processRows(for: objects, request: request,
+                                         availableUIDs: [], defaultUID: nil, known: &known)
             return Mixer.coalescingAppsWithDuplicateIDs(rows)
         }
         mixer.apps = discover()
@@ -134,6 +139,21 @@ enum MixerUniversalRoutingContract {
                      && refreshed.first(where: { $0.ownerPid == 14271 })?.audioObjects == [101, 104]
                      && refreshed.first(where: { $0.ownerPid == 44794 })?.audioObjects == [103],
                      "rediscovery restores individual volumes and keeps the audio helper with Steam")
+        suite.expect(Mixer.lookups == 0, "processes already identified are not looked up again")
+
+        func owner(of object: AudioObjectID) -> pid_t? {
+            mixer.apps.first { $0.audioObjects.contains(object) }?.ownerPid
+        }
+        Mixer.owners[103] = 2836
+        mixer.apps = discover()
+        suite.expect(Mixer.lookups == 1 && owner(of: 103) == 2836,
+                     "an object id CoreAudio gave to another process follows that process")
+        mixer.apps = discover([101])
+        mixer.apps = discover([101, 102])
+        suite.expect(Mixer.lookups == 1 && owner(of: 102) == 2836 && known.apps.count == 2,
+                     "an object that left the list is looked up again when its id returns")
+        _ = discover([101, 102], regularApps: [1, 2])
+        suite.expect(Mixer.lookups == 2, "an app opening, quitting or gaining a Dock icon looks every process up again")
     }
 
     private static func callAudioCompatibility(_ suite: TestSuite) {
@@ -429,6 +449,7 @@ enum MixerUniversalRoutingContract {
 extension MixerUniversalRoutingContract.Mixer {
     struct RefreshRequest {
         let savedVolumes: [String: Double]
+        let regularApps: [pid_t]
         let ownPid: pid_t = 1
         let callAppVolumeEnabled = Set<String>()
         let hiddenRowIDs = Set<String>()
@@ -453,7 +474,8 @@ extension MixerUniversalRoutingContract.Mixer {
 
     enum ResponsibleProcess {
         static func regularAppOwnerPid(of pid: pid_t) -> pid_t? {
-            MixerRoutingSupport.regularAppOwnerPid(of: pid, responsiblePid: pid == 2836 ? 2836 : 14271,
+            lookups += 1
+            return MixerRoutingSupport.regularAppOwnerPid(of: pid, responsiblePid: pid == 2836 ? 2836 : 14271,
                 isRegularApp: { NSRunningApplication(processIdentifier: $0) != nil }, parentPid: { _ in 0 })
         }
         static func displayName(pid: pid_t, fallback: String) -> String {
@@ -462,7 +484,6 @@ extension MixerUniversalRoutingContract.Mixer {
     }
 
     static func read(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ pid: inout pid_t) -> Bool {
-        let owners: [AudioObjectID: pid_t] = [101: 14271, 102: 2836, 103: 44794, 104: 20000]
         guard selector == kAudioProcessPropertyPID, let value = owners[object] else { return false }
         pid = value
         return true

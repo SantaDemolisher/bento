@@ -11,6 +11,12 @@ final class PanelInteractionState {
     /// apps. This is one input to the close policy, not the policy itself.
     var viewKeepsPopoverOpen = false
 
+    /// The Wi-Fi tab is asking for a password or joining, which can take a trip to another app.
+    var joiningWiFi = false
+
+    /// Cancels the form open inside the panel's page, which Escape does before closing the panel.
+    var cancelInlineForm: (() -> Void)?
+
     /// The Settings destination of the utility the panel is currently hosting,
     /// so the footer's Settings button lands on it instead of on the tab's.
     /// Nil while the panel shows its own lists.
@@ -27,6 +33,7 @@ final class PanelInteractionState {
     var preventsPopoverDismissal: Bool {
         viewKeepsPopoverOpen
             || isPresentingPopoverModal
+            || joiningWiFi
             || AirPlayRouteManager.isPresentingPicker
             || HomebrewManager.shared.operationStatus?.isActive == true
             || cleanerIsRunning

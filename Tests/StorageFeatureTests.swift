@@ -13,6 +13,7 @@ import VMStatisticsCompat
 
 enum StorageFeatureTests {
     static func run(_ suite: TestSuite) {
+        BatteryHistoryStorageTests.run(suite)
         // MARK: A failed removal explains itself where it failed
         // A green tick above "some items couldn't be moved to the Trash" told
         // nobody that sandboxed app data needs Full Disk Access, and the note
@@ -107,5 +108,59 @@ enum StorageFeatureTests {
                "a container an earlier version left world readable is tightened on the next write")
         try? FileManager.default.removeItem(at: privateRoot)
 
+    }
+}
+
+/// The production file handling against a file of its own.
+enum BatteryHistoryStorageTests {
+    struct PowerReading {
+        struct Battery { var temperature: Double?; var adapterPresent: Bool }
+        var chargePercent: Int?
+        var systemWatts: Double?
+        var battery: Battery?
+        var externalConnected = false
+    }
+
+    class Fixture {
+        static let retention: TimeInterval = 30 * 24 * 3600
+        let fileURL: URL? = FileManager.default.temporaryDirectory.appending(path: "bento-battery-\(UUID().uuidString).json")
+        var points: [BatteryHistoryPoint]?
+    }
+
+    static func run(_ suite: TestSuite) {
+        let host = Host()
+        guard let url = host.fileURL else { return }
+        defer { try? FileManager.default.removeItem(at: url) }
+        func size() -> Int { (try? Data(contentsOf: url).count) ?? 0 }
+        func onDisk() -> [Int] { ((try? Data(contentsOf: url)).map(Host.decode) ?? []).map(\.charge) }
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        // The file 3.7.1 left: one list with every reading.
+        let saved = (0..<500).map { BatteryHistoryPoint(time: start.addingTimeInterval(Double($0) * 300), charge: 50,
+                                                        temperature: 30, systemWatts: 9, adapterConnected: true) }
+        try? JSONEncoder().encode(saved).write(to: url)
+        let before = size(), next = start.addingTimeInterval(500 * 300)
+        host.append(PowerReading(chargePercent: 61), now: next)
+        suite.expect(size() - before < 200 && onDisk() == Array(repeating: 50, count: 500) + [61],
+                     "a battery reading is added to the history an earlier version saved")
+        let whole = (try? Data(contentsOf: url)) ?? Data()
+        suite.expect((try? JSONDecoder().decode([BatteryHistoryPoint].self, from: whole))?.count == 501,
+                     "3.7.1 still reads the history after a reading is added")
+        // A crash can stop the write at any byte, and costs that reading alone.
+        suite.expect((before - 1..<whole.count - 2).allSatisfy { Host.decode(whole.prefix($0)).count == 500 },
+                     "a reading cut short loses no other")
+        try? whole.dropLast(5).write(to: url)
+        host.points = nil
+        host.append(PowerReading(chargePercent: 62), now: next.addingTimeInterval(300))
+        suite.expect(onDisk() == Array(repeating: 50, count: 500) + [62]
+                        && (try? JSONDecoder().decode([BatteryHistoryPoint].self, from: Data(contentsOf: url))) != nil,
+                     "the next reading mends a list left open")
+        // Moving the clock back drops the readings now ahead of it, on disk too.
+        host.append(PowerReading(chargePercent: 63), now: start.addingTimeInterval(150))
+        suite.expect(onDisk() == [50, 63], "readings ahead of a clock set back leave the file")
+        host.append(PowerReading(chargePercent: 64), now: start.addingTimeInterval(Fixture.retention + 2 * 86_400))
+        suite.expect(onDisk() == [64], "readings older than the history leave the file")
+        try? FileManager.default.removeItem(at: url)
+        host.append(PowerReading(chargePercent: 65), now: start.addingTimeInterval(Fixture.retention + 2 * 86_400 + 300))
+        suite.expect(onDisk() == [64, 65], "a missing file is written whole again")
     }
 }

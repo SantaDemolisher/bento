@@ -157,6 +157,9 @@ struct NotchAgentsSettingsControls: View {
                 Divider()
                 AgentSessionSettings()
             }
+            // Bento: ready-to-check
+            Divider()
+            ReviewQueueSettings()
         }
         .toggleStyle(.switch)
         .onAppear {

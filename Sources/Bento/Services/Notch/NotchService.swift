@@ -207,7 +207,8 @@ final class NotchService: ObservableObject {
     private var noticeFitsInPlace = false
     private var noticeWork: DispatchWorkItem?
     /// Agent and battery news a level or a timer kept out, said right after it.
-    private var waitingNotices: [(notice: NotchNotice, until: TimeInterval)] = []
+    private var waitingNotices: [(notice: NotchNotice, phase: AgentSessionPhase?, until: TimeInterval)] = []
+    private var noticeShownAt: TimeInterval = 0
     private var departureWork: DispatchWorkItem?
     private var musicDepartureWork: DispatchWorkItem?
     private var presentedMusic: NotchCompactMusicSnapshot?
@@ -262,6 +263,7 @@ final class NotchService: ObservableObject {
             || (expanded && selected == .downloads && NotchDownloadService.shared.isChoosingFolder)
             || (expanded && selected == .scratchpad && ScratchpadService.shared.modalInteractionActive)
             || (expanded && showingAppPanel && WallpaperService.shared.isChoosingSource)
+            || (expanded && showingAppPanel && PanelInteractionState.shared.joiningWiFi)
             || (expanded && !showingSections && selected == .calendar && Permissions.shared.keepsCalendarPrompt)
             || (expanded && !showingSections && selected == .files && fileInteractionActive)
             || CameraPreviewService.shared.keepsNotchPermissionPrompt
@@ -910,6 +912,7 @@ final class NotchService: ObservableObject {
         let controls = NotchSupport.controls()
         let sliders = controls.filter(\.isLevel).count
         let shortcuts = controls.filter { !$0.isLevel && $0 != .music }.count
+        let agents = module == .agents && !detail && !panel ? NotchAgentPage.current(width: geometry.contentWidth) : nil
         return geometry.expandedSize(module: module, detail: detail, panel: panel, detailHeight: detailHeight,
                                      shortcutCount: shortcuts,
                                      sliderCount: sliders, controlsHaveMusic: controls.contains(.music), musicHasContent: NotchMusicService.shared.playback != nil,
@@ -921,29 +924,9 @@ final class NotchService: ObservableObject {
                                      timerHasSession: NotchTimerService.shared.session.hasSession,
                                      timerMode: NotchTimerService.shared.session.hasSession
                                         ? NotchTimerService.shared.session.mode : NotchTimerSupport.savedMode(),
-                                     agentsHeight: module == .agents && !detail && !panel
-                                        ? agentsContentHeight(width: geometry.contentWidth) : nil)
+                                     agentsHeight: agents?.height, agentsLead: agents?.shownWhole ?? 0)
     }
 
-    /// The AI page is as tall as the cards it shows; nil while the logs are
-    /// first read, when the page fills the island with its progress.
-    private func agentsContentHeight(width: CGFloat) -> CGFloat? {
-        let usage = AgentUsageService.shared.snapshot
-        // Added Codex accounts have cards before, or without, any log.
-        let accounts = NotchAgentSupport.showsCodexAccounts() ? CodexProfileLimitsService.shared.states.map(\.id) : []
-        let claudeProfile = AgentUsageService.shared.claudeProfile
-        let claudeAccount = claudeProfile.isDefault ? nil : claudeProfile.id
-        guard usage.loaded || !accounts.isEmpty else { return nil }
-        let providers = AgentSessionCenter.shared.pageProviders(
-            NotchAgentSupport.pageProviders(snapshot: usage, hasCodexAccounts: !accounts.isEmpty,
-                                            hasClaudeAccount: claudeAccount != nil))
-        guard !providers.isEmpty else { return 0 }
-        return NotchAgentSupport.contentHeight(NotchAgentSupport.rows(
-            NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers, codexAccounts: accounts,
-                                    claudeAccount: claudeAccount, snapshot: usage,
-                                    sessions: AgentSessionCenter.shared.rows),
-            width: width))
-    }
     var expandedGeometry: NotchGeometry {
         var result = geometry
         // Capture editing has a full toolbar whose actions must stay reachable.
@@ -1304,6 +1287,8 @@ final class NotchService: ObservableObject {
         else { AgentUsageService.shared.stop() }
         guard running else { return }
         running = false
+        // Bento: answer-agents. No question waits for an island that is gone.
+        AgentSessionCenter.shared.syncWithPreferences()
         NotchTimerService.shared.stop()
         NotchAccessoryService.shared.stop()
         NotchWatchService.shared.stop()
@@ -1825,7 +1810,10 @@ final class NotchService: ObservableObject {
 
     private func showWaitingNotice() {
         let now = ProcessInfo.processInfo.systemUptime
-        waitingNotices.removeAll { $0.until < now }
+        // A session that has moved on, answered elsewhere, has nothing left to say.
+        waitingNotices.removeAll {
+            $0.until < now || AgentSessionCenter.shared.session($0.notice.agentSessionID)?.phase != $0.phase
+        }
         guard notice == nil, !waitingNotices.isEmpty else { return }
         show(waitingNotices.removeFirst().notice)
     }
@@ -2068,6 +2056,11 @@ final class NotchService: ObservableObject {
         open(.system, metric: metric)
     }
 
+    /// Whether the open island shows this section's own page, with nothing over it.
+    func isShowing(_ module: NotchModule) -> Bool {
+        expanded && selected == module && !showingAppPanel && !showingSections && !showingCommandBar && selectedMetric == nil
+    }
+
     /// Fan Control is a single card, so its detail fits the card instead of
     /// opening a tall, mostly empty page.
     func updateFanDetailHeight(_ height: CGFloat) {
@@ -2091,7 +2084,9 @@ final class NotchService: ObservableObject {
     /// once nothing lies behind.
     private func stepBack() {
         guard captureControls == nil, !heldDrag else { return }
-        if showingAppPanel || selectedMetric != nil {
+        if showingAppPanel, let cancel = PanelInteractionState.shared.cancelInlineForm {
+            cancel()
+        } else if showingAppPanel || selectedMetric != nil {
             if detailHasPage { goBack() } else { collapse() }
         } else if let close = pageLayers[selected] {
             close()
@@ -2455,8 +2450,10 @@ final class NotchService: ObservableObject {
     func show(_ incoming: NotchNotice) -> Bool {
         guard showsSystemFeedback, NotchSupport.routes(incoming.event), drawsNotice(incoming.event) else { return false }
         guard NotchSupport.shouldReplace(notice?.event, with: incoming.event, held: noticeExpanded) else {
+            if let id = incoming.agentSessionID { waitingNotices.removeAll { $0.notice.agentSessionID == id } }
             if incoming.event == .agents || incoming.event == .battery, waitingNotices.count < 4 {
-                waitingNotices.append((incoming, ProcessInfo.processInfo.systemUptime + 10))
+                waitingNotices.append((incoming, AgentSessionCenter.shared.session(incoming.agentSessionID)?.phase,
+                                       ProcessInfo.processInfo.systemUptime + 10))
             }
             return false
         }
@@ -2477,6 +2474,7 @@ final class NotchService: ObservableObject {
             notice = incoming
             noticeExpanded = keepsPreview
         }
+        noticeShownAt = ProcessInfo.processInfo.systemUptime
         if let mascotFrom { bridgeMascotIntoNotice(incoming, from: mascotFrom) }
         // A banner arriving under the pointer is held at once, whether the
         // pointer was already inside or an opening was pending.
@@ -2498,11 +2496,15 @@ final class NotchService: ObservableObject {
 
     func activateNotice(_ selectedNotice: NotchNotice, fromEdgePress: Bool = false) {
         guard acceptsSystemFeedback, noticeCanPresent || expanded, NotchSupport.routes(selectedNotice.event) else { return }
+        // In the open island, a click this soon was meant for what the news covered.
+        if expanded, ProcessInfo.processInfo.systemUptime - noticeShownAt < 0.5 { return }
         let shown = stripNotice
         guard shown?.clickTarget == selectedNotice.clickTarget
             || (fromEdgePress && shown == nil) else { return }
         // Bento: agent-sessions. A session's alert goes straight to the session.
         if let session = selectedNotice.agentSessionID {
+            // As below, a click that leaves the island asks for no chooser.
+            settleNotificationHover()
             dismissNotice()
             AgentSessionCenter.shared.jump(sessionID: session)
             return
@@ -2636,6 +2638,12 @@ final class NotchService: ObservableObject {
             noticeExpanded = false
         }
         if let mascotBack { bridgeMascotHome(from: mascotBack) }
+        // The chooser gave way to the notice; a pointer still resting here gets it back.
+        if inside, offersActivityPicker {
+            hoverWork?.cancel(); hoverWork = nil
+            scheduleActivityPicker()
+            syncHoverExitMonitoring(entered: true, point: NSEvent.mouseLocation)
+        }
         guard departingNotice != nil else { return }
         // Without motion the host hides the content at once; so does the view.
         guard windowHost?.departsContent == true else { endDeparture(restoringClicks: true); return }
@@ -3690,7 +3698,8 @@ final class NotchService: ObservableObject {
     }
 
     /// With the chosen display away, as the built-in one with the lid closed,
-    /// nothing keeps working for an island that cannot show.
+    /// nothing keeps working for an island that cannot show but a timer, which
+    /// still rings and notifies while this user is at the Mac.
     private func withdrawFromMissingScreen() {
         let cancelCapture = captureControlsCancel
         endCaptureControls()
@@ -3698,7 +3707,8 @@ final class NotchService: ObservableObject {
         let fallback = captureFallback
         clearCapture()
         tearDownPresentation()
-        NotchTimerService.shared.suspend()
+        if session.canRunTimer { NotchTimerService.shared.syncWithPreferences() }
+        else { NotchTimerService.shared.suspend() }
         // The keys go back to the system while nothing can show them.
         if AppFeature.mixer.isAvailable { PreciseVolumeRollerService.shared.syncWithPreferences() }
         if AppFeature.brightness.isAvailable { BrightnessService.shared.syncWithPreferences() }
@@ -3980,6 +3990,8 @@ final class NotchService: ObservableObject {
         let timerCouldRun = session.canRunTimer
         let wasLocked = session.locked
         change(&session)
+        // Bento: answer-agents
+        if session.locked, !wasLocked { AgentSessionCenter.shared.releaseQuestions() }
         // An unlock is someone at the Mac, even when the display's wake is
         // announced after it.
         if session.locked != wasLocked, session.locked ? session.hearsLockChange : session.onConsole,
@@ -4349,11 +4361,24 @@ final class NotchService: ObservableObject {
                     self?.objectWillChange.send()
                     self?.refreshPresentation()
                 }.store(in: &subscriptions)
+            // Bento: answer-agents. So does a question arriving, moving on or ending.
             AgentSessionCenter.shared.$rows
                 .map { AgentSessionLayout.signature($0) }
                 .removeDuplicates()
                 .dropFirst()
+                .map { _ in }
+                .merge(with: AgentSessionCenter.shared.questionLayout)
                 .receive(on: DispatchQueue.main)
+                .sink { [weak self] in
+                    guard let self, self.selected == .agents, self.expanded else { return }
+                    self.objectWillChange.send()
+                    self.refreshPresentation()
+                }.store(in: &subscriptions)
+            // Bento: ready-to-check. The list's length sets the page's height.
+            ReviewQueue.shared.objectWillChange
+                .receive(on: DispatchQueue.main)
+                .map { ReviewQueue.shared.card.height }
+                .removeDuplicates()
                 .sink { [weak self] _ in
                     guard let self, self.selected == .agents, self.expanded else { return }
                     self.objectWillChange.send()

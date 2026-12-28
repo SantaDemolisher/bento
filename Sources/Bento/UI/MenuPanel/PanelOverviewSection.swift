@@ -442,4 +442,6 @@ enum PanelMetrics {
     static let contentWidth: CGFloat = 368
     static let panelWidth: CGFloat = contentWidth + 24
     static let tabHeight: CGFloat = 40
+    /// The panel's own parts around the tabs and the page: mark, footer, spacing and padding.
+    static let chromeHeight: CGFloat = 130
 }

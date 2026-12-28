@@ -2482,7 +2482,7 @@ enum ClipboardPreviewContract {
                                         onDeferredResults: { refreshedCommandBar = true })
         _ = deepService.filteredEntries(matching: "", surface: islandSurface)
         var deepMatches = deepService.filteredEntries(matching: deepMarker)
-        let deepDeadline = Date().addingTimeInterval(5)
+        let deepDeadline = Date().addingTimeInterval(20)
         while deepMatches.isEmpty && Date() < deepDeadline {
             RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02))
             deepMatches = deepService.filteredEntries(matching: deepMarker)

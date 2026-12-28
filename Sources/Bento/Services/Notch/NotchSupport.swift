@@ -5,6 +5,7 @@ import AppKit
 import Combine
 import Foundation
 import CoreGraphics
+import SwiftUI
 
 enum NotchModule: String, CaseIterable, Identifiable {
     case controls, mixer, music, clipboard, captures, files, system, tools, calendar, notifications, timer, camera, downloads, scratchpad, agents, watch
@@ -2023,6 +2024,12 @@ enum NotchSupport {
             && modules(in: defaults).contains(.scratchpad)
     }
 
+    /// The side of the open island's top row a reading covers. News stays for
+    /// seconds, so it never takes the way back or the section search.
+    static func feedbackSide(_ event: NotchEvent?, wraps: Bool, homeRow: Bool, navigates: Bool) -> HorizontalEdge {
+        wraps || homeRow || navigates && event?.isLevel == false ? .trailing : .leading
+    }
+
     /// What the open island's top row says over its page: levels, and news
     /// the page itself does not show. `page` is nil for a detail or the gallery.
     static func openIslandDraws(_ event: NotchEvent, on page: NotchModule?) -> Bool {
@@ -2618,7 +2625,7 @@ struct NotchGeometry: Equatable {
                       fileMediaHeight: CGFloat? = nil, systemCards: Int = 6, toolCount: Int? = 8,
                       capturePreviewHeight: CGFloat? = nil,
                       timerHasSession: Bool = false, timerMode: NotchTimerMode = .timer,
-                      agentsHeight: CGFloat? = nil) -> CGSize {
+                      agentsHeight: CGFloat? = nil, agentsLead: CGFloat = 0) -> CGSize {
         let budget = contentBudget
         let showsCapturePreview = module == .captures && !detail && capturePreviewHeight != nil
         let showsFileMedia = module == .files && !detail && fileMediaHeight != nil
@@ -2666,7 +2673,8 @@ struct NotchGeometry: Equatable {
                 contentHeight = min(budget, NotchLayout.timer(mode: timerMode, hasSession: timerHasSession, height: budget))
             case .agents:
                 // Only the cards a person chose; a short set leaves a short island.
-                contentHeight = min(budget, agentsHeight.map { $0 > 0 ? $0 : NotchLayout.emptyHeight } ?? budget)
+                // Presets grow for a waiting question, so no choice is hidden.
+                contentHeight = max(agentsLead, min(budget, agentsHeight.map { $0 > 0 ? $0 : NotchLayout.emptyHeight } ?? budget))
             // Lists and previews fill the chosen content budget.
             case .mixer, .calendar, .clipboard, .captures, .files, .notifications, .downloads, .camera, .scratchpad, .watch:
                 contentHeight = budget
@@ -2726,8 +2734,9 @@ struct NotchSessionState {
     /// Only the lock screen gives way to a screen saver, which it would
     /// otherwise float over; the island keeps its own rules.
     var screenSaverRunning = false
-    var canRunTimer: Bool { !locked && !sleeping && onConsole }
-    var canPresent: Bool { canRunTimer && !displaysSleeping }
+    /// A locked screen hides the island; it doesn't stop a timer's sound.
+    var canRunTimer: Bool { !sleeping && onConsole }
+    var canPresent: Bool { !locked && canRunTimer && !displaysSleeping }
     /// The lock screen itself is on screen, awake and in front of this user.
     var showsLockScreen: Bool { locked && !sleeping && onConsole && !displaysSleeping && !screenSaverRunning }
     /// Someone is at the Mac to hear it lock or unlock, rather than closing

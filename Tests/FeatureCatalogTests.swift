@@ -1695,6 +1695,12 @@ enum FeatureCatalogTests {
 
         suite.expect(activeSet(.notifications) == [],
                "no alerts and no schedule means notifications are unused")
+        let timerKeys: Set<String> = [DefaultsKey.notchTimerEnabled, DefaultsKey.notchEnabled, NotchEvent.timer.preferenceKey]
+        suite.expect(activeSet(.notifications, on: timerKeys) == [.notchTimer],
+               "the island's timer uses notifications for an end the island cannot show")
+        suite.expect(timerKeys.allSatisfy { activeSet(.notifications, on: timerKeys.subtracting([$0])) == [] }
+                && activeSet(.notifications, on: timerKeys, strings: [DefaultsKey.notchHiddenModules: "music,timer"]) == [],
+               "the timer needs notifications only with the island, its section and its notices on")
         suite.expect(activeSet(.notifications, on: [DefaultsKey.monitorAlertCPUTemperature]) == [.monitorCPU],
                "a CPU temperature alert marks the CPU monitor as notifying")
         suite.expect(activeSet(.notifications, on: [DefaultsKey.monitorAlertBatteryTemperature]) == [.monitorPower],

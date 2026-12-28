@@ -18,6 +18,10 @@ enum AgentSessionJumper {
         } else {
             steps = []
         }
+        perform(steps)
+    }
+
+    static func perform(_ steps: [AgentJumpStep]) {
         guard !steps.isEmpty else { return }
         NotchService.shared.dismissForJump()
         queue.async { run(steps) }

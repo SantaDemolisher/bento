@@ -264,7 +264,43 @@ enum ClockCalendarSupport {
         return components.url ?? url
     }
 
-    // MARK: Agenda text
+    // MARK: Agenda
+
+    /// What an event needs to be placed in the agenda.
+    protocol AgendaEvent {
+        var start: Date { get }
+        var end: Date { get }
+        var allDay: Bool { get }
+    }
+
+    /// Up next: what is on or coming, soonest first. All-day events already under way come apart, to
+    /// share one row, so they never push out an appointment.
+    static func upNext<Event: AgendaEvent>(_ events: [Event], now: Date, rows: Int = 4) -> (next: [Event], allDay: [Event]) {
+        let left = events.filter { $0.end > now }.sorted { $0.start < $1.start }
+        let allDay = left.filter { $0.allDay && $0.start <= now }
+        let next = left.filter { !($0.allDay && $0.start <= now) }
+        return (Array(next.prefix(allDay.isEmpty ? rows : rows - 1)), allDay)
+    }
+
+    /// "9:00 AM–10:00 AM", "Tomorrow All day", "Until Sun". `namesDay` is off under a day's own title.
+    static func agendaTime(_ event: some AgendaEvent, now: Date, namesDay: Bool, calendar: Calendar = .current) -> String {
+        func name(_ day: Date) -> String { day.formatted(.dateTime.weekday(.abbreviated)) }
+        let started = event.start <= now
+        // An all-day event's end can be the midnight after it.
+        let lastDay = event.end.addingTimeInterval(-1)
+        if namesDay, event.allDay, started, !calendar.isDate(lastDay, inSameDayAs: now) {
+            let far = (calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: lastDay).day ?? 0) > 6
+            return "Until " + (far ? lastDay.formatted(.dateTime.month(.abbreviated).day()) : name(lastDay))
+        }
+        var day = ""
+        if namesDay, !started, !calendar.isDate(event.start, inSameDayAs: now) {
+            let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now
+            day = (calendar.isDate(event.start, inSameDayAs: tomorrow) ? "Tomorrow" : name(event.start)) + " "
+        }
+        if event.allDay { return day + "All day" }
+        return day + event.start.formatted(date: .omitted, time: .shortened)
+            + "–" + event.end.formatted(date: .omitted, time: .shortened)
+    }
 
     /// "now", "in 5 min", "in 1 h 20 min", or nil past an hour and a half.
     static func startsInText(start: Date, end: Date, now: Date) -> String? {

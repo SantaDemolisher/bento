@@ -311,9 +311,12 @@ final class WindowPreviewProvider {
     }
 
     /// Redraws a capture into a bitmap this process owns, downscaling to
-    /// `maxPixelSize` when the source is larger.
+    /// `maxPixelSize` when the source is larger. Core Animation shares pixels laid out as
+    /// the display's own; anything else it converts and keeps a second copy of.
     private static func bitmapCopy(_ image: CGImage,
                                    maxPixelSize: CGFloat = .greatestFiniteMagnitude) -> CGImage {
+        // Some calibration profiles can only be read from, not drawn into.
+        let display = CGDisplayCopyColorSpace(CGMainDisplayID())
         let width = CGFloat(image.width)
         let height = CGFloat(image.height)
         let scale = min(1, maxPixelSize / max(width, height, 1))
@@ -324,8 +327,9 @@ final class WindowPreviewProvider {
                                       height: scaledHeight,
                                       bitsPerComponent: 8,
                                       bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                                      space: display.supportsOutput ? display : CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                                          | CGBitmapInfo.byteOrder32Little.rawValue)
         else { return image }
         context.interpolationQuality = scale < 1 ? .high : .default
         context.draw(image, in: CGRect(x: 0, y: 0, width: CGFloat(scaledWidth), height: CGFloat(scaledHeight)))
@@ -476,7 +480,7 @@ final class WindowPreviewProvider {
 
     /// Apps still become active with the displays off, as when a script
     /// launches one, so the switcher asks before capturing.
-    private static func screenIsInView() -> Bool {
+    static func screenIsInView() -> Bool {
         SwitcherSupport.screenIsInView(session: CGSessionCopyCurrentDictionary() as? [String: Any],
                                        displaysAsleep: CGDisplayIsAsleep(CGMainDisplayID()) != 0)
     }

@@ -54,12 +54,19 @@ final class NotchTimerService: ObservableObject {
         alert.stop()
         session.start(mode: mode, minutes: minutes, seconds: seconds, now: now, configuration: .load())
         scheduleCompletion()
+        askToNotify()
         NotchService.shared.reactMascot(.ready)
         return true
     }
 
+    /// The end falls back to a notification where the island cannot show it.
+    private func askToNotify() {
+        if session.mode != .stopwatch, runsWithoutIsland || NotchSupport.routes(.timer) { Notifier.requestPermission() }
+    }
+
+    /// `resuming` picks up a block already under way, as at launch, which asks for nothing.
     @discardableResult
-    func startFocus(pomodoro: Bool, minutes: Int, lockedSeconds: TimeInterval? = nil) -> Bool {
+    func startFocus(pomodoro: Bool, minutes: Int, lockedSeconds: TimeInterval? = nil, resuming: Bool = false) -> Bool {
         finishIfDue(at: now)
         guard !session.hasSession || (session.isFocusOwned && session.completed && !session.canStartNext),
               lockedSeconds.map({ $0.isFinite && $0 > 0 }) ?? true else { return false }
@@ -75,6 +82,7 @@ final class NotchTimerService: ObservableObject {
         session.start(mode: pomodoro ? .pomodoro : .timer, minutes: minutes, now: now,
                       configuration: configuration, focusOwned: true, lockedSeconds: lockedSeconds)
         scheduleCompletion()
+        if !resuming { askToNotify() }
         if NotchSupport.isEnabled() { NotchService.shared.reactMascot(.ready) }
         return true
     }
@@ -128,6 +136,7 @@ final class NotchTimerService: ObservableObject {
     }
 
     private func finishIfDue(at time: TimeInterval) {
+        let endedAgo = time - (session.deadline ?? time)
         guard session.finishIfDue(at: time) else { return }
         alert.stop()
         // The notice takes the strip it watched from.
@@ -135,13 +144,17 @@ final class NotchTimerService: ObservableObject {
         let text = FeatureStrings.notchActivities(L10n.shared.language)
         let reaction = NotchMascotSupport.timerReaction(finishing: session.phase)
         let title = session.cycleFinished ? text.pomodoroFinished : text.finished
-        if !NotchService.shared.show(NotchNotice(event: .timer, title: title,
-                detail: text.phase(session.phase), symbol: "timer", mascot: reaction)), runsWithoutIsland {
-            QuickToolHUD.show(icon: "timer", message: title)
+        let detail = text.phase(session.phase)
+        let notch = NotchService.shared
+        if !notch.show(NotchNotice(event: .timer, title: title, detail: detail, symbol: "timer", mascot: reaction)),
+           !notch.isShowing(.timer) {
+            if runsWithoutIsland, WindowPreviewProvider.screenIsInView() { QuickToolHUD.show(icon: "timer", message: title) }
+            // Behind a lock screen, say, neither can tell.
+            else if runsWithoutIsland || NotchSupport.routes(.timer) { Notifier.post(title: title, body: detail) }
         }
         // It takes the news in the notice, or where it is when the notice cannot show.
         NotchService.shared.reactMascot(reaction)
-        alert.start(enabled: NotchTimerSupport.isSoundEnabled())
+        alert.start(enabled: NotchTimerSupport.isSoundEnabled(), endedAgo: endedAgo)
     }
 
     private func scheduleCompletion() {

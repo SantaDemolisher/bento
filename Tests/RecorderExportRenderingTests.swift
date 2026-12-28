@@ -29,6 +29,13 @@ enum RecorderExportRenderingTests {
             .appendingPathComponent("recorder-export-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
+        // Another test run on this Mac exports too, and its scratch would count as left over from here.
+        let sharedScratch = RecorderGIFWorkspace.root
+        RecorderGIFWorkspace.root = folder.appendingPathExtension("scratch")
+        defer {
+            try? FileManager.default.removeItem(at: RecorderGIFWorkspace.root)
+            RecorderGIFWorkspace.root = sharedScratch
+        }
         try opaqueScaledGIFs(suite, folder: folder)
         let take = RecorderTakeStore.Take(id: UUID(), folder: folder)
         let writer = try AVAssetWriter(outputURL: take.videoURL, fileType: .mov)
@@ -44,10 +51,11 @@ enum RecorderExportRenderingTests {
         writer.startWriting()
         writer.startSession(atSourceTime: .zero)
         for frame in 0..<120 {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 1_000_000) }
-            var maybe: CVPixelBuffer?
-            CVPixelBufferPoolCreatePixelBuffer(nil, adapter.pixelBufferPool!, &maybe)
-            let pixel = maybe!
+            while !input.isReadyForMoreMediaData {
+                guard writer.status == .writing else { throw FixtureFailure.writeFailed }
+                try await Task.sleep(nanoseconds: 1_000_000)
+            }
+            let pixel = try RecorderFixtureFrame.make(width: 128, height: 128)
             CVPixelBufferLockBaseAddress(pixel, [])
             let ptr = CVPixelBufferGetBaseAddress(pixel)!.assumingMemoryBound(to: UInt8.self)
             let stride = CVPixelBufferGetBytesPerRow(pixel)
@@ -453,10 +461,11 @@ enum RecorderExportRenderingTests {
             }
         }
         for frame in 0..<120 {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 1_000_000) }
-            var maybe: CVPixelBuffer?
-            CVPixelBufferPoolCreatePixelBuffer(nil, adapter.pixelBufferPool!, &maybe)
-            let pixel = maybe!
+            while !input.isReadyForMoreMediaData {
+                guard writer.status == .writing else { throw FixtureFailure.writeFailed }
+                try await Task.sleep(nanoseconds: 1_000_000)
+            }
+            let pixel = try RecorderFixtureFrame.make(width: width, height: height)
             CVPixelBufferLockBaseAddress(pixel, [])
             let base = CVPixelBufferGetBaseAddress(pixel)!
             let stride = CVPixelBufferGetBytesPerRow(pixel)
@@ -672,10 +681,7 @@ enum RecorderExportRenderingTests {
                 guard writer.status == .writing else { throw FixtureFailure.writeFailed }
                 try await Task.sleep(nanoseconds: 1_000_000)
             }
-            var maybe: CVPixelBuffer?
-            guard let pool = adapter.pixelBufferPool,
-                  CVPixelBufferPoolCreatePixelBuffer(nil, pool, &maybe) == kCVReturnSuccess,
-                  let pixel = maybe else { throw FixtureFailure.writeFailed }
+            let pixel = try RecorderFixtureFrame.make(width: width, height: height)
             CVPixelBufferLockBaseAddress(pixel, [])
             let bytes = CVPixelBufferGetBaseAddress(pixel)!.assumingMemoryBound(to: UInt8.self)
             let stride = CVPixelBufferGetBytesPerRow(pixel)
@@ -1252,10 +1258,11 @@ enum RecorderExportRenderingTests {
         writer.startWriting()
         writer.startSession(atSourceTime: .zero)
         for frame in 0..<(seconds * 60) {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 1_000_000) }
-            var maybe: CVPixelBuffer?
-            CVPixelBufferPoolCreatePixelBuffer(nil, adapter.pixelBufferPool!, &maybe)
-            guard let pixel = maybe else { throw FixtureFailure.writeFailed }
+            while !input.isReadyForMoreMediaData {
+                guard writer.status == .writing else { throw FixtureFailure.writeFailed }
+                try await Task.sleep(nanoseconds: 1_000_000)
+            }
+            let pixel = try RecorderFixtureFrame.make(width: width, height: height)
             CVPixelBufferLockBaseAddress(pixel, [])
             let pointer = CVPixelBufferGetBaseAddress(pixel)!.assumingMemoryBound(to: UInt8.self)
             let stride = CVPixelBufferGetBytesPerRow(pixel)
@@ -1308,5 +1315,19 @@ enum RecorderExportRenderingTests {
         }
         let count = Double(width * height)
         return (red / count, green / count, blue / count)
+    }
+}
+
+/// A frame for a sample video. The writer's own pool goes away under its user when a busy Mac
+/// makes the writer give up, which crashed the tests; these frames belong to whoever made them.
+enum RecorderFixtureFrame {
+    struct Failure: Error { let status: CVReturn }
+
+    static func make(width: Int, height: Int) throws -> CVPixelBuffer {
+        var frame: CVPixelBuffer?
+        let status = CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA,
+                                         [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &frame)
+        guard let frame else { throw Failure(status: status) }
+        return frame
     }
 }

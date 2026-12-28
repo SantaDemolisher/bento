@@ -83,7 +83,7 @@ struct HomeRoutineSettings: View {
                     }
                 }
             }
-            if let status = service.status {
+            if let status = service.status?.line(now: Date()) {
                 Text(status).font(.caption).foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }

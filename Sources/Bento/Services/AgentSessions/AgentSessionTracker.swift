@@ -454,8 +454,8 @@ enum AgentTranscriptTail {
     }
 
     /// Whether the conversation's last message is Claude Code's note that
-    /// the person stopped the turn.
-    static func endsInterrupted(_ data: Data) -> Bool {
+    /// the person stopped the turn, written later than `after` when given.
+    static func endsInterrupted(_ data: Data, after: Date? = nil) -> Bool {
         for entry in entries(data).reversed() {
             guard let type = entry["type"] as? String, type == "user" || type == "assistant" else { continue }
             guard type == "user", let message = entry["message"] as? [String: Any] else { return false }
@@ -468,7 +468,9 @@ enum AgentTranscriptTail {
             } else {
                 texts = []
             }
-            return texts.contains { $0.contains("[Request interrupted by user") }
+            guard texts.contains(where: { $0.contains("[Request interrupted by user") }) else { return false }
+            guard let after else { return true }
+            return (entry["timestamp"] as? String).flatMap(AgentTimestamp.parse).map { $0 > after } ?? false
         }
         return false
     }

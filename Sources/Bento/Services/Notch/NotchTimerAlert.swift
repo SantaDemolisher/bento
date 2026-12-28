@@ -30,9 +30,10 @@ final class NotchTimerAlert {
         self.stopSound = stopSound
     }
 
-    func start(enabled: Bool) {
+    /// `endedAgo` comes off the alarm's time: hours after a timer ended asleep, only its notice is news.
+    func start(enabled: Bool, endedAgo: TimeInterval = 0) {
         let current = now()
-        let deadline = self.deadline ?? current.advanced(by: Self.maximumDuration)
+        let deadline = self.deadline ?? current.advanced(by: Self.maximumDuration - .seconds(max(0, endedAgo)))
         self.deadline = deadline
         guard enabled, current < deadline else { suspend(); return }
         guard task == nil else { return }

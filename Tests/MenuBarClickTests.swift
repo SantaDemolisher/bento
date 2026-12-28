@@ -183,6 +183,9 @@ enum MenuBarClickTests {
         defaults.set(true, forKey: DefaultsKey.menuBarWiFi)
         suite.expect(MenuBarMetric.keepingItem(in: defaults).isEmpty, "nothing to say until the icon is hidden")
         defaults.set(true, forKey: DefaultsKey.notchHidesMenuBarIcon)
+        defaults.set(false, forKey: DefaultsKey.menuBarBattery)
+        suite.expect(MenuBarMetric.keepingItem(in: defaults) == [.wifi], "Wi-Fi alone keeps the item and can be removed")
+        defaults.set(true, forKey: DefaultsKey.menuBarBattery)
         suite.expect(MenuBarMetric.keepingItem(in: defaults) == [.battery, .wifi], "the readings that keep Bento in the bar are named")
         for metric in MenuBarMetric.keepingItem(in: defaults) { defaults.set(false, forKey: metric.defaultsKey) }
         suite.expect(MenuBarMetric.keepingItem(in: defaults).isEmpty, "and removing them leaves none")

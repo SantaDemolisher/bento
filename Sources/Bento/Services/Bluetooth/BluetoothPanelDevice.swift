@@ -70,3 +70,16 @@ enum BluetoothDeviceListPolicy {
         return hidden < 2 ? (ordered, 0) : (shown, hidden)
     }
 }
+
+/// Why a connection or the power switch didn't change, kept until it does.
+struct BluetoothPanelError: Equatable {
+    let message: String
+    /// Nil for Bluetooth's own power.
+    var deviceID: String?
+    let wanted: Bool
+
+    func stillApplies(powered: Bool?, devices: [BluetoothPanelDevice]) -> Bool {
+        guard let deviceID else { return powered != wanted }
+        return devices.first { $0.id == deviceID }?.connected != wanted
+    }
+}

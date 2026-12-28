@@ -236,6 +236,19 @@ enum NotchActivityTests {
         let cancelledSounds = sounds
         settle()
         suite.expect(sounds == cancelledSounds, "dismissal prevents delayed playback")
+
+        alert.start(enabled: true, endedAgo: 3600)
+        alert.start(enabled: true)
+        suite.expect(sounds == cancelledSounds, "a timer that ended an hour ago, asleep, doesn't ring on wake")
+        alert.stop()
+        elapsed = .zero
+        alert.start(enabled: true, endedAgo: 60)
+        suite.expect(sounds == cancelledSounds + 1, "one that ended a minute ago does")
+        alert.suspend()
+        elapsed = .seconds(241)
+        alert.start(enabled: true)
+        suite.expect(sounds == cancelledSounds + 1, "for the four minutes it has left")
+        alert.stop()
     }
 
     private static func timerContracts(_ suite: TestSuite) {
@@ -250,6 +263,8 @@ enum NotchActivityTests {
         session.resume(at: 10_000)
         suite.expect(session.deadline == 10_240 && session.reading(at: 10_100) == 140, "resume preserves only the remaining duration")
         suite.expect(!session.finishIfDue(at: 10_239.999), "fractional time before the deadline is not complete")
+        suite.expect(session.hasLauncherControls && !NotchTimerSession().hasLauncherControls,
+                     "the launcher controls a running timer and offers nothing without one")
         suite.expect(session.finishIfDue(at: 100_000) && session.completed, "returning from sleep finishes an overdue timer once")
         suite.expect(!session.finishIfDue(at: 100_001), "repeated callbacks cannot announce the same completion twice")
         session.cancel()
@@ -388,6 +403,7 @@ enum NotchActivityTests {
                    "completed phases retain their progress and reject duplicate completion")
             if round == 3 { break }
             suite.expect(session.canStartNext && !session.cycleFinished, "unfinished cycles offer explicit continuation")
+            suite.expect(session.hasLauncherControls, "a finished Pomodoro can be stopped without the island")
             session.startNext(at: now)
             let expectedBreak = round == 1 ? 120.0 : 420.0
             suite.expect(session.duration == expectedBreak && session.phase == (round == 1 ? .shortBreak : .longBreak),

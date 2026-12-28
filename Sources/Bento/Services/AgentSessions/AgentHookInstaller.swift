@@ -26,30 +26,40 @@ struct AgentHookInstaller {
     /// Tool events take a matcher; "*" covers every tool.
     static let toolEvents: Set<String> = ["PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest"]
     static let timeout = 10
+    /// What a held question needs: a minute past the helper's own limit.
+    static let answerTimeout = 11 * 60
     static let backupLimit = 5
 
     let paths: AgentHookPaths
     let settingsURL: URL
     /// Where the helper is copied from; the app's own by default.
     let helperSource: URL
+    /// Whether questions wait for an answer in Bento, which their hook's
+    /// timeout must allow.
+    let answers: Bool
 
-    init(paths: AgentHookPaths, home: URL = FileManager.default.homeDirectoryForCurrentUser,
+    init(paths: AgentHookPaths, answers: Bool = false, home: URL = FileManager.default.homeDirectoryForCurrentUser,
          helperSource: URL = AgentHookPaths.bundledHelper) {
         self.paths = paths
         settingsURL = home.appendingPathComponent(".claude/settings.json")
         self.helperSource = helperSource
+        self.answers = answers
     }
 
     // MARK: Pure editing
 
+    static func timeout(for event: String, answers: Bool) -> Int {
+        answers && event == "PermissionRequest" ? answerTimeout : timeout
+    }
+
     /// The hook entry Bento adds under one event.
-    static func group(for event: String, command: String) -> OrderedJSON {
+    static func group(for event: String, command: String, answers: Bool = false) -> OrderedJSON {
         var members: [OrderedJSON.Member] = []
         if toolEvents.contains(event) { members.append(.init(key: "matcher", value: .string("*"))) }
         members.append(.init(key: "hooks", value: .array([.object([
             .init(key: "type", value: .string("command")),
             .init(key: "command", value: .string(command)),
-            .init(key: "timeout", value: .number(String(timeout))),
+            .init(key: "timeout", value: .number(String(timeout(for: event, answers: answers)))),
         ])])))
         return .object(members)
     }
@@ -86,18 +96,18 @@ struct AgentHookInstaller {
     }
 
     /// The settings with Bento's hook under every event it listens to, once.
-    static func adding(command: String, marker: String, to settings: OrderedJSON) -> OrderedJSON? {
+    static func adding(command: String, marker: String, answers: Bool = false, to settings: OrderedJSON) -> OrderedJSON? {
         guard var result = removing(marker: marker, from: settings) else { return nil }
         var hooks = result["hooks"] ?? .object([])
         for event in AgentHookKind.installed {
-            let groups = (hooks[event]?.elements ?? []) + [group(for: event, command: command)]
+            let groups = (hooks[event]?.elements ?? []) + [group(for: event, command: command, answers: answers)]
             hooks.set(event, .array(groups))
         }
         result.set("hooks", hooks)
         return result
     }
 
-    static func status(of settings: OrderedJSON?, command: String, marker: String) -> Status {
+    static func status(of settings: OrderedJSON?, command: String, marker: String, answers: Bool = false) -> Status {
         guard let settings else { return .notInstalled }
         guard settings.members != nil, settings["hooks"].map({ $0.members != nil }) ?? true else { return .unreadable }
         var found = 0
@@ -106,7 +116,10 @@ struct AgentHookInstaller {
             let entries = (settings["hooks"]?[event]?.elements ?? []).flatMap { $0["hooks"]?.elements ?? [] }
             let ours = entries.filter { isOurs($0, marker: marker) }
             if !ours.isEmpty { found += 1 }
-            if ours.count == 1, ours[0]["command"]?.stringValue == command { current += 1 }
+            // A longer timeout than needed does no harm: the helper waits
+            // only when Bento holds a question.
+            if ours.count == 1, ours[0]["command"]?.stringValue == command,
+               ours[0]["timeout"]?.intValue ?? 0 >= timeout(for: event, answers: answers) { current += 1 }
         }
         if found == 0 { return .notInstalled }
         return current == AgentHookKind.installed.count ? .installed : .outdated
@@ -132,7 +145,8 @@ struct AgentHookInstaller {
 
     func status() -> Status {
         do {
-            return Self.status(of: try readSettings()?.json, command: paths.command, marker: paths.marker)
+            return Self.status(of: try readSettings()?.json, command: paths.command, marker: paths.marker,
+                                   answers: answers)
         } catch {
             return .unreadable
         }
@@ -141,7 +155,8 @@ struct AgentHookInstaller {
     func install() throws {
         try copyHelper()
         let current = try readSettings()
-        guard let next = Self.adding(command: paths.command, marker: paths.marker, to: current?.json ?? .object([])) else {
+        guard let next = Self.adding(command: paths.command, marker: paths.marker, answers: answers,
+                                     to: current?.json ?? .object([])) else {
             throw Failure.malformed
         }
         // Already there: leave the file and its backups alone.

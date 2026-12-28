@@ -248,7 +248,7 @@ final class FocusService: ObservableObject {
         hard.$endsAt.compactMap { $0 }.receive(on: DispatchQueue.main)
             .sink { [weak self] end in
                 guard let self, self.running else { return }
-                _ = self.timer.startFocus(pomodoro: false, minutes: 1, lockedSeconds: end.timeIntervalSinceNow)
+                _ = self.timer.startFocus(pomodoro: false, minutes: 1, lockedSeconds: end.timeIntervalSinceNow, resuming: true)
             }.store(in: &lifecycle)
         if UserDefaults.standard.bool(forKey: DefaultsKey.focusRequestsHelper) { hard.refresh() }
     }

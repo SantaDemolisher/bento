@@ -59,7 +59,7 @@ enum NotchScreenEdgeClickTests {
     class State {
         var running = true, suspended = false, expanded = false, peeking = false
         var captureControls: Bool?, notice: NotchNotice?, departingNotice: NotchNotice?
-        var noticeExpanded = false
+        var noticeExpanded = false, noticeShownAt: TimeInterval = 0
         var hiddenInFullscreen = false, routesNotices = true
         var dragPlaceholder = false, heldDrag = false, compactActivityIsVisible = false, keepsWorkingSurface = false
         var panel: Panel? = Panel()
@@ -247,6 +247,16 @@ enum NotchScreenEdgeClickTests {
         closing.activateNotice(track)
         suite.expect(closing.openings == 1 && closing.opened == .music && closing.departingNotice == nil,
                      "a click on a closing notice opens its page")
+        // In the open island, news can land under a click already on its way.
+        let covering = Service()
+        covering.expanded = true
+        covering.notice = track
+        covering.noticeShownAt = ProcessInfo.processInfo.systemUptime
+        covering.activateNotice(track)
+        suite.expect(covering.openings == 0 && covering.notice == track, "a click as news appears was meant for what it covered")
+        covering.noticeShownAt -= 0.6
+        covering.activateNotice(track)
+        suite.expect(covering.openings == 1 && covering.opened == .music, "a click on news that has been read opens its page")
         let stale = Service()
         stale.notice = volume
         stale.departingNotice = track

@@ -34,6 +34,13 @@ enum RecorderFastGIFExportTests {
             .appendingPathComponent("recorder-fast-gif-export-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
+        // Another test run on this Mac exports too, and its scratch would count as left over from here.
+        let sharedScratch = RecorderGIFWorkspace.root
+        RecorderGIFWorkspace.root = folder.appendingPathExtension("scratch")
+        defer {
+            try? FileManager.default.removeItem(at: RecorderGIFWorkspace.root)
+            RecorderGIFWorkspace.root = sharedScratch
+        }
         print("fast GIF export: Metal device \(MTLCreateSystemDefaultDevice() == nil ? "absent, fallback encoder" : "present")")
         eligibility(suite)
         try await variableFrameRate(suite, folder: folder)
@@ -480,12 +487,26 @@ enum RecorderFastGIFExportTests {
         suite.expect(RecorderExporter.supportsFastGIF(formats), "\(label) is BT.709 H.264 the fast encoder accepts")
     }
 
-    /// Draws each frame with Core Graphics, top-left origin, into the
-    /// writer's own buffers, and stamps the given timestamps exactly.
+    /// Writes a sample video. macOS can take the encoder away on a busy Mac, so it gets three tries.
     private static func writeMovie(to url: URL, times: [CMTime], end: CMTime,
                                    transform: CGAffineTransform = .identity,
                                    codec: AVVideoCodecType = .h264, pixelAspect: Int = 1,
                                    draw: @escaping (CGContext, Int) -> Void) async throws {
+        for attempt in 1... {
+            do {
+                return try await writeMovieOnce(to: url, times: times, end: end, transform: transform, codec: codec,
+                                                pixelAspect: pixelAspect, draw: draw)
+            } catch where attempt < 3 {
+                print("sample video \(url.lastPathComponent) failed, trying again: \(error)")
+            }
+        }
+    }
+
+    /// Draws each frame with Core Graphics, top-left origin, and stamps the
+    /// given timestamps exactly.
+    private static func writeMovieOnce(to url: URL, times: [CMTime], end: CMTime, transform: CGAffineTransform,
+                                       codec: AVVideoCodecType, pixelAspect: Int,
+                                       draw: @escaping (CGContext, Int) -> Void) async throws {
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         var settings: [String: Any] = [
@@ -550,10 +571,7 @@ enum RecorderFastGIFExportTests {
         func pump() {
             while !finished && input.isReadyForMoreMediaData {
                 guard index < times.count else { return finish(true) }
-                var maybe: CVPixelBuffer?
-                guard let pool = adapter.pixelBufferPool,
-                      CVPixelBufferPoolCreatePixelBuffer(nil, pool, &maybe) == kCVReturnSuccess,
-                      let pixel = maybe else { return finish(false) }
+                guard let pixel = try? RecorderFixtureFrame.make(width: width, height: height) else { return finish(false) }
                 CVPixelBufferLockBaseAddress(pixel, [])
                 if let context = CGContext(data: CVPixelBufferGetBaseAddress(pixel), width: width,
                         height: height, bitsPerComponent: 8,
