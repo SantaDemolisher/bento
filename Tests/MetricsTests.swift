@@ -8,6 +8,7 @@ import Foundation
 @main
 struct MetricsTests {
     static func main() {
+        TestIsolation.start()
         let suite = TestSuite()
         let groups: [(String, () -> Void)] = [
             ("harness", {

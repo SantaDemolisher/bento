@@ -10,17 +10,10 @@ enum PreferenceNamespaceTests {
             .components(separatedBy: "discard_test_preferences() {")
             .dropFirst().first?
             .components(separatedBy: "\n}").first ?? ""
-        let sweptNamespaces = sweepBody
-            .components(separatedBy: "\"")
-            .enumerated()
-            .filter { $0.offset % 2 == 1 }
-            .map(\.element)
-            .filter { $0.hasSuffix(".") }
-
-        suite.expect(!sweptNamespaces.isEmpty,
-                     "the preference cleanup namespaces read back out of build.sh")
-        suite.expect(sweepBody.contains(#"rm -f "$preferences"/$name*.plist(N)"#),
-                     "the preference cleanup removes every plist in each swept namespace")
+        let sweptNamespaces = TestIsolation.prefixes
+        suite.expect((sweptNamespaces + ["metrics-tests"]).allSatisfy(sweepBody.contains)
+                        && sweepBody.contains(#"}*.plist(N)"#) && sweepBody.contains(#"rm -f "$file""#),
+                     "the preference cleanup in build.sh removes every plist in each test namespace")
         suite.expect(buildScript.contains(" Tests/*.swift "),
                      "build.sh compiles every Swift test file inspected by the namespace guard")
 
