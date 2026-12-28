@@ -5,7 +5,16 @@ import AppKit
 import SwiftUI
 
 /// The switcher's window and the screen it opens on.
-final class SwitcherPanel {
+/// What a session needs from the panel it draws in, so that a test can stand in for it.
+protocol SwitcherSurface: AnyObject {
+    var isVisible: Bool { get }
+    var isUnderPointer: Bool { get }
+    func show(_ size: CGSize, on screen: CGRect, hasShadow: Bool)
+    func resize(_ size: CGSize, on screen: CGRect, hasShadow: Bool, animated: Bool)
+    func hide()
+}
+
+final class SwitcherPanel: SwitcherSurface {
     private let panel: NSPanel
 
     /// Building the SwiftUI tree here keeps the first render, which costs

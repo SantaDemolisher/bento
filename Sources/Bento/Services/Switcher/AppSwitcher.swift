@@ -92,7 +92,7 @@ final class AppSwitcher: ObservableObject {
 
     private var tap: SwitcherEventTap?
     private(set) var inventory: SwitcherWindowInventory?
-    private var panel: SwitcherPanel?
+    private var panel: SwitcherSurface?
     private let secureInputHotKeys: SwitcherSecureInputHotKeys
     private var secureInputRegistrationFailed = false
     private lazy var secureInputWatch = SecureInputWatch { [weak self] in self?.secureInputChanged($0) }
@@ -124,8 +124,10 @@ final class AppSwitcher: ObservableObject {
         secureInputHotKeys.onPress = { [weak self] in self?.replaySecureInputPress($0) }
     }
 
-    /// A switcher over a given inventory, without a tap or a panel.
-    init(testing inventory: SwitcherWindowInventory, shortcuts: SwitcherShortcuts, hotKeys: SwitcherSecureInputHotKeys) {
+    /// A switcher over a given inventory and panel, without a tap.
+    init(testing inventory: SwitcherWindowInventory, panel: SwitcherSurface, shortcuts: SwitcherShortcuts,
+         hotKeys: SwitcherSecureInputHotKeys) {
+        self.panel = panel
         secureInputHotKeys = hotKeys
         adopt(inventory)
         routing {

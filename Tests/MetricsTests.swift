@@ -266,6 +266,7 @@ struct MetricsTests {
                 SwitcherAccessibilityTests.run(suite)
                 SwitcherWindowListTests.run(suite)
                 SwitcherFrontAppTests.run(suite)
+                SwitcherSessionTests.run(suite)
                 SwitcherActivationTests.run(suite)
                 SwitcherWindowCloseTests.run(suite)
                 WindowServerCaptureContract.run(suite)

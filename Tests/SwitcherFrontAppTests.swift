@@ -17,6 +17,15 @@ final class SwitcherRig {
         var guardsQuit: Bool { live.values.contains { $0.keyCode == UInt32(kVK_ANSI_Q) } }
     }
     let hotKeys = HotKeys()
+    final class Panel: SwitcherSurface {
+        private(set) var isVisible = false
+        var isUnderPointer = true
+        private(set) var size = CGSize.zero
+        func show(_ size: CGSize, on screen: CGRect, hasShadow: Bool) { (isVisible, self.size) = (true, size) }
+        func resize(_ size: CGSize, on screen: CGRect, hasShadow: Bool, animated: Bool) { self.size = size }
+        func hide() { isVisible = false }
+    }
+    let panel = Panel()
     var tracker: WindowUseTracker { WindowUseTracker.shared }
 
     /// Runs `body` once the inventory has listed what `arrange` put on the desktop.
@@ -45,7 +54,7 @@ final class SwitcherRig {
         registrar.remove = { [hotKeys] in hotKeys.live[Int(bitPattern: $0)] = nil }
         registrar.listen = { _ in true }
         let secureInput = SwitcherSecureInputHotKeys(registrar: registrar)
-        switcher = AppSwitcher(testing: inventory, shortcuts: shortcuts, hotKeys: secureInput)
+        switcher = AppSwitcher(testing: inventory, panel: panel, shortcuts: shortcuts, hotKeys: secureInput)
         secureInput.register(shortcuts.secureInputHotKeys)
         tracker.startRecording(frontmostPID: desktop.frontmost)
         inventory.start(events: false)

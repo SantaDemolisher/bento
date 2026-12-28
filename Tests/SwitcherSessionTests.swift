@@ -1,0 +1,509 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Bento contributors
+
+import AppKit
+import Carbon.HIToolbox
+@testable import Bento
+
+/// What an open switcher does with the pointer, keys and closing windows.
+enum SwitcherSessionTests {
+    private typealias Step = (SwitcherRig) -> Void
+
+    static func run(_ suite: TestSuite) {
+        hoverChecks(suite)
+        middleClickChecks(suite)
+        edgeScrollChecks(suite)
+        visitChecks(suite)
+        closeChecks(suite)
+        staleCloseChecks(suite)
+        quitChecks(suite)
+        searchChecks(suite)
+        renameChecks(suite)
+        endingChecks(suite)
+    }
+
+    /// Editor (10) has windows 1 and 2, Browser (20) has 3 and 4, Mail (30) has 5. Window 1 is in front.
+    private static func rig(_ settings: [String: Any] = [:], _ arrange: (SwitcherDesktop) -> Void = { _ in },
+                            _ body: Step) {
+        SwitcherRig.use({ desktop in
+            desktop.addApp(10, "Editor", windows: [1, 2])
+            desktop.addApp(20, "Browser", windows: [3, 4])
+            desktop.addApp(30, "Mail", windows: [5])
+            desktop.frontmost = 10
+            desktop.apps[10]?.focused = 1
+            desktop.defaults.set(false, forKey: DefaultsKey.switcherSimpleMode)
+            settings.forEach { desktop.defaults.set($1, forKey: $0) }
+            arrange(desktop)
+        }) { rig in
+            rig.observe(1)
+            rig.desktop.clearLog()
+            body(rig)
+        }
+    }
+
+    /// Opens the main shortcut's list and waits until its panel is up.
+    private static func show(_ rig: SwitcherRig) {
+        rig.open(.switcherDefault)
+        rig.desktop.advance(by: 1)
+    }
+
+    private static func ids(_ rig: SwitcherRig) -> [CGWindowID] { rig.switcher.windows.compactMap(\.windowID) }
+    private static func middleClick(_ rig: SwitcherRig) -> [Bool] {
+        [rig.click(.otherMouseDown, .center), rig.click(.otherMouseUp, .center)]
+    }
+
+    // MARK: - Pointer
+
+    private static func hoverChecks(_ suite: TestSuite) {
+        for ignores in [false, true] {
+            rig([DefaultsKey.switcherIgnoreHoverSelection: ignores]) { rig in
+                let name = "hover \(ignores ? "ignored" : "on")"
+                show(rig)
+                suite.expect(rig.panel.isVisible && rig.selected == 2 && ids(rig) == [1, 2, 3, 4, 5],
+                             "\(name): the panel opens on the previous window")
+                rig.switcher.hoverSelect(index: 3)
+                suite.expect(rig.selected == 2, "\(name): a resting pointer under the opening panel selects nothing")
+                rig.desktop.pointer.x += 4
+                rig.switcher.hoverSelect(index: 3)
+                suite.expect(rig.selected == 2, "\(name): nor does one that moved four points")
+                rig.desktop.pointer.x += 1
+                rig.switcher.hoverSelect(index: 3)
+                suite.expect(rig.selected == (ignores ? 2 : 4), "\(name): a moved pointer selects only when hover may")
+                rig.switcher.hoverSelect(index: 99)
+                rig.switcher.hoverSelect(index: -1)
+                suite.expect(rig.selected == (ignores ? 2 : 4), "\(name): a card that is gone cannot be selected")
+                rig.desktop.defaults.set(!ignores, forKey: DefaultsKey.switcherIgnoreHoverSelection)
+                rig.switcher.hoverSelect(index: 2)
+                suite.expect(rig.selected == (ignores ? 3 : 4), "\(name): changing the setting works in the open panel")
+                rig.key(kVK_RightArrow)
+                suite.expect(rig.selected == (ignores ? 4 : 5), "\(name): the arrows move on from the selection")
+                rig.switcher.select(index: 0)
+                suite.expect(rig.selected == 1, "\(name): a click selects its card whatever the setting")
+                rig.switcher.select(index: 2)
+                rig.switcher.commitSession()
+                rig.desktop.settle()
+                suite.expect(rig.fronted.last == 3 && rig.listed.isEmpty && !rig.panel.isVisible,
+                             "\(name): and opens it")
+                rig.switcher.hoverSelect(index: 1)
+                rig.switcher.select(index: 1)
+                suite.expect(rig.switcher.selectedIndex == 0, "\(name): a closed panel ignores the pointer")
+            }
+        }
+        rig { rig in
+            show(rig)
+            rig.desktop.pointer.x += 50
+            let scroll = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0,
+                                 wheel3: 0)!
+            suite.expect(rig.switcher.route(.scrollWheel, scroll) == nil && rig.selected != 2,
+                         "the wheel moves the selection")
+            let scrolled = rig.selected
+            rig.switcher.hoverSelect(index: 4)
+            suite.expect(rig.selected == scrolled, "a card that scrolls under a resting pointer is not selected")
+        }
+    }
+
+    private static func middleClickChecks(_ suite: TestSuite) {
+        let cases: [(name: String, before: Step, kept: [Bool], closes: Bool, stays: Bool)] = [
+            ("on a card", { $0.switcher.hoverSelect(index: 3) }, [true, true], true, true),
+            ("after leaving another card", { rig in
+                rig.switcher.hoverSelect(index: 3)
+                rig.switcher.hoverSelectEnded(index: 1)
+            }, [true, true], true, true),
+            ("on the panel's edge", { rig in
+                rig.switcher.hoverSelect(index: 3)
+                rig.switcher.hoverSelectEnded(index: 3)
+            }, [false, false], false, true),
+            ("beside the panel", { rig in
+                rig.switcher.hoverSelect(index: 3)
+                rig.panel.isUnderPointer = false
+            }, [false, false], false, false),
+            ("after the row scrolled away", { rig in
+                rig.switcher.hoverSelect(index: 3)
+                rig.switcher.route(.scrollWheel, CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
+                                                         wheel1: -1, wheel2: 0, wheel3: 0)!)
+            }, [false, false], false, true),
+        ]
+        for (name, before, kept, closes, stays) in cases {
+            rig([DefaultsKey.switcherIgnoreHoverSelection: true]) { rig in
+                show(rig)
+                before(rig)
+                suite.expect(middleClick(rig) == kept, "a middle click \(name) \(kept[0] ? "is" : "is not") the switcher's")
+                suite.expect(rig.desktop.log.contains("AXPress button 4") == closes,
+                             "a middle click \(name) \(closes ? "closes" : "leaves") the window")
+                suite.expect(!rig.listed.isEmpty == stays, "a middle click \(name) \(stays ? "keeps" : "ends") the session")
+                suite.expect(!rig.click(.otherMouseUp, .center), "a later release belongs to the app: \(name)")
+            }
+        }
+        for (under, listed) in [(true, true), (false, false)] {
+            rig { rig in
+                show(rig)
+                rig.panel.isUnderPointer = under
+                suite.expect(!rig.click() && !rig.listed.isEmpty == listed && rig.panel.isVisible == listed,
+                             "a click \(under ? "inside" : "outside") the panel passes on, and ends only an outside one")
+            }
+        }
+        rig { rig in
+            rig.open(.switcherDefault)
+            rig.panel.isUnderPointer = false
+            rig.click()
+            suite.expect(!rig.listed.isEmpty, "no click is outside a panel that is not up yet")
+        }
+    }
+
+    private static func edgeScrollChecks(_ suite: TestSuite) {
+        let many: (SwitcherDesktop) -> Void = { desktop in
+            for pid in 100..<pid_t(200) { desktop.addApp(pid, "App\(pid)", windows: [CGWindowID(pid)]) }
+        }
+        let settings: [String: Any] = [DefaultsKey.switcherIconRowMode: true, DefaultsKey.switcherIgnoreHoverSelection: true,
+                                       DefaultsKey.switcherMergeTabs: true]
+        /// Rests the pointer on the last visible icon and reports the entry it is.
+        func rest(_ rig: SwitcherRig) -> Int {
+            let icon = rig.switcher.iconRowPager.first + rig.switcher.iconRowLayout.visibleIconCount - 1
+            let pids = rig.switcher.windows.map(\.pid)
+            let index = pids.indices.filter { pids.firstIndex(of: pids[$0]) == $0 }[icon]
+            rig.switcher.hoverSelectIconRow(index: index)
+            return index
+        }
+        rig(settings, many) { rig in
+            show(rig)
+            _ = rest(rig)
+            rig.desktop.advance(by: 1)
+            suite.expect(rig.switcher.iconRowPager.first == 0, "a resting pointer does not scroll the icon row")
+            rig.desktop.pointer.x += 10
+            let edge = rest(rig), selected = rig.selected
+            rig.desktop.advance(by: SwitcherIconPager.hoverInterval - 0.01)
+            suite.expect(rig.switcher.iconRowPager.first == 0 && rig.selected == selected, "the edge waits before it scrolls")
+            rig.switcher.hoverSelectIconRow(index: edge)
+            rig.desktop.advance(by: 0.02)
+            suite.expect(rig.switcher.iconRowPager.first == 1 && rig.selected != selected,
+                         "the edge reveals and selects one more icon, however often the pointer reports it")
+            rig.switcher.hoverSelectIconRowEnded(index: edge)
+            rig.desktop.advance(by: SwitcherIconPager.repeatInterval)
+            suite.expect(rig.switcher.iconRowPager.first == 2, "leaving the icon that moved away keeps the row scrolling")
+            rig.switcher.hoverSelectIconRowEnded(index: rig.switcher.selectedIndex)
+            rig.desktop.advance(by: 2)
+            suite.expect(rig.switcher.iconRowPager.first == 2, "leaving the edge stops it")
+        }
+        for (name, stop) in [("an arrow key", { $0.key(kVK_RightArrow) }), ("an inner icon", { rig in
+            rig.switcher.hoverSelectIconRow(index: rig.switcher.windows.firstIndex { $0.pid == 30 }!)
+        }), ("Escape", { $0.escape() })] as [(String, Step)] {
+            rig(settings, many) { rig in
+                show(rig)
+                rig.desktop.pointer.x += 10
+                _ = rest(rig)
+                stop(rig)
+                rig.desktop.advance(by: 2)
+                suite.expect(rig.switcher.iconRowPager.first == 0, "\(name) cancels edge scrolling")
+            }
+        }
+        rig(settings) { rig in
+            show(rig)
+            rig.desktop.pointer.x += 10
+            let selected = rig.selected
+            _ = rest(rig)
+            rig.desktop.advance(by: 2)
+            suite.expect(rig.selected == selected, "the last icon of a row that fits is an ordinary icon")
+        }
+    }
+
+    // MARK: - Keys
+
+    private static func visitChecks(_ suite: TestSuite) {
+        let layouts: [(String, [String: Any])] = [
+            ("grid", [:]), ("icon row", [DefaultsKey.switcherIconRowMode: true]),
+            ("simple", [DefaultsKey.switcherSimpleMode: true]),
+            ("grouped simple", [DefaultsKey.switcherSimpleMode: true, DefaultsKey.switcherMergeTabs: true]),
+        ]
+        for (name, settings) in layouts {
+            rig(settings) { rig in
+                rig.open(.switcherAllWindowsDefault)
+                var visited = [rig.selected]
+                for _ in 0..<4 {
+                    rig.press(.switcherAllWindowsDefault)
+                    visited.append(rig.selected)
+                }
+                suite.expect(visited == [2, 3, 4, 5, 1], "\(name): All Windows visits every window once, then wraps")
+                rig.press(.switcherAllWindowsDefault, reversed: true)
+                suite.expect(rig.selected == 5, "\(name): and wraps backward")
+                rig.press(.switcherAllWindowsDefault, isRepeat: true)
+                suite.expect(rig.selected == 5, "\(name): a held key stops at the end")
+                rig.switcher.select(index: 0)
+                rig.press(.switcherAllWindowsDefault, reversed: true, isRepeat: true)
+                suite.expect(rig.selected == 1, "\(name): and at the start")
+                rig.press(.switcherDefault)
+                suite.expect(rig.selected == 2, "\(name): the main shortcut steps through the same list")
+            }
+        }
+        // The icon row and the grouped simple row step by app, and the window shortcut inside it.
+        for (name, settings, apps) in [("grid", [:], [2, 3, 4, 5, 1]),
+                                       ("icon row", [DefaultsKey.switcherIconRowMode: true], [3, 5, 1, 3, 5]),
+                                       ("simple", [DefaultsKey.switcherSimpleMode: true], [2, 3, 4, 5, 1])]
+            as [(String, [String: Any], [CGWindowID])] {
+            rig(settings) { rig in
+                rig.open(.switcherDefault)
+                var visited = [rig.selected ?? 0]
+                for _ in 0..<4 {
+                    rig.press(.switcherDefault)
+                    visited.append(rig.selected ?? 0)
+                }
+                suite.expect(visited == apps, "\(name): the main shortcut steps \(apps), got \(visited)")
+                rig.switcher.select(index: 2)
+                rig.press(.switcherWindowDefault)
+                suite.expect(rig.selected == 4, "\(name): the window shortcut steps inside the selected app")
+                rig.press(.switcherWindowDefault)
+                suite.expect(rig.selected == 3, "\(name): and stays inside it")
+            }
+        }
+        rig { rig in
+            show(rig)
+            suite.expect(rig.key(kVK_LeftArrow) && rig.selected == 1 && rig.key(kVK_LeftArrow) && rig.selected == 5
+                            && rig.key(kVK_RightArrow) && rig.selected == 1, "the arrows wrap")
+            suite.expect(rig.key(kVK_F5) && rig.selected == 1, "a stray key is swallowed")
+            rig.key(kVK_Return)
+            suite.expect(rig.listed.isEmpty, "Return opens the selection")
+        }
+    }
+
+    private static func searchChecks(_ suite: TestSuite) {
+        rig([DefaultsKey.switcherSearchPinEnabled: true]) { rig in
+            show(rig)
+            rig.key(kVK_ANSI_B, "b")
+            suite.expect(rig.switcher.searchQuery == "b" && ids(rig) == [3, 4], "typing narrows the list")
+            rig.press(.switcherWindowDefault)
+            rig.key(kVK_ANSI_W, "w")
+            suite.expect(rig.desktop.log.isEmpty && rig.switcher.searchQuery.hasSuffix("w"),
+                         "a letter inside a search is text, not a command")
+            while !rig.switcher.searchQuery.isEmpty { rig.key(kVK_Delete) }
+            suite.expect(ids(rig) == [1, 2, 3, 4, 5], "deleting the search brings every window back")
+            rig.key(kVK_Delete)
+            for _ in 0..<70 { rig.key(kVK_ANSI_B, "b") }
+            suite.expect(rig.switcher.searchQuery.count == 64 && rig.selected == nil, "a search stops at 64 letters")
+            rig.release()
+            suite.expect(rig.listed.isEmpty && rig.fronted.isEmpty, "letting go without a match switches nowhere")
+            show(rig)
+            suite.expect(rig.switcher.searchQuery.isEmpty, "the next session starts without the old search")
+            rig.key(kVK_ANSI_S, "s")
+            rig.release()
+            suite.expect(rig.switcher.isSearchPinned && rig.switcher.searchTopInset > 0 && !rig.listed.isEmpty,
+                         "a pinned search keeps the panel when the modifier is released")
+            rig.key(kVK_ANSI_M, "m", flags: [])
+            rig.key(kVK_ANSI_A, "ai", flags: [])
+            suite.expect(ids(rig) == [5], "a pinned search takes plain typing")
+            rig.key(kVK_Return, flags: [])
+            rig.desktop.settle()
+            suite.expect(rig.fronted == [5] && !rig.switcher.isSearchPinned, "Return opens what it found")
+        }
+        rig { rig in
+            show(rig)
+            rig.switcher.select(index: 3)
+            rig.key(kVK_ANSI_B, "b")
+            suite.expect(rig.selected == 4, "the selection stays on its window while the list narrows")
+        }
+    }
+
+    private static func renameChecks(_ suite: TestSuite) {
+        func rename(_ rig: SwitcherRig, _ id: CGWindowID, _ title: String) {
+            rig.desktop[id].title = title
+            rig.inventory.receive(.changed(id))
+            rig.desktop.advance(by: 1)
+        }
+        rig { rig in
+            show(rig)
+            rename(rig, 4, "Invoice")
+            suite.expect(rig.switcher.windows.first { $0.windowID == 4 }?.title == "Invoice" && rig.selected == 2
+                            && ids(rig) == [1, 2, 3, 4, 5], "a new title shows in the open panel, in place")
+            "inv".forEach { rig.key(kVK_ANSI_X, String($0)) }
+            suite.expect(ids(rig) == [4], "and the search finds it")
+            rig.desktop.pointer.x += 20
+            rename(rig, 5, "Inventory")
+            suite.expect(ids(rig) == [4, 5], "a title can join the search while it is open")
+            rig.switcher.hoverSelect(index: 1)
+            suite.expect(rig.selected == 4, "a result that appears under a resting pointer is not selected")
+            rig.escape()
+            rename(rig, 4, "Later")
+            suite.expect(rig.listed.isEmpty, "a title that changes later opens nothing")
+        }
+    }
+
+    // MARK: - Closing and quitting
+
+    private static func press(_ id: CGWindowID) -> String { "AXPress button \(id)" }
+    /// Makes the app close a window as soon as its button is pressed.
+    private static func obey(_ desktop: SwitcherDesktop) {
+        desktop.onChange = { [unowned desktop] line in desktop.windows.removeAll { line == press($0.id) } }
+    }
+    private static func w(_ rig: SwitcherRig, isRepeat: Bool = false) { rig.key(kVK_ANSI_W, "w", isRepeat: isRepeat) }
+    private static func q(_ rig: SwitcherRig, isRepeat: Bool = false) { rig.key(kVK_ANSI_Q, "q", isRepeat: isRepeat) }
+
+    private static func closeChecks(_ suite: TestSuite) {
+        /// What is listed, selected and brought forward once everything ran.
+        typealias End = (listed: [CGWindowID], selected: CGWindowID?, fronted: [CGWindowID])
+        let cases: [(name: String, obeys: Bool, steps: Step, end: End)] = [
+            ("the selected window", true, { w($0) }, ([1, 3, 4, 5], 3, [])),
+            ("the last window in the list", true, { rig in
+                rig.switcher.select(index: 4)
+                w(rig)
+            }, ([1, 2, 3, 4], 4, [])),
+            ("another window", true, { $0.switcher.closeWindow($0.switcher.windows[0]) }, ([2, 3, 4, 5], 2, [])),
+            ("the selected window, then letting go", true, { w($0); $0.release() }, ([], nil, [3])),
+            ("a window that stays", false, { w($0) }, ([1, 2, 3, 4, 5], 2, [])),
+            ("a window that stays, then letting go", false, { w($0); $0.release() }, ([], nil, [2])),
+            ("two windows, then letting go", true, { rig in
+                w(rig)
+                rig.key(kVK_RightArrow)
+                w(rig)
+                rig.release()
+            }, ([], nil, [4])),
+            ("a held W", true, { w($0, isRepeat: true) }, ([1, 2, 3, 4, 5], 2, [])),
+        ]
+        for (name, obeys, steps, end) in cases {
+            rig([:], { if obeys { obey($0) } }) { rig in
+                show(rig)
+                steps(rig)
+                rig.desktop.advance(by: 3)
+                suite.expect(ids(rig) == end.listed && rig.selected == end.selected && rig.fronted == end.fronted,
+                             "closing \(name): listed \(ids(rig)), selected \(rig.selected ?? 0), fronted \(rig.fronted)")
+            }
+        }
+        rig { rig in
+            show(rig)
+            w(rig)
+            w(rig)
+            suite.expect(rig.desktop.log == [press(2)], "a window that is closing is not asked again")
+            rig.release()
+            rig.desktop.advance(by: 0.5)
+            suite.expect(!rig.listed.isEmpty, "letting go waits for the closing window")
+            rig.desktop.windows.removeAll { $0.id == 2 }
+            rig.desktop.advance(by: 0.4)
+            suite.expect(rig.fronted == [3], "a window that closes late is found by a retry")
+        }
+        rig { rig in
+            show(rig)
+            w(rig)
+            rig.desktop.advance(by: 2)
+            w(rig)
+            suite.expect(rig.desktop.log == [press(2), press(2)], "a window that stayed can be asked again")
+        }
+        rig([:], obey) { rig in
+            show(rig)
+            for _ in 0..<5 {
+                w(rig)
+                rig.desktop.advance(by: 1)
+            }
+            suite.expect(rig.listed.isEmpty && !rig.panel.isVisible && !rig.ownsKeyboard,
+                         "closing the last window ends the session")
+        }
+    }
+
+    /// Nothing an earlier session was waiting for may touch the next one.
+    private static func staleCloseChecks(_ suite: TestSuite) {
+        for (name, act) in [("close", { w($0) }), ("quit", { q($0) })] as [(String, Step)] {
+            rig { rig in
+                show(rig)
+                act(rig)
+                rig.escape()
+                rig.open(.switcherDefault)
+                act(rig)
+                rig.release()
+                rig.desktop.apps[10] = nil
+                rig.desktop.windows.removeAll { $0.id == 2 }
+                rig.desktop.advance(by: 0.15)
+                suite.expect(!rig.listed.isEmpty, "an old \(name) does not answer for the new one")
+                rig.desktop.advance(by: 3)
+                suite.expect(rig.fronted.count == 1, "the new \(name) still finishes its own session")
+            }
+        }
+    }
+
+    private static func quitChecks(_ suite: TestSuite) {
+        let cases: [(name: String, change: (SwitcherDesktop) -> Void, steps: Step, log: [String], listed: [CGWindowID])] = [
+            ("an app that quits", { desktop in
+                desktop.refuses = { [unowned desktop] in
+                    if $0 == "quit 10" { desktop.apps[10] = nil }
+                    return false
+                }
+            }, { q($0) }, ["quit 10"], [3, 4, 5]),
+            ("an app that stays", { _ in }, { q($0); q($0) }, ["quit 10"], [1, 2, 3, 4, 5]),
+            ("an app that refuses", { $0.refuses = { $0 == "quit 10" } }, { q($0); q($0) }, ["quit 10", "quit 10"],
+             [1, 2, 3, 4, 5]),
+            ("a held Q", { _ in }, { q($0, isRepeat: true) }, [], [1, 2, 3, 4, 5]),
+            ("the Finder", { $0.apps[10]?.bundleID = Defaults.finderBundleIdentifier }, { q($0) }, [], [1, 2, 3, 4, 5]),
+        ]
+        for (name, change, steps, log, listed) in cases {
+            rig([:], change) { rig in
+                show(rig)
+                steps(rig)
+                rig.desktop.advance(by: 2)
+                suite.expect(rig.desktop.log == log && ids(rig) == listed,
+                             "quitting \(name): \(rig.desktop.log), listed \(ids(rig))")
+                q(rig)
+                suite.expect(rig.desktop.log.count == log.count + (name == "the Finder" ? 0 : 1),
+                             "quitting \(name) leaves Q working afterwards")
+            }
+        }
+        rig { rig in
+            show(rig)
+            q(rig)
+            rig.release()
+            suite.expect(!rig.listed.isEmpty, "letting go waits for the app that is quitting")
+            rig.switcher.appTerminated(10)
+            rig.desktop.settle()
+            suite.expect(rig.fronted == [3], "an app that quits hands the selection to the next one")
+        }
+        rig { rig in
+            show(rig)
+            w(rig)
+            q(rig)
+            rig.release()
+            rig.desktop.advance(by: 0.89)
+            suite.expect(!rig.listed.isEmpty, "a window that stays open does not end the wait for its app")
+            rig.desktop.advance(by: 0.1)
+            suite.expect(rig.fronted == [2], "an app that stays open gets the selection back")
+        }
+    }
+
+    // MARK: - Ending
+
+    private static func endingChecks(_ suite: TestSuite) {
+        rig { rig in
+            show(rig)
+            rig.desktop.windows.removeAll { $0.id == 2 }
+            rig.inventory.receive(.destroyed(2))
+            rig.desktop.settle()
+            suite.expect(ids(rig) == [1, 2, 3, 4, 5] && rig.selected == 2, "the list holds still while the shortcut is held")
+            rig.release()
+            rig.desktop.settle()
+            suite.expect(rig.fronted == [3], "a window that vanished meanwhile gives way to the next one")
+        }
+        rig { rig in
+            show(rig)
+            rig.desktop.isTrusted = false
+            suite.expect(!rig.key(kVK_RightArrow) && rig.listed.isEmpty && !rig.panel.isVisible,
+                         "losing Accessibility ends the session and passes the key on")
+        }
+        rig { rig in
+            rig.open(.switcherDefault)
+            suite.expect(!rig.panel.isVisible, "the panel waits for its delay")
+            rig.escape()
+            rig.desktop.advance(by: 1)
+            suite.expect(!rig.panel.isVisible && !rig.ownsKeyboard && rig.fronted.isEmpty,
+                         "Escape before the delay shows no panel and switches nowhere")
+        }
+        // Shift held after opening steps back once, and the Tab in the same chord does not step again (issue #784).
+        rig { rig in
+            show(rig)
+            rig.switcher.select(index: 3)
+            suite.expect(rig.hold([.maskCommand, .maskShift]) && rig.selected == 3, "Shift alone steps back")
+            rig.press(.switcherDefault, reversed: true)
+            suite.expect(rig.selected == 3, "Tab in the same chord does not step again")
+            rig.press(.switcherDefault, reversed: true)
+            suite.expect(rig.selected == 2, "a second Tab does")
+            suite.expect(!rig.hold([.maskCommand, .maskShift]) && rig.selected == 2, "holding Shift steps once")
+            rig.hold(.maskCommand)
+            rig.hold([.maskCommand, .maskShift])
+            rig.desktop.advance(by: 0.4)
+            rig.press(.switcherDefault, reversed: true)
+            suite.expect(rig.selected == 5, "a Tab long after Shift is a step of its own")
+        }
+    }
+}
