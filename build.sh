@@ -476,7 +476,7 @@ USAGE_READER="$(
         | grep -vE '^ *(//|$)' | /usr/bin/shasum -a 256 | cut -c1-16
 )"
 # 3.7.1 counts exactly as this code does, so its history is kept under its own stamp.
-[[ "$USAGE_READER" == cce05e9fd2b81a10 ]] && USAGE_READER="3.7.1-131"
+[[ "$USAGE_READER" == 5050e5240cf3903f ]] && USAGE_READER="3.7.1-131"
 /usr/libexec/PlistBuddy -c "Add :BentoUsageReader string '$USAGE_READER'" "$STAGE/Contents/Info.plist"
 FAN_HELPER_VERSION="$(
     export LC_ALL=C

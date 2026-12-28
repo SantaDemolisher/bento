@@ -315,6 +315,8 @@ final class WindowPreviewProvider {
     /// the display's own; anything else it converts and keeps a second copy of.
     private static func bitmapCopy(_ image: CGImage,
                                    maxPixelSize: CGFloat = .greatestFiniteMagnitude) -> CGImage {
+        // Some calibration profiles can only be read from, not drawn into.
+        let display = CGDisplayCopyColorSpace(CGMainDisplayID())
         let width = CGFloat(image.width)
         let height = CGFloat(image.height)
         let scale = min(1, maxPixelSize / max(width, height, 1))
@@ -325,7 +327,7 @@ final class WindowPreviewProvider {
                                       height: scaledHeight,
                                       bitsPerComponent: 8,
                                       bytesPerRow: 0,
-                                      space: CGDisplayCopyColorSpace(CGMainDisplayID()),
+                                      space: display.supportsOutput ? display : CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                                           | CGBitmapInfo.byteOrder32Little.rawValue)
         else { return image }
